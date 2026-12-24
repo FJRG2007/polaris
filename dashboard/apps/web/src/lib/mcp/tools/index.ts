@@ -17,6 +17,7 @@ import { prisma } from "@polaris/db";
 import { NOTE_SEARCH, NOTE_TOOLS } from "./notes";
 import { TASK_SEARCH, TASK_TOOLS } from "./tasks";
 import { DRIVE_SEARCH, DRIVE_TOOLS } from "./drive";
+import { DOCUMENT_TOOLS } from "./documents";
 import { DEPLOY_SEARCH, DEPLOY_TOOLS } from "./deploy";
 import { SESSION_TOOLS } from "./sessions";
 import { ENVIRONMENT_TOOLS } from "./environments";
@@ -87,6 +88,7 @@ export const MCP_TOOLS: readonly McpTool<never>[] = [
     ...NOTE_TOOLS,
     ...CHAT_TOOLS,
     ...DRIVE_TOOLS,
+    ...DOCUMENT_TOOLS,
     ...MAIL_TOOLS,
     ...DATABASE_TOOLS,
     ...GATEWAY_TOOLS

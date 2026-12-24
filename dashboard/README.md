@@ -32,6 +32,7 @@ dashboard/
 │   ├── calendar/   # @polaris-app/calendar, an installable app: calendars, sync, booking
 │   ├── status-pages/     # @polaris-app/status-pages, an installable app: public uptime pages, custom domains
 │   ├── translate/        # @polaris-app/translate, an installable app: text translation, browser/Polar/DeepL/Google
+│   ├── remote-desktops/  # @polaris-app/remote-desktops, an installable app: office computers over RDP/VNC in the browser (docs/remote-desktops.md)
 │   ├── security-scans/   # @polaris-app/security-scans, part of Servers on every install (loaded as a bundle): one-shot scanner containers over hostd and SSH
 │   ├── cloud-servers/    # @polaris-app/cloud-servers, part of Servers on every install (loaded as a bundle): create and manage VMs at outside cloud providers
 │   ├── landing/    # marketing site (Astro)

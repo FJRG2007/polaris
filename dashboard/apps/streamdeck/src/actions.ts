@@ -669,6 +669,14 @@ export class FolderKey extends SingletonAction<FolderSettings> {
     }
 
     override async onKeyDown(ev: KeyDownEvent<FolderSettings>): Promise<void> {
+        // Only OpenDeck runs this plugin on Linux, and OpenDeck installs no
+        // bundled profiles and takes no `switchToProfile` (docs/streamdeck-opendeck.md):
+        // the key says so instead of doing nothing.
+        if (String(streamDeck.info.application.platform) === "linux") {
+            streamDeck.logger.warn("The Polaris folder needs bundled profiles, which OpenDeck does not offer.");
+            await ev.action.showAlert();
+            return;
+        }
         const device = ev.action.device;
         const target = folderTarget(ev.payload.settings, device.type);
         if (target.to === "back") await streamDeck.profiles.switchToProfile(device.id);

@@ -156,7 +156,11 @@ function luckyChallenge(
             WORLD: `${LUCKY_CHALLENGE.saves}/Lucky Block Challenge ${world}`,
             PVP: "true",
             SPAWN_PROTECTION: "0",
-            ALLOW_FLIGHT: "true"
+            ALLOW_FLIGHT: "true",
+            // The map's buttons and pressure plates are command blocks; with
+            // them off they do nothing on the server while they work in
+            // singleplayer, which allows them.
+            ENABLE_COMMAND_BLOCK: "true"
         },
         setup: gameMessage("games", "lib.blueprints.lucky-challenge.setup"),
         docs: LUCKY_CHALLENGE.page,
@@ -367,7 +371,11 @@ export const GAME_BLUEPRINTS: readonly GameBlueprint[] = [
             LEVEL: "lucky-race-manoj",
             WORLD: curseforgeFileUrl(1574864, 8245381),
             PVP: "true",
-            SPAWN_PROTECTION: "0"
+            SPAWN_PROTECTION: "0",
+            // The world carries command and chain command blocks (counted in
+            // its region files); with them off they do nothing on a server,
+            // while they work in the singleplayer copy the map was made in.
+            ENABLE_COMMAND_BLOCK: "true"
         },
         setup: gameMessage("games", "lib.blueprints.lucky-race-manoj.setup"),
         docs: "https://www.curseforge.com/minecraft/worlds/lucky-block-race-by-manojthereaper",

@@ -15,6 +15,7 @@ import { useCallback, useState } from "react";
 import { AuditFeed } from "@/components/audit-feed";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useDisplayFormat } from "@/components/display-format";
+import type { AuditEntry } from "@/lib/audit-query";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { sessionName, type DisplayFormat } from "@polaris/core";
@@ -66,6 +67,42 @@ function sessionLabel(
         : t("activity.named", { name, label: session.label });
 }
 
+/**
+ * Why Polaris ended one of this account's sessions, in words, for the entries
+ * that record it. The sign-in page stays vague about it on purpose - it is
+ * public - so this line is where the owner learns which rule it was. Null for
+ * every other entry, which keeps its generic target line.
+ */
+export function endedDetail(
+    entry: Pick<AuditEntry, "action" | "metadata">,
+    t: NamespaceTranslator<"account">
+): string | null {
+    switch (entry.action) {
+        case "account.signin.blocked": {
+            let metadata: { reason?: unknown; rule?: unknown } = {};
+            try {
+                metadata = entry.metadata ? (JSON.parse(entry.metadata) as typeof metadata) : {};
+            } catch {
+                // An entry whose metadata does not parse still says it was refused.
+            }
+            if (metadata.reason === "enforced") return t("activity.ended.enforced");
+            return typeof metadata.rule === "string" && metadata.rule
+                ? t("activity.ended.rule", { rule: metadata.rule })
+                : t("activity.ended.ruleUnnamed");
+        }
+        case "account.device.refused":
+            return t("activity.ended.device");
+        case "account.session.compromised":
+            return t("activity.ended.compromised");
+        case "account.session.expired":
+            return t("activity.ended.expired");
+        case "account.lockdown.refused-signin":
+            return t("activity.ended.lockdown");
+        default:
+            return null;
+    }
+}
+
 export function ActivityView() {
     const router = useRouter();
     const params = useSearchParams();
@@ -81,7 +118,9 @@ export function ActivityView() {
         if (Array.isArray(listed)) setSessions(listed as ActivitySession[]);
     }, []);
 
-    const names = new Map(sessions.map((session) => [session.id, sessionLabel(session, format, t)]));
+    const names = new Map(
+        sessions.map((session) => [session.id, sessionLabel(session, format, t)])
+    );
 
     function filterBy(value: string) {
         const next = new URLSearchParams(params.toString());
@@ -100,9 +139,14 @@ export function ActivityView() {
             contextLabel={t("activity.session")}
             emptyLabel={selected === ALL ? t("activity.empty") : t("activity.emptySession")}
             showActor={false}
-            context={(entry) => names.get(entry.sessionId ?? NO_SESSION) ?? t("activity.signedOutSession")}
+            context={(entry) =>
+                names.get(entry.sessionId ?? NO_SESSION) ?? t("activity.signedOutSession")
+            }
             detail={(entry) =>
-                entry.targetType ? [entry.targetType, entry.targetId].filter(Boolean).join(" ") : ""
+                endedDetail(entry, t) ??
+                (entry.targetType
+                    ? [entry.targetType, entry.targetId].filter(Boolean).join(" ")
+                    : "")
             }
             extra={{ key: "session", value: selected === ALL ? null : selected }}
             onPage={onPage}
@@ -114,7 +158,10 @@ export function ActivityView() {
                     className="h-8 w-full sm:w-72"
                     options={[
                         { value: ALL, label: t("activity.allSessions") },
-                        ...sessions.map((session) => ({ value: session.id, label: sessionLabel(session, format, t) }))
+                        ...sessions.map((session) => ({
+                            value: session.id,
+                            label: sessionLabel(session, format, t)
+                        }))
                     ]}
                 />
             }

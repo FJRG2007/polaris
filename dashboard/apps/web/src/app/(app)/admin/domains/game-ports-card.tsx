@@ -161,7 +161,11 @@ export function GamePortsCard({ onKnown }: { onKnown?: (shown: boolean) => void 
     return (
         <PageSection id="game-ports" title={t("domainsPorts.game.title")} description={description}>
             {reading ? (
-                <PortPolicyForm policy={reading.policy} blocks={reading.blocks} onSaved={live.refresh} />
+                <PortPolicyForm
+                    policy={reading.policy}
+                    blocks={reading.blocks}
+                    onSaved={live.refresh}
+                />
             ) : null}
             <HostPortRangesForm />
 
@@ -201,7 +205,9 @@ export function GamePortsCard({ onKnown }: { onKnown?: (shown: boolean) => void 
 
             {reading ? (
                 reading.servers.length === 0 ? (
-                    <p className={cn(settingType.body, "text-muted-foreground")}>{t("domainsPorts.list.noMatch")}</p>
+                    <p className={cn(settingType.body, "text-muted-foreground")}>
+                        {t("domainsPorts.list.noMatch")}
+                    </p>
                 ) : (
                     <GamePortsLive
                         reading={reading}
@@ -220,7 +226,7 @@ export function GamePortsCard({ onKnown }: { onKnown?: (shown: boolean) => void 
             )}
 
             {cursors.length > 1 || reading?.next ? (
-                <div className="flex items-center justify-end gap-2">
+                <div className="flex flex-wrap items-center justify-end gap-2">
                     <Button
                         variant="ghost"
                         size="sm"

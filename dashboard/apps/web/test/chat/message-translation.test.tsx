@@ -259,7 +259,7 @@ describe("sending in another language", () => {
 
         expect(await screen.findByTestId("outgoing-translation")).toBeDefined();
         expect(screen.getByTestId("outgoing-translation").textContent).toBe("Guten Morgen");
-        expect(translate).toHaveBeenCalledWith("Good morning", "de");
+        expect(translate).toHaveBeenCalledWith("Good morning", "de", { deviceOnly: false });
         expect(onSend).not.toHaveBeenCalled();
 
         await user.click(screen.getByRole("button", { name: "Send translation" }));
@@ -358,7 +358,7 @@ describe("sending in another language", () => {
         expect(onSend.mock.calls[0]![0]).toBe(written);
         expect(onSend.mock.calls[0]![6]).toBeUndefined();
         // The words added while it waited were asked about too, not waved through.
-        expect(translate).toHaveBeenLastCalledWith(written, "de");
+        expect(translate).toHaveBeenLastCalledWith(written, "de", { deviceOnly: false });
     });
 
     it("is off without an app that translates", async () => {

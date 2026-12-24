@@ -74,7 +74,7 @@ function Labeled({
             <span>{label}</span>
             {children}
             {error ? (
-                <span className="block text-xs text-destructive">{error}</span>
+                <span className="block text-xs text-danger">{error}</span>
             ) : hint ? (
                 <span className="block text-xs text-muted-foreground">{hint}</span>
             ) : null}
@@ -154,10 +154,11 @@ export function WebhookAddress({
             <span>{t("editor.webhookUrl")}</span>
             {url ? <LongValue value={url} label={t("editor.webhookUrl")} /> : null}
             <div className="flex flex-wrap items-center gap-2">
-                <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+                <p className="min-w-0 flex-[1_1_16rem] text-xs text-muted-foreground">
                     {t("editor.webhookUnpublished")}
                 </p>
                 <Button
+                    className="ms-auto"
                     variant="outline"
                     size="sm"
                     onClick={async () => {
@@ -538,7 +539,7 @@ function RateFields({
                     {t("webhook.addLimit")}
                 </Button>
             )}
-            {bad ? <span className="block text-xs text-destructive">{t("webhook.checkValue")}</span> : null}
+            {bad ? <span className="block text-xs text-danger">{t("webhook.checkValue")}</span> : null}
         </div>
     );
 }
@@ -799,7 +800,7 @@ function Deliveries({
                                     <span
                                         className={cn(
                                             "shrink-0 rounded px-1.5 font-mono",
-                                            refused ? "bg-destructive-soft text-destructive" : "bg-success-soft text-success"
+                                            refused ? "bg-danger-soft text-danger" : "bg-success-soft text-success"
                                         )}
                                     >
                                         {row.status}
@@ -813,7 +814,7 @@ function Deliveries({
                                     </span>
                                 </div>
                                 <span
-                                    className={cn("min-w-0 truncate", refused ? "text-destructive" : "text-muted-foreground")}
+                                    className={cn("min-w-0 truncate", refused ? "text-danger" : "text-muted-foreground")}
                                     title={row.userAgent ? `${reason} - ${row.userAgent}` : reason}
                                 >
                                     {row.detail ? `${reason}: ${row.detail}` : reason}
@@ -916,7 +917,7 @@ function Submissions({ detail, nodeId, saved }: { detail: AutomationDetail; node
     return (
         <div className="min-w-0 space-y-1.5 text-sm">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <span className="min-w-0 flex-1 truncate">{t("form.submissions")}</span>
+                <span className="min-w-0 flex-[1_1_16rem] truncate">{t("form.submissions")}</span>
                 <SegmentedControl
                     size="sm"
                     value={box}
@@ -932,6 +933,7 @@ function Submissions({ detail, nodeId, saved }: { detail: AutomationDetail; node
                     aria-label={t("form.submissions")}
                 />
                 <Button
+                    className="ms-auto"
                     variant="ghost"
                     size="icon-sm"
                     aria-label={t("form.export")}
@@ -1061,7 +1063,7 @@ export function WebhookFields({
             <Advanced view={view} issues={issues} set={set} form={form !== null} />
             {form ? <Submissions detail={detail} nodeId={node.id} saved={saved} /> : null}
             <Deliveries rows={rows} loading={loading} onRefresh={() => void load()} />
-            {issues.size > 0 ? <p className="text-xs text-destructive">{t("webhook.fixFields")}</p> : null}
+            {issues.size > 0 ? <p className="text-xs text-danger">{t("webhook.fixFields")}</p> : null}
         </div>
     );
 }

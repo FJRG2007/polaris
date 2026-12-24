@@ -70,11 +70,11 @@ export function TemplatesView({
     return (
         <div className="space-y-4">
             <div className="flex flex-wrap items-start gap-3">
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-[1_1_16rem]">
                     <h2 className="text-[13px] font-medium">{t("nav.templates")}</h2>
                     <p className={settingType.hint}>{t("templates.hint")}</p>
                 </div>
-                <Button onClick={() => setEditing("")}>
+                <Button className="ms-auto" onClick={() => setEditing("")}>
                     <Plus className="size-4 shrink-0" aria-hidden />
                     {t("templates.new")}
                 </Button>

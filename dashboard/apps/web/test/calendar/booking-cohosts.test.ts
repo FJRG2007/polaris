@@ -116,6 +116,7 @@ vi.mock("@polaris-app/calendar/src/lib/access", () => ({
 }));
 
 const booking = await import("@polaris-app/calendar/src/lib/booking");
+const { DEFAULT_RULES } = await import("@polaris-app/calendar/src/lib/scheduling-schemas");
 
 const owner = { id: "owner" } as Parameters<typeof booking.listBookingPages>[0];
 const cohost = { id: "cohost" } as Parameters<typeof booking.listBookingPages>[0];
@@ -140,6 +141,8 @@ function input(overrides: Record<string, unknown> = {}) {
         questions: [],
         meetingLink: false,
         enabled: true,
+        // What the action's schema gives a page sent with no rules.
+        rules: DEFAULT_RULES,
         ...overrides
     } as unknown as Parameters<typeof booking.updateBookingPage>[2];
 }

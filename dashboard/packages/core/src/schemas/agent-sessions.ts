@@ -14,6 +14,7 @@
 import { z } from "zod";
 import { ENIGMA_SCOPES, ENIGMA_SKILL_NAME, ENIGMA_SKILLS_OFF_MOST } from "../enigma.js";
 import { AGENT_GATE_MODES } from "../agents.js";
+import { isSafeModelId, SUBAGENT_MODES } from "../subagent-models.js";
 import {
     AGENT_EFFORT_LEVELS,
     agentTakesModel,
@@ -73,6 +74,14 @@ export const enigmaSettingsSchema = z.object({
     skillsOff: z
         .array(z.string().regex(ENIGMA_SKILL_NAME))
         .max(ENIGMA_SKILLS_OFF_MOST)
+        .nullable()
+        .default(null),
+    /** Which model each subagent runs on: by task, or one model for all. */
+    subagentModels: z
+        .object({
+            mode: z.enum(SUBAGENT_MODES),
+            model: z.string().trim().max(100).refine((value) => value === "" || isSafeModelId(value))
+        })
         .nullable()
         .default(null)
 });

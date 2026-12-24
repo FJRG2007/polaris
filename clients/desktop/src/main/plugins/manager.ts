@@ -21,6 +21,7 @@ import {
     pluginsClaiming,
     comparePluginVersions,
     readPluginSettingChange,
+    pluginSettingOfKey,
     applyPluginProfileRequest,
     exportPluginProfile,
     importPluginProfile,
@@ -35,6 +36,10 @@ import {
     holdPluginProfile,
     pluginProfileRequestSchema,
     pluginProfileValues,
+    pluginPageRequestSchema,
+    applyPluginPageRequest,
+    type PluginPageError,
+    type PluginPageRequest,
     DEFAULT_PLUGIN_PROFILE,
     NO_PLUGIN_PROFILE_HOLD,
     type DeviceAction,
@@ -160,7 +165,12 @@ export interface ProfileFiles {
 
 /** What a profile request answers: done (and the profile it was about), or why not. */
 /** A sync round's answer: the profiles as files for `sync-read`, a plain result for `sync-apply`. */
-export type ProfileSyncResult = ProfileResult | { readonly ok: true; readonly profiles: readonly { readonly id: string; readonly file: PluginProfileFile }[]; readonly marks: PluginProfileSyncMarks };
+export type ProfileSyncResult = ProfileResult | PageResult | { readonly ok: true; readonly profiles: readonly { readonly id: string; readonly file: PluginProfileFile }[]; readonly marks: PluginProfileSyncMarks };
+
+/** A page request's answer: every value after it and the page to show next, or why not. */
+export type PageResult =
+    | { readonly ok: true; readonly page: number; readonly values: Record<string, PluginSettingValue> }
+    | { readonly ok: false; readonly error: PluginPageError | "unknown" };
 
 export type ProfileResult =
     | { readonly ok: true; readonly id: string | null }
@@ -413,7 +423,7 @@ export function createPluginManager(options: ManagerOptions) {
         if (freed) await serial(applyUpdates).catch(() => undefined);
     }
 
-    /** Look at the catalog now and again later: every 6 hours, sooner after a failure, backing off while offline. */
+    /** Look at the catalog now and again later: every hour (`CHECK_EVERY_MS`), sooner after a failure, backing off while offline. */
     function scheduleCheck(ms: number): void {
         cancelCheck?.();
         cancelCheck = later(() => {
@@ -527,6 +537,36 @@ export function createPluginManager(options: ManagerOptions) {
      * changed on both sides, and stores the new marks. Actions that arrive
      * with a profile are added turned off, as an import's are.
      */
+    /** Add, rename, move, copy or delete a page, on the profile in use (or the settings file under Default). */
+    function changePages(id: string, request: PluginPageRequest): Promise<PageResult> {
+        return serial(async (): Promise<PageResult> => {
+            const plugin = (await readInstalled(options.dir)).plugins[id];
+            const manifest = plugin ? await manifestOf(id, plugin.version) : null;
+            if (!manifest) return { ok: false, error: "unknown" };
+            const active = await activeProfile(manifest);
+            const state = kept.get(id);
+            const profile = active !== DEFAULT_PLUGIN_PROFILE ? state?.profiles.list.find((item) => item.id === active) : undefined;
+            if (profile && state) {
+                const outcome = applyPluginPageRequest(manifest.settings, profile.values, request);
+                if (!outcome.ok) return outcome;
+                const list = state.profiles.list.map((item) => (item.id === active ? { ...item, values: outcome.values } : item));
+                await writePluginProfilesFile(options.dir, id, { ...state.profiles, list });
+                state.profiles = { ...state.profiles, list };
+                const values = await runningSettings(manifest);
+                supervisor.settings(id, values);
+                changed();
+                return { ok: true, page: outcome.page, values };
+            }
+            const outcome = applyPluginPageRequest(manifest.settings, await readPluginSettings(options.dir, manifest), request);
+            if (!outcome.ok) return outcome;
+            await writePluginSettings(options.dir, id, outcome.values);
+            const values = await runningSettings(manifest);
+            supervisor.settings(id, values);
+            changed();
+            return { ok: true, page: outcome.page, values };
+        });
+    }
+
     async function syncProfiles(id: string, request: PluginProfileSyncRequest): Promise<ProfileSyncResult> {
         const files = options.profileFiles;
         if (!files) return { ok: false, error: "unknown" };
@@ -595,6 +635,8 @@ export function createPluginManager(options: ManagerOptions) {
     return {
         /** A page started or stopped watching a plugin's live values: it meters its channels only meanwhile. */
         watchLive: (id: string, on: boolean) => supervisor.watch(id, on),
+        setLocked: (on: boolean) => supervisor.locked(on),
+        isLocked: () => supervisor.isLocked(),
         /** Start what should run. Reads `installed.json` only. */
         start: () => serial(reconcile),
 
@@ -790,7 +832,7 @@ export function createPluginManager(options: ManagerOptions) {
                 if (!change) return null;
                 // A grouped setting changes the profile in use; one in no group, and any under Default, the settings file.
                 const active = await activeProfile(manifest);
-                const grouped = manifest.settings.find((setting) => setting.key === change.key)?.group !== undefined;
+                const grouped = pluginSettingOfKey(manifest.settings, change.key)?.group !== undefined;
                 const state = kept.get(id);
                 if (active !== DEFAULT_PLUGIN_PROFILE && grouped && state) {
                     const list = state.profiles.list.map((item) => (item.id === active ? { ...item, values: { ...item.values, [change.key]: change.value } } : item));
@@ -808,6 +850,8 @@ export function createPluginManager(options: ManagerOptions) {
 
         /** Create, rename, delete, set the rules of, or pick one of a plugin's profiles (`pluginProfileRequestSchema`). */
         profile(id: string, raw: unknown): Promise<ProfileSyncResult> {
+            const page = pluginPageRequestSchema.safeParse(raw);
+            if (page.success) return changePages(id, page.data);
             const transfer = pluginProfileTransferSchema.safeParse(raw);
             if (transfer.success) return transferProfile(id, transfer.data);
             const sync = pluginProfileSyncRequestSchema.safeParse(raw);

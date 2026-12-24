@@ -2,13 +2,21 @@
     "session": {
         "opened": "Your account was signed in to",
         "closed": "{count, plural, one {A session was signed out} other {# sessions were signed out}}",
-        "awaitingApproval": "A new sign-in is waiting for your approval"
+        "awaitingApproval": "A new sign-in is waiting for your approval",
+        "newDevice": "Your account was signed in to from a new device",
+        "newDeviceHeld": "A new device is trying to sign in to your account",
+        "newDeviceRefused": "A sign-in from a new device was refused",
+        "geoHeld": "A sign-in was held for a security check",
+        "geoHeldBody": "Its location looked like {country} ({ip}), which this account's rules do not allow, but that could not be confirmed. It had to prove who it was again."
     },
     "breach": {
         "signedOut": "{reason} It has been signed out.",
         "reasons": {
             "client": "It was used from a different browser and system than the one it was opened in.",
-            "address": "It was used from a different network address than the one it was opened at."
+            "address": "It was used from a different network address than the one it was opened at.",
+            "token-reuse": "An old copy of its session cookie was used after the browser had moved on to a newer one, so the session existed in two places.",
+            "platform": "It was used from a different operating system than the one it was opened on.",
+            "device-key": "The browser using it answered with the wrong device key."
         },
         "device": "Your device",
         "whoever": "Whoever used it:",
@@ -49,9 +57,7 @@
         "account_2fa_trusted_devices_revoked": "Every remembered device was removed",
         "account_passkey_removed": "A passkey was removed from your account",
         "account_passkey_added": "A passkey was added to your account",
-        "chat_device_added": "A new device joined your encrypted chats",
-        "chat_device_added_body": "It opens your encrypted messages, earlier ones included. If you do not recognize it, remove it on the sessions page.",
-        "chat_device_added_no_key_body": "It opens new messages from now on, but your chat key is not on it, so earlier ones will not open there: scan the sign-in code from a device that has the key, or enter your recovery code. Not yours? Remove it on the sessions page.",
+        "device_joined": "Two of your devices were joined into one",
         "chat_device_removed": "A device was removed from your encrypted chats",
         "vault_passkey_added": "A passkey can now unlock your vault",
         "vault_passkey_removed": "A passkey can no longer unlock your vault",
@@ -85,7 +91,13 @@
         "account_oauth_ip_rule_changed": "Where a connected AI assistant may connect from was changed",
         "account_oauth_network_exception_changed": "An exception to your account's network rules was changed on a connected AI assistant",
         "account_oauth_replay_detected": "A connected assistant was disconnected because its token was used twice",
-        "advice": "If this was not you, change your password and sign out every other device."
+        "advice": "If this was not you, change your password and sign out every other device.",
+        "key_device_added": "New device added to your encrypted chats",
+        "key_device_added_body": "{origin}, at {at}. It reads your encrypted chats and files, earlier ones included. Not yours? Remove it on the sessions page.",
+        "key_device_waiting": "A new device is waiting for your approval",
+        "key_device_waiting_body": "{origin}, at {at}. It gets your encrypted chats and files only once you approve it on a device that already has them. Not yours? Deny it and remove it on the sessions page.",
+        "account_passkey_disabled": "A passkey on your account was disabled",
+        "account_passkey_enabled": "A passkey on your account was enabled again"
     },
     "friends": {
         "somebody": "Somebody",
@@ -143,6 +155,13 @@
         "anAccount": "An account",
         "subjectSaid": "{who}: {detail}"
     },
+    "transfers": {
+        "somebody": "Somebody",
+        "offeredTitle": "{from} wants to hand you {name}",
+        "offeredBody": "Accept it to take it over, or turn it down. The offer ends in one day.",
+        "acceptedTitle": "{who} accepted {name}",
+        "declinedTitle": "{who} turned down {name}"
+    },
     "orgs": {
         "somebody": "Somebody",
         "invitedTitle": "{from} invited you to {org}",
@@ -191,11 +210,12 @@
         "driveOffBody": "Somebody tried to open a file from Google Drive, but the Google Drive API is disabled in the Google Cloud project Polaris signs in with. Enable it in that project's Google Cloud console, then they can try again."
     },
     "modelKeys": {
-        "expiringTitle": "{whose, select, mine {Your} other {The deployment''s}} {provider} key \"{name}\" expires soon",
-        "expiredTitle": "{whose, select, mine {Your} other {The deployment''s}} {provider} key \"{name}\" expired",
+        "expiringTitle": "{whose, select, mine {Your} org {Your organization''s} other {The deployment''s}} {provider} key \"{name}\" expires soon",
+        "expiredTitle": "{whose, select, mine {Your} org {Your organization''s} other {The deployment''s}} {provider} key \"{name}\" expired",
         "expiringBody": "{count} day(s) left. Replace the key here and runs keep working; leave it and they stop on the day.",
         "expiredMine": "It is no longer used. Runs fall back to the next key in your list, or to the deployment's.",
-        "expiredDeployment": "It is no longer used. Runs fall back to the next key in the list, or to whatever each account brought itself."
+        "expiredDeployment": "It is no longer used. Runs fall back to the next key in the list, or to whatever each account brought itself.",
+        "expiredOrg": "It is no longer used. Calls for the organization fall back to its next key, or to the deployment's."
     },
     "appUpdate": {
         "readyTitle": "{name} {version} is available",
@@ -356,6 +376,7 @@
         "unreachableBody": "Polaris could not reach the storage {name}, so new uploads are being kept on this server, where they stay readable. Check that the device is on and connected, or point uploads at another storage.",
         "unreachableGone": "Polaris could not reach the storage {name}, and looked for it across the local network: it is not answering anywhere, so it is off or disconnected. New uploads are kept on this server meanwhile and move to it once it answers again.",
         "unreachableAnswering": "Polaris could not use the storage {name}. It answers at {address}, but would not take the file: check its sign-in and share in the storage settings. New uploads are kept on this server meanwhile and move to it once it takes them.",
+        "unreachableUnverified": "Polaris could not reach the storage {name}. {device} answers at {address}, but Polaris could not check that it is {name}, so its password is not sent there. If it is, confirm it on the uploads screen. New uploads are kept on this server meanwhile.",
         "unreachableImpostor": "Polaris could not reach the storage {name}. A different device answers at {address} ({device}), so the password of {name} is not sent there, and {name} was not found anywhere else on the network. Check the address on the uploads screen. New uploads are kept on this server meanwhile.",
         "unreachableCandidates": "Polaris could not reach the storage {name}. {count, plural, one {An SMB server answers} other {# SMB servers answer}} on the network, the first at {address} ({device}), but Polaris has no record of who {name} is, so it cannot tell whether that is it. If it is, choose it on the uploads screen. New uploads are kept on this server meanwhile.",
         "signInRefusedTitle": "Polaris cannot sign in to {name}",
@@ -383,9 +404,9 @@
     },
     "volume": {
         "downTitle": "{service} cannot read its NAS volumes",
-        "unreachableBody": "Polaris cannot reach {storage}, where the volumes of {service} live ({volumes}). The service is still running, but cannot read or write those files. Check that the device is on and connected: Polaris reconnects it on its own as soon as it answers.",
-        "unreachableSharingOffBody": "{storage} answers, but its file sharing refuses the connection, so {service} cannot read or write its volumes ({volumes}). File sharing is off on the NAS or it is restarting: turn SMB back on in its settings, or wait for it to finish. Polaris reconnects on its own.",
-        "unreachableHostDownBody": "Nothing answers at the address of {storage}, where the volumes of {service} live ({volumes}). The NAS is off, unplugged or on another network. Turn it on or reconnect it: Polaris reconnects on its own as soon as it answers.",
+        "unreachableBody": "Polaris cannot reach {storage}, where the volumes of {service} live ({volumes}). The service is stopped so nothing is written to this server's disk instead. Check that the device is on and connected: Polaris reconnects it and starts the service on its own as soon as it answers.",
+        "unreachableSharingOffBody": "{storage} answers, but its file sharing refuses the connection, so {service} cannot read or write its volumes ({volumes}). File sharing is off on the NAS or it is restarting: turn SMB back on in its settings, or wait for it to finish. Polaris reconnects on its own, and {service} is stopped until then.",
+        "unreachableHostDownBody": "Nothing answers at the address of {storage}, where the volumes of {service} live ({volumes}). The NAS is off, unplugged or on another network. Turn it on or reconnect it: Polaris reconnects on its own as soon as it answers, and {service} is stopped until then.",
         "unreachableNotConfirmedBody": "{storage} answers at its address, but now calls itself {device}, so Polaris does not send it the password and {service} cannot use its volumes ({volumes}). If it is your device, an administrator can confirm it under Uploads.",
         "detachedBody": "The volumes of {service} ({volumes}) do not answer inside the service, although {storage} does, and restarting the service did not bring them back. Redeploy the service; if that fails too, its deploy log says why.",
         "backTitle": "{service} can read its NAS volumes again",
@@ -541,7 +562,29 @@
         "ipTitle": "Your public IP changed",
         "ipBody": "Your connection's public address went from {previous} to {current}. Anything outside that points at the old one stops reaching you until it is updated.",
         "unreachableTitle": "Polaris is not reachable from outside",
-        "unreachableBody": "The internet works, but this dashboard's public name no longer points at your connection's address, so nobody outside your network can reach it. Check the domain in Settings."
+        "unreachableBody": "The internet works, but this dashboard's public name no longer points at your connection's address, so nobody outside your network can reach it. Check the domain in Settings.",
+        "speed": {
+            "slow": {
+                "downTitle": "Downloads are slow",
+                "downBody": "The last speed tests measured {value} down, against a usual {normal}.",
+                "upTitle": "Uploads are slow",
+                "upBody": "The last speed tests measured {value} up, against a usual {normal}.",
+                "latencyTitle": "The connection responds slowly",
+                "latencyBody": "The last speed tests measured {value} of latency, against a usual {normal}.",
+                "bufferbloatTitle": "The connection lags under load",
+                "bufferbloatBody": "While busy, the line adds {value} of latency, against a usual {normal}."
+            },
+            "back": {
+                "downTitle": "Downloads are back to normal",
+                "downBody": "The last speed test measured {value} down, close to the usual {normal}.",
+                "upTitle": "Uploads are back to normal",
+                "upBody": "The last speed test measured {value} up, close to the usual {normal}.",
+                "latencyTitle": "Latency is back to normal",
+                "latencyBody": "The last speed test measured {value} of latency, close to the usual {normal}.",
+                "bufferbloatTitle": "The connection no longer lags under load",
+                "bufferbloatBody": "While busy, the line adds {value} of latency, close to the usual {normal}."
+            }
+        }
     },
     "backupAccess": {
         "onTitle": "{domain} is on backup access",
@@ -560,6 +603,37 @@
         "movedBody": "This server's address on your network changed from {from} to {to}. Open it at https://{to} or http://{name} - links to {from} no longer work. To keep the address, reserve {to} for this server in your router's DHCP settings.",
         "movedBodyDns": "This server's address on your network changed from {from} to {to}. Open it at https://{to} or http://{name} - links to {from} no longer work. The network filter moved too: devices that use {from} as their DNS server need {to} now. To keep the address, reserve {to} for this server in your router's DHCP settings."
     },
+    "diskHealth": {
+        "thisServer": "This server",
+        "criticalTitle": "A disk in {server} is failing",
+        "warningTitle": "A disk in {server} needs attention",
+        "actCritical": "Back up now and replace the disk. Polaris is already copying its own data off this machine; check that your services' data is copied too.",
+        "actCriticalLocal": "Back up now and replace the disk. Polaris is copying its own data, but only to this same disk: add a NAS as a destination in Backups so a copy survives it.",
+        "actCriticalNoBackup": "Back up what runs on it now and replace the disk before it stops answering.",
+        "actWarning": "Plan to replace the disk and keep a backup of what is on it.",
+        "finding": {
+            "smartFailed": "{disk} reports that it is failing.",
+            "nvmeCritical": "{disk} raised a critical warning of its own (code {value}).",
+            "spareLow": "{disk} has almost no spare capacity left ({value}%), so it can no longer repair itself.",
+            "mediaErrors": "{disk} has data it could not read back correctly ({value} errors).",
+            "mediaErrorsSteady": "{disk} once failed to read some data ({value} errors), and it has not happened again.",
+            "wornOut": "{disk} has used {value}% of its rated life.",
+            "wearHigh": "{disk} has used {value}% of its rated life and will need replacing soon.",
+            "badSectors": "{disk} has {value} damaged areas it cannot read.",
+            "remappedSectors": "{disk} has replaced {value} damaged areas with spares.",
+            "hot": "{disk} is running too hot.",
+            "kernelErrors": "The system logged {value} failed reads or writes on a disk.",
+            "kernelResets": "The system had to reset its connection to a disk {value} times.",
+            "filesystemErrors": "The files on {disk} recorded {value} errors.",
+            "readOnly": "{disk} switched to read-only because of disk errors, so nothing can be saved there."
+        }
+    },
+    "ownBackup": {
+        "createdTitle": "Polaris now backs itself up every day",
+        "createdBody": "It found {nas} and copies its own data there daily, keeping the last 14. You can change this in Backups.",
+        "proposeTitle": "Copy Polaris's own backup to your NAS",
+        "proposeBody": "Polaris's backups stay on this machine, so a failing disk would take them too. {nas} is connected: add it to the plan in Backups."
+    },
     "deadContainers": {
         "title": "{count, plural, one {Polaris removed a container that served nothing} other {Polaris removed # containers that served nothing}}",
         "line": "{name} - {feature}, {reason}",
@@ -575,7 +649,8 @@
             "backup-tunnel": "Backup access tunnel",
             "app-tunnel-named": "Service named tunnel",
             "app-tunnel-quick": "Service quick tunnel",
-            "app-tunnel-ngrok": "Service ngrok tunnel"
+            "app-tunnel-ngrok": "Service ngrok tunnel",
+            "unifi-controller": "UniFi controller"
         }
     },
     "accountAdmin": {
@@ -616,5 +691,67 @@
         "title": "Security notice from your administrator",
         "body": "This server may have been accessed by someone else. Review your sign-ins, change your password, and sign in again where you were signed out.",
         "link": "Review your security"
+    },
+    "sharedDeviceLost": {
+        "title": "Signed out on a device you share",
+        "body": "Someone who also signs in on that device reported it lost. {count, plural, one {Your session there was ended} other {Your # sessions there were ended}}. Your other devices are unaffected."
+    },
+    "memberDeviceLost": {
+        "title": "A member of {org} reported a lost device",
+        "body": "{member} reported a device lost. Review the keys and secrets they can reach."
+    },
+    "receipt": {
+        "line": "Receipt: {token}",
+        "mailLine": "Message receipt: {token}",
+        "mailCheck": "Check it came from Polaris: {url}",
+        "mailCheckLink": "Check it came from Polaris"
+    },
+    "starlink": {
+        "offlineTitle": "The Starlink dish is not answering",
+        "offlineBody": "Polaris cannot reach the dish it was watching. Check that it has power and that the Starlink router is on.",
+        "obstructionTitle": "The Starlink dish is blocked",
+        "obstructionBody": "{percent}% of the dish's view of the sky has been blocked for several minutes. Look for a tree, a roof edge or anything new in its way.",
+        "outageTitle": "Starlink lost the connection",
+        "outageBody": "The dish was offline for {seconds} s because of {cause}.",
+        "causes": {
+            "unknown": "an unknown cause",
+            "booting": "the dish starting up",
+            "stowed": "the dish being stowed",
+            "thermalShutdown": "overheating",
+            "noSchedule": "no satellite schedule",
+            "noSats": "no satellites in view",
+            "obstructed": "an obstruction",
+            "noDownlink": "no downlink",
+            "noPings": "no replies from Starlink",
+            "actuatorActivity": "the dish moving",
+            "cableTest": "a cable test",
+            "sleeping": "sleep schedule",
+            "skySearch": "searching the sky",
+            "inhibitRf": "transmission being inhibited"
+        }
+    },
+    "routerAlerts": {
+        "lineDownTitle": "{count, plural, one {An internet line is down} other {# internet lines are down}}",
+        "lineDownBody": "{names} on {router} stopped answering.",
+        "lineUpTitle": "{count, plural, one {An internet line is back} other {# internet lines are back}}",
+        "lineUpBody": "{names} on {router} works again after {duration}.",
+        "apOfflineTitle": "{count, plural, one {An access point is offline} other {# access points are offline}}",
+        "apOfflineBody": "{names} stopped answering.",
+        "apOnlineTitle": "{count, plural, one {An access point is back} other {# access points are back}}",
+        "apOnlineBody": "{names} answers again after {duration}.",
+        "newDeviceTitle": "{count, plural, one {A new device joined} other {# new devices joined}}",
+        "newDeviceBody": "{count, plural, one {A device} other {# devices}} never seen before connected to {network}.",
+        "linesFoundTitle": "A second internet line was found",
+        "linesFoundBody": "{router}: {primary} is now the primary line and {backups} takes over if it fails. You can change the order in Router.",
+        "noNetwork": "a network",
+        "unreachableTitle": "{router} is not answering",
+        "unreachableBody": "Polaris cannot reach {router}. Check that it has power and is on the network.",
+        "applyFailedTitle": "{router} refused a change",
+        "andMore": "{names} and {others} more",
+        "duration": {
+            "seconds": "{value, plural, one {# second} other {# seconds}}",
+            "minutes": "{value, plural, one {# minute} other {# minutes}}",
+            "hours": "{value, plural, one {# hour} other {# hours}}"
+        }
     }
 }

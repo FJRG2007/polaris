@@ -116,9 +116,7 @@ export function TailscaleCard() {
                     {!on ? (
                         <div className="flex flex-col gap-3">
                             {limited ? (
-                                <p className={settingType.hint}>
-                                    {t("domains.tailscale.limited")}
-                                </p>
+                                <p className={settingType.hint}>{t("domains.tailscale.limited")}</p>
                             ) : null}
                             <p className={settingType.hint}>
                                 {view.hasAuthKey
@@ -274,7 +272,7 @@ function StateLine({ view }: { view: TailscaleView }) {
                     </dd>
                 </>
             ) : null}
-            {state === "connected" ? (
+            {state === "connected" && peers !== null ? (
                 <>
                     <dt className="text-muted-foreground">{t("domains.tailscale.devices")}</dt>
                     <dd className="min-w-0 truncate">
@@ -332,9 +330,7 @@ function AppList(props: {
             ) : (
                 <>
                     {!connected ? (
-                        <p className={settingType.hint}>
-                            {t("domains.tailscale.appsWaiting")}
-                        </p>
+                        <p className={settingType.hint}>{t("domains.tailscale.appsWaiting")}</p>
                     ) : null}
                     <ul className="flex flex-col divide-y divide-border">
                         {view.apps.map((app) => (
@@ -389,10 +385,7 @@ function AppRow(props: {
                     </span>
                 )}
                 {app.appName ? (
-                    <span
-                        className={cn(settingType.hint, "min-w-0 truncate")}
-                        title={app.hostname}
-                    >
+                    <span className={cn(settingType.hint, "min-w-0 truncate")} title={app.hostname}>
                         {app.hostname}
                     </span>
                 ) : null}
@@ -459,7 +452,12 @@ function Toggle(props: {
 
 function Notice({ children }: { children: React.ReactNode }) {
     return (
-        <p className={cn(settingType.small, "break-words rounded-md border border-warning-edge bg-warning-soft px-3 py-2 text-muted-foreground")}>
+        <p
+            className={cn(
+                settingType.small,
+                "break-words rounded-md border border-warning-edge bg-warning-soft px-3 py-2 text-muted-foreground"
+            )}
+        >
             {children}
         </p>
     );

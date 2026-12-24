@@ -25,6 +25,7 @@
  * takes the resolved ids, so there is exactly one place that answers "may they".
  */
 
+import { MEMBER_GRANT_SELECT, orgMemberGrants } from "@/lib/orgs/member-grants";
 import * as core from "@polaris/core";
 import { prisma, type Prisma } from "@polaris/db";
 import { scopeOrgIdFor } from "@/lib/workspace-scope";
@@ -86,7 +87,7 @@ export async function resolveSpaceRole(
                     ownerId: true,
                     members: {
                         where: { userId: actor.id },
-                        select: { role: true, restricted: true }
+                        select: MEMBER_GRANT_SELECT
                     },
                     roles: { select: { slug: true, permissions: true } }
                 }
@@ -102,7 +103,7 @@ export async function resolveSpaceRole(
     // when they opened it. Below that, being on the roster is not itself a way in.
     if (space.org) {
         if (space.org.ownerId === actor.id) return "owner";
-        if (orgRoleGrants(space.org, "spaces.manage")) return "admin";
+        if (orgMemberGrants(space.org, "spaces.manage")) return "admin";
     }
 
     let role: core.SpaceRole | null = null;
@@ -141,40 +142,6 @@ async function spaceGrantRole(actor: TaskActor, spaceId: string): Promise<core.S
     if (await canOn(actor.id, "tasks.manage", ref)) return "member";
     if (await canOn(actor.id, "tasks.read", ref)) return "guest";
     return null;
-}
-
-/**
- * Whether the role this actor holds in an organization carries a permission,
- * answered from what the space query already fetched.
- *
- * Inline rather than a call into the organizations service, because doing it
- * there would mean a second round trip per space on a screen that resolves one
- * per row. A membership naming a role no row answers for falls back to what that
- * slug has always meant, exactly as `resolveOrgAccess` does.
- */
-function orgRoleGrants(
-    org: { members: { role: string }[]; roles: { slug: string; permissions: string }[] },
-    permission: core.OrgPermission
-): boolean {
-    const slug = org.members[0]?.role;
-    if (!slug) return false;
-    const row = org.roles.find((role) => role.slug === slug);
-    if (!row)
-        return core.hasOrgPermission(core.ORG_SYSTEM_ROLES[slug]?.permissions ?? [], permission);
-    try {
-        const parsed: unknown = JSON.parse(row.permissions);
-        // Anything unreadable grants nothing, which is the safe direction for a
-        // permission list.
-        return (
-            Array.isArray(parsed) &&
-            core.hasOrgPermission(
-                parsed.filter((v): v is string => typeof v === "string"),
-                permission
-            )
-        );
-    } catch {
-        return false;
-    }
 }
 
 /** Resolve the space role or refuse. Returns the role so the caller can branch

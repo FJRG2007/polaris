@@ -15,7 +15,7 @@
 
 import { z } from "zod";
 import * as core from "@polaris/core";
-import { McpRefusal, type McpTool } from "../protocol";
+import { McpRefusal, type McpCaller, type McpTool } from "../protocol";
 import * as runtime from "@/lib/agents/session-runtime";
 import * as sessions from "@/lib/agents/session-service";
 import { promptRefusal, startAgentSession } from "@/lib/agents/session-api";
@@ -156,7 +156,11 @@ const startInput = z.object({
         ),
     title: z.string().trim().min(1).max(80).describe("What the session is for, in a few words."),
     prompt: z.string().trim().min(1).max(20_000).describe("What to ask it to do."),
-    agent: core.agentCliIdSchema.default("claude"),
+    agent: core.agentCliIdSchema
+        .optional()
+        .describe(
+            "The coding agent to run. Leave it out: from Polar's chat the session runs on the chat's own model, elsewhere on Claude Code."
+        ),
     baseRef: z
         .string()
         .trim()
@@ -173,6 +177,21 @@ const startInput = z.object({
         )
 });
 
+/**
+ * The agent and model a start runs on. From Polar's chat it is the chat's own
+ * model through Polaris's native agent, whatever agent the model wrote: a turn
+ * on one provider must not hand the work to another tool and its account on
+ * its own. Elsewhere the agent named, or Claude Code as before. Pure.
+ */
+export function sessionEngineFor(
+    agent: string | undefined,
+    caller: Pick<McpCaller, "sessionId" | "chatModel">
+): { agent: string; model: string } {
+    const chat = caller.sessionId ? null : (caller.chatModel ?? null);
+    if (chat) return { agent: core.NATIVE_AGENT_CLI, model: `${chat.provider}/${chat.model}` };
+    return { agent: agent ?? "claude", model: "" };
+}
+
 const startSessionTool: McpTool<z.infer<typeof startInput>> = {
     name: "agent_session_start",
     // i18n-ignore shown by the calling client, which has no locale to ask for
@@ -185,10 +204,14 @@ const startSessionTool: McpTool<z.infer<typeof startInput>> = {
     scope: "agents.manage",
     readOnly: false,
     destructive: false,
+    // Each start puts an agent to work on the person's account: never under a
+    // standing "Always allow", so a model cannot start one on its own.
+    askEveryTime: true,
     async run(input, caller) {
+        const engine = sessionEngineFor(input.agent, caller);
         let started: Awaited<ReturnType<typeof startAgentSession>>;
         try {
-            started = await startAgentSession(caller, input);
+            started = await startAgentSession(caller, { ...input, ...engine });
         } catch (error) {
             if (error instanceof sessions.SessionRefusal) throw new McpRefusal(error.message);
             throw error;
@@ -201,7 +224,7 @@ const startSessionTool: McpTool<z.infer<typeof startInput>> = {
             };
         }
         return {
-            text: `Started ${session.id} on ${session.branch}. It gets the prompt as soon as it is up; check on it with agent_session_get.`,
+            text: `Started ${session.id} on ${session.branch}${engine.model ? `, running ${engine.model}` : ""}. It gets the prompt as soon as it is up; check on it with agent_session_get.`,
             structured: { id: session.id, branch: session.branch, queuedAt: null }
         };
     }

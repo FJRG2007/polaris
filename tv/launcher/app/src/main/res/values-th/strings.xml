@@ -71,4 +71,6 @@
     <string name="clock_format_system">ระบบ</string>
     <string name="clock_format_12">12 ชั่วโมง</string>
     <string name="clock_format_24">24 ชั่วโมง</string>
+    <string name="festival_christmas_greeting">สุขสันต์วันคริสต์มาส</string>
+    <string name="festival_new_year_greeting">สวัสดีปีใหม่</string>
 </resources>

@@ -107,6 +107,40 @@ export function stopTyping(channelId: string, only?: ReadonlySet<string>): void 
     changed(channelId);
 }
 
+interface Frame {
+    readonly userId: string;
+    readonly name: string;
+    readonly activity: string;
+    readonly at: number;
+}
+
+/**
+ * `entries` with `typist` in it, and `entries` itself when that person is
+ * already listed doing the same thing under the same name. The composer repeats
+ * its frame every few seconds while somebody writes, and a new list on each one
+ * redraws the whole conversation that holds it, so the time of the frame goes
+ * to `seen` instead, which is what `liveTypists` reads. Pure apart from `seen`.
+ */
+export function withTypist<T extends Frame>(entries: readonly T[], typist: T, seen: Map<string, number>): readonly T[] {
+    seen.set(typist.userId, typist.at);
+    const listed = entries.find((entry) => entry.userId === typist.userId);
+    if (listed && listed.name === typist.name && listed.activity === typist.activity) return entries;
+    return [...entries.filter((entry) => entry.userId !== typist.userId), typist];
+}
+
+/**
+ * Typists whose latest frame - from `seen`, else their own - is younger than
+ * the TTL. Returns `entries` itself when nobody expired, and forgets the
+ * expired ones in `seen`. Pure apart from `seen`.
+ */
+export function liveTypists<T extends Frame>(entries: readonly T[], seen: Map<string, number>, now: number): readonly T[] {
+    const fresh = (entry: T) => now - (seen.get(entry.userId) ?? entry.at) < TYPING_TTL_MS;
+    if (entries.every(fresh)) return entries;
+    const kept = entries.filter(fresh);
+    for (const entry of entries) if (!kept.includes(entry)) seen.delete(entry.userId);
+    return kept;
+}
+
 /** Typists that write no message of their own account: an agent's answer is
  *  written in place, and changing a message in place is how it lands. */
 const AGENT_TYPISTS: ReadonlySet<string> = new Set(["polar"]);

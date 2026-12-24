@@ -22,6 +22,7 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import * as core from "@polaris/core";
 import { useMail } from "./mail-shell";
+import { filterLikeHref } from "./filter-like";
 import { MessageBody } from "./message-body";
 import { spamReasonText } from "./spam-reason";
 import { mailRefusalText } from "@/lib/mailbox/refusal-text";
@@ -163,7 +164,7 @@ export function ThreadView({
     onChange?: (change: MailAction | ThreadPatch) => ((accepted: boolean) => void) | void;
     /** Stop somebody writing, from the header of one of their messages. The
      *  list's own menu offers the same thing on a row. */
-    onBlock?: (accountId: string, address: string) => void;
+    onBlock?: (accountId: string, address: string, name?: string) => void;
 }) {
     const { refreshMailbox, reloadLists, openComposer, accounts, accountColor, askFolderRole } =
         useMail();
@@ -532,7 +533,7 @@ export function ThreadView({
             {/* Wrapping, so a narrow pane puts the actions on a line of their
                 own: kept beside the subject on a phone, nine buttons left it no
                 room at all, and it was printed one letter to a line. */}
-            <header className="flex shrink-0 flex-wrap items-start gap-2 border-b border-border px-4 py-3">
+            <header className="flex shrink-0 flex-wrap items-start gap-2 border-b border-border px-2 py-2 sm:px-4 sm:py-3">
                 {onBack ? (
                     <Button
                         data-swipe-back
@@ -549,7 +550,7 @@ export function ThreadView({
                     {/* The whole subject, wrapped, as every mail client shows the
                         one being read: the list is where it is cut short, and the
                         reading pane is where somebody goes to see the rest. */}
-                    <h2 className="break-words text-[17px] font-semibold tracking-tight [overflow-wrap:anywhere]">
+                    <h2 className="break-words text-[16px] sm:text-[17px] font-semibold tracking-tight [overflow-wrap:anywhere]">
                         {thread.subject ? (
                             <Marked text={thread.subject} needles={needles} />
                         ) : (
@@ -586,18 +587,16 @@ export function ThreadView({
                     >
                         <Reply className="size-4 shrink-0" aria-hidden />
                     </Button>
-                    {newest.to.length + newest.cc.length > 1 ? (
-                        <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label={t("thread.replyAll")}
-                            title={t("thread.replyAll")}
-                            disabled={answering}
-                            onClick={() => answer("reply-all")}
-                        >
-                            <ReplyAll className="size-4 shrink-0" aria-hidden />
-                        </Button>
-                    ) : null}
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={t("thread.replyAll")}
+                        title={t("thread.replyAll")}
+                        disabled={answering}
+                        onClick={() => answer("reply-all")}
+                    >
+                        <ReplyAll className="size-4 shrink-0" aria-hidden />
+                    </Button>
                     <Button
                         variant="ghost"
                         size="icon"
@@ -766,7 +765,7 @@ export function ThreadView({
 
             <div
                 ref={scroller}
-                className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3"
+                className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-2 sm:px-4 sm:py-3"
             >
                 <ul className="space-y-1.5">
                     {shown.map((entry) =>
@@ -825,16 +824,14 @@ export function ThreadView({
                         <Reply className="size-4 shrink-0" aria-hidden />
                         {t("thread.reply")}
                     </Button>
-                    {newest.to.length + newest.cc.length > 1 ? (
-                        <Button
-                            variant="secondary"
-                            disabled={answering}
-                            onClick={() => answer("reply-all")}
-                        >
-                            <ReplyAll className="size-4 shrink-0" aria-hidden />
-                            {t("view.replyAll")}
-                        </Button>
-                    ) : null}
+                    <Button
+                        variant="secondary"
+                        disabled={answering}
+                        onClick={() => answer("reply-all")}
+                    >
+                        <ReplyAll className="size-4 shrink-0" aria-hidden />
+                        {t("view.replyAll")}
+                    </Button>
                     <Button variant="ghost" disabled={answering} onClick={() => answer("forward")}>
                         <Forward className="size-4 shrink-0" aria-hidden />
                         {t("thread.forward")}
@@ -845,23 +842,7 @@ export function ThreadView({
     );
 }
 
-/**
- * Where "Filter messages like this" leads: the filters screen, opened on this
- * mailbox with a filter already written from this message - its sender, and a
- * subject of the same shape (see `mailSubjectShape`).
- */
-export function filterLikeHref(
-    accountId: string,
-    sender: string,
-    subject: string,
-    senderName = ""
-): string {
-    const query = new URLSearchParams({ account: accountId });
-    if (sender) query.set("from", sender);
-    if (senderName.trim()) query.set("name", senderName.trim());
-    if (subject.trim()) query.set("similar", subject.trim());
-    return `/mail/settings/rules?${query.toString()}`;
-}
+export { filterLikeHref };
 
 /**
  * What else can be done to the conversation as a whole: pin it to the top, mute
@@ -1210,7 +1191,7 @@ function MessageCard({
     /** Which mailbox this is in, so an address in the header can be blocked -
      *  a block is a rule and a rule belongs to a mailbox. */
     accountId: string;
-    onBlock?: (accountId: string, address: string) => void;
+    onBlock?: (accountId: string, address: string, name?: string) => void;
     onToggle: () => void;
     onRead?: () => ((accepted: boolean) => void) | void;
     /** The emoji people reacted to this message with. */
@@ -1381,7 +1362,6 @@ function MessageCard({
             if (!held) setStarred(!next);
         });
     };
-    const several = message.to.length + message.cc.length > 1;
 
     return (
         <li
@@ -1575,15 +1555,13 @@ function MessageCard({
                                     <Reply className="size-3.5 shrink-0" aria-hidden />
                                     {t("thread.reply")}
                                 </DropdownMenuItem>
-                                {several ? (
-                                    <DropdownMenuItem
-                                        disabled={answering}
-                                        onSelect={() => onAnswer("reply-all")}
-                                    >
-                                        <ReplyAll className="size-3.5 shrink-0" aria-hidden />
-                                        {t("thread.replyAll")}
-                                    </DropdownMenuItem>
-                                ) : null}
+                                <DropdownMenuItem
+                                    disabled={answering}
+                                    onSelect={() => onAnswer("reply-all")}
+                                >
+                                    <ReplyAll className="size-3.5 shrink-0" aria-hidden />
+                                    {t("thread.replyAll")}
+                                </DropdownMenuItem>
                                 <DropdownMenuItem
                                     disabled={answering}
                                     onSelect={() => onAnswer("forward")}
@@ -1632,7 +1610,7 @@ function MessageCard({
             </div>
 
             {open ? (
-                <div className="border-t border-border px-3 py-3">
+                <div className="border-t border-border px-1.5 py-3 sm:px-3">
                     {failed ? (
                         <p className="text-[13px] text-danger">{failed}</p>
                     ) : readable ? (

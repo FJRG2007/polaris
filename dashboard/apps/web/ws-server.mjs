@@ -41,14 +41,35 @@ import {
     DEFAULT_SCROLLBACK_BYTES,
     attachServerShell,
     sendPaced,
+    viewerFlow,
     createSessionRegistry,
+    endedAccounts,
     positiveInt,
+    readBody,
     safeEqual,
     sessionsRequest
 } from "./terminal-sessions.mjs";
 import { followConsole } from "./console-follow.mjs";
 import { RUNNER_LIMITS, RUNNER_SOCKET_PATH, createRunnerSidecar } from "./runner-sidecar.mjs";
-import { TERMINAL_CLOSE, TERMINAL_LIMITS, TERMINAL_SOCKET_PATH, createTerminalRelay } from "./terminal-relay.mjs";
+import {
+    TERMINAL_CLOSE,
+    TERMINAL_LIMITS,
+    TERMINAL_SOCKET_PATH,
+    createTerminalRelay
+} from "./terminal-relay.mjs";
+import { SUPPORT_LIMITS, SUPPORT_SOCKET_PATH, createSupportRelay } from "./support-relay.mjs";
+import {
+    DESKTOP_RDP_PATH,
+    DESKTOP_VNC_PATH,
+    createDesktopGateway,
+    createVolumeSpentSet,
+    desktopCallbacks,
+    gatewayDir,
+    gatewaySecret,
+    probeRequest,
+    sharedTicketKey,
+    ticketKey
+} from "./desktop-gateway.mjs";
 import os from "node:os";
 
 const port = Number(process.env.POLARIS_WS_PORT || 3001);
@@ -77,6 +98,7 @@ for (const signal of ["SIGTERM", "SIGINT"]) {
     process.once(signal, () => {
         sessions.endAll(1001, "session ended");
         terminals.endAll(1001, "going away");
+        support.endAll();
         for (const ws of liveTerminals.keys()) ws.close(1001, "session ended");
         setTimeout(() => process.exit(0), 500).unref();
     });
@@ -95,7 +117,7 @@ for (const signal of ["SIGTERM", "SIGINT"]) {
 const liveTerminals = new Map();
 
 function endUser(userId) {
-    let ended = sessions.endUser(userId);
+    let ended = sessions.endUser(userId) + support.endUser(userId);
     for (const [ws, owner] of liveTerminals) {
         if (owner !== userId) continue;
         liveTerminals.delete(ws);
@@ -109,21 +131,13 @@ setInterval(() => void checkStanding(), 60_000).unref();
 
 async function checkStanding() {
     const userIds = [...new Set([...sessions.userIds(), ...liveTerminals.values()])];
-    if (userIds.length === 0) return;
-    try {
-        const res = await fetch(`http://127.0.0.1:${appPort}/api/deploy/terminal/standing`, {
-            method: "POST",
-            headers: { "content-type": "application/json", "x-internal-key": internalKey },
-            body: JSON.stringify({ userIds }),
-            signal: AbortSignal.timeout(10_000)
-        });
-        if (!res.ok) return;
-        const body = await res.json();
-        const ended = Array.isArray(body?.ended) ? body.ended : [];
-        for (const userId of ended) if (typeof userId === "string") endUser(userId);
-    } catch {
-        // The web app is restarting or busy: asked again in a minute.
-    }
+    // The web app restarting or busy answers none: asked again in a minute.
+    const ended = await endedAccounts({
+        base: `http://127.0.0.1:${appPort}`,
+        internalKey,
+        userIds
+    });
+    for (const userId of ended) endUser(userId);
 }
 
 // The same port also answers the web app's loopback calls that list, rename and
@@ -140,7 +154,10 @@ const wss = new WebSocketServer({
     // Accept and echo the offered subprotocol (the ticket token).
     handleProtocols: (protocols) => [...protocols][0] ?? false
 });
-const runnerWss = new WebSocketServer({ noServer: true, maxPayload: RUNNER_LIMITS.frameBytes + 1024 });
+const runnerWss = new WebSocketServer({
+    noServer: true,
+    maxPayload: RUNNER_LIMITS.frameBytes + 1024
+});
 
 /** Polaris Terminal's remote-control relay (terminal-relay.mjs). */
 const terminals = createTerminalRelay({
@@ -165,9 +182,75 @@ const terminalWss = new WebSocketServer({
     handleProtocols: (protocols) => [...protocols][0] ?? false
 });
 
-// Two kinds of socket share the port, told apart by path: terminals, and the
-// runners on people's own computers (under the same edge prefix, so the
-// existing router reaches it).
+/**
+ * Remote support (support-relay.mjs): a helped computer and the person helping
+ * it, joined by session, every frame end-to-end encrypted.
+ */
+const support = createSupportRelay({
+    app: async (body) => {
+        const res = await fetch(`http://127.0.0.1:${appPort}/api/deploy/remote-support`, {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-internal-key": internalKey },
+            body: JSON.stringify(body),
+            signal: AbortSignal.timeout(10_000)
+        });
+        if (!res.ok) throw new Error(`remote support answered ${res.status}`);
+        return res.json();
+    }
+});
+setInterval(() => support.sweep(), 5_000).unref();
+setInterval(() => void support.checkStanding(), 60_000).unref();
+const supportWss = new WebSocketServer({
+    noServer: true,
+    maxPayload: SUPPORT_LIMITS.frameBytes + 1024,
+    // Both ends offer their ticket as the subprotocol; echo it back.
+    handleProtocols: (protocols) => [...protocols][0] ?? false
+});
+
+/**
+ * Remote desktops (desktop-gateway.mjs): RDP and VNC sessions to the computers
+ * the dashboard signed a ticket for. Their sockets count as live terminals, so
+ * an ended account's sessions are closed with the rest.
+ */
+const desktopSecret = gatewaySecret();
+const desktopKey = ticketKey(desktopSecret);
+// The dashboard signs with the key on the volume it shares with the standalone
+// gateway whenever that volume is mounted, so the sidecar - the fallback while
+// that gateway is missing or down - accepts that key as well as its own.
+// Tickets are spent on the same volume, so one used against the standalone
+// gateway is refused here too.
+const desktopSharedKey = sharedTicketKey(`${gatewayDir()}/secret`);
+const desktops = createDesktopGateway({
+    key: () => [desktopKey, desktopSharedKey()],
+    live: liveTerminals,
+    spent: createVolumeSpentSet(gatewayDir()),
+    ...desktopCallbacks({
+        base: process.env.POLARIS_DESKTOP_CALLBACK_URL || `http://127.0.0.1:${appPort}`,
+        internalKey: desktopSecret
+    })
+});
+
+/** The Remote desktops app's Check: whether a computer answers, the same dial a session makes. */
+async function desktopProbe(req) {
+    let input = null;
+    try {
+        input = probeRequest(JSON.parse(await readBody(req, 32 * 1024)));
+    } catch {
+        input = null;
+    }
+    if (!input) return { status: 400, body: { error: "invalid body" } };
+    return { status: 200, body: await desktops.probe(input) };
+}
+const desktopWss = new WebSocketServer({
+    noServer: true,
+    maxPayload: 4 * 1024 * 1024,
+    // A VNC viewer offers its ticket as the subprotocol; echo it back.
+    handleProtocols: (protocols) => [...protocols][0] ?? false
+});
+
+// Several kinds of socket share the port, told apart by path: terminals, the
+// runners on people's own computers, remote support and remote desktops (under the same edge
+// prefix, so the existing router reaches them).
 server.on("upgrade", (req, socket, head) => {
     const path = new URL(req.url ?? "/", "http://sidecar").pathname;
     const target =
@@ -175,9 +258,13 @@ server.on("upgrade", (req, socket, head) => {
             ? runnerWss
             : path === TERMINAL_SOCKET_PATH
               ? terminalWss
-              : path === "/api/deploy/ws"
-                ? wss
-                : null;
+              : path === SUPPORT_SOCKET_PATH
+                ? supportWss
+                : path === DESKTOP_RDP_PATH || path === DESKTOP_VNC_PATH
+                  ? desktopWss
+                  : path === "/api/deploy/ws"
+                    ? wss
+                    : null;
     if (!target) {
         socket.destroy();
         return;
@@ -185,8 +272,18 @@ server.on("upgrade", (req, socket, head) => {
     target.handleUpgrade(req, socket, head, (ws) => target.emit("connection", ws, req));
 });
 runnerWss.on("connection", (ws, req) => runners.acceptRunner(ws, req));
+desktopWss.on("connection", (ws, req) => {
+    ws.on("error", (err) =>
+        console.error(`polaris ws: remote desktop socket error - ${err?.message ?? err}`)
+    );
+    const path = new URL(req.url ?? "/", "http://sidecar").pathname;
+    if (path === DESKTOP_VNC_PATH) void desktops.acceptVnc(ws, req);
+    else desktops.acceptRdp(ws);
+});
 terminalWss.on("connection", (ws, req) => {
-    ws.on("error", (err) => console.error(`polaris ws: terminal relay socket error - ${err?.message ?? err}`));
+    ws.on("error", (err) =>
+        console.error(`polaris ws: terminal relay socket error - ${err?.message ?? err}`)
+    );
     const header = String(req.headers.authorization ?? "");
     const role = new URL(req.url ?? "/", "http://sidecar").searchParams.get("role") ?? "";
     const headers = {};
@@ -198,7 +295,9 @@ terminalWss.on("connection", (ws, req) => {
     // one-shot ticket arrives as the subprotocol instead.
     const token =
         role === "viewer"
-            ? String(req.headers["sec-websocket-protocol"] ?? "").split(",")[0].trim()
+            ? String(req.headers["sec-websocket-protocol"] ?? "")
+                  .split(",")[0]
+                  .trim()
             : header.startsWith("Bearer ")
               ? header.slice(7).trim()
               : "";
@@ -208,6 +307,19 @@ terminalWss.on("connection", (ws, req) => {
         if (isBinary) ws.close(TERMINAL_CLOSE.protocol, "text frames only");
         else handlers.message(data.toString("utf8"));
     });
+    ws.on("close", () => handlers.close());
+});
+
+supportWss.on("connection", (ws, req) => {
+    ws.on("error", (err) =>
+        console.error(`polaris ws: remote support socket error - ${err?.message ?? err}`)
+    );
+    const role = new URL(req.url ?? "/", "http://sidecar").searchParams.get("role") ?? "";
+    const token = String(req.headers["sec-websocket-protocol"] ?? "")
+        .split(",")[0]
+        .trim();
+    const handlers = support.accept(ws, { role, token });
+    ws.on("message", (data, isBinary) => handlers.message(data, isBinary));
     ws.on("close", () => handlers.close());
 });
 
@@ -271,7 +383,8 @@ wss.on("connection", async (ws, req) => {
     }
     liveTerminals.set(ws, ticket.userId);
 
-    session.stream.on("data", (chunk) => sendPaced(ws, session.stream, chunk));
+    const flow = viewerFlow(ws, session.stream);
+    session.stream.on("data", (chunk) => sendPaced(ws, session.stream, chunk, flow.held));
     session.stream.on("close", () => ws.close());
     session.stream.on("error", () => ws.close());
 
@@ -285,6 +398,7 @@ wss.on("connection", async (ws, req) => {
                     return;
                 }
                 if (msg && msg.ping) return;
+                if (flow.control(msg)) return;
             } catch {
                 // Not JSON: fall through and treat as input bytes.
             }
@@ -311,8 +425,21 @@ async function handleInternal(req, res) {
             } catch {
                 body = null;
             }
-            answer = terminals.internal(url.pathname, body) ?? { status: 404, body: { error: "not found" } };
+            answer = terminals.internal(url.pathname, body) ?? {
+                status: 404,
+                body: { error: "not found" }
+            };
         }
+        res.writeHead(answer.status, { "content-type": "application/json" });
+        res.end(JSON.stringify(answer.body));
+        return;
+    }
+    if (url.pathname === "/desktop/probe") {
+        const key = String(req.headers["x-internal-key"] ?? "");
+        const answer =
+            req.method === "POST" && internalKey && safeEqual(key, internalKey)
+                ? await desktopProbe(req)
+                : { status: 403, body: { error: "forbidden" } };
         res.writeHead(answer.status, { "content-type": "application/json" });
         res.end(JSON.stringify(answer.body));
         return;
@@ -328,32 +455,19 @@ async function handleInternal(req, res) {
         res.end(JSON.stringify(body));
         return;
     }
-    const { status, body } = await sessionsRequest(sessions, internalKey, {
-        method: req.method,
-        url: new URL(req.url ?? "/", "http://sidecar"),
-        key: String(req.headers["x-internal-key"] ?? ""),
-        readBody: () => readBody(req)
-    }, { endUser });
+    const { status, body } = await sessionsRequest(
+        sessions,
+        internalKey,
+        {
+            method: req.method,
+            url: new URL(req.url ?? "/", "http://sidecar"),
+            key: String(req.headers["x-internal-key"] ?? ""),
+            readBody: () => readBody(req)
+        },
+        { endUser }
+    );
     res.writeHead(status, { "content-type": "application/json" });
     res.end(JSON.stringify(body));
-}
-
-function readBody(req, limit = 16 * 1024) {
-    return new Promise((resolve, reject) => {
-        let size = 0;
-        const parts = [];
-        req.on("data", (chunk) => {
-            size += chunk.length;
-            if (size > limit) {
-                reject(new Error("body too large"));
-                req.destroy();
-                return;
-            }
-            parts.push(chunk);
-        });
-        req.on("end", () => resolve(Buffer.concat(parts).toString("utf8")));
-        req.on("error", reject);
-    });
 }
 
 /**
@@ -395,6 +509,17 @@ const ATTACH_TO_AGENT = [
         // set if there is one, then the two a terminal emulator would ask for,
         // then the one tmux uses for its own panes, then the last-resort entry
         // that every ncurses install has.
+        // The mouse, on this session rather than the server, before attaching.
+        // tmux starts with it off, and an attached client is drawn on the
+        // alternate screen - where xterm.js, finding no mouse tracking, turns
+        // every turn of the wheel into up and down arrows and types them at
+        // the agent. Scrolling back through what it said was impossible, and
+        // each try was a burst of keystrokes into a prompt that was busy
+        // already. With it on, the wheel scrolls tmux's history, or reaches
+        // an agent that asked for the mouse itself. At every attach, so a
+        // session already running gets it too. Text is selected with Shift
+        // held (Option on a Mac).
+        "tmux set-option -t polaris-agent mouse on >/dev/null 2>&1;",
         'u=; for t in "$TERM" xterm-256color screen xterm ansi; do',
         // `dumb` is a terminal with no cursor addressing, so tmux refuses it
         // like a missing one - and it is what a stripped environment leaves

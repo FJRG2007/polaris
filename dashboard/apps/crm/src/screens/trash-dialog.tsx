@@ -177,7 +177,7 @@ export function TrashDialog(props: TrashDialogProps) {
                         </ul>
                     )}
                     {error ? (
-                        <p role="alert" className="py-2 text-[0.8125rem] text-destructive">
+                        <p role="alert" className="py-2 text-[0.8125rem] text-danger">
                             {error}
                         </p>
                     ) : null}

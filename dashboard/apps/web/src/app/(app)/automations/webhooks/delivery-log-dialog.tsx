@@ -115,7 +115,7 @@ export function DeliveryLogDialog({
                             {(items ?? []).map((delivery) => (
                                 <li key={delivery.id} className="flex flex-col gap-1 py-2">
                                     <div className="flex flex-wrap items-center justify-between gap-2">
-                                        <div className="flex min-w-0 flex-1 items-center gap-2">
+                                        <div className="flex min-w-0 flex-[1_1_16rem] items-center gap-2">
                                             <Badge variant={STATUS_VARIANT[delivery.status]}>
                                                 {t(`webhooks.deliveries.status.${delivery.status}`)}
                                             </Badge>
@@ -126,7 +126,7 @@ export function DeliveryLogDialog({
                                                 {delivery.event}
                                             </code>
                                         </div>
-                                        <div className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+                                        <div className="ms-auto flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
                                             <RelativeTime iso={delivery.createdAt} />
                                             <span>
                                                 {t("webhooks.deliveries.attempts", {

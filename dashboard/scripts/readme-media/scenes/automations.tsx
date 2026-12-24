@@ -11,6 +11,7 @@ import { automationFolders, automationRows } from "../fixtures/automations";
 
 const automationsStill = defineScene({
     id: "automations",
+    app: "automations",
     path: "/automations",
     actions: (ctx) => ({
         listAutomationsAction: () => ({

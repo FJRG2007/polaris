@@ -8,7 +8,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { isPublicSite, siteHost } from "@/lib/site-logo/site";
+import { isPublicSite, siteHost } from "@polaris/core/site-host";
 
 describe("isPublicSite", () => {
     it("takes public names", () => {

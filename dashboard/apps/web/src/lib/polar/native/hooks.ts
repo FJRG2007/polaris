@@ -125,7 +125,11 @@ export function readDecision(decision: HookDecision): ReadDecision {
         return {
             behavior: inner.behavior,
             message: typeof inner.message === "string" ? inner.message : "",
-            updatedInput: null,
+            // Claude Code's PermissionRequest allow may change the call's input.
+            updatedInput:
+                inner.behavior === "allow" && inner.updatedInput && typeof inner.updatedInput === "object" && !Array.isArray(inner.updatedInput)
+                    ? (inner.updatedInput as Record<string, unknown>)
+                    : null,
             always: Array.isArray(inner.updatedPermissions) && inner.updatedPermissions.length > 0
         };
     }

@@ -537,6 +537,46 @@
                     "en-US": "Opportunities",
                     "es-ES": "Oportunidades"
                 }
+            },
+            "keywords": [],
+            "permissionDefs": [],
+            "events": [],
+            "automationSteps": [],
+            "notificationKinds": [],
+            "mcpTools": [],
+            "mcpSearch": [],
+            "mcpResources": [],
+            "mcpPrompts": [],
+            "polarTools": [],
+            "launcherCommands": [],
+            "chatCommands": [],
+            "chatComponents": [],
+            "deepLinks": [],
+            "auditTypes": [],
+            "settingsAt": null,
+            "userSettingsAt": null,
+            "apiRoutes": [
+                "/api/crm"
+            ],
+            "provides": {
+                "overviewCards": [],
+                "deckActions": [],
+                "automationNodes": [
+                    "crm.trigger.record",
+                    "crm.condition.match",
+                    "crm.action.updateRecord",
+                    "crm.action.createRecord",
+                    "crm.action.createTask",
+                    "crm.action.notify",
+                    "crm.action.sendEmail",
+                    "crm.action.sendChat",
+                    "crm.action.httpRequest",
+                    "crm.action.forEach",
+                    "crm.action.waitFor"
+                ],
+                "backupSources": [],
+                "favorites": true,
+                "searchRecords": true
             }
         }
     },

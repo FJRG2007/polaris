@@ -21,10 +21,11 @@ import { cn } from "../lib/cn";
 import { FLOATING_MOTION } from "../lib/motion";
 import { useUiStrings } from "../lib/ui-strings";
 import { Check, ChevronDown } from "lucide-react";
-import { SearchableSelect } from "./searchable-select";
 import * as RadixSelect from "@radix-ui/react-select";
-import { forwardRef, type ComponentPropsWithoutRef, type ElementRef, type ReactNode } from "react";
+import { SearchableSelect } from "./searchable-select";
+import { useOverflowMarquee } from "../lib/overflow-marquee";
 import { clearOfWindowControls } from "../shell/window-controls";
+import { forwardRef, type ComponentPropsWithoutRef, type ElementRef, type ReactNode } from "react";
 
 export const SelectRoot = RadixSelect.Root;
 export const SelectGroup = RadixSelect.Group;
@@ -41,8 +42,9 @@ export const SelectTrigger = forwardRef<
             // label carries the truncation: `line-clamp` cannot apply to a flex box.
             // A value that is bare text has no label to carry it, so that one is a
             // block and truncates itself; either way it is clipped at the chevron
-            // rather than running under it.
-            "group flex h-8 w-full items-center justify-between gap-2 rounded-md border border-border bg-field px-2.5 text-[0.8125rem] transition-colors duration-fast placeholder:text-foreground-subtle hover:border-border-strong disabled:cursor-not-allowed disabled:opacity-50 data-[placeholder]:text-foreground-subtle data-[state=open]:border-border-strong [&>span]:flex [&>span]:min-w-0 [&>span]:items-center [&>span]:gap-2 [&>span]:truncate [&>span:not(:has(>*))]:!block [&>span>span]:min-w-0 [&>span>span]:truncate",
+            // rather than running under it. An icon that only keeps the menu's
+            // rows aligned (`data-icon-placeholder`) has nothing to say here.
+            "group flex h-8 w-full min-w-0 items-center justify-between gap-2 rounded-md border border-border bg-field px-2.5 text-[0.8125rem] transition-colors duration-fast placeholder:text-foreground-subtle hover:border-border-strong disabled:cursor-not-allowed disabled:opacity-50 data-[placeholder]:text-foreground-subtle data-[state=open]:border-border-strong [&>span]:flex [&>span]:min-w-0 [&>span]:items-center [&>span]:gap-2 [&>span]:truncate [&>span:not(:has(>*))]:!block [&>span>span]:min-w-0 [&>span>span]:truncate [&_[data-icon-placeholder]]:hidden",
             className
         )}
         {...props}
@@ -58,32 +60,39 @@ SelectTrigger.displayName = "SelectTrigger";
 export const SelectContent = forwardRef<
     ElementRef<typeof RadixSelect.Content>,
     ComponentPropsWithoutRef<typeof RadixSelect.Content>
->(({ className, children, position = "popper", collisionPadding = 10, ...props }, ref) => (
-    <RadixSelect.Portal>
-        <RadixSelect.Content
-            ref={ref}
-            position={position}
-            sideOffset={position === "popper" ? 6 : undefined}
-            // Radix's own margin, plus the band the desktop app's window buttons take.
-            collisionPadding={position === "popper" ? clearOfWindowControls(collisionPadding) : collisionPadding}
-            className={cn(
-                "relative z-50 max-h-[--radix-select-content-available-height] min-w-[8rem] overflow-hidden rounded-lg border border-border-strong bg-elevated text-foreground shadow-popover",
-                FLOATING_MOTION,
-                // The menu starts at the trigger's width but is allowed to grow
-                // past it: a narrow trigger must not clip the option it names.
-                // Capped to the viewport so a long option cannot push it off screen.
-                position === "popper" &&
-                    "min-w-[--radix-select-trigger-width] max-w-[calc(100vw-2rem)]",
-                className
-            )}
-            {...props}
-        >
-            <RadixSelect.Viewport className="max-h-72 overflow-y-auto overscroll-contain p-1">
-                {children}
-            </RadixSelect.Viewport>
-        </RadixSelect.Content>
-    </RadixSelect.Portal>
-));
+>(({ className, children, position = "popper", collisionPadding = 10, ...props }, ref) => {
+    useOverflowMarquee();
+    return (
+        <RadixSelect.Portal>
+            <RadixSelect.Content
+                ref={ref}
+                position={position}
+                sideOffset={position === "popper" ? 6 : undefined}
+                // Radix's own margin, plus the band the desktop app's window buttons take.
+                collisionPadding={
+                    position === "popper"
+                        ? clearOfWindowControls(collisionPadding)
+                        : collisionPadding
+                }
+                className={cn(
+                    "relative z-50 max-h-[--radix-select-content-available-height] min-w-[8rem] overflow-hidden rounded-lg border border-border-strong bg-elevated text-foreground shadow-popover",
+                    FLOATING_MOTION,
+                    // The menu starts at the trigger's width but is allowed to grow
+                    // past it: a narrow trigger must not clip the option it names.
+                    // Capped to the viewport so a long option cannot push it off screen.
+                    position === "popper" &&
+                        "min-w-[--radix-select-trigger-width] max-w-[calc(100vw-2rem)]",
+                    className
+                )}
+                {...props}
+            >
+                <RadixSelect.Viewport className="max-h-72 overflow-y-auto overscroll-contain p-1">
+                    {children}
+                </RadixSelect.Viewport>
+            </RadixSelect.Content>
+        </RadixSelect.Portal>
+    );
+});
 SelectContent.displayName = "SelectContent";
 
 export const SelectLabel = forwardRef<
@@ -120,7 +129,9 @@ export const SelectItem = forwardRef<
     >
         {/* Icon as a flex sibling so it sits beside the label, never stacked above it. */}
         {icon != null && <span className="flex shrink-0 items-center">{icon}</span>}
-        <RadixSelect.ItemText>{children}</RadixSelect.ItemText>
+        {/* Cut at the menu's edge when it is longer than the menu may grow;
+            the rest slides into view while the row is active. */}
+        <RadixSelect.ItemText className="min-w-0 truncate">{children}</RadixSelect.ItemText>
         <RadixSelect.ItemIndicator className="absolute end-2 flex items-center">
             <Check className="size-4 text-primary" />
         </RadixSelect.ItemIndicator>
@@ -160,6 +171,9 @@ export interface SelectProps {
     id?: string;
     name?: string;
     "aria-label"?: string;
+    /** Searched by typing however short the list is - for a list of brands,
+     *  where the name is what somebody looks for. */
+    searchable?: boolean;
 }
 
 /** From this many options a list is searched rather than scrolled. */
@@ -192,7 +206,7 @@ function LongSelect({ name, placeholder = "", ...props }: SelectProps) {
  * options it searches, on every screen, with nothing to change at the call site.
  */
 export function Select(props: SelectProps) {
-    if (props.options.length >= SEARCH_FROM) return <LongSelect {...props} />;
+    if (props.searchable || props.options.length >= SEARCH_FROM) return <LongSelect {...props} />;
     return <ShortSelect {...props} />;
 }
 

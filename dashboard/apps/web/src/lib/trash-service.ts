@@ -7,6 +7,7 @@
  * changing these call sites.
  */
 
+import { forgetItemSizes, moveItemSizes } from "@/lib/drive/limits-service";
 import { prisma } from "@polaris/db";
 import { randomBytes } from "node:crypto";
 import { getDriver } from "@/lib/storage-service";
@@ -116,6 +117,7 @@ export async function moveManyToTrash(
                 const name = baseName(source) || source;
                 const trashPath = `${TRASH_DIR}/${randomBytes(6).toString("hex")}-${name}`;
                 await driver.move(source, trashPath);
+                await moveItemSizes(connectionId, source, trashPath).catch(() => undefined);
                 // Recorded immediately, not with the others at the end.
                 //
                 // The row is what makes a file in the bin a thing anybody can
@@ -218,6 +220,7 @@ export async function trashWithDriver(
         // Trash folder already exists (or the driver made it implicitly).
     }
     await driver.move(source, trashPath);
+    await moveItemSizes(connectionId, source, trashPath).catch(() => undefined);
     await prisma.trashItem.create({
         data: {
             ownerId,
@@ -343,6 +346,7 @@ export async function restoreTrashItems(
     const { outcome } = await eachTrashRow(ownerId, ids, async (driver, row) => {
         const destination = await freeDestination(driver, row.originalPath);
         await driver.move(row.trashPath, destination);
+        await moveItemSizes(row.connectionId, row.trashPath, destination).catch(() => undefined);
         restored.set(row.connectionId, [...(restored.get(row.connectionId) ?? []), destination]);
     });
     for (const [connectionId, paths] of restored)
@@ -358,6 +362,7 @@ export async function deleteTrashItemsForever(
     const { outcome } = await eachTrashRow(ownerId, ids, async (driver, row) => {
         try {
             await driver.delete(row.trashPath, { recursive: true });
+            await forgetItemSizes(row.connectionId, row.trashPath).catch(() => undefined);
         } catch {
             // Already gone; drop the record regardless.
         }
@@ -394,6 +399,7 @@ export async function emptyTrash(ownerId: string): Promise<void> {
             for (const item of items) {
                 try {
                     await driver.delete(item.trashPath, { recursive: true });
+                    await forgetItemSizes(connectionId, item.trashPath).catch(() => undefined);
                 } catch {
                     // Best effort per item.
                 }

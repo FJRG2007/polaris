@@ -3,6 +3,8 @@
 import { DEFAULT_IOS_BUNDLE } from "@/lib/mobile/voip-push";
 import { requireAdmin } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
+import { isAppInstalled } from "@/lib/apps/install-presence";
+import { GAME_SERVERS_APP_ID } from "@/lib/apps/games-catalog";
 import { getGithubStatus } from "@/lib/github-service";
 import { runnerAccessForScreen } from "@/lib/github-runners";
 import { connectionProven } from "@/lib/connections/proven";
@@ -83,7 +85,8 @@ export async function loadIntegrationsAction() {
         signIn,
         proven,
         emailTrust,
-        imageryFailure
+        imageryFailure,
+        gamesApp
     ] = await Promise.all([
         listIntegrationStates(),
         getGithubStatus(),
@@ -115,7 +118,10 @@ export async function loadIntegrationsAction() {
         // reason: resolved up front so the mapping below stays synchronous.
         emailTrustAllowances(),
         // The last time the chosen satellite imagery provider refused its key.
-        readImageryFailure()
+        readImageryFailure(),
+        // Minecraft accounts only matter to the Game servers app, so its card is
+        // offered only while that app is installed. Its stored settings stay.
+        isAppInstalled(GAME_SERVERS_APP_ID).catch(() => false)
     ]);
     const accountLimits = new Map(oauthLimits);
     // What a step can ask the operator to paste in: the public pages a review desk
@@ -123,7 +129,8 @@ export async function loadIntegrationsAction() {
     // the address the round trips run on, so what is copied is what is sent.
     const common = commonSetupValues(baseUrl);
 
-    const cards: IntegrationCard[] = SERVICE_INTEGRATIONS.map((entry) => {
+    const offered = SERVICE_INTEGRATIONS.filter((entry) => entry.slug !== "minecraft" || gamesApp);
+    const cards: IntegrationCard[] = offered.map((entry) => {
         const state = states.get(entry.slug);
         // The service's own copy, in the reader's words.
         const words = integrationWords(t, entry);

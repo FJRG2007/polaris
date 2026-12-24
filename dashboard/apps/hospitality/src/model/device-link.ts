@@ -47,9 +47,6 @@ export function displayUserCode(code: string): string {
     return `${code.slice(0, 4)}-${code.slice(4)}`;
 }
 
-/** The example a code field shows, in the shape a device displays it. */
-export const USER_CODE_EXAMPLE = "ABCD-EFGH";
-
 /** The Devices tab, where a manager approves a code. */
 export const APPROVE_PATH = "/hospitality/devices";
 
@@ -75,12 +72,18 @@ export type PollAnswer = "pending" | "slowDown" | "expired" | "approved" | "used
 
 /** What a poll of a link gets, given its state and the time now. */
 export function pollAnswer(
-    link: { expiresAt: Date; approvedAt: Date | null; deviceId: string | null; lastPolledAt: Date | null },
+    link: {
+        expiresAt: Date;
+        approvedAt: Date | null;
+        deviceId: string | null;
+        lastPolledAt: Date | null;
+    },
     now: Date
 ): PollAnswer {
     if (link.deviceId) return "used";
     if (link.expiresAt.getTime() <= now.getTime()) return "expired";
     if (link.approvedAt) return "approved";
-    if (link.lastPolledAt && now.getTime() - link.lastPolledAt.getTime() < POLL_INTERVAL_MS) return "slowDown";
+    if (link.lastPolledAt && now.getTime() - link.lastPolledAt.getTime() < POLL_INTERVAL_MS)
+        return "slowDown";
     return "pending";
 }

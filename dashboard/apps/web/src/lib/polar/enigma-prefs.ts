@@ -55,7 +55,15 @@ export const enigmaPrefsSchema = z.object({
     }),
     skillsOff: z
         .array(z.string().regex(core.ENIGMA_SKILL_NAME))
-        .max(core.ENIGMA_SKILLS_OFF_MOST)
+        .max(core.ENIGMA_SKILLS_OFF_MOST),
+    /** Which model each subagent runs on: by task, or one model for all. */
+    subagentModels: z
+        .object({
+            mode: z.enum(core.SUBAGENT_MODES),
+            model: z.string().trim().max(100).refine((value) => value === "" || core.isSafeModelId(value))
+        })
+        // One model needs a model: without it the mode is by task.
+        .transform((value): core.SubagentModels => (value.mode === "one" && !value.model ? { mode: "task", model: "" } : value))
 });
 export type EnigmaPrefs = z.infer<typeof enigmaPrefsSchema>;
 
@@ -81,7 +89,8 @@ export function enigmaPrefsOf(resolved: core.ResolvedEnigma): EnigmaPrefs {
         toggles: Object.fromEntries(
             ENIGMA_TOGGLE_KEYS.map((key) => [key, toggle(key)])
         ) as EnigmaPrefs["toggles"],
-        skillsOff: [...resolved.skillsOff]
+        skillsOff: [...resolved.skillsOff],
+        subagentModels: { ...resolved.subagentModels }
     };
 }
 
@@ -121,6 +130,11 @@ export function applyEnigmaPrefs(
         enabled: prefs.enabled === beneath.enabled ? null : prefs.enabled,
         gate,
         config: Object.keys(config).length > 0 ? config : null,
-        skillsOff: [...new Set(prefs.skillsOff)].sort()
+        skillsOff: [...new Set(prefs.skillsOff)].sort(),
+        subagentModels:
+            prefs.subagentModels.mode === beneath.subagentModels.mode &&
+            prefs.subagentModels.model === beneath.subagentModels.model
+                ? null
+                : prefs.subagentModels
     };
 }

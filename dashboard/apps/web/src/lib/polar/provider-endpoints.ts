@@ -89,6 +89,16 @@ export const PROVIDER_ENDPOINTS: Readonly<Record<string, ProviderEndpoint>> = {
     zhipu: { api: "openai", baseUrl: "https://open.bigmodel.cn/api/paas/v4" },
     qianfan: { api: "openai", baseUrl: "https://qianfan.baidubce.com/v2" },
     xfyun: { api: "openai", baseUrl: "https://spark-api-open.xf-yun.com/v1" },
+    // The index names Venice's own SDK, but its API is the OpenAI one at this
+    // base URL (https://docs.venice.ai/llms.txt, read 2026-12-03).
+    venice: { api: "openai", baseUrl: "https://api.venice.ai/api/v1" },
+    // Both from their own docs (read 2026-12-13): Free.ai answers anonymous
+    // calls too (https://free.ai/api/), Experiential takes a Bearer `xpl_` key
+    // (https://docs.experientiallabs.ai/docs/quickstart).
+    "free-ai": { api: "openai", baseUrl: "https://api.free.ai/v1" },
+    experiential: { api: "openai", baseUrl: "https://api.experientiallabs.ai/v1" },
+    // https://cantrustai.xyz/llms.txt (read 2026-12-14).
+    cantrustai: { api: "openai", baseUrl: "https://api.cantrustai.xyz/v1" },
     // The account is filled in from the key (`endpointForKey`); the template
     // is kept here so the table names every provider Polar can call.
     "cloudflare-workers-ai": {

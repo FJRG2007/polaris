@@ -21,6 +21,8 @@
  */
 
 import { useMemo } from "react";
+import { codeFencePlugin } from "./code-fence";
+import { textblockTypeInputRule } from "@tiptap/core";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Select } from "@polaris/ui";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
@@ -220,7 +222,18 @@ export const EditorCodeBlock = CodeBlock.extend({
     addNodeView() {
         return ReactNodeViewRenderer(CodeBlockShell);
     },
+    /**
+     * A fence opens a block on the space after it only when it is bare. With a
+     * word after it the line may be ```ls -la``` on its way to being a whole
+     * block, so a language is only taken from a line that ends with Enter,
+     * which the composer handles itself.
+     */
+    addInputRules() {
+        return [/^```(?:([a-z]+)\n|\s)$/, /^~~~(?:([a-z]+)\n|\s)$/].map((find) =>
+            textblockTypeInputRule({ find, type: this.type, getAttributes: (match) => ({ language: match[1] }) })
+        );
+    },
     addProseMirrorPlugins() {
-        return [highlightPlugin()];
+        return [highlightPlugin(), codeFencePlugin()];
     }
 });

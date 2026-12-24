@@ -9,7 +9,7 @@ const fake = vi.hoisted(() => ({ joinOnOpen: async (_channelId: string): Promise
 vi.mock("@/lib/chat/e2ee/mls-browser", () => ({
     openBrowserDevice: async () => ({ holdsAccountKey: false, joinOnOpen: (channelId: string) => fake.joinOnOpen(channelId) })
 }));
-vi.mock("@/lib/chat/e2ee/account-key-client", () => ({ deviceAccountHpke: async () => null, setUpAccountKey: async () => false }));
+vi.mock("@/lib/chat/e2ee/account-key-client", () => ({ deviceAccountHpke: async () => null, setUpAccountKey: async () => false, onAccountKeyKept: () => () => undefined }));
 
 const sealed = await import("@/lib/chat/e2ee/sealed-chat");
 

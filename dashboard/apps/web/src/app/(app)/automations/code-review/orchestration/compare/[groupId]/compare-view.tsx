@@ -58,12 +58,12 @@ export function CompareView({ variants }: { variants: Variant[] }) {
                     <Card key={variant.id} className={variant.chosen ? "ring-1 ring-success" : ""}>
                         <CardBody className="min-w-0 space-y-3">
                             <div className="flex flex-wrap items-center gap-2">
-                                <p className="min-w-0 flex-1 truncate text-sm font-medium" title={variant.title}>
+                                <p className="min-w-0 flex-[1_1_16rem] truncate text-sm font-medium" title={variant.title}>
                                     {variant.title}
                                 </p>
                                 {variant.chosen ? <Badge>{t("orchestration.kept")}</Badge> : null}
                                 {!kept && variant.status === "completed" ? (
-                                    <Button size="sm" disabled={busy} onClick={() => keep(variant)}>
+                                    <Button className="ms-auto" size="sm" disabled={busy} onClick={() => keep(variant)}>
                                         {busy ? (
                                             <Loader2 className="size-4 shrink-0 animate-spin" />
                                         ) : (

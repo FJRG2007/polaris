@@ -35,6 +35,7 @@ import { adoptGameServersApp, installGameServersApp } from "../lib/game-install"
 import * as duplicatePlan from "../lib/duplicate-plan";
 import * as duplicateService from "../lib/duplicate-service";
 import { createGameServerSchema, type CreateGameServerInput } from "../lib/games-schema";
+import { openShelf } from "../lib/shelf";
 import { GAME_BLUEPRINTS, formatMemory, releaseFor } from "../lib/minecraft/blueprints";
 import {
     deleteServerTemplate,
@@ -277,6 +278,10 @@ export async function createGameServerAction(
                 (await issueText(parsed.error.issues[0]?.message)) ??
                 (await gameWords("games"))("errors.checkTheDetailsAndTry")
         };
+    // A new server goes on the workspace the person has open, and only a member
+    // whose organization role runs its deployments may put one there.
+    const shelf = await openShelf(user);
+    if (!shelf.canCreate) return { error: (await gameWords("games"))("errors.notAllowedInOrganization") };
     try {
         // A saved server's settings, if this one is being built from one. Read here
         // rather than trusted from the form: what the browser sends is which
@@ -284,10 +289,15 @@ export async function createGameServerAction(
         const template = input.templateId
             ? await readServerTemplate(user.id, input.templateId)
             : null;
-        const created = await createGameServer(user.id, user.id, {
-            ...parsed.data,
-            ...(template ? { templateSettings: template.settings } : {})
-        });
+        const created = await createGameServer(
+            user.id,
+            user.id,
+            {
+                ...parsed.data,
+                ...(template ? { templateSettings: template.settings } : {})
+            },
+            shelf.orgId
+        );
         await recordAudit({
             actorId: user.id,
             action: "games.create",
@@ -720,8 +730,11 @@ export async function automationServerOptionsAction(
     try {
         const { permission, ...request } = parsed.data;
         const user = await host.session.requireUser();
-        const granted = await host.appsInstallAccess.reachableInstallIds(user, permission);
-        return await gamesService.gameServerOptionsPage(user.id, granted, request);
+        const [granted, shelf] = await Promise.all([
+            host.appsInstallAccess.reachableInstallIds(user, permission),
+            openShelf(user)
+        ]);
+        return await gamesService.gameServerOptionsPage(user.id, granted, { ...request, shelf });
     } catch (caught) {
         return {
             error:

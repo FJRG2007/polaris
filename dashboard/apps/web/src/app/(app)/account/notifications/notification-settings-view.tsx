@@ -12,13 +12,11 @@
  */
 
 import type { QuietHours } from "@polaris/core";
-import Link from "next/link";
 import { DeliveryLog } from "./delivery-log";
 import { EventGroups } from "./event-groups";
 import { applyAppMuteMentions, applyHoldMute } from "@/lib/app-mutes";
 import { setAppMuteMentionsAction } from "@/app/(app)/app-launcher-actions";
 import { useClient, useTranslations } from "@/components/i18n/i18n-provider";
-import { useConnectionsHref } from "@/components/use-connections-href";
 import { DestinationsCard } from "./destinations-card";
 import { QuietHoursCard } from "./quiet-hours-card";
 import { PushCard } from "./push-card";
@@ -26,13 +24,14 @@ import { CallSoundsCard } from "./call-sounds-card";
 import {
     saveNotificationRuleAction,
     saveSoundVolumeAction,
-    setMessagesInGameAction,
+    setAppNotificationChannelAction,
     setBadgesClearOnVisitAction,
     setNotificationMuteAction,
     setNotificationScheduleAction
 } from "./actions";
 import { DEFAULT_SOUND_VOLUME } from "@/lib/notifications/sound-volume";
-import * as inGame from "@/lib/chat/in-game-choice";
+import type { AppNotificationChannel } from "@/lib/notifications/app-channels";
+import type { MessageRow } from "@/lib/chat/in-game-choice";
 import {
     useCallback,
     useEffect,
@@ -68,7 +67,8 @@ import {
     SegmentedControl,
     Switch,
     cn,
-    settingType
+    settingType,
+    Slider
 } from "@polaris/ui";
 import {
     adoptSoundVolume,
@@ -97,13 +97,15 @@ import {
     type NotificationSchedule
 } from "@polaris/core";
 
+/** One app's channel, among every app's. */
+const channelKey = (channel: { appId: string; id: string }) => `${channel.appId}:${channel.id}`;
+
 export function NotificationSettingsView({
     rules,
     destinations,
     senders,
     deliveries,
-    messagesInGame = null,
-    inGameReady = true,
+    channels: initialChannels = [],
     badgesClearOnVisit = null,
     quiet = null,
     holds: initialHolds = EMPTY_NOTIFICATION_HOLDS,
@@ -114,11 +116,8 @@ export function NotificationSettingsView({
     destinations: DestinationView[];
     senders: SmsSenderView[];
     deliveries: DeliveryView[];
-    /** Which Chat messages are shown inside a game, or null where no app can. */
-    messagesInGame?: inGame.InGameChoice | null;
-    /** Whether a server knows which of its players this account is; until then
-     *  there is nothing to choose. */
-    inGameReady?: boolean;
+    /** The ways of delivery installed apps add to the Chat message rows. */
+    channels?: readonly AppNotificationChannel[];
     /** Whether opening a screen clears its badge, or null for an account with
      *  no such badge. */
     badgesClearOnVisit?: boolean | null;
@@ -150,6 +149,39 @@ export function NotificationSettingsView({
                 setError(result.error);
                 if (previous) setState((current) => new Map(current).set(event, previous));
             }
+        });
+    }
+
+    // Only what was pressed here is kept: the rest is read from the page, so a
+    // refresh (another language, a player linked) is drawn.
+    const [pressed, setPressed] = useState<ReadonlyMap<string, readonly MessageRow[]>>(new Map());
+    const [savingChannels, setSavingChannels] = useState<ReadonlySet<string>>(new Set());
+    const channels = initialChannels.map((channel) => {
+        const on = pressed.get(channelKey(channel));
+        return on ? { ...channel, on } : channel;
+    });
+
+    /** Switch one app channel for one kind of message: shown at once, put back if
+     *  refused. One save at a time per channel, since each sends every row. */
+    function toggleChannel(channel: AppNotificationChannel, row: MessageRow) {
+        const key = channelKey(channel);
+        const next = channel.on.includes(row)
+            ? channel.on.filter((one) => one !== row)
+            : [...channel.on, row];
+        setPressed((current) => new Map(current).set(key, next));
+        setSavingChannels((current) => new Set(current).add(key));
+        setError(null);
+        startSaving(async () => {
+            const result = await setAppNotificationChannelAction(
+                channel.appId,
+                channel.id,
+                next
+            ).catch(() => ({ error: t("errors.notSavedTryAgain") }));
+            if (result.error) {
+                setPressed((current) => new Map(current).set(key, channel.on));
+                setError(result.error);
+            }
+            setSavingChannels((current) => new Set([...current].filter((one) => one !== key)));
         });
     }
 
@@ -202,7 +234,12 @@ export function NotificationSettingsView({
     return (
         <div className="flex flex-col gap-4">
             {error ? (
-                <p className={cn(settingType.body, "flex items-center gap-2 rounded-md border border-danger-edge bg-danger-soft px-3 py-2 text-danger-ink")}>
+                <p
+                    className={cn(
+                        settingType.body,
+                        "flex items-center gap-2 rounded-md border border-danger-edge bg-danger-soft px-3 py-2 text-danger-ink"
+                    )}
+                >
                     <AlertTriangle className="size-4 shrink-0" />
                     {error}
                 </p>
@@ -221,27 +258,18 @@ export function NotificationSettingsView({
                 state={state}
                 destinations={destinations}
                 onChange={update}
-                hold={{ holds, timeZone, onMute: mute, onSchedule: schedule, onMuteMentions: muteMentions }}
+                hold={{
+                    holds,
+                    timeZone,
+                    onMute: mute,
+                    onSchedule: schedule,
+                    onMuteMentions: muteMentions
+                }}
                 appHolds={appHolds}
+                channels={channels}
+                onToggleChannel={toggleChannel}
+                savingChannels={savingChannels}
             />
-
-            {/* What installed apps add. Absent, heading and all, until one does:
-                the Minecraft row exists only where Game servers can show a
-                message in a game. */}
-            {messagesInGame !== null ? (
-                <Card>
-                    <CardHeader>
-                        <CardTitle>{t("groups.apps")}</CardTitle>
-                    </CardHeader>
-                    <CardBody className="p-0">
-                        <ul className="divide-y divide-border">
-                            <li className="px-4 py-3">
-                                <InGameRow initial={messagesInGame} ready={inGameReady} />
-                            </li>
-                        </ul>
-                    </CardBody>
-                </Card>
-            ) : null}
 
             <DestinationsCard
                 destinations={destinations}
@@ -249,77 +277,6 @@ export function NotificationSettingsView({
             />
             {quiet ? <QuietHoursCard initial={quiet.hours} timeZone={quiet.timeZone} /> : null}
             <DeliveryLog deliveries={deliveries} />
-        </div>
-    );
-}
-
-/**
- * Chat messages in the game somebody is playing.
- *
- * On the account rather than the device, unlike the chime: it is about where
- * this person is, not which machine they are at. Optimistic, and put back with
- * the reason if the save is refused.
- */
-function InGameRow({ initial, ready }: { initial: inGame.InGameChoice; ready: boolean }) {
-    const t = useTranslations("accountNotifications");
-    const connectionsLink = useConnectionsHref();
-    const hint = (option: inGame.InGameChoice) =>
-        t(`inGame.hints.${option}` as const, { size: inGame.SMALL_GROUP_SIZE });
-    const [choice, setChoice] = useState(initial);
-    const [problem, setProblem] = useState<string | null>(null);
-    const [, startSaving] = useTransition();
-
-    function choose(next: inGame.InGameChoice) {
-        if (next === choice) return;
-        const previous = choice;
-        setChoice(next);
-        setProblem(null);
-        startSaving(async () => {
-            const result = await setMessagesInGameAction(next).catch(() => ({
-                error: t("errors.notSavedTryAgain")
-            }));
-            if ("error" in result && result.error) {
-                setChoice(previous);
-                setProblem(result.error);
-            }
-        });
-    }
-
-    return (
-        <div className="flex flex-col gap-2">
-            {/* Wraps instead of squeezing: beside a three-way choice the
-                description would be a column of single words. */}
-            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-                <div className="min-w-[min(100%,16rem)] flex-1">
-                    <p className={cn(settingType.body, "font-medium")}>{t("inGame.title")}</p>
-                    <p className={settingType.hint}>
-                        {ready
-                            ? t("inGame.descriptionWith", { hint: hint(choice) })
-                            : t("inGame.description")}
-                    </p>
-                </div>
-                <SegmentedControl
-                    value={choice}
-                    onValueChange={choose}
-                    aria-label={t("inGame.label")}
-                    className="shrink-0"
-                    options={inGame.IN_GAME_CHOICES.map((option) => ({
-                        value: option,
-                        label: t(`inGame.choices.${option}` as const),
-                        title: ready ? hint(option) : t("inGame.notReady"),
-                        disabled: !ready
-                    }))}
-                />
-            </div>
-            {ready ? null : (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
-                    <p className={cn(settingType.hint, "min-w-0")}>{t("inGame.notReady")}</p>
-                    <Button asChild size="sm" variant="outline" className="shrink-0">
-                        <Link href={connectionsLink}>{t("inGame.connectedAccounts")}</Link>
-                    </Button>
-                </div>
-            )}
-            {problem ? <p className={settingType.error}>{problem}</p> : null}
         </div>
     );
 }
@@ -482,9 +439,7 @@ function BrowserNoticesCard() {
                     </div>
                 )}
 
-                {phoneApp ? null : (
-                    <p className={settingType.hint}>{t("browser.keptHere")}</p>
-                )}
+                {phoneApp ? null : <p className={settingType.hint}>{t("browser.keptHere")}</p>}
             </CardBody>
         </Card>
     );
@@ -656,19 +611,15 @@ function VolumeSlider() {
 
     return (
         <div className="flex flex-col gap-1">
-            <span className={cn(settingType.body, "flex items-center justify-between gap-2")}>
-                {t("sound.volume")}
-                <span className="tabular-nums text-muted-foreground">{volume}%</span>
-            </span>
-            <input
-                type="range"
+            <span className={settingType.body}>{t("sound.volume")}</span>
+            <Slider
                 min={0}
                 max={100}
                 step={5}
                 value={volume}
                 aria-label={t("sound.volumeLabel")}
-                onChange={(event) => change(Number(event.target.value))}
-                className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-muted accent-primary"
+                format={(level) => `${level}%`}
+                onValueChange={change}
             />
             <span className={settingType.hint}>{t("sound.volumeHint")}</span>
             {error ? <p className={settingType.error}>{error}</p> : null}

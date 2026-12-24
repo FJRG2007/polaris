@@ -21,7 +21,7 @@
  */
 
 /** When the wording last changed. Bumped by hand, with the change. */
-export const LEGAL_UPDATED = "2026-08-11";
+export const LEGAL_UPDATED = "2026-12-11";
 
 export interface LegalSection {
     heading: string;
@@ -137,6 +137,13 @@ export function termsDocument(contact: string | null): LegalDocument {
                 body: [
                     "This is somebody's own server. It can be offline, it can lose data, and the software is provided as it is, without a warranty of any kind - the same terms the Polaris source is published under.",
                     "Keep your own copy of anything you cannot afford to lose."
+                ]
+            },
+            {
+                heading: "Who looks after this deployment",
+                body: [
+                    "The administrator of this deployment is responsible for its security, privacy and maintenance. Polaris ships with automatic updates and secure defaults, such as two-step sign-in for every account, and needs no action from the administrator while they are left in place. The Polaris project keeps fixing vulnerabilities as they are found.",
+                    "An administrator who lowers a default - turns off two-step sign-in or automatic updates, or keeps running an outdated version - takes on the added risk, accepted under these terms."
                 ]
             },
             ...contactSection(contact)

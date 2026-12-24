@@ -1,0 +1,1 @@
+Una regla de acceso que deja pasar una VPN solo en un dispositivo de confianza ya cuenta esta app como uno.

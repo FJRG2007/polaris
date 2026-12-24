@@ -347,6 +347,10 @@ impl Drop for Claim {
     }
 }
 
+/// How often an open session looks for Stream Control (one process
+/// snapshot, a millisecond or two).
+pub const STREAM_CONTROL_EVERY: Duration = Duration::from_secs(1);
+
 /// The controller's input through the SDK, opened.
 pub struct SdkInput {
     api: &'static Api,
@@ -354,6 +358,8 @@ pub struct SdkInput {
     states: Receiver<[u8; STATE_LEN]>,
     started: bool,
     held: Option<Report>,
+    /// When Stream Control was last looked for ([`STREAM_CONTROL_EVERY`]).
+    looked: Instant,
     // The SDK was handed these at open; they must outlive the session.
     _output: Box<[i32]>,
     _context: Box<[u8]>,
@@ -407,6 +413,7 @@ impl SdkInput {
                 states,
                 started: false,
                 held: None,
+                looked: Instant::now(),
                 _output: output,
                 _context: context,
             })
@@ -414,6 +421,15 @@ impl SdkInput {
     }
 
     pub fn next(&mut self, timeout: Duration) -> Result<Option<Report>, TransportError> {
+        // Stream Control opened while this session runs: both would act on
+        // every knob, so Polaris lets the device go within a second and the
+        // ownership check offers to take it back ("Use in Polaris").
+        if self.looked.elapsed() >= STREAM_CONTROL_EVERY {
+            self.looked = Instant::now();
+            if super::windows::stream_control_running() {
+                return Err(TransportError::NotFound);
+            }
+        }
         if let Some(report) = self.held.take() {
             return Ok(Some(report));
         }

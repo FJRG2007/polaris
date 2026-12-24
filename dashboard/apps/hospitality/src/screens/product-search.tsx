@@ -286,11 +286,11 @@ export function Highlight({ text, query }: { text: string; query: string }) {
 }
 
 /** Nothing on the menu matches: says what was searched and offers to start over. */
-export function NoMatch({ query, onClear }: { query: string; onClear: () => void }) {
+export function NoMatch({ query, text, onClear }: { query: string; text?: string; onClear: () => void }) {
     const t = useHospitalityT();
     return (
         <div className="flex min-w-0 flex-col items-center gap-3 px-4 py-10 text-center" role="status">
-            <p className="max-w-full break-words text-sm text-muted-foreground">{t("search.none", { query: query.trim() })}</p>
+            <p className="max-w-full break-words text-sm text-muted-foreground">{text ?? t("search.none", { query: query.trim() })}</p>
             <Button className={TOUCH} variant="outline" onClick={onClear}>
                 <X aria-hidden /> {t("search.clear")}
             </Button>

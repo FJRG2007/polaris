@@ -6,10 +6,10 @@
  * finds out immediately instead of after filling in a whole profile.
  */
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { captchaProof } from "@/lib/captcha/client";
-import { formatInviteCode, INVITE_CODE_LENGTH, normalizeInviteCode } from "@polaris/core";
-import { Button, Card, CardBody, CardHeader, CardTitle, Input, PolarisMark } from "@polaris/ui";
+import { INVITE_CODE_LENGTH, normalizeInviteCode } from "@polaris/core";
+import { Button, Card, CardBody, CardHeader, CardTitle, PolarisMark, CodeInput } from "@polaris/ui";
 import { AcceptInviteForm } from "./accept-invite-form";
 import { lookupInviteCodeAction } from "./actions";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -20,17 +20,25 @@ export function InviteCodeForm() {
     const [invite, setInvite] = useState<{ email: string; needsPassword: boolean } | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [pending, setPending] = useState(false);
+    const codeRef = useRef<HTMLInputElement>(null);
 
     const normalized = normalizeInviteCode(code);
 
     async function onSubmit(event: FormEvent) {
         event.preventDefault();
+        if (pending) return;
+        if (normalized.length !== INVITE_CODE_LENGTH) {
+            setError(t("form.codeIncomplete"));
+            codeRef.current?.focus();
+            return;
+        }
         setPending(true);
         setError(null);
         const result = await lookupInviteCodeAction(normalized, await captchaProof());
         setPending(false);
         if (result.error || !result.invite) {
             setError(result.error ?? t("invite.codeNoMatch"));
+            codeRef.current?.focus();
             return;
         }
         setInvite(result.invite);
@@ -55,21 +63,25 @@ export function InviteCodeForm() {
                 </CardHeader>
                 <CardBody>
                     <form onSubmit={onSubmit} noValidate className="flex flex-col gap-3">
-                        <Input
-                            autoComplete="off"
-                            autoFocus
-                            spellCheck={false}
-                            // i18n-ignore - the shape of a code, not words
-                            placeholder="ABCD-EFGH-JKMN"
+                        <CodeInput
+                            ref={codeRef}
+                            autoSubmit
+                            length={INVITE_CODE_LENGTH}
+                            alphabet="alphanumeric"
+                            group={4}
                             aria-label={t("invite.codeLabel")}
-                            className="text-center font-mono tracking-widest"
-                            value={formatInviteCode(code)}
-                            onChange={(event) => setCode(normalizeInviteCode(event.target.value))}
+                            value={code}
+                            onValueChange={setCode}
                         />
-                        {error ? <p className="text-sm text-danger">{error}</p> : null}
+                        {error ? (
+                            <p role="alert" className="text-sm text-danger">
+                                {error}
+                            </p>
+                        ) : null}
                         <Button
                             type="submit"
-                            disabled={pending || normalized.length !== INVITE_CODE_LENGTH}
+                            disabled={pending}
+                            aria-disabled={normalized.length !== INVITE_CODE_LENGTH}
                         >
                             {pending ? t("invite.checking") : t("invite.continue")}
                         </Button>

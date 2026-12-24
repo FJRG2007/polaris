@@ -13,6 +13,7 @@
  * letting somebody close the dialog assuming they can come back for it.
  */
 
+import { RowSkeletons } from "@/components/row-skeletons";
 import { SettingsCard } from "../project-settings";
 import { useEffect, useState, useTransition } from "react";
 import { useDisplayFormat } from "@/components/display-format";
@@ -41,6 +42,7 @@ import {
     settingType,
     useResetOnOpen
 } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 const LIFETIME_LABELS = {
     "30d": "tokens.lifetimes.days30",
@@ -115,13 +117,13 @@ export function TokensSection({ projectId, canManage }: { projectId: string; can
 
                 <div className="overflow-hidden rounded-md border border-border/60">
                     {tokens === null ? (
-                        <div className="flex justify-center py-6 text-muted-foreground">
-                            <Loader2 className="size-5 animate-spin" />
-                        </div>
+                        <RowSkeletons count={2} />
                     ) : tokens.length === 0 ? (
                         <div className="flex flex-col items-center gap-1 px-3 py-8 text-center">
                             <KeyRound className="size-5 text-muted-foreground" />
-                            <p className={cn(settingType.body, "text-muted-foreground")}>{t("tokens.empty")}</p>
+                            <p className={cn(settingType.body, "text-muted-foreground")}>
+                                {t("tokens.empty")}
+                            </p>
                         </div>
                     ) : (
                         tokens.map((token) => {
@@ -131,8 +133,10 @@ export function TokensSection({ projectId, canManage }: { projectId: string; can
                                     key={token.id}
                                     className="flex flex-wrap items-center justify-between gap-3 border-b border-border/40 px-3 py-2.5 last:border-0"
                                 >
-                                    <div className="min-w-0 flex-1">
-                                        <p className={cn(settingType.body, "truncate font-medium")}>{token.name}</p>
+                                    <div className="min-w-0 flex-[1_1_16rem]">
+                                        <p className={cn(settingType.body, "truncate font-medium")}>
+                                            {token.name}
+                                        </p>
                                         <p className="truncate font-mono text-xs text-muted-foreground">
                                             {token.prefix}...
                                         </p>
@@ -157,7 +161,7 @@ export function TokensSection({ projectId, canManage }: { projectId: string; can
                                         </p>
                                     </div>
                                     {canManage && (
-                                        <div className="flex shrink-0 items-center gap-1">
+                                        <div className="ms-auto flex shrink-0 items-center gap-1">
                                             {!token.revokedAt && (
                                                 <Button
                                                     variant="ghost"
@@ -313,7 +317,7 @@ function CreateTokenDialog({
                         </span>
                     </label>
                     {error && <p className={settingType.error}>{error}</p>}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button variant="ghost" onClick={() => onOpenChange(false)}>
                             {t("tokens.cancel")}
                         </Button>
@@ -334,7 +338,7 @@ function IssuedTokenDialog({ secret, onClose }: { secret: string | null; onClose
 
     function copy() {
         if (!secret) return;
-        void navigator.clipboard?.writeText(secret).then(() => {
+        void writeClipboardText(secret).then(() => {
             setCopied(true);
             window.setTimeout(() => setCopied(false), 1500);
         });

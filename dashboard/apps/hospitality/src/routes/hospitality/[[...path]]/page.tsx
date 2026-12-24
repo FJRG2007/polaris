@@ -17,7 +17,7 @@ import { Fragment } from "react";
 import { notFound } from "next/navigation";
 import { host } from "@polaris/app-host";
 import { hospitalityT } from "../../../lib/i18n";
-import { own } from "../../../lib/own-permission";
+import { own, BY_USE, BY_MANAGE, type HospitalityPermission } from "../../../lib/own-permission";
 import { HospitalityScreen } from "../../../screens/menu-screen";
 import { ServiceScreen } from "../../../screens/service-screen";
 import { KitchenScreen } from "../../../screens/kitchen-screen";
@@ -34,31 +34,83 @@ import { StockScreen } from "../../../screens/stock-screen";
 import { CustomersScreen } from "../../../screens/customers-screen";
 import { SettingsScreen } from "../../../screens/settings-screen";
 import { TabFrame } from "../../../screens/frame";
+import { PersonGrants } from "../../../screens/device-grants";
 import { hospitalityScreen } from "../../../screens/sections";
 import { ScreenSkeleton } from "../../../screens/screen-skeleton";
 import { NewVenueDialog } from "../../../screens/new-venue";
 import { VenuePicker } from "../../../screens/venue-picker";
-import { NEW_VENUE_PARAM, NEW_VENUE_VALUE, VENUE_PARAM, venueIdOrNull, venueMemoryKey } from "../../../model/venue-choice";
+import {
+    NEW_VENUE_PARAM,
+    NEW_VENUE_VALUE,
+    VENUE_PARAM,
+    venueIdOrNull,
+    venueMemoryKey
+} from "../../../model/venue-choice";
 
 type Query = Record<string, string | string[] | undefined>;
 
-const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value) ?? null;
+const one = (value: string | string[] | undefined) =>
+    (Array.isArray(value) ? value[0] : value) ?? null;
+
+type SessionUser = Awaited<ReturnType<typeof host.session.requireUser>>;
+
+/**
+ * Whether the user holds any of these. The coarse key leads each list, so a
+ * role stored before the split answers on it; every check reads the request's
+ * one copy of their grants.
+ */
+function holdsAny(user: SessionUser, keys: readonly HospitalityPermission[]): Promise<boolean> {
+    return Promise.all(keys.map((key) => host.session.sessionCan(user, own(key)))).then((held) =>
+        held.includes(true)
+    );
+}
+
+/**
+ * Who may open the app, and whether as a manager. Any hospitality permission
+ * opens it: `hospitality.use` and `hospitality.manage` grant every finer one,
+ * so a role stored before the split opens exactly what it did, and a role given
+ * only finer keys opens it too. A manager is whoever holds `hospitality.manage`
+ * or anything it grants. Chained, not awaited: the page waits once, on
+ * everything at once (BUG-0203).
+ */
+function access(): Promise<{ user: SessionUser; manager: boolean; corrections: boolean }> {
+    return host.session.requireUser().then((user) =>
+        Promise.all([
+            holdsAny(user, ["hospitality.use", ...BY_USE]),
+            holdsAny(user, ["hospitality.manage", ...BY_MANAGE]),
+            // What the server asks of a correction at the checkout (actions/till), so the screen offers it only then.
+            holdsAny(user, ["hospitality.refunds", "hospitality.use"])
+        ]).then(([floor, manager, corrections]) =>
+            // Sends away whoever holds none, the way the coarse check always did.
+            floor || manager
+                ? { user, manager, corrections }
+                : host.session
+                      .requirePermission(own("hospitality.use"))
+                      .then(() => ({ user, manager, corrections }))
+        )
+    );
+}
 
 export const dynamic = "force-dynamic";
 
-export default async function HospitalityPage({ params, searchParams }: { params: Promise<Record<string, string | string[]>>; searchParams?: Promise<Query> }) {
+export default async function HospitalityPage({
+    params,
+    searchParams
+}: {
+    params: Promise<Record<string, string | string[]>>;
+    searchParams?: Promise<Query>;
+}) {
     // Only who is asking and what they may open: everything else is the screen's
-    // to fetch in the browser. Both checks run at once - the manager one no
-    // longer waits for the first to answer (BUG-0203); the `use` one still
-    // decides, as it sends away anybody who fails it before anything is drawn.
-    const [user, manager, raw, t, query] = await Promise.all([
-        host.session.requirePermission(own("hospitality.use")),
-        host.session.requireUser().then((user) => host.session.sessionCan(user, own("hospitality.manage"))),
+    // to fetch in the browser. The access checks run at once (BUG-0203) and send
+    // away anybody who holds nothing here before anything is drawn.
+    const [{ user, manager, corrections }, raw, t, query] = await Promise.all([
+        access(),
         params.then((all) => all.path),
         hospitalityT(),
         searchParams ?? Promise.resolve<Query>({})
     ]);
-    const screen = hospitalityScreen(Array.isArray(raw) ? raw : raw ? [raw] : []);
+    const path = Array.isArray(raw) ? raw : raw ? [raw] : [];
+    const screen = hospitalityScreen(path);
     if (!screen) notFound();
     // The register is a manager's: a waiter is not offered it in the rail, and the address answers 404.
     if (screen.manager && !manager) notFound();
@@ -68,42 +120,49 @@ export default async function HospitalityPage({ params, searchParams }: { params
     const venue = venueIdOrNull(one(query[VENUE_PARAM])) ?? "";
     const creating = manager && one(query[NEW_VENUE_PARAM]) === NEW_VENUE_VALUE;
     return (
-        <TabFrame title={t(screen.key)} tab={tab} hint={t(screen.hint)} venueKey={venueMemoryKey(user.id)} picker={<VenuePicker manager={manager} />}>
+        <TabFrame
+            title={t(screen.key)}
+            tab={tab}
+            venueKey={venueMemoryKey(user.id)}
+            picker={<VenuePicker manager={manager} />}
+        >
             {creating ? <NewVenueDialog /> : null}
-            <Fragment key={venue}>
-            {tab === "menu" ? (
-                <HospitalityScreen manager={manager} />
-            ) : tab === "kitchen" ? (
-                <KitchenScreen manager={manager} />
-            ) : tab === "pass" ? (
-                <ExpoScreen manager={manager} />
-            ) : tab === "calling" ? (
-                <CallingScreen />
-            ) : tab === "delivery" ? (
-                <DeliveryScreen manager={manager} />
-            ) : tab === "reservations" ? (
-                <ReservationsScreen />
-            ) : tab === "display" ? (
-                <CustomerDisplay />
-            ) : tab === "till" ? (
-                <TillScreen manager={manager} />
-            ) : tab === "reports" ? (
-                <ReportsScreen manager={manager} />
-            ) : tab === "stock" ? (
-                <StockScreen />
-            ) : tab === "customers" ? (
-                <CustomersScreen />
-            ) : tab === "devices" ? (
-                <DevicesScreen />
-            ) : tab === "settings" ? (
-                <SettingsScreen />
-            ) : tab === "clock" ? (
-                <ClockScreen manager={manager} />
-            ) : (
-                <ServiceScreen manager={manager} />
-            )}
-            </Fragment>
-            <ScreenSkeleton tab={tab} />
+            <PersonGrants corrections={corrections}>
+                <Fragment key={venue}>
+                    {tab === "menu" ? (
+                        <HospitalityScreen manager={manager} />
+                    ) : tab === "kitchen" ? (
+                        <KitchenScreen manager={manager} />
+                    ) : tab === "pass" ? (
+                        <ExpoScreen manager={manager} />
+                    ) : tab === "calling" ? (
+                        <CallingScreen />
+                    ) : tab === "delivery" ? (
+                        <DeliveryScreen manager={manager} />
+                    ) : tab === "reservations" ? (
+                        <ReservationsScreen />
+                    ) : tab === "display" ? (
+                        <CustomerDisplay />
+                    ) : tab === "till" ? (
+                        <TillScreen manager={manager} />
+                    ) : tab === "reports" ? (
+                        <ReportsScreen manager={manager} />
+                    ) : tab === "stock" ? (
+                        <StockScreen />
+                    ) : tab === "customers" ? (
+                        <CustomersScreen />
+                    ) : tab === "devices" ? (
+                        <DevicesScreen />
+                    ) : tab === "settings" ? (
+                        <SettingsScreen />
+                    ) : tab === "clock" ? (
+                        <ClockScreen manager={manager} />
+                    ) : (
+                        <ServiceScreen manager={manager} />
+                    )}
+                </Fragment>
+            </PersonGrants>
+            <ScreenSkeleton tab={tab} settings={tab === "settings" ? path[1] : undefined} />
         </TabFrame>
     );
 }

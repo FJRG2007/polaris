@@ -434,6 +434,15 @@ export interface AgentCli {
      */
     readonly headless?: readonly string[];
     /**
+     * The flags that run one read-only pass for the session reviewer
+     * (`session-reviewer.ts`): the prompt on standard input, the answer
+     * printed, nothing written. For a tool whose `headless` flags would change
+     * how its sessions run (Codex keeps its own session driver), so the
+     * reviewer has its own; a tool with `headless` and no `review` reviews with
+     * those.
+     */
+    readonly review?: readonly string[];
+    /**
      * How the tool is told which model to run on, where its own documentation
      * says so: the variable it reads or the flag it takes, and the provider in
      * the public model index whose models it can run. Absent where nothing has
@@ -539,6 +548,22 @@ export function agentConcurrencyEnv(cliId: string, max: number | null | undefine
     const count = concurrencyOf(max);
     if (count === null) return {};
     if (cliId === "claude") return { CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS: String(count) };
+    return {};
+}
+
+/**
+ * How a tool draws its own screen, where the classic way does not hold up in
+ * a long session. Claude Code's inline renderer keeps the whole conversation
+ * in the terminal and redraws more of it the longer the session runs, with
+ * every subagent's progress on top - a long session with several subagents
+ * became one that froze between keystrokes. Its fullscreen renderer draws
+ * only what is on screen, so the cost stays flat however long it runs, and
+ * its docs name tmux - where every session here runs - as where it helps most
+ * (https://code.claude.com/docs/en/fullscreen). Scrolling back is the wheel,
+ * which the attached terminal hands through to it.
+ */
+export function agentScreenEnv(cliId: string): Record<string, string> {
+    if (cliId === "claude") return { CLAUDE_CODE_NO_FLICKER: "1" };
     return {};
 }
 
@@ -712,9 +737,18 @@ export const AGENT_CLIS: readonly AgentCli[] = [
         ],
         autonomyArgs: ["--dangerously-bypass-approvals-and-sandbox"],
         autonomyEnv: {},
+        // `codex exec` with the prompt on stdin (`-`), in the read-only sandbox:
+        // a review reads the checkout and writes nothing
+        // (developers.openai.com/codex/noninteractive).
+        review: ["exec", "--sandbox", "read-only", "--skip-git-repo-check", "-"],
         // No wizard to answer - the trust question is what the autonomy flag
         // covers - only the hooks that let Polaris see its turns.
         firstRun: [{ file: ".codex/hooks.json", assert: codexHooks() }],
+        // Codex asks "Hooks need review" on its first screen for hooks it has
+        // not seen, and nobody can answer it in a session; these are the hooks
+        // Polaris itself writes (developers.openai.com/codex/hooks). Not probed: a
+        // dangerous flag may be left out of `--help`, and a probe would drop it.
+        hookArgs: ["--dangerously-bypass-hook-trust"],
         model: {
             provider: "openai",
             flag: "--model",

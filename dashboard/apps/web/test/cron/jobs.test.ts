@@ -21,7 +21,8 @@ vi.mock("@polaris/db", () => ({
         installedApp: { findMany: async () => [] },
         protectedResource: { findMany: async () => [] },
         setting: { create: async () => ({}), updateMany: async () => ({ count: 0 }) }
-    }
+    },
+    VISIBLE_USER: { bannedAt: null, disabledAt: null }
 }));
 
 const { SCHEDULED_JOBS: CORE_JOBS } = await import("../../src/lib/cron/jobs");
@@ -81,6 +82,8 @@ describe("the work Polaris runs on a schedule", () => {
             // Two runners would ask Spotify about everybody twice, and put every
             // listen-along song on twice.
             "activity-spotify",
+            // Two runners would each stop a run for the same overloaded minute.
+            "agent-pressure",
             // Two runners would ask GitHub about the same pull requests twice,
             // out of the same installation's quota.
             "agent-pull-facts",
@@ -128,7 +131,10 @@ describe("the work Polaris runs on a schedule", () => {
             "billing-budgets",
             // Two housekeeping passes would purge the same trash; two syncs would
             // push the same pending change to Google twice, a duplicated meeting;
-            // two reminder passes would send every reminder twice.
+            // two reminder passes would send every reminder twice,
+            // and two follow-up passes every follow-up.
+            "calendar-booking-follow-ups",
+            "calendar-booking-reminders",
             "calendar-housekeeping",
             "calendar-reminders",
             "calendar-sync",
@@ -144,6 +150,8 @@ describe("the work Polaris runs on a schedule", () => {
             "connection-health",
             // Two samplers would each announce the same outage.
             "connectivity-samples",
+            // Two runners would each spend the line on a test.
+            "connectivity-speed",
             // Two passes would take two base backups of the same instance, and
             // two replication checks could each find a copy stopped and start one.
             "database-archives",
@@ -155,6 +163,10 @@ describe("the work Polaris runs on a schedule", () => {
             "deploy-automations",
             // Two passes would each purge the same expired rows and volumes.
             "deploy-recycle-bin",
+            // Two passes would each read the same server over SSH or the host
+            // daemon at once, and two findings would each start their own
+            // emergency copy of Polaris's own data.
+            "disk-health",
             // Two passes would each sweep the same low disk at once.
             "disk-watch",
             // Two passes would each redeploy the network filter's DNS server after a
@@ -173,6 +185,8 @@ describe("the work Polaris runs on a schedule", () => {
             // The security pass tells people about regressions and fixes dedicated
             // domains; two runners would tell them twice and write the same records.
             "domain-security",
+            // Two passes would each stat the same files to measure them.
+            "drive-sizes",
             // Two passes would each ask the storage to delete the same old
             // files from the same bin.
             "drive-trash",
@@ -250,6 +264,9 @@ describe("the work Polaris runs on a schedule", () => {
             // old enough, and the one that lost would fail on messages the other
             // had already destroyed.
             "mail-trash",
+            // Two passes would fetch the same three public catalogs and write
+            // the same rows over each other.
+            "model-marketplace",
             "object-replication",
             // Two passes would list the same machine and race to remove the same
             // superseded release containers.
@@ -257,15 +274,29 @@ describe("the work Polaris runs on a schedule", () => {
             // Two passes would race for the same due rows; each row is claimed on
             // its own, so this saves the time, not a duplicate.
             "outbound-webhooks",
+            // Two passes racing to set up the first NAS plan would each create
+            // their own destination and plan for the same administrator.
+            "own-data-protection",
             // Two runners would probe the same stored keys twice, and race each
             // other's writes of what the provider said.
             "polar-key-budgets",
             "polar-key-probe",
+            // Two dashboards during an update would each send the heartbeat and
+            // could each order the same Polaris Cloud certificate.
+            "polaris-cloud",
             // Two passes would each repoint the same records to the new address
             // and each announce that it moved.
             "public-ip-follow",
             // Two dashboards during an update would uninstall the same app twice.
             "retired-apps",
+            // Two runners would announce the same drop twice.
+            "router-alerts",
+            // Two passes would rewrite the same router, each inside the other's undo window.
+            "router-device-policies",
+            // Two passes would each create the same missing Wi-Fi network.
+            "router-saved-wifi",
+            // Two runners would announce the same dish outage twice.
+            "router-starlink",
             // A capture stores the lines after the newest one it has; two at once
             // would both read the same newest line and store what follows twice.
             "runtime-logs",
@@ -293,5 +324,13 @@ describe("the work Polaris runs on a schedule", () => {
             if (job.leaseMs === null) continue;
             expect(job.leaseMs).toBeGreaterThan(job.everyMs);
         }
+    });
+});
+
+describe("the router policy pass", () => {
+    it("runs every minute under a lease, so a moved device is back in its policy within one", () => {
+        const job = SCHEDULED_JOBS.find((one) => one.key === "router-device-policies");
+        expect(job?.everyMs).toBe(60_000);
+        expect(job?.leaseMs).toBeGreaterThan(60_000);
     });
 });

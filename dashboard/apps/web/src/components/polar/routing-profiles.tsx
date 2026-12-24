@@ -128,12 +128,12 @@ export function ProfilesEditor({
     return (
         <section className="flex min-w-0 flex-col gap-2">
             <div className="flex min-w-0 flex-wrap items-end justify-between gap-2">
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-[1_1_16rem]">
                     <h3 className="text-sm font-medium text-foreground">{t("gatewayRouting.profiles.title")}</h3>
                     <p className="text-xs text-muted-foreground">{t("gatewayRouting.profiles.intro")}</p>
                 </div>
                 {editable && !full ? (
-                    <Button type="button" size="sm" onClick={() => setNaming("new")}>
+                    <Button className="ms-auto" type="button" size="sm" onClick={() => setNaming("new")}>
                         <Plus className="size-4 shrink-0" />
                         {t("gatewayRouting.profiles.add")}
                     </Button>
@@ -492,11 +492,11 @@ export function RouteScores({
             </div>
             {failed ? (
                 <div className="flex min-w-0 flex-wrap items-center gap-3 rounded-md border border-border px-3 py-3">
-                    <p className="min-w-0 flex-1 text-sm text-muted-foreground" role="alert">
+                    <p className="min-w-0 flex-[1_1_16rem] text-sm text-muted-foreground" role="alert">
                         {t("gatewayRouting.scores.failed")}
                     </p>
                     {onRetry ? (
-                        <Button type="button" size="sm" variant="outline" onClick={onRetry}>
+                        <Button className="ms-auto" type="button" size="sm" variant="outline" onClick={onRetry}>
                             {t("gatewayRouting.scores.retry")}
                         </Button>
                     ) : null}

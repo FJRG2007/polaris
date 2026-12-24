@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { classifyReach, internetOrigin, isLanOrigin, lanOrigins, linkAddress, moveTarget, onVenueCertificate } from "@polaris-app/hospitality/src/model/lan-address";
+import { autoMoveTarget, classifyReach, internetOrigin, isLanOrigin, lanOrigins, linkAddress, moveTarget, onVenueCertificate } from "@polaris-app/hospitality/src/model/lan-address";
 
 describe("hospitality LAN address", () => {
     it("keeps private and .local https origins, IPs first", () => {
@@ -90,5 +90,35 @@ describe("what the Devices tab says about each address", () => {
         expect(moveTarget(lan, { [IP]: "ok", [MDNS]: "ok", [LAN]: "ok" })).toBe(LAN);
         expect(moveTarget(lan, { [IP]: "ok", [MDNS]: "certificate", [LAN]: "unreachable" })).toBe(IP);
         expect(moveTarget(lan, { [IP]: "certificate", [MDNS]: "certificate", [LAN]: "unreachable" })).toBeNull();
+    });
+});
+
+/**
+ * A pairing link opened on the Polaris domain sent the device to
+ * `lan-192-168-...` on its own. It stays on the address it was opened from;
+ * the LAN is used only when the device chose it, or when there is no domain.
+ */
+describe("whether a device leaves the address it was opened from", () => {
+    const IP = "https://192.168.1.5";
+    const LAN = "https://lan-192-168-1-5.example.com";
+    const lan = [IP, LAN];
+    const reach = { [IP]: "ok", [LAN]: "ok" } as const;
+
+    it("stays on the domain it was opened from, even with a proven LAN address", () => {
+        expect(autoMoveTarget("https://polaris.example.com", lan, reach, false)).toBeNull();
+    });
+
+    it("moves when the device chose the local network", () => {
+        expect(autoMoveTarget("https://polaris.example.com", lan, reach, true)).toBe(LAN);
+    });
+
+    it("moves when it was opened on a bare address with no domain to keep", () => {
+        expect(autoMoveTarget("https://203.0.113.7", lan, reach, false)).toBe(LAN);
+        expect(autoMoveTarget("http://localhost:3000", lan, reach, false)).toBe(LAN);
+    });
+
+    it("never moves a page already on a LAN address, nor to one that did not answer", () => {
+        expect(autoMoveTarget(IP, lan, reach, true)).toBeNull();
+        expect(autoMoveTarget("https://polaris.example.com", lan, { [IP]: "unreachable", [LAN]: "certificate" }, true)).toBeNull();
     });
 });

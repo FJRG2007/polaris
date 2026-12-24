@@ -36,6 +36,7 @@ import {
     Checkbox,
     useResetOnOpen
 } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 export interface ShareTarget {
     connectionId: string;
@@ -138,7 +139,7 @@ export function ShareDialog({
     }
 
     async function onCopy(key: string, value: string) {
-        await navigator.clipboard.writeText(value);
+        await writeClipboardText(value);
         setCopied(key);
     }
 
@@ -212,7 +213,7 @@ export function ShareDialog({
                                 </div>
                             ))}
                         </div>
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             {links.length > 1 ? (
                                 <Button
                                     type="button"
@@ -282,7 +283,7 @@ export function ShareDialog({
                             ) : null}
                         </div>
                         {error ? <p className="text-sm text-danger">{error}</p> : null}
-                        <div className="mt-1 flex justify-end gap-2">
+                        <div className="mt-1 flex flex-wrap justify-end gap-2">
                             <Button
                                 type="submit"
                                 disabled={pending || linkHoursIncomplete(advanced)}

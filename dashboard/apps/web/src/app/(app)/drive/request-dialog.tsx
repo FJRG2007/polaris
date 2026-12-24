@@ -40,6 +40,7 @@ import {
     Checkbox,
     DateInput
 } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 export interface RequestTarget {
     connectionId: string;
@@ -272,7 +273,7 @@ export function RequestDialog({
 
     async function onCopy() {
         if (!url) return;
-        await navigator.clipboard.writeText(url);
+        await writeClipboardText(url);
         setCopied(true);
     }
 
@@ -510,7 +511,7 @@ export function RequestDialog({
                         </Section>
 
                         {error ? <p className="text-sm text-danger">{error}</p> : null}
-                        <div className="mt-1 flex justify-end gap-2">
+                        <div className="mt-1 flex flex-wrap justify-end gap-2">
                             <Button
                                 type="submit"
                                 disabled={pending || linkHoursIncomplete(advanced)}

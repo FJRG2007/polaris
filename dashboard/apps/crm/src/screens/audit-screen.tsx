@@ -261,7 +261,7 @@ export function AuditScreen() {
             >
                 <ol className="flex flex-col divide-y divide-border">{events.map(line)}</ol>
                 {moreError ? (
-                    <p role="alert" className="px-3 pb-2 text-[0.75rem] text-destructive">
+                    <p role="alert" className="px-3 pb-2 text-[0.75rem] text-danger">
                         {moreError}
                     </p>
                 ) : null}

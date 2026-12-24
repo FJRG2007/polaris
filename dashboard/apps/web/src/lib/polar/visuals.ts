@@ -20,6 +20,7 @@
  */
 
 import { z } from "zod";
+import { readUiTree, RENDER_UI_TOOL, uiTreeMarkdown } from "@/lib/polar/ui-tree";
 import { closeTo, convertUnit } from "@/lib/polar/units";
 import { instantOf, isTimeZone, isWallTime, zoneOffsetMinutes } from "@/lib/polar/zones";
 
@@ -443,6 +444,11 @@ export function visualOf(input: unknown): PolarVisual | null {
 /** Whether a message part is one of these views, whatever state it is in. */
 export function isVisualPart(part: { type?: unknown } | null | undefined): boolean {
     return part?.type === `tool-${POLAR_VISUAL_TOOL}`;
+}
+
+/** Whether a stored part is a layout drawn with `render_ui` (`ui-tree.ts`). */
+export function isUiPart(part: { type?: unknown } | null | undefined): boolean {
+    return part?.type === `tool-${RENDER_UI_TOOL}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -924,6 +930,10 @@ export function visualCsv(view: PolarView): string | null {
 export function visualPartMarkdown(
     part: { type?: unknown; input?: unknown } | null | undefined
 ): string {
+    if (isUiPart(part)) {
+        const tree = readUiTree(part?.input);
+        return tree ? uiTreeMarkdown(tree) : "";
+    }
     if (!isVisualPart(part)) return "";
     const visual = visualOf(part?.input);
     return visual ? visualMarkdown(visual) : "";

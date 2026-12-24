@@ -13,25 +13,22 @@
 # commit. Split so CI can keep the first in its layer cache without the second
 # (see `ci-cache` below); the layers are the same ones a single stage made.
 # ---------------------------------------------------------------------------
-FROM node:22-bookworm-slim AS deps
-
-# openssl lets Prisma detect the right engine (debian-openssl-3.0.x) at generate
-# time so the client matches the runner, which also has openssl 3.x on trixie.
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends openssl ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
+# Manifests - the workspace manifests and lockfile `deps` installs from, with
+# each member's own `version` set to one constant (docker/neutral-versions.mjs).
+# Most lockfile changes on main only raise a member's version, and each one used
+# to rerun `npm ci` and export a new dependency layer to the registry cache; now
+# the `deps` layer below sees the same input until a dependency really changes.
+# The builder's `COPY . .` restores the real files.
+FROM node:22-bookworm-slim AS manifests
 
 WORKDIR /build
 
-# Dependency layer: copy only the workspace manifests + lockfile first so the
-# `npm ci` layer is cached and re-runs ONLY when dependencies change, not on every
-# source edit (the old `COPY . .` before install invalidated it on any file change).
-# The npm cache mount avoids re-downloading even when the layer does rebuild.
 COPY package.json package-lock.json ./
 COPY apps/web/package.json ./apps/web/
 COPY apps/calendar/package.json ./apps/calendar/
 COPY apps/crm/package.json ./apps/crm/
 COPY apps/status-pages/package.json ./apps/status-pages/
+COPY apps/finance/package.json ./apps/finance/
 COPY apps/hospitality/package.json ./apps/hospitality/
 COPY apps/game-servers/package.json ./apps/game-servers/
 COPY apps/places/package.json ./apps/places/
@@ -82,6 +79,35 @@ COPY packages/vault-crypto/package.json ./packages/vault-crypto/
 # ci` fails the lockfile-consistency check, even though the web image never builds
 # it - it ships as its own image.
 COPY services/edge-guard/package.json ./services/edge-guard/
+
+COPY docker/neutral-versions.mjs /neutral-versions.mjs
+RUN node /neutral-versions.mjs
+
+FROM node:22-bookworm-slim AS deps
+
+# No tool reports home from here: Next.js, Vercel, Astro, Wrangler, the
+# GitHub CLI, Claude Code and anything else honoring DO_NOT_TRACK.
+ENV DO_NOT_TRACK=1 \
+    DISABLE_ERROR_REPORTING=1 \
+    DISABLE_TELEMETRY=1 \
+    NEXT_TELEMETRY_DISABLED=1 \
+    VERCEL_TELEMETRY_DISABLED=1 \
+    ASTRO_TELEMETRY_DISABLED=1 \
+    WRANGLER_SEND_METRICS=false \
+    GH_TELEMETRY=false
+
+# openssl lets Prisma detect the right engine (debian-openssl-3.0.x) at generate
+# time so the client matches the runner, which also has openssl 3.x on trixie.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends openssl ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /build
+
+# Only the manifests and the lockfile, so the `npm ci` layer is cached and
+# re-runs ONLY when dependencies change, not on every source edit (the old
+# `COPY . .` before install invalidated it on any file change).
+COPY --from=manifests /build/ ./
 
 # Dependency patches (patch-package) must be present before install: the root
 # `postinstall` runs `patch-package`, which applies patches/*.patch to node_modules
@@ -158,6 +184,18 @@ RUN mkdir -p /build/core-rs-runtime/scripts /build/core-rs-runtime/native /build
 RUN node_modules/.bin/esbuild apps/web/ws-server.mjs --bundle --platform=node \
     --format=cjs --external:bufferutil --external:utf-8-validate --external:ssh2 \
     --outfile=apps/web/ws-server.bundle.cjs
+# The remote desktop gateway, built the same way. It runs as a service of its
+# own so a desktop session outlives the web container; the dashboard copies this
+# bundle onto the gateway's volume so an update reaches it without a restart.
+RUN node_modules/.bin/esbuild apps/web/desktop-gateway-service.mjs --bundle --platform=node     --format=cjs --external:bufferutil --external:utf-8-validate --external:ssh2     --outfile=apps/web/desktop-gateway-service.bundle.cjs
+# The thread that writes the Polaris database copy (lib/backups/sources/
+# polaris-snapshot-worker.ts), so a backup's reading, JSON and compression never
+# run on the server's event loop. The Next bundle cannot follow a worker file, so
+# it is built here and sits beside server.js; the Prisma client it loads is the
+# one copied to apps/web/generated below. Without this file the dashboard still
+# backs up, on the server's own thread, and says so in its log.
+RUN node_modules/.bin/esbuild apps/web/src/lib/backups/sources/polaris-snapshot-worker.ts --bundle --platform=node \
+    --format=cjs --outfile=apps/web/backup-snapshot-worker.bundle.cjs
 
 # The standalone tracer omits an app that ships no public/ dir; guarantee the
 # directory exists so the runtime COPY below never fails.
@@ -296,6 +334,17 @@ COPY --from=integrity-build /build/integrity /
 # vulnerabilities it has no fix for, and the image scans flag every one.
 FROM node:22-trixie-slim AS runtime-base
 
+# No tool reports home from here: Next.js, Vercel, Astro, Wrangler, the
+# GitHub CLI, Claude Code and anything else honoring DO_NOT_TRACK.
+ENV DO_NOT_TRACK=1 \
+    DISABLE_ERROR_REPORTING=1 \
+    DISABLE_TELEMETRY=1 \
+    NEXT_TELEMETRY_DISABLED=1 \
+    VERCEL_TELEMETRY_DISABLED=1 \
+    ASTRO_TELEMETRY_DISABLED=1 \
+    WRANGLER_SEND_METRICS=false \
+    GH_TELEMETRY=false
+
 ENV NODE_ENV=production \
     # Next standalone server binds these; 0.0.0.0 so the proxy can reach it.
     PORT=3000 \
@@ -324,8 +373,19 @@ ENV NODE_ENV=production \
 # needs it. Removed through dpkg so the package list the scanners read agrees
 # they are gone; nothing installs a package in this image afterwards. libcurl
 # (git's https transport) and smbclient's libraries stay: cloning and listing
-# shares run on them.
-RUN apt-get update \
+# shares run on them. Most of what the scans still report on this image (libcurl,
+# krb5, libsasl2, libxml2, libldap) arrives with those two, and Debian has no fix
+# for it yet; neither has a replacement that clones a pinned commit or lists a
+# server's shares, so the fixes come in through the upgrade below when Debian
+# ships them.
+#
+# POLARIS_OS_REFRESH is changed by CI once a week (dashboard-publish.yml). It is
+# what makes this layer run again: CI keeps it in a registry layer cache, and
+# without a new value the upgrade stayed whatever it was the day the base image
+# last moved.
+ARG POLARIS_OS_REFRESH=""
+RUN echo "packages as of ${POLARIS_OS_REFRESH:-this build}" \
+    && apt-get update \
     && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends openssl ca-certificates smbclient git tar \
     && dpkg --purge --force-depends git-man liberror-perl perl libperl5.40 perl-modules-5.40 \
@@ -388,6 +448,8 @@ COPY --from=builder --chown=node:node /build/apps/web/public ./apps/web/public
 # the builder stage. server.js does not import it, so Next's output tracing omits
 # it; the bundle inlines every dependency, so no node_modules copy is needed.
 COPY --from=builder --chown=node:node /build/apps/web/ws-server.bundle.cjs ./apps/web/ws-server.bundle.cjs
+COPY --from=builder --chown=node:node /build/apps/web/desktop-gateway-service.bundle.cjs ./apps/web/desktop-gateway-service.bundle.cjs
+COPY --from=builder --chown=node:node /build/apps/web/backup-snapshot-worker.bundle.cjs ./apps/web/backup-snapshot-worker.bundle.cjs
 
 # Which app bundle belongs to this build (and, built here, the bundles themselves).
 COPY --from=app-bundles-build --chown=node:node /build/app-bundles-image ./app-bundles
@@ -427,7 +489,7 @@ RUN chmod +x /usr/local/bin/polaris && ln -sf /usr/local/bin/polaris /usr/local/
 # runtime user. Create and own it here so a fresh named volume inherits node's
 # ownership; the backup service still falls back to a temp dir if a bind mount
 # overrides this with root ownership.
-RUN mkdir -p /var/lib/polaris /dynamic /call-keys && chown -R node:node /var/lib/polaris /dynamic /call-keys
+RUN mkdir -p /var/lib/polaris /dynamic /call-keys /desktop-gateway && chown -R node:node /var/lib/polaris /dynamic /call-keys /desktop-gateway
 
 # Where the mDNS responder publishes the host's LAN address. Created and owned
 # here as well as in the responder's image: Docker seeds a fresh named volume

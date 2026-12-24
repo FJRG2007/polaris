@@ -16,6 +16,8 @@ const bridge: PolarisLauncher = {
     hide: () => ipcRenderer.invoke(LAUNCHER_CHANNELS.hide),
     clearClipboard: () => ipcRenderer.invoke(LAUNCHER_CHANNELS.clearClipboard),
     paste: (text) => ipcRenderer.invoke(LAUNCHER_CHANNELS.paste, text),
+    hotkeys: (keys) => ipcRenderer.invoke(LAUNCHER_CHANNELS.hotkeys, keys),
+    openLink: (url, browser) => ipcRenderer.invoke(LAUNCHER_CHANNELS.openLink, url, browser),
     plugins: () => ipcRenderer.invoke(LAUNCHER_CHANNELS.plugins),
     // The name before the rename, for launcher pages from hosts that predate it.
     addons: () => ipcRenderer.invoke(LAUNCHER_CHANNELS.plugins),
@@ -28,3 +30,10 @@ const bridge: PolarisLauncher = {
 };
 
 contextBridge.exposeInMainWorld("polarisLauncher", bridge);
+
+// The page's real size after every show and resize, never exposed to the page:
+// main puts the window back when it came out another size than it was given.
+const reportViewport = () =>
+    void ipcRenderer.invoke(LAUNCHER_CHANNELS.viewport, { width: window.innerWidth, height: window.innerHeight }).catch(() => undefined);
+ipcRenderer.on(LAUNCHER_CHANNELS.opened, () => requestAnimationFrame(reportViewport));
+window.addEventListener("resize", reportViewport);

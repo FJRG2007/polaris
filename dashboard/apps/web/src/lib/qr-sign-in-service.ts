@@ -27,8 +27,9 @@
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@polaris/db";
-import { resolveGeo } from "@/lib/geo-service";
-import { cookies, headers } from "next/headers";
+import { locate } from "@/lib/ip-location";
+import { headers } from "next/headers";
+import { setOwnedCookie } from "@/lib/host-cookies";
 import { recordAudit } from "@/lib/audit-service";
 import { appBaseUrl } from "@/lib/domain-service";
 import { rateLimit } from "@/lib/rate-limit-service";
@@ -212,8 +213,8 @@ async function redeem(
     const exchange = await exchangeDeviceCode(auth, deviceCode, await headers());
     if (exchange.status !== "approved") return { status: exchange.status, keys: null };
 
-    const store = await cookies();
-    for (const cookie of exchange.cookies) store.set(cookie.name, cookie.value, cookie.options);
+    // Under the names this request's transport calls for (lib/host-cookies).
+    for (const cookie of exchange.cookies) await setOwnedCookie(cookie.name, cookie.value, cookie.options);
     return { status: "approved", keys: withKeys ? keyDelivery(waiting) : null };
 }
 
@@ -262,7 +263,7 @@ export async function describeSignInCode(userCode: string, userId: string): Prom
     if (row.userId && row.userId !== userId) return null;
     // Where the sign-in is coming from is most of what this decision rests on, so
     // the address is resolved to a country here rather than shown as digits.
-    const country = row.requestIp ? (await resolveGeo(row.requestIp)).countryCode : null;
+    const country = row.requestIp ? (await locate(row.requestIp)).countryCode : null;
     return {
         userCode: row.userCode,
         device: describeDevice(

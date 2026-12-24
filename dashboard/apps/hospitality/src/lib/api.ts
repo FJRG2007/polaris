@@ -8,7 +8,9 @@
  *   the owner holds now. A key reaches what its owner reaches on the
  *   screens, venue by venue, and nothing a screen would not show them.
  * - The scope a route needs is the permission the matching screen asks
- *   (`hospitality.use` or `hospitality.manage`); a key without it is 403.
+ *   (`hospitality.menu.read`, `hospitality.stock.write`, ...); a key without
+ *   it, or the coarse `hospitality.use`/`hospitality.manage` stored before
+ *   the split that already grants it, is 403.
  * - Each key is rate-limited per minute: reads, writes and reports apart.
  * - Input is parsed with zod before anything is read; a bad field is 400.
  * - A refusal from the business rules answers in the owner's language with
@@ -30,9 +32,9 @@ import { hospitalityT, hospitalityTFor, type HospitalityTranslator } from "./i18
 import { API_ERRORS, queryOf, refusalCode, type ApiErrorCode } from "../model/api";
 import type { Actor } from "./audit";
 import type { HospitalityKey } from "../../messages";
-import { own } from "./own-permission";
+import { granting, own, type FloorPermission, type VenuePermission } from "./own-permission";
 
-export type ApiScope = "hospitality.use" | "hospitality.manage";
+export type ApiScope = FloorPermission | VenuePermission;
 /** Which per-minute budget a call spends. */
 export type ApiWeight = "read" | "write" | "report";
 
@@ -85,7 +87,7 @@ function problem(code: ApiErrorCode, message: string, headers?: Record<string, s
 
 /** A key with `scope`, or 403. Handlers whose scope depends on the input call it. */
 export function need(caller: Pick<ApiCaller, "scopes">, scope: ApiScope): void {
-    if (!caller.scopes.includes(own(scope))) throw new ApiProblem("forbidden", "api.forbidden", { scope });
+    if (!granting(scope).some((one) => caller.scopes.includes(own(one)))) throw new ApiProblem("forbidden", "api.forbidden", { scope });
 }
 
 /** The query parsed against `schema`, or 400. */
@@ -93,12 +95,12 @@ export function parseQuery<S extends z.ZodTypeAny>(call: ApiCall, schema: S): z.
     return schema.parse(call.query);
 }
 
-/** The JSON body parsed against `schema`, or 400; read no further than `MAX_BODY_BYTES`. */
-export async function parseBody<S extends z.ZodTypeAny>(request: Request, schema: S): Promise<z.infer<S>> {
+/** The JSON body parsed against `schema`, or 400; read no further than `limit` bytes (`MAX_BODY_BYTES` unless a route takes more). */
+export async function parseBody<S extends z.ZodTypeAny>(request: Request, schema: S, limit = MAX_BODY_BYTES): Promise<z.infer<S>> {
     const declared = Number(request.headers.get("content-length") ?? "0");
-    if (declared > MAX_BODY_BYTES) throw new ApiProblem("invalid", "api.tooLarge");
+    if (declared > limit) throw new ApiProblem("invalid", "api.tooLarge");
     const text = await request.text();
-    if (Buffer.byteLength(text, "utf8") > MAX_BODY_BYTES) throw new ApiProblem("invalid", "api.tooLarge");
+    if (Buffer.byteLength(text, "utf8") > limit) throw new ApiProblem("invalid", "api.tooLarge");
     let raw: unknown;
     try {
         raw = text.trim() === "" ? {} : JSON.parse(text);

@@ -18,8 +18,16 @@
  * was taken back.
  */
 
-import { useOpenedSealed } from "./opened-sealed";
-import { onSealedKeyHere, openedContent, sealedChatActive, sealedKeyMissingHere } from "@/lib/chat/e2ee/sealed-chat";
+import { autoOpens, useOpenedSealed } from "./opened-sealed";
+import {
+    onSealedKeyHere,
+    onSealedStuck,
+    openedContent,
+    sealedChatActive,
+    sealedKeyMissingHere,
+    sealedStuckHere
+} from "@/lib/chat/e2ee/sealed-chat";
+import { sealedCryptoAvailable } from "@/lib/chat/e2ee/secure-origin";
 import { sealedRowShell } from "./sealed-receipts";
 import { prefetchMedia } from "./media-download";
 import { rewritable } from "./rewritable";
@@ -56,7 +64,9 @@ import { foldsOnReceive } from "@/lib/chat/space-moderation-rules";
 import { NicknameDialog } from "./nickname-dialog";
 import { useAppUrl } from "@/components/app-url";
 import { useOpenDirect } from "./use-open-direct";
-import { MemberMenu, type MenuPerson } from "./member-menu";
+import { MemberMenu, type MemberMenuPeople, type MenuPerson } from "./member-menu";
+import type { MemberRoom } from "./member-actions";
+import { previewUrl, wantsPreview } from "@/lib/chat/picture-preview";
 import {
     createContext,
     memo,
@@ -77,13 +87,15 @@ import { EmojiFace } from "@/components/rich-text/custom-emoji";
 import { embedFor } from "@/lib/chat/embeds";
 import { isWatchableVideo } from "@/lib/mime";
 import * as droppedItems from "@/lib/polar/dropped-items";
-import { LinkCard } from "./link-card";
+import { LinkCard, type OpenedLinkImage } from "./link-card";
 import { EditHistoryDialog } from "./edit-history-dialog";
 import { RelativeTime } from "@/components/relative-time";
 import { MessageTime } from "@/components/message-time";
 import { ActivityCard } from "./activity-card";
 import { activityIdIn } from "@/lib/chat/activity-card";
-import { GameInviteCard, GameServerCard } from "./game-server-card";
+import { yearRecapIn } from "@/lib/chat/year-recap-card";
+import { YearRecapCard } from "./year-recap-card";
+import { GameInviteCard, GameServerAccessCard, GameServerCard } from "./game-server-card";
 import { gameInviteIn, gameServerIdIn } from "@/lib/chat/game-server-card";
 import { MessageInfoDialog } from "./message-info-dialog";
 import type { VoicePresence } from "@/lib/chat/meetings";
@@ -129,22 +141,42 @@ function SentFile({
     at,
     onOpen,
     pending = false,
-    shielded = false
+    shielded = false,
+    fetchable = false
 }: {
     file: ChatMessageView["attachments"][number];
     at: string;
     onOpen: (file: ViewedFile) => void;
     /** Still on its way: the same chip, with nothing to open or save yet. */
     pending?: boolean;
+    /** A sealed file that did not open by itself (too big, or held by the media settings): a tap opens it here. */
+    fetchable?: boolean;
     /** Advanced chat privacy is on: it may be opened, never saved. The route
      *  refuses the download too; this only stops offering it. */
     shielded?: boolean;
 }) {
     const t = useTranslations("chat");
     // A sealed file is read and saved from what this page opened (the route holds only the sealed blob).
-    const readable = file.sealed && !file.openedUrl ? null : previewableAs(file.name, file.contentType);
+    const readable =
+        file.sealed && !file.openedUrl ? null : previewableAs(file.name, file.contentType);
     const chip =
         "inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2 py-1 text-start text-xs transition-colors hover:bg-card-hover";
+
+    // Sealed and not opened by itself: pressing it fetches and opens it on this page, and the row draws it.
+    if (pending && fetchable && !sealedFiles.fileFailed(file.id)) {
+        return (
+            <button
+                type="button"
+                className={chip}
+                title={t("sealedHere.openFile", { name: file.name })}
+                onClick={() => void sealedFiles.openNotedFile(file.id)}
+            >
+                <Download className="size-3.5 shrink-0 text-muted-foreground" />
+                <span className="max-w-[16rem] truncate">{file.name}</span>
+                <span className="shrink-0 text-muted-foreground">{readableSize(file.size)}</span>
+            </button>
+        );
+    }
 
     // Nothing to open and saving is refused: a label rather than a link.
     if (pending || (shielded && !readable)) {
@@ -168,11 +200,7 @@ function SentFile({
 
     if (!readable) {
         return (
-            <a
-                href={attachmentFileUrl(file, "download")}
-                download={file.name}
-                className={chip}
-            >
+            <a href={attachmentFileUrl(file, "download")} download={file.name} className={chip}>
                 {file.borrowed ? (
                     <HardDrive className="size-3.5 shrink-0 text-muted-foreground" />
                 ) : (
@@ -194,7 +222,13 @@ function SentFile({
                 className={chip}
                 title={t("messageList.openNamed", { name: file.name })}
                 onClick={() =>
-                    onOpen({ id: file.id, name: file.name, size: file.size, sentAt: at, ...(file.openedUrl ? { openedUrl: file.openedUrl } : {}) })
+                    onOpen({
+                        id: file.id,
+                        name: file.name,
+                        size: file.size,
+                        sentAt: at,
+                        ...(file.openedUrl ? { openedUrl: file.openedUrl } : {})
+                    })
                 }
             >
                 {file.borrowed ? (
@@ -223,6 +257,7 @@ function SentFile({
 
 import { useDisplayFormat } from "@/components/display-format";
 import { ImageViewer, thumbnailOf, type ViewedImage } from "@/components/image-viewer";
+import { ImageFailedMark } from "@/components/reserved-image";
 import { linkProviderName } from "@/components/rich-text/link-providers";
 import {
     ProductMark,
@@ -256,6 +291,7 @@ import {
 import { Clock as WaitingClock, Forward as ForwardedMark, LockKeyhole } from "lucide-react";
 import * as polls from "./chat-reads";
 import { unlockProofFor } from "./lock-session";
+import * as sealedFiles from "@/lib/chat/e2ee/sealed-files";
 
 /**
  * Whether every picture, video and link card in this conversation starts
@@ -343,6 +379,45 @@ function useSame<Value>(value: Value): Value {
         kept.current = value;
     }
     return kept.current;
+}
+
+/**
+ * The conversations as a line of this list reads them - what a name's menu and
+ * the cards under a message need, and nothing that moves when a message lands.
+ *
+ * Kept by identity while those fields hold, so the memoized lines see the same
+ * object across every change to the rail that is not about them: a new message
+ * anywhere, a read, a count. Each line used to read the whole chat state for
+ * itself, and every one of those redrew every name of the open conversation
+ * (BUG-0235). Pure.
+ */
+export function stableRooms(
+    channels: readonly MemberRoom[],
+    previous: ReadonlyMap<string, MemberRoom>
+): ReadonlyMap<string, MemberRoom> {
+    const next = new Map<string, MemberRoom>();
+    for (const channel of channels) {
+        const held = previous.get(channel.id);
+        const same =
+            held !== undefined &&
+            held.kind === channel.kind &&
+            held.spaceId === channel.spaceId &&
+            held.ownerId === channel.ownerId &&
+            held.mayModerate === channel.mayModerate;
+        next.set(
+            channel.id,
+            same
+                ? held
+                : {
+                      id: channel.id,
+                      kind: channel.kind,
+                      spaceId: channel.spaceId,
+                      ownerId: channel.ownerId,
+                      mayModerate: channel.mayModerate
+                  }
+        );
+    }
+    return next;
 }
 
 function sameList(left: readonly string[], right: readonly string[]): boolean {
@@ -436,7 +511,8 @@ export function MessageList({
     ...given
 }: MessageListProps) {
     // Sealed rows drawn with what this device opened them to (none while sealed chat is off).
-    const messages = useOpenedSealed(listed);
+    // Only what this device's media settings take opens by itself; the rest waits for a tap on its chip.
+    const messages = useOpenedSealed(listed, autoOpens);
     // A sealed file's kind is known once its message opened here: the sealed blob
     // is then kept ahead by the reader's media setting, as a plain file is.
     useEffect(() => prefetchMedia(messages.filter((message) => message.sealed)), [messages]);
@@ -463,7 +539,18 @@ export function MessageList({
         () => new Map((outgoing ?? []).map((one) => [outgoingRowId(one.id), one])),
         [outgoing]
     );
-    const { refresh, channels } = useChat();
+    const { refresh, channels, spaces, blocked, friends } = useChat();
+    /** What a name's menu reads, handed to each line rather than read by it -
+     *  see `stableRooms`. */
+    const people = useMemo<MemberMenuPeople>(
+        () => ({ spaces, blocked, friends, refresh }),
+        [spaces, blocked, friends, refresh]
+    );
+    const roomCache = useRef<ReadonlyMap<string, MemberRoom>>(new Map());
+    const rooms = useMemo(() => {
+        roomCache.current = stableRooms(channels, roomCache.current);
+        return roomCache.current;
+    }, [channels]);
     /** The direct messages among the conversations, read here once rather than
      *  by every row: a row reading the whole rail redrew whenever any
      *  conversation anywhere had something new. */
@@ -610,7 +697,8 @@ export function MessageList({
                     // The next message joins this one's block and draws the
                     // block's tick, so this one does not.
                     const next = messages[index + 1];
-                    const continued = next !== undefined && sharesBlock(message, next) && drawsTicks(next);
+                    const continued =
+                        next !== undefined && sharesBlock(message, next) && drawsTicks(next);
                     // A message with files on its way, drawn as a row of its own
                     // until it lands - and then the landed one, under the same
                     // key, so React keeps every element it drew rather than
@@ -649,6 +737,8 @@ export function MessageList({
                                 continued={continued}
                                 mine={message.authorId === viewerId}
                                 inDirect={directIds.has(message.channelId)}
+                                room={rooms.get(message.channelId) ?? null}
+                                people={people}
                                 viewerId={viewerId}
                                 onMention={onMention}
                                 onNickname={setNaming}
@@ -665,7 +755,9 @@ export function MessageList({
                                 canPost={canPost && !inert}
                                 canModerate={canModerate && !inert}
                                 onOpenThread={
-                                    inert || threadAllowed?.(message) === false ? undefined : onOpenThread
+                                    inert || threadAllowed?.(message) === false
+                                        ? undefined
+                                        : onOpenThread
                                 }
                                 onReact={react}
                                 onStar={onStar}
@@ -770,7 +862,12 @@ function sharesBlock(
  * must not take the tick away from the message above it.
  */
 function drawsTicks(message: ChatMessageView): boolean {
-    return message.kind !== "system" && !message.deleted && !gameInviteIn(message.body);
+    return (
+        message.kind !== "system" &&
+        !message.deleted &&
+        !gameInviteIn(message.body) &&
+        !gameServerIdIn(message.body)
+    );
 }
 
 /**
@@ -914,6 +1011,8 @@ const Message = memo(function Message({
     continued,
     mine,
     inDirect,
+    room,
+    people,
     canPost,
     canModerate,
     onOpenThread,
@@ -955,6 +1054,10 @@ const Message = memo(function Message({
     /** In a direct message, where "opened" on a view-once file can only mean
      *  the one other person. */
     inDirect: boolean;
+    /** The conversation this line is in, as a name's menu and the cards under
+     *  it read it; null when the rail does not hold it. */
+    room: MemberRoom | null;
+    people: MemberMenuPeople;
     canPost: boolean;
     canModerate: boolean;
     onOpenThread?: (message: ChatMessageView) => void;
@@ -1002,6 +1105,12 @@ const Message = memo(function Message({
     const format = useDisplayFormat();
     // Whether this device lacks the account's chat key, so a waiting sealed row says so (BUG-0232).
     const keyMissingHere = useSyncExternalStore(onSealedKeyHere, sealedKeyMissingHere, () => false);
+    // Whether this row waited here past the bound, so it says why instead of waiting in silence (BUG-0232).
+    const stuckHere = useSyncExternalStore(
+        onSealedStuck,
+        () => sealedStuckHere(message.id, message.sealedEditedAt),
+        () => false
+    );
     const emojiSet = emoji?.set ?? null;
     const baseUrl = useAppUrl();
     const [showingHistory, setShowingHistory] = useState(false);
@@ -1072,8 +1181,18 @@ const Message = memo(function Message({
     // An invite to a game server, sent by whoever added this player: drawn as
     // the server's card in that person's own row, in place of its words.
     const invite = notice || message.deleted ? null : gameInviteIn(message.body);
+    // A game server the reader was let onto, sent by whoever did it: the same
+    // card, in that person's row.
+    const access = notice || message.deleted || invite ? null : gameServerIdIn(message.body);
+    // A recap somebody shared: a card around the picture they sent.
+    const recap = notice || message.deleted ? null : yearRecapIn(message.body);
     const captionBelow =
-        !notice && !invite && !message.deleted && captionGoesBelow(captionPosition, message);
+        !notice &&
+        !invite &&
+        !access &&
+        !recap &&
+        !message.deleted &&
+        captionGoesBelow(captionPosition, message);
 
     // Somebody this reader has blocked. Folded away rather than dropped: a
     // conversation with gaps in it reads as messages that failed to load, and
@@ -1103,7 +1222,9 @@ const Message = memo(function Message({
     if (foldsOnReceive(moderationVerdict) && !moderationShown && moderationVerdict) {
         return (
             <p className="flex min-w-0 flex-wrap items-baseline gap-2 py-1 ps-14 pe-4 text-xs text-muted-foreground">
-                <span className="min-w-0">{t("spaceModeration.hidden", { rule: moderationVerdict.rule.name })}</span>
+                <span className="min-w-0">
+                    {t("spaceModeration.hidden", { rule: moderationVerdict.rule.name })}
+                </span>
                 <button
                     type="button"
                     onClick={() => setModerationShown(true)}
@@ -1141,11 +1262,33 @@ const Message = memo(function Message({
     // A sealed row with nothing opened yet is never an empty bubble (BUG-0103, BUG-0126): still opening or
     // waiting for its key it reads as WhatsApp's "Waiting for this message"; tried and not opened, it says so.
     // On a device without the account's chat key it says that instead (BUG-0232): no wait would ever open it there.
-    const sealedShell = sealedRowShell(message, openedContent(message.id, message.sealedEditedAt), sealedChatActive(), keyMissingHere);
-    const sealedWords = { waiting: "messageList.sealedWaiting", unopened: "messageList.sealedUnopened", noKey: "messageList.sealedNoKey" } as const;
+    const sealedShell = sealedRowShell(
+        message,
+        openedContent(message.id, message.sealedEditedAt),
+        sealedChatActive(),
+        keyMissingHere,
+        stuckHere,
+        !sealedCryptoAvailable()
+    );
+    const sealedWords = {
+        waiting: "messageList.sealedWaiting",
+        unopened: "messageList.sealedUnopened",
+        noKey: "messageList.sealedNoKey",
+        stuck: "messageList.sealedStuck",
+        insecure: "sealedHere.insecureRow"
+    } as const;
     const bodyText = sealedShell ? (
-        <p className={cn("flex items-center gap-1.5 text-sm italic text-muted-foreground", captionBelow && "mt-1")}>
-            {sealedShell === "waiting" ? <WaitingClock className="size-3.5 shrink-0" aria-hidden /> : <LockKeyhole className="size-3.5 shrink-0" aria-hidden />}
+        <p
+            className={cn(
+                "flex items-center gap-1.5 text-sm italic text-muted-foreground",
+                captionBelow && "mt-1"
+            )}
+        >
+            {sealedShell === "waiting" ? (
+                <WaitingClock className="size-3.5 shrink-0" aria-hidden />
+            ) : (
+                <LockKeyhole className="size-3.5 shrink-0" aria-hidden />
+            )}
             <span className="min-w-0">{t(sealedWords[sealedShell])}</span>
         </p>
     ) : (
@@ -1157,7 +1300,12 @@ const Message = memo(function Message({
                     <span className="min-w-0 truncate">{t("messageList.forwarded")}</span>
                 </p>
             )}
-            <TranslatableText id={message.id} body={message.body} live={live} sealed={message.sealed === true}>
+            <TranslatableText
+                id={message.id}
+                body={message.body}
+                live={live}
+                sealed={message.sealed === true}
+            >
                 <RichText
                     value={message.body}
                     origin={baseUrl}
@@ -1174,10 +1322,7 @@ const Message = memo(function Message({
         press away in its information dialog, and the clock
         of one still going is drawn wherever it is. */}
             {message.receipt && !continued && (
-                <Ticks
-                    receipt={message.receipt}
-                    onOpen={() => onExplain(message)}
-                />
+                <Ticks receipt={message.receipt} onOpen={() => onExplain(message)} />
             )}
             {(message.id.startsWith("outbox:") || message.changeWaiting) && waitingMark}
             {message.edited && (
@@ -1192,12 +1337,242 @@ const Message = memo(function Message({
                     (edited)
                 </button>
             )}
-            <TranslationNote
-                id={message.id}
-                body={message.body}
-                translated={message.translated}
-            />
+            <TranslationNote id={message.id} body={message.body} translated={message.translated} />
         </div>
+    );
+
+    const attached = message.attachments.length > 0 && (
+        <ul className="mt-1 flex flex-col gap-1">
+            {message.attachments.map((file, at) => {
+                // The sender's own copy, while it goes and
+                // until the server's has arrived - see
+                // `local-media`.
+                const index = sending ? outgoingFileIndex(file.id) : null;
+                const local = index !== null ? sending?.files[index] : landed?.files[at]?.file;
+                const going =
+                    sending !== undefined &&
+                    (sending.phase === "failed" || (index !== null && isGoing(sending, index)));
+                const state =
+                    sending && index !== null ? (
+                        <OutgoingFileState one={sending} index={index} name={file.name} />
+                    ) : null;
+                const smallState =
+                    sending && index !== null ? (
+                        <OutgoingFileState one={sending} index={index} name={file.name} small />
+                    ) : null;
+                const pendingUrl = sending && local ? localUrl(local) : undefined;
+                return (
+                    // Named for the message menu, which offers
+                    // this one file's download only when the
+                    // right-click was on it - see `messageTarget`.
+                    <li
+                        key={landed?.files[at]?.key ?? file.id}
+                        // Not a seen-once file: it has no download to offer.
+                        data-attachment={sending || file.viewOnce ? undefined : file.id}
+                    >
+                        {file.viewOnce ? (
+                            sending ? (
+                                // Nothing to open until it is stored.
+                                <span className="flex items-center gap-2">
+                                    <span className="pointer-events-none">
+                                        <ViewOnceCard
+                                            file={{ ...file, viewOnce: file.viewOnce }}
+                                            mine={mine}
+                                            direct={inDirect}
+                                        />
+                                    </span>
+                                    {smallState}
+                                </span>
+                            ) : (
+                                <ViewOnceCard
+                                    file={{ ...file, viewOnce: file.viewOnce }}
+                                    mine={mine}
+                                    direct={inDirect}
+                                />
+                            )
+                        ) : (
+                            <>
+                                {/* Covered where the sender said so. The
+                    file is drawn underneath either way, so
+                    uncovering it is the cover coming off
+                    rather than a second load. */}
+                                <Spoiler
+                                    kind={
+                                        file.inline
+                                            ? "picture"
+                                            : isWatchableVideo(file.contentType)
+                                              ? "video"
+                                              : "file"
+                                    }
+                                    className={file.spoiler || coverAll ? undefined : "contents"}
+                                    covered={file.spoiler || coverAll}
+                                >
+                                    {file.sealed && !file.openedUrl && !sending ? (
+                                        // Sealed, and not opened on this page yet (or not
+                                        // openable here): its name, opened on a tap when it
+                                        // did not open by itself.
+                                        <SentFile
+                                            file={file}
+                                            at={message.createdAt}
+                                            onOpen={onOpenFile}
+                                            pending
+                                            fetchable={!file.viewOnce}
+                                        />
+                                    ) : file.inline && sending ? (
+                                        <KeepableImage
+                                            href={pendingUrl ?? ""}
+                                            shape={file}
+                                            alt={file.name}
+                                            source=""
+                                            name={file.name}
+                                            going={going}
+                                            state={state}
+                                        />
+                                    ) : file.inline ? (
+                                        <HeldPictureIf
+                                            held={message.autoLoad === false && !local}
+                                            file={file}
+                                        >
+                                            <KeepableImage
+                                                href={
+                                                    wantsPreview(file)
+                                                        ? previewUrl(file.id)
+                                                        : attachmentImageUrl(file)
+                                                }
+                                                shape={file}
+                                                alt={file.name}
+                                                source={`attachment:${file.id}`}
+                                                name={file.name}
+                                                local={local ? heldLocalUrl(local) : undefined}
+                                                onLocalDone={
+                                                    local ? () => releaseLocal(local) : undefined
+                                                }
+                                                onOpen={() =>
+                                                    onOpenImage({
+                                                        url: attachmentImageUrl(file),
+                                                        name: file.name,
+                                                        messageId: message.id,
+                                                        forwardable: message.forwardable,
+                                                        placeholder: placeholderUrl(file.thumbhash)
+                                                    })
+                                                }
+                                            />
+                                        </HeldPictureIf>
+                                    ) : sending && pendingUrl && isPlayable(file.contentType) ? (
+                                        <span className="flex min-w-0 max-w-full items-center gap-2">
+                                            <VoiceNote
+                                                href={pendingUrl}
+                                                name={file.name}
+                                                recorded={isVoiceMessage(
+                                                    file.name,
+                                                    file.contentType
+                                                )}
+                                                waveform={file.waveform}
+                                                durationMs={file.durationMs}
+                                            />
+                                            {smallState}
+                                        </span>
+                                    ) : sending &&
+                                      pendingUrl &&
+                                      isWatchableVideo(file.contentType) ? (
+                                        <span className="relative block w-fit max-w-full">
+                                            <span
+                                                className={cn(
+                                                    "block transition-[filter] duration-300 motion-reduce:transition-none",
+                                                    going && "brightness-75 blur-[2px]"
+                                                )}
+                                            >
+                                                <VideoPreview
+                                                    name={file.name}
+                                                    size={file.size}
+                                                    src={pendingUrl}
+                                                    aspect={
+                                                        file.width && file.height
+                                                            ? file.width / file.height
+                                                            : undefined
+                                                    }
+                                                />
+                                            </span>
+                                            {state && (
+                                                <span className="absolute inset-0 grid place-items-center">
+                                                    {state}
+                                                </span>
+                                            )}
+                                        </span>
+                                    ) : sending ? (
+                                        <span className="flex items-center gap-2">
+                                            <SentFile
+                                                file={file}
+                                                at={message.createdAt}
+                                                onOpen={onOpenFile}
+                                                pending
+                                            />
+                                            {smallState}
+                                        </span>
+                                    ) : isPlayable(file.contentType) ? (
+                                        <VoiceNote
+                                            href={attachmentFileUrl(file)}
+                                            name={file.name}
+                                            recorded={isVoiceMessage(file.name, file.contentType)}
+                                            waveform={file.waveform}
+                                            durationMs={file.durationMs}
+                                        />
+                                    ) : isWatchableVideo(file.contentType) ? (
+                                        // Watched where it was sent, and not a
+                                        // byte of it fetched until somebody
+                                        // presses play: a room with four clips
+                                        // in it would otherwise pull four files
+                                        // off the disk to draw the text above
+                                        // them. See `VideoPreview`.
+                                        <VideoPreview
+                                            name={file.name}
+                                            size={file.size}
+                                            src={attachmentFileUrl(file)}
+                                            // A frame of the video itself, taken
+                                            // by the browser that sent it. A few
+                                            // kilobytes, and the difference
+                                            // between a list of black rectangles
+                                            // and a list somebody can read.
+                                            // Not even the still for a reader who
+                                            // chose not to have media load on its
+                                            // own (`auto-download`): play is the ask.
+                                            poster={
+                                                file.sealed
+                                                    ? file.openedPosterUrl
+                                                    : file.hasPoster && message.autoLoad !== false
+                                                      ? `/api/chat/attachments/${file.id}?poster=1`
+                                                      : undefined
+                                            }
+                                            // Its blur under the still, and its own
+                                            // shape rather than 16:9, so the frame
+                                            // is right before the still has come.
+                                            placeholder={placeholderUrl(file.thumbhash)}
+                                            aspect={
+                                                file.width && file.height
+                                                    ? file.width / file.height
+                                                    : undefined
+                                            }
+                                            download={
+                                                message.shielded
+                                                    ? undefined
+                                                    : attachmentFileUrl(file, "download")
+                                            }
+                                        />
+                                    ) : (
+                                        <SentFile
+                                            file={file}
+                                            at={message.createdAt}
+                                            onOpen={onOpenFile}
+                                            shielded={message.shielded}
+                                        />
+                                    )}
+                                </Spoiler>
+                            </>
+                        )}
+                    </li>
+                );
+            })}
+        </ul>
     );
 
     return (
@@ -1270,10 +1645,16 @@ const Message = memo(function Message({
                                 {/* Without a header there is nowhere else to say it, so
                                 the marks sit in the gutter until the hover takes
                                 it for the time. */}
-                                {(pinned || message.starred || message.expiresAt || message.keep?.kept) && (
+                                {(pinned ||
+                                    message.starred ||
+                                    message.expiresAt ||
+                                    message.keep?.kept) && (
                                     <span className="flex items-center gap-0.5 pt-1 group-hover:hidden group-data-[state=open]:hidden">
                                         <Marks pinned={pinned} starred={message.starred} />
-                                        <VanishMark expiresAt={message.expiresAt} kept={message.keep?.kept} />
+                                        <VanishMark
+                                            expiresAt={message.expiresAt}
+                                            kept={message.keep?.kept}
+                                        />
                                     </span>
                                 )}
                             </>
@@ -1283,7 +1664,8 @@ const Message = memo(function Message({
                             // which is what a face has always done here.
                             <Writer
                                 person={{ userId: message.authorId, name: author }}
-                                channelId={message.channelId}
+                                room={room}
+                                people={people}
                                 viewerId={viewerId}
                                 onMention={onMention}
                                 onNickname={onNickname}
@@ -1357,7 +1739,8 @@ const Message = memo(function Message({
                                 {press && message.authorId ? (
                                     <Writer
                                         person={{ userId: message.authorId, name: author }}
-                                        channelId={message.channelId}
+                                        room={room}
+                                        people={people}
                                         viewerId={viewerId}
                                         onMention={onMention}
                                         onNickname={onNickname}
@@ -1382,7 +1765,8 @@ const Message = memo(function Message({
                                 ) : writer ? (
                                     <Writer
                                         person={{ userId: writer, name: author }}
-                                        channelId={message.channelId}
+                                        room={room}
+                                        people={people}
                                         viewerId={viewerId}
                                         onMention={onMention}
                                         onNickname={onNickname}
@@ -1404,7 +1788,9 @@ const Message = memo(function Message({
                                         </button>
                                     </Writer>
                                 ) : message.fromAgent && message.fromAgent !== "polar" ? (
-                                    <span className="min-w-0 truncate text-sm font-medium">{author}</span>
+                                    <span className="min-w-0 truncate text-sm font-medium">
+                                        {author}
+                                    </span>
                                 ) : message.fromAgent ? (
                                     <PolarBotCard>
                                         <button
@@ -1430,7 +1816,10 @@ const Message = memo(function Message({
                                     className="whitespace-nowrap text-[0.6875rem] text-foreground-subtle"
                                 />
                                 <Marks pinned={pinned} starred={message.starred} />
-                                <VanishMark expiresAt={message.expiresAt} kept={message.keep?.kept} />
+                                <VanishMark
+                                    expiresAt={message.expiresAt}
+                                    kept={message.keep?.kept}
+                                />
                             </p>
                         )}
 
@@ -1457,7 +1846,9 @@ const Message = memo(function Message({
                                 message={message}
                                 mine={message.authorId === viewerId}
                             />
-                        ) : captionBelow ? null : (
+                        ) : access ? (
+                            <GameServerAccessCard serverId={access} message={message} />
+                        ) : captionBelow || recap ? null : (
                             bodyText
                         )}
 
@@ -1497,7 +1888,9 @@ const Message = memo(function Message({
                                 onError={onError}
                             />
                         )}
-                        {message.ephemeral && <EphemeralNote messageId={message.id} onError={onError} />}
+                        {message.ephemeral && (
+                            <EphemeralNote messageId={message.id} onError={onError} />
+                        )}
 
                         {/* A notice's mentions are its people, already drawn as
                         names - not links, references or invites to card. */}
@@ -1508,10 +1901,11 @@ const Message = memo(function Message({
                                 )}
 
                                 <Spoiler kind="link" covered={coverAll}>
-                                    <LinkArea message={message} />
+                                    <LinkArea message={message} onOpenImage={onOpenImage} />
                                 </Spoiler>
                                 <ReferenceCards
                                     message={message}
+                                    room={room}
                                     inRoom={inVoice}
                                     onJumpTo={onJumpTo}
                                 />
@@ -1520,219 +1914,34 @@ const Message = memo(function Message({
                             </>
                         )}
 
-                        {message.attachments.length > 0 && (
-                            <ul className="mt-1 flex flex-col gap-1">
-                                {message.attachments.map((file, at) => {
-                                    // The sender's own copy, while it goes and
-                                    // until the server's has arrived - see
-                                    // `local-media`.
-                                    const index = sending ? outgoingFileIndex(file.id) : null;
-                                    const local =
-                                        index !== null ? sending?.files[index] : landed?.files[at]?.file;
-                                    const going =
-                                        sending !== undefined &&
-                                        (sending.phase === "failed" || (index !== null && isGoing(sending, index)));
-                                    const state =
-                                        sending && index !== null ? (
-                                            <OutgoingFileState one={sending} index={index} name={file.name} />
-                                        ) : null;
-                                    const smallState =
-                                        sending && index !== null ? (
-                                            <OutgoingFileState one={sending} index={index} name={file.name} small />
-                                        ) : null;
-                                    const pendingUrl = sending && local ? localUrl(local) : undefined;
-                                    return (
-                                    // Named for the message menu, which offers
-                                    // this one file's download only when the
-                                    // right-click was on it - see `messageTarget`.
-                                    <li
-                                        key={landed?.files[at]?.key ?? file.id}
-                                        data-attachment={sending ? undefined : file.id}
-                                    >
-                                        {file.viewOnce ? (
-                                            sending ? (
-                                                // Nothing to open until it is stored.
-                                                <span className="flex items-center gap-2">
-                                                    <span className="pointer-events-none">
-                                                        <ViewOnceCard
-                                                            file={{ ...file, viewOnce: file.viewOnce }}
-                                                            mine={mine}
-                                                            direct={inDirect}
-                                                        />
-                                                    </span>
-                                                    {smallState}
-                                                </span>
-                                            ) : (
-                                                <ViewOnceCard
-                                                    file={{ ...file, viewOnce: file.viewOnce }}
-                                                    mine={mine}
-                                                    direct={inDirect}
-                                                />
-                                            )
-                                        ) : (
-                                        <>
-                                        {/* Covered where the sender said so. The
-                                        file is drawn underneath either way, so
-                                        uncovering it is the cover coming off
-                                        rather than a second load. */}
-                                        <Spoiler
-                                            kind={
-                                                file.inline
-                                                    ? "picture"
-                                                    : isWatchableVideo(file.contentType)
-                                                      ? "video"
-                                                      : "file"
-                                            }
-                                            className={
-                                                file.spoiler || coverAll ? undefined : "contents"
-                                            }
-                                            covered={file.spoiler || coverAll}
-                                        >
-                                            {file.sealed && !file.openedUrl && !sending ? (
-                                                // Sealed, and not opened on this page yet (or not
-                                                // openable here): its name, nothing to fetch.
-                                                <SentFile file={file} at={message.createdAt} onOpen={onOpenFile} pending />
-                                            ) : file.inline && sending ? (
-                                                <KeepableImage
-                                                    href={pendingUrl ?? ""}
-                                                    shape={file}
-                                                    alt={file.name}
-                                                    source=""
-                                                    name={file.name}
-                                                    going={going}
-                                                    state={state}
-                                                />
-                                            ) : file.inline ? (
-                                                <HeldPictureIf held={message.autoLoad === false && !local} file={file}>
-                                                <KeepableImage
-                                                    href={attachmentImageUrl(file)}
-                                                    shape={file}
-                                                    alt={file.name}
-                                                    source={`attachment:${file.id}`}
-                                                    name={file.name}
-                                                    local={local ? heldLocalUrl(local) : undefined}
-                                                    onLocalDone={local ? () => releaseLocal(local) : undefined}
-                                                    onOpen={() =>
-                                                        onOpenImage({
-                                                            url: attachmentImageUrl(file),
-                                                            name: file.name,
-                                                            messageId: message.id,
-                                                            forwardable: message.forwardable,
-                                                            placeholder: placeholderUrl(
-                                                                file.thumbhash
-                                                            )
-                                                        })
-                                                    }
-                                                />
-                                                </HeldPictureIf>
-                                            ) : sending && pendingUrl && isPlayable(file.contentType) ? (
-                                                <span className="flex min-w-0 max-w-full items-center gap-2">
-                                                    <VoiceNote
-                                                        href={pendingUrl}
-                                                        name={file.name}
-                                                        recorded={isVoiceMessage(file.name, file.contentType)}
-                                                        waveform={file.waveform}
-                                                        durationMs={file.durationMs}
-                                                    />
-                                                    {smallState}
-                                                </span>
-                                            ) : sending && pendingUrl && isWatchableVideo(file.contentType) ? (
-                                                <span className="relative block w-fit max-w-full">
-                                                    <span
-                                                        className={cn(
-                                                            "block transition-[filter] duration-300 motion-reduce:transition-none",
-                                                            going && "brightness-75 blur-[2px]"
-                                                        )}
-                                                    >
-                                                        <VideoPreview
-                                                            name={file.name}
-                                                            size={file.size}
-                                                            src={pendingUrl}
-                                                            aspect={
-                                                                file.width && file.height
-                                                                    ? file.width / file.height
-                                                                    : undefined
-                                                            }
-                                                        />
-                                                    </span>
-                                                    {state && (
-                                                        <span className="absolute inset-0 grid place-items-center">
-                                                            {state}
-                                                        </span>
-                                                    )}
-                                                </span>
-                                            ) : sending ? (
-                                                <span className="flex items-center gap-2">
-                                                    <SentFile file={file} at={message.createdAt} onOpen={onOpenFile} pending />
-                                                    {smallState}
-                                                </span>
-                                            ) : isPlayable(file.contentType) ? (
-                                                <VoiceNote
-                                                    href={attachmentFileUrl(file)}
-                                                    name={file.name}
-                                                    recorded={isVoiceMessage(
-                                                        file.name,
-                                                        file.contentType
-                                                    )}
-                                                    waveform={file.waveform}
-                                                    durationMs={file.durationMs}
-                                                />
-                                            ) : isWatchableVideo(file.contentType) ? (
-                                                // Watched where it was sent, and not a
-                                                // byte of it fetched until somebody
-                                                // presses play: a room with four clips
-                                                // in it would otherwise pull four files
-                                                // off the disk to draw the text above
-                                                // them. See `VideoPreview`.
-                                                <VideoPreview
-                                                    name={file.name}
-                                                    size={file.size}
-                                                    src={attachmentFileUrl(file)}
-                                                    // A frame of the video itself, taken
-                                                    // by the browser that sent it. A few
-                                                    // kilobytes, and the difference
-                                                    // between a list of black rectangles
-                                                    // and a list somebody can read.
-                                                    // Not even the still for a reader who
-                                                    // chose not to have media load on its
-                                                    // own (`auto-download`): play is the ask.
-                                                    poster={
-                                                        file.sealed
-                                                            ? file.openedPosterUrl
-                                                            : file.hasPoster && message.autoLoad !== false
-                                                              ? `/api/chat/attachments/${file.id}?poster=1`
-                                                              : undefined
-                                                    }
-                                                    // Its blur under the still, and its own
-                                                    // shape rather than 16:9, so the frame
-                                                    // is right before the still has come.
-                                                    placeholder={placeholderUrl(file.thumbhash)}
-                                                    aspect={
-                                                        file.width && file.height
-                                                            ? file.width / file.height
-                                                            : undefined
-                                                    }
-                                                    download={
-                                                        message.shielded
-                                                            ? undefined
-                                                            : attachmentFileUrl(file, "download")
-                                                    }
-                                                />
-                                            ) : (
-                                                <SentFile
-                                                    file={file}
-                                                    at={message.createdAt}
-                                                    onOpen={onOpenFile}
-                                                    shielded={message.shielded}
-                                                />
-                                            )}
-                                        </Spoiler>
-                                        </>
+                        {recap ? (
+                            <YearRecapCard
+                                year={recap}
+                                sharer={
+                                    message.sealedForwarded || message.quote?.forwarded
+                                        ? null
+                                        : message.authorName
+                                }
+                                mine={mine}
+                                // The ticks and the clock of one still going, which the words would have carried.
+                                status={
+                                    <>
+                                        {message.receipt && !continued && (
+                                            <Ticks
+                                                receipt={message.receipt}
+                                                onOpen={() => onExplain(message)}
+                                            />
                                         )}
-                                    </li>
-                                    );
-                                })}
-                            </ul>
+                                        {(message.id.startsWith("outbox:") ||
+                                            message.changeWaiting) &&
+                                            waitingMark}
+                                    </>
+                                }
+                            >
+                                {attached}
+                            </YearRecapCard>
+                        ) : (
+                            attached
                         )}
                         {captionBelow && bodyText}
                         {sending && <OutgoingFailure one={sending} />}
@@ -2053,7 +2262,9 @@ function HeldPicture({
                     ? {
                           width: fitted.width,
                           aspectRatio: `${file.width} / ${file.height}`,
-                          ...(blur ? { backgroundImage: `url(${blur})`, backgroundSize: "cover" } : {})
+                          ...(blur
+                              ? { backgroundImage: `url(${blur})`, backgroundSize: "cover" }
+                              : {})
                       }
                     : undefined
             }
@@ -2135,6 +2346,7 @@ function KeepableImage({
     const [kept, setKept] = useState<boolean | null>(null);
     const [busy, setBusy] = useState(false);
     const [arrived, setArrived] = useState(false);
+    const [failed, setFailed] = useState(false);
     const fitted = fittedSize(shape?.width, shape?.height, PICTURE_BOX);
     const blur = placeholderUrl(shape?.thumbhash);
     // Which address has been decoded, so the swap from the local copy to the
@@ -2164,6 +2376,8 @@ function KeepableImage({
         if (swapping && decoded === href) releasing.current?.();
     }, [decoded, href, swapping]);
     const pending = Boolean(state) || going;
+    // A picture that never came is not one to open: the frame stays, marked.
+    const openable = !pending && !failed;
 
     const toggle = async () => {
         setBusy(true);
@@ -2182,16 +2396,18 @@ function KeepableImage({
         <span className="group/pic relative inline-block max-w-full">
             <button
                 type="button"
-                onClick={pending ? undefined : onOpen}
+                onClick={openable ? onOpen : undefined}
                 aria-label={t("messageList.openNamed", { name })}
-                aria-disabled={pending || undefined}
+                aria-disabled={!openable || undefined}
                 className={cn(
                     "relative block max-w-full overflow-hidden rounded-md",
-                    pending ? "cursor-default" : "cursor-zoom-in",
+                    openable ? "cursor-zoom-in" : "cursor-default",
                     // Its place is held before a byte of it has come: at its own
-                    // size when the sender measured it, a neutral box otherwise.
-                    !arrived && "bg-muted",
-                    !arrived && !fitted && "h-40 w-56"
+                    // size when the sender measured it, a neutral box otherwise -
+                    // and kept after, so nothing under it moves when it lands.
+                    !arrived && "animate-pulse bg-muted",
+                    failed && "bg-muted",
+                    !fitted && "h-40 w-56"
                 )}
                 style={
                     fitted
@@ -2210,13 +2426,21 @@ function KeepableImage({
                     src={shown}
                     alt={alt}
                     decoding="async"
+                    // Fetched as it nears the screen, never all at once on
+                    // opening a conversation. Its box is already drawn at its
+                    // final size - measured, or the neutral one - so arriving
+                    // late moves nothing under it.
+                    loading="lazy"
                     // A picture the browser already had is complete before
                     // `onLoad` could be listened for.
                     ref={(node) => {
                         if (node?.complete && node.naturalWidth > 0) setArrived(true);
                     }}
                     onLoad={() => setArrived(true)}
-                    onError={() => setArrived(true)}
+                    onError={() => {
+                        setArrived(true);
+                        setFailed(true);
+                    }}
                     // Dragged onto Polar, it is attached there - read again on
                     // the server through this conversation's own access.
                     onDragStart={(event) => {
@@ -2231,35 +2455,35 @@ function KeepableImage({
                     }}
                     className={cn(
                         "rounded-md border border-border transition-[opacity,filter] duration-300 motion-reduce:transition-none",
-                        fitted ? "size-full object-cover" : "max-h-72 max-w-full object-contain",
+                        fitted ? "size-full object-cover" : "size-full object-contain",
                         // While it goes: the sender's own copy, dimmed and
                         // blurred, going sharp in place once it is stored.
                         going && "brightness-75 blur-[2px]",
-                        arrived ? "opacity-100" : "opacity-0",
-                        !arrived && !fitted && "absolute"
+                        arrived && !failed ? "opacity-100" : "opacity-0"
                     )}
                 />
+                {failed && <ImageFailedMark />}
             </button>
             {state && <span className="absolute inset-0 grid place-items-center">{state}</span>}
-            {!pending && (
-            <button
-                type="button"
-                disabled={busy}
-                aria-pressed={kept === true}
-                aria-label={
-                    kept
-                        ? t("messageList.stopKeepingThisPicture")
-                        : t("messageList.keepThisPicture")
-                }
-                title={kept ? t("messageList.keptItIsInYour") : t("messageList.keepThis")}
-                onClick={() => void toggle()}
-                className={cn(
-                    "absolute end-1 top-1 rounded-md border border-border bg-background/80 p-1 text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover/pic:opacity-100",
-                    kept === true && "text-primary opacity-100"
-                )}
-            >
-                <Star className={cn("size-3.5", kept === true && "fill-current")} />
-            </button>
+            {openable && (
+                <button
+                    type="button"
+                    disabled={busy}
+                    aria-pressed={kept === true}
+                    aria-label={
+                        kept
+                            ? t("messageList.stopKeepingThisPicture")
+                            : t("messageList.keepThisPicture")
+                    }
+                    title={kept ? t("messageList.keptItIsInYour") : t("messageList.keepThis")}
+                    onClick={() => void toggle()}
+                    className={cn(
+                        "absolute end-1 top-1 rounded-md border border-border bg-background/80 p-1 text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover/pic:opacity-100",
+                        kept === true && "text-primary opacity-100"
+                    )}
+                >
+                    <Star className={cn("size-3.5", kept === true && "fill-current")} />
+                </button>
             )}
         </span>
     );
@@ -2281,7 +2505,8 @@ function KeepableImage({
  */
 function Writer({
     person,
-    channelId,
+    room,
+    people,
     viewerId,
     onMention,
     onNickname,
@@ -2290,24 +2515,24 @@ function Writer({
 }: {
     person: MenuPerson;
     /** The conversation the name was read in. The room decides the menu. */
-    channelId: string;
+    room: MemberRoom | null;
+    people: MemberMenuPeople;
     viewerId: string;
     onMention?: (text: string) => void;
     onNickname: (person: MenuPerson) => void;
     onError: (message: string) => void;
     children: React.ReactNode;
 }) {
-    const { channels, refresh } = useChat();
-    const channel = channels.find((entry) => entry.id === channelId);
-    if (person.userId === viewerId || !channel) return <>{children}</>;
+    if (person.userId === viewerId || !room) return <>{children}</>;
     return (
         <MemberMenu
             member={person}
-            channel={channel}
+            channel={room}
+            people={people}
             viewerId={viewerId}
             onMention={onMention}
             onNickname={onNickname}
-            onChanged={refresh}
+            onChanged={people.refresh}
             onError={onError}
         >
             {children}
@@ -2374,10 +2599,12 @@ const MOST_CARDS = 2;
  */
 function ReferenceCards({
     message,
+    room,
     inRoom,
     onJumpTo
 }: {
     message: ChatMessageView;
+    room: MemberRoom | null;
     /** Who is sitting in each voice room right now, gathered once for the whole
      *  conversation by the list above. */
     inRoom: ReadonlyMap<string, readonly VoicePresence[]>;
@@ -2386,9 +2613,6 @@ function ReferenceCards({
     onJumpTo?: (messageId: string) => void;
 }) {
     const cards = message.references.filter(hasCard).slice(0, MOST_CARDS);
-    // Called before the early return, which is where a hook has to be.
-    const { channels } = useChat();
-    const room = channels.find((channel) => channel.id === message.channelId);
     const here = room ? { channelId: room.id, spaceId: room.spaceId } : null;
     if (cards.length === 0) return null;
 
@@ -2434,7 +2658,7 @@ function VoiceCard({
     return (
         <div className="flex max-w-md flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-border bg-surface px-3 py-2">
             <Volume2 className="size-4 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 flex-1">
+            <span className="min-w-0 flex-[1_1_16rem]">
                 <span className="block truncate text-sm font-medium" title={reference.name}>
                     {reference.name}
                 </span>
@@ -2447,14 +2671,15 @@ function VoiceCard({
             {joined ? (
                 <span
                     aria-disabled="true"
-                    className="pointer-events-none min-w-0 max-w-full shrink-0 truncate rounded-md bg-muted px-3 py-1.5 text-xs font-medium text-muted-foreground" title={t("messageList.joined")}
+                    className="pointer-events-none min-w-0 max-w-full shrink-0 truncate rounded-md bg-muted px-3 py-1.5 text-xs font-medium text-muted-foreground"
+                    title={t("messageList.joined")}
                 >
                     {t("messageList.joined")}
                 </span>
             ) : (
                 <Link
                     href={`/chat/c/${reference.id}?join=1`}
-                    className="shrink-0 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground no-underline hover:bg-primary/90"
+                    className="ms-auto shrink-0 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground no-underline hover:bg-primary/90"
                 >
                     {t("messageList.join")}
                 </Link>
@@ -2541,8 +2766,7 @@ function QuoteLine({
         <span className="min-w-0 truncate" title={quote.excerpt}>
             {quote.deleted
                 ? t("messageList.messageDeleted")
-                : quote.excerpt ||
-                  (quote.notice ? t("messageList.systemMessage") : "attachment")}
+                : quote.excerpt || (quote.notice ? t("messageList.systemMessage") : "attachment")}
         </span>
     );
     const shape = "mb-0.5 flex items-center gap-1.5 text-xs text-muted-foreground";
@@ -2582,7 +2806,12 @@ function QuoteLine({
         <>
             <CornerUpLeft className="size-3 shrink-0" />
             {quote.forwarded && (
-                <span className="min-w-0 max-w-full shrink-0 truncate font-medium" title={t("messageList.forwardedFrom")}>{t("messageList.forwardedFrom")}</span>
+                <span
+                    className="min-w-0 max-w-full shrink-0 truncate font-medium"
+                    title={t("messageList.forwardedFrom")}
+                >
+                    {t("messageList.forwardedFrom")}
+                </span>
             )}
             {/* A line Polaris wrote has nobody to name: the sentence is the
                 whole of it. */}
@@ -2749,7 +2978,18 @@ function isFlagged(message: ChatMessageView, url: string): boolean {
  * it again until somebody speaks - so the last message in a conversation, the
  * one actually being read, never got its card.
  */
-function LinkArea({ message }: { message: ChatMessageView }) {
+function LinkArea({
+    message,
+    onOpenImage
+}: {
+    message: ChatMessageView;
+    /** The conversation's viewer, which a card's picture opens in full size. */
+    onOpenImage: (image: ViewedImage) => void;
+}) {
+    // The picture belongs to the message, so forwarding and reporting it from
+    // the viewer act on the message, as they do for an attachment.
+    const open = (image: OpenedLinkImage) =>
+        onOpenImage({ ...image, messageId: message.id, forwardable: message.forwardable });
     const [found, setFound] = useState(message.preview);
 
     useEffect(() => {
@@ -2771,7 +3011,10 @@ function LinkArea({ message }: { message: ChatMessageView }) {
 
     // A flagged link is not given a card. The card opens the page in one press
     // and would be the way round the warning the link in the text carries.
-    if (found) return isFlagged(message, found.url) ? null : <LinkCard preview={found} />;
+    if (found)
+        return isFlagged(message, found.url) ? null : (
+            <LinkCard preview={found} onOpenImage={open} />
+        );
 
     // Nothing came back, but this is something with a player. YouTube and its
     // like routinely refuse to describe themselves to anything that is not a

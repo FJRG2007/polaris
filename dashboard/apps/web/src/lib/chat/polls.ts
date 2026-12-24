@@ -85,17 +85,19 @@ export interface ChatPollView {
     readonly options: readonly ChatPollOptionView[];
 }
 
-/** One vote, as the page asks for them all at once. */
-interface VoteRow {
-    optionId: string;
-    userId: string;
+/** How many different people answered one poll, plain votes and sealed ballots together. */
+interface VoterCountRow {
+    pollId: string;
+    voters: number;
 }
 
 /**
  * The polls on a page of messages, keyed by the message each belongs to.
  *
- * Two queries for the whole page rather than two per poll: the answers, then the
- * votes on those answers. The votes are reached through the answers rather than
+ * A handful of queries for the whole page rather than a few per poll: the
+ * answers, then the votes on those answers counted by the database - one row per
+ * answer, never one per voter, so a poll answered by a million people costs what
+ * one answered by three does. The votes are reached through the answers rather than
  * through a column of their own - the answers have to be loaded to be drawn
  * anyway, so their ids are already in hand, and a second pointer at the poll
  * would be a copy of what the answer already says and one that could disagree
@@ -134,41 +136,61 @@ export async function pollsFor(
         poll.message?.e2eeEpoch != null || (poll.message != null && sealedChannels.has(poll.message.channelId));
     // Who cast a sealed ballot, never what it picks: the server cannot read that.
     const sealedIds = polls.filter(takesBallots).map((poll) => poll.messageId);
-    const ballots = sealedIds.length
-        ? await prisma.chatPollBallot.findMany({
-              where: { pollId: { in: sealedIds } },
-              select: { pollId: true, userId: true }
-          })
-        : [];
-
     const optionIds = polls.flatMap((poll) => poll.options.map((option) => option.id));
-    const votes: VoteRow[] = optionIds.length
-        ? await prisma.chatPollVote.findMany({
-              where: { optionId: { in: optionIds } },
-              select: { optionId: true, userId: true }
-          })
-        : [];
+    const [tallies, mine, myBallots, voterCounts] = await Promise.all([
+        optionIds.length
+            ? prisma.chatPollVote.groupBy({
+                  by: ["optionId"],
+                  where: { optionId: { in: optionIds } },
+                  _count: { _all: true }
+              })
+            : Promise.resolve([]),
+        optionIds.length
+            ? prisma.chatPollVote.findMany({
+                  where: { optionId: { in: optionIds }, userId: viewerId },
+                  select: { optionId: true }
+              })
+            : Promise.resolve([]),
+        sealedIds.length
+            ? prisma.chatPollBallot.findMany({
+                  where: { pollId: { in: sealedIds }, userId: viewerId },
+                  select: { pollId: true }
+              })
+            : Promise.resolve([]),
+        // By person rather than by row: somebody picking three answers in a poll
+        // that allows it is one voter, not three, and somebody who voted before
+        // the conversation was sealed and cast a ballot after is one too.
+        prisma.$queryRaw<VoterCountRow[]>`
+            SELECT answered."pollId"::text AS "pollId", COUNT(DISTINCT answered."userId")::int AS voters
+            FROM (
+                SELECT o."pollId", v."userId"
+                FROM "ChatPollVote" v
+                JOIN "ChatPollOption" o ON o."id" = v."optionId"
+                WHERE o."pollId" = ANY(${polls.map((poll) => poll.messageId)}::uuid[])
+                UNION ALL
+                SELECT b."pollId", b."userId"
+                FROM "ChatPollBallot" b
+                WHERE b."pollId" = ANY(${sealedIds}::uuid[])
+            ) AS answered
+            GROUP BY answered."pollId"
+        `
+    ]);
 
     const byOption = new Map<string, { count: number; mine: boolean }>();
-    for (const cast of votes) {
-        const tally = byOption.get(cast.optionId) ?? { count: 0, mine: false };
-        tally.count += 1;
-        if (cast.userId === viewerId) tally.mine = true;
-        byOption.set(cast.optionId, tally);
+    for (const tally of tallies) byOption.set(tally.optionId, { count: tally._count._all, mine: false });
+    for (const own of mine) {
+        const tally = byOption.get(own.optionId) ?? { count: 0, mine: false };
+        tally.mine = true;
+        byOption.set(own.optionId, tally);
     }
+    const voterCount = new Map(voterCounts.map((row) => [row.pollId, Number(row.voters)]));
+    const ballotted = new Set(myBallots.map((row) => row.pollId));
+    const votedOn = new Set(mine.map((own) => own.optionId));
 
     for (const poll of polls) {
         const closed = core.pollIsClosed(poll, now);
         const results = core.pollResultsVisible(poll, now);
-        const ids = new Set(poll.options.map((option) => option.id));
-        // Counted per poll rather than over the page, and by person rather than
-        // by row: somebody picking three answers in a poll that allows it is one
-        // voter, not three.
-        const people = new Set(
-            votes.filter((cast) => ids.has(cast.optionId)).map((cast) => cast.userId)
-        );
         const sealedVotes = takesBallots(poll);
-        for (const ballot of ballots) if (ballot.pollId === poll.messageId) people.add(ballot.userId);
         found.set(poll.messageId, {
             multiple: poll.multiple,
             hideResults: poll.hideResults,
@@ -178,8 +200,9 @@ export async function pollsFor(
             closesAt: poll.closesAt?.toISOString() ?? null,
             endedEarly: poll.closedAt !== null,
             results,
-            voters: people.size,
-            voted: people.has(viewerId),
+            voters: voterCount.get(poll.messageId) ?? 0,
+            voted:
+                ballotted.has(poll.messageId) || poll.options.some((option) => votedOn.has(option.id)),
             options: poll.options.map((option) => {
                 const tally = byOption.get(option.id);
                 return {

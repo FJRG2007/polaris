@@ -34,7 +34,8 @@ const OLD_NAMES: Record<string, readonly string[]> = {
     open: ["dashboard", "open"],
     update: ["cli", "update"],
     uninstall: ["cli", "uninstall"],
-    run: ["session", "run"]
+    run: ["session", "run"],
+    share: ["tunnel", "share"]
 };
 
 describe("the command names", () => {

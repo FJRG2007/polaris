@@ -29,7 +29,7 @@ env:
 
 jobs:
   capture:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # Playwright's --with-deps names packages Ubuntu 26.04 dropped
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7

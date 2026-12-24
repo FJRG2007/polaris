@@ -16,6 +16,7 @@ import {
     Database,
     GitBranch,
     Hourglass,
+    Blocks,
     Send,
     Server,
     Workflow,
@@ -56,7 +57,8 @@ import type { SecretSummary } from "@/lib/automations/secrets";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { JsonEditor, JsonView } from "@/components/json-view";
 import type { AutomationDetail } from "@/lib/automations/service";
-import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useContext, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { PanelTabs, StepSelectionContext } from "./step-panel";
 import {
     CanvasBoard,
     NO_SELECTION,
@@ -97,6 +99,8 @@ import {
 } from "@polaris/ui";
 import { aliasedAppId } from "@/lib/app-aliases";
 import { findApp } from "@/lib/apps/catalog";
+import { writeClipboardText } from "@polaris/ui/clipboard";
+import { packageStepLabel } from "./package-fields";
 
 type Change = (
     update: (graph: core.AutomationGraph) => core.AutomationGraph,
@@ -116,6 +120,7 @@ export function nodeSubtitle(t: T, node: core.GraphNode): string | null {
     if (node.type === "core.threshold" && typeof config.value === "number")
         return `${comparatorSymbol(String(config.comparator ?? "gt"))} ${config.value}`;
     if (node.type === "core.schedule") return scheduleSummary(t, node.config);
+    if (node.type === "core.package") return packageStepLabel(node.config);
     return null;
 }
 
@@ -123,7 +128,8 @@ export function nodeLabel(t: T, node: core.GraphNode | undefined): string {
     if (!node) return t("nodes.unknown");
     if (node.alias) return node.alias;
     // An app's own event is named as its manifest words it.
-    const event = node.type === "core.onEvent" ? (node.config as { name?: unknown } | null)?.name : null;
+    const event =
+        node.type === "core.onEvent" ? (node.config as { name?: unknown } | null)?.name : null;
     return (typeof event === "string" ? appEventLabel(event) : null) ?? nodeTitle(t, node.type);
 }
 
@@ -175,13 +181,15 @@ export function CanvasEditor({
     const refuse = (code: core.ConnectRefusal) =>
         toast.show({ title: t(`canvas.refusals.${code}`) });
     const panelNode = panel ? graph.nodes.find((node) => node.id === panel) : undefined;
+    // What the last test run saw at each step: the panel's Input and Output.
+    const { steps: lastSteps, runId: lastRunId } = useContext(StepSelectionContext);
 
     const copy = async (cut: boolean) => {
         if (selection.nodes.size === 0 && selection.notes.size === 0) return;
         const text = core.fragmentText(core.copyFragment(graph, selection.nodes, selection.notes));
         pageClipboard = text;
         try {
-            await navigator.clipboard.writeText(text);
+            await writeClipboardText(text);
         } catch {
             // The page copy above is enough to paste here.
         }
@@ -696,23 +704,33 @@ export function CanvasEditor({
                         </Button>
                     </header>
                     <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-3">
-                        <NodePanel
+                        <PanelTabs
                             key={panelNode.id}
-                            node={panelNode}
-                            graph={graph}
-                            change={change}
-                            readOnly={readOnly}
-                            detail={detail}
-                            secrets={secrets}
-                            sample={samples[panelNode.id]}
-                            onChanged={onChanged}
-                            onRemove={() => {
-                                change((current) => core.removeFromGraph(current, [panelNode.id]), {
-                                    group: false
-                                });
-                                setPanel(null);
-                                setSelection(NO_SELECTION);
-                            }}
+                            title={nodeLabel(t, panelNode)}
+                            isTrigger={core.nodeRole(panelNode.type) === "trigger"}
+                            step={lastSteps[panelNode.id]}
+                            runId={lastRunId}
+                            settings={
+                                <NodePanel
+                                    node={panelNode}
+                                    graph={graph}
+                                    change={change}
+                                    readOnly={readOnly}
+                                    detail={detail}
+                                    secrets={secrets}
+                                    sample={samples[panelNode.id]}
+                                    onChanged={onChanged}
+                                    onRemove={() => {
+                                        change(
+                                            (current) =>
+                                                core.removeFromGraph(current, [panelNode.id]),
+                                            { group: false }
+                                        );
+                                        setPanel(null);
+                                        setSelection(NO_SELECTION);
+                                    }}
+                                />
+                            }
                         />
                     </div>
                 </aside>
@@ -836,9 +854,9 @@ const GROUP_ICONS: Partial<Record<catalog.CatalogGroupId, LucideIcon>> = {
     logic: GitBranch,
     timing: Hourglass,
     data: Database,
-    send: Send
+    send: Send,
+    integrations: Blocks
 };
-
 
 /** The node picker: the shared add dialog, its groups from the catalog, each item with its icon. */
 export function Palette({
@@ -879,7 +897,13 @@ export function Palette({
     const groups = useMemo<AddGroup[]>(
         () =>
             catalog
-                .catalogGroups({ triggers: !stepsOnly, steps: !triggersOnly, apps, appSteps, appEvents })
+                .catalogGroups({
+                    triggers: !stepsOnly,
+                    steps: !triggersOnly,
+                    apps,
+                    appSteps,
+                    appEvents
+                })
                 .map((group) => {
                     // An app's group wears the app's own icon, from its manifest.
                     const Icon = GROUP_ICONS[group.id] ?? findApp(group.id)?.icon ?? Puzzle;
@@ -904,26 +928,31 @@ export function Palette({
                             ),
                         items: group.items.map((item) => ({
                             value: item.value,
-                            label: item.appEvent
-                                ? (appEventLabel(item.appEvent) ?? item.appEvent)
-                                : item.preset
-                                ? t(`picker.presets.${item.preset}`)
-                                : item.schedule
-                                  ? t(`picker.schedules.${item.schedule}`)
-                                  : item.form
-                                    ? t("picker.websiteForm")
-                                    : nodeTitle(t, item.type),
+                            // Under an app's own heading its name in front of a label is said twice.
+                            label: catalog.plainAppLabel(
+                                item.appEvent
+                                    ? (appEventLabel(item.appEvent) ?? item.appEvent)
+                                    : item.preset
+                                      ? t(`picker.presets.${item.preset}`)
+                                      : item.schedule
+                                        ? t(`picker.schedules.${item.schedule}`)
+                                        : item.form
+                                          ? t("picker.websiteForm")
+                                          : nodeTitle(t, item.type),
+                                appName
+                            ),
+                            keywords: catalog.searchWords(item),
                             description: item.appEvent
                                 ? t("picker.presetHint", { name: item.appEvent })
                                 : item.preset
-                                ? t("picker.presetHint", {
-                                      name: catalog.EVENT_PRESETS[item.preset].name
-                                  })
-                                : item.schedule
-                                  ? t(`picker.scheduleHints.${item.schedule}`)
-                                  : item.form
-                                    ? t("picker.websiteFormHint")
-                                    : (nodeHint(t, item.type) ?? undefined),
+                                  ? t("picker.presetHint", {
+                                        name: catalog.EVENT_PRESETS[item.preset].name
+                                    })
+                                  : item.schedule
+                                    ? t(`picker.scheduleHints.${item.schedule}`)
+                                    : item.form
+                                      ? t("picker.websiteFormHint")
+                                      : (nodeHint(t, item.type) ?? undefined),
                             icon: <NodeIcon type={item.type} />
                         }))
                     };

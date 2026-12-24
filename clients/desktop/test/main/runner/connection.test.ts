@@ -84,6 +84,21 @@ describe("runner connection", () => {
         expect(socket.sent[2]).toEqual({ v: 1, type: "heartbeat", sessions: [SESSION_ID] });
     });
 
+    it("keeps the local model server kinds the welcome names, and none from a server that names none", async () => {
+        const named = harness();
+        named.connection.start();
+        named.sockets[0]!.open();
+        named.sockets[0]!.receive({ ...welcome, localServers: ["ollama", "jan"] });
+        await settle();
+        expect(named.connection.localServers).toEqual(["ollama", "jan"]);
+        const older = harness();
+        older.connection.start();
+        older.sockets[0]!.open();
+        older.sockets[0]!.receive(welcome);
+        await settle();
+        expect(older.connection.localServers).toBeUndefined();
+    });
+
     it("hands session frames on and drops unreadable ones", async () => {
         const { connection, sockets, commands } = harness();
         connection.start();

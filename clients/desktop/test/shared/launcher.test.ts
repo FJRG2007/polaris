@@ -141,7 +141,7 @@ describe("quick answers", () => {
     });
 
     it("answers a sum with a tidy number", () => {
-        expect(quickAnswer("0.1 + 0.2")).toEqual({ value: "0.3", label: "0.1 + 0.2" });
+        expect(quickAnswer("0.1 + 0.2")).toEqual({ value: "0.3", label: "0.1 + 0.2", card: expect.any(Object) });
         expect(quickAnswer("2^10 / 4")?.value).toBe("256");
     });
 
@@ -175,7 +175,7 @@ describe("quick answers", () => {
         const money = quickAnswer("100 usd in gbp", { rates });
         expect(money).toMatchObject({ value: "£77.27", copy: "77.27", money: true });
         expect(quickAnswer("10 usd + 5 eur", { rates })?.copy).toBe("15.50");
-        expect(quickAnswer("5 km to mi")).toEqual({ value: "3.106855961 mi", label: "5 km to mi" });
+        expect(quickAnswer("5 km to mi")).toEqual({ value: "3.106855961 mi", label: "5 km to mi", card: expect.any(Object) });
         expect(quickAnswer("time in tokyo")).toBeNull();
         expect(quickAnswer("time in tokyo", { now: Date.UTC(2026, 10, 29, 12, 0) })?.value).toMatch(/9:00\sPM/);
     });
@@ -189,7 +189,7 @@ describe("quick answers", () => {
 
     it("writes fractions and rounds in words, as the panel does", () => {
         expect(quickAnswer("1.75 as fraction")?.value).toBe("7/4");
-        expect(quickAnswer("3.14159 to nearest hundredth")).toEqual({ value: "3.14", label: "3.14159 to nearest hundredth" });
+        expect(quickAnswer("3.14159 to nearest hundredth")).toEqual({ value: "3.14", label: "3.14159 to nearest hundredth", card: expect.any(Object) });
         expect(quickAnswer("1234 rounded to the nearest hundred")).toMatchObject({ value: "1,200", copy: "1200" });
     });
 });

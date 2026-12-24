@@ -119,17 +119,20 @@ export function AppDetail({ appId, children }: { appId: string; children: ReactN
 
             {children}
 
-            {/* The real captures, or - for an app nobody has captured yet - the
-                same designed preview its card shows, never a mocked-up screen. */}
-            {shots.length > 0 ? (
-                <ScreenshotGallery name={app.name} shots={shots} />
-            ) : (
-                <AppPreview
-                    app={app}
-                    shot={null}
-                    className="max-w-2xl rounded-lg border border-border"
-                />
-            )}
+            {/* The real captures, or - for an app nobody has captured yet, or
+                whose captures fail to load - the same designed preview its card
+                shows, never a mocked-up screen or a broken image. */}
+            <ScreenshotGallery
+                name={app.name}
+                shots={shots}
+                fallback={
+                    <AppPreview
+                        app={app}
+                        shot={null}
+                        className="max-w-2xl rounded-lg border border-border"
+                    />
+                }
+            />
 
             {app.id === GAME_SERVERS_APP_ID ? <SupportedGames /> : null}
 

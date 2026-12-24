@@ -91,14 +91,14 @@ export function OutgoingFailure({ one }: { one: Outgoing }) {
     const label = [...one.files.map((file) => file.name), ...one.kept.map((kept) => kept.name)].join(", ");
     return (
         <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1 text-xs">
-            <p role="alert" className="min-w-0 flex-1 text-danger">
+            <p role="alert" className="min-w-0 flex-[1_1_16rem] text-danger">
                 {one.error || t("composer.outgoing.notSent")}
             </p>
             <button
                 type="button"
                 onClick={() => retryOutgoing(one.id)}
                 aria-label={t("composer.outgoing.retryNamed", { name: label })}
-                className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 font-medium text-foreground transition-colors hover:bg-muted"
+                className="ms-auto inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 font-medium text-foreground transition-colors hover:bg-muted"
             >
                 <RotateCcw className="size-3" aria-hidden />
                 {t("composer.outgoing.retry")}

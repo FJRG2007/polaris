@@ -93,7 +93,7 @@ export function HandStrip({ call }: { call: CallState }) {
                     screen tall, and a class of twenty hands wrapped over four lines
                     would push the call out of the window. */}
                 {hands.length > 1 && (
-                    <ScrollRow as="ol" className="flex min-w-0 flex-1 items-center gap-1">
+                    <ScrollRow as="ol" className="flex min-w-0 flex-[1_1_16rem] items-center gap-1">
                         {hands.map((person, index) => (
                             <li
                                 key={person.id}
@@ -126,7 +126,7 @@ export function HandStrip({ call }: { call: CallState }) {
                 {/* One hand that is not yours, and you are chairing: the only thing
                     worth offering is the one thing you would do about it. */}
                 {only && !only.own && call.hosting && (
-                    <Button size="sm" variant="secondary" onClick={() => call.lowerHand(only.id)}>
+                    <Button className="ms-auto" size="sm" variant="secondary" onClick={() => call.lowerHand(only.id)}>
                         {t("hands.lowerIt")}
                     </Button>
                 )}

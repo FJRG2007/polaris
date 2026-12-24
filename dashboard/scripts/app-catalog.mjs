@@ -3,6 +3,7 @@
  * Write and sign the published app catalogue (docs/addons-delivery.md).
  *
  *   node scripts/app-catalog.mjs <bundles-index.json> <out-dir> [<app-dir>...]
+ *   node scripts/app-catalog.mjs <bundles-index.json> <out-dir> --merge <published-dir> <app-dir>...
  *   node scripts/app-catalog.mjs --bundled
  *
  * The second form writes the module the dashboard image carries every bundled
@@ -21,35 +22,20 @@
  */
 
 import { join, resolve, dirname } from "node:path";
-import { createPrivateKey, sign } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createPrivateKey, createPublicKey, sign, verify } from "node:crypto";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appPackages, readAppPackage } from "./app-package.mjs";
+import { assertManifest } from "./app-manifest-rules.mjs";
 
 const KEY_ID = "addons-2026-11";
 const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,6}$/;
 const HOST_API = /^\d{1,4}\.\d{1,4}$/;
 
-/**
- * Every app package under dashboard/apps/, as the bundler finds them. Not
- * imported from the bundler, which needs esbuild: this runs with Node alone.
- */
-function appPackages(dashboard) {
-    const apps = join(dashboard, "apps");
-    return readdirSync(apps)
-        .map((name) => join(apps, name))
-        .filter((dir) => {
-            try {
-                return Boolean(JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).polaris);
-            } catch {
-                return false;
-            }
-        })
-        .sort();
-}
-
 /** The default host API an app is written against, as the bundler reads it. */
 function defaultHostApi(dashboard) {
-    return JSON.parse(readFileSync(join(dashboard, "packages", "app-host", "package.json"), "utf8")).hostApi;
+    return JSON.parse(readFileSync(join(dashboard, "packages", "app-host", "package.json"), "utf8"))
+        .hostApi;
 }
 
 /**
@@ -64,12 +50,16 @@ export function catalogEntry(pkg, bundle, hostApi, published) {
     const fail = (why) => {
         throw new Error(`${pkg.name}: polaris.catalog ${why}`);
     };
+    // Every surface declared, even as an empty list (docs/building-apps.md).
+    assertManifest(pkg);
     if (!bundle) fail(`names app "${app.id}", which the bundle index does not carry`);
-    if (!VERSION.test(pkg.version ?? "")) fail(`needs a MAJOR.MINOR.PATCH version, not "${pkg.version}"`);
+    if (!VERSION.test(pkg.version ?? ""))
+        fail(`needs a MAJOR.MINOR.PATCH version, not "${pkg.version}"`);
     const api = app.hostApi ?? hostApi;
     if (!HOST_API.test(api ?? "")) fail(`host API "${api}" is not MAJOR.MINOR`);
     // Optional and shown only; the host API decides (docs/addons-delivery.md).
-    if (about.minPolaris !== undefined && !VERSION.test(about.minPolaris)) fail(`minPolaris "${about.minPolaris}" is not MAJOR.MINOR.PATCH`);
+    if (about.minPolaris !== undefined && !VERSION.test(about.minPolaris))
+        fail(`minPolaris "${about.minPolaris}" is not MAJOR.MINOR.PATCH`);
     for (const field of ["name", "summary", "description"]) {
         if (typeof about[field]?.["en-US"] !== "string") fail(`needs ${field}["en-US"]`);
     }
@@ -90,7 +80,10 @@ export function catalogEntry(pkg, bundle, hostApi, published) {
         events: about.events ?? [],
         ...(about.eventNamespaces ? { eventNamespaces: about.eventNamespaces } : {}),
         ...(about.automationTemplates ? { automationTemplates: about.automationTemplates } : {}),
+        ...(about.automationTemplateLinks ? { automationTemplateLinks: about.automationTemplateLinks } : {}),
         notificationKinds: about.notificationKinds ?? [],
+        // Optional: an entry from before they existed omits it, and a host that predates them ignores it.
+        ...(about.notificationChannels ? { notificationChannels: about.notificationChannels } : {}),
         automationSteps: about.automationSteps ?? [],
         ...(about.automationNodes ? { automationNodes: about.automationNodes } : {}),
         ...(about.automationRunErrors ? { automationRunErrors: about.automationRunErrors } : {}),
@@ -103,6 +96,9 @@ export function catalogEntry(pkg, bundle, hostApi, published) {
         mcpPrompts: about.mcpPrompts ?? [],
         launcherCommands: about.launcherCommands ?? [],
         ...(about.provides ? { provides: about.provides } : {}),
+        // What the app reads from or answers for another app (app-feeds.ts);
+        // left out, the dashboard registers no feed for it.
+        ...(about.feeds ? { feeds: about.feeds } : {}),
         ...(about.settingsAt ? { settingsAt: about.settingsAt } : {}),
         // Shell metadata (BUG-0228): how the dashboard draws the app, read from here
         // rather than written into the dashboard for each app.
@@ -122,7 +118,9 @@ export function catalogEntry(pkg, bundle, hostApi, published) {
 /** The shell fields an app declares, as both the catalogue and the image carry them. */
 function shellFields(about) {
     const fields = ["icon", "opensAt", "store"];
-    return Object.fromEntries(fields.filter((field) => about[field] !== undefined).map((field) => [field, about[field]]));
+    return Object.fromEntries(
+        fields.filter((field) => about[field] !== undefined).map((field) => [field, about[field]])
+    );
 }
 
 /**
@@ -134,10 +132,22 @@ export function bundledEntry(pkg) {
     const app = pkg.polaris ?? {};
     const about = app.catalog;
     if (!about) return null;
+    assertManifest(pkg);
     for (const field of ["name", "summary", "description"]) {
-        if (typeof about[field]?.["en-US"] !== "string") throw new Error(`${pkg.name}: polaris.catalog needs ${field}["en-US"]`);
+        if (typeof about[field]?.["en-US"] !== "string")
+            throw new Error(`${pkg.name}: polaris.catalog needs ${field}["en-US"]`);
     }
-    const optional = ["settingsAt", "capabilities", "instanceWide", "consent", "nav", "sections", "uninstallWarning", "uninstallWarningWhenDeleting"];
+    const optional = [
+        "settingsAt",
+        "capabilities",
+        "instanceWide",
+        "consent",
+        "nav",
+        "sections",
+        "subapps",
+        "uninstallWarning",
+        "uninstallWarningWhenDeleting"
+    ];
     return {
         id: app.id,
         version: pkg.version,
@@ -146,7 +156,17 @@ export function bundledEntry(pkg) {
         description: about.description,
         category: about.category ?? "Tools",
         keywords: about.keywords ?? [],
-        ...Object.fromEntries(optional.filter((field) => about[field] !== undefined).map((field) => [field, about[field]])),
+        // An empty list or a null says "nothing here" (every surface is declared,
+        // docs/building-apps.md); the image's copy leaves it out, as before.
+        ...Object.fromEntries(
+            optional
+                .filter(
+                    (field) =>
+                        about[field] != null &&
+                        !(Array.isArray(about[field]) && about[field].length === 0)
+                )
+                .map((field) => [field, about[field]])
+        ),
         ...shellFields(about)
     };
 }
@@ -171,7 +191,7 @@ export function bundledModulePath(dashboard) {
 
 /** Every app package's manifest under dashboard/apps/. */
 export function appManifests(dashboard) {
-    return appPackages(dashboard).map((dir) => JSON.parse(readFileSync(join(dir, "package.json"), "utf8")));
+    return appPackages(dashboard).map((dir) => readAppPackage(dir));
 }
 // --- end shell metadata ---------------------------------------------------------
 
@@ -186,7 +206,46 @@ export function buildCatalog(packages, index, hostApi, issued) {
 
 /** The `.sig` file beside the catalogue: the same shape the plugin catalog's is. */
 export function signatureFile(bytes, pem, keyId = KEY_ID) {
-    return JSON.stringify({ keyId, signature: sign(null, bytes, createPrivateKey(pem)).toString("base64") });
+    return JSON.stringify({
+        keyId,
+        signature: sign(null, bytes, createPrivateKey(pem)).toString("base64")
+    });
+}
+
+/**
+ * The catalogue an app-only publish puts out: the one already published, with the
+ * entries of `fresh` (the apps this run rebuilt) put in its place and every other
+ * app's entry kept exactly as it was. The published copy is taken only when its
+ * signature checks out against the key this run signs with, so nothing that was
+ * put on the release by any other hand is signed over again.
+ */
+export function mergeCatalog(published, signature, fresh, pem, issued) {
+    let sig;
+    try {
+        sig = JSON.parse(signature);
+    } catch {
+        throw new Error("the published catalogue's signature is not readable");
+    }
+    const key = createPublicKey(createPrivateKey(pem));
+    if (
+        sig?.keyId !== KEY_ID ||
+        typeof sig.signature !== "string" ||
+        !verify(null, published, key, Buffer.from(sig.signature, "base64"))
+    ) {
+        throw new Error("the published catalogue is not signed with this key");
+    }
+    const before = JSON.parse(published.toString("utf8"));
+    if (before?.schema !== 1 || before.kind !== "apps" || !Array.isArray(before.apps)) {
+        throw new Error("the published catalogue is not an app catalogue");
+    }
+    const replacing = JSON.parse(fresh.toString("utf8")).apps;
+    if (!Array.isArray(replacing) || replacing.length === 0)
+        throw new Error("no rebuilt app to put in the catalogue");
+    const ids = new Set(replacing.map((app) => app.id));
+    const apps = [...before.apps.filter((app) => !ids.has(app.id)), ...replacing].sort(
+        (left, right) => left.id.localeCompare(right.id)
+    );
+    return Buffer.from(`${JSON.stringify({ schema: 1, kind: "apps", issued, apps }, null, 2)}\n`);
 }
 
 async function main() {
@@ -196,15 +255,33 @@ async function main() {
         process.stdout.write(`[app-catalog] wrote ${bundledModulePath(dashboard)}\n`);
         return;
     }
-    const [indexPath, out, ...dirs] = process.argv.slice(2);
-    if (!indexPath || !out) throw new Error("usage: app-catalog.mjs <bundles-index.json> <out-dir> [<app-dir>...]");
+    const args = process.argv.slice(2);
+    // `--merge <dir>`: an app-only publish, which lists the app dirs it rebuilt
+    // and keeps every other entry of the catalogue published in <dir>.
+    const at = args.indexOf("--merge");
+    const merge = at >= 0 ? args.splice(at, 2)[1] : null;
+    const [indexPath, out, ...dirs] = args;
+    if (!indexPath || !out || (at >= 0 && (!merge || dirs.length === 0)))
+        throw new Error(
+            "usage: app-catalog.mjs <bundles-index.json> <out-dir> [--merge <published-dir>] [<app-dir>...]"
+        );
     const pem = process.env.DEVICE_ADDONS_SIGNING_KEY;
     if (!pem) throw new Error("DEVICE_ADDONS_SIGNING_KEY is not set");
     const index = JSON.parse(readFileSync(indexPath, "utf8"));
-    const packages = (dirs.length > 0 ? dirs.map((dir) => resolve(dir)) : appPackages(dashboard)).map((dir) =>
-        JSON.parse(readFileSync(join(dir, "package.json"), "utf8"))
-    );
-    const bytes = buildCatalog(packages, index, defaultHostApi(dashboard), new Date().toISOString());
+    const packages = (
+        dirs.length > 0 ? dirs.map((dir) => resolve(dir)) : appPackages(dashboard)
+    ).map((dir) => readAppPackage(dir));
+    const issued = new Date().toISOString();
+    const built = buildCatalog(packages, index, defaultHostApi(dashboard), issued);
+    const bytes = merge
+        ? mergeCatalog(
+              readFileSync(join(merge, "catalog.json")),
+              readFileSync(join(merge, "catalog.json.sig"), "utf8"),
+              built,
+              pem,
+              issued
+          )
+        : built;
     mkdirSync(out, { recursive: true });
     writeFileSync(join(out, "catalog.json"), bytes);
     writeFileSync(join(out, "catalog.json.sig"), signatureFile(bytes, pem));

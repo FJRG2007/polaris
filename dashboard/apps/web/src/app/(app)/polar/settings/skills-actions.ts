@@ -10,6 +10,7 @@
 
 import { z } from "zod";
 import { requireUser } from "@/lib/session";
+import { polarShelfOrg, type PolarOrg } from "@/lib/polar/shelf";
 import * as store from "@/lib/polar/skills/store";
 import { polarAccessFor } from "@/lib/polar/access";
 import { getTranslations } from "@/lib/i18n/request";
@@ -32,13 +33,13 @@ import {
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 
-async function writer(): Promise<{ id: string } | { error: string }> {
+async function writer(): Promise<{ id: string; org: PolarOrg } | { error: string }> {
     const t = await getTranslations("polar");
     const user = await requireUser();
     const access = await polarAccessFor(user.id);
     if (!access.use) return { error: t("settings.skills.errors.noAccess") };
     if (user.viewingAs) return { error: t("settings.skills.errors.viewingAs") };
-    return { id: user.id };
+    return { id: user.id, org: await polarShelfOrg(user) };
 }
 
 async function answer(result: SkillView | store.SkillRefusal): Promise<Result<SkillView>> {
@@ -53,7 +54,7 @@ export async function listSkillsAction(): Promise<Result<SkillView[]>> {
     const user = await requireUser();
     const access = await polarAccessFor(user.id);
     if (!access.use) return { ok: false, error: t("settings.skills.errors.noAccess") };
-    return { ok: true, value: await store.listSkills(user.id) };
+    return { ok: true, value: await store.listSkills(user.id, await polarShelfOrg(user)) };
 }
 
 const saveSchema = z.object({
@@ -69,7 +70,7 @@ export async function saveSkillAction(input: unknown): Promise<Result<SkillView>
     if (!parsed.success) return answer("invalid");
     const { id, skill } = parsed.data;
     return answer(
-        id ? await store.updateSkill(caller.id, id, skill) : await store.createSkill(caller.id, skill)
+        id ? await store.updateSkill(caller.id, id, skill, caller.org) : await store.createSkill(caller.id, skill, "custom", caller.org)
     );
 }
 
@@ -81,8 +82,8 @@ export async function addTrialSkillAction(input: unknown): Promise<Result<SkillV
     if (!parsed.success) return answer("invalid");
     return answer(
         "catalog" in parsed.data
-            ? await store.addCatalogSkill(caller.id, parsed.data.catalog)
-            : await store.createSkill(caller.id, parsed.data.draft)
+            ? await store.addCatalogSkill(caller.id, parsed.data.catalog, caller.org)
+            : await store.createSkill(caller.id, parsed.data.draft, "custom", caller.org)
     );
 }
 
@@ -94,7 +95,7 @@ export async function setSkillEnabledAction(input: unknown): Promise<Result<null
     const parsed = toggleSchema.safeParse(input);
     const t = await getTranslations("polar");
     if (!parsed.success) return { ok: false, error: t("settings.skills.errors.failed") };
-    return (await store.setSkillEnabled(caller.id, parsed.data.id, parsed.data.enabled))
+    return (await store.setSkillEnabled(caller.id, parsed.data.id, parsed.data.enabled, caller.org))
         ? { ok: true, value: null }
         : { ok: false, error: t("settings.skills.errors.not_found") };
 }
@@ -106,7 +107,7 @@ export async function deleteSkillAction(input: unknown): Promise<Result<null>> {
     const t = await getTranslations("polar");
     if (!parsed.success) return { ok: false, error: t("settings.skills.errors.failed") };
     // Already gone is what was asked for.
-    await store.deleteSkill(caller.id, parsed.data.id);
+    await store.deleteSkill(caller.id, parsed.data.id, caller.org);
     return { ok: true, value: null };
 }
 
@@ -114,7 +115,7 @@ export async function deleteSkillAction(input: unknown): Promise<Result<null>> {
 const REMOTE_LIMIT = 60;
 const REMOTE_WINDOW_MS = 10 * 60 * 1000;
 
-async function remoteCaller(): Promise<{ id: string } | { error: string }> {
+async function remoteCaller(): Promise<{ id: string; org: PolarOrg } | { error: string }> {
     const caller = await writer();
     if ("error" in caller) return caller;
     const { rateLimit } = await import("@/lib/rate-limit-service");
@@ -191,7 +192,7 @@ export async function previewSkillImportAction(input: unknown): Promise<Result<S
         found = await remote.skillsAt(request.url);
     }
     if (typeof found === "string") return { ok: false, error: t(`settings.skills.errors.${found}`) };
-    const held = new Set((await store.listSkills(caller.id)).map((row) => row.name));
+    const held = new Set((await store.listSkills(caller.id, caller.org)).map((row) => row.name));
     return { ok: true, value: { candidates: markDuplicates(found, held), audit } };
 }
 
@@ -231,7 +232,7 @@ export async function importSkillsAction(
             item.directory && remote.isDirectoryId(item.directory)
                 ? `${DIRECTORY_SOURCE}${item.directory}`
                 : "custom";
-        results.push(await answer(await store.createSkill(caller.id, item.skill, source)));
+        results.push(await answer(await store.createSkill(caller.id, item.skill, source, caller.org)));
     }
     return { ok: true, value: results };
 }

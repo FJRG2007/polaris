@@ -135,17 +135,14 @@ export function GroupCard({
             {!disabled && group.items.length < core.MAIL_FILTER_LIMITS.conditionsPerGroup && (
                 <flow.AddMenu
                     label={t("rules.editor.addToGroup")}
-                    options={words.CONDITION_KINDS.map((kind) => ({
-                        value: kind,
-                        label: words.conditionKindText(kind, t)
+                    options={words.CONDITION_CHOICES.map((choice) => ({
+                        value: choice,
+                        label: words.choiceText(choice, t)
                     }))}
-                    onPick={(kind) =>
+                    onPick={(choice) =>
                         onChange({
                             ...group,
-                            items: [
-                                ...group.items,
-                                words.blankCondition(kind as core.MailRuleField)
-                            ]
+                            items: [...group.items, words.conditionForChoice(choice)]
                         })
                     }
                 />

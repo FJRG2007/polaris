@@ -23,6 +23,7 @@ import {
 } from "./actions";
 
 const OFF = "__off__";
+const OWN = "__own__";
 const RUNNING_POLL_MS = 10_000;
 const cache = new Map<string, SessionReviewerView | null>();
 
@@ -63,13 +64,15 @@ export function SessionReviewerPanel({ session }: { session: SessionView }) {
         );
 
     // Optimistic: the picker moves now and goes back if the save is refused.
-    const save = async (cli: string | null, nextModel: string | null) => {
+    // `account` is the sign-in the model runs on; the server keeps it only while
+    // that account's source still lists the model.
+    const save = async (cli: string | null, nextModel: string | null, account: string | null = view.account) => {
         const before = view;
-        const optimistic = { ...view, cli, model: cli ? nextModel : null };
+        const optimistic = { ...view, cli, model: cli ? nextModel : null, account: cli && nextModel ? account : null };
         setView(optimistic);
         setError(null);
         const result = await runAction(
-            () => setSessionReviewerAction({ sessionId: session.id, cli, model: nextModel }),
+            () => setSessionReviewerAction({ sessionId: session.id, cli, model: nextModel, account: optimistic.account }),
             setError
         );
         if (!result || result.error) {
@@ -92,11 +95,43 @@ export function SessionReviewerPanel({ session }: { session: SessionView }) {
     const latest = view.reviews[0];
     const modelChanged = (model.trim() || null) !== (view.model ?? null);
     const disabledReason = view.canEdit ? undefined : t("session.reviewer.ownerOnly");
+    // The source of the account the choice names; one made before accounts, or
+    // on a source that is no account, is the first source that lists the model.
+    const listing = (source: (typeof view.sources)[number]) => source.models.some((one) => one.id === view.model);
+    const chosenSource = view.model
+        ? ((view.account ? view.sources.find((source) => source.account === view.account && listing(source)) : undefined) ??
+          view.sources.find(listing))
+        : undefined;
+    const reasonWords: Record<string, string> = {
+        noModels: t("session.reviewer.sourceReasons.noModels"),
+        noEngine: t("session.reviewer.sourceReasons.noEngine"),
+        "signed-out": t("session.reviewer.sourceReasons.signed-out"),
+        expired: t("session.reviewer.sourceReasons.expired"),
+        unreachable: t("session.reviewer.sourceReasons.unreachable"),
+        failed: t("session.reviewer.sourceReasons.failed")
+    };
+    const sourceOptions = [
+        { value: OWN, label: t("session.reviewer.sourceOwn") },
+        ...view.sources.map((source) => ({
+            value: source.provider,
+            disabled: source.unavailable !== null,
+            label: source.unavailable
+                ? t("session.reviewer.sourceBlocked", { name: source.name, reason: reasonWords[source.unavailable] ?? t("session.reviewer.sourceReasons.failed") })
+                : t("session.reviewer.sourceVia", { name: source.name, tool: source.cliLabel })
+        }))
+    ];
+    const pickSource = (provider: string) => {
+        const source = view.sources.find((one) => one.provider === provider);
+        if (!source) return void save(view.cli, null, null);
+        const first = source.models[0]?.id ?? null;
+        setModel(first ?? "");
+        void save(source.cli, first, source.account);
+    };
 
     return (
         <section className="flex min-w-0 flex-col gap-2">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <h4 className="min-w-0 flex-1 truncate text-sm font-semibold">{t("session.reviewer.title")}</h4>
+                <h4 className="min-w-0 flex-[1_1_16rem] truncate text-sm font-semibold">{t("session.reviewer.title")}</h4>
                 {view.cli && session.pullRequest ? (
                     <Button size="sm" className={TOUCH_TARGET} variant="secondary" onClick={() => void reviewNow()} disabled={busy || running}>
                         {busy || running ? (
@@ -143,7 +178,18 @@ export function SessionReviewerPanel({ session }: { session: SessionView }) {
                     </div>
                 ) : null}
             </div>
-            {error ? <p className="text-xs text-destructive">{error}</p> : null}
+            {view.cli && view.sources.length > 0 ? (
+                <div className="min-w-0 basis-40">
+                    <Select
+                        aria-label={t("session.reviewer.source")}
+                        value={chosenSource?.provider ?? OWN}
+                        disabled={!view.canEdit}
+                        onValueChange={(next) => (next === OWN ? void save(view.cli, null, null) : pickSource(next))}
+                        options={sourceOptions}
+                    />
+                </div>
+            ) : null}
+            {error ? <p className="text-xs text-danger">{error}</p> : null}
             {view.cli && !latest ? (
                 <p className="text-xs text-muted-foreground">{t("session.reviewer.none")}</p>
             ) : null}
@@ -166,7 +212,7 @@ export function SessionReviewerPanel({ session }: { session: SessionView }) {
                                 </summary>
                                 <div className="mt-2 flex min-w-0 flex-col gap-2">
                                     {review.error ? (
-                                        <p className="text-xs text-destructive">
+                                        <p className="text-xs text-danger">
                                             {t(`session.reviewer.errors.${errorKey(review.error)}`)}
                                         </p>
                                     ) : null}

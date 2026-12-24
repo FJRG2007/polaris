@@ -230,6 +230,22 @@
             "confirmBody": "Containers are stopped and removed, then their networks, deploy folders and edge routes. Volumes are not touched.",
             "cleaned": "Cleaned up {count, plural, one {# leftover} other {# leftovers}}.",
             "partly": "Some leftovers could not be removed. Try again in a moment."
+        },
+        "partOfPolaris": "Part of Polaris - {part}",
+        "partOfPolarisPlain": "Part of Polaris",
+        "kept": "Polaris needs it, so it cannot be deleted from here.",
+        "belongsToService": "Belongs to {owner} ({service})",
+        "unknownHint": "Not made by Polaris or by an app it runs. Look at what is inside before deleting it.",
+        "parts": {
+            "database": "its database",
+            "files": "uploads and files",
+            "edge": "the edge and its certificates",
+            "edgeGuard": "the firewall",
+            "hostd": "the host daemon",
+            "calls": "calls",
+            "minecraft": "the Minecraft router",
+            "gateway": "the desktop gateway",
+            "other": "its services"
         }
     },
     "reach": {
@@ -285,7 +301,9 @@
         "reachYourself": "Reach it yourself",
         "removeTitle": "Remove this server",
         "giveUpHint": "The machine Polaris runs on stays listed. Only the SSH login it was enrolled with is given back, so the shell and its files stop being offered here.",
-        "removeHint": "What this would take with it is worked out first, and anything deployed here can be moved to another server rather than lost."
+        "removeHint": "What this would take with it is worked out first, and anything deployed here can be moved to another server rather than lost.",
+        "modelsInPolar": "Local AI models are managed in Polar.",
+        "modelsInPolarOpen": "Open Polar models"
     },
     "space": {
         "images": "Images",
@@ -300,7 +318,20 @@
         "freeing": "Freeing",
         "free": "Free up space",
         "freed": "{size} given back.",
-        "nothingLeft": "Nothing was left to remove."
+        "nothingLeft": "Nothing was left to remove.",
+        "superseded": {
+            "title": "Old Polaris releases",
+            "summary": "{count, plural, one {One Polaris image} other {# Polaris images}} from earlier releases can go, up to {size}. The running release and the one before it stay, so an update can still be rolled back.",
+            "none": "No old Polaris releases are taking room.",
+            "remove": "Remove old releases",
+            "removing": "Removing",
+            "confirmTitle": "Remove {count, plural, one {one old image} other {# old images}}?",
+            "confirmBody": "Only images from earlier Polaris releases that nothing runs. Anything else on this machine is left alone.",
+            "confirm": "Remove",
+            "done": "{count, plural, one {One image} other {# images}} removed, {size} given back.",
+            "list": "Which ones",
+            "partial": "{count, plural, one {One image} other {# images}} could not be removed and stays."
+        }
     },
     "groups": {
         "title": "Server groups",
@@ -387,6 +418,7 @@
         "noteDelete": "Could not delete the note",
         "change": "Could not change that",
         "invalidHost": "Invalid host",
+        "hostTaken": "Already on your list as {name}.",
         "connect": "Could not connect to the host",
         "invalidEnvironment": "Invalid server environment",
         "notFound": "Server not found",
@@ -1343,10 +1375,5 @@
         "memory": "Memory",
         "server": "Server",
         "notMeasured": "Not measured"
-    },
-    "models": {
-        "heading": "Models for Polar",
-        "hint": "Models downloaded here answer in Polar for people allowed to use this deployment's servers.",
-        "unread": "This server's models could not be read. Try again in a moment."
     }
 }

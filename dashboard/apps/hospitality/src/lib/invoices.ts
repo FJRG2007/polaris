@@ -33,6 +33,7 @@ import { publishHospitalityChange } from "./live";
 import { readDiscount, readModifiers } from "./orders";
 import { printOnTill, ticketLocale, type PrintOutcome } from "./printing";
 import { reportVenue } from "./reports";
+import { venueFilter } from "./shelf";
 import { venueZone } from "../model/availability";
 import { lineTotal, type TaxShare } from "../model/pricing";
 import { resolveRange, type ReportInput } from "../model/report-ranges";
@@ -402,8 +403,8 @@ export interface InvoiceBook {
 export const BOOK_CAP = 10_000;
 
 /** The invoices a venue issued over a report's period, in the order they were numbered. */
-export async function readInvoiceBook(input: ReportInput, now: Date = new Date()): Promise<InvoiceBook | null> {
-    const venue = await reportVenue(input.venueId, input.zone);
+export async function readInvoiceBook(input: ReportInput, now: Date = new Date(), shelf: Prisma.HospitalityVenueWhereInput = {}): Promise<InvoiceBook | null> {
+    const venue = await reportVenue(input.venueId, input.zone, shelf);
     if (!venue) {
         if (input.venueId) throw new HospitalityRefusal("orders.gone");
         return null;
@@ -452,17 +453,20 @@ export const INVOICE_PAGE_MAX = 100;
  */
 export async function readInvoicePage(query: {
     venueId: string | null;
+    /** The key's owner; only the venues on their shelf are read. */
+    userId: string;
     from: string | null;
     to: string | null;
     take: number;
     after: { t: string; i: string } | null;
 }): Promise<{ invoices: Array<InvoiceView & { venueId: string; orderId: string }>; more: boolean }> {
     const after = query.after ? new Date(query.after.t) : null;
+    const venue = await venueFilter(query.venueId, query.userId);
     const rows = await prisma.hospitalityInvoice.findMany({
         where: {
             AND: [
                 {
-                    ...(query.venueId ? { venueId: query.venueId } : {}),
+                    ...venue,
                     ...(query.from || query.to ? { issuedAt: { ...(query.from ? { gte: new Date(query.from) } : {}), ...(query.to ? { lt: new Date(query.to) } : {}) } } : {})
                 },
                 after && query.after ? { OR: [{ issuedAt: { gt: after } }, { issuedAt: after, id: { gt: query.after.i } }] } : {}

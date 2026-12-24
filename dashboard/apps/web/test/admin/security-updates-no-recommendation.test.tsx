@@ -11,7 +11,14 @@ import { MessagesWrapper } from "../setup/i18n";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 
-const DEFAULT = { critical: "immediate", high: "immediate", medium: "quiet", low: "quiet", times: {}, riskAccepted: null };
+const DEFAULT = {
+    critical: "immediate",
+    high: "immediate",
+    medium: "quiet",
+    low: "quiet",
+    times: {},
+    riskAccepted: null
+};
 const ALL_QUIET = {
     critical: "quiet",
     high: "quiet",
@@ -23,6 +30,7 @@ const ALL_QUIET = {
 
 const loaded = vi.hoisted(() => ({ policy: null as unknown }));
 const saveSecurityUpdateAction = vi.fn(async (_input: unknown) => ({ policy: loaded.policy }));
+vi.mock("@/app/(app)/account/step-up-actions", () => ({ proveStepUpAction: async () => ({}) }));
 vi.mock("@/app/(app)/admin/updates/actions", () => ({
     securityUpdatePolicyAction: async () => ({ policy: loaded.policy, quietHour: 2 }),
     saveSecurityUpdateAction: (input: unknown) => saveSecurityUpdateAction(input)

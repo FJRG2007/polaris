@@ -24,14 +24,15 @@ import { polarRouting } from "@/lib/polar/router/store";
 import type { SdkReasoning } from "@/lib/polar/routing";
 import type { TurnSignals } from "@/lib/polar/automatic";
 import type { CompatCaller } from "@/lib/polar/compat/auth";
-import { classifyProviderFailure } from "@/lib/polar/provider-failure";
+import { addRunTokens, noteRunLimit } from "@/lib/polar/compat/run-records";
+import { classifyProviderFailure, PLAN_LIMIT_MESSAGE } from "@/lib/polar/provider-failure";
 import type { SdkToolChoice } from "@/lib/polar/compat/anthropic-request";
-import { choiceFor, routeFor, routeReasoning } from "@/lib/polar/compat/route-model";
+import { choiceFor, routeFor, routeReasoning, type CompatRoute } from "@/lib/polar/compat/route-model";
 import { encodeToolNames, toolNameCodec, toolNamesOf, type ToolNameCodec } from "@/lib/polar/compat/tool-names";
 import { answerUsage, polarLimitReached, recordPolarUsage, routeRecord } from "@/lib/polar/usage";
 import { isStepCount, streamText, type ModelMessage, type TextStreamPart, type ToolSet } from "ai";
-import { compatError, providerError, refusalError, type CompatError } from "@/lib/polar/compat/errors";
-import { answeredBy, polarModelOptions, resolvePolarModel, withServerModels, type ResolvedModel } from "@/lib/polar/models";
+import { compatError, providerError, refusalError, type CompatError, type FailedModel } from "@/lib/polar/compat/errors";
+import { answeredBy, failedTurn, polarCatalogue, resolvePolarModel, type ResolvedModel } from "@/lib/polar/models";
 import { fallbackDetailOn } from "@/lib/polar/router/detail-setting";
 import { routingHeaders } from "@/lib/polar/router/headers";
 import { apiConversation } from "@/lib/polar/router/sticky";
@@ -148,6 +149,23 @@ export interface PreparedCall {
     reasoning: SdkReasoning | undefined;
 }
 
+/** The model a failed call names: the step that refused last, which is not
+ *  always the one asked for (`failedTurn`). */
+function failedModelOf(resolved: ResolvedModel): FailedModel {
+    const { option } = failedTurn(resolved);
+    return { provider: option.providerName, model: option.name };
+}
+
+/** Whether a call runs only on the model it names: a native session's call
+ *  to one model by its id, or a repository run's on the model it was given. Automatic, a routing alias, a tier and Fusion are
+ *  routing the caller asked for. Pure. */
+export function exactPick(
+    caller: Pick<CompatCaller, "sessionId" | "runId">,
+    route: Pick<CompatRoute, "via" | "choice">
+): boolean {
+    return (caller.sessionId !== null || (caller.runId ?? null) !== null) && route.via === "direct" && route.choice.provider !== "fusion";
+}
+
 /** The model a call runs on, or why it cannot run. */
 export async function prepareCall(call: CompatCall): Promise<PreparedCall | CompatError> {
     const { userId, access } = call.caller;
@@ -162,11 +180,16 @@ export async function prepareCall(call: CompatCall): Promise<PreparedCall | Comp
     // The key's own limit and its client profile's monthly ceilings.
     const admitted = await gatewayAdmission(call.caller);
     if (admitted) return admitted;
-    // The deployment's own model servers route like any provider (`withServerModels`).
-    const [routing, options] = await Promise.all([polarRouting(userId), polarModelOptions(userId, access).then((listed) => withServerModels(listed, access))]);
+    // The deployment's own model servers route like any provider (`polarCatalogue`).
+    const [routing, options] = await Promise.all([polarRouting(userId), polarCatalogue(userId, access)]);
     // A profile that pins a model runs every call on it, whatever was asked.
     const route = routeFor(profileModel(call.caller, call.model), routing, options);
     if (route === "unknown_model" || route === "unknown_profile") return refusalError(route);
+    // A Polar Code session that names a model gets that model and no other:
+    // its transcript cannot show that another answered, and a Venice pick
+    // answered by another provider's model read as Venice (BUG-0309). An API
+    // key's caller keeps the fallbacks, named in the routing headers.
+    const exact = exactPick(call.caller, route);
     // The effort only picks Automatic's intelligence here; the router applies
     // the route's preference to the first step itself (`ResolveOptions`).
     const resolved = await resolvePolarModel(
@@ -177,7 +200,9 @@ export async function prepareCall(call: CompatCall): Promise<PreparedCall | Comp
         {
             keyId: route.keyId,
             reasoning: route.forceOff ? "off" : route.preference,
-            fallBack: true,
+            fallBack: !exact,
+            exact,
+            planAccounts: Boolean(call.caller.runId),
             ...(route.choice.provider === "fusion" ? { fusion: { request: call.fusion, surface: "api" as const } } : {}),
             ask: {
                 conversation: apiConversation(call.headers, call.messages),
@@ -306,6 +331,17 @@ function replayed(call: CompatCall, hit: CachedAnswer): OpenedCall {
     };
 }
 
+/** The answer for a refusal that came before any output. A run left with no
+ *  plan to spend has it written on its row, so its failure says so. */
+async function failedCall(call: CompatCall, resolved: ResolvedModel, error: unknown): Promise<CompatError> {
+    const runId = call.caller.runId;
+    if (runId) {
+        const { message } = providerError(error);
+        if (message.startsWith(PLAN_LIMIT_MESSAGE)) await noteRunLimit(runId, message);
+    }
+    return { ...providerError(error, failedModelOf(resolved)), headers: callHeaders(resolved, await fallbackDetailOn()) };
+}
+
 /**
  * Starts the call and reads it until the model speaks. A failure before that
  * is returned as an error to answer with; after it, the failure arrives as an
@@ -385,12 +421,12 @@ export async function openCall(call: CompatCall, prepared: PreparedCall): Promis
         try {
             next = await iterator.next();
         } catch (error) {
-            return { ...providerError(error), headers: callHeaders(resolved, await fallbackDetailOn()) };
+            return failedCall(call, resolved, error);
         }
         if (next.done) break;
         if (next.value.type === "error") {
             await iterator.return?.();
-            return { ...providerError(next.value.error), headers: callHeaders(resolved, await fallbackDetailOn()) };
+            return failedCall(call, resolved, next.value.error);
         }
         held.push(next.value);
         if (speaks(next.value)) break;
@@ -444,6 +480,8 @@ export async function openCall(call: CompatCall, prepared: PreparedCall): Promis
         if (recorded) return;
         recorded = true;
         const answered = answeredBy(resolved);
+        const usage = answerUsage(finish.totalUsage, answered.option);
+        if (call.caller.runId) void addRunTokens(call.caller.runId, usage.inputTokens, usage.outputTokens);
         void recordPolarUsage({
             userId: call.caller.userId,
             threadId: null,
@@ -451,7 +489,7 @@ export async function openCall(call: CompatCall, prepared: PreparedCall): Promis
             provider: answered.option.provider,
             model: answered.option.model,
             payer: answered.credential.source,
-            usage: answerUsage(finish.totalUsage, answered.option),
+            usage,
             ...routeRecord(resolved),
             surface: "api",
             gateway: usageClient(call.caller)

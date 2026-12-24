@@ -19,6 +19,7 @@ import * as core from "@polaris/core";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/session";
 import { anyStepUpProofSchema, proveStepUp } from "@/lib/step-up";
+import { stepUpRefusal } from "@/lib/step-up-gate";
 import * as orgs from "@/lib/orgs/org-service";
 import * as roles from "@/lib/orgs/role-service";
 import { recordAudit } from "@/lib/audit-service";
@@ -26,7 +27,11 @@ import { orgChatOffered } from "@/lib/chat/isolation";
 import { sealedChatServed } from "@/lib/chat/e2ee/flag";
 import { INACTIVE_DEVICE_DAYS, inactiveDeviceDays } from "@/lib/chat/e2ee/mls-delivery";
 import { canCreateOrganization } from "@/lib/orgs/policy";
+import { forgetSessionLimits, inheritedSessionLimits } from "@/lib/session-limits";
 import * as invitations from "@/lib/orgs/invitation-service";
+import { findInviteCandidates, type InviteCandidate } from "@/lib/orgs/invite-search";
+import { rateLimit } from "@/lib/rate-limit-service";
+import { writeOrgSharingLevel } from "@/lib/external-sharing";
 import { getTranslations } from "@/lib/i18n/request";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { orgValidationMessage } from "./org-validation";
@@ -159,6 +164,40 @@ export async function setOrgChatAction(
 }
 
 /**
+ * How far what this organization owns may be shared beyond its roster.
+ *
+ * The server is what enforces who may change it: `settings.manage`, the same
+ * power that renames the organization, checked here and not only by the screen
+ * that offers the card. Nothing existing is rewritten - the level is read live on
+ * every access, so a tighter one stops what it no longer allows on the next
+ * request and a looser one brings the same shares back.
+ */
+export async function setOrgExternalSharingAction(
+    orgId: string,
+    level: unknown
+): Promise<{ error?: string }> {
+    const caller = await actor();
+    const parsed = core.setExternalSharingSchema.safeParse({ orgId, level });
+    if (!parsed.success)
+        return { error: (await getTranslations("accountOrgs"))("errors.saveThat") };
+    try {
+        await orgs.requireOrgPermission(caller, orgId, "settings.manage");
+        const { previous } = await writeOrgSharingLevel(orgId, parsed.data.level);
+        if (previous !== parsed.data.level) {
+            await record(caller.id, orgId, "org.sharing.level", {
+                from: previous,
+                to: parsed.data.level
+            });
+        }
+        refresh();
+        revalidatePath("/drive", "layout");
+        return {};
+    } catch (caught) {
+        return failure(caught, "errors.saveThat");
+    }
+}
+
+/**
  * How long a sealed-chat device of anybody here may go unused before it leaves
  * their conversations (docs/chat-e2ee-mls.md, "Device hygiene"). Null hands it
  * back to the instance's limit. A setting like the chat one, so `settings.manage`
@@ -171,17 +210,73 @@ export async function setOrgSealedDeviceDaysAction(
     days: unknown
 ): Promise<{ error?: string }> {
     const caller = await actor();
-    const parsed = z.number().int().min(INACTIVE_DEVICE_DAYS.min).max(INACTIVE_DEVICE_DAYS.max).nullable().safeParse(days);
-    if (!parsed.success) return { error: (await getTranslations("accountOrgs"))("errors.saveThat") };
+    const parsed = z
+        .number()
+        .int()
+        .min(INACTIVE_DEVICE_DAYS.min)
+        .max(INACTIVE_DEVICE_DAYS.max)
+        .nullable()
+        .safeParse(days);
+    if (!parsed.success)
+        return { error: (await getTranslations("accountOrgs"))("errors.saveThat") };
     try {
         await orgs.requireOrgPermission(caller, orgId, "settings.manage");
-        if (!(await sealedChatServed())) return { error: (await getTranslations("accountOrgs"))("errors.sealedChatOff") };
+        if (!(await sealedChatServed()))
+            return { error: (await getTranslations("accountOrgs"))("errors.sealedChatOff") };
         if (parsed.data !== null && parsed.data >= (await inactiveDeviceDays()))
-            return { error: (await getTranslations("accountOrgs"))("errors.sealedDevicesNotShorter") };
+            return {
+                error: (await getTranslations("accountOrgs"))("errors.sealedDevicesNotShorter")
+            };
         await orgs.setOrgSealedDeviceDays(orgId, parsed.data);
         await record(caller.id, orgId, "org.sealed-device-days", { days: parsed.data });
         refresh();
         return {};
+    } catch (caught) {
+        return failure(caught, "errors.saveThat");
+    }
+}
+
+/**
+ * The organization's session limits and new-device rule for its members. Within
+ * the instance's, never past it; loosening the organization's own asks for a
+ * fresh proof. Never binds an instance administrator (core
+ * `sessionLimitLayersFor`), so no organization can lock out who runs Polaris.
+ */
+export async function setOrgSessionLimitsAction(
+    orgId: string,
+    input: unknown
+): Promise<{ error?: string; ok?: string; stepUp?: boolean }> {
+    const user = await requireUser();
+    const caller = { id: user.id, isAdmin: user.isAdmin };
+    const t = await getTranslations("components");
+    const parsedId = z.string().uuid().safeParse(orgId);
+    const parsed = core.sessionLimitLayerInputSchema.safeParse(input);
+    if (!parsedId.success || !parsed.success) return { error: t("sessionLimits.errors.checkForm") };
+    const next = parsed.data;
+    try {
+        await orgs.requireOrgPermission(caller, parsedId.data, "settings.manage");
+        const [inherited, previous] = await Promise.all([
+            inheritedSessionLimits("organization", { userId: user.id, isAdmin: user.isAdmin }),
+            orgs.orgSessionLimits(parsedId.data)
+        ]);
+        if (core.looserThanInherited(next, inherited).length > 0)
+            return { error: t("sessionLimits.errors.looser") };
+        if (JSON.stringify(previous) === JSON.stringify(next))
+            return { ok: t("sessionLimits.saved") };
+        const lowering = core.lowersSessionLimits(previous, next);
+        if (lowering) {
+            const unproved = await stepUpRefusal(user, "lower-security");
+            if (unproved) return unproved;
+        }
+        await orgs.setOrgSessionLimits(parsedId.data, next);
+        forgetSessionLimits();
+        await record(user.id, parsedId.data, "org.session-limits", {
+            before: previous,
+            after: next,
+            ...(lowering ? { lowered: true } : {})
+        });
+        refresh();
+        return { ok: t("sessionLimits.saved") };
     } catch (caught) {
         return failure(caught, "errors.saveThat");
     }
@@ -228,10 +323,12 @@ export async function changeOrgSlugAction(
 export async function transferOrgAction(
     orgId: string,
     toUserId: string
-): Promise<{ error?: string }> {
+): Promise<{ error?: string; stepUp?: true }> {
     const caller = await actor();
     try {
         await orgs.requireOrgOwner(caller, orgId);
+        const unproved = await stepUpRefusal(await requireUser(), "ownership-transfer");
+        if (unproved) return unproved;
         await orgs.transferOrg(orgId, toUserId);
         await record(caller.id, orgId, "org.transfer", { toUserId });
         refresh();
@@ -326,6 +423,37 @@ export async function inviteOrgMemberAction(
         return { emailed: !sent.sendError, url: sent.url, sendError: sent.sendError };
     } catch (caught) {
         return failure(caught, "errors.invite");
+    }
+}
+
+/** Lookups one person may run from the invite field in a minute: typing with a
+ *  debounce stays well under it, a script walking the directory does not. */
+const INVITE_SEARCHES_PER_MINUTE = 60;
+
+/**
+ * The people the invite field suggests for what has been typed so far. Only
+ * for somebody who may invite in this organization (`people.manage`), the
+ * same check the invitation itself runs.
+ */
+export async function searchOrgInviteesAction(
+    orgId: string,
+    query: unknown
+): Promise<{ people?: InviteCandidate[]; error?: string }> {
+    const caller = await actor();
+    const parsed = core.orgInviteSearchSchema.safeParse({ query });
+    if (!parsed.success) return { people: [] };
+    try {
+        await orgs.requireOrgPermission(caller, String(orgId), "people.manage");
+        const allowed = await rateLimit(
+            `org-invite-search:${caller.id}`,
+            INVITE_SEARCHES_PER_MINUTE,
+            60_000
+        );
+        if (!allowed.ok)
+            return { error: (await getTranslations("accountOrgs"))("people.invite.searchLimited") };
+        return { people: await findInviteCandidates(String(orgId), caller, parsed.data.query) };
+    } catch (caught) {
+        return failure(caught, "people.invite.searchFailed");
     }
 }
 
@@ -695,3 +823,294 @@ export async function teamDetailAction(teamId: string): Promise<{
         return failure(caught, "errors.readTeam");
     }
 }
+// ---------------------------------------------------------------------------
+// One member: their page in the organization
+// ---------------------------------------------------------------------------
+
+const memberIds = z.object({ orgId: z.string().uuid(), userId: z.string().uuid() });
+
+/** One team a member is on, for their detail sheet. */
+export interface OrgMemberTeamRow {
+    readonly id: string;
+    readonly name: string;
+    readonly role: string;
+}
+
+/** Everything a member's detail sheet draws besides their shares and history. */
+export interface OrgMemberDetail {
+    /** The role they hold, or go back to when restored. */
+    readonly role: string;
+    readonly suspendedAt: string | null;
+    /** What their role alone gives them. */
+    readonly rolePermissions: readonly string[];
+    readonly overrides: readonly core.OrgPermissionOverride[];
+    readonly teams: readonly OrgMemberTeamRow[];
+    /** Whether the reader may read the organization's history of them. */
+    readonly canReadHistory: boolean;
+}
+
+/**
+ * One member's role, overrides, suspension and teams, for their detail sheet.
+ * Whoever runs the roster reads anybody's; a member reads only their own.
+ */
+export async function orgMemberDetailAction(
+    orgId: string,
+    userId: string
+): Promise<{ detail?: OrgMemberDetail; error?: string }> {
+    const caller = await actor();
+    const ids = memberIds.safeParse({ orgId, userId });
+    if (!ids.success)
+        return { error: (await getTranslations("accountOrgs"))("errors.memberFailed") };
+    try {
+        const access =
+            ids.data.userId === caller.id
+                ? await orgs.resolveOrgAccess(caller, ids.data.orgId)
+                : await orgs.requireOrgPermission(caller, ids.data.orgId, "people.manage");
+        if (!access) throw new orgs.OrgAccessError();
+        const [state, teams] = await Promise.all([
+            orgs.orgMemberState(ids.data.orgId, ids.data.userId),
+            orgs.listMemberTeams(ids.data.orgId, ids.data.userId)
+        ]);
+        if (!state)
+            throw new orgs.OrgError((await getTranslations("accountOrgs"))("errors.notMember"));
+        return {
+            detail: { ...state, teams, canReadHistory: orgs.orgCan(access, "activity.read") }
+        };
+    } catch (caught) {
+        return failure(caught, "errors.memberFailed");
+    }
+}
+
+/**
+ * Switch one organization permission on or off for one member, on top of their
+ * role, or hand it back to the role. Running the roster is what this takes,
+ * nobody changes their own, and what is switched on or handed back to the role
+ * has to be within the actor's own reach, as a role they hand out does.
+ */
+export async function setOrgMemberOverrideAction(
+    orgId: string,
+    userId: string,
+    input: unknown
+): Promise<{ error?: string }> {
+    const caller = await actor();
+    const ids = memberIds.safeParse({ orgId, userId });
+    const parsed = core.orgOverrideSchema.safeParse(input);
+    if (!ids.success || !parsed.success)
+        return invalid(parsed.error?.issues[0]?.message, "errors.checkDetails");
+    try {
+        if (ids.data.userId === caller.id) {
+            throw new orgs.OrgError((await getTranslations("accountOrgs"))("errors.overrideSelf"));
+        }
+        const access = await orgs.requireOrgPermission(caller, ids.data.orgId, "people.manage");
+        await orgs.requireMemberWithinOwn(access, ids.data.orgId, ids.data.userId);
+        if (parsed.data.effect !== "deny") orgs.requireWithinOwn(access, [parsed.data.permission]);
+        await orgs.setOrgMemberOverride(
+            ids.data.orgId,
+            ids.data.userId,
+            parsed.data.permission,
+            parsed.data.effect,
+            caller.id
+        );
+        await record(caller.id, ids.data.orgId, "org.member.permission", {
+            userId: ids.data.userId,
+            permission: parsed.data.permission,
+            effect: parsed.data.effect
+        });
+        refresh();
+        return {};
+    } catch (caught) {
+        return failure(caught, "errors.overrideFailed");
+    }
+}
+
+/** Suspend a member, or restore one: on the roster either way. Nobody suspends
+ *  themselves, and a member whose reach is beyond the actor's is not theirs. */
+export async function setOrgMemberSuspendedAction(
+    orgId: string,
+    userId: string,
+    suspended: boolean
+): Promise<{ error?: string }> {
+    const caller = await actor();
+    const ids = memberIds.safeParse({ orgId, userId });
+    if (!ids.success || typeof suspended !== "boolean")
+        return invalid(undefined, "errors.checkDetails");
+    try {
+        if (ids.data.userId === caller.id) {
+            throw new orgs.OrgError((await getTranslations("accountOrgs"))("errors.suspendSelf"));
+        }
+        const access = await orgs.requireOrgPermission(caller, ids.data.orgId, "people.manage");
+        await orgs.requireMemberWithinOwn(access, ids.data.orgId, ids.data.userId);
+        if (suspended) await orgs.suspendOrgMember(ids.data.orgId, ids.data.userId, caller.id);
+        else await orgs.restoreOrgMember(ids.data.orgId, ids.data.userId);
+        await record(
+            caller.id,
+            ids.data.orgId,
+            suspended ? "org.member.suspend" : "org.member.restore",
+            {
+                userId: ids.data.userId
+            }
+        );
+        refresh();
+        return {};
+    } catch (caught) {
+        return failure(caught, suspended ? "errors.suspendFailed" : "errors.restoreFailed");
+    }
+}
+
+/** One share of the organization's things a member holds, worded for the sheet. */
+export interface MemberAccessRow {
+    readonly grantId: string;
+    readonly subject: string;
+    readonly subjectId: string;
+    readonly name: string | null;
+    readonly kind: string;
+    readonly href: string | null;
+    readonly capability: string;
+    readonly via: "person" | "team" | "role";
+    readonly viaName: string | null;
+}
+
+/**
+ * What one member reaches among the organization's things and why. Whoever runs
+ * the roster reads it; anybody else reads only their own.
+ */
+export async function orgMemberAccessAction(
+    orgId: string,
+    userId: string
+): Promise<{ rows?: MemberAccessRow[]; error?: string }> {
+    const caller = await actor();
+    const ids = memberIds.safeParse({ orgId, userId });
+    if (!ids.success)
+        return { error: (await getTranslations("accountOrgs"))("errors.accessFailed") };
+    try {
+        if (ids.data.userId !== caller.id) {
+            await orgs.requireOrgPermission(caller, ids.data.orgId, "people.manage");
+        } else if (!(await orgs.resolveOrgAccess(caller, ids.data.orgId)))
+            throw new orgs.OrgAccessError();
+        const { memberGrants } = await import("@/lib/access/org-member-access");
+        const { wordGrants } = await import("@/lib/access/grant-words");
+        return { rows: await wordGrants(await memberGrants(ids.data.orgId, ids.data.userId)) };
+    } catch (caught) {
+        return failure(caught, "errors.accessFailed");
+    }
+}
+
+/** One of the organization's things a member can be given from their sheet. */
+export interface OrgThingRow {
+    readonly subject: string;
+    readonly subjectId: string;
+    readonly name: string;
+    readonly kind: string;
+    /** The capabilities it can be shared with, weakest first, worded. */
+    readonly capabilities: readonly { value: string; label: string }[];
+}
+
+/**
+ * The organization's things whose name matches, that the reader may share - the
+ * same check each thing's own share dialog makes - for handing one to a member.
+ * Bounded per kind and filtered in the database.
+ */
+export async function findOrgThingsAction(
+    orgId: string,
+    query: string
+): Promise<{ things?: OrgThingRow[]; error?: string }> {
+    const caller = await actor();
+    const ids = z
+        .object({ orgId: z.string().uuid(), query: z.string().trim().max(100) })
+        .safeParse({ orgId, query });
+    if (!ids.success)
+        return { error: (await getTranslations("accountOrgs"))("errors.thingsFailed") };
+    try {
+        await orgs.requireOrgPermission(caller, ids.data.orgId, "people.manage");
+        if (ids.data.query.length < 2) return { things: [] };
+        const session = await requireUser();
+        const { findOrgThings } = await import("@/lib/access/org-resources");
+        const { requireMayShare } = await import("@/lib/access/sharing-service");
+        const { wordGrants, capabilityWords } = await import("@/lib/access/grant-words");
+        const found = await findOrgThings(ids.data.orgId, ids.data.query);
+        const shareable = (
+            await Promise.all(
+                found.map(async (thing) =>
+                    core.isGrantSubject(thing.subject) &&
+                    core.subjectPrincipals(thing.subject).includes("user") &&
+                    (await requireMayShare(session, thing.subject, thing.subjectId).then(
+                        () => true,
+                        () => false
+                    ))
+                        ? [thing]
+                        : []
+                )
+            )
+        ).flat();
+        const worded = await wordGrants(shareable.map((thing) => ({ ...thing, capability: "" })));
+        const words = await capabilityWords();
+        return {
+            things: worded.map((thing) => ({
+                subject: thing.subject,
+                subjectId: thing.subjectId,
+                name: thing.name,
+                kind: thing.kind,
+                capabilities: core
+                    .grantCapabilities(thing.subject as core.GrantSubject)
+                    .map((value) => ({ value, label: words(value) }))
+            }))
+        };
+    } catch (caught) {
+        return failure(caught, "errors.thingsFailed");
+    }
+}
+
+/** One entry of the organization's history about a member. */
+export interface OrgMemberHistoryRow {
+    readonly id: string;
+    readonly at: string;
+    readonly actorName: string;
+    readonly action: string;
+    readonly metadata: string;
+    readonly summary: string;
+    readonly count: number;
+    readonly firstAt: string;
+    readonly occurrences: readonly { id: string; at: string }[];
+}
+
+/** The newest entries of the organization's history that name this member: role
+ *  and permission changes, suspension, teams. Reading the history is what it
+ *  takes, as on the Activity screen. */
+export async function orgMemberHistoryAction(
+    orgId: string,
+    userId: string
+): Promise<{ rows?: OrgMemberHistoryRow[]; error?: string }> {
+    const caller = await actor();
+    const ids = memberIds.safeParse({ orgId, userId });
+    if (!ids.success)
+        return { error: (await getTranslations("accountOrgs"))("errors.historyFailed") };
+    try {
+        await orgs.requireOrgPermission(caller, ids.data.orgId, "activity.read");
+        const { queryAudit } = await import("@/lib/audit-query");
+        const page = await queryAudit(
+            { kind: "org", orgId: ids.data.orgId },
+            core.auditFilterSchema.parse({
+                q: `"userId":"${ids.data.userId}"`,
+                limit: MEMBER_HISTORY_MAX
+            })
+        );
+        return {
+            rows: page.items.map((entry) => ({
+                id: entry.id,
+                at: entry.at,
+                actorName: entry.actorName,
+                action: entry.action,
+                metadata: entry.metadata,
+                summary: entry.summary,
+                count: entry.count,
+                firstAt: entry.firstAt,
+                occurrences: entry.occurrences
+            }))
+        };
+    } catch (caught) {
+        return failure(caught, "errors.historyFailed");
+    }
+}
+
+/** The most history entries a member's sheet draws; the rest is on Activity. */
+const MEMBER_HISTORY_MAX = 30;

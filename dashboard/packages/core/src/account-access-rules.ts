@@ -66,6 +66,28 @@ export const ACCOUNT_RULE_DEVICE_TYPES = ["mobile", "computer"] as const;
 /** What the reputation provider can say about a network. */
 export const ACCOUNT_RULE_NETWORKS = ["vpn", "proxy", "tor", "fraud", "high_risk"] as const;
 export type AccountRuleNetwork = (typeof ACCOUNT_RULE_NETWORKS)[number];
+/**
+ * Whether a location rule stands aside for a request leaving through a VPN.
+ *
+ * `off` (the default, and what every rule saved before this existed reads as):
+ * the rule applies wherever the request comes from. `vpn`: a block or verify rule
+ * that reads the location does not apply when the reputation provider - asked by
+ * this server about the address it actually sees - says the address is a VPN
+ * exit. `vpn_trusted_device`: the same, and only on a device the account already
+ * trusts. What a client says about its own network is never read here: the
+ * server's lookup decides, so a client claiming a VPN changes nothing.
+ */
+export const ACCOUNT_RULE_VPN_ALLOWANCES = ["off", "vpn", "vpn_trusted_device"] as const;
+export type AccountRuleVpnAllowance = (typeof ACCOUNT_RULE_VPN_ALLOWANCES)[number];
+/** An exit also flagged as any of these is never excused, VPN or not. */
+const VPN_ALLOWANCE_DISQUALIFIERS: readonly AccountRuleNetwork[] = ["tor", "fraud", "high_risk"];
+/** The fields that make a rule a location rule - the only kind a VPN can excuse,
+ *  since a VPN is exactly a change of apparent location. */
+const LOCATION_FIELDS: readonly AccountRuleField[] = ["country", "continent", "access_group"];
+/** What a request through the account's own Polaris VPN changes: where it seems
+ *  to come from, and what the address's reputation says. Rules on anything else
+ *  (browser, system, device type, time) still apply on it. */
+const OWN_NETWORK_FIELDS: readonly AccountRuleField[] = [...LOCATION_FIELDS, "ip", "network"];
 export const ACCOUNT_RULE_WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 
 export const ACCOUNT_RULES_MAX = 50;
@@ -167,7 +189,10 @@ export const accountRuleSchema = z
         enabled: z.boolean(),
         action: z.enum(ACCOUNT_RULE_ACTIONS),
         conditions: z.array(accountRuleConditionSchema).min(1, "Add at least one condition.").max(ACCOUNT_RULE_CONDITIONS_MAX),
-        timeZone: timeZoneSchema.default("UTC")
+        timeZone: timeZoneSchema.default("UTC"),
+        /** Absent reads as `off`, so every rule stored before this existed keeps
+         *  exactly the behavior it had. */
+        vpnAllowance: z.enum(ACCOUNT_RULE_VPN_ALLOWANCES).optional()
     })
     .strict();
 
@@ -188,6 +213,23 @@ export interface AccountRuleFacts {
     readonly now: Date;
     /** The saved lists a rule may name, by id. A missing id matches nothing. */
     readonly groups: ReadonlyMap<string, EffectiveAccessRules>;
+    /**
+     * Whether the request comes from a device the account already trusts, proven
+     * server side (a remembered-browser pass whose signature checks, or a Polaris
+     * Desktop key the account already holds a session for, or a session the
+     * Polaris phone app proved with its own key). Null or absent when nobody
+     * looked it up, and then the trusted-device allowance never applies.
+     */
+    readonly trustedDevice?: boolean | null;
+    /**
+     * Whether the request leaves through one of this instance's own VPN nodes on
+     * a tunnel or browser login this same account holds right now - decided by
+     * the server from its own node and peer records, never from a client's word.
+     * True passes over every block or verify rule that reads where the request
+     * comes from (`OWN_NETWORK_FIELDS`), whatever its VPN allowance says: turning
+     * on Polaris's own VPN is not leaving the account's own network.
+     */
+    readonly ownVpn?: boolean | null;
 }
 
 const WEEKDAY_BY_SHORT: Record<string, string> = {
@@ -307,14 +349,81 @@ export interface AccountRuleVerdict {
     readonly action: AccountRuleAction;
     /** The rule that decided, or null when none matched. */
     readonly rule: AccountRule | null;
+    /** The rules that matched and stood aside because the request leaves through
+     *  a VPN they allow. Empty when no allowance was used. For the audit record. */
+    readonly vpnExcused: readonly AccountRule[];
+    /** The rules that matched and stood aside because the request leaves through
+     *  the account's own Polaris VPN. Empty when none did. For the audit record. */
+    readonly ownVpnExcused: readonly AccountRule[];
 }
 
-/** Run the rules, first match wins. No match is an allow. */
+function readsAny(rule: Pick<AccountRule, "conditions">, fields: readonly AccountRuleField[]): boolean {
+    return rule.conditions.some((condition) =>
+        ("match" in condition ? condition.conditions : [condition]).some((leaf) => fields.includes(leaf.field))
+    );
+}
+
+/** Whether a rule reads where the request comes from. */
+export function accountRuleReadsLocation(rule: Pick<AccountRule, "conditions">): boolean {
+    return readsAny(rule, LOCATION_FIELDS);
+}
+
+/** Whether a matching rule stands aside because the request leaves through the
+ *  account's own Polaris VPN: a block or verify rule that reads the address, its
+ *  place or its reputation. An allow rule is never widened by it. */
+export function ownVpnExcuses(rule: AccountRule, facts: Pick<AccountRuleFacts, "ownVpn">): boolean {
+    return facts.ownVpn === true && rule.action !== "allow" && readsAny(rule, OWN_NETWORK_FIELDS);
+}
+
+/** The allowance a rule actually carries: only a block or verify rule that reads
+ *  the location can stand aside, whatever was stored. */
+export function effectiveVpnAllowance(rule: AccountRule): AccountRuleVpnAllowance {
+    const allowance = rule.vpnAllowance ?? "off";
+    if (allowance === "off" || rule.action === "allow" || !accountRuleReadsLocation(rule)) return "off";
+    return allowance;
+}
+
+/** Whether the server's own reputation lookup says this request leaves through a
+ *  VPN, and nothing worse. An unanswered lookup is not a VPN. */
+export function seenThroughVpn(facts: Pick<AccountRuleFacts, "network">): boolean {
+    const network = facts.network;
+    if (!network || !network.has("vpn")) return false;
+    return !VPN_ALLOWANCE_DISQUALIFIERS.some((flag) => network.has(flag));
+}
+
+/** Whether a matching rule stands aside for this request. */
+export function vpnExcuses(rule: AccountRule, facts: AccountRuleFacts): boolean {
+    const allowance = effectiveVpnAllowance(rule);
+    if (allowance === "off" || !seenThroughVpn(facts)) return false;
+    return allowance === "vpn" || facts.trustedDevice === true;
+}
+
+/** Run the rules, first match wins. No match is an allow. A location rule the
+ *  request's VPN excuses is passed over as if it had not matched, so the rules
+ *  below it - "block Tor", "block this browser" - still decide. The account's
+ *  own Polaris VPN is judged first: it passes over address rules whatever their
+ *  allowance, and is recorded apart from it. */
 export function evaluateAccountRules(rules: readonly AccountRule[], facts: AccountRuleFacts): AccountRuleVerdict {
+    const vpnExcused: AccountRule[] = [];
+    const ownVpnExcused: AccountRule[] = [];
     for (const rule of rules) {
-        if (accountRuleMatches(rule, facts)) return { action: rule.action, rule };
+        if (!accountRuleMatches(rule, facts)) continue;
+        if (ownVpnExcuses(rule, facts)) {
+            ownVpnExcused.push(rule);
+            continue;
+        }
+        if (vpnExcuses(rule, facts)) {
+            vpnExcused.push(rule);
+            continue;
+        }
+        return { action: rule.action, rule, vpnExcused, ownVpnExcused };
     }
-    return { action: "allow", rule: null };
+    return { action: "allow", rule: null, vpnExcused, ownVpnExcused };
+}
+
+/** Whether any enabled rule's allowance needs the device's trust looked up. */
+export function accountRulesNeedTrustedDevice(rules: readonly AccountRule[]): boolean {
+    return rules.some((rule) => rule.enabled && effectiveVpnAllowance(rule) === "vpn_trusted_device");
 }
 
 /** Every field the rules read, so the caller only pays for a lookup that matters. */
@@ -324,7 +433,12 @@ export function accountRuleFieldsUsed(rules: readonly AccountRule[]): Set<Accoun
         if ("match" in condition) condition.conditions.forEach(visit);
         else used.add(condition.field);
     };
-    for (const rule of rules) if (rule.enabled) rule.conditions.forEach(visit);
+    for (const rule of rules) {
+        if (!rule.enabled) continue;
+        rule.conditions.forEach(visit);
+        // A VPN allowance is answered by the network lookup, so it needs one.
+        if (effectiveVpnAllowance(rule) !== "off") used.add("network");
+    }
     return used;
 }
 

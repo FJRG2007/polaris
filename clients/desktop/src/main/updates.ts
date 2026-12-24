@@ -3,9 +3,15 @@
  *
  * Asked of GitHub as the app starts, every half hour after, and again when the
  * computer wakes, is unlocked or the app is brought forward after a while away,
- * without credentials. When the answer comes straight away, the app updates before it
- * opens (`index.ts`), so opening it is all an update asks of anybody. What happens with a newer release depends on what the
- * system lets an app do to itself:
+ * without credentials. With "Update automatically" on (the default), a start
+ * waits a few seconds for that first answer behind a small splash and, when it
+ * names a newer version that installs in time, restarts into it before any
+ * window opens (`launch-update.ts`); offline, slow or failed, the current
+ * version opens and the update goes on in the background. An update installed
+ * later is applied on its own while nobody is using the app (`idle-apply.ts`).
+ * With the setting off the app opens at once (`open-first.ts`) and only the
+ * restart button applies an update. What happens with a newer release depends
+ * on what the system lets an app do to itself:
  *
  * - **Windows**, installed by the Squirrel installer: the update is downloaded
  *   in the background from the release itself (its `RELEASES` file and
@@ -32,6 +38,7 @@ import { existsSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { perfEvent } from "./perf-watch";
 import { downloadSetup, retryDelay } from "./setup-install";
+import { LOGIN_ARG } from "./login-item";
 import { markRelaunch } from "./relaunch";
 import { replaceAppImage } from "./appimage";
 import { repository } from "../../package.json";
@@ -79,11 +86,36 @@ type Installer = { readonly kind: "squirrel"; } | { readonly kind: "appimage"; r
  * while a check or a newer download is in flight it refuses ("AutoUpdater
  * process with arguments ... is already running", thrown inside a promise
  * nobody reads) and quits anyway, so the app closed and never came back
- * (docs/bugs/BUG-0129-desktop-update-restart-does-not-reopen.md).
+ * (docs/bugs/desktop-and-clients/BUG-0129-desktop-update-restart-does-not-reopen.md).
  */
-export function squirrelRestart(execPath: string): { readonly command: string; readonly args: readonly string[]; } {
+export function squirrelRestart(
+    execPath: string,
+    startArgs: readonly string[] = []
+): { readonly command: string; readonly args: readonly string[]; } {
     // Squirrel.Windows only: read as a Windows path wherever this runs.
-    return { command: win32.resolve(win32.dirname(execPath), "..", "Update.exe"), args: ["--processStartAndWait", win32.basename(execPath)] };
+    const command = win32.resolve(win32.dirname(execPath), "..", "Update.exe");
+    const args = ["--processStartAndWait", win32.basename(execPath)];
+    return { command, args: startArgs.length ? [...args, "--process-start-args", startArgs.join(" ")] : args };
+}
+
+/**
+ * Whether the next restart into an update opens the new version in the tray
+ * rather than in front: set for a restart nobody asked for - at a start the
+ * computer made, or while the app sat unused in the tray - so an update does
+ * not put a window on screen. Cleared again by the caller once that restart
+ * did not happen, so a press of "Restart to update" opens the window.
+ */
+let restartHidden = false;
+
+/**
+ * On the command line of a restart `keepHiddenOnRestart` asked for, beside
+ * `LOGIN_ARG`: that restart stays in the tray even with "Start in the tray"
+ * off, since nobody was there to see a window open.
+ */
+export const RESTART_HIDDEN_ARG = "--updated-in-background";
+
+export function keepHiddenOnRestart(hidden: boolean): void {
+    restartHidden = hidden;
 }
 
 /**
@@ -91,14 +123,14 @@ export function squirrelRestart(execPath: string): { readonly command: string; r
  * the app itself after an install unless it is `--silent` (`invokePostInstall`
  * in Squirrel.Windows' UpdateManager.ApplyReleases.cs returns before starting
  * it when `silentInstall`), so a silent install over this copy left it closed
- * (docs/bugs/BUG-0130-desktop-installer-fallback-does-not-reopen.md).
+ * (docs/bugs/desktop-and-clients/BUG-0130-desktop-installer-fallback-does-not-reopen.md).
  */
 export const SETUP_ARGS: readonly string[] = [];
 
 /** One line in `logs/perf.log` per step of an update, so a failed one can be
  *  read after the fact: which way it went and where it stopped, never a path
  *  or a message. */
-function trace(step: string, fields: Readonly<Record<string, string | number | boolean>> = {}): void {
+export function trace(step: string, fields: Readonly<Record<string, string | number | boolean>> = {}): void {
     perfEvent("app-update", { step, from: app.getVersion(), ...fields });
 }
 
@@ -153,7 +185,7 @@ export interface FirstCheck {
  * files is the usual cause - with the reason, in place of `found`'s
  * announcement. Squirrel is tried again later (`retryDelay`), so no copy is
  * left on a version by one bad try
- * (docs/bugs/BUG-0042-desktop-windows-update-not-applied.md).
+ * (docs/bugs/desktop-and-clients/BUG-0042-desktop-windows-update-not-applied.md).
  */
 export function watchForUpdates(found: (update: Update) => void, failed?: (update: Update, failure: UpdateFailure) => void): FirstCheck {
     let ready: () => void = () => undefined;
@@ -303,7 +335,7 @@ export function watchForUpdates(found: (update: Update) => void, failed?: (updat
             autoUpdater.quitAndInstall();
             return;
         }
-        const { command, args } = squirrelRestart(process.execPath);
+        const { command, args } = squirrelRestart(process.execPath, restartHidden ? [LOGIN_ARG, RESTART_HIDDEN_ARG] : []);
         try {
             spawn(command, [...args], { detached: true, stdio: "ignore", windowsHide: true }).unref();
         } catch (caught) {
@@ -355,7 +387,13 @@ export function watchForUpdates(found: (update: Update) => void, failed?: (updat
                 cache: "no-store",
                 signal: AbortSignal.timeout(15_000)
             });
-            if (!response.ok) return { kind: "failed", reason: `The list of releases answered with HTTP ${response.status}. Try again later.` };
+            if (!response.ok) {
+                // GitHub answers 403 or 429 once an address spent its sixty asks an hour,
+                // which a shared office or campus address does. Without a line here a copy
+                // that never updated left nothing to say why.
+                trace("check-failed", { status: response.status });
+                return { kind: "failed", reason: `The list of releases answered with HTTP ${response.status}. Try again later.` };
+            }
             const release = newerRelease(await response.json(), app.getVersion());
             if (!release) return waiting ? { kind: "ready", version: waiting } : { kind: "current", version: app.getVersion() };
             if (release.version === waiting) return { kind: "ready", version: waiting };
@@ -390,6 +428,7 @@ export function watchForUpdates(found: (update: Update) => void, failed?: (updat
             return { kind: "downloading", version: release.version };
         } catch (caught) {
             const code = netErrorCode(String(caught));
+            trace("check-failed", { code: code ?? "unknown" });
             return { kind: "failed", reason: code ? describeNetError(code, "github.com") : "The list of releases did not answer. Try again later." };
         }
     };

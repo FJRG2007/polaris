@@ -243,7 +243,7 @@ export function SettingsPanel() {
                                     aria-invalid={!limitValid}
                                 />
                                 {!limitValid ? (
-                                    <p className="text-xs text-destructive">
+                                    <p className="text-xs text-danger">
                                         {t("settings.limitInvalid", {
                                             min: CHAR_LIMIT_MIN,
                                             max: CHAR_LIMIT_MAX

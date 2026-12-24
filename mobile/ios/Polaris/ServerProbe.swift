@@ -9,7 +9,9 @@ enum ServerProbe {
     static let maxBodyBytes = 4_096
 
     static func probe(_ origin: String) async -> Verdict {
-        let session = URLSession(configuration: .ephemeral, delegate: NoRedirects(), delegateQueue: nil)
+        // No redirects (a probe that follows one would vouch for wherever it landed), and an address reached by an
+        // access link trusted on its own CA (IpAccess).
+        let session = URLSession(configuration: .ephemeral, delegate: IpAccess.Trust(), delegateQueue: nil)
         defer { session.finishTasksAndInvalidate() }
         do {
             let identity = try await ask(session, origin, "/api/polaris/identity")
@@ -67,21 +69,12 @@ enum ServerProbe {
         guard let url = URL(string: origin + path) else { throw URLError(.badURL) }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        IpAccess.authorize(&request)
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         if (300..<400).contains(http.statusCode) { return Reply(status: http.statusCode, body: nil, redirect: true) }
         let json = (http.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased().contains("json")
         let body = json && data.count <= maxBodyBytes ? data : nil
         return Reply(status: http.statusCode, body: body, redirect: false)
-    }
-
-    /// A probe that follows a redirect would vouch for wherever it landed.
-    private final class NoRedirects: NSObject, URLSessionTaskDelegate {
-        func urlSession(
-            _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-            newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void
-        ) {
-            completionHandler(nil)
-        }
     }
 }

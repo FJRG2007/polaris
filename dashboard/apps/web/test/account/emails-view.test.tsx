@@ -34,8 +34,20 @@ afterEach(() => {
     actions.recovery.mockClear();
 });
 
-const PRIMARY = { id: null, email: "owner@example.test", primary: true, verified: true, recovery: false };
-const OTHER = { id: "e2", email: "other@example.test", primary: false, verified: false, recovery: false };
+const PRIMARY = {
+    id: null,
+    email: "owner@example.test",
+    primary: true,
+    verified: true,
+    recovery: false
+};
+const OTHER = {
+    id: "e2",
+    email: "other@example.test",
+    primary: false,
+    verified: false,
+    recovery: false
+};
 
 function renderView() {
     return render(
@@ -66,6 +78,18 @@ describe("EmailsView", () => {
         expect(actions.recovery).toHaveBeenCalledWith("e2", true);
     });
 
+    it("closes on the address already listed when Show it is pressed", async () => {
+        renderView();
+        const user = userEvent.setup();
+        await user.click(screen.getByRole("button", { name: "Add email" }));
+        const dialog = within(await screen.findByRole("dialog"));
+        await user.type(dialog.getByLabelText(/^Address/), "Other@Example.test");
+        await user.click(dialog.getByRole("button", { name: "Show it" }));
+        await waitFor(() =>
+            expect(document.activeElement?.id).toBe("listed-account-email-other_example_test")
+        );
+    });
+
     it("adds from the dialog, refusing an address already listed", async () => {
         renderView();
         const user = userEvent.setup();
@@ -78,6 +102,7 @@ describe("EmailsView", () => {
         expect(dialog.getByText("That address is already on your account.")).toBeTruthy();
         await user.click(add);
         expect(actions.add).not.toHaveBeenCalled();
+        expect(dialog.getByRole("button", { name: "Show it" })).toBeTruthy();
         await user.clear(field);
         await user.type(field, " new@example.test ");
         await user.click(add);

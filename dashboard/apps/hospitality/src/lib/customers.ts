@@ -222,6 +222,60 @@ export async function saveCustomer(input: CustomerInput, actor: Actor): Promise<
     return card(saved, unit ? await availableTo(prisma, saved.id, unit) : null);
 }
 
+/** A customer brought over from another till, already checked by the importer. */
+export interface ImportedCustomer {
+    readonly id: string;
+    readonly name: string;
+    readonly phone: string;
+    readonly email: string;
+    readonly note: string;
+    readonly marketingConsent: boolean;
+}
+
+const IMPORT_BATCH = 500;
+
+/**
+ * Makes many customers at once, for an import: a batch per insert instead of
+ * a transaction per person, each with its own card code and card page. Rows
+ * whose id already exists are left alone, so running it twice adds nobody
+ * twice. The trail records how many came over, never who.
+ */
+export async function importCustomers(venueId: string, rows: readonly ImportedCustomer[], actor: Actor): Promise<number> {
+    ownVenue(actor, venueId);
+    if (rows.length === 0) return 0;
+    const groupId = await groupOf(prisma, venueId);
+    let added = 0;
+    for (let start = 0; start < rows.length; start += IMPORT_BATCH) {
+        const batch = rows.slice(start, start + IMPORT_BATCH);
+        const codes = batch.map(() => cardCode(randomBytes(16)));
+        const taken = new Set((await prisma.hospitalityCustomer.findMany({ where: { code: { in: codes } }, select: { code: true } })).map((r) => r.code));
+        const now = new Date();
+        const data = batch.map((row, i) => ({
+            id: row.id,
+            groupId,
+            venueId,
+            name: row.name,
+            phone: row.phone,
+            phoneKey: phoneKey(row.phone),
+            email: row.email,
+            note: row.note,
+            allergies: "",
+            marketingConsent: row.marketingConsent,
+            consentAt: row.marketingConsent ? now : null,
+            code: taken.has(codes[i] ?? "") ? null : (codes[i] ?? null),
+            cardToken: randomBytes(24).toString("base64url")
+        }));
+        const made = await prisma.$transaction(async (tx) => {
+            const { count } = await tx.hospitalityCustomer.createMany({ data, skipDuplicates: true });
+            await audit(tx, actor, { venueId, kind: "customer.import", payload: { count } });
+            return count;
+        });
+        added += made;
+    }
+    publishHospitalityChange({ venueId, actorId: actor.id, topic: "orders" });
+    return added;
+}
+
 /**
  * The right to be forgotten: every personal field is blanked, the card stops
  * working, and the row stays so the checks that named the customer keep their

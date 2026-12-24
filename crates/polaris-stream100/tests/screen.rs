@@ -12,8 +12,8 @@ use polaris_stream100::engine::{Command, Engine, Output};
 use polaris_stream100::plugin::Locale;
 use polaris_stream100::report::KnobMap;
 use polaris_stream100::screen::{
-    render, Call, Idle, IdleRow, Knob, NowPlaying, PageMark, Painter, Person, Screen, IDLE_HOLD,
-    TILE_EVERY,
+    page_separator, render, separator_color, separator_pixels, Call, Idle, IdleRow, Knob,
+    NowPlaying, PageMark, Painter, Person, Screen, CARRIER_TILE, IDLE_HOLD, TILE_EVERY,
 };
 use polaris_stream100::session::KEEPALIVE_EVERY;
 use polaris_stream100::settings::{DisplayMode, Settings};
@@ -182,8 +182,11 @@ fn page(volume: u8) -> Screen {
         call: None,
         playing: None,
         idle: None,
+        locked: false,
         theme: Default::default(),
         page: Default::default(),
+        levels: [None; 4],
+        peaks: [None; 4],
     }
 }
 
@@ -248,10 +251,11 @@ fn the_first_page_sets_the_screen_up_then_sends_thirty_two_tiles_in_order() {
     let tiles = draws(&sent);
     assert_eq!(tiles.len(), CHUNK_COUNT);
     let first = &tiles[0][8..];
+    let configuration = display::screen_configuration(page_separator(&page(40)));
     let setup = [
         &SCREEN_ON[..],
         &display::brightness_command(80),
-        &CUSTOM_BACKGROUND,
+        &configuration,
     ]
     .concat();
     assert_eq!(&first[..setup.len()], &setup[..]);
@@ -319,18 +323,64 @@ fn tiles_in(sent: &[Vec<u8>]) -> Vec<(usize, Vec<u8>)> {
 /// does on the first pass), or storing only the sample.
 struct Panel {
     pixels: Vec<u16>,
+    palette: [u16; 256],
+    /// A palette received and not shown yet: the panel takes it up with the
+    /// next tile, as the official software always sends them (BUG-0290).
+    pending: Option<[u16; 256]>,
     fills: bool,
+}
+
+/// The palette a message loads, when it carries one.
+fn palette_in(message: &[u8]) -> Option<[u16; 256]> {
+    let mut at = 8;
+    while at < message.len() {
+        match message[at] {
+            0x00 | 0x14 => at += 1,
+            0x10 => at += 24,
+            0x11 => at += 2,
+            0x12 | 0x13 => at += 5,
+            0x31 => at += 4,
+            0x38 => at += 16,
+            0x37 => at += 9 + CHUNK_SIZE,
+            0x33 => {
+                let mut palette = [0u16; 256];
+                for (entry, slot) in palette.iter_mut().enumerate() {
+                    let byte = at + 7 + entry * 2;
+                    *slot = u16::from_le_bytes([message[byte], message[byte + 1]]);
+                }
+                return Some(palette);
+            }
+            _ => return None,
+        }
+    }
+    None
 }
 
 impl Panel {
     fn new(fills: bool) -> Self {
         Self {
             pixels: vec![u16::MAX; WIDTH * HEIGHT],
+            palette: [0; 256],
+            pending: None,
             fills,
         }
     }
 
     fn apply(&mut self, sent: &[Vec<u8>]) {
+        for message in sent {
+            if let Some(palette) = palette_in(message) {
+                self.pending = Some(palette);
+            }
+            if !tiles_in(std::slice::from_ref(message)).is_empty() {
+                if let Some(palette) = self.pending.take() {
+                    self.palette = palette;
+                }
+            }
+            self.apply_tiles(std::slice::from_ref(message));
+        }
+    }
+
+    fn apply_tiles(&mut self, sent: &[Vec<u8>]) {
         for (tile, samples) in tiles_in(sent) {
             let (dx, dy) = TILE_OFFSETS[tile];
             let (width, height) = if self.fills {
@@ -350,12 +400,13 @@ impl Panel {
         }
     }
 
+    /// Whether the panel shows `screen`'s colors, every pixel.
     fn shows(&self, screen: &Screen) -> bool {
         let frame = render(screen).unwrap();
-        self.pixels
-            .iter()
-            .zip(&frame.pixels)
-            .all(|(held, want)| *held == u16::from(*want))
+        self.pixels.iter().zip(&frame.pixels).all(|(held, want)| {
+            *held != u16::MAX
+                && self.palette[usize::from(*held)] == frame.palette[usize::from(*want)]
+        })
     }
 }
 
@@ -374,7 +425,7 @@ fn a_coarse_tile_is_never_sent_after_a_finer_one_inside_its_block() {
 }
 
 #[test]
-fn a_new_volume_sends_only_the_tiles_that_changed_and_ends_right() {
+fn a_new_volume_sends_the_palette_with_the_carrier_tile_only_and_ends_right() {
     let mut painter = Painter::default();
     let start = Instant::now();
     let first = run(&mut painter, start, TILE_EVERY * 40);
@@ -389,28 +440,44 @@ fn a_new_volume_sends_only_the_tiles_that_changed_and_ends_right() {
     filled.apply(&whole);
     sampled.apply(&whole);
 
-    // The value text changes too, so most tiles do; the screen's other
-    // three knobs, labels and dividers are never resent on their own.
+    // The figure and the bar are palette slots: a new volume is one palette,
+    // carried by the finest tile with the samples the panel already holds,
+    // so nothing else on the screen moves. A palette alone is never shown.
     painter.show(&page(42));
     let later = start + TILE_EVERY * 82;
     let change = run(&mut painter, later, TILE_EVERY * 40);
-    let tiles = tiles_in(&change);
-    assert!(!tiles.is_empty() && tiles.len() <= CHUNK_COUNT);
-    assert!(tiles.windows(2).all(|pair| pair[0].0 < pair[1].0));
-    assert!(change.iter().all(|message| message.len() <= 4098));
+    let carried = tiles_in(&change);
+    assert_eq!(carried.len(), 1);
+    assert_eq!(carried[0].0, CARRIER_TILE);
+    assert_eq!(
+        TILE_BLOCKS[CARRIER_TILE],
+        (1, 1),
+        "the carrier fills no block"
+    );
+    assert_eq!(carried[0].1, render(&page(42)).unwrap().tile(CARRIER_TILE));
+    assert_eq!(palettes_in(&change), 1);
+    let message = change
+        .iter()
+        .find(|message| palette_in(message).is_some())
+        .unwrap();
+    assert_eq!(
+        tiles_in(std::slice::from_ref(message)).len(),
+        1,
+        "the palette and its tile travel in one message"
+    );
     filled.apply(&change);
     sampled.apply(&change);
     assert!(filled.shows(&page(42)) && sampled.shows(&page(42)));
     assert!(!painter.is_drawing());
 
-    // The first tile of the change goes out within one tile period.
+    // It goes out within one tile period.
     painter.show(&page(44));
     let soon = run(
         &mut painter,
         later + TILE_EVERY * 41,
         TILE_EVERY - Duration::from_millis(1),
     );
-    assert_eq!(draws(&soon).len(), 1);
+    assert_eq!(palettes_in(&soon), 1);
 }
 
 #[test]
@@ -465,10 +532,11 @@ fn a_turn_is_followed_live_and_the_panel_settles_on_the_last_volume() {
     assert!(filled.shows(&page(59)) && sampled.shows(&page(59)));
 }
 
-/// BUG-0082: every new volume of a turn sent tile 0 again, and tile 0 fills
-/// an 8x4 block around each of its samples across the whole screen, so the
-/// panel stayed in blocks for as long as the turn lasted. A pass now runs on
-/// to the finest tiles before a coarse one goes out again.
+/// BUG-0082 and BUG-0276: every new volume of a turn needed tile 0 again,
+/// and tile 0 fills an 8x4 block around each of its samples across the
+/// whole screen, so every label and figure went to blocks and back on each
+/// detent. A volume is now a palette change: a turn draws no tile, only the
+/// carrier goes again with each palette (BUG-0290), one pixel per sample.
 #[test]
 fn a_long_turn_never_keeps_the_whole_screen_in_coarse_blocks() {
     let mut painter = Painter::default();
@@ -485,25 +553,14 @@ fn a_long_turn_never_keeps_the_whole_screen_in_coarse_blocks() {
         during.extend(run(&mut painter, at, Duration::from_millis(19)));
         at += Duration::from_millis(20);
     }
-    let tiles: Vec<usize> = tiles_in(&during)
-        .into_iter()
-        .map(|(tile, _)| tile)
-        .collect();
-    // Before: 75 coarse tiles in a row, the finest never reached.
-    let coarse = tiles.iter().filter(|tile| **tile == 0).count();
-    assert!(coarse <= 3, "tile 0 sent {coarse} times in 3 s");
-    // Within a pass tiles only go finer, and every pass reaches the finest ones.
-    let passes: Vec<&[usize]> = tiles
-        .split_inclusive(|tile| *tile == CHUNK_COUNT - 1)
-        .collect();
-    assert!(passes.len() >= 2, "{tiles:?}");
-    for pass in &passes[..passes.len() - 1] {
-        assert!(
-            pass.windows(2)
-                .all(|pair| pair[0] < pair[1] || pair[1] == 0),
-            "{pass:?}"
-        );
-    }
+    assert!(
+        tiles_in(&during)
+            .iter()
+            .all(|(tile, _)| *tile == CARRIER_TILE),
+        "a turn drew tiles"
+    );
+    // At most one palette per tile period: the panel's own pace.
+    assert!(palettes_in(&during) <= 3_000 / TILE_EVERY.as_millis() as usize + 1);
     // And it settles on the last volume under both firmware models.
     let rest = run(&mut painter, at, TILE_EVERY * 80);
     let mut sampled = Panel::new(false);
@@ -565,22 +622,27 @@ fn pixel(frame: &IndexedFrame, x: usize, y: usize) -> u8 {
     frame.pixels[y * WIDTH + x]
 }
 
+/// The color the panel shows at `(x, y)`.
+fn color(frame: &IndexedFrame, x: usize, y: usize) -> u16 {
+    frame.palette[usize::from(pixel(frame, x, y))]
+}
+
 #[test]
 fn the_page_shows_each_knob_volume_as_a_bar() {
     let frame = render(&page(50)).unwrap();
     let background = pixel(&frame, 2, 2);
     // Knob 1 at 50%: the bar's lower half filled, its upper half empty track.
-    let center = 60;
-    let near_bottom = pixel(&frame, center, 250);
-    let near_top = pixel(&frame, center, 106);
+    let center = 55;
+    let near_bottom = color(&frame, center, 204);
+    let near_top = color(&frame, center, 106);
     assert_ne!(near_bottom, near_top);
-    assert_ne!(near_top, background);
+    assert_ne!(near_top, color(&frame, 2, 2));
     // Knob 2 is muted at 100%: filled to the top, in another color.
-    let muted_top = pixel(&frame, 180, 106);
+    let muted_top = color(&frame, 175, 106);
     assert_ne!(muted_top, near_top);
     assert_ne!(muted_top, near_bottom);
     // Knob 3 follows nothing playing: an empty track.
-    assert_eq!(pixel(&frame, 300, 250), near_top);
+    assert_eq!(color(&frame, 295, 204), near_top);
     // Text is drawn under each label row.
     for column in 0..4 {
         let row = &frame.pixels[18 * WIDTH + column * 120..18 * WIDTH + column * 120 + 120];
@@ -654,6 +716,7 @@ fn session(id: &str, program: &str, volume: u8, muted: bool) -> Session {
         program: program.to_owned(),
         pid: 1,
         system: false,
+        idle: false,
         volume,
         muted,
     }
@@ -926,10 +989,12 @@ fn a_new_look_sends_its_palette_once_and_redraws_the_whole_page() {
     painter.show(&page(40));
     let first = run(&mut painter, start, TILE_EVERY * 40);
     assert_eq!(palettes_in(&first), 1);
-    // The same look, another volume: never the palette again.
+    // The same look, another volume: its palette with the carrier tile only.
     painter.show(&page(41));
     let later = run(&mut painter, start + TILE_EVERY * 41, TILE_EVERY * 40);
-    assert_eq!(palettes_in(&later), 0);
+    assert_eq!(palettes_in(&later), 1);
+    let carried: Vec<usize> = tiles_in(&later).into_iter().map(|(tile, _)| tile).collect();
+    assert_eq!(carried, [CARRIER_TILE]);
     // A new background color: its palette rides on the first tile, and the
     // page is drawn whole in it.
     let look = Look {
@@ -948,10 +1013,10 @@ fn a_new_look_sends_its_palette_once_and_redraws_the_whole_page() {
 fn letters_have_smooth_edges_in_the_palette_shades() {
     let frame = render(&page(50)).unwrap();
     let theme = Theme::default();
-    // The value "50%" under knob 1 (rows 52..80): more than the two flat
+    // The name "CALLS" over knob 1 (rows 14..34): more than the two flat
     // colors a blown-up bitmap gives, and every one a palette color.
     let mut seen = std::collections::BTreeSet::new();
-    for y in 52..80 {
+    for y in 14..34 {
         for x in 0..120 {
             seen.insert(pixel(&frame, x, y));
         }
@@ -960,7 +1025,9 @@ fn letters_have_smooth_edges_in_the_palette_shades() {
     assert!(seen
         .iter()
         .all(|index| usize::from(*index) < theme::PICTURE_SLOTS_FROM));
-    assert_eq!(frame.palette, theme.palette);
+    // The look's own slots are the look's; the rest belong to the page.
+    let fixed = theme.animated_from;
+    assert_eq!(frame.palette[..fixed], theme.palette[..fixed]);
 }
 
 #[test]
@@ -979,7 +1046,7 @@ fn a_look_recolours_the_page_and_a_knob_picture_takes_the_top_of_its_column() {
     let frame = render(&screen).unwrap();
     let rgb = |index: u8| frame.palette[usize::from(index)];
     assert_eq!(rgb(pixel(&frame, 2, 2)), display::rgb565(255, 255, 255));
-    assert_eq!(rgb(pixel(&frame, 60, 250)), display::rgb565(0, 170, 0));
+    assert_eq!(rgb(pixel(&frame, 60, 204)), display::rgb565(0, 170, 0));
     // The picture sits in a 40 px square at the top of knob 1's column.
     assert_eq!(rgb(pixel(&frame, 60, 26)), display::rgb565(250, 200, 0));
     // Knob 2 has none: its name is where it always was.
@@ -1000,8 +1067,9 @@ fn image_png(width: u32, height: u32, color: [u8; 4]) -> String {
     base64::engine::general_purpose::STANDARD.encode(bytes)
 }
 
-/// The four buttons' names sit in an action zone under the bars, as on
-/// Stream Control's screen; a page with none keeps the bars whole.
+/// The four buttons' names sit in an action zone under the firmware's line,
+/// in its cells, as on Stream Control's screen; the bars stop above that line
+/// with or without names.
 #[test]
 fn named_buttons_get_an_action_zone_under_the_bars() {
     let plain = render(&page(100)).unwrap();
@@ -1009,11 +1077,14 @@ fn named_buttons_get_an_action_zone_under_the_bars() {
     named.buttons = ["Mute mic", "", "Camera", ""].map(String::from);
     let zoned = render(&named).unwrap();
     let background = pixel(&plain, 2, 2);
-    let zone = (252 - 34)..252;
-    // The first knob's bar (full) reaches the bottom without a zone, stops above it with one.
+    let zone = ZONE;
+    // The first knob's bar (full) ends above the line, names or not.
     let bar_x = WIDTH / 8;
-    assert_ne!(pixel(&plain, bar_x, 248), background);
-    assert_eq!(pixel(&zoned, bar_x, zone.start + 2), background);
+    for frame in [&plain, &zoned] {
+        assert_ne!(pixel(frame, bar_x, display::SEPARATOR_ROW - 3), background);
+        assert_eq!(pixel(frame, bar_x, display::SEPARATOR_ROW - 1), background);
+        assert_eq!(pixel(frame, bar_x, zone.start + 2), background);
+    }
     // Letters are drawn in the zone under a named button and nothing under one with no name.
     let inked = |frame: &IndexedFrame, column: usize| {
         zone.clone().any(|y| {
@@ -1031,7 +1102,7 @@ fn named_buttons_get_an_action_zone_under_the_bars() {
 fn a_call_action_draws_its_icon_beside_its_name_and_alone_without_one() {
     use polaris_stream100::screen::Glyph;
     let background = pixel(&render(&page(100)).unwrap(), 2, 2);
-    let zone = (252 - 34)..252;
+    let zone = ZONE;
     let inked = |frame: &IndexedFrame, columns: std::ops::Range<usize>| {
         zone.clone()
             .any(|y| columns.clone().any(|x| pixel(frame, x, y) != background))
@@ -1069,7 +1140,7 @@ fn the_action_zone_style_draws_tiles_or_a_line_only_under_lit_buttons() {
     let boxed = styled(ActionZone::Boxed);
     let bar = styled(ActionZone::Bar);
     let background = pixel(&plain, 2, 2);
-    let top = 252 - 34 + 4;
+    let top = ZONE.start;
     // A tile's corner under the named button, none under the empty one.
     assert_eq!(pixel(&plain, 8, top + 1), background);
     assert_ne!(pixel(&boxed, 8, top + 1), background);
@@ -1077,6 +1148,190 @@ fn the_action_zone_style_draws_tiles_or_a_line_only_under_lit_buttons() {
     // The line sits at the zone's top, the accent color, only under the lit button.
     assert_ne!(pixel(&bar, 12, top), background);
     assert_eq!(pixel(&bar, 120 + 12, top), background);
+}
+
+/// Where the four buttons' names go: under the firmware's line, 34 rows.
+const ZONE: std::ops::Range<usize> = display::SEPARATOR_ROW + 4..display::SEPARATOR_ROW + 4 + 34;
+
+/// What the panel shows for `frame`: the image, then the firmware's
+/// separators drawn over it in the configuration's color (`line`), RGB565
+/// as the panel holds it.
+fn on_the_panel(frame: &IndexedFrame, line: (u8, u8, u8)) -> Vec<u8> {
+    let mut rgb = frame.rgb();
+    let (red, green, blue) = theme::shown_color(display::rgb565(line.0, line.1, line.2));
+    for (x, y) in separator_pixels() {
+        let at = (y * WIDTH + x) * 3;
+        rgb[at..at + 3].copy_from_slice(&[red, green, blue]);
+    }
+    rgb
+}
+
+/// Every kind of page, on a plain look, a light one and a background picture.
+fn every_page() -> Vec<(String, Screen)> {
+    let picture = Arc::new(Theme::new(&Look {
+        background_image: format!(
+            "data:image/png;base64,{}",
+            image_png(480, 272, [200, 40, 40, 255])
+        ),
+        ..Look::default()
+    }));
+    let light = Arc::new(Theme::new(&Look {
+        background_color: "#e0e0e0".into(),
+        ..Look::default()
+    }));
+    let mut named = page(100);
+    named.buttons = ["Mute mic", "Deafen", "Camera", "Hang up"].map(String::from);
+    named.levels = [Some(90); 4];
+    named.peaks = [Some(100); 4];
+    named.page = PageMark { index: 1, count: 3 };
+    let mut in_call = page(50);
+    in_call.mode = DisplayMode::Call;
+    in_call.call = Some(call());
+    let mut playing = page(50);
+    playing.mode = DisplayMode::NowPlaying;
+    playing.playing = NowPlaying::new("A song", "An artist", true);
+    let mut locked = page(50);
+    locked.locked = true;
+    let mut pages = Vec::new();
+    for (look, theme) in [
+        ("plain", Arc::default()),
+        ("light", light),
+        ("picture", picture),
+    ] {
+        for (kind, screen) in [
+            ("knobs", page(40)),
+            ("knobs with names, meters and dots", named.clone()),
+            ("call", in_call.clone()),
+            ("now playing", playing.clone()),
+            ("idle", idle_page(60)),
+            ("lock", locked.clone()),
+        ] {
+            let mut screen = screen;
+            screen.theme = Arc::clone(&theme);
+            pages.push((format!("{kind} on {look}"), screen));
+        }
+    }
+    pages
+}
+
+/// BUG-0400: the firmware draws its separators over every page, so the
+/// preview (the image itself) carries them for the two to match - and on a
+/// plain look they are the background's own color, never black.
+#[test]
+fn the_panel_shows_exactly_the_preview_on_every_page() {
+    for (name, screen) in every_page() {
+        let frame = render(&screen).expect(&name);
+        let line = page_separator(&screen);
+        assert!(
+            on_the_panel(&frame, line) == frame.rgb(),
+            "{name}: the panel differs from the preview under the separators"
+        );
+        let index = frame.pixels[display::SEPARATOR_ROW * WIDTH + 4];
+        for (x, y) in separator_pixels() {
+            assert_eq!(frame.pixels[y * WIDTH + x], index, "{name}: ({x}, {y})");
+        }
+    }
+    let plain = Theme::default();
+    let (red, green, blue) = plain.colors[theme::BACKGROUND];
+    let background = theme::shown_color(display::rgb565(red, green, blue));
+    assert_eq!(page_separator(&page(40)), background);
+}
+
+/// BUG-0400: on the knobs page nothing crosses the firmware's separators -
+/// the bars and meters end above the line, the names sit in its cells and the
+/// page dots leave its middle line in a gap - so on a plain look the lines
+/// are the background's color over background and cannot be seen.
+#[test]
+fn nothing_on_the_knobs_page_crosses_the_firmware_lines() {
+    let (_, named) = &every_page()[1];
+    let frame = render(named).unwrap();
+    let background = pixel(&frame, 2, 2);
+    let row = display::SEPARATOR_ROW;
+    for x in 0..WIDTH {
+        assert_eq!(
+            pixel(&frame, x, row - 2),
+            background,
+            "above the line at {x}"
+        );
+        assert_eq!(
+            pixel(&frame, x, row + 2),
+            background,
+            "under the line at {x}"
+        );
+    }
+    for column in display::SEPARATOR_COLUMNS {
+        for y in row..HEIGHT {
+            assert_eq!(
+                pixel(&frame, column - 2, y),
+                background,
+                "left of {column} at {y}"
+            );
+            assert_eq!(
+                pixel(&frame, column + 2, y),
+                background,
+                "right of {column} at {y}"
+            );
+        }
+    }
+}
+#[test]
+fn the_firmware_separators_take_the_background_color_not_black() {
+    // The firmware draws its action-zone separators over a custom background
+    // in the configuration's color; zero drew black lines on every page.
+    let configuration = display::screen_configuration((0x12, 0x34, 0x56));
+    assert_eq!(&configuration[..12], &CUSTOM_BACKGROUND[..12]);
+    assert_eq!(&configuration[..3], &[0x38, 0x00, 0xff]);
+    assert_eq!(&configuration[3..11], &[0; 8], "no gradient colors");
+    assert_eq!(configuration[11], 0, "action-zone style 0");
+    assert_eq!(&configuration[12..], &[0x56, 0x34, 0x12, 0xff]);
+    let look = |color: &str| {
+        Theme::new(&Look {
+            background_color: color.into(),
+            ..Look::default()
+        })
+    };
+    assert_eq!(separator_color(&look("#203040")), (0x20, 0x30, 0x40));
+    let plain = Theme::default();
+    assert_eq!(separator_color(&plain), plain.colors[theme::BACKGROUND]);
+    // The lock page is the mark on that same color, so its lines vanish too.
+    let mut locked = page(40);
+    locked.locked = true;
+    let frame = render(&locked).unwrap();
+    let rgb = frame.rgb();
+    let (red, green, blue) = separator_color(&plain);
+    let at = (display::SEPARATOR_ROW * WIDTH + 4) * 3;
+    let shown = display::rgb565(red, green, blue);
+    assert_eq!(display::rgb565(rgb[at], rgb[at + 1], rgb[at + 2]), shown);
+}
+
+#[test]
+fn another_look_sends_its_separator_color_with_its_palette() {
+    let mut painter = Painter::default();
+    painter.show(&page(40));
+    let start = Instant::now();
+    let first = run(&mut painter, start, TILE_EVERY * 40);
+    assert_eq!(draws(&first).len(), CHUNK_COUNT);
+    let mut light = page(40);
+    light.theme = Arc::new(Theme::new(&Look {
+        background_color: "#e0e0e0".into(),
+        ..Look::default()
+    }));
+    painter.show(&light);
+    let later = start + TILE_EVERY * 41;
+    let sent = run(&mut painter, later, TILE_EVERY * 40);
+    let tiles = draws(&sent);
+    let wanted = display::screen_configuration(page_separator(&light));
+    let body = &tiles[0][8..];
+    assert!(
+        body.windows(wanted.len()).any(|window| window == wanted),
+        "the first tile of the new look carries its configuration"
+    );
+    assert!(
+        tiles[1..].iter().all(|tile| !tile[8..]
+            .windows(wanted.len())
+            .any(|window| window == wanted)),
+        "and only that one"
+    );
 }
 
 #[test]

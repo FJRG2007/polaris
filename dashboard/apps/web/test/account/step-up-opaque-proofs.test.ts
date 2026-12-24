@@ -48,10 +48,9 @@ vi.mock("@/lib/account-lifecycle", () => ({
 vi.mock("@/lib/successor-service", () => ({
     SuccessorError: class extends Error {},
     NAME_SUCCESSOR_PURPOSE: "account-successor-set:",
-    lookupSuccessor: async () => ({
-        kind: "match",
-        person: { userId: "22222222-2222-4222-8222-222222222222", name: "Bob", username: null }
-    }),
+    searchSuccessors: async () => [
+        { id: "22222222-2222-4222-8222-222222222222", name: "Bob", username: null }
+    ],
     nameSuccessor: async () => {
         calls.acted.push("successor");
         return { userId: "22222222-2222-4222-8222-222222222222" };

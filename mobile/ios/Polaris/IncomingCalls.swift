@@ -87,7 +87,7 @@ final class IncomingCalls: NSObject {
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try? JSONSerialization.data(withJSONObject: ["token": token])
-        _ = try? await URLSession.shared.data(for: request)
+        _ = try? await URLSession.shared.data(for: request, delegate: IpAccess.Trust(followRedirects: true))
     }
 
     /// A request carrying the host's session cookie, and its origin, which its routes check.
@@ -102,6 +102,7 @@ final class IncomingCalls: NSObject {
         var request = URLRequest(url: url)
         for (name, value) in HTTPCookie.requestHeaderFields(with: mine) { request.setValue(value, forHTTPHeaderField: name) }
         request.setValue(host.origin, forHTTPHeaderField: "Origin")
+        IpAccess.authorize(&request)
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
         request.setValue("PolarisMobile/\(version) (iOS)", forHTTPHeaderField: "User-Agent")
         return request
@@ -200,7 +201,7 @@ final class IncomingCalls: NSObject {
             request.httpMethod = "POST"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try? JSONSerialization.data(withJSONObject: ["meetingId": meetingId])
-            _ = try? await URLSession.shared.data(for: request)
+            _ = try? await URLSession.shared.data(for: request, delegate: IpAccess.Trust(followRedirects: true))
         }
     }
 }
@@ -303,5 +304,14 @@ private final class StreamReader: NSObject, URLSessionDataDelegate {
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         buffers.removeValue(forKey: task.taskIdentifier)
+    }
+
+    /// An address reached by an access link is trusted on the CA its link named (IpAccess); any other, as usual.
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge,
+        completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+    ) {
+        let (disposition, credential) = IpAccess.answer(challenge)
+        completionHandler(disposition, credential)
     }
 }

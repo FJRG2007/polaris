@@ -333,7 +333,7 @@ function SettingRow({
                 !first && "border-t border-border"
             )}
         >
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-[1_1_16rem]">
                 <p className="flex items-center gap-2 text-sm font-medium">
                     {t(setting.label)}
                     {/* What ARK calls it. Quiet, because it is not what the row
@@ -360,7 +360,7 @@ function SettingRow({
                     }
                 />
             ) : (
-                <div className="flex items-center gap-2">
+                <div className="ms-auto flex items-center gap-2">
                     {/* Only offered for a setting Polaris is pinning: there is nothing
                         to take back otherwise, and a button that does nothing is worse
                         than no button. */}

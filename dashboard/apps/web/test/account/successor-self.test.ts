@@ -3,7 +3,8 @@
  *
  * The owner typed one of their own additional addresses, was told no account
  * matched, and could still ask for a code and press "Add successor". The lookup
- * now says it is them, and neither a code nor the add goes anywhere for an
+ * now says it is them, the picker's search never offers them (its own test,
+ * successor-search.test.ts), and neither a code nor the add goes anywhere for an
  * account that is not somebody else.
  */
 
@@ -27,7 +28,9 @@ vi.mock("@/lib/people-search", () => ({
             (await userFindFirst({ needle })) as { id: string; name: string; username: string | null } | null
         );
     },
-    findableBy: async (_viewer: string, ids: readonly string[]) => new Set(ids)
+    findableBy: async (_viewer: string, ids: readonly string[]) => new Set(ids),
+    findPeople: async () => ({ people: [], withheld: 0 }),
+    SHORTEST_SEARCH: 2
 }));
 vi.mock("@polaris/db", () => ({
     prisma: {
@@ -63,7 +66,7 @@ vi.mock("@/lib/auth", () => ({ auth: {} }));
 vi.mock("@polaris/auth", () => ({}));
 
 const { lookupSuccessor } = await import("../../src/lib/successor-service");
-const { lookupSuccessorAction, setSuccessorAction } = await import(
+const { searchSuccessorsAction, setSuccessorAction } = await import(
     "../../src/app/(app)/account/security/successor-actions"
 );
 const { sendStepUpCodeAction } = await import("../../src/app/(app)/account/step-up-actions");
@@ -80,7 +83,10 @@ beforeEach(() => {
         args.where.id === ME ? ownAccount : args.where.id === HEIR ? { id: HEIR } : null
     );
     userFindFirst.mockResolvedValue(null);
-    userFindMany.mockResolvedValue([]);
+    // The read that draws the accounts a search offered, by id.
+    userFindMany.mockImplementation(async (args: { where: { id?: { in?: string[] } } }) =>
+        args.where.id?.in?.includes(HEIR) ? [{ id: HEIR, name: "Ana Garcia", username: "ana" }] : []
+    );
 });
 
 describe("the lookup", () => {
@@ -123,8 +129,15 @@ describe("the lookup", () => {
         expect(await lookupSuccessor(ME, "Ana Garcia")).toEqual({ kind: "ambiguous" });
     });
 
-    it("is reachable through the action for the signed-in account", async () => {
-        expect(await lookupSuccessorAction("second@example.test")).toEqual({ kind: "self" });
+    it("offers nobody through the picker's action for your own address", async () => {
+        expect(await searchSuccessorsAction("second@example.test")).toEqual({ results: [] });
+    });
+
+    it("offers another account through the picker's action", async () => {
+        userFindFirst.mockResolvedValue({ id: HEIR, name: "Ana Garcia", username: "ana" });
+        expect(await searchSuccessorsAction("ana")).toEqual({
+            results: [{ id: HEIR, name: "Ana Garcia", username: "ana" }]
+        });
     });
 });
 
@@ -180,7 +193,7 @@ describe("the add-successor action", () => {
         expect(upsert).not.toHaveBeenCalled();
     });
 
-    it("rejects an id the typed text did not resolve to", async () => {
+    it("rejects an id the search for the typed text did not offer", async () => {
         userFindFirst.mockResolvedValue({ id: HEIR, name: "Ana Garcia", username: "ana" });
         const result = await setSuccessorAction({ identifier: "ana", userId: "someone-else", proof });
         expect(result.error).toBeTruthy();

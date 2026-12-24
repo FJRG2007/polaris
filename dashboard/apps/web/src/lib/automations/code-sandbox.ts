@@ -61,6 +61,21 @@ export const CODE_LIMITS: CodeLimits = {
     outputBytes: L.stepDataBytes
 };
 
+/**
+ * The way out an automation package's code action is given: `http(request)`
+ * in the sandbox becomes one call here, which decides whether it may be sent.
+ * A thrown `SandboxHttpRefusal` reaches the code as its sentence; anything else
+ * as a generic one.
+ */
+export interface SandboxOptions {
+    readonly http?: (request: unknown) => Promise<unknown>;
+    readonly httpMost?: number;
+}
+
+export class SandboxHttpRefusal extends Error {}
+
+const HTTP_REQUEST_BYTES = 256 * 1024;
+
 /** What went wrong, in words the node can show: `line` is in the person's code. */
 export type CodeFailureKind = "syntax" | "runtime" | "timeout" | "memory" | "output" | "input";
 
@@ -150,6 +165,13 @@ const replySchema = z.discriminatedUnion("type", [
 type Reply = z.infer<typeof replySchema>;
 
 const STACK = /stack overflow|call stack size/i;
+
+/** A call to `http` from inside the sandbox: an id and the request as JSON text. */
+const httpCallSchema = z.object({
+    type: z.literal("http"),
+    id: z.number().int().positive(),
+    request: z.string().max(HTTP_REQUEST_BYTES)
+});
 
 function fromThrown(
     error: z.infer<typeof errorShape>,
@@ -243,7 +265,8 @@ function release(): void {
 export async function runCode(
     source: string,
     items: unknown[],
-    limits: CodeLimits = CODE_LIMITS
+    limits: CodeLimits = CODE_LIMITS,
+    options: SandboxOptions = {}
 ): Promise<CodeResult> {
     let input: string;
     try {
@@ -263,7 +286,7 @@ export async function runCode(
     if (!(await turn()))
         return failure("runtime", "Too many Code steps are running on this server.", []);
     try {
-        return await execute(source, input, paths, limits);
+        return await execute(source, input, paths, limits, options);
     } finally {
         release();
     }
@@ -274,7 +297,8 @@ function execute(
     source: string,
     input: string,
     paths: { core: string; variant: string },
-    limits: CodeLimits
+    limits: CodeLimits,
+    options: SandboxOptions
 ): Promise<CodeResult> {
     return new Promise<CodeResult>((resolve) => {
         const worker = new Worker(CODE_WORKER_SOURCE, {
@@ -293,7 +317,10 @@ function execute(
                 memoryBytes: limits.memoryBytes,
                 stackBytes: L.codeStackBytes,
                 logLines: L.codeLogLines,
-                logLength: LOG_LINE_LENGTH
+                logLength: LOG_LINE_LENGTH,
+                http: Boolean(options.http),
+                httpMost: options.httpMost ?? 0,
+                httpBytes: HTTP_REQUEST_BYTES
             },
             resourceLimits: {
                 maxOldGenerationSizeMb: 64 + Math.ceil(limits.memoryBytes / (1024 * 1024)),
@@ -314,6 +341,32 @@ function execute(
             BOOT_MS
         );
         worker.on("message", (message: unknown) => {
+            const call = httpCallSchema.safeParse(message);
+            if (call.success) {
+                if (!options.http) return;
+                const reply = (body: Record<string, unknown>) => {
+                    if (!done) worker.postMessage({ type: "httpReply", id: call.data.id, ...body });
+                };
+                let request: unknown;
+                try {
+                    request = JSON.parse(call.data.request);
+                } catch {
+                    reply({ ok: false, message: "The request could not be read." });
+                    return;
+                }
+                options.http(request).then(
+                    (value) => reply({ ok: true, json: JSON.stringify(value ?? null) }),
+                    (caught: unknown) =>
+                        reply({
+                            ok: false,
+                            message:
+                                caught instanceof SandboxHttpRefusal
+                                    ? caught.message
+                                    : "The request failed."
+                        })
+                );
+                return;
+            }
             if ((message as { type?: unknown } | null)?.type === "ready") {
                 clearTimeout(timer);
                 timer = setTimeout(

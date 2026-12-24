@@ -26,6 +26,7 @@ import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { activitySettingsFor } from "./settings";
 import { clearActivity, putActivity } from "./service";
+import { LOCAL_KEY_PREFIX } from "@/lib/connections/spotify-search";
 import { readCredential, updateCredential } from "@/lib/connections/store";
 import {
     getSpotifyOAuthClient,
@@ -185,7 +186,7 @@ export async function pollSpotify(now: number = Date.now()): Promise<SpotifyPass
             if (held.due.has(connectionId)) {
                 held.due.delete(connectionId);
                 held.idle.delete(connectionId);
-                await clearActivity(userId, "spotify").catch(() => undefined);
+                await clearActivity(userId, "spotify", new Date(), LOCAL_KEY_PREFIX).catch(() => undefined);
             }
             continue;
         }
@@ -269,7 +270,7 @@ async function askOne(
             new Date(now)
         );
     } else {
-        await clearActivity(entry.userId, "spotify", new Date(now));
+        await clearActivity(entry.userId, "spotify", new Date(now), LOCAL_KEY_PREFIX);
     }
 
     if (role.hosting) await followHost(entry.userId, track, moved, now);

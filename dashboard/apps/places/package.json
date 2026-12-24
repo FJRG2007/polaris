@@ -8,6 +8,19 @@
         "id": "home",
         "extension": "src/lib/places-extension.ts#placesExtension",
         "slot": "src/screens/extension-slot.tsx#PlacesSlot",
+        "orgPermissionDefs": [
+            {
+                "key": "places.manage",
+                "label": {
+                    "en-US": "Manage the organization's places",
+                    "es-ES": "Gestionar los lugares de la organización"
+                },
+                "area": {
+                    "en-US": "Places",
+                    "es-ES": "Lugares"
+                }
+            }
+        ],
         "integrations": {
             "shortcuts": {
                 "list": "places",
@@ -104,6 +117,11 @@
                 {
                     "route": "/places/[[...path]]",
                     "kind": null
+                },
+                {
+                    "route": "/wall/remote/[id]",
+                    "kind": "places device",
+                    "id": "id"
                 },
                 {
                     "route": "/wall/[id]",
@@ -291,7 +309,9 @@
                 "es-ES": "Una casa, una oficina, un taller: cada uno con sus cámaras. Míralas en directo, guarda lo importante y recibe un aviso cuando pase algo. Polaris abre cada cámara una sola vez y se la muestra a todos los que miran, así que la cámara nunca se queda sin conexiones. La detección la eliges tú por cámara (las alertas de la propia cámara, movimiento, personas o caras), junto con dónde se ejecuta y cada cuánto, para que una casa llena de cámaras no cueste un equipo."
             },
             "permissions": [
-                "home.read"
+                "home.read",
+                "home.control",
+                "home.manage"
             ],
             "category": "Home",
             "icon": "House",
@@ -475,6 +495,32 @@
                         },
                         {
                             "en-US": "message"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Timeline",
+                        "es-ES": "Cronología"
+                    },
+                    "path": "/places/timeline",
+                    "icon": "History",
+                    "group": "Cameras",
+                    "keywords": [
+                        {
+                            "en-US": "scrub"
+                        },
+                        {
+                            "en-US": "playback"
+                        },
+                        {
+                            "en-US": "recordings"
+                        },
+                        {
+                            "en-US": "footage"
+                        },
+                        {
+                            "en-US": "history"
                         }
                     ]
                 },
@@ -694,6 +740,39 @@
                 },
                 {
                     "label": {
+                        "en-US": "Home network",
+                        "es-ES": "Red de casa"
+                    },
+                    "path": "/places/network",
+                    "icon": "Wifi",
+                    "group": "Devices",
+                    "permission": "system.manage",
+                    "keywords": [
+                        {
+                            "en-US": "wifi"
+                        },
+                        {
+                            "en-US": "vlan"
+                        },
+                        {
+                            "en-US": "iot"
+                        },
+                        {
+                            "en-US": "router"
+                        },
+                        {
+                            "en-US": "mikrotik"
+                        },
+                        {
+                            "en-US": "unifi"
+                        },
+                        {
+                            "en-US": "ssid"
+                        }
+                    ]
+                },
+                {
+                    "label": {
                         "en-US": "NAS",
                         "es-ES": "NAS"
                     },
@@ -830,6 +909,60 @@
                 "en-US": "{name} leaves the switcher, and its camera and recognition containers stop. Your places, cameras and recordings are kept for when you install it again.",
                 "es-ES": "{name} sale del selector, y sus contenedores de cámaras y reconocimiento se detienen. Tus lugares, cámaras y grabaciones se conservan para cuando vuelvas a instalarla."
             },
+            "automationTemplateLinks": [
+                {
+                    "key": "autoOff",
+                    "href": "/places/devices/automations/new?template=autoOff",
+                    "permission": "home.read",
+                    "name": {
+                        "en-US": "Turn off a device left on",
+                        "es-ES": "Apagar lo que queda encendido"
+                    },
+                    "description": {
+                        "en-US": "Switch a light, outlet or lock back after it has been on for a while.",
+                        "es-ES": "Apaga una luz, enchufe o cierre tras un rato encendido."
+                    }
+                },
+                {
+                    "key": "schedule",
+                    "href": "/places/devices/automations/new?template=schedule",
+                    "permission": "home.read",
+                    "name": {
+                        "en-US": "Turn devices on and off on a schedule",
+                        "es-ES": "Encender y apagar equipos con horario"
+                    },
+                    "description": {
+                        "en-US": "Set the times a device comes on and goes off, day by day.",
+                        "es-ES": "Fija a qué hora se enciende y se apaga un equipo, día a día."
+                    }
+                },
+                {
+                    "key": "follow",
+                    "href": "/places/devices/automations/new?template=follow",
+                    "permission": "home.read",
+                    "name": {
+                        "en-US": "When one device changes, set another",
+                        "es-ES": "Si cambia un equipo, ajustar otro"
+                    },
+                    "description": {
+                        "en-US": "A device follows what another one does.",
+                        "es-ES": "Un equipo sigue lo que hace otro."
+                    }
+                },
+                {
+                    "key": "mirror",
+                    "href": "/places/devices/automations/new?template=mirror",
+                    "permission": "home.read",
+                    "name": {
+                        "en-US": "Keep devices in sync",
+                        "es-ES": "Sincronizar equipos"
+                    },
+                    "description": {
+                        "en-US": "Devices that always share the same state.",
+                        "es-ES": "Equipos que siempre comparten el mismo estado."
+                    }
+                }
+            ],
             "automationNodes": [
                 {
                     "type": "home.trigger.time",
@@ -950,6 +1083,65 @@
                     "en-US": "Those cameras are no longer here",
                     "es-ES": "Esas cámaras ya no están"
                 }
+            },
+            "keywords": [],
+            "permissionDefs": [],
+            "events": [],
+            "automationSteps": [],
+            "notificationKinds": [],
+            "mcpTools": [],
+            "mcpSearch": [],
+            "mcpResources": [],
+            "mcpPrompts": [],
+            "polarTools": [],
+            "launcherCommands": [],
+            "chatCommands": [],
+            "chatComponents": [],
+            "deepLinks": [],
+            "auditTypes": [],
+            "settingsAt": null,
+            "userSettingsAt": null,
+            "apiRoutes": [
+                "/api/home"
+            ],
+            "provides": {
+                "overviewCards": [
+                    "device-status",
+                    "device-controls"
+                ],
+                "deckActions": [
+                    "places.device",
+                    "places.door",
+                    "places.device-command",
+                    "places.temperature-step",
+                    "places.temperature-set",
+                    "places.climate",
+                    "places.device-toggle",
+                    "places.brightness",
+                    "places.light-white",
+                    "places.light-color",
+                    "places.device-setting",
+                    "places.reading",
+                    "places.camera-privacy",
+                    "places.routine-run"
+                ],
+                "automationNodes": [
+                    "home.trigger.time",
+                    "home.trigger.interval",
+                    "home.trigger.change",
+                    "home.trigger.stays",
+                    "home.trigger.threshold",
+                    "home.trigger.sun",
+                    "home.condition.check",
+                    "home.action.device",
+                    "home.action.wait",
+                    "home.action.notify",
+                    "home.action.run",
+                    "home.action.privacy"
+                ],
+                "backupSources": [],
+                "favorites": false,
+                "searchRecords": false
             }
         }
     },

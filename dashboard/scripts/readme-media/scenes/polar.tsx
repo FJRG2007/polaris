@@ -312,6 +312,8 @@ function PolarPage() {
 /** What every Polar screen asks the server, with the chat where `now` says. */
 function polarApi(ctx: SceneContext, now: () => { stage: PolarStage; shop: boolean }) {
     return {
+        // The permission mode and the administrator's cap, read by the composer's switch.
+        "GET /api/polar/permissions": () => ({ mode: "ask", cap: "bypass" }),
         "GET /api/polar/models": () => ({
             providers: POLAR_PROVIDERS,
             isAdmin: true,
@@ -343,6 +345,7 @@ function openThread() {
 /** The dashboard's Polar page. */
 export const polar = defineScene({
     id: "polar",
+    app: "polar",
     path: "/polar",
     api: (ctx) => polarApi(ctx, () => ({ stage: PAGE_PLAY[current]!.stage, shop: false })),
     render: () => {
@@ -362,6 +365,7 @@ export const polar = defineScene({
 
 export const polarSidePanel = defineScene({
     id: "polar-side-panel",
+    app: "polar",
     path: "/polar",
     api: (ctx) => polarApi(ctx, () => ({ stage: PANEL ?? PANEL_PLAY[current]!.stage, shop: true })),
     render: (ctx) => {

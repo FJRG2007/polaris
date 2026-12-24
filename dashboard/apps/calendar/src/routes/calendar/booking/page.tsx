@@ -13,7 +13,7 @@ export default async function BookingPagesPage() {
     await requireCalendarUser();
     const t = await calendarT();
     return (
-        <div className="mx-auto flex w-full max-w-3xl flex-col">
+        <div className="mx-auto flex w-full max-w-5xl flex-col">
             <PageHeader
                 title={t("bookingPage.pageTitle")}
                 description={t("bookingPage.pageDescription")}

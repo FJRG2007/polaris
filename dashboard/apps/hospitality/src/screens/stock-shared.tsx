@@ -177,7 +177,7 @@ export function BarcodeScanner({ onCode, onClose }: { onCode: (code: string) => 
     }, []);
     return (
         <div className="flex min-w-0 flex-col gap-2 rounded-lg border p-2">
-            {failed ? <p role="alert" className="text-sm text-destructive">{t("stock.count.cameraFailed")}</p> : <video ref={video} className="aspect-video w-full rounded-md bg-black object-cover" muted playsInline />}
+            {failed ? <p role="alert" className="text-sm text-danger-ink">{t("stock.count.cameraFailed")}</p> : <video ref={video} className="aspect-video w-full rounded-md bg-black object-cover" muted playsInline />}
             <Button variant="outline" className={TOUCH} onClick={onClose}>
                 <X aria-hidden /> {t("stock.count.stopCamera")}
             </Button>

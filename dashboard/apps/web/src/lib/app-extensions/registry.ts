@@ -13,7 +13,10 @@ import type { GamePlayerJoinFrom } from "@/lib/chat/game-server-card";
 import type { ServerNode as AutomationServerNode } from "@/lib/automations/types";
 import { bundleClientUrl, withBundleSlot } from "@/lib/app-bundles/code";
 import { installedExtensions } from "./installed";
+import { findApp } from "@/lib/apps/catalog";
 import { appMayProvide, type BusyEvent, type Locale } from "@polaris/core";
+import type { OwnTv } from "@polaris/core/tv-compat";
+import type { SessionUser } from "@/lib/session";
 import { isAppInstalled } from "@/lib/apps/install-presence";
 import type { BackupSource } from "@/lib/backups/sources/types";
 import type { GamePortRow, GamePortsPage, GamePortsReading } from "@/lib/apps/port-advice";
@@ -23,6 +26,10 @@ import type {
     AppAutomationsFilter,
     AppDeckAction,
     AppExtension,
+    AppLanDevice,
+    AppTvs,
+    LanAddress,
+    OutsideWeather,
     TextTranslationOffer,
     AppFavorite,
     AppJob,
@@ -97,9 +104,9 @@ export async function appAutomationNodes(): Promise<AutomationServerNode[]> {
         extensions().map(async (extension) => {
             if (!extension.automationNodes && !extension.automationSteps) return [];
             if (!(await isAppInstalled(extension.id))) return [];
-            const own = (extension.automationNodes ? await extension.automationNodes().catch(() => []) : []).filter((node) =>
-                appMayProvide(extension.id, "automationNodes", node.type)
-            );
+            const own = (
+                extension.automationNodes ? await extension.automationNodes().catch(() => []) : []
+            ).filter((node) => appMayProvide(extension.id, "automationNodes", node.type));
             // The steps its manifest declares, checked and run through the host.
             const { manifestStepNodes } = await import("@/lib/automations/app-steps");
             return [...own, ...manifestStepNodes(extension.id, extension.automationSteps)];
@@ -132,6 +139,20 @@ export async function appAutomationHistory(
     const extension = extensions().find((entry) => entry.id === app);
     if (!extension?.automationHistory || !(await isAppInstalled(app))) return [];
     return [...(await extension.automationHistory(legacyRef))];
+}
+
+/** What an app warns about in one of its automations; none while it is not installed. */
+export async function appAutomationWarnings(
+    app: string,
+    input: Parameters<NonNullable<AppExtension["automationWarnings"]>>[0]
+): Promise<{ node?: string; text: string }[]> {
+    const extension = extensions().find((entry) => entry.id === app);
+    if (!extension?.automationWarnings || !(await isAppInstalled(app))) return [];
+    const found = await extension.automationWarnings(input).catch((error: unknown) => {
+        console.error(`polaris: ${app} could not check an automation:`, error);
+        return [];
+    });
+    return [...found];
 }
 
 /**
@@ -256,9 +277,17 @@ export async function afterInstallStarts(installedAppId: string): Promise<void> 
 }
 
 /** Tell every installed app an install was switched on or off; one failing never stops the switch or the others. */
-export async function afterInstallPowerSwitched(ownerId: string, installedAppId: string, running: boolean): Promise<void> {
+export async function afterInstallPowerSwitched(
+    ownerId: string,
+    installedAppId: string,
+    running: boolean
+): Promise<void> {
     for (const extension of extensions()) {
-        if (!extension.afterPowerSwitched || !(await isAppInstalled(extension.id).catch(() => false))) continue;
+        if (
+            !extension.afterPowerSwitched ||
+            !(await isAppInstalled(extension.id).catch(() => false))
+        )
+            continue;
         await extension.afterPowerSwitched(ownerId, installedAppId, running).catch(() => undefined);
     }
 }
@@ -363,14 +392,16 @@ export async function appRecordHits(
     limit: number
 ): Promise<AppRecordHit[]> {
     const lists = await Promise.all(
-        (await installedWith("searchRecords")).filter((extension) => appMayProvide(extension.id, "searchRecords")).map(async (extension) => {
-            try {
-                return [...(await extension.searchRecords!(userId, query, limit))];
-            } catch (caught) {
-                console.error(`polaris: ${extension.id} could not search its records:`, caught);
-                return [];
-            }
-        })
+        (await installedWith("searchRecords"))
+            .filter((extension) => appMayProvide(extension.id, "searchRecords"))
+            .map(async (extension) => {
+                try {
+                    return [...(await extension.searchRecords!(userId, query, limit))];
+                } catch (caught) {
+                    console.error(`polaris: ${extension.id} could not search its records:`, caught);
+                    return [];
+                }
+            })
     );
     return lists.flat().slice(0, limit);
 }
@@ -414,10 +445,12 @@ export async function appWidgetDefinitions(): Promise<
     { readonly app: string; readonly definition: AppWidgetDefinition }[]
 > {
     return (await installedWith("overviewWidgets")).flatMap((extension) =>
-        (extension.overviewWidgets?.() ?? []).filter((definition) => appMayProvide(extension.id, "overviewCards", definition.kind)).map((definition) => ({
-            app: extension.id,
-            definition
-        }))
+        (extension.overviewWidgets?.() ?? [])
+            .filter((definition) => appMayProvide(extension.id, "overviewCards", definition.kind))
+            .map((definition) => ({
+                app: extension.id,
+                definition
+            }))
     );
 }
 
@@ -480,20 +513,31 @@ async function chatRelays(): Promise<AppExtension[]> {
     return offering.filter((_, index) => installed[index]);
 }
 
-/** Whether any installed app can show Chat messages inside a game, which is
- *  whether the setting that turns it on is worth offering. */
-export async function relaysChatToGames(): Promise<boolean> {
-    return (await chatRelays()).length > 0;
+/** Whether this account can make one of an installed app's declared notification
+ *  choices yet. An app that does not say can always be chosen; one that fails to
+ *  answer cannot. */
+export async function notificationSettingReady(
+    appId: string,
+    settingId: string,
+    userId: string
+): Promise<boolean> {
+    const extension = extensions().find((one) => one.id === appId);
+    if (!extension?.notificationSettingReady) return true;
+    return extension.notificationSettingReady(settingId, userId).catch(() => false);
 }
 
-/** Whether any installed app could show this account a Chat message in a game:
- *  it knows which of its players they are. */
-export async function chatRelayReady(userId: string): Promise<boolean> {
-    for (const extension of await chatRelays()) {
-        const ready = await extension.chatRelayReady?.(userId).catch(() => false);
-        if (ready) return true;
-    }
-    return false;
+/** Whether one of an installed app's declared choices already acts on this account,
+ *  by the app's own answer: a player a game server knows gets Chat messages there
+ *  without being able to open the app. False for an app that does not say. */
+export async function notificationSettingInUse(
+    appId: string,
+    settingId: string,
+    userId: string
+): Promise<boolean> {
+    const extension = extensions().find((one) => one.id === appId);
+    if (!extension?.notificationSettingReady || !(await isAppInstalled(appId).catch(() => false)))
+        return false;
+    return extension.notificationSettingReady(settingId, userId).catch(() => false);
 }
 
 /**
@@ -576,6 +620,72 @@ export async function playedRecentlyFor(
     return found.sort((a, b) => b.endedAt.getTime() - a.endedAt.getTime()).slice(0, limit);
 }
 
+/** The televisions the installed apps know that this account reaches. */
+export async function appTvs(viewer: import("@/lib/session").SessionUser): Promise<AppTvs> {
+    const found = await Promise.all(
+        (await installedWith("tvsOnNetwork")).map((extension) =>
+            extension.tvsOnNetwork!(viewer).catch((caught: unknown) => {
+                console.error(`polaris: ${extension.id} could not list its TVs:`, caught);
+                return { tvs: [], network: false };
+            })
+        )
+    );
+    return { tvs: found.flatMap((one) => one.tvs), network: found.some((one) => one.network) };
+}
+
+/** Switch on a TV `appTvs` listed. Null when no installed app can. */
+export async function powerOnAppTv(
+    viewer: import("@/lib/session").SessionUser,
+    id: string
+): Promise<{ readonly error?: string } | null> {
+    for (const extension of await installedWith("powerOnTv")) {
+        const answer = await extension.powerOnTv!(viewer, id).catch((caught: unknown) => {
+            console.error(`polaris: ${extension.id} could not switch a TV on:`, caught);
+            return null;
+        });
+        if (answer) return answer;
+    }
+    return null;
+}
+
+/** What the installed apps know these machines on the network as. */
+export async function appLanDevices(
+    addresses: readonly LanAddress[]
+): Promise<(AppLanDevice & { app: string })[]> {
+    if (addresses.length === 0) return [];
+    const found = await Promise.all(
+        (await installedWith("lanDevices")).map(async (extension) => {
+            const own = await extension.lanDevices!(addresses).catch((caught: unknown) => {
+                console.error(
+                    `polaris: ${extension.id} could not say what is on its network:`,
+                    caught
+                );
+                return [];
+            });
+            const app = findApp(extension.id)?.name ?? extension.id;
+            // A link somebody else's code made: only a path of this dashboard is followed.
+            return own.filter((one) => /^\/(?!\/)/.test(one.href)).map((one) => ({ ...one, app }));
+        })
+    );
+    return found.flat();
+}
+
+/** The televisions this account has in the installed apps. */
+export async function appTelevisions(user: SessionUser): Promise<OwnTv[]> {
+    const found = await Promise.all(
+        (await installedWith("televisions")).map(async (extension) => {
+            const own = await extension.televisions!(user).catch((caught: unknown) => {
+                console.error(`polaris: ${extension.id} could not list its televisions:`, caught);
+                return [];
+            });
+            const app = findApp(extension.id)?.name ?? extension.id;
+            // A link somebody else's code made: only a path of this dashboard is followed.
+            return own.filter((one) => /^\/(?!\/)/.test(one.href)).map((one) => ({ ...one, app }));
+        })
+    );
+    return found.flat();
+}
+
 /** The installed apps that have a say about this hook. */
 async function installedWith(hook: keyof AppExtension): Promise<AppExtension[]> {
     const offering = extensions().filter((extension) => extension[hook]);
@@ -588,12 +698,18 @@ async function installedWith(hook: keyof AppExtension): Promise<AppExtension[]> 
  * published catalog delivers, and any app that declares MCP tools or search
  * in one. Their shape and gate are checked before the bundle loads, so what a
  * bundle builds without declaring it is dropped (docs/addons-delivery.md).
- * Apps built into this image keep building theirs in code.
+ * Apps built into this image keep building theirs in code: the runnable list
+ * also holds the image's own entries, so those are taken back out here, or
+ * game servers, places and calendar lose every tool on a production image.
  */
 async function deliveredAppIds(): Promise<ReadonlySet<string>> {
-    const [core, { runnableIds }] = await Promise.all([import("@polaris/core"), import("@/lib/apps/runtime-catalog")]);
+    const [core, { runnableIds, carriedApps }] = await Promise.all([
+        import("@polaris/core"),
+        import("@/lib/apps/runtime-catalog")
+    ]);
+    const carried = carriedApps();
     return new Set([
-        ...runnableIds(),
+        ...runnableIds().filter((id) => !carried.has(id)),
         ...core.appMcpToolDefinitions().map((tool) => tool.app),
         ...core.appMcpSearchDefinitions().map((provider) => provider.app)
     ]);
@@ -614,11 +730,15 @@ export async function appMcpTools(): Promise<{ app: string; tool: AppMcpTool }[]
         import("@/lib/mcp/app-manifest-tools"),
         deliveredAppIds()
     ]);
-    const extensionsOf = new Map([...withTools, ...withHandlers].map((extension) => [extension.id, extension]));
+    const extensionsOf = new Map(
+        [...withTools, ...withHandlers].map((extension) => [extension.id, extension])
+    );
     const lists = await Promise.all(
         [...extensionsOf.values()].map(async (extension) => {
             try {
-                const coded = delivered.has(extension.id) ? [] : ((await extension.mcpTools?.()) ?? []);
+                const coded = delivered.has(extension.id)
+                    ? []
+                    : ((await extension.mcpTools?.()) ?? []);
                 const declared = manifestMcpTools(extension.id, extension.mcpToolHandlers);
                 return [...coded, ...declared].map((tool) => ({ app: extension.id, tool }));
             } catch (caught) {
@@ -639,7 +759,9 @@ export async function appDeckActions(): Promise<AppDeckAction[]> {
     const lists = await Promise.all(
         (await installedWith("deckActions")).map(async (extension) => {
             try {
-                return ((await extension.deckActions?.()) ?? []).filter((action) => appMayProvide(extension.id, "deckActions", action.id));
+                return ((await extension.deckActions?.()) ?? []).filter((action) =>
+                    appMayProvide(extension.id, "deckActions", action.id)
+                );
             } catch (caught) {
                 console.error(`polaris: ${extension.id} could not list its deck actions:`, caught);
                 return [];
@@ -696,19 +818,28 @@ export async function appMcpToolLabels(locale: Locale): Promise<Map<string, stri
 export async function appMcpSearchProviders(): Promise<
     { app: string; provider: AppMcpSearchProvider }[]
 > {
-    const [withSearch, withHandlers, { manifestMcpSearchProviders }, delivered] = await Promise.all([
-        installedWith("mcpSearch"),
-        installedWith("mcpSearchHandlers"),
-        import("@/lib/mcp/app-manifest-search"),
-        deliveredAppIds()
-    ]);
-    const extensionsOf = new Map([...withSearch, ...withHandlers].map((extension) => [extension.id, extension]));
+    const [withSearch, withHandlers, { manifestMcpSearchProviders }, delivered] = await Promise.all(
+        [
+            installedWith("mcpSearch"),
+            installedWith("mcpSearchHandlers"),
+            import("@/lib/mcp/app-manifest-search"),
+            deliveredAppIds()
+        ]
+    );
+    const extensionsOf = new Map(
+        [...withSearch, ...withHandlers].map((extension) => [extension.id, extension])
+    );
     const lists = await Promise.all(
         [...extensionsOf.values()].map(async (extension) => {
             try {
                 // A delivered app is searched only through what its manifest declares.
-                const coded = delivered.has(extension.id) ? [] : ((await extension.mcpSearch?.()) ?? []);
-                const declared = manifestMcpSearchProviders(extension.id, extension.mcpSearchHandlers);
+                const coded = delivered.has(extension.id)
+                    ? []
+                    : ((await extension.mcpSearch?.()) ?? []);
+                const declared = manifestMcpSearchProviders(
+                    extension.id,
+                    extension.mcpSearchHandlers
+                );
                 return [...coded, ...declared].map((provider) => ({ app: extension.id, provider }));
             } catch (caught) {
                 console.error(`polaris: ${extension.id} could not list its search:`, caught);
@@ -724,7 +855,9 @@ export async function appMcpSearchProviders(): Promise<
  * Asked on every request, like the tools; a prompt is the manifest's words, so
  * it needs only the app installed, a resource also its bundle's handlers.
  */
-export async function appMcpServerFeatures(): Promise<import("@/lib/mcp/resources").McpServerFeatures> {
+export async function appMcpServerFeatures(): Promise<
+    import("@/lib/mcp/resources").McpServerFeatures
+> {
     const [core, { manifestMcpResources, manifestMcpPrompts }] = await Promise.all([
         import("@polaris/core"),
         import("@/lib/mcp/app-manifest-resources")
@@ -737,11 +870,17 @@ export async function appMcpServerFeatures(): Promise<import("@/lib/mcp/resource
     ];
     if (apps.length === 0) return { resources: [], prompts: [] };
     const installed = new Set(
-        (await Promise.all(apps.map(async (app) => ((await isAppInstalled(app).catch(() => false)) ? app : null)))).filter(
-            (app): app is string => app !== null
-        )
+        (
+            await Promise.all(
+                apps.map(async (app) =>
+                    (await isAppInstalled(app).catch(() => false)) ? app : null
+                )
+            )
+        ).filter((app): app is string => app !== null)
     );
-    const handlersOf = new Map(extensions().map((extension) => [extension.id, extension.mcpResourceHandlers]));
+    const handlersOf = new Map(
+        extensions().map((extension) => [extension.id, extension.mcpResourceHandlers])
+    );
     return {
         resources: [...installed].flatMap((app) => manifestMcpResources(app, handlersOf.get(app))),
         prompts: [...installed].flatMap((app) => manifestMcpPrompts(app))
@@ -996,15 +1135,20 @@ export async function appActivitySamples(since: Date, limit: number): Promise<Da
  */
 export async function appBadgeValues(userId: string): Promise<Record<string, number>> {
     const offering = extensions().filter((extension) => extension.badgeValues);
-    const installed = await Promise.all(offering.map((extension) => isAppInstalled(extension.id).catch(() => false)));
+    const installed = await Promise.all(
+        offering.map((extension) => isAppInstalled(extension.id).catch(() => false))
+    );
     const answers = await Promise.all(
         offering
             .filter((_, index) => installed[index])
-            .map((extension) => extension.badgeValues!(userId).catch(() => ({}) as Readonly<Record<string, number>>))
+            .map((extension) =>
+                extension.badgeValues!(userId).catch(() => ({}) as Readonly<Record<string, number>>)
+            )
     );
     const values: Record<string, number> = {};
     for (const answer of answers)
-        for (const [id, value] of Object.entries(answer)) if (Number.isFinite(value) && !Object.hasOwn(values, id)) values[id] = value;
+        for (const [id, value] of Object.entries(answer))
+            if (Number.isFinite(value) && !Object.hasOwn(values, id)) values[id] = value;
     return values;
 }
 
@@ -1024,12 +1168,27 @@ const API_PATH = /^\/api\/([a-z][a-z0-9-]{1,47})\/[A-Za-z0-9/{}._-]{1,200}$/;
 export async function appApiRoutes(): Promise<AppApiRoutes[]> {
     const lists = await Promise.all(
         extensions().map(async (extension): Promise<AppApiRoutes | null> => {
-            if (!extension.apiRoutes || !(await isAppInstalled(extension.id).catch(() => false))) return null;
+            if (!extension.apiRoutes || !(await isAppInstalled(extension.id).catch(() => false)))
+                return null;
             const routes = (await extension.apiRoutes().catch(() => [])).filter(
-                (route) => API_PATH.exec(route.path)?.[1] === extension.id && route.scope.startsWith(`${extension.id}.`)
+                (route) =>
+                    API_PATH.exec(route.path)?.[1] === extension.id &&
+                    route.scope.startsWith(`${extension.id}.`)
             );
             return routes.length ? { app: extension.id, routes } : null;
         })
     );
     return lists.filter((entry): entry is AppApiRoutes => entry !== null);
+}
+
+/** The weather outside this account's home, from the first app that knows it. */
+export async function appOutsideWeather(user: SessionUser): Promise<OutsideWeather | null> {
+    for (const extension of await installedWith("outsideWeather")) {
+        const weather = await extension.outsideWeather!(user).catch((caught: unknown) => {
+            console.error(`polaris: ${extension.id} could not read the weather:`, caught);
+            return null;
+        });
+        if (weather) return weather;
+    }
+    return null;
 }

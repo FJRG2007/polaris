@@ -20,7 +20,7 @@
  * file once it is playing.
  */
 
-import { cn } from "@polaris/ui";
+import { Slider, cn } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useAudioVolume } from "./audio-volume";
 import { useEffect, useRef, useState } from "react";
@@ -301,30 +301,37 @@ export function VoiceNote({
                         ))}
                     </button>
                 ) : (
-                    <input
-                        type="range"
+                    <Slider
                         min={0}
                         max={length || 0}
                         step={0.05}
                         value={at}
                         disabled={length === 0}
                         aria-label={t("voiceNote.position")}
-                        onChange={(event) => seekTo(Number(event.target.value) / (length || 1))}
+                        format={(position) =>
+                            length > 0 ? spokenLength(length - position) : spokenLength(position)
+                        }
+                        onValueChange={(position) => seekTo(position / (length || 1))}
                         style={{ backgroundSize: `${done * 100}% 100%` }}
-                        className={cn(
-                            "h-1 w-40 min-w-12 shrink cursor-pointer appearance-none rounded-full bg-muted",
+                        className="min-w-12 shrink"
+                        inputClassName={cn(
+                            "h-1 w-40 flex-initial",
                             "bg-gradient-to-r from-primary to-primary bg-no-repeat",
                             "[&::-webkit-slider-thumb]:size-2.5 [&::-webkit-slider-thumb]:appearance-none",
                             "[&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-primary",
                             "[&::-moz-range-thumb]:size-2.5 [&::-moz-range-thumb]:border-0",
                             "[&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:bg-primary"
                         )}
+                        valueClassName="text-[0.6875rem]"
                     />
                 )}
 
-                <span className="shrink-0 text-[0.6875rem] tabular-nums text-muted-foreground">
-                    {length > 0 ? spokenLength(length - at) : spokenLength(at)}
-                </span>
+                {/* The bar draws its own time beside it; the waveform has none. */}
+                {bars.length > 0 ? (
+                    <span className="shrink-0 text-[0.6875rem] tabular-nums text-muted-foreground">
+                        {length > 0 ? spokenLength(length - at) : spokenLength(at)}
+                    </span>
+                ) : null}
 
                 <button
                     type="button"
@@ -358,23 +365,18 @@ export function VoiceNote({
                         </button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" side="top" className="w-56 p-3">
-                        <span className="flex items-center justify-between gap-2 pb-2 text-xs">
-                            <span className="font-medium text-foreground-subtle">
-                                {t("voiceNote.recordingsVolume")}
-                            </span>
-                            <span className="tabular-nums text-muted-foreground">
-                                {Math.round(volume * 100)}%
-                            </span>
+                        <span className="block pb-2 text-xs font-medium text-foreground-subtle">
+                            {t("voiceNote.recordingsVolume")}
                         </span>
-                        <input
-                            type="range"
+                        <Slider
                             min={0}
                             max={100}
                             step={5}
                             value={Math.round(volume * 100)}
                             aria-label={t("voiceNote.recordingsVolume")}
-                            onChange={(event) => setVolume(Number(event.target.value) / 100)}
-                            className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-border accent-primary"
+                            format={(level) => `${level}%`}
+                            onValueChange={(level) => setVolume(level / 100)}
+                            inputClassName="bg-border"
                         />
                         <p className="pt-2 text-[0.6875rem] text-muted-foreground">
                             {t("voiceNote.everyRecordingInEveryConversation")}

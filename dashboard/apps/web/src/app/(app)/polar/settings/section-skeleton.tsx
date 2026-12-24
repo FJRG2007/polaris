@@ -5,6 +5,7 @@
  * sketch was.
  */
 
+import type { ReactNode } from "react";
 import { Skeleton } from "@polaris/ui";
 
 export type SkeletonPart =
@@ -13,13 +14,25 @@ export type SkeletonPart =
     | { kind: "block" }
     | { kind: "banner" };
 
-export function SectionSkeleton({ parts }: { parts: readonly SkeletonPart[] }) {
+export function SectionSkeleton({
+    parts,
+    wide = false,
+    head
+}: {
+    parts: readonly SkeletonPart[];
+    /** The page it stands for takes the whole width (`data-wide`, see the layout). */
+    wide?: boolean;
+    /** The page's own heading and intro, drawn as themselves when they are known before the data. */
+    head?: ReactNode;
+}) {
     return (
-        <div className="flex min-w-0 flex-col gap-6" aria-hidden>
-            <div className="flex flex-col gap-1.5">
-                <Skeleton className="h-4 w-40" />
-                <Skeleton className="h-3 w-full max-w-md" />
-            </div>
+        <div className="flex min-w-0 flex-col gap-6" aria-hidden data-wide={wide ? "" : undefined}>
+            {head ?? (
+                <div className="flex flex-col gap-1.5">
+                    <Skeleton className="h-4 w-40" />
+                    <Skeleton className="h-3 w-full max-w-md" />
+                </div>
+            )}
             {parts.map((part, index) =>
                 part.kind === "banner" ? (
                     <Skeleton key={index} className="h-14 w-full" />

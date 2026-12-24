@@ -260,12 +260,12 @@ export function reportOf(
         ...(asOf ? { asOf } : {}),
         ...(current ? { current } : {}),
         days,
-        text: `Weather for ${place}, from Open-Meteo. Show it with ${POLAR_VISUAL_TOOL}, view kind "weather", copying place, asOf, units, current and days exactly as given here, then add at most a sentence of your own.`
+        text: `Weather for ${place}, from Open-Meteo. The person already sees it drawn as a weather card under this step: do not call ${POLAR_VISUAL_TOOL} for it and do not repeat the figures; add at most a sentence of your own.`
     };
 }
 
 const DESCRIPTION =
-    "Get the current weather and the daily forecast (up to 7 days) for a place, from Open-Meteo. Use it whenever the person asks about the weather, temperature, rain or wind somewhere; never answer the weather from memory. Then show the result with polar_show, kind weather.";
+    "Get the current weather and the daily forecast (up to 7 days) for a place, from Open-Meteo. Use it whenever the person asks about the weather, temperature, rain or wind somewhere; never answer the weather from memory. Its result is drawn as a weather card on its own.";
 
 export function polarWeatherTools(): ToolSet {
     return {

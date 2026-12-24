@@ -222,7 +222,13 @@ export function createServerCheck(fetchImpl?: FetchLike, now: () => number = Dat
         return verdict;
     };
 
-    return { peek, check };
+    /** Drop what is held for an address: something changed that may change the
+     *  answer (an access credential was just kept for it). */
+    const forget = (origin: string): void => {
+        memory.delete(origin);
+    };
+
+    return { peek, check, forget };
 }
 
 export type ServerCheck = ReturnType<typeof createServerCheck>;

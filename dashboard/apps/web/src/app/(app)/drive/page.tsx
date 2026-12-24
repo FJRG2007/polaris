@@ -2,11 +2,12 @@ import { PageHeader } from "@polaris/ui";
 import { getTranslations } from "@/lib/i18n/request";
 import { scopeOrgIdFor } from "@/lib/workspace-scope";
 import { DriveExplorer } from "./drive-explorer";
-import { requirePermission } from "@/lib/session";
+import { requirePermission, sessionCan } from "@/lib/session";
 import { managesServers } from "@/lib/drive-root";
 import { driveAbilities } from "@/lib/drive-authz";
 import { loadDrivePreferences } from "@/lib/drive-preferences";
-import { isSavedConnection, type ConnectionSummary } from "./types";
+import { sharedWithOrgSummary } from "@/lib/drive-sharing";
+import { ENCRYPTED_SOURCE, isSavedConnection, type ConnectionSummary } from "./types";
 import { isPersonalKind, type StorageProviderKind } from "@polaris/core";
 import { ensurePersonalDrive, PERSONAL_DRIVE_TAKEN } from "@/lib/personal-drive";
 import {
@@ -152,6 +153,8 @@ export default async function DrivePage({
 
     const connectionId = requested ?? connections[0]?.id ?? null;
     const path = pick(params.p) ?? "";
+    // An item in this folder to open Share on, as the launcher's Share asks.
+    const share = pick(params.share) ?? undefined;
 
     // What this reader may do here, decided once for the folder they are in.
     // Nothing on the screen is allowed to be the thing that permits a write - the
@@ -160,12 +163,23 @@ export default async function DrivePage({
     // which reads as Polaris being broken rather than as a permission they do not
     // have.
     const [abilities, preferences, serverFolders] = await Promise.all([
-        connectionId
-            ? driveAbilities(user.id, connectionId, path)
-            : { read: true, write: false, remove: false },
+        connectionId === ENCRYPTED_SOURCE
+            ? // The encrypted tree is this account's alone: what it may do there is its Drive permission.
+              sessionCan(user, "drive.write").then((write) => ({
+                  read: true,
+                  write,
+                  remove: write
+              }))
+            : connectionId
+              ? driveAbilities(user.id, connectionId, path)
+              : { read: true, write: false, remove: false },
         loadDrivePreferences(user.id),
         managesServers(user.id)
     ]);
+
+    // On a company shelf: what other organizations and people gave to this one as a
+    // whole, so the receiving side finds it from where it works.
+    const sharedWithOrg = orgId ? await sharedWithOrgSummary(orgId) : null;
 
     return (
         <>
@@ -178,6 +192,8 @@ export default async function DrivePage({
                 abilities={abilities}
                 confirmTrash={preferences.confirmTrash}
                 serverFolders={serverFolders}
+                share={share}
+                sharedWithOrg={sharedWithOrg ? { ...sharedWithOrg, orgId: orgId ?? "" } : null}
             />
         </>
     );

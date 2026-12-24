@@ -12,8 +12,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { INSTANCE_SECURITY_DEFAULTS } from "@polaris/core";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
+vi.mock("@/app/(app)/account/step-up-actions", () => ({ proveStepUpAction: async () => ({}) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
-const save = vi.hoisted(() => vi.fn(async (_input: unknown): Promise<{ error?: string; ok?: string }> => ({ ok: "Saved." })));
+const save = vi.hoisted(() =>
+    vi.fn(async (_input: unknown): Promise<{ error?: string; ok?: string }> => ({ ok: "Saved." }))
+);
 vi.mock("@/app/(app)/admin/security/actions", () => ({ saveInstanceSecurityAction: save }));
 
 const { SecurityAdmin } = await import("@/app/(app)/admin/security/security-admin");
@@ -42,14 +45,19 @@ describe("turning the second step off", () => {
         fireEvent.click(screen.getByRole("checkbox", { name: /I accept the risk/ }));
         fireEvent.click(screen.getByRole("button", { name: "Accept and save" }));
         await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
-        expect(save.mock.calls[0]![0]).toMatchObject({ requireSecondFactor: false, acceptRisk: true });
+        expect(save.mock.calls[0]![0]).toMatchObject({
+            requireSecondFactor: false,
+            acceptRisk: true
+        });
     });
 
     it("changes nothing when the administrator keeps it", () => {
         draw();
         fireEvent.click(toggle("Require a second step to sign in"));
         fireEvent.click(screen.getByRole("button", { name: "Keep requiring it" }));
-        expect(toggle("Require a second step to sign in").getAttribute("aria-checked")).toBe("true");
+        expect(toggle("Require a second step to sign in").getAttribute("aria-checked")).toBe(
+            "true"
+        );
         expect(save).not.toHaveBeenCalled();
     });
 
@@ -64,9 +72,9 @@ describe("requiring a phone", () => {
         draw(INSTANCE_SECURITY_DEFAULTS, false);
         expect(toggle("Require a phone number on every account").disabled).toBe(true);
         expect(screen.getByText(/WhatsApp or SMS code, and neither is set up/)).toBeTruthy();
-        expect(screen.getByRole("link", { name: "Set up WhatsApp codes" }).getAttribute("href")).toBe(
-            "/admin/integrations/messaging"
-        );
+        expect(
+            screen.getByRole("link", { name: "Set up WhatsApp codes" }).getAttribute("href")
+        ).toBe("/admin/integrations/messaging");
     });
 
     it("can still be turned off while the sender is down", () => {

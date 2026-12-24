@@ -5,8 +5,8 @@
  *
  * Three things live here because they belong to the project rather than to any
  * one of its screens: the project and environment switchers (portalled into the
- * app header, where there is room beside the app switcher), the section rail,
- * and the changeset banner.
+ * app header, inline beside the app switcher or behind one button on a narrow
+ * bar), the section rail, and the changeset banner.
  *
  * The selected environment is held in the URL rather than in state, so it
  * survives moving between sections, reloading, and being sent to somebody else -
@@ -27,8 +27,24 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { StagedChangesBanner, StagedChangesProvider } from "./staged-changes";
 import { SyncDialog } from "./settings/sync-dialog";
 import { ArrowLeftRight } from "lucide-react";
-import { NEW_ENVIRONMENT, NewEnvironmentDialog, newEnvironmentOption } from "./new-environment-dialog";
-import { Button, cn, Dialog, DialogContent, DialogHeader, DialogTitle, Input, newOption, ScrollRow, Select, useResetOnOpen } from "@polaris/ui";
+import {
+    NEW_ENVIRONMENT,
+    NewEnvironmentDialog,
+    newEnvironmentOption
+} from "./new-environment-dialog";
+import {
+    Button,
+    cn,
+    Dialog,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+    Input,
+    newOption,
+    ScrollRow,
+    Select,
+    useResetOnOpen
+} from "@polaris/ui";
 
 /** Picking this opens the create dialog instead of switching to it. */
 const NEW_PROJECT = "__new_project__";
@@ -72,12 +88,16 @@ export function ProjectShell({
     const td = useTranslations("deploy");
 
     const base = `/apps/deploy/${project.id}`;
-    const defaultEnv = project.environments.find((environment) => environment.isDefault) ?? project.environments[0];
+    const defaultEnv =
+        project.environments.find((environment) => environment.isDefault) ??
+        project.environments[0];
     // A link that names an environment wins; otherwise the project's default. An
     // id belonging to another project simply falls back rather than 404ing.
     const requested = search.get("env");
     const active =
-        project.environments.find((environment) => environment.id === requested) ?? defaultEnv ?? null;
+        project.environments.find((environment) => environment.id === requested) ??
+        defaultEnv ??
+        null;
 
     const [showNewProject, setShowNewProject] = useState(false);
 
@@ -111,16 +131,19 @@ export function ProjectShell({
         router.push(`${pathname}?${params.toString()}`);
     }
 
-    const newProjectOption = canManage
-        ? [newOption(NEW_PROJECT, t("shell.newProject"))]
-        : [];
+    const newProjectOption = canManage ? [newOption(NEW_PROJECT, t("shell.newProject"))] : [];
     const newEnvOption = newEnvironmentOption(canManage, td("newEnvironment.option"));
 
     const projectSelect = (
         <Select
             value={project.id}
-            onValueChange={(id) => (id === NEW_PROJECT ? setShowNewProject(true) : router.push(`/apps/deploy/${id}`))}
-            options={[...projects.map((item) => ({ value: item.id, label: item.name })), ...newProjectOption]}
+            onValueChange={(id) =>
+                id === NEW_PROJECT ? setShowNewProject(true) : router.push(`/apps/deploy/${id}`)
+            }
+            options={[
+                ...projects.map((item) => ({ value: item.id, label: item.name })),
+                ...newProjectOption
+            ]}
             className="h-8 min-w-0 flex-1 font-medium tb-md:w-44 tb-md:min-w-[11rem] tb-md:flex-none"
             aria-label={t("shell.project")}
         />
@@ -130,7 +153,10 @@ export function ProjectShell({
             value={active?.id ?? ""}
             onValueChange={selectEnvironment}
             options={[
-                ...project.environments.map((environment) => ({ value: environment.id, label: environment.name })),
+                ...project.environments.map((environment) => ({
+                    value: environment.id,
+                    label: environment.name
+                })),
                 ...newEnvOption
             ]}
             className="h-8 min-w-0 flex-1 tb-md:w-52 tb-md:min-w-[13rem] tb-md:flex-none"
@@ -141,7 +167,9 @@ export function ProjectShell({
     // Railway puts Sync beside the environment switcher; so does this, for the
     // environments the reader may sync, disabled with why when there is no
     // second one.
-    const syncable = project.environments.filter((environment) => syncEnvironmentIds.includes(environment.id));
+    const syncable = project.environments.filter((environment) =>
+        syncEnvironmentIds.includes(environment.id)
+    );
     const canSync = active !== null && syncEnvironmentIds.includes(active.id);
     const syncButton = canSync ? (
         <Button
@@ -154,68 +182,77 @@ export function ProjectShell({
             aria-label={t("shell.sync")}
         >
             <ArrowLeftRight className="size-4 shrink-0" />
-            {/* One element in the bar and on the page: it follows the bar's width, never the screen's. */}
-            <span className="under-tb-sm:hidden">{t("shell.sync")}</span>
+            {/* Always in the bar: the label follows the bar's width, never the screen's. */}
+            <span className="hidden tb-sm:inline">{t("shell.sync")}</span>
         </Button>
     ) : null;
 
     return (
         <StagedChangesProvider projectId={project.id} initial={staged}>
-        <div className="flex w-full flex-col gap-4">
-            {/* The switchers sit in the top bar where there is room for them beside
-                the app switcher, and at the top of the page where there is not -
-                the same controls, never both visible at once. */}
-            <HeaderPortal>
-                <span className="hidden text-muted-foreground/40 tb-md:inline">/</span>
-                <span className="hidden items-center gap-2 tb-md:flex">
-                    {projectSelect}
-                    <span className="text-muted-foreground/40">/</span>
-                    {environmentSelect}
-                    {syncButton}
-                </span>
-            </HeaderPortal>
+            <div className="flex w-full flex-col gap-4">
+                {/* The switchers sit in the top bar: inline where there is room beside
+                the app switcher, behind one button that opens them where there is
+                not. Sync stays in the bar at every width, so its dialog never opens
+                over the switchers' own sheet. */}
+                <HeaderPortal
+                    scopes={[
+                        {
+                            key: "project",
+                            label: t("shell.project"),
+                            control: projectSelect,
+                            value: project.name
+                        },
+                        {
+                            key: "environment",
+                            label: t("shell.environment"),
+                            control: environmentSelect,
+                            value: active?.name ?? ""
+                        }
+                    ]}
+                    actions={syncButton}
+                />
 
-            <div className="flex items-center gap-2 md:hidden under-tb-md:flex">
-                {projectSelect}
-                {environmentSelect}
-                {syncButton}
-            </div>
+                <SyncDialog
+                    environments={syncable}
+                    environment={syncing && active ? active : null}
+                    onClose={() => setSyncing(false)}
+                />
 
-            <SyncDialog
-                environments={syncable}
-                environment={syncing && active ? active : null}
-                onClose={() => setSyncing(false)}
-            />
+                {canManage && active && (
+                    <StagedChangesBanner
+                        projectId={project.id}
+                        environmentId={active.id}
+                        environments={project.environments}
+                    />
+                )}
 
-            {canManage && active && (
-                <StagedChangesBanner
+                {active && (
+                    <ProjectGlanceBar
+                        environmentId={active.id}
+                        glance={glance}
+                        serviceHref={serviceHref}
+                    />
+                )}
+
+                <div className="flex flex-col gap-4 lg:flex-row lg:gap-6">
+                    <ProjectNav
+                        base={base}
+                        pathname={pathname}
+                        sectionHref={sectionHref}
+                        attention={glance?.attention.length ?? 0}
+                    />
+                    <div className="min-w-0 flex-1">{children}</div>
+                </div>
+
+                <NewProjectDialog open={showNewProject} onOpenChange={setShowNewProject} />
+                <NewEnvironmentDialog
                     projectId={project.id}
-                    environmentId={active.id}
+                    open={showNewEnv}
+                    onOpenChange={setShowNewEnv}
+                    onCreated={(id) => selectEnvironment(id)}
                     environments={project.environments}
                 />
-            )}
-
-            {active && <ProjectGlanceBar environmentId={active.id} glance={glance} serviceHref={serviceHref} />}
-
-            <div className="flex flex-col gap-4 lg:flex-row lg:gap-6">
-                <ProjectNav
-                    base={base}
-                    pathname={pathname}
-                    sectionHref={sectionHref}
-                    attention={glance?.attention.length ?? 0}
-                />
-                <div className="min-w-0 flex-1">{children}</div>
             </div>
-
-            <NewProjectDialog open={showNewProject} onOpenChange={setShowNewProject} />
-            <NewEnvironmentDialog
-                projectId={project.id}
-                open={showNewEnv}
-                onOpenChange={setShowNewEnv}
-                onCreated={(id) => selectEnvironment(id)}
-                environments={project.environments}
-            />
-        </div>
         </StagedChangesProvider>
     );
 }
@@ -243,12 +280,17 @@ function ProjectNav({
         const target = `${base}${path}`;
         // The root is the only one that must match exactly, or it would stay lit
         // while a sibling section is open.
-        return path === "" ? pathname === base : pathname === target || pathname.startsWith(`${target}/`);
+        return path === ""
+            ? pathname === base
+            : pathname === target || pathname.startsWith(`${target}/`);
     }
 
     return (
         <nav className="lg:w-52 lg:shrink-0">
-            <ScrollRow as="ul" className="-mx-1 flex gap-1 px-1 pb-1 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0 lg:pb-0">
+            <ScrollRow
+                as="ul"
+                className="-mx-1 flex gap-1 px-1 pb-1 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0 lg:pb-0"
+            >
                 {SECTIONS.map((section) => {
                     const active = isActive(section.path);
                     const Icon = section.icon;
@@ -260,7 +302,9 @@ function ProjectNav({
                                 aria-current={active ? "page" : undefined}
                                 className={cn(
                                     "flex items-center gap-2 whitespace-nowrap rounded-md px-2.5 py-1.5 text-sm transition-colors hover:bg-muted",
-                                    active ? "bg-muted font-medium text-foreground" : "text-muted-foreground"
+                                    active
+                                        ? "bg-muted font-medium text-foreground"
+                                        : "text-muted-foreground"
                                 )}
                             >
                                 <Icon className="size-4 shrink-0" />
@@ -280,7 +324,13 @@ function ProjectNav({
     );
 }
 
-function NewProjectDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+function NewProjectDialog({
+    open,
+    onOpenChange
+}: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+}) {
     const router = useRouter();
     const t = useTranslations("deployProject");
     const [name, setName] = useState("");
@@ -315,7 +365,9 @@ function NewProjectDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
                 </DialogHeader>
                 <div className="flex flex-col gap-3">
                     <label className="flex flex-col gap-1.5">
-                        <span className="text-xs font-medium text-muted-foreground">{t("shell.name")}</span>
+                        <span className="text-xs font-medium text-muted-foreground">
+                            {t("shell.name")}
+                        </span>
                         <Input
                             autoFocus
                             value={name}
@@ -326,7 +378,7 @@ function NewProjectDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
                         />
                     </label>
                     {error && <p className="text-sm text-danger">{error}</p>}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button variant="ghost" onClick={() => onOpenChange(false)}>
                             {t("shell.cancel")}
                         </Button>

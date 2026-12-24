@@ -14,7 +14,7 @@ import { rateLimit } from "@/lib/rate-limit-service";
 import { configResponse } from "@/lib/vault/api/identity";
 import { type VaultContext } from "@/lib/vault/api/router";
 import { clientIp, hashForLog } from "@/lib/request-context";
-import { siteHost } from "@/lib/site-logo/site";
+import { siteHost } from "@polaris/core/site-host";
 import { findSiteLogo, heldSiteLogo, logoResponse } from "@/lib/site-logo/fetch";
 
 /** The Polaris version reported to clients, read once at module load. */

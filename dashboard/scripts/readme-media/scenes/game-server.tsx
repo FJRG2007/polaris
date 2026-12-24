@@ -19,7 +19,7 @@ import {
     survivalSlot
 } from "../fixtures/game-server";
 
-/** The page `/apps/installed/<id>/<tab>` draws for one server, Survival unless
+/** The page `/game-servers/<id>/<tab>` draws for one server, Survival unless
  *  another is named. */
 export function Server({
     ctx,
@@ -65,7 +65,8 @@ function serverScene(
 ): SceneDefinition {
     return defineScene({
         id,
-        path: `/apps/installed/${survivalIdFor()}/${tab}`,
+        app: "game-servers",
+        path: `/game-servers/${survivalIdFor()}/${tab}`,
         params: { id: survivalIdFor() },
         actions: (ctx) => ({
             redeployStrategyAction: () => null,
@@ -144,6 +145,9 @@ export const gameConsole = serverScene("game-console", "console", {
     actions: (ctx) => ({
         listConsoleSchedulesAction: () => ({ schedules: [] }),
         listConsoleCommandsAction: () => survivalCommands(ctx),
+        listConsoleRepeatsAction: () => ({ repeats: [] }),
+        // No live stream to follow: the console reads the log below instead.
+        openConsoleStreamAction: () => ({ follow: false }),
         recentItemsAction: () => ({ items: [] })
     }),
     api: (ctx) => ({

@@ -116,12 +116,17 @@ describe("sealed chat between two browsers", () => {
             await session.send(javier, last[chat]);
             await session.seen(demo, last[chat], 60_000);
         }
+        // Where each timed send's time went, on both sides (BUG-0224): reported, not compared.
+        const traced = { javier: session.traceRequests(javier), demo: session.traceRequests(demo) };
+        const traces: string[] = [];
         const timed = async (chat: "plain" | "sealed", name: string): Promise<number> => {
             const body = session.tag(name);
             await session.watchFor(demo, body);
             const pressed = await session.send(javier, body);
             const visible = await session.watched(demo, body, 30_000);
             last[chat] = body;
+            const sides = Object.entries(traced).map(([who, of]) => `${who}: ${of(pressed, visible).join(", ") || "-"}`);
+            traces.push(`${name} ${visible - pressed} ms | ${sides.join(" | ")}`);
             return visible - pressed;
         };
         // In turns: a stretch where the runner is slower falls on both sides,
@@ -144,15 +149,57 @@ describe("sealed chat between two browsers", () => {
         const budget = Math.round(Math.max(SEALED_BUDGET_MS, SEALED_RELATIVE * plain));
         writeFileSync(
             join(ARTIFACTS, "timings.json"),
-            `${JSON.stringify({ ...timings, sealed_median: sealed, plain_median: plain, budget, after_switch: afterSwitch }, null, 4)}\n`
+            `${JSON.stringify({ ...timings, sealed_median: sealed, plain_median: plain, budget, after_switch: afterSwitch, traces }, null, 4)}\n`
         );
         report(`### Send to visible (median of ${TURNS * PER_TURN}, taken in ${TURNS} turns each)`);
         report(`| chat | median ms | samples ms | first after moving to it, ms (not compared) |\n| --- | --- | --- | --- |`);
         report(`| plain | ${plain} | ${timings.plain.join(", ")} | ${afterSwitch.plain.join(", ")} |`);
         report(`| sealed | ${sealed} | ${timings.sealed.join(", ")} | ${afterSwitch.sealed.join(", ")} |`);
         report(`Sealed over plain: ${sealed - plain} ms (budget ${budget} ms: ${SEALED_BUDGET_MS} ms or ${SEALED_RELATIVE * 100}% of plain, whichever is more)`);
+        report(["<details><summary>Requests during each timed send (ms after Send)</summary>", "", "```", ...traces, "```", "</details>"].join("\n"));
         expect(sealed - plain, `sealed ${sealed} ms against plain ${plain} ms`).toBeLessThanOrEqual(budget);
     }, 300_000);
+
+    it("1b. a phone that signs in holds the account key the moment it lands (BUG-0257)", async () => {
+        // The account already has its key and password lock from its first sign-in.
+        await as("javier");
+        const context = await session.personContext(browser);
+        await context.tracing.start({ screenshots: true, snapshots: true });
+        contexts.push(context);
+        // What the phone app adds to the page: with it, the move after a sign-in
+        // is a whole page load (post-login-target.ts), which aborts anything
+        // still in flight.
+        await context.addInitScript(() => {
+            Object.defineProperty(window, "polarisMobile", { value: {}, configurable: true });
+        });
+        const phone = await session.signIn(context, "javier");
+        // Read at once, before any chat screen could fetch the key on its own.
+        const held = await phone.evaluate(async () => {
+            const response = await fetch("/api/e2ee/keys", {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                credentials: "same-origin",
+                body: JSON.stringify({ op: "state" })
+            });
+            const state = (await response.json()) as { userId: string };
+            const db = await new Promise<IDBDatabase>((resolve, reject) => {
+                const request = indexedDB.open(`polaris-chat-keys:${state.userId}`, 1);
+                request.onupgradeneeded = () => request.result.createObjectStore("keys");
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+            try {
+                return await new Promise<boolean>((resolve, reject) => {
+                    const read = db.transaction("keys", "readonly").objectStore("keys").get("device-lock");
+                    read.onsuccess = () => resolve(read.result !== undefined);
+                    read.onerror = () => reject(read.error);
+                });
+            } finally {
+                db.close();
+            }
+        });
+        expect(held, "the account key on the phone right after its sign-in").toBe(true);
+    }, 180_000);
 
     it("2. [needs fix-e2ee-auto-keys] a late device never shows an empty bubble and reads all three", async () => {
         const javier = await as("javier");
@@ -466,9 +513,18 @@ describe("sealed chat between two browsers", () => {
                     if (JSON.stringify(now) === JSON.stringify(before)) break;
                     before = now;
                 }
-                await session.write(javier, "a draft nobody sends");
                 const saying = session.text("typing.typingOne").replace("{name}", "Javier");
-                await demo.getByText(saying, { exact: false }).first().waitFor({ state: "visible", timeout: 15_000 });
+                const line = demo.getByText(saying, { exact: false }).first();
+                // Typing is fire and forget, at most one signal per 2.5 s (TYPING_EVERY_MS in the
+                // composer), and a lost one is covered by the next. A single burst of keys sends only
+                // one, so a person who keeps writing is what this has to be: a few more words, past
+                // that interval, until the other side shows the line.
+                await session.write(javier, "a draft nobody sends");
+                for (let tries = 0; tries < 6; tries++) {
+                    if (await line.waitFor({ state: "visible", timeout: 3_000 }).then(() => true, () => false)) break;
+                    await javier.keyboard.type(" and more");
+                }
+                await line.waitFor({ state: "visible", timeout: 3_000 });
                 expect(await places(), "rows moved when the other side started typing").toEqual(before);
                 await javier.keyboard.press("ControlOrMeta+A");
                 await javier.keyboard.press("Backspace");
@@ -554,58 +610,30 @@ describe("sealed chat between two browsers", () => {
                 }
             });
 
-            // View once, the whole round trip: sent, received closed, opened once on the
-            // web, gone for the reader afterwards, and "Opened" on the sender.
-            const openOnce = session.text("viewOnce.open");
-            const openers = (scope: Page | Locator) => scope.getByRole("button", { name: openOnce });
+            // View once, the whole round trip in a browser: sent, received closed, and
+            // never opened here - it opens only in the phone app, so the web says where to
+            // open it, offers no press, and the sender's row never turns "Opened".
+            const onPhone = session.text("viewOnce.onPhone");
+            const waitingHere = (scope: Page | Locator) => scope.locator('li[id^="message-"]').filter({ hasText: onPhone });
             const openedOnSender = () => javier.locator('li[id^="message-"]').filter({ hasText: kind === "dm" ? session.text("viewOnce.opened") : /Opened by 1 person/ });
-            // The rows still waiting to be opened, by id: an earlier case can leave one unopened
-            // (test 6 sends one here), and the list only renders what is near the bottom, so that
-            // older row can come into view after the send and look new. The one just sent is the
-            // newest message: the last row of the conversation, and still to be opened.
-            const waitingRows = (page: Page) =>
-                page.locator('li[id^="message-"]').filter({ has: openers(page) }).evaluateAll((rows) => rows.map((row) => row.id));
-            const newestWaiting = async (page: Page) => {
-                const last = page.locator('li[id^="message-"]').last();
-                return (await openers(last).count()) > 0 ? ((await last.getAttribute("id")) ?? "") : "";
-            };
-            const roundTrip = async (send: () => Promise<void>, expectInside: (viewer: Locator) => Promise<void>) => {
-                const waiting = await openers(demo).count();
-                const before = new Set(await waitingRows(demo));
+            const roundTrip = async (send: () => Promise<void>, _inside?: (viewer: Locator) => Promise<void>) => {
+                const waiting = await waitingHere(demo).count();
                 const seenOpened = await openedOnSender().count();
                 await send();
-                await expect.poll(() => openers(demo).count(), { timeout: 30_000 }).toBeGreaterThan(waiting);
-                let fresh = "";
-                await expect.poll(async () => {
-                    const newest = await newestWaiting(demo);
-                    fresh = newest && !before.has(newest) ? newest : "";
-                    return fresh;
-                }, { timeout: 30_000 }).not.toBe("");
+                await expect.poll(() => waitingHere(demo).count(), { timeout: 30_000 }).toBeGreaterThan(waiting);
                 expect(await javier.getByText(STRINGS.notSent).count(), `"${STRINGS.notSent}" on the sender`).toBe(0);
-                // The sender cannot open their own.
-                expect(await openers(javier).count(), "the sender is offered to open their own").toBe(0);
-                await demo.bringToFront();
-                await openers(demo.locator(`li[id="${fresh}"]`)).first().click();
-                const viewer = demo.locator("[data-view-once-viewer]");
-                await viewer.waitFor({ state: "visible", timeout: 30_000 });
-                await expectInside(viewer);
-                // No way to keep it: no download link and no forward in the viewer.
-                expect(await viewer.locator("a[download]").count(), "a download link in the viewer").toBe(0);
-                // The footer's button; the dialog's own corner X has the same name.
-                await viewer.getByRole("button", { name: session.text("viewOnce.close"), exact: true }).first().click();
-                await viewer.waitFor({ state: "hidden", timeout: 15_000 });
-                // Gone for the reader: it no longer opens, here or after a reload. Counted on its own
-                // row: an older one left unopened can come into view meanwhile and is not this one.
-                const row = demo.locator(`li[id="${fresh}"]`);
-                expect(await openers(row).count(), "still offered to open after it was opened").toBe(0);
-                await expect.poll(() => openedOnSender().count(), { timeout: 30_000 }).toBeGreaterThan(seenOpened);
+                const row = waitingHere(demo).last();
+                // Nothing to press in a browser: no open button on the row.
+                expect(await row.getByRole("button", { name: session.text("viewOnce.open") }).count(), "a browser is offered to open it").toBe(0);
+                expect(await demo.locator("[data-view-once-viewer]").count(), "a viewer opened in a browser").toBe(0);
+                // Still unopened for the phone after a reload, and never "Opened" on the sender.
                 await demo.reload();
                 await session.composer(demo).waitFor({ state: "visible", timeout: 60_000 });
-                await row.waitFor({ state: "attached", timeout: RELOAD_BUDGET_MS });
-                await expect.poll(() => openers(row).count(), { timeout: RELOAD_BUDGET_MS }).toBe(0);
+                await expect.poll(() => waitingHere(demo).count(), { timeout: RELOAD_BUDGET_MS }).toBeGreaterThan(waiting);
+                expect(await openedOnSender().count(), "the sender sees it opened").toBe(seenOpened);
             };
 
-            await cases.run("view once with an image: received, opened once, gone, and the sender sees it opened", () =>
+            await cases.run("view once with an image: received, and in a browser only told to open it on the phone", () =>
                 roundTrip(async () => {
                     const image = content.png(`once-${kind}.png`);
                     await content.drop(javier, [image]);
@@ -620,7 +648,7 @@ describe("sealed chat between two browsers", () => {
                 })
             );
 
-            await cases.run("view once with a text: received, opened once, gone, and the sender sees it opened", async () => {
+            await cases.run("view once with a text: received, and in a browser only told to open it on the phone", async () => {
                 const words = t("once-text");
                 await roundTrip(async () => {
                     await session.write(javier, words);

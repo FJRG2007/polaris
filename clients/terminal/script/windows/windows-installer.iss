@@ -73,6 +73,14 @@ DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ; Allow the user to choose administrative install mode (install for all users).
 PrivilegesRequiredOverridesAllowed=dialog
+; An existing install decides the mode of the next one: Setup finds this AppId's
+; uninstall key in HKLM or HKCU and uses that mode, asking for elevation (UAC) for
+; a per-machine install even when silent. So any caller that passes neither
+; /ALLUSERS nor /CURRENTUSER updates the install that is there, and a fresh install
+; is per-user. InitializeSetup refuses a forced /CURRENTUSER over a per-machine
+; install, which would otherwise add a second copy beside it. (Yes is the default;
+; it is spelled out because both updaters rely on it.)
+UsePreviousPrivileges=yes
 OutputBaseFilename={#OutputName}
 Compression=lzma
 SolidCompression=yes
@@ -173,9 +181,20 @@ Name: "{autoprograms}\{#MyAppDisplayName}"; Filename: "{app}\{#MyAppExeName}"; I
 Name: "{autodesktop}\{#MyAppDisplayName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\icon.ico"; AppUserModelID: "dev.polaris.{#MyAppName}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppDisplayName, '&', '&&')}}"; Flags: postinstall runhidden nowait
+; Never runhidden: that starts the program with SW_HIDE, and a GUI app that honours
+; the show command it was started with would reopen after an update with no window.
+; postinstall runs it as the original, unelevated user even when Setup was
+; elevated for a per-machine install, and it also runs in the silent update.
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppDisplayName, '&', '&&')}}"; Flags: postinstall nowait
 
 [Code]
+var
+  { Set once a background update reaches the install step, and once it finishes it. }
+  UpdateInstallStarted: Boolean;
+  UpdateInstallFinished: Boolean;
+  { The executable that was installed before this update, to reopen if it fails. }
+  InstalledExePath: string;
+
 function IsNotStable(): Boolean;
 begin
 #if ReleaseChannel == "stable"
@@ -213,6 +232,7 @@ var
   CmdScriptContent: string;
   WaitCounter: Integer;
   ResultCode: Integer;
+  StartedMarker: string;
 begin
   { Background update: the installer was launched while Polaris Terminal was still running.
     We passed /NOCLOSEAPPLICATIONS so Inno won't kill it. Wait here - before any
@@ -222,6 +242,14 @@ begin
   begin
     if IsBackgroundUpdate() then
     begin
+      UpdateInstallStarted := True;
+      InstalledExePath := ExpandConstant('{app}\{#MyAppExeName}');
+      { Polaris Terminal waits for this file before it exits, and reopens itself if
+        the installer ends without writing it (a declined UAC prompt, for one). }
+      StartedMarker := ExpandConstant('{param:startedmarker|}');
+      if StartedMarker <> '' then
+        if not SaveStringToFile(StartedMarker, 'started', False) then
+          Log('Could not write the started marker ' + StartedMarker);
       Log('Background update: waiting for Polaris Terminal to exit (mutex: {#AppMutexName})...');
       WaitCounter := 0;
       while CheckForMutexes('{#AppMutexName}') and (WaitCounter < 30) do
@@ -262,6 +290,8 @@ begin
   { After a successful install, write a helper script for running the Polaris Terminal CLI. }
   { We use this to add a "polaris-terminal-" prefix (e.g. "polaris-terminal-preview.cmd" vs. "preview.exe") }
   if CurStep = ssPostInstall then begin
+    UpdateInstallFinished := True;
+
     { Add Polaris Terminal to PATH if requested }
     if IsTaskSelected('addToPath') then
       EnvAddPath(ExpandConstant('{app}\bin'));
@@ -287,6 +317,52 @@ begin
                        '"' + ExpandConstant('{app}\{#MyAppExeName}') + '" %*' + #13#10;
     
     SaveStringToFile(CmdScriptPath, CmdScriptContent, False);
+  end;
+end;
+
+{ Whether this app is installed for all users (an uninstall key in HKLM, in either view). }
+function HasPerMachineInstall(): Boolean;
+var
+  UninstallKey: string;
+begin
+  UninstallKey := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\polaris-terminal-terminal-{#ReleaseChannel}_is1';
+  Result := RegKeyExists(HKLM32, UninstallKey);
+  if IsWin64 and RegKeyExists(HKLM64, UninstallKey) then
+    Result := True;
+end;
+
+{ A per-user install next to a per-machine one is two copies of the app, each with
+  its own shortcuts, PATH entry and uninstall entry, and only one of them ever
+  updated. Refuse it. Setup only gets here when /CURRENTUSER was forced: otherwise
+  UsePreviousPrivileges has already picked administrative mode for that install. }
+function InitializeSetup(): Boolean;
+begin
+  Result := True;
+  if not IsAdminInstallMode and HasPerMachineInstall() then
+  begin
+    Log('{#MyAppDisplayName} is installed for all users; refusing a second, per-user install.');
+    SuppressibleMsgBox('{#MyAppDisplayName} is already installed for all users on this computer. ' +
+      'Run this installer again and choose to install for all users to update it.',
+      mbError, MB_OK, IDOK);
+    Result := False;
+  end;
+end;
+
+{ A background update that started installing and then failed (a file it could
+  not replace, a full disk) has already closed Polaris Terminal, and the [Run]
+  entry that reopens it only runs after a successful install. Reopen what is
+  installed, as the original user, rather than leave nothing running. }
+procedure DeinitializeSetup();
+var
+  ResultCode: Integer;
+begin
+  if IsBackgroundUpdate() and UpdateInstallStarted and not UpdateInstallFinished
+    and FileExists(InstalledExePath) then
+  begin
+    Log('Background update did not finish; reopening ' + InstalledExePath);
+    if not ExecAsOriginalUser(InstalledExePath, '', ExtractFileDir(InstalledExePath),
+      SW_SHOWNORMAL, ewNoWait, ResultCode) then
+      Log('Could not reopen ' + InstalledExePath + ' (error ' + IntToStr(ResultCode) + ')');
   end;
 end;
 

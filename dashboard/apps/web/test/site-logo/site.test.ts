@@ -14,7 +14,34 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { firstSiteHost } from "@polaris/core/site-host";
 import { baseDomain, markDomains } from "@/lib/site-logo/site";
+
+describe("the site a login with several websites is drawn from", () => {
+    it("skips a bare address for the name that follows it", () => {
+        expect(firstSiteHost(["https://203.0.113.10/", "https://example.com/"])).toBe(
+            "example.com"
+        );
+    });
+
+    it("reads the host out of a scope with a path, or a bare name", () => {
+        expect(firstSiteHost(["https://203.0.113.10/", "https://example.com/apps/"])).toBe(
+            "example.com"
+        );
+        expect(firstSiteHost(["example.com"])).toBe("example.com");
+    });
+
+    it("keeps the saved order when more than one names a site", () => {
+        expect(firstSiteHost(["https://example.com/", "https://www.brand.example/"])).toBe(
+            "example.com"
+        );
+    });
+
+    it("has nothing when every website is an address, a LAN name or absent", () => {
+        expect(firstSiteHost(["https://203.0.113.10/", "https://nas.lan:5001", "ssh://host"])).toBeNull();
+        expect(firstSiteHost([])).toBeNull();
+    });
+});
 
 describe("the domain a sending host belongs to", () => {
     it("finds the plain one under a sending subdomain", () => {

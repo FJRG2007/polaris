@@ -151,7 +151,60 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         center.addObserver(self, selector: #selector(coverForSwitcher), name: UIApplication.willResignActiveNotification, object: nil)
         center.addObserver(self, selector: #selector(updateShield), name: UIApplication.didBecomeActiveNotification, object: nil)
 
-        if let url = URL(string: origin + (path ?? "/")) { web.load(URLRequest(url: url)) }
+        // A Polaris reached on its public IP by an access link: the page carries the credential as Safari does, set
+        // before the first request goes out.
+        let store = config.websiteDataStore
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            await IpAccess.giveCookie(to: store, origin: self.origin)
+            if let url = URL(string: self.origin + (self.path ?? "/")) { self.web.load(URLRequest(url: url)) }
+            self.offerDomain()
+        }
+    }
+
+    /// Domains already offered in this run, so reopening the same Polaris does not ask again.
+    private static var offeredDomains = Set<String>()
+
+    /// A Polaris reached on its bare public IP by an access link that has a domain now: offered once per run, and
+    /// moved to in one tap. The domain has a trusted certificate; the session on the address does not carry over.
+    private func offerDomain() {
+        guard IpAccess.entry(origin: origin) != nil else { return }
+        let from = origin
+        let id = host.id
+        Task { @MainActor [weak self] in
+            guard let target = await IpAccess.domainOffer(from), !Self.offeredDomains.contains(target),
+                  let self, self.presentedViewController == nil else { return }
+            Self.offeredDomains.insert(target)
+            let name = URL(string: target)?.host ?? target
+            let alert = UIAlertController(
+                title: String(format: String(localized: "domain.title"), name),
+                message: String(localized: "domain.text"), preferredStyle: .alert
+            )
+            alert.addAction(UIAlertAction(title: String(localized: "domain.later"), style: .cancel))
+            alert.addAction(UIAlertAction(title: String(localized: "domain.switch"), style: .default) { [weak self] _ in
+                self?.moveToDomain(id: id, to: target)
+            })
+            self.present(alert, animated: true)
+        }
+    }
+
+    /// Replaces the host's address with its domain, once the domain answers as a Polaris, and reopens it there.
+    private func moveToDomain(id: String, to target: String) {
+        Task { @MainActor [weak self] in
+            let verdict = await ServerProbe.probe(target)
+            guard let self else { return }
+            if verdict == .polaris && ServerStore.changeAddress(id, to: target) {
+                self.reopen()
+                return
+            }
+            Self.offeredDomains.remove(target)
+            let name = URL(string: target)?.host ?? target
+            let alert = UIAlertController(
+                title: nil, message: String(format: String(localized: "domain.notReady"), name), preferredStyle: .alert
+            )
+            alert.addAction(UIAlertAction(title: String(localized: "dialog.ok"), style: .default))
+            self.present(alert, animated: true)
+        }
     }
 
     private func protect(_ on: Bool) {
@@ -278,6 +331,16 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         } else if let url = URL(string: origin + (path ?? "/")) {
             web.load(URLRequest(url: url))
         }
+    }
+
+    /// The certificate of a Polaris reached on its public IP, issued by the local CA its access link named: accepted
+    /// on that host only (IpAccess); every other challenge is the system's own.
+    func webView(
+        _ webView: WKWebView, didReceive challenge: URLAuthenticationChallenge,
+        completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+    ) {
+        let (disposition, credential) = IpAccess.answer(challenge)
+        completionHandler(disposition, credential)
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {

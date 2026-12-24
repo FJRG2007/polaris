@@ -19,6 +19,7 @@
  */
 
 import {
+    LOCAL_MODEL_SERVERS,
     RUNNER_CLOSE,
     RUNNER_LIMITS,
     RUNNER_PROTOCOL_VERSION,
@@ -212,6 +213,7 @@ export class RunnerRelay {
                 type: "welcome",
                 runnerId: identity.runnerId,
                 protocol: RUNNER_PROTOCOL_VERSION,
+                localServers: [...LOCAL_MODEL_SERVERS],
                 limits: {
                     frameBytes: RUNNER_LIMITS.frameBytes,
                     promptChars: RUNNER_LIMITS.promptChars,

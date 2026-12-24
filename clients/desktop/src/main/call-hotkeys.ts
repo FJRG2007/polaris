@@ -11,12 +11,14 @@ import { CHANNELS } from "@/shared/bridge";
 import { globalShortcut, type WebContents } from "electron";
 import {
     callAccelerators,
+    pressGate,
     type CallHotkeysInput,
     type CallHotkeysResult
 } from "@/shared/call-hotkeys";
 
 let holder: WebContents | null = null;
 let held: string[] = [];
+const allowPress = pressGate();
 
 function release(): void {
     for (const accelerator of held) {
@@ -41,7 +43,7 @@ export function setCallHotkeys(sender: WebContents, input: CallHotkeysInput): Ca
         let ok = false;
         try {
             ok = globalShortcut.register(accelerator, () => {
-                if (!sender.isDestroyed()) sender.send(CHANNELS.callHotkey, which);
+                if (!sender.isDestroyed() && allowPress(which, Date.now())) sender.send(CHANNELS.callHotkey, which);
             });
         } catch {
             ok = false;
@@ -69,6 +71,11 @@ export function setCallHotkeys(sender: WebContents, input: CallHotkeysInput): Ca
  */
 export function holdsCall(contents: WebContents): boolean {
     return holder === contents && !contents.isDestroyed();
+}
+
+/** Whether any page here is in a call (`holdsCall`, for whichever page it is). */
+export function anyCallHeld(): boolean {
+    return holder !== null && !holder.isDestroyed();
 }
 
 /**

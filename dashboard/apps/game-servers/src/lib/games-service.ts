@@ -18,6 +18,7 @@ import { concreteRelease } from "./minecraft/server-release";
 import type { CrashLoop } from "./crash-loop";
 import { readServerUptime } from "./games-uptime";
 import { gameServerCatalogIds } from "./game-catalog";
+import { shelfWhere } from "./shelf";
 import { hasCrossplay } from "./minecraft/blueprints";
 import { drainQueue } from "./minecraft/queue-service";
 import { adoptRoutedAddress, gameServerAddress } from "./minecraft/address";
@@ -228,6 +229,21 @@ function presentIds(values: readonly (string | null)[]): string[] {
 
 /** The game servers this person runs, plus any they were given access to, and
  *  everything Polaris already knows about them, newest first. */
+type ShelfFilter = Parameters<typeof shelfWhere>[1];
+
+/** The servers one person may reach: on a given shelf when one is named, or every
+ *  one they own or were given when not. Removed servers never. */
+function reachableWhere(
+    ownerId: string,
+    alsoIds: readonly string[],
+    shelf?: ShelfFilter
+): Prisma.InstalledAppWhereInput {
+    const live = { status: { not: "removed" } };
+    if (shelf) return { AND: [shelfWhere(ownerId, shelf, alsoIds), live] };
+    const mine = { ownerId, ...live };
+    return alsoIds.length > 0 ? { OR: [mine, { id: { in: [...alsoIds] }, ...live }] } : mine;
+}
+
 /** Where the next page of game servers starts: the last name and id handed out. */
 function encodeNameCursor(name: string, id: string): string {
     return Buffer.from(JSON.stringify([name, id])).toString("base64url");
@@ -251,16 +267,20 @@ function decodeNameCursor(raw: string | null): { name: string; id: string } | nu
 export async function gameServerOptionsPage(
     ownerId: string,
     alsoIds: readonly string[],
-    request: { query: string; cursor: string | null; limit: number; ids?: readonly string[] }
+    request: {
+        query: string;
+        cursor: string | null;
+        limit: number;
+        ids?: readonly string[];
+        /** The workspace the picker is open on; every server reachable when absent. */
+        shelf?: ShelfFilter;
+    }
 ): Promise<{ items: { id: string; name: string }[]; next: string | null }> {
-    const mine = { ownerId, status: { not: "removed" } };
     const after = decodeNameCursor(request.cursor);
     const rows = await prisma.installedApp.findMany({
         where: {
             AND: [
-                alsoIds.length > 0
-                    ? { OR: [mine, { id: { in: [...alsoIds] }, status: { not: "removed" } }] }
-                    : mine,
+                reachableWhere(ownerId, alsoIds, request.shelf),
                 { catalogId: { in: gameServerCatalogIds() } },
                 ...(request.ids ? [{ id: { in: [...request.ids] } }] : []),
                 ...(request.query
@@ -295,19 +315,20 @@ export async function listGameServerFacts(
     ownerId: string,
     alsoIds: readonly string[] = [],
     /** Only these servers, when the caller wants no others. */
-    only?: readonly string[]
+    only?: readonly string[],
+    /** The workspace the list is open on; every server reachable when absent, which
+     *  is what background work and the MCP tools want. */
+    shelf?: ShelfFilter
 ): Promise<GameServerFacts[]> {
-    const mine = { ownerId, status: { not: "removed" } };
     const installs = await prisma.installedApp.findMany({
         where: {
-            ...(alsoIds.length > 0
-                ? { OR: [mine, { id: { in: [...alsoIds] }, status: { not: "removed" } }] }
-                : mine),
+            ...reachableWhere(ownerId, alsoIds, shelf),
             catalogId: { in: gameServerCatalogIds() },
             ...(only ? { id: { in: [...only] } } : {})
         },
         select: {
             id: true,
+            ownerId: true,
             name: true,
             catalogId: true,
             applicationId: true,
@@ -317,6 +338,9 @@ export async function listGameServerFacts(
         orderBy: { createdAt: "desc" }
     });
     if (installs.length === 0) return [];
+    // A server on an organization's shelf, or one shared with this person, runs
+    // on its creator's project and machine, not the reader's.
+    const owners = [...new Set(installs.map((install) => install.ownerId))];
 
     const [targets, apps] = await Promise.all([
         prisma.deployTarget.findMany({
@@ -326,7 +350,7 @@ export async function listGameServerFacts(
         prisma.application.findMany({
             where: {
                 id: { in: presentIds(installs.map((install) => install.applicationId)) },
-                environment: { project: { ownerId } }
+                environment: { project: { ownerId: { in: owners } } }
             },
             select: {
                 id: true,
@@ -356,7 +380,7 @@ export async function listGameServerFacts(
             .then((rows) => new Set(rows.map((row) => row.id))),
         prisma.host
             .findMany({
-                where: { id: { in: presentIds(apps.map((app) => app.target.hostId)) }, ownerId },
+                where: { id: { in: presentIds(apps.map((app) => app.target.hostId)) }, ownerId: { in: owners } },
                 select: { id: true, address: true }
             })
             .then((rows) => new Map(rows.map((row) => [row.id, row.address]))),
@@ -905,6 +929,17 @@ export async function syncFirewallBans(
         // A Lucky Block Race server gets its course and referee, once.
         await import("./minecraft/lucky-race-service")
             .then((service) => service.applyLuckyRaceSetup(ownerId, install.id, install.config))
+            .catch(() => undefined);
+        // A server whose map or blueprint runs on command blocks, made before the
+        // template turned them on, gets the variable once; it applies on the next
+        // start, never by restarting the server here.
+        await import("./minecraft/blueprint-env-service")
+            .then((service) => service.applyCommandBlocks(ownerId, install.id, install.config))
+            .catch(() => undefined);
+        // A Shrinking world server's border grows from 0,0, so its spawn is moved
+        // there, once, or a first join lands outside the border and dies.
+        await import("./minecraft/shrinking-world-service")
+            .then((service) => service.applyShrinkingWorldSpawn(ownerId, install.id, install.config))
             .catch(() => undefined);
         // A server on the Skyblock 2.1 map gets the islands the map is missing,
         // put into its sky once, with nobody stopping it.

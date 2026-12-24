@@ -23,14 +23,27 @@ import { useRouter } from "next/navigation";
 import { runAction } from "@/lib/run-action";
 import { IntegrationLogo } from "@/components/logos";
 import type { AgentSignin } from "@/lib/agents/agent-signins";
+import { keyNameBase, nextFreeName } from "@/lib/agents/next-free-name";
+import { CloudFields, EDIT_SKIP, useCloudKeyEdit } from "./cloud-accounts";
+import type { CloudProvider } from "@/lib/agents/cloud-credentials";
+import type { CloudEditRead, CloudEditResult } from "@/lib/agents/model-key-actions";
+import { reconnectRowFor } from "@/lib/polar/source-problems";
 import { SigninDialog, type SigninDialogActions, type SigninDialogMode } from "./signin-dialog";
 import { useConfirm } from "@/components/confirm-dialog";
-import { useDeferredValue, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import {
+    useDeferredValue,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    type MouseEvent as ReactMouseEvent,
+    type ReactNode
+} from "react";
 import type { SigninStatus } from "@/lib/agents/signin-status";
 import { machineLoginCheck, machineLoginEnv } from "@/lib/agents/machine-login-config";
 import { RelativeTime } from "@/components/relative-time";
 import type { ModelKeyView } from "@/lib/agents/model-keys";
-import type { ProviderRow } from "@/lib/agents/model-key-providers";
+import type { ProviderRow, ProviderRowLifecycle } from "@/lib/agents/model-key-providers";
 import type { BulkKeyResult, KeyActionResult } from "@/lib/agents/model-key-actions";
 import { SelectionBar } from "@/components/selection-bar";
 import { anthropicWorkspaceIdSchema, modelKeyNameSchema } from "@polaris/core";
@@ -40,6 +53,11 @@ import { ProviderSelect, type ProviderReader } from "@/components/model-keys/pro
 import type { KeyHealthView, KeyLimits } from "@/lib/agents/key-limits";
 import { isCoolingState, revivedStatus } from "@/lib/agents/key-status";
 import { KeyLimitsDialog, KeyStanding } from "@/components/model-keys/key-standing";
+import {
+    KeyAudienceDialog,
+    type KeyAudienceActions
+} from "@/components/model-keys/key-audience-dialog";
+import { isEveryone, type KeyAudience } from "@/lib/agents/key-audience";
 import { AddConnectionDialog } from "@/components/model-keys/add-connection";
 import { useHubFlow, type ConnectionOption } from "@/components/model-keys/connection-hub";
 import {
@@ -51,9 +69,8 @@ import {
     type ConnectionSort
 } from "@/components/model-keys/connection-rows";
 import {
-    ChevronDown,
-    ChevronUp,
     Gauge,
+    UsersRound,
     GripVertical,
     LogIn,
     LogOut,
@@ -114,8 +131,15 @@ export interface ModelKeyActions {
     toggleMany?: (input: unknown) => Promise<BulkKeyResult>;
     /** Setting a key's own allowance. Absent where the table offers none. */
     limit?: (input: unknown) => Promise<KeyActionResult>;
+    /** A cloud key's stored method and non-secret fields, for its edit form. */
+    cloudRead?: (input: unknown) => Promise<CloudEditRead>;
+    /** Saving a cloud key's method and fields, merged with what it holds. */
+    cloudSave?: (input: unknown) => Promise<CloudEditResult>;
     /** Putting a cooled key back in rotation now. */
     revive?: (input: unknown) => Promise<KeyActionResult>;
+    /** Who may spend a deployment or organization key ("Available to").
+     *  Absent on an account's own keys, which only it spends. */
+    audience?: (input: unknown) => Promise<KeyActionResult>;
 }
 
 /** The words that differ between the two owners. Everything else the table says
@@ -139,7 +163,9 @@ export interface AssistedSignin {
         signout?: (env: unknown) => Promise<{ id?: string; error?: string }>;
         /** Whether each home login is signed in, asked after the page is drawn:
          *  answered at once from the last check, `pending` while a newer runs. */
-        status?: (envs: unknown) => Promise<{ statuses: Record<string, SigninStatus>; pending: boolean }>;
+        status?: (
+            envs: unknown
+        ) => Promise<{ statuses: Record<string, SigninStatus>; pending: boolean }>;
     };
 }
 
@@ -255,6 +281,7 @@ export function ModelKeysView({
     health,
     connectOptions,
     deployment,
+    audience,
     narrow = false
 }: {
     /** The providers the table names: the ones its keys belong to, or - with no
@@ -292,6 +319,9 @@ export function ModelKeysView({
      * the table where there are none.
      */
     deployment?: { rows: readonly DeploymentKey[]; note?: string };
+    /** The "Available to" pickers for a deployment or organization key; with
+     *  `actions.audience`, each row's menu offers it. */
+    audience?: KeyAudienceActions;
 }) {
     const router = useRouter();
     const columns = narrow ? NARROW_COLUMNS : WIDE_COLUMNS;
@@ -299,6 +329,8 @@ export function ModelKeysView({
     const [confirm, confirmElement] = useConfirm();
     const [rows, setRows] = useState(keys);
     const [editing, setEditing] = useState<ModelKeyView | null>(null);
+    // The edit dialog opens straight on the sign-in, for a login that expired.
+    const [signInAgain, setSignInAgain] = useState(false);
     const [adding, setAdding] = useState(false);
     // The provider Add connection opened this dialog on, when it did.
     const [addingRow, setAddingRow] = useState<ProviderRow | null>(null);
@@ -323,26 +355,67 @@ export function ModelKeysView({
         setStatuses(health);
     }
     const [limiting, setLimiting] = useState<ModelKeyView | null>(null);
+    const [audiencing, setAudiencing] = useState<ModelKeyView | null>(null);
+    const canRestrict = Boolean(audience && actions.audience && audience.kinds.length > 0);
     // A sign-in whose stored row was just removed, offered a sign-out of the
     // home too: removing the row stops Polaris handing it out, but the tool's
     // own login in the sessions' home is still there.
     const [signoutOffer, setSignoutOffer] = useState<AgentSignin | null>(null);
     // The sign-in dialog opened from this table rather than from Add: a login
     // kept in the home, or a sign-out.
-    const [running, setRunning] = useState<{ signin: AgentSignin; mode: SigninDialogMode } | null>(null);
-    const homeSignins = useMemo(() => assist?.signins.filter((signin) => signin.home) ?? [], [assist]);
+    const [running, setRunning] = useState<{ signin: AgentSignin; mode: SigninDialogMode } | null>(
+        null
+    );
+    const homeSignins = useMemo(
+        () => assist?.signins.filter((signin) => signin.home) ?? [],
+        [assist]
+    );
+
+    // "Reconnect" from a model picker lands here with `?reconnect=<agent variable>`
+    // and, for a plan that has several accounts, `&account=<row id>`: open the
+    // sign-in of the stored login that expired, once - of that very account's row.
+    const [reconnect] = useState(() =>
+        typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("reconnect")
+    );
+    const [reconnectAccount] = useState(() =>
+        typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("account")
+    );
+    const reconnected = useRef(false);
+    useEffect(() => {
+        if (!reconnect || reconnected.current || !assist) return;
+        const signin = assist.signins.find((one) => one.env === reconnect);
+        const row = reconnectRowFor(rows, signin?.slug, reconnectAccount);
+        if (!row) return;
+        reconnected.current = true;
+        setSignInAgain(true);
+        setEditing(row);
+    }, [reconnect, reconnectAccount, assist, rows]);
 
     // Inside a connection hub, Add connection is the one way in: it opens this
     // table's key dialog on the provider picked, and the sign-in dialog for an
     // agent that keeps its login on the machine.
     const openKey = (slug?: string, row?: unknown) => {
-        const known = (row as ProviderRow | undefined) ?? providers.find((one) => one.slug === slug) ?? null;
+        const known =
+            (row as ProviderRow | undefined) ?? providers.find((one) => one.slug === slug) ?? null;
         setAddingRow(known);
         setAdding(true);
     };
     const options = useMemo(() => connectOptions ?? [], [connectOptions]);
     const inHub = useHubFlow("key", openKey, []);
-    useHubFlow("account", openKey, options.filter((option) => option.method === "account"));
+    // The providers table opens a key's editor through the hub, by id.
+    useHubFlow(
+        "edit",
+        (id) => {
+            const row = rows.find((one) => one.id === id);
+            if (row) setEditing(row);
+        },
+        []
+    );
+    useHubFlow(
+        "account",
+        openKey,
+        options.filter((option) => option.method === "account")
+    );
     useHubFlow(
         "home",
         (slug) => {
@@ -383,7 +456,9 @@ export function ModelKeysView({
                 .then((result) => {
                     if (!live) return;
                     setHomeStatus((current) =>
-                        sameStatuses(current, result.statuses) ? current : { ...current, ...result.statuses }
+                        sameStatuses(current, result.statuses)
+                            ? current
+                            : { ...current, ...result.statuses }
                     );
                     setChecking(result.pending);
                     if (result.pending && polls++ < STATUS_POLLS) {
@@ -391,7 +466,10 @@ export function ModelKeysView({
                         return;
                     }
                     // That first read wrote a row for each one signed in.
-                    if (connectedList === null && Object.values(result.statuses).some((one) => one.state === "in"))
+                    if (
+                        connectedList === null &&
+                        Object.values(result.statuses).some((one) => one.state === "in")
+                    )
                         router.refresh();
                 })
                 .catch(() => {
@@ -448,11 +526,16 @@ export function ModelKeysView({
         () =>
             new Set([
                 ...(assist?.signins ?? []).map((signin) => signin.slug),
-                ...options.filter((option) => option.method === "account").map((option) => option.slug)
+                ...options
+                    .filter((option) => option.method === "account")
+                    .map((option) => option.slug)
             ]),
         [assist, options]
     );
-    const homeByEnv = useMemo(() => new Map(homeSignins.map((signin) => [signin.env, signin])), [homeSignins]);
+    const homeByEnv = useMemo(
+        () => new Map(homeSignins.map((signin) => [signin.env, signin])),
+        [homeSignins]
+    );
     const deploymentBySlug = useMemo(
         () => new Map((deployment?.rows ?? []).map((held) => [held.slug, held])),
         [deployment]
@@ -489,19 +572,32 @@ export function ModelKeysView({
         });
         // A shared key is listed only where it is the one used: where the person
         // has a key of their own, that key's row already says so.
-        const held = (deployment?.rows ?? []).filter((one) => !one.yours).map<ConnectionEntry>((one, index) => ({
-            id: `deployment:${one.slug}`,
-            kind: "deployment",
-            provider: one.slug,
-            providerName: one.name,
-            name: t("modelKeys.table.deploymentName"),
-            status: one.yours ? "off" : "working",
-            lastUsedAt: null,
-            position: rows.length + index
-        }));
+        const held = (deployment?.rows ?? [])
+            .filter((one) => !one.yours)
+            .map<ConnectionEntry>((one, index) => ({
+                id: `deployment:${one.slug}`,
+                kind: "deployment",
+                provider: one.slug,
+                providerName: one.name,
+                name: t("modelKeys.table.deploymentName"),
+                status: one.yours ? "off" : "working",
+                lastUsedAt: null,
+                position: rows.length + index
+            }));
         return [...stored, ...held];
         // machineStatusOf reads only homeStatus, checking, homeEnvs and askStatus.
-    }, [rows, statuses, accountSlugs, byslug, homeStatus, checking, homeEnvs, askStatus, deployment, t]);
+    }, [
+        rows,
+        statuses,
+        accountSlugs,
+        byslug,
+        homeStatus,
+        checking,
+        homeEnvs,
+        askStatus,
+        deployment,
+        t
+    ]);
 
     const [search, setSearch] = useState("");
     const typed = useDeferredValue(search);
@@ -512,7 +608,10 @@ export function ModelKeysView({
     });
     const sortBy = (order: ConnectionSort) => setSort((current) => nextSort(current, order));
     const applied = useMemo(() => ({ ...filters, query: typed }), [filters, typed]);
-    const arranged = useMemo(() => arrangeConnections(entries, applied, sort), [entries, applied, sort]);
+    const arranged = useMemo(
+        () => arrangeConnections(entries, applied, sort),
+        [entries, applied, sort]
+    );
     // Rows are chosen the way Drive's file list chooses them. Only stored rows
     // can be: the deployment's keys shown on an account's table are not its own.
     const selectable = Boolean(actions.removeMany);
@@ -528,7 +627,8 @@ export function ModelKeysView({
     const reorderReason = sortedOtherwise
         ? t("modelKeys.table.sortedNote")
         : t("modelKeys.table.filteredNote");
-    const showStatus = Boolean(statuses) || homeSignins.length > 0 || (deployment?.rows.length ?? 0) > 0;
+    const showStatus =
+        Boolean(statuses) || homeSignins.length > 0 || (deployment?.rows.length ?? 0) > 0;
 
     const providerOptions = useMemo(() => {
         const names = new Map(entries.map((entry) => [entry.provider, entry.providerName]));
@@ -536,7 +636,11 @@ export function ModelKeysView({
             { value: "all", label: t("modelKeys.table.allProviders") },
             ...[...names.entries()]
                 .sort((a, b) => a[1].localeCompare(b[1]))
-                .map(([value, label]) => ({ value, label }))
+                .map(([value, label]) => ({
+                    value,
+                    label,
+                    icon: <IntegrationLogo slug={value} name={label} className="size-4" />
+                }))
         ];
     }, [entries, t]);
     const kindOptions = useMemo(() => {
@@ -634,6 +738,26 @@ export function ModelKeysView({
         return null;
     };
 
+    const saveAudience = async (key: ModelKeyView, next: KeyAudience): Promise<string | null> => {
+        if (!actions.audience) return null;
+        const previous = rows;
+        setRows(rows.map((row) => (row.id === key.id ? { ...row, audience: next } : row)));
+        let failure: string | null = null;
+        const result = await runAction(
+            () => actions.audience!({ id: key.id, audience: next }),
+            (message) => {
+                failure = message;
+            }
+        );
+        if (!result || result.error) {
+            setRows(previous);
+            return result?.error ?? failure ?? t("modelKeys.audience.failed");
+        }
+        setAudiencing(null);
+        router.refresh();
+        return null;
+    };
+
     // One write for every chosen row. The rows leave the table at once; any the
     // server did not remove come back, with its reason.
     const removeChosen = async () => {
@@ -720,12 +844,17 @@ export function ModelKeysView({
 
             {signoutOffer ? (
                 <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border px-3 py-2">
-                    <p className="min-w-0 flex-1 text-sm">
+                    <p className="min-w-0 flex-[1_1_16rem] text-sm">
                         {t("modelKeys.signoutOffer", {
                             tool: signoutOffer.serves[0]?.label ?? signoutOffer.label
                         })}
                     </p>
-                    <Button size="sm" variant="ghost" onClick={() => setSignoutOffer(null)}>
+                    <Button
+                        className="ms-auto"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setSignoutOffer(null)}
+                    >
                         {t("modelKeys.signoutKeep")}
                     </Button>
                     <Button size="sm" variant="outline" onClick={() => void signOut(signoutOffer)}>
@@ -744,9 +873,15 @@ export function ModelKeysView({
                         <h2 className="text-sm font-medium">{copy.title}</h2>
                         <p className="text-muted-foreground text-xs">{copy.hint}</p>
                     </div>
-                    <Button size="sm" className="shrink-0" onClick={() => (inHub ? setConnecting(true) : setAdding(true))}>
+                    <Button
+                        size="sm"
+                        className="shrink-0"
+                        onClick={() => (inHub ? setConnecting(true) : setAdding(true))}
+                    >
                         <Plus className="size-4 shrink-0" />
-                        {inHub ? t("modelKeys.connect.addConnection") : (copy.action ?? t("modelKeys.addKey"))}
+                        {inHub
+                            ? t("modelKeys.connect.addConnection")
+                            : (copy.action ?? t("modelKeys.addKey"))}
                     </Button>
                 </div>
 
@@ -766,9 +901,12 @@ export function ModelKeysView({
                         {providerOptions.length > 2 ? (
                             <Select
                                 value={filters.provider}
-                                onValueChange={(value) => setFilters((current) => ({ ...current, provider: value }))}
+                                onValueChange={(value) =>
+                                    setFilters((current) => ({ ...current, provider: value }))
+                                }
                                 aria-label={t("modelKeys.table.providerLabel")}
                                 className="w-44"
+                                searchable
                                 options={providerOptions}
                             />
                         ) : null}
@@ -776,7 +914,10 @@ export function ModelKeysView({
                             <Select
                                 value={filters.kind}
                                 onValueChange={(value) =>
-                                    setFilters((current) => ({ ...current, kind: value as ConnectionFilters["kind"] }))
+                                    setFilters((current) => ({
+                                        ...current,
+                                        kind: value as ConnectionFilters["kind"]
+                                    }))
                                 }
                                 aria-label={t("modelKeys.table.kindLabel")}
                                 className="w-44"
@@ -786,7 +927,10 @@ export function ModelKeysView({
                         <Select
                             value={filters.status}
                             onValueChange={(value) =>
-                                setFilters((current) => ({ ...current, status: value as ConnectionFilters["status"] }))
+                                setFilters((current) => ({
+                                    ...current,
+                                    status: value as ConnectionFilters["status"]
+                                }))
                             }
                             aria-label={t("modelKeys.table.statusLabel")}
                             className="w-44"
@@ -800,11 +944,11 @@ export function ModelKeysView({
 
                 {!reorderable && rows.length > 1 ? (
                     <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                        <span className="min-w-0 flex-1">{reorderReason}</span>
+                        <span className="min-w-0 flex-[1_1_16rem]">{reorderReason}</span>
                         <Button
                             size="sm"
                             variant="ghost"
-                            className="shrink-0"
+                            className="ms-auto shrink-0"
                             onClick={() => {
                                 setSort({ order: "priority", direction: "asc" });
                                 setSearch("");
@@ -826,10 +970,20 @@ export function ModelKeysView({
                     >
                         {actions.toggleMany ? (
                             <>
-                                <Button size="sm" variant="secondary" disabled={bulkBusy} onClick={() => void toggleChosen(true)}>
+                                <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    disabled={bulkBusy}
+                                    onClick={() => void toggleChosen(true)}
+                                >
                                     {t("modelKeys.bulk.turnOn")}
                                 </Button>
-                                <Button size="sm" variant="secondary" disabled={bulkBusy} onClick={() => void toggleChosen(false)}>
+                                <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    disabled={bulkBusy}
+                                    onClick={() => void toggleChosen(false)}
+                                >
                                     {t("modelKeys.bulk.turnOff")}
                                 </Button>
                             </>
@@ -867,7 +1021,12 @@ export function ModelKeysView({
                                     sort={sort}
                                     onSort={sortBy}
                                 />
-                                <SortHeader label={t("modelKeys.provider")} order="provider" sort={sort} onSort={sortBy} />
+                                <SortHeader
+                                    label={t("modelKeys.provider")}
+                                    order="provider"
+                                    sort={sort}
+                                    onSort={sortBy}
+                                />
                                 {/* w-full max-w-0: the name is the column that gives, so
                                     a long one truncates instead of spilling the table
                                     sideways. */}
@@ -878,7 +1037,9 @@ export function ModelKeysView({
                                     sort={sort}
                                     onSort={sortBy}
                                 />
-                                <th className={`${columns.key.cell} whitespace-nowrap px-3 py-2 font-medium`}>
+                                <th
+                                    className={`${columns.key.cell} whitespace-nowrap px-3 py-2 font-medium`}
+                                >
                                     {t("modelKeys.key")}
                                 </th>
                                 {showStatus ? (
@@ -890,7 +1051,9 @@ export function ModelKeysView({
                                         onSort={sortBy}
                                     />
                                 ) : null}
-                                <th className={`${columns.expires.cell} whitespace-nowrap px-3 py-2 font-medium`}>
+                                <th
+                                    className={`${columns.expires.cell} whitespace-nowrap px-3 py-2 font-medium`}
+                                >
                                     {t("modelKeys.expires")}
                                 </th>
                                 <SortHeader
@@ -906,8 +1069,13 @@ export function ModelKeysView({
                         <tbody>
                             {arranged.length === 0 ? (
                                 <tr>
-                                    <td colSpan={(showStatus ? 8 : 7) + (selectable ? 1 : 0)} className="text-muted-foreground px-3 py-8 text-center">
-                                        {entries.length === 0 ? copy.empty : t("modelKeys.table.noMatch")}
+                                    <td
+                                        colSpan={(showStatus ? 8 : 7) + (selectable ? 1 : 0)}
+                                        className="text-muted-foreground px-3 py-8 text-center"
+                                    >
+                                        {entries.length === 0
+                                            ? copy.empty
+                                            : t("modelKeys.table.noMatch")}
                                     </td>
                                 </tr>
                             ) : (
@@ -941,18 +1109,37 @@ export function ModelKeysView({
                                             reorderReason={reorderReason}
                                             onMove={move}
                                             onEdit={() => setEditing(row)}
+                                            onSignInAgain={
+                                                statuses?.[row.id]?.reason === "signin" &&
+                                                assist?.signins.some((one) => one.slug === row.provider)
+                                                    ? () => {
+                                                          setSignInAgain(true);
+                                                          setEditing(row);
+                                                      }
+                                                    : null
+                                            }
                                             onRemove={() => void remove(row)}
                                             choose={
                                                 selectable
                                                     ? {
                                                           chosen: selection.isChosen(row.id),
-                                                          onPress: (event) => selection.pressBox(row.id, event),
-                                                          onRowPress: (event) => selection.pressRow(row.id, event)
+                                                          onPress: (event) =>
+                                                              selection.pressBox(row.id, event),
+                                                          onRowPress: (event) =>
+                                                              selection.pressRow(row.id, event)
                                                       }
                                                     : null
                                             }
-                                            onToggle={toggle ? (enabled) => void toggle(row, enabled) : null}
-                                            status={showStatus ? (statuses?.[row.id] ?? null) : undefined}
+                                            onToggle={
+                                                toggle
+                                                    ? (enabled) => void toggle(row, enabled)
+                                                    : null
+                                            }
+                                            status={
+                                                showStatus
+                                                    ? (statuses?.[row.id] ?? null)
+                                                    : undefined
+                                            }
                                             onLimits={
                                                 // Only a key the router spends has limits: an agent's
                                                 // account in the same list is not one, though its
@@ -966,11 +1153,17 @@ export function ModelKeysView({
                                                     : null
                                             }
                                             onRevive={revive ? () => void revive(row) : null}
+                                            onAudience={
+                                                canRestrict && !env
+                                                    ? () => setAudiencing(row)
+                                                    : null
+                                            }
                                             machine={
                                                 signin
                                                     ? {
                                                           status: machineStatusOf(row, signin.env),
-                                                          onSignIn: () => setRunning({ signin, mode: "login" }),
+                                                          onSignIn: () =>
+                                                              setRunning({ signin, mode: "login" }),
                                                           onSignOut: canSignOut(signin)
                                                               ? () => void signOut(signin)
                                                               : null
@@ -984,7 +1177,9 @@ export function ModelKeysView({
                         </tbody>
                     </table>
                 </div>
-                {deployment?.note ? <p className="text-muted-foreground text-xs">{deployment.note}</p> : null}
+                {deployment?.note ? (
+                    <p className="text-muted-foreground text-xs">{deployment.note}</p>
+                ) : null}
             </section>
             {running && assist ? (
                 <SigninDialog
@@ -1002,7 +1197,8 @@ export function ModelKeysView({
                     }}
                     onClose={() => {
                         // A sign-out that did not finish: the offer is back.
-                        if (running.mode === "logout" && offerBack.current) setSignoutOffer(offerBack.current);
+                        if (running.mode === "logout" && offerBack.current)
+                            setSignoutOffer(offerBack.current);
                         offerBack.current = null;
                         setRunning(null);
                         setStatusTick((tick) => tick + 1);
@@ -1062,13 +1258,27 @@ export function ModelKeysView({
                     action={copy.action}
                     assist={assist}
                     existing={editing}
+                    startSignedIn={signInAgain}
                     takenNames={namesTaken(rows, editing.id)}
-                    onClose={() => setEditing(null)}
+                    onClose={() => {
+                        setEditing(null);
+                        setSignInAgain(false);
+                    }}
                     onSaved={(warning) => {
                         setEditing(null);
+                        setSignInAgain(false);
                         setNotice(warning ?? null);
                         router.refresh();
                     }}
+                />
+            ) : null}
+            {audiencing && audience ? (
+                <KeyAudienceDialog
+                    key={audiencing.id}
+                    keyRow={audiencing}
+                    actions={audience}
+                    onClose={() => setAudiencing(null)}
+                    onSave={(next) => saveAudience(audiencing, next)}
                 />
             ) : null}
             {limiting ? (
@@ -1108,12 +1318,19 @@ function DeploymentRow({
     const t = useTranslations("components");
     const label = yours ? t("modelKeys.table.usingYours") : t("modelKeys.table.usingDeployment");
     const badge = (
-        <Badge variant={yours ? "neutral" : "primary"} className="min-w-0 shrink truncate" title={label}>
+        <Badge
+            variant={yours ? "neutral" : "primary"}
+            className="min-w-0 shrink truncate"
+            title={label}
+        >
             {label}
         </Badge>
     );
     return (
-        <tr className="border-t border-border bg-surface/30" title={t("modelKeys.table.deploymentHint")}>
+        <tr
+            className="border-t border-border bg-surface/30"
+            title={t("modelKeys.table.deploymentHint")}
+        >
             {selectable ? <td className="px-2 py-2" /> : null}
             <td className="px-2 py-2">
                 <span className="sr-only">{t("modelKeys.table.readOnly")}</span>
@@ -1128,10 +1345,17 @@ function DeploymentRow({
             </td>
             <td className="w-full max-w-0 px-3 py-2">
                 <span className="flex min-w-0 items-center gap-2">
-                    <span className="text-muted-foreground min-w-0 truncate" title={t("modelKeys.table.deploymentName")}>
+                    <span
+                        className="text-muted-foreground min-w-0 truncate"
+                        title={t("modelKeys.table.deploymentName")}
+                    >
                         {t("modelKeys.table.deploymentName")}
                     </span>
-                    {showStatus ? <span className={`flex min-w-0 ${columns.status.fold}`}>{badge}</span> : badge}
+                    {showStatus ? (
+                        <span className={`flex min-w-0 ${columns.status.fold}`}>{badge}</span>
+                    ) : (
+                        badge
+                    )}
                 </span>
             </td>
             <td className={`${columns.key.cell} px-3 py-2`} />
@@ -1147,6 +1371,48 @@ function DeploymentRow({
  * fixes it. Signed in says nothing - the row being listed is what that means -
  * and neither does a login nobody could check yet.
  */
+/**
+ * Beside a key whose provider is being retired or is gone: one word on the row,
+ * the whole sentence (why, and where to move) on hover and to a screen reader.
+ */
+function LifecycleBadge({
+    lifecycle,
+    provider,
+    t
+}: {
+    lifecycle: ProviderRowLifecycle;
+    provider: string;
+    t: NamespaceTranslator<"components">;
+}) {
+    const reason = t(`modelKeys.lifecycle.reason.${lifecycle.reason}`);
+    const sentence = [
+        t(
+            lifecycle.state === "removed"
+                ? "modelKeys.lifecycle.removedNote"
+                : "modelKeys.lifecycle.deprecatedNote",
+            {
+                provider,
+                reason
+            }
+        ),
+        lifecycle.replacement
+            ? t("modelKeys.lifecycle.moveTo", { replacement: lifecycle.replacement.name })
+            : null
+    ]
+        .filter(Boolean)
+        .join(" ");
+    return (
+        <Badge
+            variant={lifecycle.state === "removed" ? "danger" : "warning"}
+            className="shrink-0"
+            title={sentence}
+        >
+            <span aria-hidden>{t(`modelKeys.lifecycle.${lifecycle.state}`)}</span>
+            <span className="sr-only">{sentence}</span>
+        </Badge>
+    );
+}
+
 function MachineProblem({
     status,
     onSignIn,
@@ -1162,7 +1428,12 @@ function MachineProblem({
             <Badge variant="danger" className="shrink-0">
                 {t("modelKeys.statusOut")}
             </Badge>
-            <Button variant="outline" size="sm" className="h-6 shrink-0 px-2 text-xs" onClick={onSignIn}>
+            <Button
+                variant="outline"
+                size="sm"
+                className="h-6 shrink-0 px-2 text-xs"
+                onClick={onSignIn}
+            >
                 {t("modelKeys.homeSignin")}
             </Button>
         </span>
@@ -1195,10 +1466,17 @@ const STATUS_POLLS = 15;
 
 /** Whether two status reads say the same thing, so an unchanged answer keeps
  *  the rows as they are. */
-function sameStatuses(current: Record<string, SigninStatus>, next: Record<string, SigninStatus>): boolean {
+function sameStatuses(
+    current: Record<string, SigninStatus>,
+    next: Record<string, SigninStatus>
+): boolean {
     return Object.entries(next).every(([env, one]) => {
         const was = current[env];
-        return was?.state === one.state && was.lastKnown === one.lastKnown && was.checkedAt === one.checkedAt;
+        return (
+            was?.state === one.state &&
+            was.lastKnown === one.lastKnown &&
+            was.checkedAt === one.checkedAt
+        );
     });
 }
 
@@ -1212,11 +1490,13 @@ function KeyRow({
     reorderReason,
     onMove,
     onEdit,
+    onSignInAgain = null,
     onRemove,
     onToggle,
     status,
     onLimits,
     onRevive,
+    onAudience = null,
     choose = null,
     machine = null
 }: {
@@ -1230,12 +1510,16 @@ function KeyRow({
     reorderReason: string;
     onMove: (from: number, to: number) => void;
     onEdit: () => void;
+    /** Set on a stored login the issuer refused: opens its sign-in. */
+    onSignInAgain?: (() => void) | null;
     onRemove: () => void;
     onToggle: ((enabled: boolean) => void) | null;
     /** Undefined where the table shows no standing; null for a key it has none for. */
     status?: KeyHealthView | null;
     onLimits?: (() => void) | null;
     onRevive?: (() => void) | null;
+    /** Opens "Available to", on a deployment or organization key. */
+    onAudience?: (() => void) | null;
     /** Where rows can be chosen: whether this one is, and its two ways of being pressed. */
     choose?: {
         chosen: boolean;
@@ -1299,10 +1583,22 @@ function KeyRow({
             ) : null}
             <td className="px-2 py-2" title={reorderable ? undefined : reorderReason}>
                 <div className="flex items-center gap-1">
-                    <GripVertical
-                        className={`text-muted-foreground size-4 shrink-0 ${reorderable ? "cursor-grab" : "opacity-30"}`}
-                        aria-hidden
-                    />
+                    {/* Dragging the row is how the order changes; this handle is the
+                        same move from the keyboard, with the arrow keys. */}
+                    <button
+                        type="button"
+                        disabled={!reorderable}
+                        aria-label={t("modelKeys.reorder", { name: row.name })}
+                        className="flex shrink-0 rounded-sm text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-30"
+                        onKeyDown={(event) => {
+                            if (event.key === "ArrowUp" && index > 0) onMove(index, index - 1);
+                            else if (event.key === "ArrowDown" && index < total - 1) onMove(index, index + 1);
+                            else return;
+                            event.preventDefault();
+                        }}
+                    >
+                        <GripVertical className={`size-4 shrink-0 ${reorderable ? "cursor-grab" : ""}`} aria-hidden />
+                    </button>
                     <span className="text-muted-foreground w-4 shrink-0 text-xs tabular-nums">
                         {index + 1}
                     </span>
@@ -1311,7 +1607,11 @@ function KeyRow({
             <td className="px-3 py-2">
                 {/* Capped, so one long vendor name cannot push the table sideways. */}
                 <div className="flex max-w-40 items-center gap-2">
-                    <IntegrationLogo slug={provider?.logo ?? row.provider} name={label} className="size-4 shrink-0" />
+                    <IntegrationLogo
+                        slug={provider?.logo ?? row.provider}
+                        name={label}
+                        className="size-4 shrink-0"
+                    />
                     <span className="min-w-0 truncate whitespace-nowrap" title={label}>
                         {label}
                     </span>
@@ -1326,16 +1626,35 @@ function KeyRow({
                         column: that column is the first thing dropped on a narrow
                         screen, and "this key is dead" is not a detail to hide. */}
                     {standing ? (
-                        <Badge variant={standing.tone} className={`shrink-0 ${columns.expires.fold}`}>
+                        <Badge
+                            variant={standing.tone}
+                            className={`shrink-0 ${columns.expires.fold}`}
+                        >
                             {standing.label}
                         </Badge>
                     ) : null}
                     {row.enabled ? null : <Badge className="shrink-0">{t("modelKeys.off")}</Badge>}
+                    {onAudience &&
+                    row.audience !== undefined &&
+                    (row.audience === null || !isEveryone(row.audience)) ? (
+                        <Badge className="shrink-0" title={t("modelKeys.audience.restrictedHint")}>
+                            {t("modelKeys.audience.restricted")}
+                        </Badge>
+                    ) : null}
+                    {provider?.lifecycle ? (
+                        <LifecycleBadge lifecycle={provider.lifecycle} provider={label} t={t} />
+                    ) : null}
                     {/* The standing rides with the name below sm, where its own
                         column is dropped; a ready key says nothing there. */}
                     {machine && machine.status?.state === "out" ? (
-                        <span className={`shrink-0 ${status === undefined ? "" : columns.status.fold}`}>
-                            <MachineProblem status={machine.status} onSignIn={machine.onSignIn} t={t} />
+                        <span
+                            className={`shrink-0 ${status === undefined ? "" : columns.status.fold}`}
+                        >
+                            <MachineProblem
+                                status={machine.status}
+                                onSignIn={machine.onSignIn}
+                                t={t}
+                            />
                         </span>
                     ) : status && status.state !== "ready" ? (
                         <span className={`shrink-0 ${columns.status.fold}`}>
@@ -1366,8 +1685,14 @@ function KeyRow({
                     {machine && machine.status?.state === "out" ? (
                         <MachineProblem status={machine.status} onSignIn={machine.onSignIn} t={t} />
                     ) : status && (!machine || status.state !== "ready") ? (
-                        <div className="max-w-56">
+                        <div className="flex max-w-56 flex-col items-start gap-1">
                             <KeyStanding status={status} />
+                            {onSignInAgain && status.reason === "signin" ? (
+                                <Button size="sm" variant="outline" onClick={onSignInAgain}>
+                                    <LogIn className="size-4 shrink-0" />
+                                    {t("modelKeys.signInAgain")}
+                                </Button>
+                            ) : null}
                         </div>
                     ) : null}
                 </td>
@@ -1384,11 +1709,13 @@ function KeyRow({
                     <span className="text-muted-foreground">{t("modelKeys.never")}</span>
                 )}
             </td>
-            <td className={`text-muted-foreground ${columns.lastUsed.cell} whitespace-nowrap px-3 py-2`}>
+            <td
+                className={`text-muted-foreground ${columns.lastUsed.cell} whitespace-nowrap px-3 py-2`}
+            >
                 {row.lastUsedAt ? <RelativeTime iso={row.lastUsedAt} /> : t("modelKeys.never")}
             </td>
             <td className="px-3 py-2">
-                <div className="flex items-center justify-end gap-1">
+                <div className="flex flex-nowrap items-center justify-end gap-1">
                     {onToggle ? (
                         <span
                             className="me-1 inline-flex"
@@ -1438,33 +1765,22 @@ function KeyRow({
                                 </DropdownMenuItem>
                             ) : null}
                             {machine ? <DropdownMenuSeparator /> : null}
-                            {onRevive && status && isCoolingState(status.state) ? (
+                            {onRevive && status && status.reason !== "signin" && isCoolingState(status.state) ? (
                                 <DropdownMenuItem onSelect={onRevive}>
                                     <RotateCcw />
                                     {t("modelKeys.status.revive")}
                                 </DropdownMenuItem>
                             ) : null}
-                            <DropdownMenuItem
-                                disabled={!reorderable || index === 0}
-                                onSelect={() => onMove(index, index - 1)}
-                            >
-                                <ChevronUp />
-                                {t("modelKeys.moveUp")}
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                                disabled={!reorderable || index === total - 1}
-                                onSelect={() => onMove(index, index + 1)}
-                            >
-                                <ChevronDown />
-                                {t("modelKeys.moveDown")}
-                            </DropdownMenuItem>
-                            {reorderable ? null : (
-                                <p className="max-w-56 px-2 py-1 text-xs text-muted-foreground">{reorderReason}</p>
-                            )}
                             {onLimits ? (
                                 <DropdownMenuItem onSelect={onLimits}>
                                     <Gauge />
                                     {t("modelKeys.limits.action")}
+                                </DropdownMenuItem>
+                            ) : null}
+                            {onAudience ? (
+                                <DropdownMenuItem onSelect={onAudience}>
+                                    <UsersRound />
+                                    {t("modelKeys.audience.action")}
                                 </DropdownMenuItem>
                             ) : null}
                             <DropdownMenuSeparator />
@@ -1496,6 +1812,7 @@ function KeyDialog({
     action,
     assist,
     existing,
+    startSignedIn = false,
     takenNames,
     onClose,
     onSaved
@@ -1513,6 +1830,8 @@ function KeyDialog({
     assist?: AssistedSignin;
     /** The key being edited, or null when this is a new one. */
     existing: ModelKeyView | null;
+    /** Open on the sign-in at once: an existing login that has to be redone. */
+    startSignedIn?: boolean;
     /** Every name this owner already uses, lowercased, minus the row being
      *  edited. The server holds the same rule; this is so somebody finds out
      *  while typing rather than after pasting a key and pressing Save. */
@@ -1527,9 +1846,13 @@ function KeyDialog({
     );
     // The row the async picker answered with, which the table's list may lack.
     const [picked, setPicked] = useState<ProviderRow | null>(existing ? null : (initial ?? null));
-    const [name, setName] = useState(existing?.name ?? "");
+    const [name, setName] = useState(
+        existing?.name ?? (initial ? nextFreeName(keyNameBase(initial.name), takenNames) : "")
+    );
+    // Set once somebody types a name: from then on a provider change leaves it.
+    const nameEdited = useRef(false);
     const [secret, setSecret] = useState("");
-    const [signingIn, setSigningIn] = useState(false);
+    const [signingIn, setSigningIn] = useState(startSignedIn);
     // Whose account this is, once the login says. Carried to the write so the
     // stored row can show an address rather than only the name somebody typed.
     const [identity, setIdentity] = useState<Record<string, string>>({});
@@ -1548,12 +1871,25 @@ function KeyDialog({
         (picked?.slug === provider ? picked : null) ??
         providers.find((row) => row.slug === provider) ??
         null;
+    // A new key starts on the next free name for its provider ("OpenAI-2" when
+    // "OpenAI" is in use), so the field is valid before anybody touches it.
+    const entryName = entry?.name ?? "";
+    useEffect(() => {
+        if (existing || nameEdited.current || entryName === "") return;
+        setName(nextFreeName(keyNameBase(entryName), takenNames));
+    }, [existing, entryName, takenNames]);
     // The machine's own login holds no key: only its name and end date change.
     const machine = existing !== null && machineLoginEnv(existing.config) !== null;
+    // A cloud account is edited by its method and fields, not by a pasted key.
+    const cloud = useCloudKeyEdit(
+        existing?.id ?? "",
+        existing?.provider ?? "",
+        machine ? undefined : actions.cloudRead
+    );
     const nameCheck = modelKeyNameSchema.safeParse(name);
     const taken = takenNames.has(name.trim().toLowerCase());
     const nameError =
-        touched && name.length > 0
+        (touched || taken) && name.length > 0
             ? taken
                 ? t("modelKeys.nameTaken")
                 : nameCheck.success
@@ -1563,7 +1899,8 @@ function KeyDialog({
     // A gateway with no token is a real setup - plenty accept unauthenticated
     // calls from inside the network - so only a provider needs the field filled.
     const secretReady =
-        secret.trim().length >= 8 || (entry?.isGateway ?? false) || existing !== null;
+        (cloud ? cloud.kind !== "loading" && (cloud.kind === "signin" || cloud.ready) : false) ||
+        (!cloud && (secret.trim().length >= 8 || (entry?.isGateway ?? false) || existing !== null));
     const gatewayReady =
         !entry?.isGateway || (gateway.baseUrl.trim().length > 0 && gateway.model.trim().length > 0);
     // Asked for where it can matter: an Anthropic key whose prefix says it acts
@@ -1597,6 +1934,7 @@ function KeyDialog({
     const unchanged =
         existing !== null &&
         secret.trim() === "" &&
+        !(cloud?.kind === "fields" && cloud.dirty) &&
         !isDirty(
             {
                 name: existing.name,
@@ -1626,6 +1964,24 @@ function KeyDialog({
         const typed = secret.trim();
         const ends = expiresAt?.toISOString() ?? null;
         const named = showWorkspace && typedWorkspace.length > 0 ? typedWorkspace : undefined;
+        if (existing && cloud?.kind === "fields" && actions.cloudSave) {
+            const saved = await runAction(
+                () =>
+                    actions.cloudSave!({
+                        id: existing.id,
+                        name: name.trim(),
+                        credential: cloud.credential,
+                        expiresAt: ends
+                    }),
+                setError
+            );
+            setBusy(false);
+            if (!saved) return;
+            if (saved.reason) setError(cloud.failureText(saved.reason));
+            else if (saved.error) setError(saved.error);
+            else onSaved(saved.warning);
+            return;
+        }
         const result = await runAction(
             () =>
                 existing
@@ -1686,7 +2042,11 @@ function KeyDialog({
                                 : (action ?? t("modelKeys.addProviderKey"))}
                         </DialogTitle>
                         <DialogDescription>
-                            {existing ? t("modelKeys.editHint") : adding}
+                            {existing
+                                ? cloud
+                                    ? t("modelKeys.editHintCloud")
+                                    : t("modelKeys.editHint")
+                                : adding}
                         </DialogDescription>
                     </DialogHeader>
 
@@ -1707,41 +2067,39 @@ function KeyDialog({
                                         {entry?.name ?? existing.provider}
                                     </span>
                                 </span>
+                            ) : searchProviders ? (
+                                <ProviderSelect
+                                    read={searchProviders}
+                                    value={provider}
+                                    selectedLabel={entry?.name}
+                                    onChange={(slug, row) => {
+                                        setProvider(slug);
+                                        setPicked(row);
+                                    }}
+                                    disabled={busy}
+                                />
                             ) : (
-                                searchProviders ? (
-                                    <ProviderSelect
-                                        read={searchProviders}
-                                        value={provider}
-                                        selectedLabel={entry?.name}
-                                        onChange={(slug, row) => {
-                                            setProvider(slug);
-                                            setPicked(row);
-                                        }}
-                                        disabled={busy}
-                                    />
-                                ) : (
-                                    <SearchableSelect
-                                        value={provider}
-                                        onValueChange={setProvider}
-                                        options={providers.map((row) => ({
-                                            value: row.slug,
-                                            label: row.name,
-                                            icon: (
-                                                <IntegrationLogo
-                                                    slug={row.slug}
-                                                    name={row.name}
-                                                    className="size-4 shrink-0"
-                                                />
-                                            )
-                                        }))}
-                                        disabled={busy}
-                                        placeholder={t("providerSelect.pick")}
-                                        searchPlaceholder={t("providerSelect.search")}
-                                        emptyText={t("providerSelect.none")}
-                                        aria-label={t("providerSelect.pick")}
-                                        className="h-9"
-                                    />
-                                )
+                                <SearchableSelect
+                                    value={provider}
+                                    onValueChange={setProvider}
+                                    options={providers.map((row) => ({
+                                        value: row.slug,
+                                        label: row.name,
+                                        icon: (
+                                            <IntegrationLogo
+                                                slug={row.slug}
+                                                name={row.name}
+                                                className="size-4 shrink-0"
+                                            />
+                                        )
+                                    }))}
+                                    disabled={busy}
+                                    placeholder={t("providerSelect.pick")}
+                                    searchPlaceholder={t("providerSelect.search")}
+                                    emptyText={t("providerSelect.none")}
+                                    aria-label={t("providerSelect.pick")}
+                                    className="h-9"
+                                />
                             )}
                         </label>
 
@@ -1753,6 +2111,7 @@ function KeyDialog({
                                 autoComplete="off"
                                 aria-invalid={nameError !== null}
                                 onChange={(event) => {
+                                    nameEdited.current = true;
                                     setName(event.target.value);
                                     setTouched(true);
                                 }}
@@ -1795,7 +2154,10 @@ function KeyDialog({
                                             inputMode="numeric"
                                             placeholder="200000"
                                             onChange={(event) =>
-                                                setGateway({ ...gateway, context: event.target.value })
+                                                setGateway({
+                                                    ...gateway,
+                                                    context: event.target.value
+                                                })
                                             }
                                         />
                                     </label>
@@ -1824,9 +2186,9 @@ function KeyDialog({
                             button outside this form would be asking somebody to pick
                             the agent twice for one credential - once on a card and
                             once here. */}
-                        {signin && !existing ? (
+                        {signin && (!existing || startSignedIn) ? (
                             <div className="border-primary/40 bg-primary/10 flex flex-wrap items-center gap-2 rounded-md border p-3">
-                                <div className="min-w-0 flex-1">
+                                <div className="min-w-0 flex-[1_1_16rem]">
                                     <p className="text-sm">{t("modelKeys.canSignIn")}</p>
                                     <p className="text-muted-foreground text-xs">
                                         {t("modelKeys.canSignInHint", {
@@ -1834,14 +2196,47 @@ function KeyDialog({
                                         })}
                                     </p>
                                 </div>
-                                <Button size="sm" onClick={() => setSigningIn(true)} disabled={busy}>
+                                <Button
+                                    className="ms-auto"
+                                    size="sm"
+                                    onClick={() => setSigningIn(true)}
+                                    disabled={busy}
+                                >
                                     <Wand2 className="size-4 shrink-0" />
                                     {t("modelKeys.signInHere")}
                                 </Button>
                             </div>
                         ) : null}
 
-                        {machine ? null : (
+                        {cloud ? (
+                            cloud.kind === "loading" ? (
+                                <div
+                                    className="bg-surface h-24 animate-pulse rounded-md"
+                                    aria-hidden="true"
+                                />
+                            ) : cloud.kind === "fields" ? (
+                                <div className="flex min-w-0 flex-col gap-3">
+                                    {cloud.raw ? (
+                                        <p className="border-warning-edge bg-warning-soft text-warning-ink rounded-md border p-3 text-xs">
+                                            {t("modelKeys.cloudRaw")}
+                                        </p>
+                                    ) : null}
+                                    <CloudFields
+                                        provider={existing!.provider as CloudProvider}
+                                        method={cloud.method}
+                                        onMethod={(next) => {
+                                            cloud.setMethod(next);
+                                            setError(null);
+                                        }}
+                                        values={cloud.values}
+                                        set={cloud.set}
+                                        invalid={cloud.invalid}
+                                        kept={cloud.kept}
+                                        skip={EDIT_SKIP}
+                                    />
+                                </div>
+                            ) : null
+                        ) : machine ? null : (
                             <label className="flex flex-col gap-1 text-sm">
                                 {entry?.apiKeyLabel ?? t("modelKeys.apiKey")}
                                 <Input
@@ -1933,7 +2328,7 @@ function KeyDialog({
 
                         {error ? <p className="text-danger text-sm">{error}</p> : null}
 
-                        <div className="flex items-center justify-end gap-2">
+                        <div className="flex flex-wrap items-center justify-end gap-2">
                             {entry?.createUrl && !existing ? (
                                 <a
                                     href={entry.createUrl}
@@ -1969,12 +2364,14 @@ function KeyDialog({
             {signingIn && signin && assist ? (
                 <SigninDialog
                     signin={signin}
+                    takenNames={takenNames}
                     actions={{
                         ...assist.actions,
                         save: async (value: string, found, chosen: string) => {
                             setSecret(value);
                             setIdentity(found as Record<string, string>);
-                            if (!name.trim()) setName(chosen);
+                            // The dialog asked for the name last, opened on a free one.
+                            if (chosen.trim()) setName(chosen);
                             return {};
                         }
                     }}

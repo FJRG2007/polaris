@@ -52,7 +52,7 @@ describe("hospitality device work by role", () => {
         render(<DeviceWork name="Grill" role="kds" />);
         expect(await screen.findByText("kitchen-screen")).toBeTruthy();
         const tabs = within(screen.getByRole("navigation", { name: "tabs.label" }));
-        expect(tabs.getAllByRole("button").map((b) => b.textContent)).toEqual(["tabs.kitchen", "tabs.pass", "tabs.calling", "tabs.clock"]);
+        expect(tabs.getAllByRole("button").map((b) => b.textContent)).toEqual(["tabs.kitchen", "tabs.pass", "tabs.calling", "tabs.clock", "view.button"]);
         // How this screen looks is set from the strip itself, outside the tabs that scroll.
         expect(screen.getByRole("button", { name: "view.title" }).textContent).toBe("view.button");
     });

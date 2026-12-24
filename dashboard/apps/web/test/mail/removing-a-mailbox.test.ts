@@ -45,7 +45,8 @@ describe("everything a mailbox holds", () => {
             "MailAutoReply",
             "MailSpamToken",
             "MailSpamReputation",
-            "MailSpamFeedback"
+            "MailSpamFeedback",
+            "MailSpamFiled"
         ]) {
             const body = schema.slice(schema.indexOf(`model ${model} {`));
             const relation = body.slice(0, body.indexOf("\n}"));

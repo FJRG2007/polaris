@@ -272,7 +272,7 @@ export function HomeView({
                 <Card>
                     <CardBody className="flex flex-wrap items-center gap-3 p-4">
                         <Play className="size-4 text-primary" />
-                        <div className="min-w-0 flex-1">
+                        <div className="min-w-0 flex-[1_1_16rem]">
                             <p className="truncate text-sm font-medium">{timer.taskName}</p>
                             <p className="text-xs text-muted-foreground">
                                 {t("home.runningSince", {
@@ -287,7 +287,7 @@ export function HomeView({
                                 await runAction(() => actions.stopTimerAction(), setError);
                                 refresh();
                             }}
-                            className="inline-flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs transition-colors hover:bg-muted"
+                            className="ms-auto inline-flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs transition-colors hover:bg-muted"
                         >
                             <Square className="size-3.5" /> {t("timesheet.stop")}
                         </button>

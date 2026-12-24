@@ -65,7 +65,8 @@ const DRIVE_OFF_REASON =
 export const MAX_GOOGLE_EXPORT_BYTES = 10 * 1024 * 1024;
 
 /** The Google types Office deals in, what each is exported as, and what it
- *  becomes here. Slides have no Office importer yet, so `kind` is null. */
+ *  becomes here. A presentation is opened as a copy and never saved back: the
+ *  writer for that carries only the words (see `googleMimeFor`). */
 export const GOOGLE_OFFICE_TYPES = {
     "application/vnd.google-apps.document": {
         extension: "docx",
@@ -80,11 +81,11 @@ export const GOOGLE_OFFICE_TYPES = {
     "application/vnd.google-apps.presentation": {
         extension: "pptx",
         mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-        kind: null
+        kind: "slides"
     }
 } as const satisfies Record<
     string,
-    { extension: string; mime: string; kind: core.OfficeKind | null }
+    { extension: string; mime: string; kind: core.OfficeKind }
 >;
 
 export type GoogleOfficeMime = keyof typeof GOOGLE_OFFICE_TYPES;
@@ -250,8 +251,6 @@ export interface GoogleOfficeFile {
     readonly name: string;
     readonly mime: GoogleOfficeMime;
     readonly modifiedAt: string | null;
-    /** Whether Office can open it. */
-    readonly importable: boolean;
     readonly link: string | null;
 }
 
@@ -301,7 +300,6 @@ export async function listGoogleOfficeFiles(
                           name: file.name,
                           mime: file.mimeType,
                           modifiedAt: file.modifiedTime ?? null,
-                          importable: GOOGLE_OFFICE_TYPES[file.mimeType].kind !== null,
                           link: file.webViewLink ?? null
                       }
                   ]
@@ -358,7 +356,6 @@ export async function importGoogleFile(
     if (!meta.success) throw new OfficeGoogleError("failed");
     if (!isGoogleOfficeMime(meta.data.mimeType)) throw new OfficeGoogleError("not-supported");
     const target = GOOGLE_OFFICE_TYPES[meta.data.mimeType];
-    if (target.kind === null) throw new OfficeGoogleError("not-supported");
 
     const exportUrl = new URL(`${DRIVE_API}/files/${encodeURIComponent(meta.data.id)}/export`);
     exportUrl.searchParams.set("mimeType", target.mime);

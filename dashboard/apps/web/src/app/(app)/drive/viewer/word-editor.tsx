@@ -304,6 +304,9 @@ export function WordEditor({
     useEffect(() => {
         // A document the fetch cannot reach is a failure worth a sentence rather
         // than a spinner that never stops.
+        // A file on this computer is already here, and a blob: address answers
+        // nothing but GET.
+        if (src.startsWith("blob:")) return;
         let alive = true;
         void fetch(src, { method: "HEAD" })
             .then((response) => {

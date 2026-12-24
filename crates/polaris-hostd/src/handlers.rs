@@ -12,8 +12,10 @@ use std::sync::Mutex;
 
 use serde::Deserialize;
 
+use crate::addresses;
 use crate::config::Config;
 use crate::deploy::{self, DeploySpec};
+use crate::disk_health;
 use crate::docker;
 use crate::gpu;
 use crate::host_security;
@@ -91,11 +93,19 @@ fn capabilities(config: &Config) -> serde_json::Value {
         // (`X-Polaris-Target`, `X-Polaris-Build-Args`). An older daemon ignores
         // both headers, so a dashboard refuses such a build there instead.
         "buildOptions": true,
+        // Lets Polaris's own Matter bridge image, and nothing else, run on the
+        // host's network (mDNS discovery needs it). A dashboard newer than this
+        // daemon keeps the bridge on an isolated network until it updates.
+        "hostNetwork": true,
         "kubernetes": kubernetes,
         "systemd": path_exists("/run/systemd/system"),
         "autoUpdate": config.auto_update,
         // `/v1/ups` can find and drive a UPS: NUT is installed on first use.
         "ups": ups::nut_available(),
+        // `/v1/host/disk-health` reads each disk's NVMe health log, the kernel's
+        // I/O errors and each filesystem's error count. A dashboard newer than
+        // this daemon has no reading of this machine's disks until it updates.
+        "diskHealth": true,
     })
 }
 
@@ -289,6 +299,11 @@ pub fn dispatch<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Respo
         ("POST", "/v1/deploy/dirs/remove") => deploy_dirs_remove(state, req, body),
         ("POST", "/v1/host/security") => host_security_run(req, body),
         ("GET", "/v1/host/gpu") => host_gpu(),
+        ("GET", "/v1/host/disk-health") => host_disk_health(),
+        ("GET", "/v1/host/addresses") => host_addresses(),
+        ("GET", "/v1/host/legs") => host_legs_read(),
+        ("POST", "/v1/host/legs") => host_legs_apply(state, req, body),
+        ("POST", "/v1/host/legs/probe") => host_legs_probe(req, body),
         ("GET", "/v1/ups") => ups_list(),
         ("POST", "/v1/ups/snmp") => ups_snmp(req, body),
         ("POST", "/v1/ups/snmp/set") => ups_snmp_set(req, body),
@@ -423,10 +438,41 @@ fn deploy_up<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Response
     if let Err(msg) = deploy::validate_spec(&spec, &state.config) {
         return Response::bad_request(&msg);
     }
+    // The Matter bridge alone may share the host's network, and only once the
+    // registry has vouched for the image (see the module doc of `deploy`).
+    if let Err(msg) = deploy::verify_host_network_image(&spec) {
+        return Response::text(409, "Conflict", &msg);
+    }
     // Private networks the spec names are created here, because compose refuses to
     // join one another project created (see `networks`).
-    if let Err(msg) = networks::ensure(&spec.networks, false) {
+    if let Err(msg) = networks::ensure(
+        &spec.networks,
+        false,
+        networks::is_connector_project(&spec.project),
+    ) {
         return Response::text(502, "Bad Gateway", &msg);
+    }
+    // A share that is not mounted is refused here, not bound: the volume would be
+    // an empty folder on this machine's own disk, and what is written to it
+    // would never reach the share.
+    #[cfg(unix)]
+    if let Ok(table) = std::fs::read_to_string("/proc/self/mountinfo") {
+        let points = deploy::nas_mount_points(&spec, &state.config);
+        let missing = deploy::unmounted_points(&table, &points);
+        if !missing.is_empty() {
+            let names: Vec<String> = missing
+                .iter()
+                .map(|point| point.to_string_lossy().into_owned())
+                .collect();
+            return Response::text(
+                409,
+                "Conflict",
+                &format!(
+                    "the share for a volume is not mounted on this machine ({}); not starting onto an empty folder",
+                    names.join(", ")
+                ),
+            );
+        }
     }
     let yaml = deploy::render_compose(&spec, &state.config);
     match deploy::compose_up(&state.config, &spec.project, &yaml) {
@@ -586,7 +632,14 @@ fn deploy_stack_up<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Re
     if let Err(msg) = deploy::validate_spec(&spec, &state.config) {
         return Response::bad_request(&msg);
     }
-    if let Err(msg) = networks::ensure(&spec.networks, true) {
+    if deploy::uses_host_network(&spec) {
+        return Response::bad_request("a swarm stack cannot share the host's network");
+    }
+    if let Err(msg) = networks::ensure(
+        &spec.networks,
+        true,
+        networks::is_connector_project(&spec.project),
+    ) {
         return Response::text(502, "Bad Gateway", &msg);
     }
     let yaml = deploy::render_compose(&spec, &state.config);
@@ -1392,6 +1445,70 @@ fn host_security_run<R: Read>(req: &Request, body: &mut R) -> Response {
     }
 }
 
+/// The addresses on the host's own interfaces, so the dashboard - which only
+/// sees its docker bridge - can tell a server that holds its public address
+/// from one behind a router.
+fn host_addresses() -> Response {
+    match addresses::read() {
+        Some(list) => Response::json(200, "OK", &serde_json::json!({ "addresses": list })),
+        None => Response::text(502, "Bad Gateway", "could not read the host's addresses"),
+    }
+}
+
+/// The legs this host holds on isolated networks (see `legs`).
+fn host_legs_read() -> Response {
+    match crate::legs::read() {
+        Ok(report) => Response::json(
+            200,
+            "OK",
+            &serde_json::to_value(&report).unwrap_or_default(),
+        ),
+        Err(msg) => Response::text(502, "Bad Gateway", &msg),
+    }
+}
+
+/// Bring the host to exactly the legs listed, and keep them across a reboot.
+/// A set that would cut the server off is refused whole.
+fn host_legs_apply<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Response {
+    let raw = match read_control_body(req, body) {
+        Ok(b) => b,
+        Err(resp) => return resp,
+    };
+    let request: crate::legs::LegsRequest = match serde_json::from_slice(&raw) {
+        Ok(r) => r,
+        Err(_) => return Response::bad_request("invalid legs request"),
+    };
+    match crate::legs::apply(&request.legs) {
+        Ok(report) => {
+            if let Err(e) = crate::legs::save(&state.config.legs_file(), &request.legs) {
+                eprintln!("polaris-hostd: legs not saved: {e}");
+            }
+            Response::json(
+                200,
+                "OK",
+                &serde_json::to_value(&report).unwrap_or_default(),
+            )
+        }
+        Err(msg) => Response::text(422, "Unprocessable Entity", &msg),
+    }
+}
+
+/// Send a WS-Discovery probe out of every leg and answer what came back.
+fn host_legs_probe<R: Read>(req: &Request, body: &mut R) -> Response {
+    let raw = match read_control_body(req, body) {
+        Ok(b) => b,
+        Err(resp) => return resp,
+    };
+    let request: crate::legs::ProbeRequest = match serde_json::from_slice(&raw) {
+        Ok(r) => r,
+        Err(_) => return Response::bad_request("invalid probe request"),
+    };
+    match crate::legs::probe(&request) {
+        Ok(answers) => Response::json(200, "OK", &serde_json::json!({ "answers": answers })),
+        Err(msg) => Response::text(422, "Unprocessable Entity", &msg),
+    }
+}
+
 /// What the host's NVIDIA cards are doing, as the script's own lines for the
 /// dashboard to parse. `present: false` on a host without the driver, which is
 /// answered from memory and starts nothing.
@@ -1412,6 +1529,25 @@ fn host_gpu() -> Response {
             Response::text(504, "Gateway Timeout", "the GPU reading took too long")
         }
         Err(_) => Response::text(502, "Bad Gateway", "could not read the GPU"),
+    }
+}
+
+/// How every disk in this host is doing, as the daemon read it. Reading asks
+/// each NVMe controller one question and the kernel log, so it is quick, but a
+/// controller that has stopped answering is why this exists: the ask is on a
+/// thread, and a reading that does not come back in time says so.
+fn host_disk_health() -> Response {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = sender.send(disk_health::read());
+    });
+    match receiver.recv_timeout(std::time::Duration::from_secs(20)) {
+        Ok(report) => Response::json(
+            200,
+            "OK",
+            &serde_json::json!({ "available": true, "report": report }),
+        ),
+        Err(_) => Response::text(504, "Gateway Timeout", "the disk reading took too long"),
     }
 }
 
@@ -1873,6 +2009,7 @@ fn run_mount(request: &MountRequest, target: &std::path::Path) -> Result<bool, M
     // lands on `create_dir_all` below, far from the cause.
     if is_mountpoint(target) {
         if mount_answers(target) {
+            let _ = crate::packages::start(mount_helper(&request.kind));
             apply_missing_flags(request, target);
             return Ok(false);
         }
@@ -1898,6 +2035,15 @@ fn run_mount(request: &MountRequest, target: &std::path::Path) -> Result<bool, M
     )))
 }
 
+/// The package that provides the `mount.<type>` helper for `kind`.
+#[cfg(unix)]
+fn mount_helper(kind: &MountKind) -> crate::packages::Tool {
+    match kind {
+        MountKind::Smb => crate::packages::Tool::Cifs,
+        MountKind::Nfs => crate::packages::Tool::Nfs,
+    }
+}
+
 /// Run `mount` for `request` onto `target`, or `-o remount` it in place.
 #[cfg(unix)]
 fn mount_command(
@@ -1911,12 +2057,11 @@ fn mount_command(
         MountKind::Smb => "cifs",
         MountKind::Nfs => "nfs",
     };
-    // `mount.cifs` is not in the image (its libraries carry open advisories and
-    // most hosts never mount SMB); it is installed here the first time a share
-    // needs it, which every container start repeats from the kept cache.
-    if request.kind == MountKind::Smb {
-        crate::packages::ensure(crate::packages::Tool::Cifs).map_err(MountError::Failed)?;
-    }
+    // `mount.cifs` and `mount.nfs` are not in the image (their libraries carry
+    // open advisories and most hosts never mount a network share); each is
+    // installed here the first time a share needs it, which every container
+    // start repeats from the kept cache.
+    crate::packages::ensure(mount_helper(&request.kind)).map_err(MountError::Failed)?;
     // For CIFS credentials, write a 0600 credentials file on the daemon's tmpfs and
     // pass `credentials=<file>` - so the password never shows in `ps`/argv or the
     // mount table. Removed right after the mount call (the kernel keeps the session).
@@ -2173,8 +2318,7 @@ fn is_mountpoint(path: &std::path::Path) -> bool {
 }
 
 /// True when a `/proc/self/mountinfo` table carries `point` as a mount point.
-#[cfg(unix)]
-fn mountinfo_lists(table: &str, point: &str) -> bool {
+pub(crate) fn mountinfo_lists(table: &str, point: &str) -> bool {
     table.lines().any(|line| {
         // Field 5 is the mount point, with whitespace octal-escaped.
         line.split(' ')

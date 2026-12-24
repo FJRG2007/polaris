@@ -20,6 +20,7 @@ import { useEffect, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { cn, DateInput, Select, settingType, Skeleton } from "@polaris/ui";
 import { RiskAcceptanceDialog } from "@/components/risk-acceptance-dialog";
+import { useStepUpGate } from "@/components/use-step-up-gate";
 import {
     DEFAULT_SECURITY_DAILY_AT,
     SECURITY_SEVERITIES,
@@ -38,6 +39,7 @@ const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export function SecurityUpdates({ disabled }: { disabled?: boolean }) {
     const t = useTranslations("admin");
+    const lowering = useStepUpGate("lower-security");
     const [policy, setPolicy] = useState<SecurityUpdatePolicy | null>(null);
     const [hour, setHour] = useState(4);
     const [error, setError] = useState<string | null>(null);
@@ -75,11 +77,19 @@ export function SecurityUpdates({ disabled }: { disabled?: boolean }) {
         setPolicy({ ...policy, ...next });
         setError(null);
         setSaving(true);
-        const result = await saveSecurityUpdateAction({ ...next, acceptRisk }).catch(() => null);
+        // Lowering asks for the administrator's second factor; backing out of it
+        // (a null answer) leaves the policy as it was, with nothing to report.
+        const result = await lowering.run(() =>
+            saveSecurityUpdateAction({ ...next, acceptRisk }).catch(
+                (): { policy?: SecurityUpdatePolicy; error?: string } => ({
+                    error: t("settings.security.errors.save")
+                })
+            )
+        );
         setSaving(false);
         if (!result || result.error || !result.policy) {
             setPolicy(previous);
-            setError(result?.error ?? t("settings.security.errors.save"));
+            if (result) setError(result.error ?? t("settings.security.errors.save"));
             return;
         }
         setPolicy(result.policy);
@@ -131,32 +141,36 @@ export function SecurityUpdates({ disabled }: { disabled?: boolean }) {
                         </span>
                         {policy ? (
                             <>
-                            <Select
-                                aria-label={t("settings.security.ariaLabel", {
-                                    severity: t(`settings.security.severity.${severity}`)
-                                })}
-                                value={policy[severity]}
-                                onValueChange={(value) => change(severity, value as SecurityUpdateTiming)}
-                                options={choices}
-                                className="w-60 max-w-full shrink-0"
-                                disabled={disabled || saving}
-                            />
-                            {policy[severity] === "daily" ? (
-                                <DateInput
-                                    mode="time"
-                                    aria-label={t("settings.security.timeLabel", {
+                                <Select
+                                    aria-label={t("settings.security.ariaLabel", {
                                         severity: t(`settings.security.severity.${severity}`)
                                     })}
-                                    className="w-32"
-                                    value={
-                                        drafts[severity] ??
-                                        policy.times[severity] ??
-                                        DEFAULT_SECURITY_DAILY_AT
+                                    value={policy[severity]}
+                                    onValueChange={(value) =>
+                                        change(severity, value as SecurityUpdateTiming)
                                     }
-                                    disabled={disabled}
-                                    onChange={(event) => changeTime(severity, event.target.value)}
+                                    options={choices}
+                                    className="w-60 max-w-full shrink-0"
+                                    disabled={disabled || saving}
                                 />
-                            ) : null}
+                                {policy[severity] === "daily" ? (
+                                    <DateInput
+                                        mode="time"
+                                        aria-label={t("settings.security.timeLabel", {
+                                            severity: t(`settings.security.severity.${severity}`)
+                                        })}
+                                        className="w-32"
+                                        value={
+                                            drafts[severity] ??
+                                            policy.times[severity] ??
+                                            DEFAULT_SECURITY_DAILY_AT
+                                        }
+                                        disabled={disabled}
+                                        onChange={(event) =>
+                                            changeTime(severity, event.target.value)
+                                        }
+                                    />
+                                ) : null}
                             </>
                         ) : (
                             <Skeleton className="h-8 w-60 max-w-full shrink-0" />
@@ -172,6 +186,7 @@ export function SecurityUpdates({ disabled }: { disabled?: boolean }) {
             ) : null}
             {error ? <p className={settingType.error}>{error}</p> : null}
 
+            {lowering.dialog}
             <RiskAcceptanceDialog
                 open={pendingRisk !== null}
                 copy={{

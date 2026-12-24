@@ -7,6 +7,7 @@
 import { z } from "zod";
 import { NextResponse } from "next/server";
 import { polarCaller } from "@/lib/polar/access";
+import { polarShelfOrg } from "@/lib/polar/shelf";
 import { createPolarProject } from "@/lib/polar/projects";
 import { projectInstructionsSchema, projectNameSchema } from "@/lib/polar/shared";
 
@@ -22,7 +23,7 @@ export async function POST(request: Request): Promise<Response> {
     if (user.viewingAs) return NextResponse.json({ error: "view_as" }, { status: 403 });
     const body = bodySchema.safeParse(await request.json().catch(() => null));
     if (!body.success) return NextResponse.json({ error: "invalid" }, { status: 400 });
-    const project = await createPolarProject(user.id, body.data);
+    const project = await createPolarProject(user.id, body.data, await polarShelfOrg(user));
     return project
         ? NextResponse.json({ project })
         : NextResponse.json({ error: "too_many" }, { status: 409 });

@@ -26,6 +26,7 @@
  */
 
 import { cn } from "../lib/cn";
+import { Slider } from "./slider";
 import { hexToHsv, hsvToHex, type Hsv } from "@polaris/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useUiStrings } from "../lib/ui-strings";
@@ -176,15 +177,15 @@ export function ColorPicker({
                 />
             </div>
 
-            <input
-                type="range"
+            <Slider
                 min={0}
                 max={359}
                 step={1}
                 value={Math.round(hsv.hue)}
                 aria-label={label ? `${label}: hue` : "Hue"}
-                onChange={(event) => emit({ ...hsv, hue: Number(event.target.value) })}
-                className="h-3 w-full cursor-pointer appearance-none rounded-full border border-border"
+                format={(hue) => `${hue}°`}
+                onValueChange={(hue) => emit({ ...hsv, hue })}
+                inputClassName="h-3 rounded-full border border-border bg-transparent"
                 style={{
                     backgroundImage:
                         "linear-gradient(to right, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff, #ff0000)"

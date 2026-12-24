@@ -41,10 +41,12 @@ export function dropHeldPassword(): void {
 /**
  * After the challenge was answered and the session is whole: open the account
  * key with the held password, or create it and seal its password lock - queued
- * in the background behind any adoption the sign-in started, and never awaited,
- * so the page moves on at once. Never throws and never fails the sign-in; with
- * nothing held it loads nothing. The value leaves this module here, and the
- * queue drops it when the job ends.
+ * behind any adoption the sign-in started, and waited for (at most the sign-in
+ * client's `SETTLE_MS`) so the page does not move on while it is in flight: a
+ * move cut off its last request, and the phone app's is a whole page load
+ * (BUG-0257). Never throws and never fails the sign-in; with nothing held it
+ * loads nothing. The value leaves this module here, and the queue drops it when
+ * the job ends.
  */
 export async function settleAfterSecondFactor(): Promise<void> {
     const password = takeHeldPassword();
@@ -53,7 +55,13 @@ export async function settleAfterSecondFactor(): Promise<void> {
         // Already loaded by the sign-in form that held the password.
         const client = await import("@/lib/chat/e2ee/sign-in-client");
         void client.settleInBackground(password);
+        await client.settledWithin();
     } catch {
         // The account settles at its next sign-in.
     }
+}
+
+/** Whether a password is held for the challenge page, so it can say what it is waiting for. */
+export function holdsPassword(now = Date.now()): boolean {
+    return held !== null && held.until > now;
 }

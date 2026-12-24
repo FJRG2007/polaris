@@ -139,6 +139,36 @@ on the dark theme and invisible on the light one - there the page is 97% and the
 card over it is white. A filled button carries a hairline top edge, which is
 what stops a solid fill from reading as a rectangle pasted onto the page.
 
+A page's Save, Discard or Create bar is `FloatingSaveBar` from `@polaris/ui`: a
+floating card clear of the window's edges, never a full-width strip glued to
+the bottom. It is sticky, so scrolled to the end it sits under the last field
+rather than over it. `apps/web/test/design/floating-save-bar.test.tsx` refuses a
+hand-written one.
+
+A row of buttons wraps rather than spills. The share dialog's footer ran its
+Cancel/Share pair and its Copy link/History group on one line each
+(`flex justify-end gap-2`, `flex min-w-0 items-center gap-2`); at a narrow
+width, a larger text size, zoom or a longer translation the buttons ran past
+the dialog's edge and under Done - `min-w-0` let the group shrink below its
+own buttons' width on top of it. The write-up is
+`docs/bugs/dashboard/BUG-0380-dialog-footer-buttons-spill.md`.
+
+- An end-aligned row of buttons (`justify-end`) or a spread footer ruled off
+  with `border-t` that opens with a button, a button group or a labeled
+  switch carries `flex-wrap`. `DialogFooter` already does.
+- A group of buttons inside such a row does not also carry `min-w-0` - that
+  lets it shrink under its own content instead of letting the row wrap.
+- The exception is a table row's own actions (a switch, edit, a menu) inside
+  a `<td>`: the column is as wide as they are, so wrapping stacked them one on
+  top of the other and made every row three times taller
+  (`docs/bugs/dashboard/BUG-0385-table-row-actions-stacked.md`). Those rows carry
+  `flex-nowrap` instead.
+
+`apps/web/test/design/action-rows-wrap.test.ts` scans every app and package
+for a row or footer matching that shape without `flex-wrap`, and the share
+dialog's footer group for `min-w-0` or a missing `flex-wrap`. It also refuses
+a wrapping end-aligned row found inside a table cell.
+
 ## Tab strips
 
 A row of tabs or segments is read on a phone too, and at 360px eight labels do
@@ -152,7 +182,7 @@ two lines. The write-up is
 
 - **A set of options is `SegmentedControl`** from `@polaris/ui`. It is a
   `ScrollRow`: on a wide screen its options share the width (`flex-1
-  basis-auto`) as before; when they do not fit, the track scrolls sideways
+basis-auto`) as before; when they do not fit, the track scrolls sideways
   (wheel, faded ends) and keeps the chosen option in view.
 - **An underline strip or any other hand-drawn tab row is a `ScrollRow`** - or
   at least `overflow-x-auto`, or a row that wraps - and every tab in it is
@@ -197,6 +227,14 @@ the field's own edge (`outline-offset: -1px`) instead of outside it, so it
 never reads as a second box around the field and a toolbar or card that clips
 its overflow cannot cut it in half. Checkboxes, radios and the other
 non-typing input types keep the outside ring.
+
+### Radio choices
+
+A choice among a few options that is not about what is on screen right now is `RadioGroup` from
+`@polaris/ui`: `plain` (a dot and its label), `card` (a bordered box per option, with an optional
+description) or `row` (a divided list). It is `role="radiogroup"` with one tab stop and arrow keys
+that move and choose. A row that builds its own markup uses `RadioMark` for the dot. A native
+`<input type="radio">` is refused by `apps/web/test/design/no-native-radio.test.ts`.
 
 ## Where it lives
 

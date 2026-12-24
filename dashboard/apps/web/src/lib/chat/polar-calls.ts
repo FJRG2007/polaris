@@ -34,6 +34,15 @@ import type { Pressed } from "./component-actions";
 import { decryptSecret, encryptSecret } from "@polaris/storage";
 import type { MessageComponentInput } from "./message-components";
 
+/** Lockdown mode (Account > Security) as Polar's tool switches: read for the
+ *  asker, so what it withholds in the panel it withholds here too. */
+async function lockdownSwitches(
+    userId: string
+): Promise<{ tools: []; servers: []; lockdown: boolean }> {
+    const { polarLockdownOn } = await import("@polaris/auth");
+    return { tools: [], servers: [], lockdown: await polarLockdownOn(userId) };
+}
+
 /** Most steps one mention takes: discovery, a few reads, then the answer. */
 export const MENTION_STEPS = 6;
 /** How long a change waits for its approval. */
@@ -76,10 +85,14 @@ export interface MentionToolkit {
 /** What a change's tool tells the model while it waits. */
 const WAITING =
     "Not run yet: it is shown in the conversation and runs when the person who asked approves it. Stop calling tools and say in one short sentence what you are about to do.";
-const ONE_AT_A_TIME = "Not run: only one change is offered at a time. Mention it in your answer; it can be asked for after this one.";
+const ONE_AT_A_TIME =
+    "Not run: only one change is offered at a time. Mention it in your answer; it can be asked for after this one.";
 
 /** Whether a tool may be offered in a shared room. */
-export function offeredInRoom(entry: { readonly name: string; readonly category: string }): boolean {
+export function offeredInRoom(entry: {
+    readonly name: string;
+    readonly category: string;
+}): boolean {
     return !NEVER_OFFERED.test(entry.name) && !NEVER_OFFERED.test(entry.category);
 }
 
@@ -100,7 +113,7 @@ export async function mentionToolkit(
         ]);
         const user = await actingUser(userId);
         if (!user) return null;
-        const set = await polarTools(user);
+        const set = await polarTools(user, null, await lockdownSwitches(userId));
         const catalog = set.catalog.filter(offeredInRoom);
         if (catalog.length === 0) return null;
         let pending: PendingCall | null = null;
@@ -118,7 +131,9 @@ export async function mentionToolkit(
                 inputSchema: real.inputSchema,
                 async execute(input: unknown) {
                     if (pending) return { ok: false, text: ONE_AT_A_TIME };
-                    const refused = room ? await sendRefused(userId, room.channelId, entry.name, input) : null;
+                    const refused = room
+                        ? await sendRefused(userId, room.channelId, entry.name, input)
+                        : null;
                     if (refused) return { ok: false, text: refused };
                     pending = { tool: entry.name, title: described.title, input };
                     return { ok: false, text: WAITING };
@@ -144,12 +159,26 @@ export async function mentionToolkit(
  * one the asker can post in where Polar and apps are on. Said to the model,
  * which then stops - the asker is never offered a send that would be refused.
  */
-async function sendRefused(userId: string, roomId: string, toolName: string, input: unknown): Promise<string | null> {
+async function sendRefused(
+    userId: string,
+    roomId: string,
+    toolName: string,
+    input: unknown
+): Promise<string | null> {
     if (toolName !== "chat_send") return null;
-    const target = input && typeof input === "object" ? (input as { conversationId?: unknown }).conversationId : undefined;
+    const target =
+        input && typeof input === "object"
+            ? (input as { conversationId?: unknown }).conversationId
+            : undefined;
     if (typeof target !== "string" || target === roomId) return null;
-    const [{ channelAccess }, { appsOffIn }] = await Promise.all([import("./access"), import("./apps-off")]);
-    const [access, off] = await Promise.all([channelAccess({ id: userId }, target), appsOffIn(target)]);
+    const [{ channelAccess }, { appsOffIn }] = await Promise.all([
+        import("./access"),
+        import("./apps-off")
+    ]);
+    const [access, off] = await Promise.all([
+        channelAccess({ id: userId }, target),
+        appsOffIn(target)
+    ]);
     if (!access?.mayPost || off) {
         return "Not run: that conversation cannot be written to from here. Send to this conversation, or say that it could not be sent.";
     }
@@ -160,7 +189,10 @@ async function sendRefused(userId: string, roomId: string, toolName: string, inp
 export function describeCall(
     call: PendingCall,
     line: (title: string) => string,
-    field: (name: string, text: string) => { readonly name: string; readonly text: string } = (name, text) => ({ name, text })
+    field: (name: string, text: string) => { readonly name: string; readonly text: string } = (
+        name,
+        text
+    ) => ({ name, text })
 ): string {
     const fields =
         call.input && typeof call.input === "object" && !Array.isArray(call.input)
@@ -186,14 +218,32 @@ export function callComponents(
     words: (key: "polar.approve" | "polar.cancel") => string
 ): MessageComponentInput[] {
     return [
-        { type: "button", label: words("polar.approve"), style: "success", action: "polar.approve", value: callId, for: askerId },
-        { type: "button", label: words("polar.cancel"), style: "secondary", action: "polar.cancel", value: callId, for: askerId }
+        {
+            type: "button",
+            label: words("polar.approve"),
+            style: "success",
+            action: "polar.approve",
+            value: callId,
+            for: askerId
+        },
+        {
+            type: "button",
+            label: words("polar.cancel"),
+            style: "secondary",
+            action: "polar.cancel",
+            value: callId,
+            for: askerId
+        }
     ];
 }
 
 /** A change kept sealed: whole, in `done` (an object there, never a list). */
 interface SealedHeld {
-    readonly sealed: { readonly ciphertext: string; readonly nonce: string; readonly keyId: string };
+    readonly sealed: {
+        readonly ciphertext: string;
+        readonly nonce: string;
+        readonly keyId: string;
+    };
 }
 
 /** What a kept change runs with, opened. */
@@ -206,8 +256,14 @@ export interface HeldCall {
 
 /** The sealed value a row's `done` holds, or null for one kept in the clear. */
 export function sealedHeldOf(value: unknown): SealedHeld["sealed"] | null {
-    const sealed = value && typeof value === "object" && !Array.isArray(value) ? (value as Partial<SealedHeld>).sealed : undefined;
-    return sealed && typeof sealed.ciphertext === "string" && typeof sealed.nonce === "string" && typeof sealed.keyId === "string"
+    const sealed =
+        value && typeof value === "object" && !Array.isArray(value)
+            ? (value as Partial<SealedHeld>).sealed
+            : undefined;
+    return sealed &&
+        typeof sealed.ciphertext === "string" &&
+        typeof sealed.nonce === "string" &&
+        typeof sealed.keyId === "string"
         ? sealed
         : null;
 }
@@ -216,7 +272,13 @@ export function sealedHeldOf(value: unknown): SealedHeld["sealed"] | null {
 function sealHeld(id: string, input: unknown, done: readonly DoneCall[]): SealedHeld {
     // The row's id rides inside, so a sealed value copied onto another row does not open there.
     const blob = encryptSecret(JSON.stringify({ id, input, done }), loadEnv().POLARIS_MASTER_KEY);
-    return { sealed: { ciphertext: blob.ciphertext.toString("base64"), nonce: blob.nonce.toString("base64"), keyId: blob.keyId } };
+    return {
+        sealed: {
+            ciphertext: blob.ciphertext.toString("base64"),
+            nonce: blob.nonce.toString("base64"),
+            keyId: blob.keyId
+        }
+    };
 }
 
 /**
@@ -224,12 +286,20 @@ function sealHeld(id: string, input: unknown, done: readonly DoneCall[]): Sealed
  * no longer opens (a replaced master key, a value from another row), which is
  * answered as gone.
  */
-export function openHeld(row: { readonly id: string; readonly input: unknown; readonly done: unknown }): HeldCall | null {
+export function openHeld(row: {
+    readonly id: string;
+    readonly input: unknown;
+    readonly done: unknown;
+}): HeldCall | null {
     const sealed = sealedHeldOf(row.done);
     if (!sealed) return { input: row.input, done: doneOf(row.done), sealed: false };
     try {
         const plain = decryptSecret(
-            { ciphertext: Buffer.from(sealed.ciphertext, "base64"), nonce: Buffer.from(sealed.nonce, "base64"), keyId: sealed.keyId },
+            {
+                ciphertext: Buffer.from(sealed.ciphertext, "base64"),
+                nonce: Buffer.from(sealed.nonce, "base64"),
+                keyId: sealed.keyId
+            },
             loadEnv().POLARIS_MASTER_KEY
         );
         const opened = JSON.parse(plain) as { id?: unknown; input?: unknown; done?: unknown };
@@ -263,7 +333,9 @@ export async function holdCall(input: {
             mentionId: input.mentionId,
             tool: input.call.tool,
             input: (input.sealed ? {} : callInput) as object,
-            done: (input.sealed ? sealHeld(input.id, callInput, input.done) : input.done) as unknown as object
+            done: (input.sealed
+                ? sealHeld(input.id, callInput, input.done)
+                : input.done) as unknown as object
         }
     });
     // Ones left waiting are dropped as new ones arrive: no sweep to schedule.
@@ -280,8 +352,10 @@ export async function holdCall(input: {
 async function takeCall(pressed: Pressed) {
     const id = pressed.value ?? "";
     const row = await prisma.polarChatCall.findUnique({ where: { id } }).catch(() => null);
-    if (!row || row.messageId !== pressed.message.id) throw new ChatAccessError({ key: "errors.componentGone" });
-    if (row.ownerId !== pressed.user.id) throw new ChatAccessError({ key: "errors.componentNotYours" });
+    if (!row || row.messageId !== pressed.message.id)
+        throw new ChatAccessError({ key: "errors.componentGone" });
+    if (row.ownerId !== pressed.user.id)
+        throw new ChatAccessError({ key: "errors.componentNotYours" });
     const claimed = await prisma.polarChatCall.deleteMany({ where: { id } });
     if (claimed.count === 0 || row.createdAt.getTime() < Date.now() - CALL_TTL_MS) {
         throw new ChatAccessError({ key: "errors.componentGone" });
@@ -321,7 +395,7 @@ export async function runApprovedCall(
     ]);
     const user = await actingUser(userId);
     if (!user) return null;
-    const set = await polarTools(user);
+    const set = await polarTools(user, null, await lockdownSwitches(userId));
     const run = set.tools[tool]?.execute;
     const title = set.described[tool]?.title ?? tool;
     if (!run || !offeredInRoom({ name: tool, category: set.described[tool]?.category ?? "" })) {
@@ -367,7 +441,15 @@ export async function approveCall(pressed: Pressed): Promise<void> {
     const held = openHeld(row);
     const mention = await prisma.chatMessage.findUnique({
         where: { id: row.mentionId },
-        select: { id: true, channelId: true, authorId: true, parentId: true, replyToId: true, body: true, deletedAt: true }
+        select: {
+            id: true,
+            channelId: true,
+            authorId: true,
+            parentId: true,
+            replyToId: true,
+            body: true,
+            deletedAt: true
+        }
     });
     if (!held || !mention || mention.deletedAt || mention.channelId !== pressed.message.channelId) {
         throw new ChatAccessError({ key: "errors.componentGone" });
@@ -405,7 +487,11 @@ export async function cancelCall(pressed: Pressed): Promise<void> {
     const words = await chatWordsFor(pressed.user.id);
     if (sealedHeldOf(row.done)) {
         const { cancelSealedPolar } = await import("./e2ee/sealed-polar");
-        await cancelSealedPolar(pressed.message.channelId, pressed.message.id, words("polar.callCancelled"));
+        await cancelSealedPolar(
+            pressed.message.channelId,
+            pressed.message.id,
+            words("polar.callCancelled")
+        );
         return;
     }
     await pressed.update({ body: words("polar.callCancelled"), components: [], edited: false });

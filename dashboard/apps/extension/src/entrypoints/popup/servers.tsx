@@ -20,6 +20,7 @@ import { BinMark, PencilMark } from "./marks";
 import { HostTransfer } from "./host-transfer";
 import { useEffect, useRef, useState } from "react";
 import { readOrigin } from "@/lib/address";
+import { domainOffer } from "@/lib/access-link";
 import { addable, AddressNote, useAddressCheck, useSameInstance } from "./server-check";
 import { askBackground, type Request, type VaultStatus } from "@/lib/messages";
 import {
@@ -94,8 +95,23 @@ export function ServersPanel({
         if (!done) setRenaming(server.origin);
     };
 
+    const active = status.servers.find((server) => server.active) ?? null;
+
+    /** The server in use, moved to its domain: added under its name, switched to, and the address removed. */
+    const moveToDomain = async (target: string): Promise<void> => {
+        if (!active || busy) return;
+        if (!(await grant(target))) {
+            setRefused(t("errors.noPermission"));
+            return;
+        }
+        if (!(await act({ kind: "addServer", typed: target, name: active.name ?? "" }))) return;
+        if (!(await act({ kind: "switchServer", origin: target }))) return;
+        await act({ kind: "removeServer", origin: active.origin });
+    };
+
     return (
         <>
+            {active ? <DomainOffer origin={active.origin} busy={busy} onMove={(target) => void moveToDomain(target)} /> : null}
             <ul aria-label={t("servers.listLabel")}>
                 {shown.map((server) => (
                     <li key={server.origin} className="server-row">
@@ -186,6 +202,34 @@ export function ServersPanel({
                 />
             ) : null}
         </>
+    );
+}
+
+/**
+ * The server in use is reached on its bare public IP and has a domain now
+ * (`lib/access-link`): one button moves it there.
+ */
+function DomainOffer({ origin, busy, onMove }: { origin: string; busy: boolean; onMove: (target: string) => void }) {
+    const t = useWords();
+    const [target, setTarget] = useState<string | null>(null);
+    useEffect(() => {
+        const controller = new AbortController();
+        setTarget(null);
+        void domainOffer(origin, controller.signal)
+            .then((found) => {
+                if (!controller.signal.aborted) setTarget(found);
+            })
+            .catch(() => undefined);
+        return () => controller.abort();
+    }, [origin]);
+    if (!target) return null;
+    return (
+        <div className="domain-offer" role="status">
+            <p className="small">{t("servers.domainOffer.title", { domain: new URL(target).host })}</p>
+            <button type="button" disabled={busy} onClick={() => onMove(target)}>
+                {t("servers.domainOffer.switch")}
+            </button>
+        </div>
     );
 }
 

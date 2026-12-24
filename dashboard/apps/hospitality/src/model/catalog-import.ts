@@ -197,6 +197,8 @@ export interface ImportOption {
     readonly group: string;
     readonly name: string;
     readonly price: number;
+    /** "one": a size or variant, so the group is required and takes exactly one option. */
+    readonly pick?: "one";
 }
 
 /** One product as read from the file, before it is compared with the menu. */
@@ -379,16 +381,18 @@ export function categoryKey(name: string, categories: readonly MenuCategory[]): 
 /** Modifier groups from the options a file listed, in the shape the menu stores. */
 export function groupsOf(options: readonly ImportOption[]) {
     const groups = new Map<string, Array<{ name: string; price: number }>>();
+    const pickOne = new Set<string>();
     for (const o of options) {
         const list = groups.get(o.group) ?? [];
         if (!list.some((x) => normalizeName(x.name) === normalizeName(o.name))) list.push({ name: o.name, price: o.price });
         groups.set(o.group, list);
+        if (o.pick === "one") pickOne.add(o.group);
     }
     return [...groups.entries()].slice(0, 10).map(([name, list], g) => ({
         id: `import-${g + 1}`,
         name: name.slice(0, 60),
-        min: 0,
-        max: Math.min(20, list.length),
+        min: pickOne.has(name) ? 1 : 0,
+        max: pickOne.has(name) ? 1 : Math.min(20, list.length),
         options: list.slice(0, 40).map((o, i) => ({ id: `import-${g + 1}-${i + 1}`, name: o.name.slice(0, 60), price: o.price }))
     }));
 }

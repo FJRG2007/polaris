@@ -1239,7 +1239,7 @@ function History({ t, scans, submit }: { t: SecurityTranslator; scans: Scan[]; s
                                     </Badge>
                                 ) : null}
                                 <span
-                                    className="min-w-0 flex-1 truncate font-medium"
+                                    className="min-w-0 flex-[1_1_16rem] truncate font-medium"
                                     title={scan.label}
                                 >
                                     {scan.kind === "audit"
@@ -1259,7 +1259,7 @@ function History({ t, scans, submit }: { t: SecurityTranslator; scans: Scan[]; s
                                 {scan.kind === "image" &&
                                 (scan.summary as { sbom?: boolean }).sbom ? (
                                     <a
-                                        className="text-primary underline"
+                                        className="ms-auto text-primary underline"
                                         href={`/api/security/sbom/${scan.id}`}
                                     >
                                         {t("images.download")}
@@ -1326,7 +1326,7 @@ function History({ t, scans, submit }: { t: SecurityTranslator; scans: Scan[]; s
                                                     {severityLabel(t, f.severity)}
                                                 </span>
                                                 <span
-                                                    className="min-w-0 flex-1 truncate"
+                                                    className="min-w-0 flex-[1_1_16rem] truncate"
                                                     title={`${f.title} ${f.location}`}
                                                 >
                                                     {f.url ? (
@@ -1366,6 +1366,7 @@ function History({ t, scans, submit }: { t: SecurityTranslator; scans: Scan[]; s
                                                 ) : null}
                                                 {scan.kind === "malware" && f.volumeId ? (
                                                     <Button
+                                                        className="ms-auto"
                                                         size="xs"
                                                         variant="danger"
                                                         onClick={() =>

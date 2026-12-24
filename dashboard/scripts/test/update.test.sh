@@ -40,7 +40,7 @@ eval "$(extract connect_networks)"
 eval "$(extract recreate_in_place)"
 eval "$(extract in_list)"
 eval "$(extract replace_service)"
-eval "$(sed -n '/^ROLLING_SERVICES=/p; /^SINGLE_INSTANCE_SERVICES=/p' "$update_sh")"
+eval "$(sed -n '/^ROLLING_SERVICES=/p; /^SINGLE_INSTANCE_SERVICES=/p; /^HANDOFF_SERVICES=/p' "$update_sh")"
 eval "$(extract roll_service)"
 eval "$(extract room_to_update)"
 MIN_FREE_KB=$((5 * 1024 * 1024))
@@ -51,7 +51,7 @@ for fn in compose_hash container_hash container_image container_ref image_id con
         exit 2
     fi
 done
-if [ -z "${ROLLING_SERVICES:-}" ] || [ -z "${SINGLE_INSTANCE_SERVICES:-}" ]; then
+if [ -z "${ROLLING_SERVICES:-}" ] || [ -z "${SINGLE_INSTANCE_SERVICES:-}" ] || [ -z "${HANDOFF_SERVICES:-}" ]; then
     printf 'setup failed: the service lists were not extracted from %s\n' "$update_sh" >&2
     exit 2
 fi
@@ -315,6 +315,47 @@ for held in postgres traefik mc-router caddy; do
         bad "roll_service: a patched moving tag recreated $held (started:$svc_started)"
     fi
 done
+
+# The remote desktop gateway runs on the dashboard's image, which moves on every
+# release, and holds every open browser desktop session. Its code arrives on its
+# volume, so a newer image alone must leave it running - recreating it is exactly
+# the dropped session this service exists to prevent.
+reset_service
+SVC_REF="ghcr.io/example/polaris-dashboard:latest"
+SVC_RESOLVES=sha-b
+held_log=""
+log() { held_log="$held_log|$1"; }
+roll_service desktop-gateway
+log() { :; }
+if [ -z "$svc_started" ]; then
+    ok "roll_service: a newer dashboard image leaves the desktop gateway running"
+else
+    bad "roll_service: a newer dashboard image recreated the desktop gateway (started:$svc_started)"
+fi
+case "$held_log" in
+    *"desktop-gateway: a newer"*"leaving it running"*) ok "roll_service: the kept desktop gateway is named in the update log" ;;
+    *) bad "roll_service: the kept desktop gateway was not logged (logged:$held_log)" ;;
+esac
+
+# An install that predates the gateway has no container for it: the update is
+# what creates it, since nobody re-runs the installer.
+reset_service
+SVC_CONTAINER=""
+roll_service desktop-gateway >/dev/null
+case "$svc_started" in
+    *desktop-gateway*) ok "roll_service: an install without the desktop gateway gets one" ;;
+    *) bad "roll_service: the desktop gateway was not started on an install without it (started:$svc_started)" ;;
+esac
+
+# A release that changes its definition still recreates it.
+reset_service
+SVC_WANT_HASH=hash-b
+SVC_RESOLVES=sha-b
+roll_service desktop-gateway >/dev/null
+case "$svc_started" in
+    *desktop-gateway*) ok "roll_service: changed wiring recreates the desktop gateway" ;;
+    *) bad "roll_service: changed wiring did not recreate the desktop gateway (started:$svc_started)" ;;
+esac
 
 # A service in no request path takes its patch: the daemon's mounts live in the
 # host's network namespace, so recreating it interrupts nothing that is deployed.

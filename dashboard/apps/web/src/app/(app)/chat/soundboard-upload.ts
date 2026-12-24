@@ -10,11 +10,10 @@
  * does this. The result is the WAV the server checks again (`readWav`).
  */
 
-import { SOUND_MAX_MS } from "@/lib/chat/soundboard";
+import { MAX_SOURCE_BYTES, SOUND_MAX_MS } from "@/lib/chat/soundboard";
 import { encodeWav, SOUND_SAMPLE_RATE } from "@/lib/chat/sound-file";
 
-/** The largest file read at all: a long WAV is big before anything is cut. */
-export const MAX_SOURCE_BYTES = 50 * 1024 * 1024;
+export { MAX_SOURCE_BYTES };
 
 /** What a file chooser offers. */
 export const SOUND_ACCEPT = ".mp3,.ogg,.oga,.wav,.m4a,.aac,.flac,.opus,.webm,audio/*";

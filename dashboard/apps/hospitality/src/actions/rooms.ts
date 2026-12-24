@@ -13,17 +13,17 @@ import { addRoomInput, deleteRoomInput, orderRoomsInput } from "../model/room-sc
 export async function addRoomAction(raw: unknown): Promise<Outcome<{ id: string }>> {
     const input = addRoomInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async (user) => ({ id: await rooms.addRoom(input.data, user) }));
+    return outcome("hospitality.floor.write", async (user) => ({ id: await rooms.addRoom(input.data, user) }));
 }
 
 export async function orderRoomsAction(raw: unknown): Promise<Outcome<object>> {
     const input = orderRoomsInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async (user) => (await rooms.orderRooms(input.data, user), {}));
+    return outcome("hospitality.floor.write", async (user) => (await rooms.orderRooms(input.data, user), {}));
 }
 
 export async function deleteRoomAction(raw: unknown): Promise<Outcome<object>> {
     const input = deleteRoomInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async (user) => (await rooms.deleteRoom(input.data, user), {}));
+    return outcome("hospitality.floor.write", async (user) => (await rooms.deleteRoom(input.data, user), {}));
 }

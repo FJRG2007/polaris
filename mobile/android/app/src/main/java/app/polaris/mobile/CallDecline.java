@@ -44,6 +44,7 @@ public final class CallDecline extends BroadcastReceiver {
                 connection.setConnectTimeout(15000);
                 connection.setReadTimeout(15000);
                 connection.setRequestMethod("POST");
+                IpAccess.apply(context, connection);
                 String cookie = HostProfiles.cookieFor(context, address);
                 if (cookie != null) connection.setRequestProperty("Cookie", cookie);
                 connection.setRequestProperty("User-Agent", AppAgent.of(context));

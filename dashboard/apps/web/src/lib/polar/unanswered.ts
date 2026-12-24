@@ -39,6 +39,23 @@ export function answeredNothing(parts: readonly AnswerPart[]): boolean {
     );
 }
 
+/**
+ * True while a streaming answer has nothing on screen yet: no words, no
+ * reasoning, no step. The stream opens with the answering model's name long
+ * before a slow model's first word, and that wait still reads as thinking. Pure.
+ */
+export function showsNothingYet(parts: readonly AnswerPart[]): boolean {
+    return !parts.some(
+        (part) =>
+            (part.type === "text" && !!withoutPseudoToolCalls(part.text ?? "").trim()) ||
+            (part.type === "reasoning" && !!part.text?.trim()) ||
+            part.type === "file" ||
+            part.type === FAILURE_PART ||
+            part.type === "dynamic-tool" ||
+            part.type.startsWith("tool-")
+    );
+}
+
 /** True when the answer has something for the person besides a failure. Pure. */
 export function answered(parts: readonly AnswerPart[]): boolean {
     return !answeredNothing(parts.filter((part) => part.type !== FAILURE_PART));

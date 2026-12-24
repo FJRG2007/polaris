@@ -49,7 +49,7 @@ const listed: string[] = [];
 
 let sealedOn = false;
 const ballotsCast: { messageId: string; optionIds: readonly string[] }[] = [];
-vi.mock("@/lib/chat/e2ee/sealed-chat", () => ({ sealedChatActive: () => sealedOn }));
+vi.mock("@/lib/chat/e2ee/sealed-chat", () => ({ sealedChatActive: () => sealedOn, onSealedChatActive: () => () => undefined }));
 vi.mock("@/app/(app)/chat/sealed-votes", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/app/(app)/chat/sealed-votes")>()),
     // Bob's sealed ballot for Sushi, already cast.

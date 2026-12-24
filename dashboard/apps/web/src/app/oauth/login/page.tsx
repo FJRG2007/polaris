@@ -1,4 +1,8 @@
 import { auth } from "@/lib/auth";
+import { Messages } from "@/components/i18n/messages";
+import { RiskStatus } from "@/components/session-risk/risk-status";
+import { getInstanceSecurityProfile } from "@/lib/security-profile";
+import { securityProfileRules } from "@polaris/core";
 import { prisma } from "@polaris/db";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -14,6 +18,10 @@ import { pendingTwoFactorUserId } from "@/lib/two-factor-challenge";
 import { requestPhoneCountry } from "@/lib/phone-country";
 import type { SignedInHere } from "./signed-in-match";
 import type { DeviceAccount } from "@polaris/auth";
+import { stemmedHeaders } from "@/lib/host-cookies";
+import { clientIp } from "@/lib/request-context";
+import { locate } from "@/lib/ip-location";
+import { endedAccounts, presentedDigests, type EndedAccount } from "@/lib/ended-sessions";
 
 export const dynamic = "force-dynamic";
 
@@ -30,11 +38,10 @@ export const dynamic = "force-dynamic";
  */
 async function signInProviders(): Promise<SignInProvider[]> {
     const offered = await Promise.all(
-        CONNECTION_PROVIDERS.map(
-            async (provider): Promise<SignInProvider | null> =>
-                (await connectionSignInOffered(provider.slug))
-                    ? { slug: provider.slug, name: provider.name }
-                    : null
+        CONNECTION_PROVIDERS.map(async (provider): Promise<SignInProvider | null> =>
+            (await connectionSignInOffered(provider.slug))
+                ? { slug: provider.slug, name: provider.name }
+                : null
         )
     );
     return offered.filter((provider): provider is SignInProvider => provider !== null);
@@ -50,14 +57,18 @@ async function signedInHere(accounts: readonly DeviceAccount[]): Promise<SignedI
     if (accounts.length === 0) return [];
     const phones = await prisma.userPhone
         .findMany({
-            where: { userId: { in: accounts.map((account) => account.userId) }, verifiedAt: { not: null } },
+            where: {
+                userId: { in: accounts.map((account) => account.userId) },
+                verifiedAt: { not: null }
+            },
             select: { userId: true, phone: true, primary: true },
             orderBy: [{ primary: "desc" }, { createdAt: "asc" }],
             take: accounts.length * 10
         })
         .catch(() => []);
     const phonesOf = new Map<string, string[]>();
-    for (const row of phones) phonesOf.set(row.userId, [...(phonesOf.get(row.userId) ?? []), row.phone]);
+    for (const row of phones)
+        phonesOf.set(row.userId, [...(phonesOf.get(row.userId) ?? []), row.phone]);
     return accounts.map((account) => ({
         id: account.sessionId,
         userId: account.userId,
@@ -71,6 +82,46 @@ async function signedInHere(accounts: readonly DeviceAccount[]): Promise<SignedI
     }));
 }
 
+/**
+ * The accounts Polaris signed out of this browser, and why. The request that
+ * ended a session is often one whose redirect never reaches the address bar, so
+ * the reason is looked up by the dead session's token, which the browser still
+ * presents (lib/ended-sessions). Never fails the page: without it the screen is
+ * only missing an explanation.
+ */
+async function signedOutHere(onDevice: readonly DeviceAccount[]): Promise<EndedAccount[]> {
+    try {
+        const sessionCookie = (await auth.$context).authCookies.sessionToken.name;
+        const presented = presentedDigests(
+            stemmedHeaders(await headers()).get("cookie"),
+            sessionCookie
+        );
+        return await endedAccounts(
+            presented,
+            onDevice.map((account) => account.userId)
+        );
+    } catch (error) {
+        console.error("polaris: could not read why this browser was signed out:", error);
+        return [];
+    }
+}
+
+/**
+ * Where this request appears to come from, for the refusal notice: the caller's own
+ * address and the country it was read as, so a wrong answer is something they can
+ * see and report rather than a dead end. Nothing about the rule that refused it.
+ */
+async function detectedHere(): Promise<{ ip: string; countryCode: string | null } | null> {
+    try {
+        const ip = await clientIp();
+        if (!ip) return null;
+        const { countryCode } = await locate(ip);
+        return countryCode ? { ip, countryCode } : null;
+    } catch {
+        return null;
+    }
+}
+
 export default async function LoginPage({
     searchParams
 }: {
@@ -81,7 +132,15 @@ export default async function LoginPage({
     // in for the password, so what is left to answer is the second factor. The
     // challenge screen can send somebody back here deliberately, which drops the
     // challenge first so this does not bounce them straight into it again.
-    if (await pendingTwoFactorUserId()) redirect("/oauth/2fa");
+    const params = await searchParams;
+    // The destination goes with it, or the second factor ends on the dashboard.
+    if (await pendingTwoFactorUserId()) {
+        redirect(
+            typeof params.redirect === "string"
+                ? `/oauth/2fa?redirect=${encodeURIComponent(safeRedirect(params.redirect))}`
+                : "/oauth/2fa"
+        );
+    }
 
     // Already signed in. Asking again is not a safe default, it is a dead end:
     // there is nothing this screen can do that has not been done, and the person
@@ -96,7 +155,6 @@ export default async function LoginPage({
     //
     // Unless they asked to add another account: then this screen is exactly
     // what they came for, and the account they are signed in to stays signed in.
-    const params = await searchParams;
     const adding = params.add === "1";
     const session = await resolveSession().catch(() => null);
     if (session && !adding) {
@@ -118,9 +176,10 @@ export default async function LoginPage({
               max: MAX_DEVICE_ACCOUNTS
           }
         : null;
-    const [signedIn, phoneCountry] = await Promise.all([
+    const [signedIn, phoneCountry, ended] = await Promise.all([
         signedInHere(onDevice),
-        requestPhoneCountry().catch(() => null)
+        requestPhoneCountry().catch(() => null),
+        session ? ([] as EndedAccount[]) : signedOutHere(onDevice)
     ]);
     // The accounts still signed in here, offered when none of them is active.
     const chooser = session
@@ -135,14 +194,28 @@ export default async function LoginPage({
           }));
     return (
         <LoginForm
+            blockedFrom={params.blocked === "1" ? await detectedHere() : null}
             awaitingSetup={awaitingSetup}
             providers={providers}
             add={add}
             chooser={chooser}
+            ended={ended}
             signedIn={signedIn}
             phoneCountry={phoneCountry}
             opaqueSignIn={passwordLockEnabled()}
-            chatKeys={(await sealedChatServed())}
+            chatKeys={await sealedChatServed()}
+            riskStatus={
+                <Messages namespaces={["accountSecurity"]}>
+                    <RiskStatus ceilingMinutes={await signInCeilingMinutes()} />
+                </Messages>
+            }
         />
     );
+}
+
+/** The instance profile's session ceiling, which the sign-in screen's status
+ *  popover reads as the most this browser could get. 0 for none. */
+async function signInCeilingMinutes(): Promise<number> {
+    const profile = await getInstanceSecurityProfile().catch(() => null);
+    return profile ? securityProfileRules(profile).sessionMaxMinutes : 0;
 }

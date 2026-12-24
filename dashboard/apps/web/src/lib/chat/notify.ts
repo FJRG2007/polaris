@@ -165,6 +165,21 @@ export function mentionsReader(
     );
 }
 
+/**
+ * Whether a sealed message names the reader, from what its device said beside
+ * the seal (`sealed-mentions.ts`): their account among the ids, or the room.
+ * The body of a sealed row is empty, so `mentionsReader` never finds anything
+ * in it. `author` drops only the reader's own name, as there.
+ */
+export function sealedNamesReader(
+    row: { readonly e2eeMentions?: readonly string[] | null; readonly e2eeRoomMention?: string | null },
+    userId: string,
+    author = false
+): boolean {
+    if (row.e2eeRoomMention === "everyone" || row.e2eeRoomMention === "here") return true;
+    return !author && (row.e2eeMentions ?? []).some((id) => id.toLowerCase() === userId.toLowerCase());
+}
+
 /** Who is asking about a mute: one reader across conversations, or one
  *  conversation across readers. */
 export type MuteLookup = (channelId: string, userId: string) => core.ChatMuteState;

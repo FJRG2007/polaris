@@ -36,6 +36,17 @@ vi.mock("@polaris/core/link-password", () => ({
     verifyLinkPassword: async (pin: string, hash: string) => hash === `h:${pin}`
 }));
 
+// "Works at the venue" (model/staff-venues) read as the venue it names: these people have no other venues.
+const atVenue = <W extends Record<string, unknown>>(w: W): W => {
+    const or = w.OR as Array<{ venueId?: string; alsoVenueIds?: unknown }> | undefined;
+    if (or?.[0]?.venueId !== undefined && or[1]?.alsoVenueIds) {
+        const { OR: _or, ...rest } = w;
+        return { ...rest, venueId: or[0].venueId } as unknown as W;
+    }
+    const and = w.AND as Array<Record<string, unknown>> | undefined;
+    return and ? (Object.assign({}, ...and.map(atVenue)) as W) : w;
+};
+
 vi.mock("@polaris/db", () => {
     const matches = (row: Row, where: Row = {}): boolean =>
         Object.entries(where).every(([key, want]) => {
@@ -55,8 +66,8 @@ vi.mock("@polaris/db", () => {
             updateMany: vi.fn(async () => ({ count: 1 }))
         },
         hospitalityStaff: {
-            findFirst: vi.fn(async ({ where }: { where: Row }) => db.staff.find((s) => matches(s, where)) ?? null),
-            findMany: vi.fn(async ({ where }: { where: Row }) => db.staff.filter((s) => s.venueId === where.venueId)),
+            findFirst: vi.fn(async ({ where }: { where: Row }) => db.staff.find((s) => matches(s, atVenue(where))) ?? null),
+            findMany: vi.fn(async ({ where }: { where: Row }) => db.staff.filter((s) => s.venueId === atVenue(where).venueId)),
             updateMany: vi.fn(async () => ({ count: 1 }))
         },
         hospitalityClockEvent: {

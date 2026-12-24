@@ -15,7 +15,7 @@
  * stacks a second modal on top of the first.
  */
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import type { StepUpProofInput } from "@polaris/core";
 import { Button, settingType } from "@polaris/ui";
@@ -25,11 +25,29 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { stepUpProofToSend } from "@/lib/step-up-proof-client";
 import { proveStepUpAction } from "@/app/(app)/account/step-up-actions";
 
-type GatePurpose = "device-security" | "breach-response";
+type GatePurpose =
+    | "device-security"
+    | "breach-response"
+    | "ownership-transfer"
+    | "lower-security"
+    | "account-profile"
+    | "router-wifi";
 
-const COPY_KEY: Record<GatePurpose, "deviceSecurity" | "breachResponse"> = {
+const COPY_KEY: Record<
+    GatePurpose,
+    | "deviceSecurity"
+    | "breachResponse"
+    | "ownershipTransfer"
+    | "lowerSecurity"
+    | "accountProfile"
+    | "routerWifi"
+> = {
     "device-security": "deviceSecurity",
-    "breach-response": "breachResponse"
+    "breach-response": "breachResponse",
+    "ownership-transfer": "ownershipTransfer",
+    "lower-security": "lowerSecurity",
+    "account-profile": "accountProfile",
+    "router-wifi": "routerWifi"
 };
 
 interface Waiting {
@@ -47,9 +65,10 @@ export function useStepUpGate(purpose: GatePurpose) {
     const [error, setError] = useState("");
     const copy = COPY_KEY[purpose];
 
-    async function run<T extends { stepUp?: boolean }>(attempt: () => Promise<T>): Promise<T | null> {
+    // Any answer shape: only one that says `stepUp: true` asks for the proof (a success often has no `stepUp` at all).
+    async function run<T extends object>(attempt: () => Promise<T>): Promise<T | null> {
         const first = await attempt();
-        if (!first.stepUp) return first;
+        if ((first as { stepUp?: unknown }).stepUp !== true) return first;
         return new Promise<T | null>((resolve) => {
             waiting.current = {
                 retry: async () => resolve(await attempt()),
@@ -82,7 +101,10 @@ export function useStepUpGate(purpose: GatePurpose) {
         if (!proof || busy) return;
         setBusy(true);
         setError("");
-        const result = await proveStepUpAction(purpose, await stepUpProofToSend(proof, () => undefined));
+        const result = await proveStepUpAction(
+            purpose,
+            await stepUpProofToSend(proof, () => undefined)
+        );
         setBusy(false);
         if (result.error) {
             setError(result.error);
@@ -90,6 +112,14 @@ export function useStepUpGate(purpose: GatePurpose) {
         }
         await proved();
     }
+
+    // As in the dialog: a passkey or a whole code confirms on its own; only a
+    // typed password waits for the button.
+    const confirmNow = useRef(confirmInline);
+    confirmNow.current = confirmInline;
+    useEffect(() => {
+        if (proof && proof.proof !== "password") void confirmNow.current();
+    }, [proof]);
 
     const dialog = (
         <StepUpDialog
@@ -115,9 +145,11 @@ export function useStepUpGate(purpose: GatePurpose) {
         <div className="flex min-w-0 flex-col gap-3">
             <div className="min-w-0">
                 <p className={settingType.title}>{t(`stepUp.gate.${copy}.title`)}</p>
-                <p className="text-sm text-muted-foreground">{t(`stepUp.gate.${copy}.description`)}</p>
+                <p className="text-sm text-muted-foreground">
+                    {t(`stepUp.gate.${copy}.description`)}
+                </p>
             </div>
-            <StepUpFields open={open} purpose={purpose} onChange={setProof} />
+            <StepUpFields open={open} purpose={purpose} onChange={setProof} askAtOnce />
             {error ? (
                 <p role="alert" className="text-sm text-danger">
                     {error}

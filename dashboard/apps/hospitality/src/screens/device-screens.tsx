@@ -4,14 +4,16 @@
  * code to type on the Devices tab while it is not linked, and straight away
  * the work screen of its role (`model/device-roles`) once it is. Nobody signs
  * in on the device; it acts for its venue only, and the server refuses any
- * work outside its role. Opened on the internet address it moves to a proven
- * LAN address of this Polaris on its own (`useMoveToLan`).
+ * work outside its role. It stays on the address it was opened from; it moves
+ * to a proven LAN address of this Polaris (`useMoveToLan`) only when the device
+ * chose the local network in its View menu, or when it was opened on a bare IP
+ * with no domain to keep.
  */
 import { StaffGate } from "./staff-gate";
 import { TOUCH, TOUCH_PAGE } from "./touch";
 import { DegradedBanner } from "./connection";
 import { PrintAgent } from "./print-agent";
-import { PhoneHint, ViewMenu } from "./view-menu";
+import { DeviceSettingsPage, ViewPrefsRoot } from "./view-menu";
 import { DEVICE_FRAME, STRIP_ROW, TAB_STRIP, WorkArea } from "./frame";
 import { useHospitalityT } from "./i18n";
 import { ServiceScreen } from "./service-screen";
@@ -23,12 +25,16 @@ import { CustomerDisplay } from "./customer-display";
 import { ReservationsScreen } from "./reservations-screen";
 import { ClockTerminal } from "./clock-screen";
 import { KioskScreen } from "./kiosk-screen";
+import { TillScreen } from "./till-screen";
 import { useEffect, useRef, useState } from "react";
 import { CopyValue } from "./copy-value";
+import { MonitorCog } from "lucide-react";
 import { Button, Card, CardBody, CardHeader, Skeleton, ToastProvider } from "@polaris/ui";
 import { approveLink, displayUserCode } from "../model/device-link";
 import { hostUi } from "@polaris/app-host/client";
 import { readCarry } from "../model/device-carry";
+import { DeviceRolePanel } from "./device-role-panel";
+import type { StaffMode } from "../model/staff-mode";
 import { DeviceGrants } from "./device-grants";
 import { useAddresses, useMoveToLan } from "./lan-address";
 import { useDevicePageKept } from "./device-offline";
@@ -170,10 +176,11 @@ function readWork(works: readonly Work[]): Work {
 }
 
 /** A linked device: the first screen of its role at once, and a switch between that role's screens only. */
-export function DeviceWork(props: { name: string; role: DeviceRole }) {
+export function DeviceWork(props: { name: string; role: DeviceRole; staffMode: StaffMode; customerScreen: boolean }) {
     const t = useHospitalityT();
     const works = worksOf(props.role);
     const [work, setWork] = useState<Work>(works[0]!);
+    const [settings, setSettings] = useState(false);
     const read = useRef(false);
     useMoveToLan(useAddresses(), true);
     useDevicePageKept();
@@ -183,6 +190,7 @@ export function DeviceWork(props: { name: string; role: DeviceRole }) {
         setWork(readWork(works));
     }, [works]);
     const choose = (next: Work) => {
+        setSettings(false);
         setWork(next);
         try {
             localStorage.setItem(WORK_KEY, next);
@@ -207,21 +215,30 @@ export function DeviceWork(props: { name: string; role: DeviceRole }) {
                 <div className={STRIP_ROW}>
                 <nav className={`${TAB_STRIP} flex-1 border-b-0`} aria-label={t("tabs.label")}>
                     {works.length > 1 ? works.map((x) => (
-                        <Button key={x} className={TOUCH} variant={x === work ? "secondary" : "ghost"} aria-pressed={x === work} onClick={() => choose(x)}>
+                        <Button key={x} className={TOUCH} variant={x === work && !settings ? "secondary" : "ghost"} aria-pressed={x === work && !settings} onClick={() => choose(x)}>
                             {t(`tabs.${x}`)}
                         </Button>
                     )) : <span className="px-1 text-sm font-medium">{t(`tabs.${works[0]!}`)}</span>}
-                    <span className="ms-auto min-w-0 truncate text-xs text-muted-foreground" title={props.name}>
-                        {props.name}
+                    <span className="ms-auto min-w-0 truncate text-xs text-muted-foreground" title={`${props.name} · ${t(`devices.roles.${props.role}`)}`}>
+                        {props.name} · {t(`devices.roles.${props.role}`)}
                     </span>
+                    <Button className={TOUCH} variant={settings ? "secondary" : "ghost"} aria-pressed={settings} aria-label={t("view.title")} title={t("view.title")} onClick={() => setSettings(true)}>
+                        <MonitorCog aria-hidden />
+                        <span className="max-md:sr-only">{t("view.button")}</span>
+                    </Button>
                 </nav>
-                <ViewMenu hint={t(`hint.${work}`)} />
+                <ViewPrefsRoot />
                 </div>
-                <PhoneHint hint={t(`hint.${work}`)} />
                 <DegradedBanner />
                 <PrintAgent />
-                <WorkArea tab={work}>
-                    {work === "kitchen" ? (
+                <WorkArea tab={settings ? "settings" : work}>
+                    {settings ? (
+                        <DeviceSettingsPage extra={<DeviceRolePanel role={props.role} staffMode={props.staffMode} customerScreen={props.customerScreen} />} />
+                    ) : work === "till" ? (
+                        <StaffGate>
+                            <TillScreen manager={false} device />
+                        </StaffGate>
+                    ) : work === "kitchen" ? (
                         <KitchenScreen />
                     ) : work === "pass" ? (
                         <ExpoScreen />

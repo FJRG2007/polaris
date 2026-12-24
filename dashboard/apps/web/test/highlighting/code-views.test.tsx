@@ -127,6 +127,7 @@ describe("the API reference", () => {
             <MessagesWrapper>
                 <ApiReferenceView
                     placeholder="pk_test"
+                    apiBase={null}
                     entries={[
                         {
                             id: "things-make",

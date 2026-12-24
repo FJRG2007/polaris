@@ -14,6 +14,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@polaris/db";
 import { credentialSessionId } from "@/lib/device-sessions/credential-session";
 import { headers } from "next/headers";
+import { stemmedHeaders } from "@/lib/host-cookies";
 import { createHash } from "node:crypto";
 import { isUuid } from "@/lib/uuid";
 import { clientIp } from "@/lib/request-context";
@@ -76,7 +77,7 @@ const requestSessionId = cache(async (): Promise<string | undefined> => {
         const requestHeaders = await headers();
         // Never renewing: see `getSession` in lib/session.ts.
         const session = await auth.api.getSession({
-            headers: requestHeaders,
+            headers: stemmedHeaders(requestHeaders),
             query: { disableRefresh: true }
         });
         return (

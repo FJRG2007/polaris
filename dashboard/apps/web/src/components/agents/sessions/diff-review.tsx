@@ -44,7 +44,8 @@ const LINE_TONE: Record<DiffLine["kind"], string> = {
 };
 
 /** Whether the screen is pressed rather than pointed at. */
-const coarsePointer = () => typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+const coarsePointer = () =>
+    typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
 
 export function DiffReview({
     path,
@@ -77,7 +78,9 @@ export function DiffReview({
     const low = picked ? Math.min(picked.from, picked.to) : -1;
     const high = picked ? Math.max(picked.from, picked.to) : -1;
     const pick = (index: number, extend: boolean) =>
-        setPicked((current) => (extend && current ? { from: current.from, to: index } : { from: index, to: index }));
+        setPicked((current) =>
+            extend && current ? { from: current.from, to: index } : { from: index, to: index }
+        );
     const send = async () => {
         if (!selection || !onSendSelection) return;
         setSending(true);
@@ -161,8 +164,12 @@ export function DiffReview({
                                     title={t("session.selection.pickHint")}
                                     onClick={(event) => pick(index, event.shiftKey)}
                                 >
-                                    <span className="w-10 px-1 text-end max-sm:w-8">{line.oldLine ?? ""}</span>
-                                    <span className="w-10 px-1 text-end max-sm:w-8">{line.newLine ?? ""}</span>
+                                    <span className="w-10 px-1 text-end max-sm:w-8">
+                                        {line.oldLine ?? ""}
+                                    </span>
+                                    <span className="w-10 px-1 text-end max-sm:w-8">
+                                        {line.newLine ?? ""}
+                                    </span>
                                 </button>
                             ) : (
                                 <>
@@ -193,7 +200,9 @@ export function DiffReview({
                         </div>
                         {left && open !== key ? (
                             <div className="flex min-w-0 items-start gap-2 border-y border-border bg-card px-3 py-2 font-sans text-sm">
-                                <p className="min-w-0 flex-1 whitespace-pre-wrap break-words">{left.body}</p>
+                                <p className="min-w-0 flex-1 whitespace-pre-wrap break-words">
+                                    {left.body}
+                                </p>
                                 <Button
                                     size="sm"
                                     className={TOUCH_TARGET}
@@ -230,8 +239,13 @@ export function DiffReview({
                                         if (event.key === "Escape") setOpen(null);
                                     }}
                                 />
-                                <div className="flex justify-end gap-2">
-                                    <Button size="sm" variant="ghost" className={TOUCH_TARGET} onClick={() => setOpen(null)}>
+                                <div className="flex flex-wrap justify-end gap-2">
+                                    <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        className={TOUCH_TARGET}
+                                        onClick={() => setOpen(null)}
+                                    >
                                         {tcommon("actions.cancel")}
                                     </Button>
                                     <Button

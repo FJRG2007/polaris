@@ -1,7 +1,7 @@
 /**
  * What the Translate app reads that is not text, on this server: the words in
- * a picture (Polar's model, one that reads images) and the words in a
- * recording (the transcription model Polar dictates with). Both go through the
+ * a picture (the document reader, which ends at Polar's vision model) and the
+ * words in a recording (the transcription model Polar dictates with). Both go through the
  * keys and limits Polar already has, so whatever answers Polar answers here
  * and nothing new has to be set up.
  *
@@ -11,24 +11,12 @@
  * Server-only.
  */
 
-import { z } from "zod";
-import { PLAIN_TURN } from "@/lib/polar/automatic";
-import { automaticChoice } from "@/lib/polar/shared";
-import { answeredBy, resolvePolarModel } from "@/lib/polar/models";
+import { readDocument } from "@/lib/documents/reader";
+import { polarReadsImages } from "@/lib/documents/polar-engine";
 import { EngineRefusal } from "@/lib/translate/server-engines";
-import { experimental_transcribe as transcribe, generateText } from "ai";
+import { experimental_transcribe as transcribe } from "ai";
 import { polarTranscriber, polarVoiceAvailability } from "@/lib/polar/voice";
-import { answerUsage, polarLimitReached, recordPolarUsage, routeRecord } from "@/lib/polar/usage";
-import { classifyProviderFailure, failureLogLine } from "@/lib/polar/provider-failure";
-import { helperMaySpend, helperReasoning, type PolarHelper } from "@/lib/polar/helper-model";
-
-/** A turn carrying one file: the automatic pick keeps a model that reads it. */
-const IMAGE_TURN = { ...PLAIN_TURN, files: 1 };
-
-async function imageReader(userId: string): Promise<PolarHelper | null> {
-    const resolved = await resolvePolarModel(userId, automaticChoice("fast"), IMAGE_TURN);
-    return typeof resolved === "string" ? null : { resolved, source: "automatic" };
-}
+import { polarLimitReached, recordPolarUsage } from "@/lib/polar/usage";
 
 export interface MediaStatus {
     /** A model that reads pictures can answer this person. */
@@ -40,10 +28,7 @@ export interface MediaStatus {
 /** What this person can have read here. Sends nothing. */
 export async function serverMediaStatus(userId: string): Promise<MediaStatus> {
     const [images, audio] = await Promise.all([
-        imageReader(userId).then(
-            (reader) => reader !== null,
-            () => false
-        ),
+        polarReadsImages(userId),
         polarVoiceAvailability(userId).then(
             (voice) => voice.dictation,
             () => false
@@ -58,92 +43,32 @@ export interface ImageLine {
     box: [number, number, number, number] | null;
 }
 
-const READ_PROMPT = [
-    "Read every line of text in this image, top to bottom, in reading order.",
-    'Reply with only JSON of the shape {"lines": [{"text": string, "box": [x, y, width, height]}]},',
-    "where the box is the line's position as fractions of the image's width and height (0 to 1).",
-    'Copy the text exactly as written; never translate or explain. No text at all: {"lines": []}.'
-].join(" ");
-
-const unit = z.number().min(0).max(1);
-const readAnswer = z.object({
-    lines: z
-        .array(
-            z.object({
-                text: z.string().max(2000),
-                box: z.tuple([unit, unit, unit, unit]).nullish()
-            })
-        )
-        .max(500)
-});
-
-/** The model's reply as JSON, from inside a code fence if it wrote one. */
-function jsonIn(text: string): unknown {
-    const start = text.indexOf("{");
-    const end = text.lastIndexOf("}");
-    if (start < 0 || end <= start) return null;
-    try {
-        return JSON.parse(text.slice(start, end + 1));
-    } catch {
-        return null;
-    }
-}
-
-/** The lines of text in an image. Throws `EngineRefusal` for what the reader is told. */
+/**
+ * The lines of text in an image, read by the document reader
+ * (`lib/documents/reader.ts`) on Polar's vision model. Kept for a Translate
+ * bundle built before host API 1.7, which calls this rather than
+ * `documents.readDocument`. Throws `EngineRefusal` for what the reader is told.
+ */
 export async function serverReadImage(
     userId: string,
     image: Uint8Array,
-    mediaType: string
+    _mediaType: string
 ): Promise<{ lines: ImageLine[] }> {
-    const helper = await imageReader(userId);
-    if (!helper) throw new EngineRefusal("unavailable");
-    if (!(await helperMaySpend(userId, helper))) throw new EngineRefusal("limit");
-    const { option } = helper.resolved;
-    let text: string;
     try {
-        const answer = await generateText({
-            // The router retries and walks keys and fallbacks itself
-            // (`router/chain.ts`); the SDK's own retries would walk it all again.
-            maxRetries: 0,
-            model: helper.resolved.model,
-            messages: [
-                {
-                    role: "user",
-                    content: [
-                        { type: "text", text: READ_PROMPT },
-                        { type: "image", image, mediaType }
-                    ]
-                }
-            ],
-            maxOutputTokens: 8000,
-            reasoning: helperReasoning(helper),
-            abortSignal: AbortSignal.timeout(90_000)
-        });
-        text = answer.text;
-        await recordPolarUsage({
-            userId,
-            threadId: null,
-            messageId: null,
-            provider: answeredBy(helper.resolved).option.provider,
-            model: answeredBy(helper.resolved).option.model,
-            payer: answeredBy(helper.resolved).credential.source === "instance" ? "instance" : "own",
-            usage: answerUsage(answer.totalUsage, answeredBy(helper.resolved).option),
-            surface: "translate",
-            ...routeRecord(helper.resolved)
-        }).catch((error: unknown) => console.error("translate: could not record usage", error));
-    } catch (error) {
-        console.warn(
-            failureLogLine("reading an image", option.providerName, classifyProviderFailure(error), error)
-        );
+        const read = await readDocument(userId, { bytes: image, surface: "translate" });
+        return {
+            lines: read.lines.map((line) => ({
+                text: line.text,
+                box: line.box ? [line.box[0], line.box[1], line.box[2], line.box[3]] : null
+            }))
+        };
+    } catch (caught) {
+        const code = caught instanceof Error && caught.name === "DocumentReadRefusal" ? (caught as Error & { code?: string }).code : null;
+        if (code === "not-configured") throw new EngineRefusal("unavailable");
+        if (code === "limit") throw new EngineRefusal("limit");
+        if (code === null) console.error("translate: reading an image failed", caught);
         throw new EngineRefusal("failed");
     }
-    const parsed = readAnswer.safeParse(jsonIn(text));
-    if (!parsed.success) throw new EngineRefusal("failed");
-    return {
-        lines: parsed.data.lines
-            .filter((line) => line.text.trim())
-            .map((line) => ({ text: line.text, box: line.box ?? null }))
-    };
 }
 
 /** What was said in a recording. Throws `EngineRefusal` for what the reader is told. */

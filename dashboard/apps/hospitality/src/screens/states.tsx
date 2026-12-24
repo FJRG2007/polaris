@@ -84,7 +84,7 @@ export function StepNote({ text, manager }: { text: string; manager: boolean }) 
     const t = useHospitalityT();
     return (
         <div data-step-note className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-border px-3 py-2 text-sm">
-            <span className="min-w-0 flex-1 text-muted-foreground">
+            <span className="min-w-0 flex-[1_1_16rem] text-muted-foreground">
                 {text} {manager ? null : t("steps.askManager")}
             </span>
             {manager ? (

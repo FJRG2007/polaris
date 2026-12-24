@@ -14,10 +14,17 @@
  * Regions here are zones, where an instance actually lives. Prices come from
  * the Cloud Billing Catalog (see `pricing/gcp-pricing.ts`); the service account
  * needs the Cloud Billing API enabled on its project.
+ *
+ * Firewall sync (https://cloud.google.com/compute/docs/reference/rest/v1/firewalls):
+ * two VPC firewall rules per instance, `polaris-fw-<name>-v4` from 0.0.0.0/0 and
+ * `-v6` from ::/0 (one rule cannot mix both families), aimed at the network tag
+ * `polaris-fw-<name>`, which is added to the instance with `setTags`. Rules with
+ * any other name are never touched.
  */
 
 import { z } from "zod";
 import { callJson, callVoid, ProviderError } from "../http";
+import { ANYWHERE, RULE_MARK, portRange, type FirewallRule } from "../firewall-rules";
 import { googleAccessToken, serviceAccountSchema } from "../auth/google-jwt";
 import { BILLING_SCOPE, computeSkus, e2Rates, machineHourly } from "../pricing/gcp-pricing";
 import type { CloudMachine, Credentials, MachineStatus, ProviderAdapter } from "./types";
@@ -52,8 +59,35 @@ const instanceSchema = z.object({
                 accessConfigs: z.array(z.object({ natIP: z.string().optional() })).optional()
             })
         )
-        .default([])
+        .default([]),
+    tags: z
+        .object({ items: z.array(z.string()).optional(), fingerprint: z.string().optional() })
+        .optional()
 });
+
+/** The firewall resource for one address family, as the insert and patch calls take it. */
+export function firewallBody(
+    name: string,
+    family: "v4" | "v6",
+    rules: readonly FirewallRule[]
+): object {
+    const allowed = (["tcp", "udp"] as const)
+        .map((protocol) => ({
+            IPProtocol: protocol,
+            ports: rules.filter((r) => r.protocol === protocol).map(portRange)
+        }))
+        .filter((entry) => entry.ports.length > 0);
+    return {
+        name: `polaris-fw-${name}-${family}`,
+        description: RULE_MARK,
+        network: "global/networks/default",
+        direction: "INGRESS",
+        priority: 1000,
+        sourceRanges: [family === "v4" ? ANYWHERE.ipv4 : ANYWHERE.ipv6],
+        targetTags: [`polaris-fw-${name}`],
+        allowed
+    };
+}
 
 const last = (url: string) => url.slice(url.lastIndexOf("/") + 1);
 
@@ -215,6 +249,37 @@ export function createAdapter(credentials: Credentials<"gcp">): ProviderAdapter 
         },
         async destroy(ref) {
             await callVoid(instance(ref), { method: "DELETE", headers: await headers() });
+        },
+        async syncFirewall(machineRef, rules) {
+            const found = await callJson(instanceSchema, instance(machineRef), {
+                headers: await headers()
+            });
+            const tag = `polaris-fw-${found.name}`;
+            const items = found.tags?.items ?? [];
+            if (!items.includes(tag)) {
+                await post(`${instance(machineRef)}/setTags`, {
+                    items: [...items, tag],
+                    fingerprint: found.tags?.fingerprint
+                });
+            }
+            for (const family of ["v4", "v6"] as const) {
+                const body = firewallBody(found.name, family, rules);
+                const url = `${project}/global/firewalls/${encodeURIComponent(`polaris-fw-${found.name}-${family}`)}`;
+                const exists = await callVoid(url, { headers: await headers() }).then(
+                    () => true,
+                    (caught: unknown) => {
+                        if (caught instanceof ProviderError && caught.status === 404) return false;
+                        throw caught;
+                    }
+                );
+                if (exists)
+                    await callVoid(url, {
+                        method: "PATCH",
+                        headers: await headers(),
+                        body: JSON.stringify(body)
+                    });
+                else await post(`${project}/global/firewalls`, body);
+            }
         },
         async monthlyCost(region, size) {
             const type = await callJson(

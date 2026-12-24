@@ -38,16 +38,19 @@ import { join } from "node:path";
 import { renameSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { CLIPBOARD_KEEP, ClipboardStore } from "@/shared/clipboard-store";
 import * as settings from "./settings";
-import { openExternal } from "./open-external";
+import { openExternal, outsideAddress } from "./open-external";
+import { launchDetached } from "./default-browser";
+import { browserLaunch } from "./quicklink-browser";
 import { holdGlobalKey } from "./call-hotkeys";
 import { listedGame, runningPrograms, storeGameFolders, type StoreGame } from "./game-detect";
 import { answerWithRates } from "./currency-rates";
-import type { QuickAnswer } from "@/shared/quick-answer";
+import { unformattedAnswer, type QuickAnswer } from "@/shared/quick-answer";
 import type { LauncherStatus } from "@/shared/bridge";
 import { takeFocus } from "./window-front";
+import { launcherBounds, MAX_RESEATS, nextAsk, samePlace, viewportOff, type Rect } from "./launcher-placement";
 import { installedApps, installedAppsRead, installedGames, listedApps, openListedApp, type InstalledApp } from "./launcher-apps";
 import { gameExe, iconCandidates, PICTURE_FILE } from "./launcher-icons";
-import { readdir, stat } from "node:fs/promises";
+import { readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { CLIPBOARD_LIMIT, isConcealed, withClip, type ClipEntry } from "@/shared/clipboard-history";
 import { DEFAULT_LAUNCHER_BINDING, displayAccelerator, launcherAccelerator } from "@/shared/launcher-hotkey";
 import { conflictSentence, findLaunchers, likelyHolders, type FoundLauncher } from "@/shared/launcher-conflicts";
@@ -60,7 +63,7 @@ import { ACTION_KIND, kindAction, LAUNCHER_ROW_ACTIONS, treatedAsGame } from "@/
 import { searchableCommand, systemCommands, type SystemCommand } from "@/shared/system-commands";
 import { byFrecency } from "../../../../dashboard/packages/core/src/frecency";
 import { typedUrl } from "../../../../dashboard/packages/core/src/typed-url";
-import { isGameLauncher, isGamesQuery, LAUNCHER_CHANNELS, rankedMatches, webSearchUrl, type LauncherAnswer, type LauncherRow } from "@/shared/launcher";
+import { isGameLauncher, isGamesQuery, LAUNCHER_CHANNELS, LAUNCHER_COMMAND_KEYS_MAX, rankAcross, scoredMatches, webSearchUrl, type LauncherAnswer, type LauncherCommandKey, type LauncherRow } from "@/shared/launcher";
 import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeImage, net, powerMonitor, safeStorage, screen, session, type IpcMainInvokeEvent } from "electron";
 
 /** How long after start the hidden window is made, so it does not compete with the main window's first load. */
@@ -119,6 +122,14 @@ const ANSWERS_KEPT = 8;
 const appIcons = new Map<string, string | null>();
 /** The instance whose `/launcher` page the window shows, or null for the window's own panel. */
 let remote: string | null = null;
+/** Where the shown window should be (`bounds`), what it was last asked for (`asked`), and how many times since the page said it is another size. */
+let placed: { bounds: Rect; asked: Rect; reseats: number } | null = null;
+/** Changes with every show, hide and display change, so a check begun for an earlier one stops. */
+let placeGeneration = 0;
+/** When, after a show, the page is asked how big it really is: Windows settles a window's scale a moment after it is moved. */
+const SETTLE_MS = [60, 180, 400, 800, 1500, 3000] as const;
+/** The page's own size, as the launcher's preload reports it. */
+const VIEWPORT = z.object({ width: z.number().finite().positive().max(100_000), height: z.number().finite().positive().max(100_000) }).strict();
 
 /** The dashboard's own sections, listed even before its index answers. */
 const PAGES: readonly { label: string; path: string; }[] = [
@@ -196,8 +207,41 @@ let clips: readonly ClipEntry[] = [];
 /** The history between runs: encrypted by the system, or memory only (see `clipboard-store`). */
 let store: ClipboardStore | null = null;
 
+/**
+ * The history file is written off the main process's turn: up to a thousand
+ * clips of 20,000 characters each, written synchronously after every copy, held
+ * the window while someone copied and pasted. A write in flight never lands
+ * after the file was removed (`generation`); at quit it is written at once.
+ */
+let clipWrites: Promise<void> = Promise.resolve();
+let clipGeneration = 0;
+let clipWritesSync = false;
+
 function clipboardStore(): ClipboardStore {
     const path = join(app.getPath("userData"), "clipboard-history.bin");
+    const writeNow = (data: Uint8Array) => {
+        const temp = `${path}.${process.pid}.${Date.now()}.tmp`;
+        writeFileSync(temp, data, { mode: 0o600 });
+        try {
+            renameSync(temp, path);
+        } catch (caught) {
+            rmSync(temp, { force: true });
+            throw caught;
+        }
+    };
+    const writeLater = async (data: Uint8Array, generation: number) => {
+        if (generation !== clipGeneration) return;
+        const temp = `${path}.${process.pid}.${Date.now()}.tmp`;
+        await writeFile(temp, data, { mode: 0o600 });
+        if (generation !== clipGeneration) {
+            await rm(temp, { force: true });
+            return;
+        }
+        await rename(temp, path).catch(async (caught: unknown) => {
+            await rm(temp, { force: true });
+            throw caught;
+        });
+    };
     store ??= new ClipboardStore(
         {
             available: () => safeStorage.isEncryptionAvailable(),
@@ -214,19 +258,34 @@ function clipboardStore(): ClipboardStore {
                 }
             },
             write: (data) => {
-                const temp = `${path}.${process.pid}.${Date.now()}.tmp`;
-                writeFileSync(temp, data, { mode: 0o600 });
-                try {
-                    renameSync(temp, path);
-                } catch (caught) {
-                    rmSync(temp, { force: true });
-                    throw caught;
-                }
+                if (clipWritesSync) return writeNow(data);
+                const generation = clipGeneration;
+                clipWrites = clipWrites.then(() => writeLater(data, generation)).catch(() => undefined);
             },
-            remove: () => rmSync(path, { force: true })
+            remove: () => {
+                clipGeneration += 1;
+                rmSync(path, { force: true });
+            }
         }
     );
     return store;
+}
+
+/** How long after a copy the history is written: a burst of copies is one write. */
+const CLIP_SAVE_MS = 2_000;
+let clipSave: NodeJS.Timeout | null = null;
+
+function saveClipsSoon(): void {
+    if (clipSave) return;
+    clipSave = setTimeout(saveClipsNow, CLIP_SAVE_MS);
+    clipSave.unref?.();
+}
+
+function saveClipsNow(): void {
+    if (clipSave) clearTimeout(clipSave);
+    clipSave = null;
+    if (!settings.toggle("launcherClipboard")) return;
+    clips = clipboardStore().save(clips, Date.now(), keepMs());
 }
 
 function keepMs(): number {
@@ -285,8 +344,10 @@ function rowsFor(text: string, answer: QuickAnswer | null, hostOnly = false): La
     // never listed twice, and a palette from an older Polaris that cannot work
     // out "539€ + 21%" or a conversion still shows the answer from here.
     // An answer waiting on a rate says so, and has nothing to copy.
-    if (answer?.unavailable) add({ kind: "answer", title: answer.value, subtitle: answer.label }, () => undefined);
-    else if (answer) add({ kind: "answer", title: answer.value, subtitle: `${answer.label} - Enter copies it` }, () => void clipboard.writeText(answer.copy ?? answer.value));
+    // The card is the launcher's own panel's (Raycast's calculator card); a palette ignores it.
+    const card = answer?.card ? { card: answer.card } : {};
+    if (answer?.unavailable) add({ kind: "answer", title: answer.value, subtitle: answer.label, ...card }, () => undefined);
+    else if (answer) add({ kind: "answer", title: answer.value, subtitle: `${answer.label} - Enter copies it`, ...card, use: answer.copy ?? answer.value, plain: unformattedAnswer(answer.value, answer.copy, "en-US") }, () => void clipboard.writeText(answer.copy ?? answer.value));
 
     if (/^clip(\s|$)/i.test(query) && settings.toggle("launcherClipboard")) {
         const rest = query.slice(4).trim();
@@ -300,34 +361,45 @@ function rowsFor(text: string, answer: QuickAnswer | null, hostOnly = false): La
         // `openExternal` checks the scheme again before anything opens.
         const link = typedUrl(query);
         if (link) add({ kind: "url", title: `Open ${link.host}`, subtitle: link.url }, () => openExternal(link.url));
+        // Every list is searched on its own and then ranked as one, so a program
+        // named what was typed is not listed under a Polaris page that only
+        // mentions it (BUG-0288).
+        const found: { item: () => void; score: number; }[] = [];
+        const take = <T>(matches: readonly { item: T; score: number; }[], addOne: (item: T) => void) => {
+            for (const { item, score } of matches) found.push({ item: () => addOne(item), score });
+        };
         if (origin && !hostOnly) {
             const entryKey = (entry: IndexEntry) => `polaris:${entry.href}`;
-            for (const entry of rankedMatches(query, index?.server === origin ? index.entries : [], PER_KIND, entryKey, uses)) {
-                add({ kind: "polaris", title: entry.label, subtitle: entry.context }, () => host?.showPolaris(entry.href), entryKey(entry));
-            }
-            for (const page of rankedMatches(query, PAGES.map((page) => ({ ...page, context: "Polaris" })), 3, pageKey, uses)) addPage(page);
+            take(scoredMatches(query, index?.server === origin ? index.entries : [], PER_KIND, entryKey, uses), (entry) =>
+                add({ kind: "polaris", title: entry.label, subtitle: entry.context }, () => host?.showPolaris(entry.href), entryKey(entry))
+            );
+            take(scoredMatches(query, PAGES.map((page) => ({ ...page, context: "Polaris" })), 3, pageKey, uses), addPage);
             const pluginPages = (host?.plugins?.() ?? []).flatMap((plugin) => [
                 { label: `Configure ${plugin.name}`, path: plugin.path, context: plugin.name, subtitle: "Device plugin - opens its settings" },
                 ...(plugin.places ?? []).map((place) => ({ label: `${plugin.name} - ${place.label}`, path: place.path, context: place.words.join(" "), subtitle: `Setting of ${plugin.name}` }))
             ]);
-            for (const page of rankedMatches(query, pluginPages, PER_KIND, pageKey, uses)) {
-                add({ kind: "page", title: page.label, subtitle: page.subtitle }, () => host?.showPolaris(page.path), pageKey(page));
-            }
+            take(scoredMatches(query, pluginPages, PER_KIND, pageKey, uses), (page) =>
+                add({ kind: "page", title: page.label, subtitle: page.subtitle }, () => host?.showPolaris(page.path), pageKey(page))
+            );
         }
         const commandKey = (command: SystemCommand) => `system:${command.id}`;
         const commands = systemCommands(process.platform, process.env).map((command) => ({ ...command, ...searchableCommand(command) }));
-        for (const command of rankedMatches(query, commands, 3, commandKey, uses)) {
+        take(scoredMatches(query, commands, 3, commandKey, uses), (command) =>
             add(
                 { kind: "system", title: command.label, subtitle: command.confirm ? "System - asks before it runs" : "System", command: command.id },
                 () => void runSystemCommand(command),
                 commandKey(command)
-            );
-        }
-        // "games": every game and game launcher, most used first (Raycast's Game Launcher).
+            )
+        );
+        // "games": every game and game launcher, most used first (Raycast's Game Launcher), above the rest: they are what the command asked for.
         const games = isGamesQuery(query) ? byFrecency(listedApps().filter((app) => isGame(app) || isGameLauncher(app.label)), appKey, uses).slice(0, MAX_GAMES) : [];
-        for (const app of games) addApp(app);
+        take(games.map((app) => ({ item: app, score: Number.MAX_SAFE_INTEGER })), addApp);
         const listedGames = new Set(games.map((app) => app.path));
-        for (const app of rankedMatches(query, listedApps().map((app) => ({ ...app, context: "" })), PER_KIND, appKey, uses)) if (!listedGames.has(app.path)) addApp(app);
+        take(
+            scoredMatches(query, listedApps().map((app) => ({ ...app, context: "" })), PER_KIND, appKey, uses).filter((entry) => !listedGames.has(entry.item.path)),
+            addApp
+        );
+        for (const addOne of rankAcross(found)) addOne();
         if (origin) {
             add({ kind: "polar", title: `Ask Polar "${query.slice(0, 120)}"`, subtitle: "Opens Polar with the question ready to send" }, () =>
                 host?.showPolaris(`/polar?new=1&prompt=${encodeURIComponent(query.slice(0, 4000))}`)
@@ -407,6 +479,8 @@ export function runLauncherEntry(entry: string): boolean {
 function hide(): void {
     if (!window || window.isDestroyed() || !window.isVisible()) return;
     window.hide();
+    placed = null;
+    placeGeneration++;
     // Put away by a lost focus the page did not see: it closes its panel, so
     // the next open is a fresh one with the field focused.
     window.webContents.send(LAUNCHER_CHANNELS.hidden);
@@ -621,18 +695,116 @@ function create(): BrowserWindow {
     return made;
 }
 
+/** Where the window goes now, from the displays as they are now; see `launcherBounds`. */
+function wantedBounds(target: BrowserWindow): Rect {
+    const focusedWindow = BrowserWindow.getFocusedWindow();
+    const focused = focusedWindow && focusedWindow !== target && !focusedWindow.isDestroyed() ? focusedWindow.getBounds() : null;
+    const cursor = screen.getCursorScreenPoint();
+    return launcherBounds({ displays: screen.getAllDisplays(), cursor, focused, primaryId: screen.getPrimaryDisplay().id }) ?? screen.getDisplayNearestPoint(cursor).workArea;
+}
+
+/**
+ * Set the bounds, and set them again when the window did not take them.
+ * Windows sizes a window moved onto a display with another scale factor by
+ * the scale of the display it is leaving, so one call can leave it the wrong
+ * size and partly on the other display (electron/electron#10862); the second
+ * call is made from the right display. The minimize-and-restore `takeFocus`
+ * may fall back to can also put back an older placement, so this runs after it.
+ */
+function applyBounds(target: BrowserWindow, bounds: Rect): void {
+    for (let attempt = 0; attempt < 2 && !samePlace(target.getBounds(), bounds); attempt++) target.setBounds(bounds);
+}
+
 /**
  * Lay the window over the work area of the screen the pointer is on and bring
  * it up. The window is clear and the page centers the panel in it both ways,
  * exactly as the dashboard's dialog centers its palette in a browser window -
  * so the panel lands in the middle of that screen, whatever its size, and grows
- * from the middle as results arrive instead of hanging from a fixed top.
+ * from the middle as results arrive instead of hanging from a fixed top. The
+ * place is worked out again on every show, never kept from the last one.
  */
 function place(target: BrowserWindow, query = ""): void {
-    const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-    target.setBounds(workArea);
+    const bounds = wantedBounds(target);
+    applyBounds(target, bounds);
     takeFocus(target, process.platform, "pop-up-menu");
+    applyBounds(target, bounds);
+    placed = { bounds, asked: bounds, reseats: 0 };
     target.webContents.send(LAUNCHER_CHANNELS.opened, query);
+    settle(target);
+}
+
+/** A display plugged in, unplugged, rescaled or rearranged while the launcher is up: it moves to where it belongs now. */
+function displaysChanged(): void {
+    if (!window || window.isDestroyed() || !window.isVisible()) return;
+    const bounds = wantedBounds(window);
+    applyBounds(window, bounds);
+    placed = { bounds, asked: bounds, reseats: 0 };
+    settle(window);
+}
+
+/**
+ * Put the window back on its bounds when the page inside says it is another
+ * size (see `viewportOff`). It is first brought onto the display small, so
+ * Windows takes the scale factor of the display it lands on, and only then
+ * given the bounds `ask` is for.
+ */
+function reseat(target: BrowserWindow, ask: Rect): void {
+    target.setBounds({ x: ask.x, y: ask.y, width: Math.min(ask.width, 320), height: Math.min(ask.height, 240) });
+    target.setBounds(ask);
+}
+
+/**
+ * The page's word on its size, from the page itself or from `settle`: when it
+ * is not the size the window should be, the window is asked again - for the
+ * wanted bounds first, then for the size that comes out as the wanted one
+ * under the scale factor Windows keeps applying (see `nextAsk`). Bounded by
+ * `MAX_RESEATS` for one show.
+ */
+function checkViewport(target: BrowserWindow, raw: unknown): void {
+    const viewport = VIEWPORT.safeParse(raw);
+    if (!viewport.success || target.isDestroyed() || !target.isVisible() || !placed || placed.reseats >= MAX_RESEATS) return;
+    const zoom = target.webContents.getZoomFactor();
+    if (!viewportOff(viewport.data, placed.bounds, zoom)) return;
+    placed.asked = nextAsk(placed.asked, placed.bounds, viewport.data, zoom, placed.reseats);
+    placed.reseats++;
+    reseat(target, placed.asked);
+}
+
+/**
+ * After a show, ask the page how big it is a few times as the window settles,
+ * instead of waiting for the page to say: its own report can come before the
+ * window has its final size, or never (no resize event when Windows kept the
+ * wrong size), and then nothing would ever notice a window larger than the
+ * screen, with the panel centered in it off to the right.
+ */
+function settle(target: BrowserWindow): void {
+    const generation = ++placeGeneration;
+    for (const delay of SETTLE_MS) setTimeout(() => {
+        if (generation !== placeGeneration || target.isDestroyed() || !target.isVisible()) return;
+        void target.webContents.executeJavaScript("({ width: window.innerWidth, height: window.innerHeight })").then((size: unknown) => {
+            if (generation === placeGeneration) checkViewport(target, size);
+        }, () => undefined);
+    }, delay).unref?.();
+}
+
+/** The per-row keys held now, each with the way to let it go. */
+let commandKeys: (() => void)[] = [];
+
+/**
+ * Hold the account's per-row keys system-wide, replacing the ones held before.
+ * A key that is not one the system can hold, or that another program (or the
+ * launcher's own key) already holds, is skipped. Answers how many were taken.
+ */
+export function holdCommandKeys(keys: readonly LauncherCommandKey[], open: (href: string) => void): number {
+    for (const release of commandKeys) release();
+    commandKeys = [];
+    for (const key of keys) {
+        const accelerator = launcherAccelerator(key.binding);
+        if (!accelerator) continue;
+        const release = holdGlobalKey(accelerator, () => open(key.href));
+        if (release) commandKeys.push(release);
+    }
+    return commandKeys.length;
 }
 
 /** The key's press: open the launcher, or put it away when it is in front. */
@@ -848,6 +1020,8 @@ function watchClipboard(): void {
     if (!wanted) {
         if (clipTimer) clearInterval(clipTimer);
         clipTimer = null;
+        if (clipSave) clearTimeout(clipSave);
+        clipSave = null;
         clips = [];
         lastClip = "";
         // Off means kept nowhere: the file goes too.
@@ -892,7 +1066,8 @@ async function lookAtClipboard(): Promise<void> {
     // Copied again while this looked: the newer copy is the next look's.
     if (!concealed && lastClip === text && settings.toggle("launcherClipboard")) {
         const now = Date.now();
-        clips = clipboardStore().save(withClip(clips, text, now, CLIPBOARD_LIMIT), now, keepMs());
+        clips = withClip(clips, text, now, CLIPBOARD_LIMIT);
+        saveClipsSoon();
     }
 }
 
@@ -921,6 +1096,9 @@ function fromLauncher(event: IpcMainInvokeEvent): boolean {
 /** Take the key and answer the launcher page. Called once, when the app is ready. */
 export function startLauncher(given: LauncherHost): void {
     host = given;
+    screen.on("display-added", displaysChanged);
+    screen.on("display-removed", displaysChanged);
+    screen.on("display-metrics-changed", displaysChanged);
     ipcMain.handle(LAUNCHER_CHANNELS.query, async (event, raw: unknown, rawMode: unknown) => {
         const text = z.string().max(500).safeParse(raw);
         if (!fromLauncher(event) || !text.success) return { rows: [], notice: null };
@@ -936,6 +1114,16 @@ export function startLauncher(given: LauncherHost): void {
         if (!fromLauncher(event) || !remote || !path.success) return;
         hide();
         host?.showPolaris(path.data);
+    });
+    ipcMain.handle(LAUNCHER_CHANNELS.hotkeys, (event, raw: unknown) => {
+        // The account's per-row keys, sent by the instance's palette each time
+        // it loads them: the list replaces the one held before.
+        const keys = z
+            .array(z.object({ binding: z.string().max(60), href: z.string().max(2048).regex(/^\/(?!\/)[^\\]*$/) }))
+            .max(LAUNCHER_COMMAND_KEYS_MAX)
+            .safeParse(raw);
+        if (!fromLauncher(event) || !remote || !keys.success) return 0;
+        return holdCommandKeys(keys.data, (href) => host?.showPolaris(href));
     });
     ipcMain.handle(LAUNCHER_CHANNELS.run, (event, raw: unknown) => {
         const id = z.string().max(10).safeParse(raw);
@@ -966,18 +1154,41 @@ export function startLauncher(given: LauncherHost): void {
     ipcMain.handle(LAUNCHER_CHANNELS.hide, (event) => {
         if (fromLauncher(event)) hide();
     });
+    ipcMain.handle(LAUNCHER_CHANNELS.viewport, (event, raw: unknown) => {
+        if (fromLauncher(event) && window) checkViewport(window, raw);
+    });
     ipcMain.handle(LAUNCHER_CHANNELS.clearClipboard, (event) => {
         if (fromLauncher(event)) clearClipboardHistory();
     });
-    // Quick AI's answer into the program in front: the instance's palette only,
-    // since only it answers questions. The clipboard keeps the text either way.
+    // Quick AI's answer, or a calculator answer, into the program in front. The
+    // clipboard keeps the text either way.
     ipcMain.handle(LAUNCHER_CHANNELS.paste, async (event, raw: unknown) => {
         const text = z.string().min(1).max(PASTE_MAX).safeParse(raw);
-        if (!fromLauncher(event) || !remote || !text.success) return false;
+        if (!fromLauncher(event) || !text.success) return false;
         clipboard.writeText(text.data);
         hide();
         await new Promise((done) => setTimeout(done, FOCUS_BACK_MS));
         return pressPaste();
+    });
+    // A quicklink, from the instance's palette: a web or mail address only, in a
+    // browser named from a fixed list (never a program the page names).
+    ipcMain.handle(LAUNCHER_CHANNELS.openLink, async (event, rawUrl: unknown, rawBrowser: unknown) => {
+        const url = z.string().max(4096).safeParse(rawUrl);
+        const browser = z.string().max(20).safeParse(rawBrowser);
+        const address = url.success ? outsideAddress(url.data) : null;
+        if (!fromLauncher(event) || !remote || !address) return false;
+        hide();
+        const launch = browser.success ? browserLaunch(browser.data, address) : null;
+        if (launch) {
+            try {
+                await launchDetached(launch.file, launch.args);
+                return true;
+            } catch (caught) {
+                console.warn("[launcher] quicklink browser", caught);
+            }
+        }
+        openExternal(address);
+        return true;
     });
     holdKey();
     watchClipboard();
@@ -988,10 +1199,20 @@ export function startLauncher(given: LauncherHost): void {
 
 /** Let the key go and close the window, as the app quits. */
 export function stopLauncher(): void {
+    screen.removeListener("display-added", displaysChanged);
+    screen.removeListener("display-removed", displaysChanged);
+    screen.removeListener("display-metrics-changed", displaysChanged);
     release?.();
     release = null;
     if (clipTimer) clearInterval(clipTimer);
     clipTimer = null;
+    // Quitting: the last copies are written now, not after the process is gone.
+    if (clipSave) {
+        // A write still queued holds older clips than this one: it must not land after it.
+        clipGeneration += 1;
+        clipWritesSync = true;
+        saveClipsNow();
+    }
     if (warmTimer) clearTimeout(warmTimer);
     warmTimer = null;
     if (refreshTimer) clearTimeout(refreshTimer);

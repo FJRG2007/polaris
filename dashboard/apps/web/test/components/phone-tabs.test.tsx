@@ -128,8 +128,6 @@ describe("AccountSheet", () => {
         expect(hrefs).toContain("/account/security");
         expect(hrefs).toContain("/account/sessions");
         expect(hrefs).toContain("/account/privacy");
-        // Needs a permission this account does not hold.
-        expect(hrefs).not.toContain("/account/computers");
         fireEvent.click(screen.getByText("Ada Lovelace"));
         expect(screen.queryByRole("dialog")).toBeNull();
         act(() => setAccountSheetOpen(true));

@@ -306,12 +306,25 @@ ROLLING_SERVICES="edge-guard"
 # and 443 or 25565, one media server on the host's network. Replacing one is an
 # interruption however it is done, so an update replaces it only when the release
 # changed its definition - which cannot be put off, because the dashboard of the
-# same release may depend on that change - and never merely because the moving tag
-# it was created from (`traefik:v3.7`, `postgres:16-alpine3.24`) was patched upstream.
-# Such a patch is pulled, named in the update log, and goes in with the next
-# release that changes that service. A restart does not apply it: a container
-# keeps the image it was created from.
+# same release may depend on that change - and never merely because a moving tag
+# it was created from was patched upstream. Such a patch is pulled, named in the
+# update log, and goes in with the next release that changes that service. A
+# restart does not apply it: a container keeps the image it was created from. So
+# the compose file pins these to a patch release (`traefik:v3.7.22`), and a
+# security fix ships by moving that line, which changes the definition.
 SINGLE_INSTANCE_SERVICES="postgres traefik livekit mc-router caddy"
+
+# HANDOFF_SERVICES run on the dashboard's image but take their code from a volume
+# the dashboard refreshes on every boot, and move new work onto it themselves. The
+# remote desktop gateway is one: every open browser desktop session is a socket
+# held by that container, so recreating it drops all of them. A newer dashboard
+# image is therefore never a reason to replace it - the code arrives without that
+# - and it is not pulled separately, because its image is the one the dashboard
+# step has just pulled or built (on a source build a pull would overwrite the
+# local build). It is started when it has no container, which is how an install
+# that predates it gets one, and recreated only when the release changes its
+# definition.
+HANDOFF_SERVICES="desktop-gateway"
 
 # Whether $1 is a word of the list $2.
 in_list() {
@@ -358,8 +371,8 @@ replace_service() {
 #     key, because the dashboard was never recreated to mount the volume the
 #     release had added.
 #   - Its IMAGE, as the reference the running container was created from resolves
-#     to right now, after the pull above. `livekit/livekit-server:v1.13` and
-#     `traefik:v3.7` are moving tags: upstream rewrites them with patches. When
+#     to right now, after the pull above. A moving tag (`caddy:2-alpine`, or an
+#     image an operator set) is rewritten upstream with patches. When
 #     one has genuinely moved, a service that can roll over or is in no request
 #     path is replaced; one of SINGLE_INSTANCE_SERVICES is left running, because
 #     an update must not interrupt what it carries for a patch nobody asked for.
@@ -402,6 +415,10 @@ roll_service() {
     if [ -n "$current" ] && [ -n "$running" ] && [ "$current" != "$running" ]; then
         if in_list "$svc" "$SINGLE_INSTANCE_SERVICES"; then
             log "$svc: a newer ${ref} was published; not applied now, because replacing $svc interrupts it - it goes in with the next release that changes $svc"
+            return 0
+        fi
+        if in_list "$svc" "$HANDOFF_SERVICES"; then
+            log "$svc: a newer ${ref} is here; leaving it running, because its code arrives on its volume and replacing it would drop its open sessions"
             return 0
         fi
         log "$svc: a newer ${ref} was published; recreating it"
@@ -710,11 +727,16 @@ main() {
     # The supporting images, best-effort: one the registry cannot serve right now
     # must not abort an update whose point has already been fetched or built. The
     # dashboard is excluded by name - it has just been dealt with, and on a source
-    # build pulling it would fetch the very image the build replaced.
+    # build pulling it would fetch the very image the build replaced. The same
+    # goes for HANDOFF_SERVICES, which run on that image.
     if [ -n "$(printf '%s' "$others" | tr -d ' ')" ]; then
         log "pulling the supporting images"
+        pulled=""
+        for service in $others; do
+            in_list "$service" "$HANDOFF_SERVICES" || pulled="$pulled $service"
+        done
         # shellcheck disable=SC2086 # deliberate word splitting: a service list
-        $compose pull $others || err "some supporting images could not be pulled; continuing with what is here"
+        [ -z "$pulled" ] || $compose pull $pulled || err "some supporting images could not be pulled; continuing with what is here"
 
         # On a source build the checkout IS the update, so the sidecars have to be
         # rebuilt from it as well. Without this, compose keeps whatever image it built

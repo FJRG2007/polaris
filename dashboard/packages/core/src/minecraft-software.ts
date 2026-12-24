@@ -213,7 +213,9 @@ export const MINECRAFT_SOFTWARE: readonly MinecraftSoftware[] = [
         summary: "NeoForge with the Bukkit API on top, from the people who make Mohist.",
         group: "hybrid",
         loader: "bukkit",
-        weight: "mods"
+        weight: "mods",
+        // The project's own image on mohistmc.com (img/res/youer.webp), resized to 128 px.
+        logo: `${LOGOS}/youer.webp`
     },
     {
         id: "BANNER",

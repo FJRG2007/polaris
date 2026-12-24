@@ -37,11 +37,13 @@ import { setCallLive, useCallLinkGuard } from "@/lib/keep-call";
 import { handsQueueSummary, type HandInQueue } from "./call-signals";
 import { ControlHint } from "./control-hint";
 import { useRingBack } from "./ring-back";
+import { noteCallPeople } from "./call-known-roster";
 import { useMutedSpeech } from "./muted-speech";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CallHoldContext, useCallHold, type CallHold, type CallSession } from "./call-hold";
 import { clearLeft, markLeft } from "./call-departures";
 import { useShareAsked } from "./call-share-ask";
+import { useSoundboardSync } from "./soundboard-sync";
 import {
     AlertTriangle,
     Hand,
@@ -62,7 +64,11 @@ export { useCallHold, useHeldCall, type CallHold, type CallSession } from "./cal
 export function CallProvider({ viewerId, children }: { viewerId: string; children: ReactNode }) {
     const [session, setSession] = useState<CallSession | null>(null);
     const [withVideo, setWithVideo] = useState(false);
-    const call = useCall(session?.meetingId ?? null, { video: withVideo });
+    const call = useCall(session?.meetingId ?? null, {
+        video: withVideo,
+        channelId: session?.channelId,
+        viewerId
+    });
     // Wherever the reader is in Polaris, for as long as they are in a call.
     useCallHotkeys(call, session !== null);
     const recording = useCallRecorder(call);
@@ -72,6 +78,9 @@ export function CallProvider({ viewerId, children }: { viewerId: string; childre
     recorder.current = recording;
     // What the caller hears while the other side is rung.
     useRingBack(call, session, viewerId);
+    // How the soundboard plays for this account, kept in step across its
+    // devices - mounted here because this is beside every screen.
+    useSoundboardSync(viewerId);
 
     /**
      * The session as it is now, for the callbacks below to say which call is
@@ -280,6 +289,10 @@ export function CallProvider({ viewerId, children }: { viewerId: string; childre
      */
     useChatStream(
         useCallback((frame) => {
+            // A call that emptied leaves nobody to draw on the way into the next.
+            if (frame.kind === "call" && (frame.state === "ended" || frame.count === 0)) {
+                noteCallPeople(frame.channelId, []);
+            }
             if (frame.kind !== "call" || !frame.movedTo) return;
             const was = held.current;
             if (was && was.channelId === frame.channelId) {

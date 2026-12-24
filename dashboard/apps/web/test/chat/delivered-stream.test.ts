@@ -19,6 +19,8 @@ vi.mock("../../src/lib/chat/vanish", () => ({
     chatPrivacyOf: async () => ({ receipts: "follow", typing: "follow" })
 }));
 vi.mock("../../src/lib/privacy-service", () => ({ typingAllowed: async () => true }));
+const deliverEverywhere = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("../../src/lib/chat/delivered", () => ({ deliverEverywhere }));
 
 const { GET } = await import("../../src/app/api/chat/stream/route");
 const { publishChatChange } = await import("../../src/lib/chat/live");
@@ -57,6 +59,14 @@ async function listen(): Promise<{ frames: () => Record<string, unknown>[]; clos
 }
 
 describe("a delivery, on the wire", () => {
+    it("catches up what landed before the stream was listening, once it is (BUG-0329)", async () => {
+        deliverEverywhere.mockClear();
+        const tab = await listen();
+        tab.close();
+        expect(deliverEverywhere).toHaveBeenCalledTimes(1);
+        expect(deliverEverywhere).toHaveBeenCalledWith(READER.id);
+    });
+
     it("reaches the sender it names, with who picked it up", async () => {
         const tab = await listen();
         publishChatChange({ channelId: "dm", kind: "delivered", actorId: "grace", audience: ["reader"] });

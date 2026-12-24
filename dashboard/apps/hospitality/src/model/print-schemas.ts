@@ -96,5 +96,13 @@ export const stationPrinterInput = z.object({ venueId: id, station, printerId: i
 /** The printer that takes another's papers when it cannot (null: none). */
 export const backupPrinterInput = z.object({ venueId: id, printerId: id, backupId: id.nullable() });
 
+/** A virtual printer ("Grill") made or changed: its name, the printer it prints on and its copies. */
+export const virtualPrinterInput = z.object({ venueId: id, id: id.optional(), name: z.string().trim().min(1).max(40), printerId: id, copies: z.number().int().min(1).max(5).default(1) });
+
+export const virtualOnly = z.object({ venueId: id, virtualId: id });
+
+/** Everything printing on one printer moved onto another. */
+export const reassignInput = z.object({ venueId: id, from: id, to: id });
+
 /** A station order printed again: the lines that were fired, and the stations whose paper did not come out (all of them when left out). */
 export const printKitchenInput = z.object({ orderId: id, lineIds: z.array(id).min(1).max(200), stations: z.array(station).min(1).max(20).optional() });

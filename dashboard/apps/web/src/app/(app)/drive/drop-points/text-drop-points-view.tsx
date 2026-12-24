@@ -25,6 +25,7 @@ import {
     revealTextRequestLinkAction,
     revokeTextRequestAction
 } from "./text-request-actions";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 export interface TextDropPointRow {
     id: string;
@@ -117,7 +118,7 @@ export function TextDropPointsView({ requests }: { requests: TextDropPointRow[] 
             });
             return;
         }
-        await navigator.clipboard.writeText(result.url);
+        await writeClipboardText(result.url);
         setCopied(row.id);
         window.setTimeout(() => setCopied(null), 2000);
     }
@@ -297,7 +298,7 @@ export function TextDropPointsView({ requests }: { requests: TextDropPointRow[] 
                                               : "-"}
                                     </td>
                                     <td className="px-3 py-2">
-                                        <div className="flex items-center justify-end gap-1">
+                                        <div className="flex flex-nowrap items-center justify-end gap-1">
                                             {row.canReveal && !row.revokedAt ? (
                                                 <Button
                                                     size="icon-sm"

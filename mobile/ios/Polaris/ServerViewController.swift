@@ -108,7 +108,8 @@ final class ServerViewController: UIViewController, UITextFieldDelegate {
             ServerStore.importHosts(list)
             return done()
         }
-        guard let origin = ServerAddress.origin(field.text) else {
+        let link = AccessLink.parse(field.text)
+        guard let origin = link?.origin ?? ServerAddress.origin(field.text) else {
             show(String(localized: "server.invalid"))
             return
         }
@@ -117,6 +118,12 @@ final class ServerViewController: UIViewController, UITextFieldDelegate {
         setBusy(true)
         problem.isHidden = true
         Task { @MainActor in
+            // An access link (IpAccess): its token is exchanged for the credential before the address is checked.
+            if let link, let refused = await IpAccess.redeem(link) {
+                guard mine == attempt else { return }
+                setBusy(false)
+                return show(refused)
+            }
             let verdict = await ServerProbe.probe(origin)
             guard mine == attempt else { return }
             setBusy(false)

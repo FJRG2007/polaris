@@ -11,6 +11,7 @@
 import { describe, expect, it } from "vitest";
 import {
     arrivalNotice,
+    fromMediaHere,
     fromMediaJoined,
     fromMediaLeft,
     fromRoster,
@@ -68,6 +69,42 @@ describe("the call server first", () => {
         const back = fromMediaJoined(dropped.state, "seat-ana");
         expect(back.joined).toEqual(["Ana"]);
         expect(fromRoster(back.state, roster(ME, ANA), "seat-me").joined).toEqual([]);
+    });
+
+    it("announces somebody whose seat was already open, once they really connect", () => {
+        // Ana's seat was open when this browser came in - a tab closed before
+        // the sweep, or the lobby let her in earlier - but she was not on the
+        // call server. Coming back takes the same seat, so the roster does not
+        // change at all: only the call server says she is here now.
+        const start = startPresence(roster(ME, ANA));
+        const arrived = fromMediaJoined(start, "seat-ana");
+        expect(arrived.joined).toEqual(["Ana"]);
+        expect(fromMediaJoined(arrived.state, "seat-ana").joined).toEqual([]);
+        expect(fromRoster(arrived.state, roster(ME, ANA), "seat-me").joined).toEqual([]);
+        // And her leaving is still heard.
+        expect(fromMediaLeft(arrived.state, "seat-ana").left).toEqual(["Ana"]);
+    });
+
+    it("does not announce a new seat twice - once from the roster, again on connecting", () => {
+        const start = startPresence(roster(ME));
+        const seated = fromRoster(start, roster(ME, ANA), "seat-me");
+        expect(seated.joined).toEqual(["Ana"]);
+        expect(fromMediaJoined(seated.state, "seat-ana").joined).toEqual([]);
+    });
+
+    it("announces a seat that left and came back, after it was first heard on connecting", () => {
+        const start = startPresence(roster(ME, ANA));
+        const arrived = fromMediaJoined(start, "seat-ana");
+        const dropped = fromMediaLeft(arrived.state, "seat-ana");
+        expect(fromMediaJoined(dropped.state, "seat-ana").joined).toEqual(["Ana"]);
+    });
+
+    it("stays quiet about somebody already on the call server, when a reconnect reports them again", () => {
+        const start = startPresence(roster(ME, ANA, BEA));
+        // Ana was really connected before this browser came in; Bea's seat was not.
+        const here = fromMediaHere(start, ["seat-ana"]);
+        expect(fromMediaJoined(here, "seat-ana").joined).toEqual([]);
+        expect(fromMediaJoined(here, "seat-bea").joined).toEqual(["Bea"]);
     });
 
     it("ignores connections nobody announced - its own, or one not let in", () => {

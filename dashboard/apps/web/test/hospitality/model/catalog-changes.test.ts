@@ -112,6 +112,26 @@ describe("bulk price changes", () => {
     });
 });
 
+describe("bulk edit of products picked on the menu (owner, 2026-12-07)", () => {
+    const priced = (id: string, categoryId: string, name: string, menuPrice: number) => ({ id, categoryId, name, sku: null, menuPrice });
+    const menu = [priced("cana", "drinks", "Caña", 250), priced("tinto", "drinks", "Tinto", 280), priced("bravas", "tapas", "Bravas", 550)];
+
+    it("sets one price on every product picked, as typed, rounding nothing", () => {
+        const change = { kind: "set" as const, value: 300, rule: "end99" as const };
+        expect(bulk.previewBulkChange(menu, { productIds: new Set(["cana", "bravas"]) }, change)).toEqual([
+            { id: "cana", name: "Caña", from: 250, to: 300, excluded: false },
+            { id: "bravas", name: "Bravas", from: 550, to: 300, excluded: false }
+        ]);
+        expect(bulk.applyBulkChange(999, { kind: "set", value: 0, rule: "none" })).toBe(0);
+    });
+
+    it("covers only the picked products whatever else is filtered", () => {
+        const up = { kind: "percent" as const, value: 1000, rule: "none" as const };
+        expect(bulk.previewBulkChange(menu, { productIds: new Set(["tinto"]), categoryIds: ["drinks"] }, up).map((r) => r.id)).toEqual(["tinto"]);
+        expect(bulk.previewBulkChange(menu, { productIds: new Set() }, up)).toEqual([]);
+    });
+});
+
 describe("importing another till's menu", () => {
     const read = (csv: string, source: imp.ImportSource = "auto") => {
         const rows = parseCsv(csv);

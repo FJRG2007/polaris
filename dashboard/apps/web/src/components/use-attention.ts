@@ -25,22 +25,28 @@
  */
 
 import type { RefObject } from "react";
+import { isHandheld } from "@/app/(app)/chat/handheld";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 
 /**
  * The decision, given what the document says. Pure, and tested, because it is one
  * boolean expression that is easy to write inverted and impossible to see wrong:
  * both mistakes look like a working product until somebody misses a message.
+ *
+ * `handheld` drops the focus half (BUG-0310). A phone shows one app at a time and
+ * says so through `visibilityState`, and the page inside the Android app is a
+ * WebView whose `hasFocus()` stays false while somebody reads it: asking it made
+ * every message read there stay unread, and the sender's ticks stop at delivered.
  */
-export function attending(visibility: string, focused: boolean): boolean {
-    return visibility === "visible" && focused;
+export function attending(visibility: string, focused: boolean, handheld = false): boolean {
+    return visibility === "visible" && (focused || handheld);
 }
 
 /** What the document says right now, or attending when there is no document
  *  (the server, where nothing is being read and nothing is being marked). */
-function attendingNow(): boolean {
+export function attendingNow(): boolean {
     if (typeof document === "undefined") return true;
-    return attending(document.visibilityState, document.hasFocus());
+    return attending(document.visibilityState, document.hasFocus(), isHandheld());
 }
 
 /**

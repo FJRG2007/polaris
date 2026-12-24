@@ -4,9 +4,9 @@
  * A connected assistant's own page (/account/assistants/<id>): laid out as an
  * API key's, with its permissions in the same areas - Tasks under Tasks, not
  * one Productivity heading - and the rules the old dialog kept: what the app
- * never asked for is marked and stays off until ticked, a sensitive scope is
- * badged and never ticked by its area's box, and what the page did not offer
- * is saved back exactly as it was.
+ * asked for is marked Requested and the rest stays off until ticked, a
+ * sensitive scope is badged and never ticked by its area's box, and what the
+ * page did not offer is saved back exactly as it was.
  */
 
 import { withMessages } from "../../setup/i18n";
@@ -109,11 +109,18 @@ describe("a connected assistant's page", () => {
         expect(screen.getByRole("radiogroup", { name: "Access to Tasks" })).toBeTruthy();
     });
 
-    it("marks what the app never asked for and leaves it off, and badges what is sensitive", () => {
+    it("marks what the app asked for, leaves the rest off, and badges what is sensitive", () => {
         draw();
+        expect(screen.queryByText("Not asked for by this app")).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: /^Mail/ }));
+        // The held scope is also a chip above the list, so take the row's own label.
+        const read = screen
+            .getAllByText("Read and search your mail")
+            .map((node) => node.closest("label"))
+            .find(Boolean)!;
+        expect(within(read).getByText("Requested")).toBeTruthy();
         const send = screen.getByText("Send mail as you").closest("label")!;
-        expect(within(send).getByText("Not asked for by this app")).toBeTruthy();
+        expect(within(send).queryByText("Requested")).toBeNull();
         expect(within(send).getByText("Sensitive")).toBeTruthy();
         expect(within(send).getByRole("checkbox")).toHaveProperty("checked", false);
         // The area's box ticks what is not sensitive, and leaves sending alone.

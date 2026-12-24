@@ -174,7 +174,10 @@ export async function installApp(
     actorId: string,
     input: AppInstallInput,
     ports?: InstallPorts,
-    seed?: InstallSeed
+    seed?: InstallSeed,
+    /** The organization shelf it is installed on; null or absent is personal.
+     *  The caller has already checked the actor may manage that organization. */
+    orgId?: string | null
 ): Promise<{ installedAppId: string; applicationId: string | null }> {
     const app = findApp(input.catalogId);
     if (!app) throw new Error("Unknown app");
@@ -203,7 +206,8 @@ export async function installApp(
                 ownerId,
                 name: input.name,
                 status: "running",
-                installedById: actorId
+                installedById: actorId,
+                orgId: orgId ?? null
             }
         });
         // An app the switcher only draws once it exists has to appear on the next
@@ -367,7 +371,8 @@ export async function installApp(
             targetId: target.id,
             applicationId: application.id,
             status: "installing",
-            installedById: actorId
+            installedById: actorId,
+            orgId: orgId ?? null
         }
     });
 

@@ -13,6 +13,16 @@ import { describe, expect, it } from "vitest";
 import { TOUCH, TOUCH_PAGE } from "@polaris-app/hospitality/src/screens/touch";
 
 const app = path.resolve(__dirname, "../../../../hospitality");
+// Compared with line breaks and indentation collapsed, so wrapping a long line to
+// the formatter's printWidth does not read as a layout change.
+const flat = (code: string) =>
+    code
+        .replace(/\s+/g, " ")
+        .replace(/([([]) /g, "$1")
+        .replace(/ ([)\]])/g, "$1")
+        .replace(/(["}]) >/g, "$1>")
+        .replace(/> \{/g, ">{")
+        .replace(/\} </g, "}<");
 
 describe("hospitality touch targets", () => {
     it("draws the standard view at Polaris density and floors targets only for touch or the basic view", () => {
@@ -66,7 +76,12 @@ describe("hospitality touch targets", () => {
         // "Efectivo" to "Efe..." beside the handed field. They wrap or keep their width.
         for (const file of ["src/screens/managers-panel.tsx", "src/screens/printer-form.tsx"])
             expect(fs.readFileSync(path.join(app, file), "utf8")).toContain('className="flex min-w-48 flex-1 basis-48 flex-col gap-1 text-sm"');
-        expect(fs.readFileSync(path.join(app, "src/screens/till-screen.tsx"), "utf8")).toContain('className={cn(TOUCH, "shrink-0")} disabled={pending || typed === null || typed < cashTotal}');
+        // The pay methods are tiles in a two-column grid that truncate with the full name in
+        // the title, and Charge takes the whole width, so "Efectivo" never shares a row with a field.
+        const till = flat(fs.readFileSync(path.join(app, "src/screens/till-screen.tsx"), "utf8"));
+        expect(till).toContain('className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label={t("pay.methodLabel")} data-pay-methods');
+        expect(till).toContain('<span className="w-full min-w-0 truncate" title={tile.label}>{tile.label}</span>');
+        expect(till).toContain('<Button className={cn(TOUCH_TALL, "w-full text-base font-semibold")} data-primary-action data-pay-charge');
     });
 
     it("toggles a venue setting from its whole row, not only the 36x20 switch", () => {
@@ -88,7 +103,7 @@ describe("hospitality touch targets", () => {
         expect(buttons.length).toBe((editor.match(/<Button\b/g) ?? []).length);
         expect(buttons.length).toBeGreaterThanOrEqual(4);
         for (const button of buttons) expect(button).toMatch(/className=\{cn\([^)]*TOUCH\)\}/);
-        const refund = fs.readFileSync(path.join(app, "src/screens/paid-checks.tsx"), "utf8");
+        const refund = flat(fs.readFileSync(path.join(app, "src/screens/paid-checks.tsx"), "utf8"));
         expect(refund).toMatch(/<label className=\{`flex min-h-8 min-w-0 items-center justify-between gap-3 text-sm \$\{TOUCH_ROW\}`\}>\s*<span className="min-w-0 truncate">\{t\("refund\.tipBack"/);
     });
 

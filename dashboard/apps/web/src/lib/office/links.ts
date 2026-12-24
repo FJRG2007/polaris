@@ -190,6 +190,16 @@ export async function createLink(
     createdById: string,
     input: NewLink
 ): Promise<{ url: string; view: OfficeLinkView }> {
+    // The owning organization's external sharing level, asked before a link is made.
+    const owner = await prisma.officeDocument.findUnique({
+        where: { id: documentId },
+        select: { orgId: true }
+    });
+    const { assertOrgLinkAllowed } = await import("@/lib/external-sharing");
+    await assertOrgLinkAllowed(owner?.orgId, {
+        requireLogin: input.requireLogin,
+        allowedUsers: JSON.stringify(input.allowedUsers ?? [])
+    });
     const token = generateToken();
     const sealed = encryptSecret(token, loadEnv().POLARIS_MASTER_KEY);
     const row = await prisma.officeLink.create({
@@ -269,7 +279,8 @@ export interface LinkVisit {
         | "country_not_allowed"
         | "outside_hours"
         | "sign_in_required"
-        | "not_invited";
+        | "not_invited"
+        | "sharing_blocked";
 }
 
 /**
@@ -302,13 +313,28 @@ export async function resolveLink(
         },
         ip
     );
+    // The owning organization's level, read now rather than when the link was
+    // made: tightening it stops the link and loosening it brings it back.
+    let blocked = false;
+    if (usable.ok) {
+        const owner = await prisma.officeDocument.findUnique({
+            where: { id: row.documentId },
+            select: { orgId: true }
+        });
+        const { linkStillAllowed } = await import("@/lib/external-sharing");
+        blocked = !(await linkStillAllowed(owner?.orgId, row));
+    }
     return {
         linkId: row.id,
         documentId: row.documentId,
         role: core.isOfficeRole(row.role) ? row.role : "viewer",
         needsPassword: Boolean(row.passwordHash),
         passwordHash: row.passwordHash,
-        refusal: usable.ok ? "" : (usable.reason as LinkVisit["refusal"])
+        refusal: blocked
+            ? "sharing_blocked"
+            : usable.ok
+              ? ""
+              : (usable.reason as LinkVisit["refusal"])
     };
 }
 

@@ -60,7 +60,10 @@ public final class ServerActivity extends Activity {
             finish();
             return;
         }
-        String origin = ServerAddress.origin(address.getText().toString());
+        String typed = address.getText().toString();
+        // An access link (AccessLink) is exchanged for its credential before its address is checked.
+        AccessLink link = AccessLink.parse(typed);
+        String origin = link != null ? link.origin : ServerAddress.origin(typed);
         if (origin == null) {
             show(getString(R.string.server_invalid));
             return;
@@ -69,11 +72,14 @@ public final class ServerActivity extends Activity {
         setBusy(true);
         problem.setVisibility(View.GONE);
         worker.execute(() -> {
-            ServerProbe.Verdict verdict = ServerProbe.probe(origin);
+            String refused = link != null ? IpAccess.redeem(this, link) : null;
+            ServerProbe.Verdict verdict = refused == null ? ServerProbe.probe(this, origin) : null;
             main.post(() -> {
                 if (mine != attempt || isFinishing()) return;
                 setBusy(false);
-                if (verdict == ServerProbe.Verdict.POLARIS) {
+                if (refused != null) {
+                    show(refused);
+                } else if (verdict == ServerProbe.Verdict.POLARIS) {
                     ServerStore.add(this, origin);
                     HomeActivity.reopen(this);
                     finish();

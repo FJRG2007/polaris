@@ -11,6 +11,7 @@ import { DRIVE_ID, connections, folderSizes, rootEntries, shareLinks } from "../
 
 const driveStill = defineScene({
     id: "drive",
+    app: "drive",
     path: "/drive",
     actions: () => ({
         waitingTransfersAction: () => [],
@@ -18,6 +19,17 @@ const driveStill = defineScene({
         driveJobsAction: () => ({ jobs: [], going: [] })
     }),
     api: (ctx) => ({
+        // Drive's encryption is not served here: the explorer reads that and carries on plain.
+        "POST /api/drive/e2ee": () => ({
+            userId: "fixture-viewer",
+            served: "off",
+            state: "off",
+            padding: false,
+            hasRecoveryKit: false,
+            akVersion: null,
+            items: { plain: 0, sealed: 0, verified: 0, purged: 0 },
+            key: null
+        }),
         "GET /api/drive/source-status": () => ({ sources: [] }),
         "GET /api/drive/list": () => ({ entries: rootEntries(ctx) }),
         "GET /api/drive/insights": () => folderSizes(ctx)
@@ -33,6 +45,7 @@ const driveStill = defineScene({
                 connectionId={DRIVE_ID}
                 path=""
                 abilities={{ read: true, write: true, remove: true }}
+                confirmTrash
             />
         </Chrome>
     )
@@ -41,6 +54,7 @@ const driveStill = defineScene({
 /** The links they handed out, with what each may do and how much it was used. */
 export const driveLinks = defineScene({
     id: "drive-links",
+    app: "drive",
     path: "/drive/shared-links",
     // The page `/drive/shared-links` draws, with what it would have read.
     render: (ctx) => (

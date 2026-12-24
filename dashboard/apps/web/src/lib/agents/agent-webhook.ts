@@ -20,10 +20,21 @@ import { considerFallback } from "@/lib/agents/agent-fallback";
 import { githubAppInstallationToken } from "@/lib/github-service";
 import { policyForRepo } from "@/lib/agents/agent-defaults-service";
 import { agentRepoByFullName } from "@/lib/agents/agent-repo-service";
+import { recordWebhookSeen } from "@/lib/code-review/webhook-seen";
 import { noticePullEvent } from "@/lib/agents/session-pull-notices";
-import { mentionsThisHour, reviewedPushes, reviewSettingsFor } from "@/lib/agents/review-gate";
+import {
+    mentionsThisHour,
+    pushedFiles,
+    reviewedPushes,
+    reviewSettingsFor
+} from "@/lib/agents/review-gate";
+import { actionRun, isActionsComment, newlyTicked } from "@/lib/agents/review-actions";
 import { startIssueSession } from "@/lib/agents/issue-sessions";
-import { finishAgentRun, sweepStaleRuns } from "@/lib/agents/agent-run-service";
+import {
+    closeDeadServerRuns,
+    finishAgentRun,
+    sweepStaleRuns
+} from "@/lib/agents/agent-run-service";
 import {
     AGENT_WORKFLOW_PATH,
     AGENT_TRIGGER_LABELS,
@@ -31,6 +42,7 @@ import {
     policyAllowsTrigger,
     policyAllowsVisibility,
     mentionRefusal,
+    pushWorthReview,
     reviewSkip,
     type AgentTrigger,
     type ReviewCandidate
@@ -67,6 +79,9 @@ export interface Incident {
  *  field missing must not take the webhook down. */
 interface Payload {
     action?: string;
+    /** The head before and after a `synchronize`. */
+    before?: string;
+    after?: string;
     repository?: { full_name?: string; default_branch?: string };
     sender?: { login?: string; type?: string };
     label?: { name?: string };
@@ -76,7 +91,8 @@ interface Payload {
         labels?: Array<{ name?: string }>;
         pull_request?: unknown;
     };
-    comment?: { body?: string; in_reply_to_id?: number };
+    comment?: { id?: number; updated_at?: string; body?: string; in_reply_to_id?: number; user?: { login?: string; type?: string } };
+    changes?: { body?: { from?: string } };
     review?: { body?: string; state?: string };
     requested_reviewer?: { login?: string };
     pull_request?: {
@@ -107,7 +123,10 @@ function classify(event: string, payload: Payload, appHandle: string): Incident 
     const labels = (payload.issue?.labels ?? payload.pull_request?.labels ?? [])
         .map((row) => row?.name ?? "")
         .filter(Boolean);
-    const prNumber = payload.pull_request?.number ?? null;
+    // A comment on a pull request's conversation arrives as an issue's.
+    const prNumber =
+        payload.pull_request?.number ??
+        (payload.issue?.pull_request ? (payload.issue.number ?? null) : null);
     const issueNumber = payload.issue?.number ?? prNumber;
     const branch = payload.pull_request?.base?.ref ?? null;
     const headRepo = payload.pull_request?.head?.repo?.full_name ?? null;
@@ -156,7 +175,11 @@ function classify(event: string, payload: Payload, appHandle: string): Incident 
     // A reply in a review thread, without the app's name. Whether the thread is
     // the app's own needs GitHub, so it is settled by the handler.
     const replyTo = payload.comment?.in_reply_to_id;
-    if (event === "pull_request_review_comment" && payload.action === "created" && typeof replyTo === "number")
+    if (
+        event === "pull_request_review_comment" &&
+        payload.action === "created" &&
+        typeof replyTo === "number"
+    )
         return { ...base, trigger: ALWAYS_ON_TRIGGER, body: payload.comment?.body ?? "", replyTo };
 
     switch (event) {
@@ -354,9 +377,12 @@ export async function handleAgentWebhook(params: {
     // scheduler of its own. Deliberately not awaited: it must never delay or fail
     // the webhook it is hitching on.
     void sweepStaleRuns().catch(() => undefined);
+    void closeDeadServerRuns().catch(() => undefined);
 
     const payload = params.payload as Payload;
     const repoFullName = payload.repository?.full_name;
+    // Code review's settings tell "nothing arrives" from "nothing happened".
+    void recordWebhookSeen(null);
     if (!repoFullName) return [];
 
     // A workflow finishing is the one event we send to ourselves that we must
@@ -379,6 +405,17 @@ export async function handleAgentWebhook(params: {
 
     const repo = await agentRepoByFullName(repoFullName);
     if (!repo) return [];
+    void recordWebhookSeen(repoFullName);
+
+    // An edit of our own actions comment is a ticked box, never a mention.
+    if (
+        params.event === "issue_comment" &&
+        payload.action === "edited" &&
+        payload.comment?.user?.type === "Bot" &&
+        payload.comment.user.login?.startsWith(params.appHandle) &&
+        isActionsComment(payload.comment.body ?? "")
+    )
+        return runTickedActions(repo, payload, params.delivery ?? null);
 
     const incident = classify(params.event, payload, params.appHandle);
     if (!incident) return [];
@@ -454,7 +491,8 @@ export async function handleAgentWebhook(params: {
             prompt: describe(incident, repoFullName),
             mode: null,
             issueNumber: incident.issueNumber,
-            prNumber: incident.prNumber
+            prNumber: incident.prNumber,
+            headSha: payload.pull_request?.head?.sha ?? null
         });
         // A run a usage ceiling refused opened no row, so there is nothing for the
         // caller to report or follow.
@@ -491,11 +529,78 @@ export async function handleAgentWebhook(params: {
             prompt: describe(incident, repoFullName),
             mode: rule.mode,
             issueNumber: incident.issueNumber,
-            prNumber: incident.prNumber
+            prNumber: incident.prNumber,
+            headSha: payload.pull_request?.head?.sha ?? null
         });
         if (result.runId) started.push(result.runId);
     }
     return started;
+}
+
+/**
+ * Start what the boxes ticked in this edit ask for. Somebody who can write to
+ * the repository only: GitHub lets nobody else tick them, and it is asked again
+ * here because the run pushes to the branch.
+ */
+async function runTickedActions(
+    repo: NonNullable<Awaited<ReturnType<typeof agentRepoByFullName>>>,
+    payload: Payload,
+    delivery: string | null
+): Promise<string[]> {
+    const actor = payload.sender?.login ?? "";
+    const prNumber = payload.issue?.pull_request ? payload.issue.number : undefined;
+    const before = payload.changes?.body?.from;
+    if (!prNumber || before === undefined) return [];
+    const ticked = newlyTicked(before, payload.comment?.body ?? "");
+    if (ticked.length === 0) return [];
+    const policy = await policyForRepo(repo.ownerId, repo);
+    if (!policyAllowsVisibility(policy, repo.isPrivate)) return [];
+    if (!(await canWriteToRepo(repo.repoFullName, actor))) return [];
+    // A box must not run an agent on a fork's code with this repository's
+    // credentials, as no other event does.
+    if (!(await ownBranch(repo.repoFullName, prNumber))) return [];
+
+    // A delivery can arrive twice, at two processes: each box it ticked is
+    // claimed with the run's row. Another edit is another request.
+    const edit = delivery ?? `${payload.comment?.id}@${payload.comment?.updated_at}`;
+    const started: string[] = [];
+    for (const one of ticked) {
+        const run = actionRun(one, prNumber, repo.repoFullName, actor);
+        const result = await dispatchRun({
+            repo,
+            trigger: ALWAYS_ON_TRIGGER,
+            prompt: run.prompt,
+            mode: run.mode,
+            issueNumber: prNumber,
+            prNumber,
+            dispatchKey: `${repo.id}:${edit}:${one.action}`
+        });
+        if (result.runId) started.push(result.runId);
+    }
+    return started;
+}
+
+/** Whether the pull request's branch is this repository's own, not a fork's. */
+async function ownBranch(repoFullName: string, number: number): Promise<boolean> {
+    const [owner, repo] = repoFullName.split("/");
+    const token = await githubAppInstallationToken(owner).catch(() => null);
+    if (!token) return false;
+    try {
+        const response = await fetch(`https://api.github.com/repos/${owner}/${repo}/pulls/${number}`, {
+            headers: {
+                Authorization: `Bearer ${token}`,
+                Accept: "application/vnd.github+json",
+                "User-Agent": "polaris",
+                "X-GitHub-Api-Version": "2022-11-28"
+            },
+            cache: "no-store"
+        });
+        if (!response.ok) return false;
+        const body = (await response.json()) as { head?: { repo?: { full_name?: string } | null } };
+        return body.head?.repo?.full_name?.toLowerCase() === repoFullName.toLowerCase();
+    } catch {
+        return false;
+    }
 }
 
 /**
@@ -504,11 +609,20 @@ export async function handleAgentWebhook(params: {
  * pushes are reviewed and how many times. Anything else passes untouched.
  */
 async function reviewWanted(
-    repo: { id: string; ownerId: string; repoFullName: string; review: string | null },
+    repo: {
+        id: string;
+        ownerId: string;
+        repoFullName: string;
+        review: string | null;
+        skippedPrs: number[];
+    },
     incident: Incident,
     payload: Payload
 ): Promise<boolean> {
     if (incident.trigger !== "pr.opened" && incident.trigger !== "pr.updated") return true;
+    // Paused from the Pull requests page. A mention or a hand-started review
+    // still runs: that is somebody asking.
+    if (incident.prNumber !== null && repo.skippedPrs.includes(incident.prNumber)) return false;
     if (!incident.pr) return true;
     const settings = await reviewSettingsFor(repo, {
         defaultBranch: payload.repository?.default_branch ?? null,
@@ -518,8 +632,24 @@ async function reviewWanted(
     // Reviewed as a draft already, so being made ready is not new.
     if (incident.readied && settings.drafts) return false;
     if (reviewSkip(settings, incident.pr)) return false;
-    if (incident.trigger === "pr.updated" && settings.pauseAfter > 0 && incident.prNumber !== null) {
+    if (
+        incident.trigger === "pr.updated" &&
+        settings.pauseAfter > 0 &&
+        incident.prNumber !== null
+    ) {
         if ((await reviewedPushes(repo.id, incident.prNumber)) >= settings.pauseAfter) return false;
+    }
+    // Smart detect: a push that changed too little to matter waits for the next
+    // one. A push GitHub will not describe is reviewed rather than skipped.
+    if (
+        incident.trigger === "pr.updated" &&
+        settings.pushMode === "smart" &&
+        payload.before &&
+        payload.after
+    ) {
+        const pushed = await pushedFiles(repo.repoFullName, payload.before, payload.after);
+        if (pushed && !pushWorthReview(pushed.files, settings.pathFilters, pushed.truncated))
+            return false;
     }
     return true;
 }
@@ -532,7 +662,13 @@ async function reviewWanted(
  * comment it answers is the app's.
  */
 async function mentionAnswered(
-    repo: { id: string; ownerId: string; repoFullName: string; review: string | null; isPrivate: boolean },
+    repo: {
+        id: string;
+        ownerId: string;
+        repoFullName: string;
+        review: string | null;
+        isPrivate: boolean;
+    },
     incident: Incident,
     payload: Payload,
     appHandle: string
@@ -545,11 +681,18 @@ async function mentionAnswered(
         if (!settings.autoReply) return false;
         if (!(await repliesToApp(repo.repoFullName, incident.replyTo, appHandle))) return false;
     }
-    const base = { actor: incident.actor, publicRepo: !repo.isPrivate, canWrite: null, answeredThisHour: 0 };
+    const base = {
+        actor: incident.actor,
+        publicRepo: !repo.isPrivate,
+        canWrite: null,
+        answeredThisHour: 0
+    };
     // The cheap refusal first, so an ignored login never costs a GitHub call.
     if (mentionRefusal(settings, { ...base, publicRepo: false }) === "ignored") return false;
     const canWrite =
-        base.publicRepo && !settings.mentionsFromAnyone ? await canWriteToRepo(repo.repoFullName, incident.actor) : null;
+        base.publicRepo && !settings.mentionsFromAnyone
+            ? await canWriteToRepo(repo.repoFullName, incident.actor)
+            : null;
     const answeredThisHour = settings.mentionsPerHour > 0 ? await mentionsThisHour(repo.id) : 0;
     return mentionRefusal(settings, { ...base, canWrite, answeredThisHour }) === null;
 }
@@ -683,6 +826,7 @@ async function closeOutWorkflowRun(payload: Payload): Promise<string[]> {
                   where: {
                       ...open,
                       githubRunId: null,
+                      heldUntil: null,
                       execution: { not: "server" },
                       repo: { repoFullName }
                   },

@@ -10,8 +10,9 @@
  */
 
 import { ArrowLeft, Check } from "lucide-react";
+import { ListSkeleton, TableSkeleton } from "./skeleton-shapes";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Badge, Button, Checkbox, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, EmptyState, Input, Select, Skeleton, cn, settingType, useToast } from "@polaris/ui";
+import { Badge, Button, Checkbox, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, EmptyState, Input, Select, cn, settingType, useToast } from "@polaris/ui";
 import { TOUCH } from "./touch";
 import { LoadFailed } from "./states";
 import { useHospitalityFormat } from "./format";
@@ -57,7 +58,7 @@ export function CountsSection({ venueId }: { venueId: string | null }) {
                 <Select className="min-w-0 flex-1 basis-48" value={category} onValueChange={setCategory} options={[{ value: "", label: t("stock.count.everything") }, ...(view?.categories ?? []).map((c) => ({ value: c, label: c }))]} aria-label={t("stock.item.category")} />
                 <Button className={TOUCH} data-primary-action disabled={!view || starting} onClick={start}>{t("stock.count.start")}</Button>
             </div>
-            {view === undefined ? <Skeleton className="h-24 w-full" /> : view.counts.length === 0 ? (
+            {view === undefined ? <ListSkeleton count={2} framed /> : view.counts.length === 0 ? (
                 <EmptyState title={t("stock.count.none")} />
             ) : (
                 <ul className="flex min-w-0 flex-col divide-y rounded-lg border">
@@ -68,7 +69,7 @@ export function CountsSection({ venueId }: { venueId: string | null }) {
                                     <span className="block truncate font-medium">{c.category || t("stock.count.everything")}</span>
                                     <span className={cn(settingType.small, "block truncate text-muted-foreground")}>{t("stock.count.line", { date: format.dateTime(c.createdAt), name: c.byName, counted: c.counted, lines: c.lines })}</span>
                                 </span>
-                                {c.status === "applied" ? <span className={cn("shrink-0 tabular-nums", c.value < 0 && "text-destructive")}>{format.money(c.value, view.venue.currency)}</span> : null}
+                                {c.status === "applied" ? <span className={cn("shrink-0 tabular-nums", c.value < 0 && "text-danger-ink")}>{format.money(c.value, view.venue.currency)}</span> : null}
                                 <Badge variant={c.status === "open" ? "primary" : c.status === "applied" ? "success" : "neutral"} className="shrink-0">{t(`stock.count.status.${c.status === "applied" || c.status === "canceled" ? c.status : "open"}`)}</Badge>
                             </button>
                         </li>
@@ -120,13 +121,13 @@ function CountSheet({ id, onBack }: { id: string; onBack: () => void }) {
                 <Button variant="ghost" className={TOUCH} onClick={onBack} aria-label={t("stock.count.back")} title={t("stock.count.back")}>
                     <ArrowLeft aria-hidden />
                 </Button>
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-[1_1_16rem]">
                     <h2 className="truncate text-lg font-semibold">{view ? view.count.category || t("stock.count.everything") : " "}</h2>
                     <p className={cn(settingType.small, "truncate text-muted-foreground")}>
                         {view ? t("stock.count.progress", { counted: view.count.counted, lines: view.count.lines }) : " "}
                     </p>
                 </div>
-                {view ? <span className={cn("shrink-0 font-semibold tabular-nums", view.count.value < 0 && "text-destructive")} title={t("stock.count.varianceTotal")}>{money(view.count.value)}</span> : null}
+                {view ? <span className={cn("shrink-0 font-semibold tabular-nums", view.count.value < 0 && "text-danger-ink")} title={t("stock.count.varianceTotal")}>{money(view.count.value)}</span> : null}
             </header>
             {open ? (
                 <div className="flex min-w-0 flex-wrap gap-2">
@@ -145,7 +146,7 @@ function CountSheet({ id, onBack }: { id: string; onBack: () => void }) {
                 </label>
             </div>
             {scanning ? <BarcodeScanner onClose={() => setScanning(false)} onCode={(code) => { setScanning(false); setQ(code); }} /> : null}
-            {view === undefined ? <Skeleton className="h-40 w-full" /> : view.lines.length === 0 ? (
+            {view === undefined ? <TableSkeleton rows={5} columns={3} /> : view.lines.length === 0 ? (
                 <EmptyState title={q ? t("stock.count.noMatch") : t("stock.count.allDone")} />
             ) : (
                 <ul className="flex min-w-0 flex-col divide-y rounded-lg border">
@@ -216,7 +217,7 @@ function CountRow(props: {
                 <span className="w-10 text-sm text-muted-foreground">{t(`stock.unitShort.${line.unit}`)}</span>
             </div>
             {line.variance !== null ? (
-                <p className={cn("w-full text-end text-sm tabular-nums", line.variance < 0 ? "text-destructive" : line.variance > 0 ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground")}>
+                <p className={cn("w-full text-end text-sm tabular-nums", line.variance < 0 ? "text-danger-ink" : line.variance > 0 ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground")}>
                     {t("stock.count.variance", { amount: props.qty(line.variance, line.unit), value: props.money(line.value ?? 0) })}
                 </p>
             ) : null}

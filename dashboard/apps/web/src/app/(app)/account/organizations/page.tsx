@@ -11,6 +11,7 @@ import { requireUser } from "@/lib/session";
 import { Messages } from "@/components/i18n/messages";
 import { getTranslations } from "@/lib/i18n/request";
 import { OrganizationsView } from "./organizations-view";
+import { IncomingTransfers } from "@/components/transfer/incoming-transfers";
 import { listMyOrgs, ownedOrgCount } from "@/lib/orgs/org-service";
 import { listMyInvitations } from "@/lib/orgs/invitation-service";
 import { canCreateOrganization, organizationPolicy } from "@/lib/orgs/policy";
@@ -35,6 +36,7 @@ export default async function OrganizationsPage() {
                 <p className={cn(settingType.body, "text-muted-foreground")}>{t("list.intro")}</p>
             </div>
             <Messages namespaces={["accountOrgs", "validation"]}>
+                <IncomingTransfers />
                 <OrganizationsView
                     orgs={orgs}
                     invitations={invitations}

@@ -18,17 +18,30 @@
 
 import { z } from "zod";
 import { auth } from "@/lib/auth";
-import { cookies, headers } from "next/headers";
+import { headers } from "next/headers";
+import { clearOwnedCookie, setOwnedCookie } from "@/lib/host-cookies";
 import { clientIp } from "@/lib/request-context";
 import { recordAudit } from "@/lib/audit-service";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { getTranslations } from "@/lib/i18n/request";
 import { noteSignedOut } from "@/lib/session-sign-out";
+import { parseCookies } from "better-auth/cookies";
+import {
+    ENDED_COOKIE,
+    ENDED_TTL_MS,
+    dismissEndedSession,
+    endedCookieDigests,
+    endedCookieValue,
+    endedDigest,
+    presentedDigests,
+    recordedDigests
+} from "@/lib/ended-sessions";
 import {
     MAX_DEVICE_ACCOUNTS,
     deviceAccountRoom,
     enrollDeviceAccount,
     listDeviceAccounts,
+    presentedSessionTokens,
     signOutAllDeviceAccounts,
     signOutDeviceAccount,
     staleDeviceCookies,
@@ -78,30 +91,47 @@ async function requestHeaders(): Promise<Headers> {
     return new Headers(await headers());
 }
 
+// Under the names this request's transport calls for (lib/host-cookies).
 async function apply(issued: readonly IssuedCookie[]): Promise<void> {
-    const store = await cookies();
-    for (const cookie of issued) store.set(cookie.name, cookie.value, cookie.options);
+    for (const cookie of issued) await setOwnedCookie(cookie.name, cookie.value, cookie.options);
 }
 
-/** Clear the browser's cookies for sessions that no longer exist. */
+/**
+ * Clear the browser's cookies for sessions that no longer exist.
+ *
+ * A cookie of a session Polaris ended is the only thing that still says why it
+ * ended (lib/ended-sessions), so before it goes its hash is carried over to the
+ * ended cookie - otherwise the sign-in page would lose the reason the moment the
+ * account switcher tidied up, which is exactly how the account used to vanish
+ * from the chooser without a word.
+ */
 async function dropStale(request: Headers, accounts: readonly DeviceAccount[]): Promise<void> {
+    const cookieHeader = request.get("cookie");
     const stale = staleDeviceCookies(
-        request.get("cookie"),
+        cookieHeader,
         accounts.map((account) => account.token)
     );
-    if (stale.length > 0) await expire(stale);
+    if (stale.length === 0) return;
+    const sessionCookie = (await auth.$context).authCookies.sessionToken.name;
+    const lost = stale.flatMap((name) => {
+        const value = parseCookies(cookieHeader ?? "").get(name) ?? "";
+        return presentedSessionTokens(`${name}=${value}`, sessionCookie).map(endedDigest);
+    });
+    const kept = await recordedDigests(lost).catch(() => []);
+    if (kept.length > 0) {
+        const carried = endedCookieDigests(parseCookies(cookieHeader ?? "").get(ENDED_COOKIE));
+        await setOwnedCookie(ENDED_COOKIE, endedCookieValue([...kept, ...carried]), {
+            path: "/",
+            httpOnly: true,
+            sameSite: "lax",
+            maxAge: Math.floor(ENDED_TTL_MS / 1000)
+        });
+    }
+    await expire(stale);
 }
 
 async function expire(names: readonly string[]): Promise<void> {
-    const store = await cookies();
-    for (const name of names) {
-        store.set(name, "", {
-            path: "/",
-            maxAge: 0,
-            secure: name.startsWith("__Secure-"),
-            httpOnly: true
-        });
-    }
+    for (const name of names) await clearOwnedCookie(name);
 }
 
 async function failure(): Promise<{ error: string }> {
@@ -209,5 +239,41 @@ export async function signOutAllAccountsAction(): Promise<{ error?: string }> {
     for (const account of ended.accounts) {
         await noteSignedOut(account.userId, account.sessionId).catch(() => undefined);
     }
+    return {};
+}
+
+/**
+ * Take an account Polaris signed out off the sign-in page's list. Only a record
+ * this browser presents the token of can be dismissed, and with it go the
+ * cookies that still name that dead session.
+ */
+export async function dismissEndedAccountAction(sessionId: unknown): Promise<{ error?: string }> {
+    const parsed = sessionIdSchema.safeParse(sessionId);
+    if (!parsed.success) return failure();
+    const request = await requestHeaders();
+    const cookieHeader = request.get("cookie");
+    const sessionCookie = (await auth.$context).authCookies.sessionToken.name;
+    const presented = presentedDigests(cookieHeader, sessionCookie);
+    const dismissed = await dismissEndedSession(presented.digests, parsed.data).catch(() => null);
+    if (!dismissed) return failure();
+    const jar = parseCookies(cookieHeader ?? "");
+    const remaining = endedCookieDigests(jar.get(ENDED_COOKIE)).filter((digest) => digest !== dismissed);
+    if (remaining.length > 0) {
+        await setOwnedCookie(ENDED_COOKIE, endedCookieValue(remaining), {
+            path: "/",
+            httpOnly: true,
+            sameSite: "lax",
+            maxAge: Math.floor(ENDED_TTL_MS / 1000)
+        });
+    } else if (jar.has(ENDED_COOKIE)) {
+        await expire([ENDED_COOKIE]);
+    }
+    // The dead session's own cookies, which name nothing any more.
+    const dead = Array.from(jar.entries())
+        .filter(([name, value]) =>
+            presentedSessionTokens(`${name}=${value}`, sessionCookie).some((token) => endedDigest(token) === dismissed)
+        )
+        .map(([name]) => name);
+    if (dead.length > 0) await expire(dead);
     return {};
 }

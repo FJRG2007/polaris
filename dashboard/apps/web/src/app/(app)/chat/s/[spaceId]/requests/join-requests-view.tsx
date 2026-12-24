@@ -157,7 +157,7 @@ export function JoinRequestsView({ spaceId }: { spaceId: string }) {
                                         className="flex flex-wrap items-center gap-3 px-3 py-2"
                                     >
                                         <Avatar person={{ id: request.userId, name: request.name }} size={32} />
-                                        <span className="flex min-w-0 flex-1 flex-col">
+                                        <span className="flex min-w-0 flex-[1_1_16rem] flex-col">
                                             {request.username ? (
                                                 <Link
                                                     href={`/u/${request.username}`}
@@ -177,7 +177,7 @@ export function JoinRequestsView({ spaceId }: { spaceId: string }) {
                                                 })}
                                             </span>
                                         </span>
-                                        <span className="flex shrink-0 gap-2">
+                                        <span className="ms-auto flex shrink-0 gap-2">
                                             <Button
                                                 size="sm"
                                                 variant="ghost"

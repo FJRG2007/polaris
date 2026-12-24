@@ -38,13 +38,13 @@ through a server of yours that lives there, connected under Servers.
 
 For each camera you choose what it notices:
 
-| Choice | What it does |
-| --- | --- |
-| Nothing | Watch it live, and record if you asked for that |
-| The camera's own alerts | The camera decides something moved and tells Polaris |
-| Movement | Polaris watches the small stream for movement against what the view normally looks like |
-| People, vehicles and animals | When something moves, Polaris says what it was and where in the picture |
-| Who it is | Compares faces against the people you taught it; everybody else is a stranger |
+| Choice                       | What it does                                                                            |
+| ---------------------------- | --------------------------------------------------------------------------------------- |
+| Nothing                      | Watch it live, and record if you asked for that                                         |
+| The camera's own alerts      | The camera decides something moved and tells Polaris                                    |
+| Movement                     | Polaris watches the small stream for movement against what the view normally looks like |
+| People, vehicles and animals | When something moves, Polaris says what it was and where in the picture                 |
+| Who it is                    | Compares faces against the people you taught it; everybody else is a stranger           |
 
 **Draw areas** on the picture: an area to watch means only what happens inside
 counts, an area to ignore is never reported (the road, the tree that moves all
@@ -52,7 +52,7 @@ afternoon). Until you draw one, the whole picture counts. Sensitivity, how long
 something has to last before it counts, and the gap between two reports are set
 per camera; **Settings** holds the values every new camera starts with.
 
-Privacy switches a camera to *Private - Polaris is not watching*, or switches
+Privacy switches a camera to _Private - Polaris is not watching_, or switches
 the camera itself off where it supports that. **Sets of cameras** are groups you
 pick to switch privacy on all of them at once.
 
@@ -91,8 +91,13 @@ deletes their photographs from the recognizer too.
 
 **Connect a device** lists what Polaris can reach - plugs, switches, lights,
 locks, air conditioners, purifiers and more - and how: on your own network or
-from anywhere. What it finds arrives as devices you name and place in a room.
-The steps for each brand are in [Setting up integrations](../integrations-setup.md#places-devices).
+from anywhere. A look on your own network also covers every other network or
+VLAN Polaris is connected to, such as the **Home network** below, so a device
+there is still found and named with that network. What it finds arrives as
+devices you name and place in a room. A camera make, such as Tapo, is listed
+there too, but opens its add form on the Cameras screen instead of connecting
+from here. The steps for each brand are in
+[Setting up integrations](../integrations-setup.md#places-devices).
 
 Each device shows its state and the controls to work it, and its panel shows
 its history, battery and firmware where the device reports them. A device from
@@ -100,13 +105,62 @@ an account arrives without a place, so it is listed on every place until you
 open it and say which one it belongs to. Connecting devices needs the right to
 administer Places; everybody else sees and uses what is connected.
 
+A Matter light, plug, switch or remote is added with the pairing code or QR
+its own app shares - nothing goes through the cloud. A remote's button
+presses show in its history and can start automations; a device that needs
+Thread rather than Wi-Fi needs a Thread border router already on your
+network, and the screen says so by name if none answers.
+
+**Open remote** on a TV opens its own full-screen remote, sized for a phone
+or a tablet and bookmarkable or addable to a home screen. It shows only the
+buttons that TV's protocol supports - a d-pad, a touchpad, numbers, color
+keys, volume and channel, text typed into whatever field the TV has focused,
+and the apps it has open - with haptics on each press and keyboard shortcuts
+when it is open on a desktop.
+
+Switching on a TV that has gone to sleep sends it a wake signal over the
+network first, then tries the switch-on again for a while before giving up.
+If the TV still does not come on, Places says which setting turns this on -
+usually called Network standby, Quick start or Wake on LAN, and Fast TV start
+on a Roku TV - so it can be switched on once by hand and reached from here
+after that. A TV that stops answering, such as after it loses power, is shown
+as off rather than left showing whatever it last reported.
+
+Rename a device in its maker's own app and Places follows, next time it syncs.
+Rename it here instead, and that name stays, whatever the maker's app calls it
+after.
+
+## Home network
+
+**Home network** gives your smart home devices their own Wi-Fi, kept apart from
+your phones and computers. It needs a MikroTik router connected under Router >
+MikroTik and UniFi; add one there first if you have not. The network it creates
+reaches Polaris and, if you allow it, the internet, and nothing else - a UniFi
+access point broadcasts it as Wi-Fi, or it stays wired-only without one.
+Opening it needs administrator rights, since it changes the router.
+
+Devices and cameras that sit on a fixed IP are followed by their hardware (MAC)
+address, so moving them to another network does not leave them "not answering".
+Polaris learns the MAC the first time a device answers (from the server's own
+view of the network and from the clients your router lists) and, when the
+device goes quiet, looks it up again, moves the stored address to where it
+answers now and notes it in the audit trail. In a camera's Address field,
+Polaris suggests the address its MAC answers on, or lists the devices with the
+camera's port open under **Find it** when it does not know the MAC yet. Nothing
+is changed on the router.
+
 ## Device automations
 
 What a place does by itself: switch something off after a while, run on a
-schedule, have one device follow another, lock what was left open, and tell you
-when. Add one with **New automation**, build its steps on the canvas, and use
-**Run now** to try one. **What it did** shows each run. An automation acts as
-whoever last saved it; changing one needs the right to manage Places.
+schedule, have one device follow another, keep several devices in sync with
+each other, lock what was left open, and tell you when. Add one with **New
+automation**, build its steps on the canvas, and use **Run now** to try one.
+**What it did** shows each run. An automation acts as whoever last saved it;
+changing one needs the right to manage Places.
+
+Saving warns, without blocking the save, when an automation could keep
+setting itself or another one off in a loop - add a condition, or change what
+it switches, to settle it.
 
 ## From an assistant
 

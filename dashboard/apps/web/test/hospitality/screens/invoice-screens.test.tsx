@@ -27,7 +27,7 @@ vi.mock("@polaris-app/hospitality/src/screens/menu-screen", () => ({
 
 const { InvoiceRequest } = await import("@polaris-app/hospitality/src/screens/invoice-request");
 const { InvoiceSheet } = await import("@polaris-app/hospitality/src/screens/invoice-page");
-const { InvoiceSettingsFields, invoiceSettingsReady } = await import("@polaris-app/hospitality/src/screens/invoice-settings");
+const { InvoiceSettingsFields, contactEmail, contactEmailValid, invoiceSettingsReady } = await import("@polaris-app/hospitality/src/screens/invoice-settings");
 
 const TOKEN = "abcdefghijklmnopqrstuvwxyz012345";
 
@@ -147,7 +147,7 @@ describe("the invoice's A4 page", () => {
 
 describe("the venue's invoicing settings", () => {
     function Harness() {
-        const [value, setValue] = useState({ businessName: "", taxId: "", address: "", invoicePrefix: "F", invoiceRequestDays: null as number | null });
+        const [value, setValue] = useState({ businessName: "", taxId: "", address: "", phone: "", email: "", website: "", invoicePrefix: "F", invoiceRequestDays: null as number | null });
         return (
             <>
                 <InvoiceSettingsFields value={value} onChange={setValue} ticketPrefix="T" />
@@ -164,6 +164,20 @@ describe("the venue's invoicing settings", () => {
         expect(screen.getByText("invoice.samePrefix")).toBeTruthy();
         expect(screen.getByTestId("ready").textContent).toBe("false");
         fireEvent.change(screen.getByLabelText("invoice.settings.prefix"), { target: { value: "fc" } });
+        expect(screen.getByTestId("ready").textContent).toBe("true");
+    });
+
+    it("keeps the contact email trimmed and lowercased, optional, and holds the save on a broken one", () => {
+        expect(contactEmail(" Ana@Bar.ES ")).toBe("ana@bar.es");
+        expect(contactEmailValid(" Ana@Bar.ES ")).toBe(true);
+        expect(contactEmailValid("")).toBe(true);
+        expect(contactEmailValid("ana@")).toBe(false);
+        render(<Harness />);
+        fireEvent.change(screen.getByLabelText("invoice.settings.email"), { target: { value: "ana@" } });
+        expect(screen.getByText("invoice.settings.badEmail")).toBeTruthy();
+        expect(screen.getByTestId("ready").textContent).toBe("false");
+        fireEvent.change(screen.getByLabelText("invoice.settings.email"), { target: { value: "ana@bar.es" } });
+        expect(screen.queryByText("invoice.settings.badEmail")).toBeNull();
         expect(screen.getByTestId("ready").textContent).toBe("true");
     });
 });

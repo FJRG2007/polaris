@@ -12,6 +12,7 @@
 
 import { Bot } from "lucide-react";
 import * as actions from "./actions";
+import { useSealedChatActive } from "./sealed-active";
 import { useEffect, useId, useState } from "react";
 import { Switch, cn, useToast } from "@polaris/ui";
 import * as sealedChat from "@/lib/chat/e2ee/sealed-chat";
@@ -30,7 +31,7 @@ export function PolarMemberRow({ channelId, rowClass }: { channelId: string; row
     const t = useTranslations("chat");
     const toast = useToast();
     const hintId = useId();
-    const active = sealedChat.sealedChatActive();
+    const active = useSealedChatActive();
     const [membership, setMembership] = useState<Membership | null>(() => known.get(channelId) ?? null);
     const [saving, setSaving] = useState(false);
 

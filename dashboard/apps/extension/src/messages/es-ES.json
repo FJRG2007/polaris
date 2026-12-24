@@ -172,6 +172,13 @@
             "startNowHint": "Reinicia la extensión, así que vuelves a entrar en la bóveda.",
             "title": "la versión {version} está disponible"
         },
+        "pin": {
+            "title": "Ten Polaris a un clic",
+            "stepsChromium": "Abre la pieza de puzle junto a la barra de direcciones y pulsa la chincheta de Polaris.",
+            "stepsEdge": "Abre la pieza de puzle junto a la barra de direcciones y pulsa el ojo de Polaris.",
+            "stepsFirefox": "Abre la pieza de puzle junto a la barra de direcciones, haz clic derecho en Polaris y elige Fijar a la barra de herramientas.",
+            "dismiss": "Descartar"
+        },
         "connect": {
             "hint": "La dirección en la que abres el panel.",
             "asking": "Preguntando al navegador",
@@ -370,7 +377,8 @@
             "redirects": "{host} manda a otra dirección. Escribe la dirección de tu Polaris.",
             "unreachable": "{host} no responde. Revisa la dirección o que el servidor esté encendido.",
             "starting": "Polaris en {host} está arrancando. Prueba en un minuto.",
-            "unconfirmed": "Responde; el navegador lo comprueba cuando permitas la dirección."
+            "unconfirmed": "Responde; el navegador lo comprueba cuando permitas la dirección.",
+            "linkRefused": "Este enlace de acceso caducó o fue revocado. Pide uno nuevo a un administrador."
         },
         "transfer": {
             "title": "Mover tus hosts",
@@ -406,6 +414,10 @@
             "scanWrongQr": "Ese QR no es una lista de hosts de Polaris.",
             "scanRetry": "Reintentar",
             "scanClose": "Cerrar"
+        },
+        "domainOffer": {
+            "title": "Este Polaris ya tiene dominio: {domain}",
+            "switch": "Cambiar"
         }
     },
     "polar": {

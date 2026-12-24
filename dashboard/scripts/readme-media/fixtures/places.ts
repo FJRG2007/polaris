@@ -70,7 +70,8 @@ function camera(n: number, name: string, zone: string): CameraView {
         roomId: "",
         privacy: false,
         privacyNative: false,
-        privacyPreset: ""
+        privacyPreset: "",
+        talk: "no"
     };
 }
 

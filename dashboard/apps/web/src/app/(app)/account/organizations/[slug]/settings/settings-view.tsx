@@ -17,6 +17,8 @@
 
 import { useState } from "react";
 import { cn, settingType, useOptimisticToggle, useOptimisticValue } from "@polaris/ui";
+import type { EffectiveSessionLimits, SessionLimitLayer } from "@polaris/core";
+import { SessionLimitsCard } from "@/components/session-limits-card";
 import * as core from "@polaris/core";
 import { Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -24,12 +26,14 @@ import { runAction } from "@/lib/run-action";
 import type { OrgDeletionImpact, OrgDetail } from "@/lib/orgs/org-service";
 import { useConfirm } from "@/components/confirm-dialog";
 import { StepUpFields } from "@/components/step-up-fields";
+import { useStepUpGate } from "@/components/use-step-up-gate";
 import { SlowSubmitLabel } from "@/components/slow-submit-label";
 import { stepUpProofToSend } from "@/lib/step-up-proof-client";
 import { OrgPicturesCard } from "@/app/(app)/account/avatar-card";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { orgValidationMessage } from "@/app/(app)/account/organizations/org-validation";
 import { OrgSuccessorCard, type OrgSuccessorPerson } from "./successor-card";
+import { ExternalSharingCard } from "./sharing-card";
 import { NameTagEditor, type NameTagFormValue } from "@/components/name-tags/name-tag-editor";
 import {
     changeOrgSlugAction,
@@ -37,6 +41,7 @@ import {
     setOrgChatAction,
     setOrgNameTagAction,
     setOrgSealedDeviceDaysAction,
+    setOrgSessionLimitsAction,
     transferOrgAction,
     updateOrgAction
 } from "@/app/(app)/account/organizations/actions";
@@ -67,7 +72,9 @@ export function SettingsView({
     nameTag,
     nameTagStaff,
     orgImage,
-    sealedDevices
+    sealedDevices,
+    externalSharing,
+    sessionLimits = null
 }: {
     org: OrgDetail;
     isOwner: boolean;
@@ -97,6 +104,11 @@ export function SettingsView({
      *  and the instance's own; null while sealed chat is off or for somebody who
      *  cannot manage it. */
     sealedDevices: { days: number | null; instance: number } | null;
+    /** How far what the organization owns may be shared beyond its roster. */
+    externalSharing: core.ExternalSharingLevel;
+    /** The organization's session limits and what the instance sets above them;
+     *  null for somebody who cannot manage them. */
+    sessionLimits?: { value: SessionLimitLayer; inherited: EffectiveSessionLimits } | null;
 }) {
     const tt = useTranslations("badges");
     const router = useRouter();
@@ -119,7 +131,10 @@ export function SettingsView({
             {error && (
                 <p
                     role="alert"
-                    className={cn(settingType.body, "bg-danger-soft text-danger-ink rounded-md px-3 py-2")}
+                    className={cn(
+                        settingType.body,
+                        "bg-danger-soft text-danger-ink rounded-md px-3 py-2"
+                    )}
                 >
                     {error}
                 </p>
@@ -139,7 +154,17 @@ export function SettingsView({
                         changes what people see rather than what the
                         organization is called. */}
                     {chatOffered && <ChatCard orgId={org.id} isolated={chatIsolated} onRun={run} />}
+                    <ExternalSharingCard orgId={org.id} level={externalSharing} />
                     {sealedDevices && <SealedDevicesCard orgId={org.id} {...sealedDevices} />}
+                    {sessionLimits && (
+                        <SessionLimitsCard
+                            level="organization"
+                            value={sessionLimits.value}
+                            inherited={sessionLimits.inherited}
+                            onSave={(layer) => setOrgSessionLimitsAction(org.id, layer)}
+                            stepUpPurpose="lower-security"
+                        />
+                    )}
                     {nameTag && (
                         <NameTagEditor
                             title={tt("nameTags.org.title")}
@@ -198,14 +223,12 @@ function ChatCard({ orgId, isolated, onRun }: { orgId: string; isolated: boolean
             <CardBody>
                 <div className="flex items-start justify-between gap-4">
                     <div className="min-w-0">
-                        <p className={cn(settingType.body, "font-medium")}>{t("settings.chat.label")}</p>
+                        <p className={cn(settingType.body, "font-medium")}>
+                            {t("settings.chat.label")}
+                        </p>
                         <p className={settingType.hint}>{t("settings.chat.hint")}</p>
                     </div>
-                    <Switch
-                        checked={on}
-                        onChange={change}
-                        aria-label={t("settings.chat.label")}
-                    />
+                    <Switch checked={on} onChange={change} aria-label={t("settings.chat.label")} />
                 </div>
             </CardBody>
         </Card>
@@ -220,7 +243,15 @@ const DEVICE_DAY_CHOICES = [7, 14, 30, 45, 60] as const;
  * their conversations. Only shorter than the instance's limit: an account in
  * several organizations gets the strictest, so a longer value would do nothing.
  */
-function SealedDevicesCard({ orgId, days, instance }: { orgId: string; days: number | null; instance: number }) {
+function SealedDevicesCard({
+    orgId,
+    days,
+    instance
+}: {
+    orgId: string;
+    days: number | null;
+    instance: number;
+}) {
     const t = useTranslations("accountOrgs");
     const [error, setError] = useState<string | null>(null);
     const [value, save, pending] = useOptimisticValue<number | null>(
@@ -233,7 +264,10 @@ function SealedDevicesCard({ orgId, days, instance }: { orgId: string; days: num
     );
     const shorter: number[] = DEVICE_DAY_CHOICES.filter((choice) => choice < instance);
     // A value set before the instance's limit moved under it still shows as itself.
-    const choices = value === null || shorter.includes(value) ? shorter : [...shorter, value].sort((a, b) => a - b);
+    const choices =
+        value === null || shorter.includes(value)
+            ? shorter
+            : [...shorter, value].sort((a, b) => a - b);
 
     return (
         <Card>
@@ -243,7 +277,9 @@ function SealedDevicesCard({ orgId, days, instance }: { orgId: string; days: num
             <CardBody className="flex flex-col gap-3">
                 <div className="flex flex-wrap items-start justify-between gap-4">
                     <div className="min-w-0 flex-1">
-                        <p className={cn(settingType.body, "font-medium")}>{t("settings.sealedDevices.label")}</p>
+                        <p className={cn(settingType.body, "font-medium")}>
+                            {t("settings.sealedDevices.label")}
+                        </p>
                         <p id="org-sealed-devices" className={settingType.hint}>
                             {t("settings.sealedDevices.hint")}
                         </p>
@@ -255,7 +291,10 @@ function SealedDevicesCard({ orgId, days, instance }: { orgId: string; days: num
                         value={value === null ? "instance" : String(value)}
                         disabled={pending}
                         options={[
-                            { value: "instance", label: t("settings.sealedDevices.instance", { count: instance }) },
+                            {
+                                value: "instance",
+                                label: t("settings.sealedDevices.instance", { count: instance })
+                            },
                             ...choices.map((choice) => ({
                                 value: String(choice),
                                 label: t("settings.sealedDevices.days", { count: choice })
@@ -268,7 +307,11 @@ function SealedDevicesCard({ orgId, days, instance }: { orgId: string; days: num
                         }}
                     />
                 </div>
-                {error ? <p role="alert" className={settingType.error}>{error}</p> : null}
+                {error ? (
+                    <p role="alert" className={settingType.error}>
+                        {error}
+                    </p>
+                ) : null}
             </CardBody>
         </Card>
     );
@@ -421,14 +464,18 @@ function TransferCard({
     onRun: Runner;
 }) {
     const t = useTranslations("accountOrgs");
+    const gate = useStepUpGate("ownership-transfer");
     return (
         <Card>
+            {gate.dialog}
             <CardHeader>
                 <CardTitle>{t("settings.transfer.title")}</CardTitle>
             </CardHeader>
             <CardBody>
                 {candidates.length === 0 ? (
-                    <p className={cn(settingType.body, "text-muted-foreground")}>{t("settings.transfer.nobody")}</p>
+                    <p className={cn(settingType.body, "text-muted-foreground")}>
+                        {t("settings.transfer.nobody")}
+                    </p>
                 ) : (
                     <label className={cn(settingType.hint, "flex max-w-sm flex-col gap-1")}>
                         {t("settings.transfer.to")}
@@ -453,7 +500,10 @@ function TransferCard({
                                     description: t("settings.transfer.confirmBody"),
                                     confirmLabel: t("settings.transfer.confirm")
                                 });
-                                if (ok) await onRun(() => transferOrgAction(org.id, userId));
+                                if (ok)
+                                    await onRun(() =>
+                                        gate.run(() => transferOrgAction(org.id, userId))
+                                    );
                             }}
                         />
                     </label>
@@ -519,7 +569,10 @@ function DangerCard({ org, impact }: { org: OrgDetail; impact: OrgDeletionImpact
                 kind="organization"
                 confirmLabel={
                     pending ? (
-                        <SlowSubmitLabel busyLabel={t("settings.danger.button")} protecting={protecting} />
+                        <SlowSubmitLabel
+                            busyLabel={t("settings.danger.button")}
+                            protecting={protecting}
+                        />
                     ) : (
                         t("settings.danger.button")
                     )

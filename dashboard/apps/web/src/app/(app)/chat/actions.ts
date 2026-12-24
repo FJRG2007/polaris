@@ -86,7 +86,7 @@ import type {
     MessageDelivery
 } from "@/lib/chat/messages";
 import type { ChatChannelView, ChatElsewhere, ChatMemberView } from "@/lib/chat/chat-service";
-import { reachableChannelIds, requirePostable, searchForConversation, selfMatching } from "@/lib/chat/access";
+import { ChatRuleError, reachableChannelIds, requirePostable, searchForConversation, selfMatching } from "@/lib/chat/access";
 import { sealedConversations } from "@/lib/chat/e2ee/sealed-conversation";
 import { mayChangeChatPicture } from "@/lib/chat/picture-access";
 import { MAX_AVATAR_BYTES, sniffImageMime, storeAvatar } from "@/lib/avatar-service";
@@ -717,13 +717,20 @@ export async function carriedMessageAction(
 export async function editHistoryAction(
     messageId: string,
     /** The unlock proof for the conversation the message is in. */
-    proof?: string | null
+    proof?: string | null,
+    /** Where the previous page ended (`nextCursor`); none for the newest page.
+     *  An older screen never sends one and gets that first page. */
+    cursor?: string | null
 ): Promise<{ history?: messages.ChatEditHistory; error?: string }> {
     const me = await actor();
     const unlock = proofSchema.safeParse(proof);
-    const result = await guard(() =>
-        messages.editHistory(me, messageId, unlock.success ? unlock.data : null)
-    );
+    const after = cursor ? messages.editHistoryCursorSchema.safeParse(cursor) : null;
+    const result = await guard(async () => {
+        // A cursor that is not one is refused rather than read as "from the
+        // top", which would hand a scrolling list the first page again.
+        if (after && !after.success) throw new ChatRuleError({ key: "errors.historyPageInvalid" });
+        return messages.editHistory(me, messageId, unlock.success ? unlock.data : null, after?.data ?? null);
+    });
     return result.error ? { error: result.error } : { history: result.value };
 }
 
@@ -948,14 +955,23 @@ export async function tenorReadyAction(): Promise<boolean> {
     return await tenorConfigured();
 }
 
+/** The season the reader's page is decorated for. The date is theirs, so the
+ *  page says which; anything that is not a season is none. */
+const gifSeasonSchema = z.enum(core.SEASONS).nullable().catch(null);
+
 /** What the GIF or sticker tab shows. */
 export async function searchTenorAction(
     query: string,
-    kind: "gif" | "sticker"
+    kind: "gif" | "sticker",
+    season?: core.Season | null
 ): Promise<{ results: TenorResult[] }> {
     await actor();
     return {
-        results: await searchTenor(String(query ?? ""), kind === "sticker" ? "sticker" : "gif")
+        results: await searchTenor(
+            String(query ?? ""),
+            kind === "sticker" ? "sticker" : "gif",
+            gifSeasonSchema.parse(season ?? null)
+        )
     };
 }
 
@@ -999,6 +1015,9 @@ export async function sendMediaAction(
             answering.success ? (answering.data ?? null) : null
         )
     );
+    // Refused after it was stored (a conversation that takes only sealed
+    // writes, say): the copy goes too, since no message holds it.
+    if (sent.error) await saved.discardStored(stored);
     return sent.error ? { error: sent.error } : { id: sent.value };
 }
 

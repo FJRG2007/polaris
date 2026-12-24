@@ -10,7 +10,7 @@ import { ProvideAppHostUi } from "@/components/app-host/client";
 
 export default function HospitalityDeviceLayout({ children }: { children: ReactNode }) {
     return (
-        <Messages namespaces={["shortcuts"]}>
+        <Messages namespaces={["shortcuts", "ownership"]}>
             <ProvideAppHostUi />
             {children}
         </Messages>

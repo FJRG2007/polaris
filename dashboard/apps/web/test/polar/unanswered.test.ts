@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from "vitest";
 import { nextStep } from "@/lib/polar/tool-relevance";
-import { answeredNothing } from "@/lib/polar/unanswered";
+import { answeredNothing, showsNothingYet } from "@/lib/polar/unanswered";
 
 const activeFor = (found: ReadonlySet<string>) => ["always", ...found];
 const found = [
@@ -58,5 +58,20 @@ describe("an answer that said nothing", () => {
         expect(answeredNothing([{ type: "tool-deploy_delete", state: "approval-requested" }])).toBe(
             false
         );
+    });
+});
+
+describe("a streaming answer with nothing on screen yet", () => {
+    it("is still thinking while only the stream's opening parts arrived", () => {
+        expect(showsNothingYet([])).toBe(true);
+        expect(showsNothingYet([{ type: "step-start" }, { type: "text", text: "" }])).toBe(true);
+        expect(showsNothingYet([{ type: "reasoning", text: "  " }])).toBe(true);
+    });
+
+    it("stops thinking at the first word, reasoning or step", () => {
+        expect(showsNothingYet([{ type: "text", text: "Hi" }])).toBe(false);
+        expect(showsNothingYet([{ type: "reasoning", text: "Let me see" }])).toBe(false);
+        expect(showsNothingYet([{ type: "tool-search", state: "input-streaming" }])).toBe(false);
+        expect(showsNothingYet([{ type: "dynamic-tool", toolName: "x" }])).toBe(false);
     });
 });

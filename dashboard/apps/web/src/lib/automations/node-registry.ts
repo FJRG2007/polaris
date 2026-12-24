@@ -16,6 +16,8 @@ import { askAgentNode } from "./nodes/ask-agent-node";
 import { CORE_SERVER_NODES } from "./nodes/core-nodes";
 import { POLAR_SERVER_NODES } from "./nodes/polar-nodes";
 import { appAutomationNodes } from "@/lib/app-extensions/registry";
+import { packageNode } from "./packages/package-node";
+import { pinnedPackageAction } from "./packages/registry";
 
 const CORE = new Map<string, ServerNode>(
     [
@@ -27,6 +29,7 @@ const CORE = new Map<string, ServerNode>(
         agentWorkNode as ServerNode,
         askAgentNode as ServerNode,
         codeNode as ServerNode,
+        packageNode as ServerNode,
         ...(POLAR_SERVER_NODES as ServerNode[])
     ].map((node) => [node.type, node])
 );
@@ -51,7 +54,11 @@ export async function graphProblems(
     graph: core.AutomationGraph,
     options: { forPublish?: boolean } = {}
 ): Promise<core.GraphProblem[]> {
-    return [...core.graphProblems(graph, options), ...(await appConfigProblems(graph))];
+    return [
+        ...core.graphProblems(graph, options),
+        ...(await appConfigProblems(graph)),
+        ...packageProblems(graph)
+    ];
 }
 
 /**
@@ -64,7 +71,7 @@ export async function automationIssues(
 ): Promise<core.AutomationIssue[]> {
     return core.automationIssues(graph, {
         ...options,
-        extraProblems: await appConfigProblems(graph)
+        extraProblems: [...(await appConfigProblems(graph)), ...packageProblems(graph)]
     });
 }
 
@@ -82,6 +89,31 @@ async function appConfigProblems(graph: core.AutomationGraph): Promise<core.Grap
                 node: node.id,
                 issue: parsed.error.issues[0]?.message ?? "invalid"
             });
+    }
+    return problems;
+}
+
+/**
+ * Package steps checked against the action version they name: one whose
+ * package or version this server does not have, one whose settings do not
+ * match that version's fields, and one that needs a connection and names none.
+ */
+export function packageProblems(graph: core.AutomationGraph): core.GraphProblem[] {
+    const problems: core.GraphProblem[] = [];
+    for (const node of graph.nodes) {
+        if (node.type !== "core.package") continue;
+        const config = core.CORE_NODE_CONFIGS["core.package"].safeParse(node.config);
+        if (!config.success) continue;
+        const found = pinnedPackageAction(config.data.package, config.data.action, config.data.version);
+        if (!found) {
+            problems.push({ code: "badConfig", node: node.id, issue: "packageMissing" });
+            continue;
+        }
+        const input = core.packageInputSchema(found.action).safeParse(config.data.input);
+        if (!input.success)
+            problems.push({ code: "badConfig", node: node.id, issue: String(input.error.issues[0]?.path[0] ?? "invalid") });
+        else if (found.manifest.auth.kind !== "none" && !config.data.connectionId)
+            problems.push({ code: "badConfig", node: node.id, issue: "connectionRequired" });
     }
     return problems;
 }

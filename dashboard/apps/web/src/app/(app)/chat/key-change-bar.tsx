@@ -43,8 +43,8 @@ export function KeyChangeBar({
     return (
         <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border px-4 py-2">
             <ShieldAlert className="size-4 shrink-0 text-warning" aria-hidden />
-            <p className="min-w-0 flex-1 break-words text-xs">{t("info.safetyChanged", { name: peer.name })}</p>
-            <div className="flex shrink-0 gap-2">
+            <p className="min-w-0 flex-[1_1_16rem] break-words text-xs">{t("info.safetyChanged", { name: peer.name })}</p>
+            <div className="ms-auto flex shrink-0 gap-2">
                 <Button
                     size="sm"
                     variant="outline"
@@ -103,13 +103,13 @@ export function GroupKeyChangeBar({
     return (
         <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border px-4 py-2">
             <ShieldAlert className="size-4 shrink-0 text-warning" aria-hidden />
-            <p className="min-w-0 flex-1 break-words text-xs">
+            <p className="min-w-0 flex-[1_1_16rem] break-words text-xs">
                 {t("info.groupKeysChanged", { count: names.length, name: names[0] ?? "", names: names.join(", ") })}
             </p>
             <Button
                 size="sm"
                 variant="outline"
-                className="shrink-0"
+                className="ms-auto shrink-0"
                 onClick={() => peerKeys.updateBook(viewerId, (book) => changed.reduce((next, id) => peerKeys.acknowledgePeer(next, id), book))}
             >
                 {t("info.safetyDismiss")}
@@ -175,10 +175,10 @@ export function KeyLogNotice({ viewerId }: { viewerId: string }) {
     return (
         <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border px-4 py-2">
             <ShieldAlert className="size-4 shrink-0 text-danger" aria-hidden />
-            <p className="min-w-0 flex-1 break-words text-xs">
+            <p className="min-w-0 flex-[1_1_16rem] break-words text-xs">
                 {t(notice.startsWith("foreign:") ? "info.keyLogForeign" : resetKey ? "info.keyLogReset" : "info.keyLogFailed")}
             </p>
-            <div className="flex shrink-0 gap-2">
+            <div className="ms-auto flex shrink-0 gap-2">
                 <Button size="sm" variant="outline" onClick={dismiss}>
                     {t("info.safetyDismiss")}
                 </Button>

@@ -23,6 +23,8 @@ export async function tinyBundle(
         readonly broken?: boolean;
         /** An extension whose boot work throws: a bundle that starts, then fails. */
         readonly bootFails?: boolean;
+        /** Its own data migrations, by file name (`assets/migrations/<name>`). */
+        readonly migrations?: Readonly<Record<string, string>>;
     } = {}
 ): Promise<TinyBundle> {
     const label = options.label ?? "one";
@@ -49,6 +51,7 @@ export async function tinyBundle(
             ? `throw new Error("broken ${label}");`
             : `module.exports = { extension: { id: ${JSON.stringify(id)}, label: ${JSON.stringify(label)}${options.bootFails ? `, onBoot: async () => { throw new Error("boot ${label}"); }` : ""} }, routes: {}, actions: {} };`
     );
+    for (const [name, sql] of Object.entries(options.migrations ?? {})) zip.file(`assets/migrations/${name}`, sql);
     const bytes = await zip.generateAsync({ type: "nodebuffer" });
     return {
         bytes,

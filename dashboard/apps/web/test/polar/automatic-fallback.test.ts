@@ -366,7 +366,41 @@ describe("a turn falling back", () => {
         expect(models.answeredBy(turn).option.provider).toBe("groq");
     });
 
-    it("skips a key with no credit on the next turn instead of asking it first again", async () => {
+    it("hands a model picked by hand that stays rate limited to Automatic's plan, naming who answered", async () => {
+        calls.refuse.set("mistral", refusal(429, { error: { code: "rate_limit_exceeded" } }));
+        const picked = await models.resolvePolarModel(
+            "fb-9",
+            choice("mistral", "mistral-small-latest"),
+            PLAIN_TURN
+        );
+        const auto = await models.resolvePolarModel("fb-9", automaticChoice("fast"), PLAIN_TURN);
+        if (typeof picked === "string" || typeof auto === "string") throw new Error("no model");
+        const turn = models.followedBy("fb-9", picked, [], [auto]);
+        const answer = await generateText({ model: turn.model, prompt: "Hi", maxRetries: 0 });
+        expect(answer.text).toBe("groq answered");
+        expect(models.answeredBy(turn).option.provider).toBe("groq");
+        expect(turn.routed?.passedOver().map((entry) => entry.kind)).toContain("rate");
+    }, 30_000);
+
+    it("never hands a picked model's refused key to the stand-in that waits for it to be busy", async () => {
+        calls.refuse.set("mistral", MISTRAL_CREDIT);
+        const picked = await models.resolvePolarModel(
+            "fb-10",
+            choice("mistral", "mistral-small-latest"),
+            PLAIN_TURN
+        );
+        const auto = await models.resolvePolarModel("fb-10", automaticChoice("fast"), PLAIN_TURN);
+        if (typeof picked === "string" || typeof auto === "string") throw new Error("no model");
+        const turn = models.followedBy("fb-10", picked, [], [auto]);
+        await expect(generateText({ model: turn.model, prompt: "Hi", maxRetries: 0 })).rejects.toBeDefined();
+        expect(models.answeredBy(turn).option.provider).toBe("mistral");
+    });
+
+    // The model picked is the model used: a pick with no credit is asked again
+    // on the next turn - the account may have been topped up since - before
+    // the labeled stand-in answers. Skipping it left a Venice key "never
+    // used" while other models answered for it (BUG-0309).
+    it("asks a picked model with no credit again on the next turn, before the stand-in", async () => {
         calls.refuse.set("mistral", MISTRAL_CREDIT);
         const turn = async () => {
             const listed = await models.resolvePolarModel(
@@ -385,7 +419,7 @@ describe("a turn falling back", () => {
         const second = await turn();
         const answer = await generateText({ model: second.model, prompt: "Hi", maxRetries: 0 });
         expect(answer.text).toBe("groq answered");
-        expect(calls.log.map((entry) => entry.provider)).toEqual(["groq"]);
+        expect(calls.log.map((entry) => entry.provider)).toEqual(["mistral", "groq"]);
         expect(models.answeredBy(second).option.provider).toBe("groq");
     });
 

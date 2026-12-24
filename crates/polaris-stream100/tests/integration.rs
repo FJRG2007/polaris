@@ -10,6 +10,7 @@ fn session(id: &str, program: &str) -> Session {
         program: program.into(),
         pid: 1,
         system: false,
+        idle: false,
         volume: 50,
         muted: false,
     }
@@ -38,6 +39,7 @@ fn programs_land_in_their_category() {
     }
     let system = Session {
         system: true,
+        idle: false,
         ..session("s", "svchost.exe")
     };
     assert_eq!(audio::classify(&system, no_games), Category::System);
@@ -357,6 +359,7 @@ fn playing(id: &str, volume: u8) -> Session {
         program: "spotify.exe".into(),
         pid: 1,
         system: false,
+        idle: false,
         volume,
         muted: false,
     }

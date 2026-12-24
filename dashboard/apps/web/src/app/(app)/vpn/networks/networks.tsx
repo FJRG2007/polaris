@@ -14,6 +14,7 @@ import type { NetworksAnswer } from "./actions";
 import { CodeView } from "@/components/json-view";
 import type { NetworkView } from "@/lib/vpn/network-service";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { useMayAddServer } from "@/components/add-server";
 import { DeployTargetPicker } from "@/components/deploy-target-picker";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { Loader2, Pencil, Plus, RefreshCw, RotateCcw, Trash2 } from "lucide-react";
@@ -543,6 +544,7 @@ function CreateDialog({
     const [routerAddress, setRouterAddress] = useState(firstHost(suggested));
     const [routerTouched, setRouterTouched] = useState(false);
     const [targetId, setTargetId] = useState(firstServer?.id ?? "");
+    const mayAddServer = useMayAddServer();
     const [ssid, setSsid] = useState("");
     const [access, setAccess] = useState<"admins" | "everyone">("admins");
     const [internet, setInternet] = useState(false);
@@ -628,7 +630,7 @@ function CreateDialog({
                     <Field
                         id="network-server"
                         label={`${t("networks.server")} *`}
-                        error={firstServer === null ? t("networks.noServers") : null}
+                        error={firstServer === null && !targetId ? t("networks.noServers") : null}
                     >
                         <DeployTargetPicker
                             scope="mine"
@@ -638,7 +640,7 @@ function CreateDialog({
                             }
                             onValueChange={setTargetId}
                             placeholder={t("networks.pickServer")}
-                            disabled={firstServer === null}
+                            disabled={firstServer === null && !mayAddServer}
                             aria-label={t("networks.server")}
                         />
                     </Field>

@@ -12,6 +12,7 @@
 
 import { prisma } from "@polaris/db";
 import { HomeError } from "./home-error";
+import { dropFavoritesOf } from "./favorites";
 import { loadEnv } from "@polaris/config";
 import {
     cameraVendor,
@@ -29,6 +30,8 @@ import { host } from "@polaris/app-host";
 import * as rooms from "./rooms";
 import { endCameraTalk } from "./talk";
 import { MATTER_VENDOR, leavesMatterBridge } from "./matter-code";
+import { sameMac } from "./address-follow";
+import { macsAt } from "./integrations/mac-locate";
 
 const { dropGrantsFor } = host.accessGrants;
 
@@ -48,6 +51,12 @@ export interface CameraView {
      *  connection to this camera at all. */
     readonly power: string;
     readonly address: string;
+    /** Where it was before it was found again by its hardware address at
+     *  `address`, and when (ISO). Null when it has never moved. */
+    readonly addressMovedFrom: string | null;
+    readonly addressMovedAt: string | null;
+    /** Its hardware address when known, for the address field's suggestion. */
+    readonly hardwareAddress: string | null;
     readonly rtspPort: number;
     readonly onvifPort: number | null;
     readonly mainPath: string;
@@ -57,6 +66,9 @@ export interface CameraView {
      *  arriving blank and looking like there is none. */
     readonly hasPassword: boolean;
     readonly reachVia: string;
+    /** The route carrying it now when the route manager moved it off the one
+     *  `reachVia` names, else null. */
+    readonly activeRoute: string | null;
     readonly detector: string;
     readonly detectorTargetId: string | null;
     readonly detection: DetectionSettings;
@@ -97,6 +109,7 @@ export interface CameraTarget {
     readonly username: string | null;
     readonly password: string | null;
     readonly reachVia: string;
+    readonly activeRoute: string | null;
     /** Full URL of the stream that gets watched and recorded. */
     readonly mainUrl: string;
     /** The small one detection reads. Falls back to the main stream when the
@@ -131,6 +144,9 @@ function toView(row: NonNullable<CameraRow>): CameraView {
         modelId: row.modelId ?? "",
         power: row.power,
         address: row.address,
+        addressMovedFrom: row.addressMovedFrom,
+        addressMovedAt: row.addressMovedAt?.toISOString() ?? null,
+        hardwareAddress: row.hardwareAddress,
         rtspPort: row.rtspPort,
         onvifPort: row.onvifPort,
         mainPath: row.mainPath ?? "",
@@ -138,6 +154,7 @@ function toView(row: NonNullable<CameraRow>): CameraView {
         username: row.username ?? "",
         hasPassword: row.encryptedSecret !== null,
         reachVia: row.reachVia,
+        activeRoute: row.activeRoute,
         detector: row.detector,
         detectorTargetId: row.detectorTargetId,
         detection: parseDetection(row.detectionConfig),
@@ -161,7 +178,11 @@ function toView(row: NonNullable<CameraRow>): CameraView {
 /** The cameras as somebody who may not manage them is told about them: where a
  *  camera sits on the network stays with whoever manages it. */
 export function addressesFor(list: readonly CameraView[], canManage: boolean): CameraView[] {
-    return list.map((camera) => (canManage ? camera : { ...camera, address: "" }));
+    return list.map((camera) =>
+        canManage
+            ? camera
+            : { ...camera, address: "", addressMovedFrom: null, hardwareAddress: null }
+    );
 }
 
 /**
@@ -357,11 +378,13 @@ export async function updateCamera(
             address: true,
             vendor: true,
             reachVia: true,
-            mainPath: true
+            mainPath: true,
+            hardwareAddress: true
         }
     });
     if (!existing) throw new HomeError("Camera not found");
     const moved = existing.address !== input.address || existing.vendor !== input.vendor;
+    const sameHardware = moved && (await stillAnswersAs(existing, input));
     const roomId = await settledRoom(installedAppId, input, existing.placeId);
     const vendor = cameraVendor(input.vendor);
     const rejoins = leavesMatterBridge(existing, input) && input.vendor === MATTER_VENDOR;
@@ -384,7 +407,8 @@ export async function updateCamera(
         where: { id },
         data: {
             ...(battery ? { offlineSince: null, offlineReportedAt: null } : {}),
-            ...(moved ? { controlPin: null, hardwareAddress: null } : {}),
+            ...(moved ? { controlPin: null, addressMovedFrom: null, addressMovedAt: null } : {}),
+            ...(moved && !sameHardware ? { hardwareAddress: null } : {}),
             placeId: input.placeId || null,
             name: input.name,
             zone: input.zone || null,
@@ -399,6 +423,12 @@ export async function updateCamera(
             subPath: paths.subPath || null,
             username: input.username || null,
             reachVia: input.reachVia,
+            // A new preferred route, or a camera somewhere else, is the owner's
+            // word on how to reach it: whatever the route manager had moved it
+            // onto is dropped, and it fails over again from there if it must.
+            ...(moved || existing.reachVia !== input.reachVia
+                ? { activeRoute: null, routeChangedAt: null }
+                : {}),
             detector: input.detector,
             detectorTargetId: detectionRunsOn(input),
             detectionConfig: JSON.stringify(input.detection),
@@ -416,6 +446,19 @@ export async function updateCamera(
     return toView(row);
 }
 
+/** Whether the camera's new address is where its known MAC answers, as when the
+ *  owner takes the address it was found at by that MAC: the same unit, so what
+ *  identifies it is kept. */
+async function stillAnswersAs(
+    existing: { address: string; vendor: string; hardwareAddress: string | null },
+    input: CameraInput
+): Promise<boolean> {
+    if (!existing.hardwareAddress || existing.vendor !== input.vendor) return false;
+    const address = input.address.trim();
+    const macs = await macsAt([address]).catch(() => new Map<string, string>());
+    return sameMac(macs.get(address), existing.hardwareAddress);
+}
+
 /** Remove a camera and everything it recorded. The rows cascade; the files it
  *  wrote are dropped by the retention sweep, which is the one thing that knows
  *  how to reach the storage they went to. */
@@ -428,6 +471,7 @@ export async function deleteCamera(installedAppId: string, id: string): Promise<
     // The shares go by hand: a grant addresses its subject by kind and id rather
     // than by foreign key, so nothing takes them away on the camera's behalf.
     await dropGrantsFor("place.camera", id);
+    await dropFavoritesOf("camera", id);
     await prisma.camera.delete({ where: { id } });
     await endCameraTalk(id);
 }
@@ -498,6 +542,7 @@ export async function cameraTarget(
         username: row.username,
         password,
         reachVia: row.reachVia,
+        activeRoute: row.activeRoute,
         mainUrl,
         subUrl: row.subPath ? rtspUrl(endpoint, row.subPath, auth) : mainUrl
     };
@@ -554,6 +599,7 @@ export async function cameraTargets(installedAppId: string): Promise<CameraTarge
                 username: row.username,
                 password,
                 reachVia: row.reachVia,
+                activeRoute: row.activeRoute,
                 mainUrl,
                 subUrl: row.subPath ? rtspUrl(endpoint, row.subPath, auth) : mainUrl
             };

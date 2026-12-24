@@ -1,7 +1,8 @@
 /** Telemetry's issues across every project the reader can see (/telemetry/issues). */
 
 import { IssuesHome } from "../telemetry-view";
-import { searchFrom, telemetryScreen } from "../screen";
+import { searchFrom } from "../paths";
+import { telemetryScreen } from "../screen";
 import { getTranslations } from "@/lib/i18n/request";
 
 export const dynamic = "force-dynamic";

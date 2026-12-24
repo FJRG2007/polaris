@@ -19,7 +19,8 @@ async function tempDir(): Promise<string> {
     return dir;
 }
 afterEach(async () => {
-    for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true });
+    // A plugin stopping can still write its last file while the folder goes: retried, as Node does for ENOTEMPTY.
+    for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 function facts(overrides: Partial<UpdateFacts> = {}, entry: Partial<PluginEntry> = {}): UpdateFacts {

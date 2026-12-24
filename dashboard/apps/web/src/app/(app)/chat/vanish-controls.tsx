@@ -312,7 +312,7 @@ export function ProposalBar({
             className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border px-4 py-2"
         >
             <Timer className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-            <p className="min-w-0 flex-1 text-xs">
+            <p className="min-w-0 flex-[1_1_16rem] text-xs">
                 <span className="block break-words">
                     {proposal.mine ? t("vanish.waiting") : t("chatPrivacy.proposalBy", { name: proposerName })}
                 </span>
@@ -322,6 +322,7 @@ export function ProposalBar({
                 <Button
                     size="sm"
                     variant="outline"
+                    className="ms-auto"
                     disabled={busy}
                     onClick={() => settle(onWithdraw(proposal.id))}
                 >
@@ -329,7 +330,7 @@ export function ProposalBar({
                 </Button>
             ) : null}
             {proposal.mayAnswer && (
-                <div className="flex shrink-0 gap-2">
+                <div className="ms-auto flex shrink-0 gap-2">
                     <Button
                         size="sm"
                         variant="outline"

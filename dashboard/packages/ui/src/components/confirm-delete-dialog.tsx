@@ -28,6 +28,7 @@
 
 import { cn } from "../lib/cn";
 import { Input } from "./input";
+import { ConfirmName } from "./confirm-name";
 import { Button } from "./button";
 import { Loader2, TriangleAlert } from "lucide-react";
 import { useEffect, useId, useState, type ReactNode } from "react";
@@ -134,9 +135,7 @@ export function ConfirmDeleteDialog({
                     ) : (
                         <label className="flex flex-col gap-1.5" htmlFor={fieldId}>
                             <span className="text-xs text-muted-foreground">
-                                {words.typeToConfirm(
-                                    <span className="font-medium text-foreground">{name}</span>
-                                )}
+                                {words.typeToConfirm(<ConfirmName name={name} />)}
                             </span>
                             <Input
                                 id={fieldId}
@@ -156,7 +155,7 @@ export function ConfirmDeleteDialog({
 
                     {error && <p className="text-sm text-danger">{error}</p>}
 
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button
                             variant="ghost"
                             onClick={() => onOpenChange(false)}

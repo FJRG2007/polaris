@@ -14,6 +14,7 @@ import { localeScript } from "@/lib/locale-detect";
 import { NavLink } from "@/components/nav-link";
 import { LanguagePicker } from "@/components/language-picker";
 import { GitHubMark } from "@polaris/ui/account-downloads/brand-icons";
+import { TitleTooltips } from "@polaris/ui";
 
 const PAGES = [
     { key: "home", page: "" },
@@ -42,6 +43,7 @@ export function SiteShell({
         <html lang={locale} dir={scriptDirection(locale)} className={`system ${sans.variable}`}>
             <body className="min-h-screen bg-background text-foreground antialiased">
                 {before ?? <LocaleCheck locale={locale} />}
+                <TitleTooltips />
                 <a
                     href="#main"
                     className="sr-only focus:not-sr-only focus:absolute focus:start-4 focus:top-4"

@@ -42,6 +42,7 @@ vi.mock("@/app/(app)/admin/domains/actions", () => ({ removeAddressAction: async
 vi.mock("@/lib/use-password-safety", () => ({ usePasswordSafety: () => null }));
 const { checkForNewBuild } = vi.hoisted(() => ({ checkForNewBuild: vi.fn(async () => false) }));
 vi.mock("@/lib/new-build", () => ({ checkForNewBuild }));
+vi.mock("@/app/(app)/account/step-up-actions", () => ({ proveStepUpAction: async () => ({}) }));
 
 vi.mock("@/app/(app)/admin/settings/actions", () => ({ saveLegalContactAction: async () => ({}) }));
 

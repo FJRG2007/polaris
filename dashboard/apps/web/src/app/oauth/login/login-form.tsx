@@ -13,13 +13,19 @@ import { landAfterSignIn, postLoginTarget } from "./post-login-target";
 import { refusalMessage, signInRefusal } from "@/app/oauth/sign-in-refusal";
 import { authClient, signIn } from "@/lib/auth-client";
 import { CAPTCHA_REFUSED } from "@/lib/captcha/shared";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { EnrollView } from "@/app/oauth/enroll/enroll-view";
 import type { NamespaceKey } from "@/lib/i18n/types";
-import { useTranslations } from "@/components/i18n/i18n-provider";
+import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import { validationMessage } from "@/components/i18n/validation-message";
-import { signInWithPasskeys, type PasskeyDescriptor, type PasskeySignInResult } from "@/lib/passkey-sign-in";
+import {
+    signInWithPasskeys,
+    type PasskeyDescriptor,
+    type PasskeySignInResult
+} from "@/lib/passkey-sign-in";
 import * as localPasskeys from "@/lib/local-passkeys";
+import { PasskeyElsewhere } from "@/components/passkey-elsewhere";
+import { settlePasskeyHost, type PasskeyHost } from "@/lib/passkey-relying-party";
 import {
     accountHasPasskey,
     automaticPasskeys,
@@ -32,6 +38,7 @@ import { pendingEnrollmentAction, type PendingEnrollment } from "@/app/oauth/enr
 import { AccountChooser } from "./account-chooser";
 import type { PhoneCountry } from "@polaris/core";
 import { SignedInNotice, useSignedInMatch, type SignedInHere } from "./signed-in-match";
+import type { EndedAccount } from "@/lib/ended-sessions";
 import { prepareAddAccountAction, type DeviceAccountView } from "@/app/device-account-actions";
 import { Button, Card, CardBody, CardHeader, CardTitle, Input, PolarisMark, cn } from "@polaris/ui";
 
@@ -54,7 +61,10 @@ const SESSION_NOTICES: Readonly<Record<string, NamespaceKey<"auth">>> = {
     // Said plainly, because whoever is reading it is either the owner - who
     // pressed this themselves and needs to know it worked - or somebody holding
     // their password, who learns only that it did not.
-    lockdown: "login.sessionNotices.lockdown"
+    lockdown: "login.sessionNotices.lockdown",
+    // A device the account has never used, under a rule that accepts known
+    // devices only. Says what to do, since the owner is usually who reads it.
+    newdevice: "login.sessionNotices.newDevice"
 };
 
 /**
@@ -87,6 +97,16 @@ function sessionNotice(): NamespaceKey<"auth"> | null {
     return Object.hasOwn(CONNECTION_NOTICES, outcome) ? CONNECTION_NOTICES[outcome]! : null;
 }
 
+/** A country's name in the reader's language, or its code, or a plain "an unknown place". */
+function countryName(code: string | null, locale: string): string {
+    if (!code) return "?";
+    try {
+        return new Intl.DisplayNames([locale], { type: "region" }).of(code) ?? code;
+    } catch {
+        return code;
+    }
+}
+
 /** An outside service this deployment can sign somebody in with. */
 export interface SignInProvider {
     slug: string;
@@ -106,14 +126,17 @@ export interface AddingAccount {
 }
 
 export function LoginForm({
+    blockedFrom = null,
     awaitingSetup,
     providers,
     add = null,
     chooser = [],
+    ended = [],
     signedIn = [],
     phoneCountry = null,
     opaqueSignIn = false,
-    chatKeys = false
+    chatKeys = false,
+    riskStatus = null
 }: {
     awaitingSetup: boolean;
     /** The password lock (`passwordLockEnabled()`): prove the password over
@@ -131,23 +154,42 @@ export function LoginForm({
     add?: AddingAccount | null;
     /** Accounts still signed in on this browser, none of them active. */
     chooser?: DeviceAccountView[];
+    /** Accounts Polaris signed out of this browser, and why, until dismissed or
+     *  signed in to again. */
+    ended?: EndedAccount[];
     /** Every account signed in on this browser, active or not: a typed
      *  identifier that names one is offered the switch instead of a sign-in. */
     signedIn?: SignedInHere[];
     /** The country a phone number typed without its code is read in. */
     phoneCountry?: PhoneCountry | null;
+    /** The session-security status icon (components/session-risk). */
+    riskStatus?: ReactNode;
+    /** After a refusal over location: the address this request came from and the
+     *  country it was read as, so a wrong reading can be seen and reported. */
+    blockedFrom?: { ip: string; countryCode: string | null } | null;
 }) {
     const router = useRouter();
     const t = useTranslations("auth");
+    const locale = useLocale();
     const tv = useTranslations("validation");
     const form = useZodForm(loginSchema);
     const [values, setValues] = useState({ identifier: "", password: "" });
     const [error, setError] = useState<string | null>(null);
+    const [passkeyHost, setPasskeyHost] = useState<PasskeyHost | null>(null);
+
+    // Which relying party this browser's prompts run under here, settled before
+    // any of them is raised (`lib/passkey-relying-party`).
+    useEffect(() => {
+        void settlePasskeyHost().then(setPasskeyHost);
+    }, []);
     const [notice, setNotice] = useState<NamespaceKey<"auth"> | null>(null);
     const [pending, setPending] = useState(false);
+    const passwordRef = useRef<HTMLInputElement>(null);
+    const identifierRef = useRef<HTMLInputElement>(null);
     // Whether this submit is running the password key stretching right now:
     // it picks the line a slow submit shows (components/slow-submit-label.tsx).
     const [protecting, setProtecting] = useState(false);
+    const [securing, setSecuring] = useState(false);
     const [canEmailLink, setCanEmailLink] = useState(false);
     const [linkSent, setLinkSent] = useState(false);
     const [hasPasskey, setHasPasskey] = useState(false);
@@ -166,8 +208,20 @@ export function LoginForm({
         // Not when adding an account: the one used last is the one already in.
         const remembered = add ? null : window.localStorage.getItem(LAST_IDENTIFIER_KEY);
         if (remembered) setValues((prev) => ({ ...prev, identifier: remembered }));
-        setNotice(sessionNotice());
+        // The address carries the reason only when the request that ended the
+        // session was a page load. Any other request - a stream, a poll, a
+        // prefetch - lost it, and the record the browser's own cookies still
+        // name is what says it then.
+        setNotice(sessionNotice() ?? (ended[0] ? SESSION_NOTICES[ended[0].reason]! : null));
     }, []);
+
+    /** Start signing in again to an account Polaris signed out, its address
+     *  already typed. */
+    function signInAgain(account: EndedAccount) {
+        setValues((prev) => ({ ...prev, identifier: account.email, password: "" }));
+        setError(null);
+        passwordRef.current?.focus();
+    }
 
     // However this screen was reached, the account already signed in keeps its
     // own cookie, so the sign-in about to happen adds to it instead of replacing it.
@@ -259,7 +313,9 @@ export function LoginForm({
      * without PRF changes nothing. With the flag off it is exactly the plain
      * ceremony and never loads the chat key code.
      */
-    async function passkeySignIn(allow: readonly PasskeyDescriptor[]): Promise<PasskeySignInResult> {
+    async function passkeySignIn(
+        allow: readonly PasskeyDescriptor[]
+    ): Promise<PasskeySignInResult> {
         if (!chatKeys) return signInWithPasskeys(allow);
         const prf = await import("@polaris/chat-crypto/passkey-lock");
         const result = await signInWithPasskeys(allow, await prf.prfExtension());
@@ -292,7 +348,11 @@ export function LoginForm({
                 setError(t("login.ssoRequired"));
                 return;
             }
-            setError(t("login.passkeyFailed"));
+            setError(
+                result.error.code === "PASSKEY_DISABLED"
+                    ? t("login.passkeyDisabled")
+                    : t("login.passkeyFailed")
+            );
             return;
         }
         if (identifier) window.localStorage.setItem(LAST_IDENTIFIER_KEY, identifier);
@@ -311,6 +371,7 @@ export function LoginForm({
         if (ids.length === 0) return;
         const controller = new AbortController();
         void (async () => {
+            await settlePasskeyHost();
             const allow = await automaticPasskeys(ids).catch(() => []);
             if (allow.length === 0 || controller.signal.aborted) return;
             const attended = await localPasskeys.whenAttended(controller.signal);
@@ -350,7 +411,10 @@ export function LoginForm({
         setError(null);
         const email = await resolveIdentifier(identifier);
         if (email) {
-            const { error: linkError } = await authClient.signIn.magicLink({ email, callbackURL: postLoginTarget() });
+            const { error: linkError } = await authClient.signIn.magicLink({
+                email,
+                callbackURL: postLoginTarget()
+            });
             if (signInRefusal(linkError) === "captcha") {
                 setPending(false);
                 setError(t("captcha.refused"));
@@ -367,19 +431,33 @@ export function LoginForm({
         form.revalidate(next);
     }
 
-    async function onSubmit(event: FormEvent) {
+    async function onSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        if (blocked) return;
+        // The button says it is not live with aria-disabled, never `disabled`:
+        // a disabled default button makes the browser drop Enter without a word.
+        // Enter lands here instead, and what is in the way gets the focus.
+        if (pending) return;
+        if (blocked) {
+            event.currentTarget
+                .querySelector<HTMLElement>("[data-testid='signed-in-match'] button")
+                ?.focus();
+            return;
+        }
         const parsed = form.submit(values);
-        if (!parsed) return;
+        if (!parsed) {
+            (values.identifier.trim() ? passwordRef : identifierRef).current?.focus();
+            return;
+        }
         setPending(true);
         setProtecting(false);
+        setSecuring(false);
         setError(null);
         // An identifier may be an email or a username; resolve it to the email.
         const email = await resolveIdentifier(parsed.identifier);
         if (!email) {
             setPending(false);
             setError(t("login.invalid"));
+            passwordRef.current?.focus();
             return;
         }
         // With the password lock on: the OPAQUE sign-in first (one Argon2id, in a
@@ -398,12 +476,17 @@ export function LoginForm({
               ? {
                     data: null as unknown,
                     // The sign-in check refusing is said as such; anything else reads as a wrong password.
-                    error: { code: e2ee?.refusedByCheck() ? CAPTCHA_REFUSED : "INVALID_EMAIL_OR_PASSWORD", status: 401 } as unknown as never
+                    error: {
+                        code: e2ee?.refusedByCheck()
+                            ? CAPTCHA_REFUSED
+                            : "INVALID_EMAIL_OR_PASSWORD",
+                        status: 401
+                    } as unknown as never
                 }
               : await signIn.email({
-                  email,
-                  password: parsed.password
-              });
+                    email,
+                    password: parsed.password
+                });
         // The kill switch never locks anybody out: an account whose password was
         // set over OPAQUE has no usable hash, so a password the old route refused
         // is tried over OPAQUE before the form says it is wrong. Nothing is moved
@@ -416,7 +499,9 @@ export function LoginForm({
             signInRefusal(signInError) === "credentials"
         ) {
             const fallback = await import("@/lib/chat/e2ee/sign-in-client");
-            viaOpaque = await fallback.signInWithOpaque(email, parsed.password, () => setProtecting(true));
+            viaOpaque = await fallback.signInWithOpaque(email, parsed.password, () =>
+                setProtecting(true)
+            );
             if (viaOpaque) {
                 e2ee = fallback;
                 data = { twoFactorRedirect: viaOpaque.challenged };
@@ -433,14 +518,16 @@ export function LoginForm({
                 return;
             }
             setError(await refusalMessage(signInRefusal(signInError) ?? "credentials", t));
+            passwordRef.current?.focus();
             return;
         }
         // The password was just accepted the old way: move the account onto
-        // OPAQUE while this tab still holds it. Queued in the background and
-        // never awaited, so the page moves on at once; it never fails the
+        // OPAQUE while this tab still holds it. Queued behind the sign-in and
+        // waited for below before the page moves on; it never fails the
         // sign-in, and an adoption cut short is retried at the next one.
         if (opaqueSignIn && e2ee && !viaOpaque) {
-            const challenged = (data as { twoFactorRedirect?: boolean } | null)?.twoFactorRedirect === true;
+            const challenged =
+                (data as { twoFactorRedirect?: boolean } | null)?.twoFactorRedirect === true;
             void e2ee.adoptInBackground(email, parsed.password, !challenged);
         }
         window.localStorage.setItem(LAST_IDENTIFIER_KEY, parsed.identifier);
@@ -466,6 +553,15 @@ export function LoginForm({
         // way, and a form that goes live again for half a second invites a
         // second sign-in nobody meant to make.
         setPending(true);
+        // The account key is opened (or the account moved onto OPAQUE) on this
+        // page, with the password it holds: leaving before that finished cut
+        // off its last request, and the phone app's move is a whole page load,
+        // so a new phone never received the key (BUG-0257). Bounded, and a
+        // wait that runs out still signs in.
+        if (e2ee) {
+            setSecuring(true);
+            await e2ee.settledWithin();
+        }
         const owed = await pendingEnrollmentAction().catch(() => null);
         if (owed) {
             setEnrollment(owed);
@@ -491,7 +587,8 @@ export function LoginForm({
     return (
         <main className="grid min-h-dvh grid-cols-[minmax(0,1fr)] place-items-center safe-p-4">
             <Card className="w-full max-w-sm sm:max-w-2xl">
-                <CardHeader className="items-center">
+                <CardHeader className="relative items-center">
+                    {riskStatus ? <div className="absolute end-3 top-3">{riskStatus}</div> : null}
                     <PolarisMark className="mb-1" />
                     <CardTitle>{add ? t("login.addTitle") : t("login.title")}</CardTitle>
                     {add ? (
@@ -504,7 +601,13 @@ export function LoginForm({
                     left out below it - a phone cannot scan its own screen. */}
                 <CardBody className="grid grid-cols-1 gap-6 sm:grid-cols-2">
                     <div className="min-w-0">
-                        {chooser.length > 0 ? <AccountChooser accounts={chooser} /> : null}
+                        {chooser.length > 0 || ended.length > 0 ? (
+                            <AccountChooser
+                                accounts={chooser}
+                                ended={ended}
+                                onSignInAgain={signInAgain}
+                            />
+                        ) : null}
                         {add?.full ? (
                             <p className="mb-3 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
                                 {t("login.addFull", { max: add.max })}
@@ -512,7 +615,12 @@ export function LoginForm({
                         ) : null}
                         {notice ? (
                             <p className="mb-3 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-                                {t(notice)}
+                                {notice === "login.sessionNotices.blocked" && blockedFrom
+                                    ? t("login.sessionNotices.blockedFrom", {
+                                          country: countryName(blockedFrom.countryCode, locale),
+                                          ip: blockedFrom.ip
+                                      })
+                                    : t(notice)}
                             </p>
                         ) : null}
                         <form
@@ -522,15 +630,28 @@ export function LoginForm({
                         >
                             <div className="flex flex-col gap-1">
                                 <Input
+                                    ref={identifierRef}
+                                    name="identifier"
                                     placeholder={t("login.identifier")}
+                                    aria-label={t("login.identifier")}
+                                    aria-required
+                                    aria-describedby={
+                                        form.error("identifier") ? "login-identifier-error" : undefined
+                                    }
                                     autoComplete="username"
                                     value={values.identifier}
                                     onChange={(event) => update("identifier", event.target.value)}
-                                    onBlur={() => values.identifier.trim() && form.markTouched("identifier")}
+                                    onBlur={() =>
+                                        values.identifier.trim() && form.markTouched("identifier")
+                                    }
                                     aria-invalid={Boolean(form.error("identifier"))}
                                 />
                                 {form.error("identifier") ? (
-                                    <p className="text-xs text-danger">
+                                    <p
+                                        id="login-identifier-error"
+                                        role="alert"
+                                        className="text-xs text-danger"
+                                    >
                                         {validationMessage(tv, form.error("identifier"))}
                                     </p>
                                 ) : null}
@@ -540,8 +661,20 @@ export function LoginForm({
                             ) : null}
                             <div className="flex flex-col gap-1">
                                 <Input
+                                    ref={passwordRef}
                                     type="password"
+                                    name="password"
                                     placeholder={t("login.password")}
+                                    aria-label={t("login.password")}
+                                    aria-required
+                                    aria-describedby={
+                                        [
+                                            form.error("password") ? "login-password-error" : null,
+                                            error ? "login-error" : null
+                                        ]
+                                            .filter(Boolean)
+                                            .join(" ") || undefined
+                                    }
                                     autoComplete="current-password"
                                     value={values.password}
                                     onChange={(event) => update("password", event.target.value)}
@@ -549,20 +682,32 @@ export function LoginForm({
                                     aria-invalid={Boolean(form.error("password"))}
                                 />
                                 {form.error("password") ? (
-                                    <p className="text-xs text-danger">
+                                    <p
+                                        id="login-password-error"
+                                        role="alert"
+                                        className="text-xs text-danger"
+                                    >
                                         {validationMessage(tv, form.error("password"))}
                                     </p>
                                 ) : null}
                             </div>
-                            {error ? <p className="text-sm text-danger">{error}</p> : null}
+                            {error ? (
+                                <p id="login-error" role="alert" className="text-sm text-danger">
+                                    {error}
+                                </p>
+                            ) : null}
                             <Button
                                 type="submit"
-                                disabled={pending || blocked}
+                                aria-disabled={pending || blocked}
                                 aria-busy={pending}
-                                className={pending ? "disabled:opacity-100" : undefined}
+                                className={pending ? "aria-disabled:opacity-100" : undefined}
                             >
                                 {pending ? (
-                                    <SlowSubmitLabel busyLabel={t("login.submitting")} protecting={protecting} />
+                                    <SlowSubmitLabel
+                                        busyLabel={t("login.submitting")}
+                                        protecting={protecting}
+                                        securing={securing}
+                                    />
                                 ) : (
                                     t("login.submit")
                                 )}
@@ -589,6 +734,7 @@ export function LoginForm({
                                     {t("login.passkey")}
                                 </Button>
                             ) : null}
+                            <PasskeyElsewhere host={passkeyHost} className="text-center" />
                             {providers.length > 0 ? (
                                 <div className="flex flex-col gap-2">
                                     <span className="text-center text-xs text-muted-foreground">

@@ -53,6 +53,10 @@ every script, stylesheet and WebAssembly file the web server can serve from
 3. publishes the manifest and its Sigstore bundle on the repository's `integrity`
    branch as `manifests/<build stamp>.json` and `.sigstore.json`.
 
+All three happen before the image is tagged `latest`, so no server can pull a
+build whose manifest is not there yet (docs/bugs/accounts-and-security/BUG-0330). A client that is told
+there is no manifest for a build believes it for a minute, then asks again.
+
 The build stamp is the same opaque value `/api/version` already serves (the first
 16 hex characters of the SHA-256 of the commit), so a lookup never needs the commit
 itself, which a deployment does not hand out.
@@ -79,9 +83,12 @@ the page names none, and when GitHub has no manifest for the build the page
 names - a made-up build is never a quieter answer than none. Four outcomes:
 
 - **Verified** - every file matches.
-- **Cannot verify** - the server has no build stamp (a source build), or no
+- **Cannot verify** - the server has no build stamp (a source build), no
   manifest exists for it (a build from before manifests were published, or one not
-  published by Polaris' CI). Nothing is blocked; the reason is shown on request.
+  published by Polaris' CI), a fresh re-check of a differing file could not reach
+  the server, or that fresh copy contradicts the bytes the page itself ran (a
+  restart window or a stale browser cache, docs/bugs/accounts-and-security/BUG-0421).
+  Nothing is blocked; the reason is shown on request.
 - **Changed** - a file differs from the manifest, or the page loaded one the
   manifest does not list. The extension covers the page with a warning, empties
   its password fields, makes them read-only and stops keystrokes reaching them.
@@ -90,7 +97,13 @@ names - a made-up build is never a quieter answer than none. Four outcomes:
   offline copy the service worker kept. A quiet notice offers a reload; nothing is
   blocked and nothing reloads by itself, since a form may be half filled in. A
   changed file on such a page is still **Changed** against its own build's
-  manifest (docs/bugs/BUG-0039).
+  manifest (docs/bugs/accounts-and-security/BUG-0039). The same notice covers a page that was handed
+  files of two builds while an update runs both containers behind the edge: a
+  file its own build does not list counts as genuine only when a build this
+  server answered `/api/version` with lately (the last few, kept per server for
+  the browser session) lists it with exactly that digest. A listed file with
+  other bytes, or one no recent build has, is still **Changed**
+  (docs/bugs/accounts-and-security/BUG-0282).
 
 The check runs on Chromium browsers (`dashboard/apps/extension/src/entrypoints/integrity.ts`,
 registered on every saved server). Firefox's manifest v2 build cannot register a
@@ -147,10 +160,15 @@ from, not independently signed.
   into it change with every request (they carry the page's data) and cannot be
   listed ahead of time. A changed inline script is not detected by the manifest;
   the Content-Security-Policy is what limits it.
-- The checker fetches a file again to hash it. A server that answers the page and
-  the checker with different bytes for the same address defeats that. The fetch is
-  made from the browser's cache where the browser allows it, which narrows this
-  but does not close it.
+- The checker fetches a file again to hash it, from the browser's cache where the
+  browser allows it. Before a "changed" verdict stands it fetches each differing
+  file once more with `cache: "no-store"`: an answer that is not really that file
+  (the wrong content type a restart's fallback page answers with, a body cut
+  short) is never hashed, and a fresh copy that contradicts the digest the page
+  itself ran under is "cannot verify", not "verified" - the page ran bytes the
+  check cannot vouch for either way (docs/bugs/accounts-and-security/BUG-0421). A
+  server that can tell the two fetches apart and serves changed code only to the
+  page's own request still defeats this.
 - A page found changed has already run. The warning and the blocked password
   fields stop a person from typing into it; they cannot undo what its scripts did
   before the check finished, and a script that hooks keystrokes before the checker

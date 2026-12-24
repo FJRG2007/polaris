@@ -14,7 +14,7 @@
  * see.
  */
 
-import { allChosen, useRangeSelection } from "./range-selection";
+import { allChosen, isForeignKey, useRangeSelection } from "./range-selection";
 import { useCallback, useMemo, useState, type KeyboardEvent, type MouseEvent } from "react";
 
 export function useRowSelection(ids: readonly string[]) {
@@ -68,6 +68,7 @@ export function useRowSelection(ids: readonly string[]) {
 
     const onKeyDown = useCallback(
         (event: KeyboardEvent) => {
+            if (isForeignKey(event)) return;
             if (event.key === "Escape" && chosen.length > 0) {
                 event.preventDefault();
                 setPicked([]);

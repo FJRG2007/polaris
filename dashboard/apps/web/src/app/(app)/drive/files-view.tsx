@@ -33,8 +33,9 @@ import { crumbEntry } from "./crumb-entry";
 import { PhotoGrid, type PhotoGridHandle } from "./photo-grid";
 import { ViewerStepper, useSwipeToStep } from "./viewer-stepper";
 import { isMediaFolder, fileSteps, steppedFile } from "@/lib/drive-media";
+import { useSettledPerFolder } from "./use-settled-per-folder";
 import { rememberViewMode, rememberedViewMode, type DriveViewMode } from "./view-mode";
-import { usePolarContext } from "@/components/polar/polar-panel";
+import { usePolarContext } from "@/components/polar/polar-state";
 import * as flying from "@polaris/ui/image-flight";
 import { useDriveInsights } from "./use-drive-insights";
 import { SelectionZipMenu } from "./selection-zip-menu";
@@ -53,7 +54,13 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { matchesStructured, NAME_SEARCH, parseSearch, PATH_SEARCH } from "./search-query";
 import { readSnapshot, writeSnapshot } from "@/lib/snapshot-cache";
 import { UserProfileDialog } from "@/components/user-profile-dialog";
-import { driveByteUrl, FilePreview, isViewable, viewerKind, type ViewerTarget } from "./file-viewer";
+import {
+    driveByteUrl,
+    FilePreview,
+    isViewable,
+    viewerKind,
+    type ViewerTarget
+} from "./file-viewer";
 import { LARGEST as PRELOAD_LARGEST, preloadPicture } from "@/lib/drive/picture-cache";
 import * as targetRules from "./menu-targets";
 import { plainTap } from "@/lib/plain-tap";
@@ -156,6 +163,7 @@ import {
     X,
     type LucideIcon
 } from "lucide-react";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** How many folders deep a path is; 0 for the root. Used to hide the crumbs
  *  above a folder that was shared, which lead somewhere the viewer is refused. */
@@ -715,8 +723,8 @@ export function FilesView({
     function holdInClipboard(items: DriveEntry[], mode: "copy" | "cut") {
         setClipboard({ entries: items, mode });
         explorerIsNewest.current = true;
-        if (!navigator.clipboard) return;
-        navigator.clipboard.writeText(items.map((item) => item.name).join("\n")).then(
+        // Silent: the names are a courtesy for other apps; the copy itself is Polaris's own.
+        writeClipboardText(items.map((item) => item.name).join("\n"), { silent: true }).then(
             () => {
                 explorerIsNewest.current = false;
             },
@@ -1063,7 +1071,8 @@ export function FilesView({
      *  upload Ctrl+V does with a copied picture. */
     async function pastePictures() {
         const files = await menuPaste.pictures();
-        if (files && abilities.write && !inTrash) onUpload(pastedItems(files, t("filesView.pastedImage"), new Date()));
+        if (files && abilities.write && !inTrash)
+            onUpload(pastedItems(files, t("filesView.pastedImage"), new Date()));
     }
 
     useEffect(() => {
@@ -1605,9 +1614,7 @@ export function FilesView({
                 ) : null}
                 <ContextMenuItem
                     onSelect={() =>
-                        void navigator.clipboard.writeText(
-                            targets.map((item) => item.path).join("\n")
-                        )
+                        void writeClipboardText(targets.map((item) => item.path).join("\n"))
                     }
                 >
                     <ClipboardCopy className="size-4" />
@@ -1688,7 +1695,10 @@ export function FilesView({
                             </ContextMenuSubTrigger>
                             <ContextMenuSubContent>
                                 {onDelete ? (
-                                    <ContextMenuItem variant="danger" onSelect={() => onDelete(targets)}>
+                                    <ContextMenuItem
+                                        variant="danger"
+                                        onSelect={() => onDelete(targets)}
+                                    >
                                         <Trash2 className="size-4" />
                                         {t("filesView.menu.trash")}
                                         <ShortcutHint id="drive.delete" />
@@ -1840,13 +1850,19 @@ export function FilesView({
      * videos, else whichever of list and grid they were last using.
      */
     const mediaFolder = useMemo(() => !inTrash && isMediaFolder(entries), [inTrash, entries]);
+    const openedAsMedia = useSettledPerFolder(
+        `${connectionId ?? ""}\u0000${path}`,
+        entries,
+        loading,
+        mediaFolder
+    );
     const lastPlainView = useRef<DriveViewMode>("list");
     const photoGrid = useRef<PhotoGridHandle>(null);
     useEffect(() => {
         if (loading) return;
         const remembered = rememberedViewMode(connectionId, path);
-        setViewMode(remembered ?? (mediaFolder ? "photos" : lastPlainView.current));
-    }, [connectionId, path, loading, mediaFolder]);
+        setViewMode(remembered ?? (openedAsMedia ? "photos" : lastPlainView.current));
+    }, [connectionId, path, loading, openedAsMedia]);
 
     useEffect(() => {
         if (inTrash || sortChosen.current) return;
@@ -2739,7 +2755,12 @@ export function FilesView({
                 >
                     {selectedEntries.length > 0 ? (
                         <>
-                            <span className="min-w-0 max-w-full shrink-0 truncate font-medium" title={t("filesView.tally.selected", { count: selectedEntries.length })}>
+                            <span
+                                className="min-w-0 max-w-full shrink-0 truncate font-medium"
+                                title={t("filesView.tally.selected", {
+                                    count: selectedEntries.length
+                                })}
+                            >
                                 {t("filesView.tally.selected", { count: selectedEntries.length })}
                             </span>
                             <div className="ms-auto flex items-center gap-1">
@@ -3070,7 +3091,7 @@ export function FilesView({
                                                                         isRenaming
                                                                     )}
                                                                     className={cn(
-                                                                        "group relative flex flex-col items-center gap-1.5 rounded-lg border p-3 text-center transition-colors",
+                                                                        "group relative flex cursor-pointer flex-col items-center gap-1.5 rounded-lg border p-3 text-center transition-colors",
                                                                         isSelected
                                                                             ? "border-primary/40 bg-primary/5"
                                                                             : "border-transparent hover:bg-card-hover",
@@ -3249,7 +3270,7 @@ export function FilesView({
                                                                             isRenaming
                                                                         )}
                                                                         className={cn(
-                                                                            "flex h-10 items-center text-sm transition-colors",
+                                                                            "flex h-10 cursor-pointer items-center text-sm transition-colors",
                                                                             isSelected
                                                                                 ? "bg-primary/5"
                                                                                 : "hover:bg-card-hover",
@@ -3686,7 +3707,9 @@ export function FilesView({
                                 // What the paste keys do here with nothing cut or
                                 // copied in the explorer: upload a copied picture.
                                 <ContextMenuItem
-                                    disabled={!abilities.write || uploading || !!menuPaste.blockedHint}
+                                    disabled={
+                                        !abilities.write || uploading || !!menuPaste.blockedHint
+                                    }
                                     onSelect={() => void pastePictures()}
                                 >
                                     <ClipboardPaste className="size-4" />
@@ -3802,7 +3825,7 @@ export function FilesView({
                             variant="ghost"
                             onClick={() =>
                                 selectedEntries[0] &&
-                                void navigator.clipboard.writeText(selectedEntries[0].path)
+                                void writeClipboardText(selectedEntries[0].path)
                             }
                         >
                             <ClipboardCopy className="size-4" />
@@ -3955,7 +3978,7 @@ export function FilesView({
                                 : ""}
                         </DialogDescription>
                     </DialogHeader>
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button
                             type="button"
                             variant="ghost"
@@ -4095,7 +4118,9 @@ export function FilesView({
                                     ? sizeLabel(detailsTarget)
                                     : t("filesView.details.bytes", {
                                           size: formatBytes(BigInt(detailsTarget.size)),
-                                          bytes: Number(detailsTarget.size).toLocaleString(format.numberLocale)
+                                          bytes: Number(detailsTarget.size).toLocaleString(
+                                              format.numberLocale
+                                          )
                                       })}
                             </dd>
                             <dt className="text-muted-foreground">
@@ -4186,7 +4211,7 @@ export function FilesView({
                         {moveError ? (
                             <p className="text-xs text-muted-foreground">{moveError}</p>
                         ) : null}
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <Button
                                 type="button"
                                 variant="ghost"

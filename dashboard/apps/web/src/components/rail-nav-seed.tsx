@@ -23,7 +23,7 @@
  * Nothing here is authorization: every screen is enforced on its own route.
  */
 
-import type { InstalledAppNav } from "@/lib/apps";
+import type { InstalledAppNav, PluginNav } from "@/lib/apps";
 import { readSnapshot, writeSnapshot } from "@/lib/snapshot-cache";
 import { createContext, useContext, useLayoutEffect, useSyncExternalStore, type ReactNode } from "react";
 
@@ -41,13 +41,13 @@ export interface RailNavSeed {
     readonly org?: { readonly slug: string; readonly nav: OrgNav } | null;
 }
 
-type Kind = "installed" | "org";
+type Kind = "installed" | "org" | "plugin";
 
 /** An installed app is renamed rarely, a role changes less often, and the page
  *  that changes either draws the rail again; an answer stands for the session. */
 const MAX_AGE_MS = 30 * 60_000;
 
-const storageKey = (kind: Kind, id: string) => `${kind === "installed" ? "installed" : "org"}.nav:${id}`;
+const storageKey = (kind: Kind, id: string) => `${kind}.nav:${id}`;
 
 /** The answers this tab's screens were rendered with. Written only from effects,
  *  so never on the server, where this module is shared between requests. */
@@ -124,6 +124,21 @@ export function useInstalledNav(id: string | null): InstalledAppNav | null {
 export function useOrgNav(slug: string | null): OrgNav | null {
     const seed = useContext(SeedContext).org;
     return useRailNav("org", slug, seed && seed.slug === slug ? seed.nav : null);
+}
+
+/**
+ * A device plugin's screens, recorded by its page once the desktop has said
+ * what the plugin declares. There is no server answer to seed: the plugin is
+ * installed on this computer only, so the page is the one place that knows.
+ */
+export function SeedPluginNav({ id, nav }: { id: string; nav: PluginNav }) {
+    useLayoutEffect(() => record("plugin", id, nav), [id, nav]);
+    return null;
+}
+
+/** What the rail may show for one device plugin; null until its page has read it. */
+export function usePluginNav(id: string | null): PluginNav | null {
+    return useRailNav<PluginNav>("plugin", id, null);
 }
 
 /** For tests: forget every answer this tab was given. */

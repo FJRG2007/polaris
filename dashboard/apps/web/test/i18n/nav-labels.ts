@@ -35,6 +35,18 @@ export function navLabels(): Set<string> {
         labels.add(adminApp.parent.label);
         sections(adminApp.sections);
     }
+    // A plugin's group screens are named by the plugin; the rest are the catalog's.
+    const plugin = nav.pluginSubapp("example", {
+        name: "Example",
+        groups: [{ key: "example", label: "Example", look: "rows" }],
+        profiles: true,
+        actions: true,
+        transfer: true,
+        official: true
+    });
+    labels.add(plugin.parent.label);
+    sections(plugin.sections.filter((section) => !section.group));
+    for (const section of plugin.sections) if (section.group) labels.add(section.group);
     const org = nav.orgSubapp("example");
     labels.add(org.parent.label);
     sections(org.sections);

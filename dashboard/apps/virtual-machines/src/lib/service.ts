@@ -18,6 +18,7 @@
 import { vmT } from "./i18n";
 import * as store from "./store";
 import { own } from "./own-permission";
+import { openSecret, sealSecret } from "./secrets";
 import { randomUUID } from "node:crypto";
 import { host } from "@polaris/app-host";
 import { IncusEngine } from "./engine/incus";
@@ -96,7 +97,7 @@ async function routeFor(row: Pick<store.ConnectionRow, "address" | "port" | "hos
 
 /** A connection's engine. No permission check: every caller has made its own. */
 export async function engineFor(row: store.ConnectionRow): Promise<IncusEngine> {
-    const keyPem = await host.secretBox.openAppSecret(row.client_key_sealed);
+    const keyPem = await openSecret(row.client_key_sealed);
     if (!keyPem) return refuse("errors.keyLost");
     const route = await routeFor(row);
     return new IncusEngine({
@@ -191,7 +192,7 @@ export async function connectWithToken(name: string, token: string): Promise<Con
                     project: "default",
                     storage_pool: pool,
                     client_certificate: identity.certificatePem,
-                    client_key_sealed: await host.secretBox.sealAppSecret(identity.keyPem),
+                    client_key_sealed: await sealSecret(identity.keyPem),
                     server_fingerprint: parsed.fingerprint
                 },
                 user.id
@@ -282,7 +283,7 @@ export async function connectServer(name: string, hostId: string, install: boole
                 project: "default",
                 storage_pool: await defaultPool(engine),
                 client_certificate: identity.certificatePem,
-                client_key_sealed: await host.secretBox.sealAppSecret(identity.keyPem),
+                client_key_sealed: await sealSecret(identity.keyPem),
                 server_fingerprint: fingerprint
             },
             user.id
@@ -457,7 +458,7 @@ async function* capped(body: AsyncIterable<Uint8Array>, max: number): AsyncItera
 
 async function saveLicenceFor(user: SessionUser, connectionId: string, instance: string, productKey: string | null, kmsHost: string | null): Promise<void> {
     void user;
-    const sealed = productKey ? await host.secretBox.sealAppSecret(productKey) : null;
+    const sealed = productKey ? await sealSecret(productKey) : null;
     await store.saveLicence(connectionId, instance, sealed, kmsHost);
 }
 
@@ -466,7 +467,7 @@ export async function licence(connectionId: string, instance: string): Promise<{
     await requireManage();
     const row = await store.findLicence(connectionId, instance);
     if (!row) return { productKey: null, kmsHost: null };
-    return { productKey: row.product_key_sealed ? await host.secretBox.openAppSecret(row.product_key_sealed) : null, kmsHost: row.kms_host };
+    return { productKey: row.product_key_sealed ? await openSecret(row.product_key_sealed) : null, kmsHost: row.kms_host };
 }
 
 export async function saveLicence(connectionId: string, instance: string, productKey: string | null, kmsHost: string | null): Promise<void> {

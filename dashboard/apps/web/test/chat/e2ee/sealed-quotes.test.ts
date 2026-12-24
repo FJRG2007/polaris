@@ -11,7 +11,7 @@ import type { ChatMessageView } from "@/lib/chat/messages";
 vi.setConfig({ testTimeout: 15000 });
 
 vi.mock("@/lib/chat/e2ee/mls-browser", () => ({ openBrowserDevice: async () => ({}), browserDeviceId: () => "device-1" }));
-vi.mock("@/lib/chat/e2ee/account-key-client", () => ({ deviceAccountHpke: async () => null, setUpAccountKey: async () => false }));
+vi.mock("@/lib/chat/e2ee/account-key-client", () => ({ deviceAccountHpke: async () => null, setUpAccountKey: async () => false, onAccountKeyKept: () => () => undefined }));
 vi.mock("@/lib/chat/e2ee/sealed-search-index", () => ({ SealedSearchIndex: { open: async () => ({ record: async () => undefined, close: () => undefined }) } }));
 
 const { unopened, withOpened } = await import("@/app/(app)/chat/opened-sealed");

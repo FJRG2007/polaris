@@ -14,6 +14,7 @@ import { describe, expect, it } from "vitest";
 import {
     isLiteralQuery,
     literalNeedle,
+    nameMatchRank,
     normalizeSearchText,
     searchItems,
     type SearchField
@@ -277,5 +278,21 @@ describe("rows that are not objects", () => {
         const fields: readonly SearchField<string>[] = [{ text: (word) => word }];
         expect(searchItems(words, "platano", fields)).toEqual(["plátano"]);
         expect(searchItems(words, "kiwi", fields)).toEqual([]);
+    });
+});
+
+describe("nameMatchRank (BUG-0288)", () => {
+    it("ranks a name by the same steps a title gets, and null when only something else carried the text", () => {
+        expect(nameMatchRank("Discord", "discord")).toBe(0);
+        expect(nameMatchRank("Discord PTB", "Discord")).toBe(1);
+        expect(nameMatchRank("Open Discord bot", "discord bot")).toBe(2);
+        expect(nameMatchRank("Mydiscordbot", "discord")).toBe(3);
+        expect(nameMatchRank("Webhooks", "discord")).toBeNull();
+    });
+
+    it("compares without case or accents, and answers nothing for no text or no name", () => {
+        expect(nameMatchRank("Configuración", "configuracion")).toBe(0);
+        expect(nameMatchRank("Discord", "   ")).toBeNull();
+        expect(nameMatchRank("", "discord")).toBeNull();
     });
 });

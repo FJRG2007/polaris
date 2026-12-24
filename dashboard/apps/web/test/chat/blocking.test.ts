@@ -182,7 +182,7 @@ vi.mock("@polaris/db", () => {
             },
             update: async () => undefined
         },
-        chatReaction: { findMany: async () => [] },
+        chatReaction: { findMany: async () => [], groupBy: async () => [] },
         chatAttachment: { findMany: async () => [] },
         chatStar: { findMany: async () => [] },
         $transaction: async (run: (tx: unknown) => Promise<unknown>) => run(client)

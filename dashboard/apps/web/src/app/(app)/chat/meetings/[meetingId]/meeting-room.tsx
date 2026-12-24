@@ -266,7 +266,7 @@ export function MeetingRoom({ meetingId, viewerId }: { meetingId: string; viewer
                             <ArrowLeft className="size-4" />
                         </Link>
                         <Video className="size-4 shrink-0 text-muted-foreground" />
-                        <span className="min-w-0 flex-1 truncate text-sm">
+                        <span className="min-w-0 flex-[1_1_16rem] truncate text-sm">
                             {/* The room's own copy first: it is re-read whenever the
                                 roster moves, so a host renaming the meeting mid-call
                                 reaches everybody in it rather than only themselves. */}
@@ -286,11 +286,12 @@ export function MeetingRoom({ meetingId, viewerId }: { meetingId: string; viewer
 
                         {about?.guestToken && (
                             <Button
+                                className="ms-auto"
                                 size="xs"
                                 variant="secondary"
                                 title={t("meetingRoom.copyTheLinkToSend")}
                                 onClick={async () => {
-                                    await copyText(`${baseUrl}/m/${about.guestToken}`);
+                                    if (!(await copyText(`${baseUrl}/m/${about.guestToken}`))) return;
                                     setCopied(true);
                                     window.setTimeout(() => setCopied(false), 2000);
                                 }}

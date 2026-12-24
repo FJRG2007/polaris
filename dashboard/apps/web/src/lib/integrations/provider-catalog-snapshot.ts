@@ -21,6 +21,7 @@ import {
     MODEL_PROVIDER_SEEDS,
     type ModelProviderSeed
 } from "@/lib/integrations/model-providers";
+import { isRunnable, mergeCurated, readProviderRecords } from "@/lib/integrations/provider-record";
 
 /** Where a row came from, which decides who may rewrite it. */
 export type CatalogSource = "seed" | "index" | "custom";
@@ -30,9 +31,26 @@ export interface CatalogProvider extends ModelProviderSeed {
     source: CatalogSource;
 }
 
-/** The seed table, as catalog rows. */
+/** The image's own records that pass the record schema. A malformed one is
+ *  skipped and named once, never allowed to take the catalog down. */
+const bundled: readonly ModelProviderSeed[] = (() => {
+    const { records, skipped } = readProviderRecords(MODEL_PROVIDER_SEEDS);
+    for (const entry of skipped)
+        console.error(`polaris: provider record ${entry.slug} skipped (${entry.why})`);
+    return records;
+})();
+
+/** The records of the last signed provider feed held (`provider-feed.ts`). */
+let feedRecords: readonly ModelProviderSeed[] | null = null;
+
+/** Hold the feed's records, which then stand over the image's slug by slug. */
+export function holdFeedRecords(records: readonly ModelProviderSeed[] | null): void {
+    feedRecords = records;
+}
+
+/** The curated providers: the feed's over the image's, as catalog rows. */
 export function seedCatalogProviders(): CatalogProvider[] {
-    return MODEL_PROVIDER_SEEDS.map((seed) => ({ ...seed, source: "seed" as const }));
+    return mergeCurated(bundled, feedRecords).map((seed) => ({ ...seed, source: "seed" as const }));
 }
 
 let current: readonly CatalogProvider[] = seedCatalogProviders();
@@ -89,6 +107,7 @@ export function catalogEndpoint(
     slug: string
 ): { api: "openai" | "anthropic"; baseUrl: string } | null {
     const row = bySlug.get(slug);
-    if (!row?.baseUrl) return null;
+    // A removed provider is reached by nothing: no chat, no run.
+    if (!row?.baseUrl || !isRunnable(row.status)) return null;
     return { api: row.wire === "anthropic" ? "anthropic" : "openai", baseUrl: row.baseUrl };
 }

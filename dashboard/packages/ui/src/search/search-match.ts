@@ -4,7 +4,7 @@
  * through a list. Pure, so they can be asserted without a browser.
  */
 
-import { allowedEdits, editDistance, normalizeSearchText } from "@polaris/core/search-text";
+import { allowedEdits, editDistance, nameMatchRank, normalizeSearchText } from "@polaris/core/search-text";
 
 const WORD = /[\p{L}\p{N}]+/gu;
 
@@ -62,6 +62,22 @@ export function highlightRanges(text: string, terms: readonly string[]): MatchRa
         if (found) ranges.push(found);
     }
     return ranges;
+}
+
+/**
+ * Rows found by several searches, ordered by how their shown names answer
+ * `query` (Raycast's root search): a name that is the query first, then one
+ * that starts with it, one whose words start with its words, one that holds
+ * it, and last a row found only by a keyword, a description or a file name.
+ * Rows that rank the same keep the order they came in, so each search's own
+ * ranking - and what was used more often - still decides among them.
+ */
+export function byNameMatch<Row>(rows: readonly Row[], query: string, nameOf: (row: Row) => string): Row[] {
+    const unnamed = 4;
+    return rows
+        .map((row, at) => ({ row, at, rank: nameMatchRank(nameOf(row), query) ?? unnamed }))
+        .sort((left, right) => left.rank - right.rank || left.at - right.at)
+        .map((entry) => entry.row);
 }
 
 /**

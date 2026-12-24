@@ -73,7 +73,7 @@ export async function launcherCss() {
         presets: [await preset()],
         // As the dashboard: `hover:` only where a pointer really hovers.
         future: { hoverOnlyWhenSupported: true },
-        content: [...searchSources(UI), join(ROOT, "src", "renderer", "launcher.tsx").replaceAll("\\", "/")]
+        content: [...searchSources(UI), join(UI, "lib", "title-tooltips.ts").replaceAll("\\", "/"), join(ROOT, "src", "renderer", "launcher.tsx").replaceAll("\\", "/")]
     };
     const result = await postcss([tailwindcss(config)]).process(`${tokens}\n${page}`, { from: undefined });
     return result.css;

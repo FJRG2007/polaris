@@ -1,3 +1,5 @@
+"use client";
+
 /**
  * A marketplace listing: the 16:10 preview at the top, then the app's mark,
  * name and byline, its summary, its badges, and a footer for whatever the screen
@@ -13,8 +15,8 @@
  */
 
 import { cn } from "../lib/cn";
-import type { ReactNode } from "react";
 import { Badge } from "../components/badge";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 /**
  * The preview's height: 16:10 of its width, rounded down to a whole pixel.
@@ -46,9 +48,19 @@ const THEME_CLASS = {
 } as const;
 
 /**
+ * Whether an image's address answered with no picture: a missing file, or one
+ * the browser could not decode. Read on mount as well as from `onError`, because
+ * an image that failed before the page hydrated has already fired its error.
+ */
+export function isBrokenImage(image: HTMLImageElement): boolean {
+    return image.complete && image.naturalWidth === 0 && image.currentSrc !== "";
+}
+
+/**
  * A 16:10 preview: the capture in the reader's theme, else a photograph of the
  * thing itself (a device add-on's hardware, the same in either theme), else the
- * designed placeholder.
+ * designed placeholder. A capture or photograph that fails to load gives way to
+ * the placeholder, never to a broken image.
  */
 export function StorePreview({
     name,
@@ -79,10 +91,20 @@ export function StorePreview({
 }) {
     const box = cn("overflow-hidden [container-type:inline-size]", className);
     const frame = cn("relative w-full overflow-hidden bg-surface", PREVIEW_HEIGHT);
-    if (shot) {
+    const holder = useRef<HTMLDivElement>(null);
+    const [failed, setFailed] = useState(false);
+    const onError = () => setFailed(true);
+    // Once per address, not per render: a capture object is rebuilt on every
+    // render, and a failed one would otherwise be retried in a loop.
+    const address = shot?.dark.desktop ?? photo;
+    useEffect(() => {
+        const images = holder.current?.querySelectorAll("img") ?? [];
+        setFailed(Array.from(images).some(isBrokenImage));
+    }, [address]);
+    if (shot && !failed) {
         return (
             <div className={box}>
-                <div className={frame}>
+                <div className={frame} ref={holder}>
                     {(["dark", "light"] as const).map((theme) => (
                         <picture key={theme} className={THEME_CLASS[theme]} data-theme-shot={theme}>
                             <source media="(max-width: 640px)" srcSet={shot[theme].mobile} />
@@ -91,6 +113,7 @@ export function StorePreview({
                                 src={shot[theme].desktop}
                                 alt={alt}
                                 loading={eager ? "eager" : "lazy"}
+                                onError={onError}
                                 className="size-full object-cover object-top"
                             />
                         </picture>
@@ -99,15 +122,16 @@ export function StorePreview({
             </div>
         );
     }
-    if (photo) {
+    if (photo && !failed) {
         return (
             <div className={box}>
-                <div className={frame} data-preview="photo">
+                <div className={frame} data-preview="photo" ref={holder}>
                     {/* eslint-disable-next-line @next/next/no-img-element -- a published webp, no optimizer needed */}
                     <img
                         src={photo}
                         alt={alt}
                         loading={eager ? "eager" : "lazy"}
+                        onError={onError}
                         className="size-full object-cover"
                     />
                 </div>

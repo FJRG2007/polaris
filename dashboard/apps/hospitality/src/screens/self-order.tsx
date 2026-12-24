@@ -15,7 +15,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BellRing, Minus, Plus, Receipt, ShoppingBasket, Trash2, X } from "lucide-react";
 import { Button, clearWindowControls, cn } from "@polaris/ui";
-import { chooseModifiers, toggleModifier } from "../model/modifiers";
+import { chooseModifiers, openGroups, toggleModifier } from "../model/modifiers";
 import { localized, type MenuLanguage } from "../model/menu-translations";
 import type { PublicMenu as Menu, PublicMenuProduct } from "../model/public-menu";
 import {
@@ -77,9 +77,12 @@ function OptionsSheet(props: {
     const groups = useMemo(() => product.groups ?? [], [product.groups]);
     const [ids, setIds] = useState<string[]>([]);
     const [note, setNote] = useState("");
-    const fits = chooseModifiers(groups, ids).ok;
+    const choice = chooseModifiers(groups, ids);
+    const fits = choice.ok;
     const name = localized(product, product.translations, props.language).name;
-    const unit = product.price + groups.flatMap((g) => g.options).filter((o) => ids.includes(o.id)).reduce((sum, o) => sum + o.price, 0);
+    const unit = choice.ok
+        ? product.price + choice.modifiers.reduce((sum, m) => sum + m.price, 0)
+        : product.price + groups.flatMap((g) => g.options).filter((o) => ids.includes(o.id)).reduce((sum, o) => sum + o.price, 0);
     return (
         <div className={clearWindowControls("fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center")} role="dialog" aria-modal aria-label={name} data-options-sheet>
             <div className="flex max-h-[90dvh] w-full max-w-xl min-w-0 flex-col gap-3 overflow-y-auto overscroll-contain rounded-t-xl bg-background p-4 sm:rounded-xl">
@@ -89,7 +92,7 @@ function OptionsSheet(props: {
                         <X aria-hidden />
                     </Button>
                 </div>
-                {groups.map((group) => (
+                {openGroups(groups, ids).map((group) => (
                     <fieldset key={group.id} className="flex min-w-0 flex-col gap-1.5">
                         <legend className="flex min-w-0 flex-wrap items-baseline gap-2 pb-1 text-sm font-medium">
                             <span className="min-w-0 break-words">{group.name}</span>
@@ -264,7 +267,7 @@ export function Ordering(props: {
                     <>
                         {props.top}
                         {notice && !open ? (
-                            <p role="status" className={cn("rounded-lg border p-3 text-sm", notice.tone === "error" ? "border-destructive/40 bg-destructive/5" : "bg-background")}>
+                            <p role="status" className={cn("rounded-lg border p-3 text-sm", notice.tone === "error" ? "border-danger-edge bg-danger-soft" : "bg-background")}>
                                 {notice.text}
                             </p>
                         ) : null}
@@ -349,7 +352,7 @@ export function Ordering(props: {
                             </label>
                         ) : null}
                         {notice ? (
-                            <p role="alert" className={cn("text-sm", notice.tone === "error" ? "text-destructive" : "text-muted-foreground")}>{notice.text}</p>
+                            <p role="alert" className={cn("text-sm", notice.tone === "error" ? "text-danger-ink" : "text-muted-foreground")}>{notice.text}</p>
                         ) : null}
                         <div className="flex min-w-0 items-baseline justify-between gap-2 border-t pt-3">
                             <span className="font-medium">{words.total}</span>
@@ -380,7 +383,7 @@ export function GuestRounds(props: { rounds: readonly GuestRoundView[]; words: G
                             <span
                                 className={cn(
                                     "shrink-0 rounded px-1.5 text-xs font-semibold",
-                                    round.state === "rejected" ? "bg-destructive/10 text-destructive" : round.state === "ready" ? "bg-green-100 text-green-800 dark:bg-green-500/20 dark:text-green-300" : "bg-muted"
+                                    round.state === "rejected" ? "bg-danger-soft text-danger-ink" : round.state === "ready" ? "bg-green-100 text-green-800 dark:bg-green-500/20 dark:text-green-300" : "bg-muted"
                                 )}
                             >
                                 {words.state[round.state]}

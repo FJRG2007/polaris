@@ -12,6 +12,7 @@ import { actorFor } from "../lib/outcome";
 import type { Actor } from "../lib/audit";
 import { hospitalityT } from "../lib/i18n";
 import * as picker from "../lib/venue-picker";
+import { openVenueShelf, venueShelfWhere } from "../lib/shelf";
 
 const venueId = z.string().uuid();
 
@@ -26,7 +27,7 @@ const pickInput = z.object({ venueId: venueId.nullable() });
 /** The caller, or null for one who may not use Hospitality. */
 async function caller(): Promise<Actor | null> {
     try {
-        return await actorFor("hospitality.use");
+        return await actorFor("hospitality.venues.read");
     } catch (caught) {
         if (caught instanceof Error && /NEXT_(REDIRECT|NOT_FOUND)/.test(caught.message)) throw caught;
         return null;
@@ -43,7 +44,7 @@ export async function venueOptionsAction(raw: unknown): Promise<{ items: picker.
     const actor = await caller();
     if (!actor) return { error: t("errors.generic") };
     try {
-        return await picker.venueOptions(input.data, lockedTo(actor));
+        return await picker.venueOptions(input.data, lockedTo(actor), venueShelfWhere(await openVenueShelf(actor)));
     } catch (caught) {
         console.error("polaris: the hospitality venue list failed:", caught);
         return { error: t("errors.generic") };
@@ -61,7 +62,7 @@ export async function venuePickAction(raw: unknown): Promise<{ ok: true; venue: 
     const actor = await caller();
     if (!actor) return { ok: false, error: t("errors.generic") };
     try {
-        return { ok: true, ...(await picker.pickedVenue(input.data.venueId, lockedTo(actor))) };
+        return { ok: true, ...(await picker.pickedVenue(input.data.venueId, lockedTo(actor), venueShelfWhere(await openVenueShelf(actor)))) };
     } catch (caught) {
         console.error("polaris: the hospitality venue pick failed:", caught);
         return { ok: false, error: t("errors.generic") };

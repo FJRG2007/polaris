@@ -71,7 +71,7 @@ describe("hospitality comps and discounts", () => {
         await till.setDiscount({ orderId: ORDER, lineId: LINE, discount }, manager, byManager);
         expect(db.tx.hospitalityOrderLine.updateMany).toHaveBeenCalledWith({ where: { id: LINE, orderId: ORDER }, data: { discount } });
         expect(db.audit).toHaveBeenCalledOnce();
-        expect(db.audit).toHaveBeenCalledWith(expect.anything(), manager, expect.objectContaining({ kind: "order.discount", subjectId: LINE, payload: { discount, approvedBy: { id: "u", name: "Ana", via: "account" } } }));
+        expect(db.audit).toHaveBeenCalledWith(expect.anything(), manager, expect.objectContaining({ kind: "order.discount", subjectId: LINE, payload: { discount, approvedBy: { id: "u", name: "Ana", via: "account" }, off: 2000, gross: 2000 } }));
     });
 
     it("measures an amount against what it comes off and asks with the venue's caps", async () => {

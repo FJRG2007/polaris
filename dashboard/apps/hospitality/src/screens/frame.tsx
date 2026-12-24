@@ -17,7 +17,7 @@ import { PAGE_BLEED } from "@polaris/ui";
 import { TOUCH_PAGE, TOUCH_ROW } from "./touch";
 import { DegradedBanner } from "./connection";
 import { PrintAgent } from "./print-agent";
-import { PhoneHint, ViewMenu } from "./view-menu";
+import { ViewPrefsRoot } from "./view-menu";
 import { VENUE_KEY_ATTRIBUTE } from "./venue-choice";
 
 /** The screens that lay out their own panes; every other one scrolls as a page. */
@@ -49,32 +49,31 @@ export const TAB_STRIP = "flex min-w-0 shrink-0 items-center gap-1 overflow-x-au
 
 /**
  * The row the tab strip sits in: tabs scroll sideways on their own, and the
- * screen's hint and the View button stay put at the end, never scrolled away.
+ * screen's title stays put, never scrolled away.
  */
 export const STRIP_ROW = "flex min-w-0 shrink-0 items-center border-b pe-3";
 
 /**
  * The hospitality page inside the dashboard: edge to edge in what the shell
  * leaves (PAGE_BLEED also stops the shell's own content area from scrolling),
- * the screen's name, hint and View button on one fixed line, the screen under
- * them in its WorkArea. The screens themselves are listed by Polaris' own rail
+ * the screen's name on one fixed line, the screen under it in its WorkArea. The screens themselves are listed by Polaris' own rail
  * and phone drawer (`sections.ts`), as every app's are: the page carries no
  * second list of them (BUG-0190). The venue is picked in the app bar
  * (`venue-picker.tsx`, passed as `picker`), which falls back to a row above the
  * title where the bar has no room.
  */
-export function TabFrame(props: { title: string; tab: string; hint?: string; venueKey?: string; picker?: ReactNode; children: ReactNode }) {
+export function TabFrame(props: { title: string; tab: string; venueKey?: string; picker?: ReactNode; children: ReactNode }) {
     return (
         // Where the screens find this account's remembered venue (`venue-choice`); a linked device's page has none.
         <div className={`${PAGE_BLEED} flex flex-col ${TOUCH_PAGE}`} {...(props.venueKey ? { [VENUE_KEY_ATTRIBUTE]: props.venueKey } : {})}>
             {props.picker}
-            <div data-hospitality-title-row className={`${STRIP_ROW} min-h-10 ${TOUCH_ROW}`}>
+            {/* On a phone with a check open, the title and the check's header read as one block: one rule under both, not two. */}
+            <div data-hospitality-title-row className={`${STRIP_ROW} min-h-10 ${TOUCH_ROW} max-sm:[body:has([data-order-screen])_&]:border-b-0`}>
                 <h1 className="min-w-0 truncate ps-3 text-sm font-semibold" title={props.title}>
                     {props.title}
                 </h1>
-                <ViewMenu hint={props.hint} />
+                <ViewPrefsRoot />
             </div>
-            <PhoneHint hint={props.hint} />
             <DegradedBanner />
             <PrintAgent />
             <WorkArea tab={props.tab}>{props.children}</WorkArea>

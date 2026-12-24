@@ -1,0 +1,732 @@
+/**
+ * Several internet lines on a RouterOS router - a fiber and a Starlink - used
+ * one after the other (failover) or together (load balancing), and the records
+ * that make the router do it.
+ *
+ * Failover uses recursive routes, the router vendor's own way of telling a dead
+ * line from a live one: each line reaches one probe address (a public resolver)
+ * through its own gateway only, and the default route through that line points
+ * at the probe with `check-gateway=ping`. A line whose gateway answers but whose
+ * internet is gone stops answering for its probe, and the router moves on to the
+ * next line - which a plain check of the gateway, the modem in the same room,
+ * would never notice.
+ *
+ * Load balancing marks each new connection from the LAN for one line, chosen by
+ * per-connection classifier on the device's own address: one device keeps one
+ * line, so sites that tie a sign-in to an address (banks, streaming) keep
+ * working. Replies to a connection that came in through a line leave through
+ * the same line. Marked connections are kept off FastTrack, which would skip the
+ * marks and send them out of the wrong line.
+ *
+ * Pure, so the form validates with the same schema and every record is asserted.
+ */
+
+import { z } from "zod";
+import type { RosRecord } from "./routeros";
+import { isRosPortName } from "./port-roles";
+import {
+    FILTER_WRITABLE,
+    OWNED_PREFIX,
+    quote,
+    type DesiredState,
+    type ForeignSet,
+    type OwnedRecord
+} from "./reconcile";
+
+export const MAX_WANS = 256;
+export const WAN_MODES = ["failover", "balance"] as const;
+export type WanMode = (typeof WAN_MODES)[number];
+
+const IPV4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
+const NO_CONTROL = /^[^\p{Cc}]*$/u;
+
+/**
+ * Probe addresses offered by default: public resolvers that answer ping. A probe
+ * is reached through its own line only, so a device or router that also uses it
+ * as a DNS server loses it whenever that line's internet is down: the ones least
+ * often typed in as DNS come first.
+ */
+export const DEFAULT_PROBES = [
+    "208.67.222.222",
+    "208.67.220.220",
+    "94.140.14.14",
+    "94.140.15.15",
+    "149.112.112.112",
+    "1.0.0.1",
+    "9.9.9.9",
+    "8.8.4.4"
+] as const;
+
+/**
+ * A second probe per line, picked by Polaris, so one probe that stops answering
+ * for a moment does not take a working line out of service: the line counts as
+ * down only when both are gone.
+ */
+export const BACKUP_PROBES = [
+    "4.2.2.1",
+    "4.2.2.2",
+    "4.2.2.3",
+    "4.2.2.4",
+    "4.2.2.5",
+    "4.2.2.6",
+    "195.46.39.39",
+    "195.46.39.40"
+] as const;
+
+export const wanSchema = z.object({
+    id: z.string().regex(/^[a-z0-9]{1,12}$/),
+    name: z.string().trim().min(1, "required").max(32, "tooLong").regex(NO_CONTROL, "badText"),
+    interface: z.string().trim().refine(isRosPortName, "badPort"),
+    /** `dhcp` reads the gateway from the line's DHCP client; `static` names it. */
+    addressing: z.enum(["dhcp", "static"]),
+    gateway: z.string().trim().regex(IPV4, "badAddress").nullable(),
+    probe: z.string().trim().regex(IPV4, "badAddress"),
+    /** Share of new connections in load balancing, 1 to 10. */
+    weight: z.number().int().min(1, "badWeight").max(10, "badWeight"),
+    /** Advanced. The route's distance, lower is preferred. Null: its place in the list. */
+    distance: z
+        .number()
+        .int("badDistance")
+        .min(1, "badDistance")
+        .max(255, "badDistance")
+        .nullable()
+        .default(null),
+    /** Advanced. Shrinks TCP segments to what the line can carry, for lines under 1500 (PPPoE, tunnels). */
+    clampMss: z.boolean().default(false),
+    /** Advanced, DHCP lines. Whether the router uses the DNS servers the line hands out; null leaves it as it is. */
+    peerDns: z.boolean().nullable().default(null)
+});
+export type RouterWanLine = z.infer<typeof wanSchema>;
+
+/** The distance a line's default route gets: the one chosen, else its place in the list. */
+export function distanceOf(line: Pick<RouterWanLine, "distance">, index: number): number {
+    return line.distance ?? index + 1;
+}
+
+export const wanPlanSchema = z
+    .object({
+        mode: z.enum(WAN_MODES),
+        /** In the order they are tried. */
+        lines: z.array(wanSchema).max(MAX_WANS)
+    })
+    .superRefine((plan, context) => {
+        plan.lines.forEach((line, index) => {
+            const earlier = plan.lines.slice(0, index);
+            if (line.addressing === "static" && !line.gateway)
+                context.addIssue({
+                    code: "custom",
+                    message: "required",
+                    path: ["lines", index, "gateway"]
+                });
+            const distance = distanceOf(line, index);
+            if (
+                line.distance !== null &&
+                plan.lines.some((other, at) => at !== index && distanceOf(other, at) === distance)
+            )
+                context.addIssue({
+                    code: "custom",
+                    message: "distanceTaken",
+                    path: ["lines", index, "distance"]
+                });
+            if (earlier.some((other) => other.probe === line.probe))
+                context.addIssue({
+                    code: "custom",
+                    message: "probeTaken",
+                    path: ["lines", index, "probe"]
+                });
+            if (earlier.some((other) => other.interface === line.interface))
+                context.addIssue({
+                    code: "custom",
+                    message: "portTaken",
+                    path: ["lines", index, "interface"]
+                });
+            if (earlier.some((other) => other.id === line.id))
+                context.addIssue({
+                    code: "custom",
+                    message: "duplicate",
+                    path: ["lines", index, "id"]
+                });
+        });
+    });
+export type WanPlan = z.infer<typeof wanPlanSchema>;
+
+/** The shape of a plan still being typed: every field there, none of it judged. */
+const wanDraftSchema = z.object({
+    mode: z.enum(WAN_MODES),
+    lines: z
+        .array(
+            z.object({
+                id: z.string(),
+                name: z.string(),
+                interface: z.string(),
+                addressing: z.enum(["dhcp", "static"]),
+                gateway: z.string().nullable(),
+                probe: z.string(),
+                weight: z.number(),
+                distance: z.number().nullable(),
+                clampMss: z.boolean(),
+                peerDns: z.boolean().nullable()
+            })
+        )
+        .max(MAX_WANS)
+});
+
+/** Unapplied lines kept by the browser, or null when they no longer fit. */
+export function readWanDraft(value: unknown): WanPlan | null {
+    const parsed = wanDraftSchema.safeParse(value);
+    return parsed.success ? parsed.data : null;
+}
+
+export const EMPTY_WAN_PLAN: WanPlan = { mode: "failover", lines: [] };
+
+/**
+ * The second probe of each line, by line id; absent when the pool has none left.
+ * Never a line's own probe, another line's, or an address in `avoid` (the
+ * router's DNS servers), and the same answer for the same plan every time.
+ */
+export function backupProbes(
+    plan: Pick<WanPlan, "lines">,
+    avoid: ReadonlySet<string> = new Set()
+): ReadonlyMap<string, string> {
+    const taken = new Set([...avoid, ...plan.lines.map((line) => line.probe)]);
+    const free = BACKUP_PROBES.filter((probe) => !taken.has(probe));
+    const out = new Map<string, string>();
+    plan.lines.forEach((line, index) => {
+        const probe = free[index];
+        if (probe) out.set(line.id, probe);
+    });
+    return out;
+}
+
+/** The first line whose probe is also one of the router's DNS servers. */
+export function probeOnDns(
+    plan: Pick<WanPlan, "lines">,
+    dns: ReadonlySet<string>,
+    previous: Pick<WanPlan, "lines"> = { lines: [] }
+): RouterWanLine | null {
+    // A line already applied with that probe is left alone: refusing it would
+    // hold up every unrelated change to the router.
+    const kept = (line: RouterWanLine) =>
+        previous.lines.some((one) => one.id === line.id && one.probe === line.probe);
+    return plan.lines.find((line) => dns.has(line.probe) && !kept(line)) ?? null;
+}
+
+/** The addresses in RouterOS's `/ip/dns` lists ("1.1.1.1,9.9.9.9"). */
+export function dnsServersOf(record: Readonly<Record<string, string | undefined>>): Set<string> {
+    return new Set(
+        [record.servers, record["dynamic-servers"]]
+            .flatMap((list) => (list ?? "").split(","))
+            .map((one) => one.trim())
+            .filter((one) => IPV4.test(one))
+    );
+}
+
+/**
+ * Drops the connections that leave through these lines, so after a switch each
+ * one starts again on the line now carrying it. Without it a call, a VPN or a
+ * game keeps sending with the old line's address - it is part of the connection -
+ * until it gives up on its own.
+ */
+export function flushScript(lines: readonly Pick<RouterWanLine, "interface">[]): string {
+    const ports = lines.map((line) => `"${line.interface}"`).join(";");
+    const address = ":local ip [/ip address get $a address];:set ip [:pick $ip 0 [:find $ip \"/\"]]";
+    // RouterOS 7.23 keeps the port apart from the address; earlier releases wrote "ip:port".
+    const remove =
+        '/ip firewall connection remove [find where (reply-dst-address=$ip or reply-dst-address~("^" . $ip . ":"))]';
+    return `:foreach i in={${ports}} do={:foreach a in=[/ip address find where interface=$i] do={${address};${remove}}}`;
+}
+
+function downFlag(line: Pick<RouterWanLine, "id">): string {
+    return `polarisWanDown${line.id}`;
+}
+
+/** The comment RouterOS records of `key` carry. */
+const commentOf = (key: string) => `${OWNED_PREFIX}${key}`;
+
+/**
+ * The comments of every default route that reaches the internet through this
+ * line's probes: the line's own and, balanced, each routing table's fallback.
+ */
+export function routesVia(
+    plan: Pick<WanPlan, "mode" | "lines">,
+    line: Pick<RouterWanLine, "id">,
+    dns: ReadonlySet<string> = new Set()
+): string[] {
+    const backup = plan.lines.length > 1 ? backupProbes(plan, dns).has(line.id) : false;
+    const keys = [`wan:${line.id}:default`, ...(backup ? [`wan:${line.id}:default2`] : [])];
+    if (plan.mode === "balance" && plan.lines.length > 1)
+        for (const owner of plan.lines) {
+            keys.push(`wan:${owner.id}:table:${line.id}`);
+            if (backup) keys.push(`wan:${owner.id}:table:${line.id}:2`);
+        }
+    return keys.map(commentOf);
+}
+
+function routeSwitch(comments: readonly string[], disabled: boolean): string {
+    const list = comments.map((one) => quote(one)).join(";");
+    return `:foreach c in={${list}} do={/ip route set [find where comment=$c] disabled=${disabled ? "yes" : "no"}}`;
+}
+
+/**
+ * What the router runs the moment one of a line's probes stops answering (the
+ * watch looks every second). With a second probe it acts only when that one is
+ * silent too: a single lost ping is not a dead line. Then it takes the line's
+ * default routes out of service, which moves traffic to the next line at once
+ * instead of waiting for `check-gateway` (about 20 s), and drops only the dead
+ * line's connections so each starts again on the line now carrying it.
+ */
+export function downScript(
+    plan: Pick<WanPlan, "mode" | "lines">,
+    line: Pick<RouterWanLine, "id" | "interface">,
+    /** The record key of the line's other watch, when it has a second probe. */
+    partner: string | null,
+    dns: ReadonlySet<string> = new Set()
+): string {
+    const act = `${routeSwitch(routesVia(plan, line, dns), true)};:global ${downFlag(line)} true;${flushScript([line])}`;
+    if (!partner) return act;
+    const status = `[/tool netwatch get [find where comment=${quote(commentOf(partner))}] status]`;
+    return `:if (${status}="down") do={${act}}`;
+}
+
+/**
+ * What it runs when a probe answers again: the line's routes are back in service
+ * (whichever probe, so one is enough), and after a real outage the connections
+ * that moved to the other lines come back to this one.
+ */
+export function upScript(
+    plan: Pick<WanPlan, "mode" | "lines">,
+    line: Pick<RouterWanLine, "id" | "interface">,
+    dns: ReadonlySet<string> = new Set()
+): string {
+    const flag = downFlag(line);
+    const others = plan.lines.filter((one) => one.id !== line.id);
+    return `${routeSwitch(routesVia(plan, line, dns), false)};:global ${flag};:if ($${flag}=true) do={:set ${flag} false;:delay 3s;${flushScript(others)}}`;
+}
+
+/**
+ * A line's gateway tied to its port (`192.168.1.1%ether1`). Two lines whose
+ * providers both hand out 192.168.1.1 would otherwise each resolve that gateway
+ * on the other's port, and traffic would flap between them.
+ */
+export function viaInterface(gateway: string, port: string): string {
+    return gateway === "" || gateway.includes("%") ? gateway : `${gateway}%${port}`;
+}
+
+/**
+ * The probe's netwatch records. ICMP every second with one packet and a time
+ * limit under the interval, so a train never overruns it. The thresholds are
+ * raised to the timeout: the defaults (average 100 ms) call a slow satellite hop dead.
+ * `startup-delay` is 5 minutes by default, which would leave a rebooted router
+ * unwatched.
+ */
+function watchFields(host: string, down: string, up: string): Record<string, string> {
+    return {
+        host,
+        type: "icmp",
+        interval: "1s",
+        timeout: "900ms",
+        "packet-count": "1",
+        "thr-avg": "900ms",
+        "thr-max": "900ms",
+        "startup-delay": "0s",
+        "down-script": down,
+        "up-script": up
+    };
+}
+
+/** A Starlink line hands out an address from the carrier-grade NAT range. */
+export function behindCarrierNat(address: string | null): boolean {
+    if (!address) return false;
+    const [a, b] = address.split("/")[0]!.split(".").map(Number);
+    return a === 100 && b! >= 64 && b! <= 127;
+}
+
+export function tableOf(line: Pick<RouterWanLine, "id">): string {
+    return `polaris-${line.id}`;
+}
+
+function markOf(line: Pick<RouterWanLine, "id">): string {
+    return `polaris-${line.id}`;
+}
+
+/** The ranges never balanced: traffic between your own networks stays local. */
+const LOCAL_RANGES = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"];
+const LOCAL_LIST = "polaris-local";
+/** Far behind any real route to a probe, near the top of what RouterOS allows. */
+const GUARD_DISTANCE = "250";
+
+/** Recorded on each DHCP line: keeps its probe route on the gateway the lease gives. */
+export function dhcpScript(line: Pick<RouterWanLine, "id" | "interface">): string {
+    const comments = [`wan:${line.id}:probe`, `wan:${line.id}:probe2`].map(
+        (key) => `comment="polaris:${key}"`
+    );
+    const gateway = `($"gateway-address" . ${quote(`%${line.interface}`)})`;
+    return `:if ($bound=1) do={ /ip route set [find where ${comments.join(" or ")}] gateway=${gateway} }`;
+}
+
+/** The lines whose DHCP client already carries Polaris's script, by id. */
+export function heldLines(
+    lines: readonly RouterWanLine[],
+    clients: readonly { readonly script?: string }[]
+): ReadonlySet<string> {
+    return new Set(
+        lines
+            .filter((line) =>
+                clients.some((one) => one.script?.includes(`"polaris:wan:${line.id}:probe"`))
+            )
+            .map((line) => line.id)
+    );
+}
+
+/**
+ * Whether Polaris routes this line itself. A DHCP line on its own has nothing to
+ * fail over to, so the default route its lease installs stays in charge and the
+ * line that carries the internet is not touched. One already `held` stays as it is.
+ */
+export function routesLine(
+    plan: Pick<WanPlan, "lines">,
+    line: Pick<RouterWanLine, "id" | "addressing">,
+    held: ReadonlySet<string>
+): boolean {
+    return line.addressing === "static" || plan.lines.length > 1 || held.has(line.id);
+}
+
+/**
+ * The lines routed by Polaris for this change: those in `held`, and a lone DHCP line
+ * that takes over from routes Polaris is about to remove while its own lease installs
+ * none. `unready` is the first line with no lease to take the internet over with.
+ */
+export function takeover(
+    previous: WanPlan,
+    next: WanPlan,
+    held: ReadonlySet<string>,
+    clients: readonly RosRecord[]
+): { readonly held: ReadonlySet<string>; readonly unready: RouterWanLine | null } {
+    const leaving =
+        previous.lines.some((line) => routesLine(previous, line, held)) ||
+        clients.some((one) => one.script?.includes('"polaris:wan:'));
+    const routed = new Set(held);
+    for (const line of next.lines) {
+        if (line.addressing !== "dhcp" || !(leaving || routesLine(next, line, held))) continue;
+        const client = clients.find((one) => one.interface === line.interface);
+        if (!client?.gateway) return { held, unready: line };
+        if (["no", "false"].includes(client["add-default-route"] ?? "")) routed.add(line.id);
+    }
+    return { held: routed, unready: null };
+}
+
+/**
+ * Whether going from `saved` to `next` may write to a line's DHCP client. RouterOS
+ * does not document whether that renews the lease, so the confirmation warns about it.
+ */
+export function touchesDhcpClient(saved: WanPlan, next: WanPlan): boolean {
+    const find = (plan: WanPlan, line: RouterWanLine) =>
+        plan.lines.find(
+            (one) =>
+                one.id === line.id &&
+                one.interface === line.interface &&
+                one.addressing === line.addressing
+        );
+    const dhcp = (plan: WanPlan) => plan.lines.filter((one) => one.addressing === "dhcp");
+    return (
+        dhcp(saved).some((line) => !find(next, line)) ||
+        dhcp(next).some((line) => {
+            const was = find(saved, line);
+            if ((was?.peerDns ?? null) !== line.peerDns) return true;
+            if (!was && saved.lines.some((one) => one.addressing === "static")) return true;
+            return next.lines.length > 1 && !(was && saved.lines.length > 1);
+        })
+    );
+}
+
+/** Every record the plan needs, given the gateway each DHCP line holds now. */
+export function wanDesiredState(
+    plan: WanPlan,
+    gateways: ReadonlyMap<string, string>,
+    held: ReadonlySet<string> = new Set(),
+    dns: ReadonlySet<string> = new Set()
+): DesiredState {
+    const owned: OwnedRecord[] = [];
+    const foreign: ForeignSet[] = [];
+    const add = (menu: string, key: string, fields: Record<string, string>) =>
+        owned.push({ menu, key, fields });
+    const lines = plan.lines;
+    const balanced = plan.mode === "balance" && lines.length > 1;
+    // One line has nothing to switch to: no second probe, nothing to watch.
+    const backups = lines.length > 1 ? backupProbes(plan, dns) : new Map<string, string>();
+
+    lines.forEach((line, index) => {
+        const gateway =
+            line.addressing === "static" ? line.gateway! : (gateways.get(line.interface) ?? "");
+        const key = `wan:${line.id}`;
+        const routed = routesLine(plan, line, held);
+        if (routed) {
+            // The probe is reached through this line alone, on this line's port: a
+            // gateway two lines share (192.168.1.1) never resolves on the other one.
+            const via = viaInterface(gateway, line.interface);
+            add("/ip/route", `${key}:probe`, {
+                "dst-address": `${line.probe}/32`,
+                gateway: via,
+                scope: "10"
+            });
+            // With the line's port down the probe route goes inactive, and the probe
+            // would leave through another line's default and look alive. This
+            // far-behind route catches it instead. A lone line has nothing to leak to.
+            if (lines.length > 1)
+                add("/ip/route", `${key}:guard`, {
+                    "dst-address": `${line.probe}/32`,
+                    blackhole: "yes",
+                    distance: GUARD_DISTANCE
+                });
+            add("/ip/route", `${key}:default`, {
+                "dst-address": "0.0.0.0/0",
+                gateway: line.probe,
+                "target-scope": "11",
+                "check-gateway": "ping",
+                distance: String(distanceOf(line, index))
+            });
+            const backup = backups.get(line.id);
+            if (backup) {
+                add("/ip/route", `${key}:probe2`, {
+                    "dst-address": `${backup}/32`,
+                    gateway: via,
+                    scope: "10"
+                });
+                add("/ip/route", `${key}:guard2`, {
+                    "dst-address": `${backup}/32`,
+                    blackhole: "yes",
+                    distance: GUARD_DISTANCE
+                });
+                // Same distance: the line stays in service while either probe answers.
+                add("/ip/route", `${key}:default2`, {
+                    "dst-address": "0.0.0.0/0",
+                    gateway: backup,
+                    "target-scope": "11",
+                    "check-gateway": "ping",
+                    distance: String(distanceOf(line, index))
+                });
+            }
+            if (lines.length > 1) {
+                const watch = (name: string, host: string, partner: string | null) =>
+                    add(
+                        "/tool/netwatch",
+                        `${key}:${name}`,
+                        watchFields(
+                            host,
+                            downScript(plan, line, partner, dns),
+                            upScript(plan, line, dns)
+                        )
+                    );
+                // Each probe is watched on its own; the line goes only when both are silent.
+                watch("watch", line.probe, backup ? `${key}:watch2` : null);
+                if (backup) watch("watch2", backup, `${key}:watch`);
+            }
+        }
+        add("/ip/firewall/nat", key, {
+            chain: "srcnat",
+            "out-interface": line.interface,
+            action: "masquerade"
+        });
+        if (line.addressing === "dhcp" && (routed || line.peerDns !== null))
+            foreign.push({
+                menu: "/ip/dhcp-client",
+                by: "interface",
+                value: line.interface,
+                fields: {
+                    ...(routed ? { "add-default-route": "no", script: dhcpScript(line) } : {}),
+                    ...(line.peerDns === null
+                        ? {}
+                        : { "use-peer-dns": line.peerDns ? "yes" : "no" })
+                },
+                release: {
+                    ...(routed ? { "add-default-route": "yes", script: "" } : {}),
+                    ...(line.peerDns === null ? {} : { "use-peer-dns": "yes" })
+                }
+            });
+        if (balanced) {
+            add("/routing/table", key, { name: tableOf(line), fib: "" });
+            // Its own line first, every other line behind it, in order.
+            [line, ...lines.filter((other) => other.id !== line.id)].forEach((via, order) => {
+                add("/ip/route", `${key}:table:${via.id}`, {
+                    "dst-address": "0.0.0.0/0",
+                    // The probe's own route lives in `main`: a table resolves it there.
+                    gateway: `${via.probe}@main`,
+                    "target-scope": "11",
+                    "check-gateway": "ping",
+                    distance: String(order + 1),
+                    "routing-table": tableOf(line)
+                });
+                const backup = backups.get(via.id);
+                if (backup)
+                    add("/ip/route", `${key}:table:${via.id}:2`, {
+                        "dst-address": "0.0.0.0/0",
+                        gateway: `${backup}@main`,
+                        "target-scope": "11",
+                        "check-gateway": "ping",
+                        distance: String(order + 1),
+                        "routing-table": tableOf(line)
+                    });
+            });
+        }
+    });
+
+    const mangle = "/ip/firewall/mangle";
+    for (const line of lines.filter((one) => one.clampMss))
+        add(mangle, `wan:${line.id}:mss`, {
+            chain: "forward",
+            protocol: "tcp",
+            "tcp-flags": "syn",
+            "out-interface": line.interface,
+            action: "change-mss",
+            "new-mss": "clamp-to-pmtu",
+            passthrough: "yes"
+        });
+    if (balanced) {
+        for (const range of LOCAL_RANGES)
+            add("/ip/firewall/address-list", `wan:local:${range}`, {
+                list: LOCAL_LIST,
+                address: range
+            });
+        for (const line of lines)
+            add(mangle, `wan:${line.id}:in`, {
+                chain: "prerouting",
+                "in-interface": line.interface,
+                "connection-mark": "no-mark",
+                action: "mark-connection",
+                "new-connection-mark": markOf(line),
+                passthrough: "yes"
+            });
+        const slots = lines.flatMap((line) => Array.from({ length: line.weight }, () => line));
+        slots.forEach((line, slot) =>
+            add(mangle, `wan:pcc:${slot}`, {
+                chain: "prerouting",
+                "in-interface-list": "LAN",
+                "dst-address-list": `!${LOCAL_LIST}`,
+                "dst-address-type": "!local",
+                "connection-mark": "no-mark",
+                "per-connection-classifier": `src-address:${slots.length}/${slot}`,
+                action: "mark-connection",
+                "new-connection-mark": markOf(line),
+                passthrough: "yes"
+            })
+        );
+        for (const line of lines) {
+            add(mangle, `wan:${line.id}:route`, {
+                chain: "prerouting",
+                "in-interface-list": "LAN",
+                "connection-mark": markOf(line),
+                action: "mark-routing",
+                "new-routing-mark": tableOf(line),
+                passthrough: "no"
+            });
+            add(mangle, `wan:${line.id}:output`, {
+                chain: "output",
+                "connection-mark": markOf(line),
+                action: "mark-routing",
+                "new-routing-mark": tableOf(line),
+                passthrough: "no"
+            });
+        }
+        // Ahead of the operator's FastTrack rule: a marked connection is accepted
+        // here, so FastTrack never takes it past the marks.
+        add("/ip/firewall/filter", "wan:keep-marks", {
+            chain: "forward",
+            "connection-mark": "!no-mark",
+            "connection-state": "established,related",
+            action: "accept"
+        });
+    }
+
+    return {
+        menus: [
+            "/routing/table",
+            "/ip/route",
+            "/ip/firewall/address-list",
+            "/ip/firewall/nat",
+            "/tool/netwatch",
+            mangle
+        ],
+        owned,
+        foreign,
+        ordered: [mangle],
+        // A route or watch that replaces another is added first: the line in use is
+        // never left without its default route while the change is made.
+        addFirst: ["/ip/route", "/tool/netwatch"],
+        // The address list is shared with devices' own: only the WAN's are this plan's.
+        scope: { "/ip/firewall/address-list": "wan:" },
+        writable: WAN_WRITABLE
+    };
+}
+
+const WAN_WRITABLE: Readonly<Record<string, readonly string[]>> = {
+    "/routing/table": ["name", "fib"],
+    "/ip/route": [
+        "dst-address",
+        "gateway",
+        "blackhole",
+        "scope",
+        "target-scope",
+        "check-gateway",
+        "distance",
+        "routing-table"
+    ],
+    "/ip/firewall/address-list": ["list", "address"],
+    "/ip/firewall/nat": ["chain", "out-interface", "action"],
+    "/tool/netwatch": [
+        "host",
+        "type",
+        "interval",
+        "timeout",
+        "packet-count",
+        "thr-avg",
+        "thr-max",
+        "startup-delay",
+        "down-script",
+        "up-script"
+    ],
+    "/ip/firewall/mangle": [
+        "chain",
+        "in-interface",
+        "in-interface-list",
+        "dst-address-list",
+        "dst-address-type",
+        "protocol",
+        "tcp-flags",
+        "out-interface",
+        "new-mss",
+        "connection-mark",
+        "per-connection-classifier",
+        "action",
+        "new-connection-mark",
+        "new-routing-mark",
+        "passthrough"
+    ],
+    "/ip/firewall/filter": FILTER_WRITABLE
+};
+
+/** The lines' state on its own: every network record on the router stays as it is. */
+export function linesOnly(state: DesiredState): DesiredState {
+    const filter = "/ip/firewall/filter";
+    return {
+        ...state,
+        menus: [...state.menus, filter],
+        ordered: [...state.ordered, filter],
+        scope: { ...state.scope, [filter]: "wan:" }
+    };
+}
+
+/** Two desired states as one: both plans' records are reconciled together. */
+export function mergeDesired(first: DesiredState, second: DesiredState): DesiredState {
+    return {
+        menus: [...new Set([...first.menus, ...second.menus])],
+        owned: [...first.owned, ...second.owned],
+        foreign: [...first.foreign, ...second.foreign],
+        ordered: [...new Set([...first.ordered, ...second.ordered])],
+        addFirst:
+            first.addFirst || second.addFirst
+                ? [...new Set([...(first.addFirst ?? []), ...(second.addFirst ?? [])])]
+                : undefined,
+        scope: first.scope || second.scope ? { ...first.scope, ...second.scope } : undefined,
+        writable: { ...first.writable, ...second.writable }
+    };
+}

@@ -33,6 +33,7 @@
  */
 
 import type { IntegrationCatalogEntry } from "@/lib/integrations/registry";
+import type { ProviderLifecycle } from "@/lib/integrations/provider-record";
 
 /**
  * Whether a provider can be tried without paying, as the screens badge it.
@@ -95,6 +96,14 @@ export interface ModelProviderSeed {
     /** Where an Anthropic-compatible client is pointed, when the provider serves
      *  one beside its OpenAI-compatible endpoint. */
     anthropicBaseUrl?: string;
+    /** The key the shared logo lookup draws it by, when that is not its slug
+     *  (`IntegrationLogo`). Absent draws by slug, and a monogram without one. */
+    logo?: string;
+    /** Where it is in its life (`provider-record.ts`). Absent is active. */
+    status?: ProviderLifecycle;
+    /** The provider catalog level needed to read this record
+     *  (`PROVIDER_CATALOG_LEVEL`). Absent is 1. */
+    requires?: number;
 }
 
 /**
@@ -650,7 +659,10 @@ export const MODEL_PROVIDER_SEEDS: readonly ModelProviderSeed[] = [
         envVar: "AWS_BEARER_TOKEN_BEDROCK",
         summary: "The labs' models on an AWS account, billed by AWS.",
         docsUrl: "https://docs.aws.amazon.com/bedrock/latest/userguide/models-supported.html",
-        defaultModel: { label: "Claude Sonnet 4.6 (Bedrock)", slug: "amazon-bedrock/eu.anthropic.claude-sonnet-4-6" } // i18n-ignore
+        defaultModel: {
+            label: "Claude Sonnet 4.6 (Bedrock)", // i18n-ignore
+            slug: "amazon-bedrock/eu.anthropic.claude-sonnet-4-6"
+        }
     },
     {
         slug: "azure",
@@ -668,7 +680,10 @@ export const MODEL_PROVIDER_SEEDS: readonly ModelProviderSeed[] = [
         envVar: "GOOGLE_VERTEX_API_KEY",
         summary: "Gemini on a Google Cloud project, billed by Google Cloud.",
         docsUrl: "https://cloud.google.com/vertex-ai/generative-ai/docs/models",
-        defaultModel: { label: "Gemini 3.1 Pro (Vertex)", slug: "google-vertex/gemini-3.1-pro-preview" } // i18n-ignore
+        defaultModel: {
+            label: "Gemini 3.1 Pro (Vertex)", // i18n-ignore
+            slug: "google-vertex/gemini-3.1-pro-preview"
+        }
     },
     {
         slug: "snowflake-cortex",
@@ -677,7 +692,10 @@ export const MODEL_PROVIDER_SEEDS: readonly ModelProviderSeed[] = [
         envVar: "SNOWFLAKE_CORTEX_PAT",
         summary: "Models that run inside your Snowflake account.",
         docsUrl: "https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-rest-api",
-        defaultModel: { label: "Claude Sonnet 4.6 (Snowflake)", slug: "snowflake-cortex/claude-sonnet-4-6" } // i18n-ignore
+        defaultModel: {
+            label: "Claude Sonnet 4.6 (Snowflake)", // i18n-ignore
+            slug: "snowflake-cortex/claude-sonnet-4-6"
+        }
     },
     {
         slug: "digitalocean",
@@ -872,6 +890,77 @@ export const MODEL_PROVIDER_SEEDS: readonly ModelProviderSeed[] = [
         wire: "openai",
         defaultModel: { label: "GPT 6 Luna (Numes)", slug: "numes/openai/gpt-6-luna" } // i18n-ignore
     },
+    {
+        // Not in the public index. Every fact below is from its own site and
+        // docs (https://oneaiapikey.com/docs/api-reference, read 2026-12-07): an
+        // OpenAI-compatible API at /v1 and an Anthropic-compatible one at the
+        // root, a Bearer key, and a model list that answers 401 without one
+        // (observed), so that list is the key check. The default is the model
+        // its API reference sends. No free-tier badge: the site advertises free
+        // models, but the same reference says API keys need its paid Verified
+        // Go plan, and a badge that may be false is worse than none.
+        slug: "oneaiapikey",
+        name: "One AI API Key",
+        kind: "gateway",
+        envVar: "ONEAIAPIKEY_API_KEY",
+        summary: "Many models behind one key, with OpenAI- and Anthropic-compatible APIs.",
+        docsUrl: "https://oneaiapikey.com/docs/api-reference",
+        keyUrl: "https://oneaiapikey.com/console/keys",
+        probe: "https://api.oneaiapikey.com/v1/models",
+        outsideIndex: true,
+        baseUrl: "https://api.oneaiapikey.com/v1",
+        wire: "openai",
+        anthropicBaseUrl: "https://api.oneaiapikey.com",
+        defaultModel: {
+            label: "GPT 6 Luna free (One AI API Key)", // i18n-ignore
+            slug: "oneaiapikey/gpt-6-luna:free"
+        }
+    },
+    {
+        // Not in the public index. Every fact below is from its own docs
+        // (https://docs.experientiallabs.ai/docs, read 2026-12-13): an
+        // OpenAI-compatible API at /v1 and an Anthropic-compatible one at the
+        // bare origin, a Bearer `xpl_` key created on its Access page, and a
+        // model list that answers 401 without one (observed), so that list is
+        // the key check. The default is the model its quickstart sends; free
+        // daily models need a verified card there.
+        slug: "experiential",
+        name: "Experiential",
+        kind: "gateway",
+        envVar: "EXPLABS_API_KEY",
+        summary: "Every model behind one key, at provider price, with routing and failover.",
+        docsUrl: "https://docs.experientiallabs.ai/docs/quickstart",
+        keyUrl: "https://platform.experientiallabs.ai/access",
+        probe: "https://api.experientiallabs.ai/v1/models",
+        outsideIndex: true,
+        baseUrl: "https://api.experientiallabs.ai/v1",
+        wire: "openai",
+        anthropicBaseUrl: "https://api.experientiallabs.ai",
+        defaultModel: { label: "GPT 6 Luna (Experiential)", slug: "experiential/gpt-6-luna" }, // i18n-ignore
+        free: { kind: "free", note: "Some models are free every day once a card is verified." }
+    },
+    {
+        // Not in the public index. Every fact below is from its own guide
+        // (https://cantrustai.xyz/llms.txt, read 2026-12-14) and was observed:
+        // an OpenAI-compatible chat API at /v1 with a Bearer key from its site,
+        // billed in prepaid compute tokens, so no free tier. It serves no
+        // /v1/models (404), so there is no probe and no model list beyond the
+        // default; a key is proven by its first call.
+        slug: "cantrustai",
+        name: "CanTrustAI",
+        kind: "gateway",
+        envVar: "CANTRUST_KEY",
+        summary: "Frontier models behind one key, paid with prepaid compute tokens.",
+        docsUrl: "https://cantrustai.xyz/docs",
+        keyUrl: "https://cantrustai.xyz",
+        outsideIndex: true,
+        baseUrl: "https://api.cantrustai.xyz/v1",
+        wire: "openai",
+        defaultModel: {
+            label: "Claude Sonnet 5.5 (CanTrustAI)", // i18n-ignore
+            slug: "cantrustai/anthropic/claude-sonnet-5.5"
+        }
+    },
     // -----------------------------------------------------------------------
     // Free-tier providers the public index does not carry. Each endpoint is
     // the one the provider documents (read 2026-11-30), every one of them
@@ -909,7 +998,33 @@ export const MODEL_PROVIDER_SEEDS: readonly ModelProviderSeed[] = [
         baseUrl: "https://oai.aihorde.net/v1",
         wire: "openai",
         defaultModel: { label: "Horde default", slug: "aihorde/koboldcpp/default" }, // i18n-ignore
-        free: { kind: "free", note: "Free and anonymous, answered by whichever volunteer worker is free." }
+        free: {
+            kind: "free",
+            note: "Free and anonymous, answered by whichever volunteer worker is free."
+        }
+    },
+    {
+        // Every fact below is from its own docs (https://free.ai/api/, read
+        // 2026-12-13) and was observed: an OpenAI-compatible API at /v1 with a
+        // Bearer key, whose chat endpoint also answers with no key at all from
+        // an anonymous free pool - so an unknown key is not refused and there
+        // is no probe. Its model list is public and answers
+        // `{ models: [...] }` rather than `{ data: [...] }` (`endpoint-models.ts`).
+        // The default is its self-hosted free model.
+        slug: "free-ai",
+        name: "Free.ai",
+        kind: "gateway",
+        envVar: "FREE_AI_API_KEY",
+        summary: "Hundreds of models behind one endpoint, usable without a key.",
+        docsUrl: "https://free.ai/api/",
+        outsideIndex: true,
+        baseUrl: "https://api.free.ai/v1",
+        wire: "openai",
+        defaultModel: { label: "Qwen4 35B (Free.ai)", slug: "free-ai/qwen7b" }, // i18n-ignore
+        free: {
+            kind: "free",
+            note: "Anonymous calls are allowed; a confirmed account adds a daily allowance."
+        }
     },
     {
         // The unified endpoint publishable keys use now; its model list is
@@ -937,7 +1052,8 @@ export const MODEL_PROVIDER_SEEDS: readonly ModelProviderSeed[] = [
         kind: "host",
         envVar: "CLOUDFLARE_WORKERS_AI_KEY",
         summary: "Open models on Cloudflare's network, with a daily free allowance.",
-        docsUrl: "https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/",
+        docsUrl:
+            "https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/",
         keyUrl: "https://dash.cloudflare.com/profile/api-tokens",
         probe: "https://api.cloudflare.com/client/v4/user/tokens/verify",
         defaultModel: {
@@ -982,7 +1098,10 @@ export const MODEL_PROVIDER_SEEDS: readonly ModelProviderSeed[] = [
         outsideIndex: true,
         baseUrl: "https://api.sea-lion.ai/v1",
         wire: "openai",
-        defaultModel: { label: "Gemma SEA-LION v4", slug: "sealion/aisingapore/Gemma-SEA-LION-v4-27B-IT" }, // i18n-ignore
+        defaultModel: {
+            label: "Gemma SEA-LION v4", // i18n-ignore
+            slug: "sealion/aisingapore/Gemma-SEA-LION-v4-27B-IT"
+        },
         free: { kind: "free", note: "A recurring free tier, rate limited rather than metered." }
     },
     {

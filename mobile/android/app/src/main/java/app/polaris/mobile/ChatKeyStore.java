@@ -29,6 +29,11 @@ final class ChatKeyStore {
     private static final int IV_BYTES = 12;
     private static final int TAG_BITS = 128;
     private static final Pattern TEXT = Pattern.compile("^[A-Za-z0-9_-]{1,4096}$");
+    /**
+     * A sealed value: the IV and the GCM tag (28 bytes, 38 more base64url characters) on top of the longest TEXT,
+     * so whatever seal answers, open takes back.
+     */
+    private static final Pattern SEALED = Pattern.compile("^[A-Za-z0-9_-]{1,4136}$");
 
     private final byte[] origin;
 
@@ -77,7 +82,7 @@ final class ChatKeyStore {
 
     @JavascriptInterface
     public String open(String sealed) {
-        if (sealed == null || !TEXT.matcher(sealed).matches()) return "";
+        if (sealed == null || !SEALED.matcher(sealed).matches()) return "";
         try {
             byte[] raw = Base64.getUrlDecoder().decode(sealed);
             if (raw.length <= IV_BYTES + TAG_BITS / 8) return "";

@@ -185,8 +185,22 @@ export default defineConfig({
                   }
               }
             : { optional_permissions: ["https://*/*", "http://*/*"] }),
+        /**
+         * On the toolbar from the moment it is installed, on Firefox: without
+         * `default_area` the button goes into the extensions panel and somebody
+         * has to find it there and pin it. Read once, at the first install, and
+         * remembered by add-on id, so it never moves a button somebody has
+         * placed. Chromium has no such key: it pins a new extension itself from
+         * version 157, and the popup shows how to pin it where it did not
+         * (`src/lib/toolbar-pin.ts`). Firefox's build is manifest v2, so the
+         * key is `browser_action`, which WXT fills in with the popup and keeps
+         * this in; an `action` key here would be dropped.
+         */
         ...(browser === "firefox"
-            ? { browser_specific_settings: { gecko: { id: "vault@polaris.local" } } }
+            ? {
+                  browser_action: { default_area: "navbar" as const },
+                  browser_specific_settings: { gecko: { id: "vault@polaris.local" } }
+              }
             : {})
     })
 });

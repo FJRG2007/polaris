@@ -31,6 +31,21 @@ export type LayerWant = { readonly top: true } | { readonly width: number; reado
  */
 export const SCREEN_MIN_EDGE = 720;
 
+/**
+ * The short edge, in device pixels, from which a shared screen's tile is a
+ * picture being watched rather than a thumbnail, and asks for the top copy.
+ *
+ * Asking by size did not work for a screen. The media server answers a size
+ * with the smallest copy at least nine tenths as tall (`GetQualityForDimension`
+ * in livekit-server), and a share goes up as its own size plus one 720p copy at
+ * 15 fps (`screenLayers`). So every tile up to 800 device pixels tall - the
+ * stage in the call panel on any ordinary monitor - was sent the 15 fps copy
+ * at 1.5 Mbps: soft text, a choppy game, and only a stream somebody had clicked
+ * on or put full screen ever arrived as it was sent (BUG-0332). Discord sends
+ * the stream to whoever is watching it; so does this, from here up.
+ */
+export const SCREEN_TOP_FROM_EDGE = 360;
+
 export function layerWant(tile: {
     readonly screen: boolean;
     /** The picture somebody is looking at: focused, pinned or full screen. */
@@ -59,6 +74,9 @@ export function layerWant(tile: {
     if (width <= 0 || height <= 0) return null;
     if (!tile.screen) return { width, height };
     const edge = Math.min(width, height);
+    // A stream on the stage is being watched: the copy the sharer chose, not
+    // the fallback the server picks for its size - see `SCREEN_TOP_FROM_EDGE`.
+    if (!tile.strained && edge >= SCREEN_TOP_FROM_EDGE) return { top: true };
     if (edge >= SCREEN_MIN_EDGE) return { width, height };
     const scale = SCREEN_MIN_EDGE / edge;
     return { width: Math.ceil(width * scale), height: Math.ceil(height * scale) };

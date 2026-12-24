@@ -21,11 +21,17 @@
  * - a paste of a whole code fills every box wherever the caret is; a shorter one
  *   fills from the caret on. Spaces and dashes in it ("123 456") are dropped.
  *
- * Digits only: a letter or a space is refused before it lands, so the caret never
+ * Digits unless told otherwise (`alphabet`: hex or letters and digits, kept upper
+ * case). Anything else, a space among it, is refused before it lands, so the caret never
  * jumps. No `maxLength` on the element on purpose: the browser truncates a paste
  * before anything sees it, which would cut "123 456" to "123 45". The length is
  * enforced here instead. A code reads left to right in every language, like the
  * numbers it is made of, so the boxes do not mirror.
+ *
+ * The row is centered in whatever holds it. Each box is a square that grows with
+ * the space up to 3rem and narrows below 2.5rem without getting shorter, so the
+ * row spans a narrow dialog edge to edge, sits centered in a wide card, and a
+ * long code still fits a phone. Callers give it a width, never a box size.
  *
  * With `autoSubmit`, the boxes submit their form the moment the last digit lands,
  * typed, pasted or autofilled, once. Only where the code is the last thing the
@@ -39,6 +45,7 @@ import { Input, type InputProps } from "./input";
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import {
     CODE_LENGTH,
+    codeClean,
     codeDigits,
     exampleCode,
     isWholeCode,
@@ -48,11 +55,13 @@ import {
     sharedStart,
     slotAt,
     submitOwnForm,
+    type CodeAlphabet,
     type CodeSelection
 } from "./code-boxes";
 
 export {
     CODE_LENGTH,
+    codeClean,
     codeDigits,
     exampleCode,
     isWholeCode,
@@ -61,6 +70,7 @@ export {
     settleSelection,
     slotAt,
     submitOwnForm,
+    type CodeAlphabet,
     type CodeSelection
 };
 
@@ -73,6 +83,11 @@ export type CodeInputProps = Omit<InputProps, "value" | "onChange" | "type" | "m
     ref?: Ref<HTMLInputElement>;
     /** How many digits the code has. */
     length?: number;
+    /** What the code is made of; digits unless said. */
+    alphabet?: CodeAlphabet;
+    /** A wider gap after every this many boxes, for a code shown in parts
+     *  ("ABCD-EFGH"). */
+    group?: number;
     /** Drawn as dots, with the show/hide toggle - for a code that is a secret. */
     masked?: boolean;
     /** Submit the form once the last digit is typed. */
@@ -99,19 +114,21 @@ function PlainCodeInput({
     masked = false,
     autoSubmit = false,
     autoFocus = true,
+    alphabet = "digits",
+    group: _group,
     ...props
 }: Omit<CodeInputProps, "boxes">) {
     return (
         <Input
-            inputMode="numeric"
+            inputMode={alphabet === "digits" ? "numeric" : "text"}
             autoComplete={masked ? "off" : "one-time-code"}
-            placeholder={exampleCode(length)}
+            placeholder={alphabet === "digits" ? exampleCode(length) : undefined}
             autoFocus={autoFocus}
             {...props}
             type={masked ? "password" : "text"}
             value={value}
             onChange={(event) => {
-                const next = codeDigits(event.target.value, length);
+                const next = codeDigits(event.target.value, length, alphabet);
                 onValueChange(next);
                 if (autoSubmit && justCompleted(value, next, length))
                     submitOwnForm(event.currentTarget);
@@ -127,6 +144,8 @@ function CodeBoxes({
     masked = false,
     autoSubmit = false,
     autoFocus = true,
+    alphabet = "digits",
+    group,
     className,
     ref,
     disabled,
@@ -148,7 +167,7 @@ function CodeBoxes({
     const [focused, setFocused] = useState(false);
     const [revealed, setRevealed] = useState(false);
     const [selection, setSelection] = useState<CodeSelection>([0, 0]);
-    const code = codeDigits(value, length);
+    const code = codeDigits(value, length, alphabet);
 
     const attach = useCallback(
         (node: HTMLInputElement | null) => {
@@ -169,7 +188,8 @@ function CodeBoxes({
             const apply = () => {
                 const node = input.current;
                 if (!node || node.ownerDocument.activeElement !== node) return;
-                if (node.selectionStart !== from || node.selectionEnd !== to) node.setSelectionRange(from, to);
+                if (node.selectionStart !== from || node.selectionEnd !== to)
+                    node.setSelectionRange(from, to);
             };
             apply();
             queueMicrotask(apply);
@@ -202,6 +222,9 @@ function CodeBoxes({
 
     const invalid = props["aria-invalid"] === true || props["aria-invalid"] === "true";
     const many = length > 8;
+    // As wide as the boxes at their largest, so a masked row and its eye button
+    // stay together and are centered as one group.
+    const rowWidth = `${length * 3 + (length - 1) * (many ? 0.25 : 0.5)}rem`;
     const [from, to] = selection;
 
     const cells: ReactNode[] = [];
@@ -218,9 +241,11 @@ function CodeBoxes({
                 data-slot={index}
                 data-active={active || undefined}
                 className={cn(
-                    "relative flex h-full min-w-0 max-w-10 flex-1 basis-0 items-center justify-center rounded-md border bg-field text-base font-medium tabular-nums text-foreground transition-colors duration-fast",
+                    "relative flex aspect-square min-h-10 min-w-0 max-w-12 flex-1 basis-0 items-center justify-center rounded-md border bg-field text-lg font-medium tabular-nums text-foreground transition-colors duration-fast",
                     invalid ? "border-danger" : "border-border",
-                    active && (invalid ? "ring-1 ring-danger" : "border-primary ring-1 ring-primary")
+                    active &&
+                        (invalid ? "ring-1 ring-danger" : "border-primary ring-1 ring-primary"),
+                    group && index > 0 && index % group === 0 && "ms-2"
                 )}
             >
                 {digit ? (masked && !revealed ? HIDDEN_DIGIT : digit) : null}
@@ -241,17 +266,18 @@ function CodeBoxes({
         <div
             dir="ltr"
             className={cn(
-                "relative flex h-10 w-full min-w-0 items-stretch",
-                many ? "gap-1" : "gap-1.5",
+                "relative flex w-full min-w-0 items-start justify-center",
+                many ? "gap-1" : "gap-2",
                 disabled && "cursor-not-allowed opacity-50",
                 masked ? "flex-1" : className
             )}
+            style={masked ? { maxWidth: rowWidth } : undefined}
         >
             {cells}
             <input
-                inputMode="numeric"
+                inputMode={alphabet === "digits" ? "numeric" : "text"}
                 autoComplete={masked ? "off" : "one-time-code"}
-                placeholder={exampleCode(length)}
+                placeholder={alphabet === "digits" ? exampleCode(length) : undefined}
                 autoFocus={autoFocus}
                 {...props}
                 ref={attach}
@@ -261,7 +287,7 @@ function CodeBoxes({
                 value={code}
                 spellCheck={false}
                 autoCorrect="off"
-                autoCapitalize="off"
+                autoCapitalize={alphabet === "digits" ? "off" : "characters"}
                 className="absolute inset-0 z-10 h-full w-full cursor-text border-0 bg-transparent p-0 font-mono text-base text-transparent caret-transparent outline-none placeholder:text-transparent selection:bg-transparent focus-visible:outline-none disabled:cursor-not-allowed"
                 style={{ letterSpacing: "-0.5em", ...style }}
                 onFocus={(event) => {
@@ -295,18 +321,26 @@ function CodeBoxes({
                     const { key } = event;
                     const plain = !event.ctrlKey && !event.metaKey && !event.altKey;
                     // A letter or a space never lands, so the caret never moves for it.
-                    if (plain && key.length === 1 && !/\d/.test(key)) {
+                    if (plain && key.length === 1 && !codeClean(key, alphabet)) {
                         event.preventDefault();
                         return;
                     }
                     if (!plain || event.shiftKey) return;
                     const last = Math.min(code.length, length - 1);
                     const target =
-                        key === "ArrowLeft" ? (to - from > 1 ? from : from - 1)
-                            : key === "ArrowRight" ? (to - from > 1 ? to - 1 : from + 1)
-                                : key === "Home" || key === "ArrowUp" ? 0
-                                    : key === "End" || key === "ArrowDown" ? last
-                                        : null;
+                        key === "ArrowLeft"
+                            ? to - from > 1
+                                ? from
+                                : from - 1
+                            : key === "ArrowRight"
+                              ? to - from > 1
+                                  ? to - 1
+                                  : from + 1
+                              : key === "Home" || key === "ArrowUp"
+                                ? 0
+                                : key === "End" || key === "ArrowDown"
+                                  ? last
+                                  : null;
                     if (target === null) return;
                     event.preventDefault();
                     inserting.current = false;
@@ -318,7 +352,14 @@ function CodeBoxes({
                     if (event.defaultPrevented || readOnly || disabled) return;
                     event.preventDefault();
                     const node = event.currentTarget;
-                    const pasted = pasteInto(code, node.selectionStart ?? from, node.selectionEnd ?? to, event.clipboardData.getData("text"), length);
+                    const pasted = pasteInto(
+                        code,
+                        node.selectionStart ?? from,
+                        node.selectionEnd ?? to,
+                        event.clipboardData.getData("text"),
+                        length,
+                        alphabet
+                    );
                     if (!pasted) return;
                     inserting.current = false;
                     commit(pasted.value, pasted.caret, node);
@@ -327,10 +368,10 @@ function CodeBoxes({
                     const node = event.currentTarget;
                     const raw = node.value;
                     const caret = node.selectionStart ?? raw.length;
-                    if (raw.replace(/\D/g, "").length <= length) {
+                    if (codeClean(raw, alphabet).length <= length) {
                         // Typing, deleting, select-all and type, a code autofilled into the empty boxes.
-                        const next = codeDigits(raw, length);
-                        const at = codeDigits(raw.slice(0, caret), length).length;
+                        const next = codeDigits(raw, length, alphabet);
+                        const at = codeDigits(raw.slice(0, caret), length, alphabet).length;
                         inserting.current = next.length < code.length && at < next.length;
                         commit(next, at, node);
                         return;
@@ -340,7 +381,14 @@ function CodeBoxes({
                     const tail = raw.length - caret;
                     const start = sharedStart(raw.slice(0, caret), code);
                     const end = Math.max(start, code.length - tail);
-                    const pasted = pasteInto(code, start, end, raw.slice(start, caret), length);
+                    const pasted = pasteInto(
+                        code,
+                        start,
+                        end,
+                        raw.slice(start, caret),
+                        length,
+                        alphabet
+                    );
                     inserting.current = false;
                     if (pasted) commit(pasted.value, pasted.caret, node);
                     else place(caret, caret, code.length);
@@ -352,7 +400,7 @@ function CodeBoxes({
     if (!masked) return field;
 
     return (
-        <div className={cn("flex w-full min-w-0 items-center gap-1.5", className)}>
+        <div className={cn("flex w-full min-w-0 items-center justify-center gap-1.5", className)}>
             {field}
             <button
                 type="button"

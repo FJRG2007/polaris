@@ -14,7 +14,7 @@ interface FiredLine {
     readonly note: string;
     readonly status: string;
     readonly sentAt: string | null;
-    readonly modifiers: ReadonlyArray<{ readonly name: string }>;
+    readonly modifiers: ReadonlyArray<{ readonly name: string; readonly text?: string }>;
     /** The guest it was for; the repeat goes to the same seat. */
     readonly seat?: number;
     /** Set on a remake, which is never a round of its own. */
@@ -39,6 +39,8 @@ export interface RepeatedLine<P> {
     readonly note: string;
     readonly seat: number;
     readonly modifierIds: string[];
+    /** The words typed for "Other" options last time, by option id; missing when there were none. */
+    readonly modifierTexts?: Record<string, string>;
     /** The amount typed last time, for a product priced at sale. */
     readonly price?: number;
 }
@@ -70,13 +72,19 @@ export function repeatRound<P extends Orderable>(lines: readonly FiredLine[], pr
         }
         const names = new Set(line.modifiers.map((m) => m.name));
         const modifierIds = product.modifiers.flatMap((g) => g.options.filter((o) => names.has(o.name)).map((o) => o.id));
+        // An "Other" goes again with the words typed for it; one stored without them is left for the waiter to pick.
+        const typed = new Map(line.modifiers.flatMap((m) => (m.text ? [[m.name, m.text] as const] : [])));
+        const modifierTexts: Record<string, string> = {};
+        for (const g of product.modifiers) for (const o of g.options) if (o.other && typed.has(o.name)) modifierTexts[o.id] = typed.get(o.name)!;
+        const picked = modifierIds.filter((id) => !product.modifiers.some((g) => g.options.some((o) => o.id === id && o.other && !modifierTexts[id])));
         out.push({
             product,
             quantity: line.quantity,
             course: line.course,
             note: line.note,
             seat: line.seat ?? 0,
-            modifierIds,
+            modifierIds: picked,
+            ...(Object.keys(modifierTexts).length > 0 ? { modifierTexts } : {}),
             ...(product.openPrice && line.unitPrice !== undefined ? { price: line.unitPrice } : {})
         });
     }

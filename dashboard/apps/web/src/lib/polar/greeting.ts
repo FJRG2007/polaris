@@ -24,6 +24,10 @@ export interface PhraseContext {
 type Moment = "night" | "morning" | "afternoon" | "evening";
 type Occasion = "christmas" | "newYearsEve" | "newYear";
 type Day = "monday" | "friday" | "weekend";
+/** The instance's seasonal events (`SEASONS` in core) that have words of their
+ *  own. Its New Year is already said by the dates around it. */
+type Event = "halloween" | "winter" | "lunarNewYear";
+const EVENTS: readonly string[] = ["halloween", "winter", "lunarNewYear"];
 
 /** The part of the day an hour falls in. */
 export function momentOf(hour: number): Moment {
@@ -53,7 +57,9 @@ export function dayOf(now: Date): Day | null {
 }
 
 /** How many templates each group has in the messages: plain, then with a name. */
-export const GREETINGS: Readonly<Record<"any" | Moment | Day | Occasion, { plain: number; named: number }>> = {
+export const GREETINGS: Readonly<
+    Record<"any" | Moment | Day | Occasion | Event, { plain: number; named: number }>
+> = {
     any: { plain: 5, named: 3 },
     night: { plain: 2, named: 1 },
     morning: { plain: 2, named: 2 },
@@ -62,16 +68,22 @@ export const GREETINGS: Readonly<Record<"any" | Moment | Day | Occasion, { plain
     monday: { plain: 1, named: 1 },
     friday: { plain: 1, named: 1 },
     weekend: { plain: 1, named: 1 },
-    christmas: { plain: 1, named: 1 },
+    christmas: { plain: 3, named: 2 },
     newYearsEve: { plain: 1, named: 1 },
-    newYear: { plain: 1, named: 1 }
+    newYear: { plain: 1, named: 1 },
+    halloween: { plain: 3, named: 2 },
+    winter: { plain: 3, named: 2 },
+    lunarNewYear: { plain: 2, named: 1 }
 };
 
 function keysOf(group: keyof typeof GREETINGS, named: boolean): string[] {
     const counts = GREETINGS[group];
     const plain = Array.from({ length: counts.plain }, (_, index) => `${group}.plain${index + 1}`);
     if (!named) return plain;
-    return [...plain, ...Array.from({ length: counts.named }, (_, index) => `${group}.named${index + 1}`)];
+    return [
+        ...plain,
+        ...Array.from({ length: counts.named }, (_, index) => `${group}.named${index + 1}`)
+    ];
 }
 
 /** The first word of a name, or empty when there is none to use. */
@@ -79,25 +91,51 @@ export function firstNameOf(name: string | null | undefined): string {
     return name?.trim().split(/\s+/)[0] ?? "";
 }
 
-/** Every greeting that fits this moment, in a fixed order. */
-export function greetingCandidates(now: Date, name: string | null): string[] {
+/**
+ * Every greeting that fits this moment, in a fixed order. `season` is the
+ * seasonal event decorating the reader's screen (`useDecorationSeason`): null
+ * when there is none or the reader turned the decorations off, and then the
+ * words are the everyday ones.
+ */
+export function greetingCandidates(
+    now: Date,
+    name: string | null,
+    season: string | null = null
+): string[] {
     const named = firstNameOf(name).length > 0;
     const occasion = occasionOf(now);
     // A holiday is the one thing worth saying on it.
     if (occasion) return keysOf(occasion, named);
+    // So is an event while it runs: its own lines, several to pick among.
+    if (season && EVENTS.includes(season)) return keysOf(season as Event, named);
     const day = dayOf(now);
-    return [...keysOf(momentOf(now.getHours()), named), ...(day ? keysOf(day, named) : []), ...keysOf("any", named)];
+    return [
+        ...keysOf(momentOf(now.getHours()), named),
+        ...(day ? keysOf(day, named) : []),
+        ...keysOf("any", named)
+    ];
 }
 
 /** The greeting for this page load. */
-export function pickGreeting(context: PhraseContext & { name: string | null }): Greeting {
-    const candidates = greetingCandidates(context.now, context.name);
+export function pickGreeting(
+    context: PhraseContext & { name: string | null; season?: string | null }
+): Greeting {
+    const candidates = greetingCandidates(context.now, context.name, context.season ?? null);
     const key = candidates[Math.abs(Math.floor(context.seed)) % candidates.length] ?? "any.plain1";
     return { key, values: key.includes(".named") ? { name: firstNameOf(context.name) } : {} };
 }
 
 /** The app groups whose prompts a tool category unlocks. */
-const APP_GROUPS = ["mail", "calendar", "chat", "files", "productivity", "development", "home", "games"] as const;
+const APP_GROUPS = [
+    "mail",
+    "calendar",
+    "chat",
+    "files",
+    "productivity",
+    "development",
+    "home",
+    "games"
+] as const;
 
 /**
  * Chat prompts by what they need. `any` needs nothing but a model; an app's
@@ -126,10 +164,20 @@ export const CHAT_PROMPTS = {
     home: ["homeStatus"],
     games: ["gameServers"],
     weather: ["weather"]
-} as const satisfies Record<"any" | Moment | Day | Occasion | (typeof APP_GROUPS)[number] | "weather", readonly string[]>;
+} as const satisfies Record<
+    "any" | Moment | Day | Occasion | (typeof APP_GROUPS)[number] | "weather",
+    readonly string[]
+>;
 
 /** Prompts for a coding task, which need only a repository or folder. */
-export const CODE_PROMPTS = ["explainRepo", "fixBug", "addTests", "reviewChanges", "updateDeps", "cleanUp"] as const;
+export const CODE_PROMPTS = [
+    "explainRepo",
+    "fixBug",
+    "addTests",
+    "reviewChanges",
+    "updateDeps",
+    "cleanUp"
+] as const;
 
 /** The weather tool's name (`lib/polar/weather.ts`), kept here so this stays client-safe. */
 export const WEATHER_TOOL_NAME = "polar_weather";
@@ -167,12 +215,16 @@ function draw(pool: readonly string[], seed: number, count: number, taken: strin
  * load: the page first when it can be read, then one about something the
  * person can reach, then one that fits the moment, then ones that always work.
  */
-export function pickChatPrompts(context: PhraseContext & { reach: PromptReach; count?: number }): string[] {
+export function pickChatPrompts(
+    context: PhraseContext & { reach: PromptReach; count?: number }
+): string[] {
     const count = context.count ?? 3;
     const seed = Math.abs(Math.floor(context.seed));
     const picked: string[] = context.reach.page ? ["page"] : [];
     const reachable = [
-        ...APP_GROUPS.filter((group) => context.reach.categories.has(group)).flatMap((group) => CHAT_PROMPTS[group]),
+        ...APP_GROUPS.filter((group) => context.reach.categories.has(group)).flatMap(
+            (group) => CHAT_PROMPTS[group]
+        ),
         ...(context.reach.weather ? CHAT_PROMPTS.weather : [])
     ];
     draw(reachable, seed, Math.min(count, picked.length + 1), picked);
@@ -189,7 +241,9 @@ export function pickChatPrompts(context: PhraseContext & { reach: PromptReach; c
 }
 
 /** Up to `count` distinct coding prompts (`polar.code.prompts.<key>`) for this page load. */
-export function pickCodePrompts(context: Pick<PhraseContext, "seed"> & { count?: number }): string[] {
+export function pickCodePrompts(
+    context: Pick<PhraseContext, "seed"> & { count?: number }
+): string[] {
     const picked: string[] = [];
     draw(CODE_PROMPTS, Math.abs(Math.floor(context.seed)), context.count ?? 3, picked);
     return picked;

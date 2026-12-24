@@ -28,6 +28,7 @@ import * as sessions from "@/lib/agents/session-service";
 import * as permissions from "@/lib/agents/session-permissions";
 import * as queue from "@/lib/agents/session-queue";
 import * as environments from "@/lib/agents/environments/store";
+import * as agentShelf from "@/lib/agents/shelf";
 import * as work from "@/lib/agents/session-work";
 import * as repoOptions from "@/lib/agents/repo-options";
 import { sessionCursorSchema } from "@/lib/agents/session-cursor";
@@ -130,9 +131,14 @@ export async function listSessionsAction(
     const where = listPage.safeParse(page ?? {});
     // A page that does not parse lists nothing rather than everything.
     if (!where.success) return [];
+    // Only the open workspace's sessions; an organization this person left
+    // lists nothing rather than somebody else's shelf.
+    const shelf = agentShelf.agentShelfOrg(await agentShelf.openAgentShelf(user));
+    if (!shelf) return [];
     return sessions.listSessions(user.id, {
         limit: take.success ? take.data : undefined,
-        ...where.data
+        ...where.data,
+        orgId: shelf.orgId
     });
 }
 
@@ -185,7 +191,11 @@ export async function startSessionAction(
             error: (message ? knownAgentText(t, message) : null) ?? t("sessions.errors.checkForm")
         };
     }
-    return startParsed(user.id, parsed.data, t, null, permissionRulesSchema.catch([]).parse(rules));
+    // A session starts on the open workspace, and only where this person's
+    // role there lets them start the organization's agent work.
+    const shelf = await agentShelf.openAgentShelf(user);
+    if (!shelf.member || !shelf.canManage) return { error: t("sessions.errors.shelfDenied") };
+    return startParsed(user.id, parsed.data, t, null, permissionRulesSchema.catch([]).parse(rules), shelf.orgId);
 }
 
 /** Everything a start checks and does once the form has parsed. `fork` names
@@ -196,7 +206,9 @@ async function startParsed(
     value: core.StartAgentSessionInput,
     t: Awaited<ReturnType<typeof getTranslations>>,
     fork: { parentId: string; enigma: core.EnigmaSettings | null; carry?: Carry } | null,
-    agentPermission: PermissionRule[] = []
+    agentPermission: PermissionRule[] = [],
+    /** The workspace shelf it starts on; absent for a fork, which stays on its parent's. */
+    orgId?: string | null
 ): Promise<{ id?: string; error?: string; githubGap?: GithubInstallGap; queuedAt?: number | null }> {
     const user = { id: userId };
     let repoFullName: string | null = null;
@@ -264,7 +276,7 @@ async function startParsed(
 
     // The environment, settled once, here, against what this person may use:
     // the runtime reads it on every start without asking again.
-    const environment = await environmentOfStart(user.id, value, repoFullName, fork?.parentId ?? null);
+    const environment = await environmentOfStart(user.id, value, repoFullName, fork?.parentId ?? null, orgId);
     if ("problem" in environment) return { error: t(`environments.errors.${environment.problem}`) };
 
     // Before a row exists, because a session that could never have signed in is
@@ -324,6 +336,7 @@ async function startParsed(
         baseRef: value.baseRef,
         taskId: value.taskId,
         parentId: fork?.parentId ?? null,
+        orgId,
         enigma: fork
             ? fork.enigma
             : value.enigma
@@ -333,7 +346,8 @@ async function startParsed(
                   gate: value.enigma.gate ?? null,
                   version: value.enigma.version ?? null,
                   config: value.enigma.config ?? null,
-                  skillsOff: value.enigma.skillsOff ?? null
+                  skillsOff: value.enigma.skillsOff ?? null,
+                  subagentModels: value.enigma.subagentModels ?? null
               }
             : null
     },
@@ -388,7 +402,9 @@ async function environmentOfStart(
     userId: string,
     value: Pick<core.StartAgentSessionInput, "place" | "environmentId">,
     repository: string | null,
-    parentId: string | null
+    parentId: string | null,
+    /** The workspace shelf it starts on; absent considers every shelf's. */
+    orgId?: string | null
 ): Promise<{ id: string | null } | { problem: "notYours" | "containerOnly" }> {
     if (value.environmentId === "none") return { id: null };
     if (value.place !== "local") return value.environmentId ? { problem: "containerOnly" } : { id: null };
@@ -398,7 +414,7 @@ async function environmentOfStart(
         if (!parent?.environmentId) return { id: null };
         explicit = parent.environmentId;
     }
-    const picked = await environments.environmentForStart(userId, { explicit, repository });
+    const picked = await environments.environmentForStart(userId, { explicit, repository }, orgId);
     return "problem" in picked ? { problem: "notYours" } : picked;
 }
 
@@ -633,6 +649,10 @@ export async function switchSessionAgentAction(
     if (await permissions.pendingPermission(session.id)) return { error: t("session.switch.errors.busy") };
     const signIn = await signInRefusal(user.id, { ...target, place: session.place }, t);
     if (signIn) return { error: signIn };
+    // An ended session has nothing to stop: the new agent carries on from its
+    // branch and conversation, as Continue does.
+    if (core.isSessionOver(session.state))
+        return forkSessionAction(session.id, undefined, { as: target, carry: "switch" });
     let saved: Awaited<ReturnType<typeof runtime.stopSession>>;
     try {
         saved = await runtime.stopSession(session.id);
@@ -1439,7 +1459,9 @@ export async function answerPermissionAction(
             const session = await sessions.getSession(sessionId, user.id);
             return session !== null && !core.isSessionOver(session.state);
         },
-        parsed.data.answer ?? null
+        parsed.data.answer ??
+            // Only an allow keeps some hunks; any other answer is the whole edit's.
+            (parsed.data.hunks && parsed.data.choice === "allow" ? { keptHunks: parsed.data.hunks } : null)
     );
     if (outcome.ok) return { status: outcome.status };
     return {
@@ -1819,8 +1841,13 @@ const REVIEWS_SHOWN = 5;
 export interface SessionReviewerView {
     /** The tools that can review, for the picker. */
     options: { id: string; label: string }[];
+    /** Every connected model source, each with the engine that reviews on it
+     *  and why it cannot, when it cannot. */
+    sources: reviewer.ReviewSource[];
     cli: string | null;
     model: string | null;
+    /** The sign-in account the model runs on, when the choice named one. */
+    account: string | null;
     /** Whether this reader may change the repository's reviewer: its owner only. */
     canEdit: boolean;
     reviews: {
@@ -1839,6 +1866,20 @@ export interface SessionReviewerView {
     }[];
 }
 
+async function reviewerSourcesFor(userId: string): Promise<reviewer.ReviewSource[]> {
+    try {
+        const [{ polarCatalogue }, { planProblemsFor }] = await Promise.all([
+            import("@/lib/polar/models"),
+            import("@/lib/polar/source-problems-read")
+        ]);
+        const [catalogue, problems] = await Promise.all([polarCatalogue(userId), planProblemsFor(userId)]);
+        return reviewer.reviewSources(catalogue, problems, (source) => (source === "chatgpt-plan" ? "ChatGPT" : source));
+    } catch (error) {
+        console.error("[session-reviewer] the model sources could not be listed", error);
+        return [];
+    }
+}
+
 /** The repository's reviewer and the latest passes over this session's pull request. */
 export async function sessionReviewerAction(
     input: unknown
@@ -1853,7 +1894,7 @@ export async function sessionReviewerAction(
     const [repo, rows] = await Promise.all([
         prisma.agentRepo.findUnique({
             where: { id: session.repoId },
-            select: { ownerId: true, sessionReviewer: true, sessionReviewerModel: true }
+            select: { ownerId: true, sessionReviewer: true, sessionReviewerModel: true, sessionReviewerAccount: true }
         }),
         session.pullRequest
             ? prisma.sessionReview.findMany({
@@ -1881,8 +1922,10 @@ export async function sessionReviewerAction(
     return {
         view: {
             options: reviewer.reviewerClis().map((cli) => ({ id: cli.id, label: cli.label })),
+            sources: await reviewerSourcesFor(user.id),
             cli: reviewer.reviewerCli(repo.sessionReviewer)?.id ?? null,
             model: repo.sessionReviewerModel,
+            account: repo.sessionReviewerAccount,
             canEdit: repo.ownerId === user.id,
             reviews: rows.map((row) => ({
                 ...row,
@@ -1903,7 +1946,9 @@ const reviewerSettingsSchema = z
             .max(200)
             .nullable()
             .transform((value) => (value ? value : null))
-            .refine((value) => value === null || core.SAFE_MODEL_ID.test(value))
+            .refine((value) => value === null || core.SAFE_MODEL_ID.test(value)),
+        /** The sign-in account the model runs on; absent for a choice made without one. */
+        account: z.string().trim().max(64).nullable().optional()
     })
     .strict();
 
@@ -1918,9 +1963,17 @@ export async function setSessionReviewerAction(input: unknown): Promise<{ error?
     const session = await sessions.getSession(parsed.data.sessionId, user.id);
     if (!session) return { error: t("sessions.errors.gone") };
     if (!session.repoId) return { error: t("session.reviewer.errors.noRepo") };
+    // The account is kept only while one of the person's sources of it lists the model.
+    const account = parsed.data.account
+        ? reviewer.reviewerAccountFor(await reviewerSourcesFor(user.id), cli?.id ?? null, parsed.data.model, parsed.data.account)
+        : null;
     const updated = await prisma.agentRepo.updateMany({
         where: { id: session.repoId, ownerId: user.id },
-        data: { sessionReviewer: cli?.id ?? null, sessionReviewerModel: cli ? parsed.data.model : null }
+        data: {
+            sessionReviewer: cli?.id ?? null,
+            sessionReviewerModel: cli ? parsed.data.model : null,
+            sessionReviewerAccount: cli ? account : null
+        }
     });
     if (updated.count === 0) return { error: t("session.reviewer.errors.notOwner") };
     return {};

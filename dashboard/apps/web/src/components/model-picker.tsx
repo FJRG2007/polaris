@@ -23,6 +23,7 @@ import { Button, Input } from "@polaris/ui";
 import { Check, Loader2, Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { isModelId } from "@/lib/polar/model-id";
 
 /** One model as a row renders it. Mirrors `CatalogModel`, minus what no screen
  *  reads, so the payload crossing the wire stays small. */
@@ -119,7 +120,20 @@ export function ModelPicker({
         return () => document.removeEventListener("pointerdown", onPointerDown);
     }, [open]);
 
-    const results = useMemo(() => searchItems(models, query, MODEL_FIELDS), [models, query]);
+    // A pasted id names its model: that one first, whatever the words match.
+    const exact = useMemo(
+        () =>
+            models.filter((model) => {
+                const prefix = `${model.provider}/`;
+                const bare = model.slug.startsWith(prefix) ? model.slug.slice(prefix.length) : model.slug;
+                return isModelId(query, model.provider, bare, [model.slug]);
+            }),
+        [models, query]
+    );
+    const results = useMemo(() => {
+        const found = searchItems(models, query, MODEL_FIELDS);
+        return exact.length > 0 ? [...exact, ...found.filter((model) => !exact.includes(model))] : found;
+    }, [models, query, exact]);
 
     const chosen = useMemo(
         () => models.find((model) => model.slug === value) ?? null,
@@ -139,7 +153,7 @@ export function ModelPicker({
     // model released today, or a provider Polaris does not index. Offered only
     // when it looks like a specifier, since a bare word is not one.
     const typed = query.trim();
-    const offerTyped = typed.includes("/") && !models.some((model) => model.slug === typed);
+    const offerTyped = typed.includes("/") && exact.length === 0;
 
     return (
         <div className="relative" ref={box}>
@@ -159,8 +173,8 @@ export function ModelPicker({
                 ) : null}
             </button>
 
-            {/* bg-card, not bg-popover: there is no popover color in the preset,
-                so that class paints nothing and the list comes out see-through
+            {/* bg-card: the preset has no popover color, so a class naming one
+                paints nothing and the list comes out see-through
                 over whatever is under it. */}
             {open ? (
                 <div className="bg-elevated absolute z-50 mt-1 w-full rounded-md border border-border-strong shadow-popover">
@@ -170,6 +184,12 @@ export function ModelPicker({
                             autoFocus
                             value={query}
                             onChange={(event) => setQuery(event.target.value)}
+                            onKeyDown={(event) => {
+                                if (event.key !== "Enter" || !exact[0]) return;
+                                // Not the surrounding form's Enter.
+                                event.preventDefault();
+                                pick(exact[0].slug);
+                            }}
                             placeholder={placeholder}
                             bare
                             className="h-7"

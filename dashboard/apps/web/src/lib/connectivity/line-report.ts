@@ -9,6 +9,7 @@
 import { prisma } from "@polaris/db";
 import * as rules from "./line-samples";
 import { lineState } from "./line-sampler";
+import { labelIpChanges } from "@/lib/router/starlink/service";
 
 export type { LineReport, PublicIpChangeView } from "./line-samples";
 
@@ -53,6 +54,8 @@ export async function lineReport(
         }),
         lineState()
     ]);
+    // A dish that cannot be read leaves the history as it was, unlabelled.
+    const labels = await labelIpChanges(ips).catch(() => ips.map(() => null));
     return {
         range,
         from,
@@ -70,10 +73,11 @@ export async function lineReport(
                           state.failSince === null ? null : new Date(state.failSince).toISOString(),
                       publicIp: state.publicIp
                   },
-        ipChanges: ips.map((change) => ({
+        ipChanges: ips.map((change, index) => ({
             at: change.at.toISOString(),
             previous: change.previous,
-            current: change.current
+            current: change.current,
+            ...(labels[index] ? { starlink: labels[index] } : {})
         }))
     };
 }

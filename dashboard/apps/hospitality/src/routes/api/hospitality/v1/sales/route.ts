@@ -8,6 +8,7 @@
 import { z } from "zod";
 import { apiRoute, notFound, parseQuery } from "../../../../../lib/api";
 import { readAllVenues, readReport } from "../../../../../lib/reports";
+import { shelfForUser, venueShelfWhere } from "../../../../../lib/shelf";
 import { REPORT_PRESETS, reportInput } from "../../../../../model/report-ranges";
 import { uuid } from "../../../../../model/api";
 
@@ -19,7 +20,7 @@ const query = z.object({
     to: z.string().max(10).optional()
 });
 
-export const GET = apiRoute({ scope: "hospitality.manage", weight: "report" }, async (call) => {
+export const GET = apiRoute({ scope: "hospitality.reports.read", weight: "report" }, async (call) => {
     const q = parseQuery(call, query);
     // Days given are a custom range; one day alone is that day.
     const input = reportInput.parse({
@@ -29,13 +30,14 @@ export const GET = apiRoute({ scope: "hospitality.manage", weight: "report" }, a
         from: q.from,
         to: q.to ?? q.from
     });
+    const shelf = venueShelfWhere(await shelfForUser(call.caller.userId));
     if (input.all) {
-        const all = await readAllVenues(input);
+        const all = await readAllVenues(input, new Date(), shelf);
         if (!all) notFound();
         // Each venue's own report stays out: one call per venue reads it.
         return { body: { venues: all.venues, currencies: all.currencies, mixed: all.mixed, left: all.left } };
     }
-    const report = await readReport(input);
+    const report = await readReport(input, new Date(), shelf);
     if (!report) notFound();
     return { body: report };
 });

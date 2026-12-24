@@ -31,6 +31,13 @@ export type ApiFixture = (request: { url: URL; method: string; body: unknown }) 
 export interface SceneDefinition {
     /** The image name, stable across runs: the README links to it. */
     readonly id: string;
+    /**
+     * The app this screen belongs to - its switcher id for one every Polaris
+     * comes with, its catalog id for a Marketplace app. The capture copies the
+     * scene to that app's Marketplace page (`app-screenshots.generated.json`),
+     * so a new app's scenes reach its page with nothing else to list.
+     */
+    readonly app?: string;
     /** The route the screen lives at, which is what `usePathname` answers. */
     readonly path: string;
     /** The route's dynamic segments, which is what `useParams` answers. */

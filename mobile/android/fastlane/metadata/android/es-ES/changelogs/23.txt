@@ -1,0 +1,1 @@
+Desplazarse, escribir en un chat y mover un mapa responden más rápido, y se puede enviar un informe de rendimiento desde Ajustes generales.

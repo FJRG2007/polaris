@@ -10,7 +10,7 @@
  */
 
 import { prisma } from "@polaris/db";
-import type { DeckCaller } from "./types";
+import type { DeckCaller, DeckKeyCaller } from "./types";
 import type { DeckWords } from "./deck-service";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { translatorFor } from "@/lib/i18n/translate";
@@ -34,7 +34,7 @@ export function deckWords(caller: Pick<DeckCaller, "locale">): DeckWords {
 export async function deckCaller(
     request: Request,
     bucket: "call" | "stream"
-): Promise<DeckCaller | Response> {
+): Promise<DeckKeyCaller | Response> {
     const principal = await authenticateApiKey(request);
     if (!principal || principal.kind !== "streamdeck") {
         const t = translatorFor("en-US", "api");

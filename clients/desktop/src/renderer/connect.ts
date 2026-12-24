@@ -17,7 +17,18 @@
  */
 
 import { available, byId, dressMark, say } from "./dom";
+import { parseAccessLink } from "@/shared/access-link";
 import { serverAddressSchema } from "@/shared/server-address";
+
+/**
+ * The field read as an address: an access link (`shared/access-link`) counts as
+ * the address it opens, and is handed to the main process whole, which exchanges
+ * it for the credential before it checks the address.
+ */
+function readField(text: string): ReturnType<typeof serverAddressSchema.safeParse> {
+    const link = parseAccessLink(text);
+    return link ? serverAddressSchema.safeParse(link.origin) : serverAddressSchema.safeParse(text);
+}
 import { describeServer, normalizeServerName, SERVER_NAME_MAX, type ServerRow } from "@/shared/servers";
 import { HOST_UPDATE_PATH, type LocalSettingsState } from "@/shared/settings-route";
 
@@ -52,7 +63,7 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 /** The address when it can be opened: well-formed, not listed, and found to be a Polaris. */
 function check(): string | null {
     const text = input.value;
-    const parsed = serverAddressSchema.safeParse(text);
+    const parsed = readField(text);
     if (!parsed.success) {
         const problem = text.trim() ? (parsed.error.issues[0]?.message ?? null) : null;
         input.setAttribute("aria-invalid", String(Boolean(problem)));
@@ -78,8 +89,10 @@ function check(): string | null {
 function ask(): void {
     clearTimeout(timer);
     const ticket = (asked += 1);
-    const parsed = serverAddressSchema.safeParse(input.value);
+    const parsed = readField(input.value);
     if (!parsed.success || confirmed === parsed.data) return;
+    // The whole link, when it is one: the main process needs its token.
+    const asking = parseAccessLink(input.value) ? input.value.trim() : parsed.data;
     if (rows.some((row) => row.origin === parsed.data)) return;
     const origin = parsed.data;
     confirmed = null;
@@ -88,7 +101,7 @@ function ask(): void {
     note.className = "hint";
     timer = setTimeout(() => {
         void window.polarisLocal.connect
-            .check(origin)
+            .check(asking)
             .catch(() => null)
             .then((answer) => {
                 if (ticket !== asked || !answer || answer.message === null) return;

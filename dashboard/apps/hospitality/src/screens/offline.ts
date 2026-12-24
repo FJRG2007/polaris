@@ -18,7 +18,7 @@ import { clockAction, clockTagAction } from "../actions/clock";
 import { reportReach, reportWaiting } from "./connection";
 import { z } from "zod";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { addLinesAction, openOrderAction, sendLinesAction } from "../actions/orders";
+import { addLinesAction, buffetRoundAction, openOrderAction, sendLinesAction, setOrderNoteAction } from "../actions/orders";
 import { moveDeliveryAction, setDeliveryDriverAction } from "../actions/delivery";
 import { deliveryOf, enqueue, flush, memoryStore, type ActionAnswer, type Delivery, type QueuedOp, type QueueStore } from "../model/offline-queue";
 
@@ -143,7 +143,11 @@ const ACTIONS: Record<string, (payload: unknown, op: QueuedOp) => Promise<Answer
     reopen: (p, op) => reopenOrderAction({ ...(p as object), pin: heldPins.get(op.id) }) as Promise<Answer>,
     // A clocking: stored once by the id the device made, at the time it was pressed (`offlineAt`).
     clock: (p, op) => clockAction({ ...(p as object), pin: heldPins.get(op.id) }) as Promise<Answer>,
-    clockTag: (p) => clockTagAction(p) as Promise<Answer>
+    clockTag: (p) => clockTagAction(p) as Promise<Answer>,
+    // A buffet round: each dish carries the id the dialog made, so a replay adds the round once.
+    round: (p) => buffetRoundAction(p) as Promise<Answer>,
+    // The note on the whole check: the note and its station are the whole choice, so a replay changes nothing.
+    note: (p) => setOrderNoteAction(p) as Promise<Answer>
 };
 
 async function deliver(op: QueuedOp, answered?: Answered): Promise<Delivery> {

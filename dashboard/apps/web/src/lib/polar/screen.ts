@@ -15,7 +15,11 @@
  */
 
 import { APP_SECTIONS } from "@/lib/apps";
-import { appIntegrations, compileRoute, type AppIntegrationsView } from "@/lib/apps/app-integrations";
+import {
+    appIntegrations,
+    compileRoute,
+    type AppIntegrationsView
+} from "@/lib/apps/app-integrations";
 
 /** One screen whose address names a record: the route as the file tree spells
  *  it, the kind of record, and the segment that holds its id. A null kind is a
@@ -35,6 +39,16 @@ export interface ScreenRecord {
 export const SCREEN_RECORDS: readonly ScreenRecord[] = [
     { route: "/o/[slug]", kind: "organization profile", id: "slug" },
     { route: "/u/[username]", kind: "user profile", id: "username" },
+    {
+        route: "/account/plugins/[pluginId]/settings/[group]",
+        kind: "device plugin",
+        id: "pluginId"
+    },
+    { route: "/account/plugins/[pluginId]/profiles", kind: "device plugin", id: "pluginId" },
+    { route: "/account/plugins/[pluginId]/actions", kind: "device plugin", id: "pluginId" },
+    { route: "/account/plugins/[pluginId]/transfer", kind: "device plugin", id: "pluginId" },
+    { route: "/account/plugins/[pluginId]/official", kind: "device plugin", id: "pluginId" },
+    { route: "/account/plugins/[pluginId]/details", kind: "device plugin", id: "pluginId" },
     { route: "/account/plugins/[pluginId]", kind: "device plugin", id: "pluginId" },
     { route: "/account/addons/[pluginId]", kind: "device plugin", id: "pluginId" },
     { route: "/account/app/[category]", kind: null },
@@ -46,19 +60,36 @@ export const SCREEN_RECORDS: readonly ScreenRecord[] = [
     { route: "/admin/apps/[appId]/settings", kind: "marketplace app", id: "appId" },
     { route: "/admin/apps/[appId]", kind: "marketplace app", id: "appId" },
     { route: "/analytics/shared/[id]", kind: "analytics site", id: "id" },
+    { route: "/analytics/visitors/[visitorId]", kind: "analytics visitor", id: "visitorId" },
     { route: "/admin/users/[id]/access", kind: "user", id: "id" },
     { route: "/admin/users/[id]/danger", kind: "user", id: "id" },
     { route: "/admin/users/[id]/security", kind: "user", id: "id" },
     { route: "/admin/users/[id]/sessions", kind: "user", id: "id" },
     { route: "/admin/users/[id]", kind: "user", id: "id" },
     { route: "/announcements/[id]", kind: "announcement", id: "id" },
-    { route: "/automations/code-review/orchestration/compare/[groupId]", kind: "agent comparison", id: "groupId" },
+    {
+        route: "/automations/code-review/orchestration/compare/[groupId]",
+        kind: "agent comparison",
+        id: "groupId"
+    },
+    {
+        route: "/polar/code-review/repositories/[repoId]/[section]",
+        kind: "code review repository",
+        id: "repoId"
+    },
+    {
+        route: "/polar/code-review/repositories/[repoId]",
+        kind: "code review repository",
+        id: "repoId"
+    },
     { route: "/apps/backups/[resourceId]", kind: "backup resource", id: "resourceId" },
     { route: "/apps/code/[owner]/[repo]/[number]", kind: "pull request", id: "number" },
     { route: "/apps/containers/[containerId]", kind: "container", id: "containerId" },
+    { route: "/firewall/sites/[id]/[step]", kind: "protected site", id: "id" },
+    { route: "/firewall/sites/[id]", kind: "protected site", id: "id" },
     { route: "/apps/deploy/[projectId]/[[...section]]", kind: "deploy project", id: "projectId" },
     { route: "/apps/installed/[id]/[[...tab]]", kind: "installed app", id: "id" },
-    { route: "/game-servers/[id]/[[...tab]]", kind: "installed app", id: "id" },
+    { route: "/game-servers/[id]/[[...tab]]", kind: "game server", id: "id" },
     { route: "/game-servers/[[...path]]", kind: null },
     { route: "/mail-server/[id]", kind: "mail server domain", id: "id" },
     { route: "/apps/marketplace/[appId]", kind: "marketplace app", id: "appId" },
@@ -66,6 +97,13 @@ export const SCREEN_RECORDS: readonly ScreenRecord[] = [
     { route: "/apps/servers/[serverId]", kind: "server", id: "serverId" },
     // A device's one-time registration id, never a record to pass along.
     { route: "/vpn/register/[authId]", kind: null },
+    { route: "/router/networks/[id]", kind: "router network", id: "id" },
+    { route: "/router/equipment/[id]", kind: "router equipment", id: "id" },
+    { route: "/router/equipment/[id]/internet", kind: "router equipment", id: "id" },
+    { route: "/router/equipment/[id]/networks", kind: "router equipment", id: "id" },
+    { route: "/router/equipment/[id]/dns", kind: "router equipment", id: "id" },
+    { route: "/router/equipment/[id]/system", kind: "router equipment", id: "id" },
+    { route: "/router/equipment/[id]/connections", kind: "router equipment", id: "id" },
     { route: "/automations/runs/[runId]", kind: "automation run", id: "runId" },
     { route: "/automations/[id]", kind: "automation", id: "id" },
     { route: "/chat/c/[channelId]/settings/[[...section]]", kind: "chat channel", id: "channelId" },
@@ -79,6 +117,7 @@ export const SCREEN_RECORDS: readonly ScreenRecord[] = [
     { route: "/drive/drop-points/text/[id]", kind: "text request", id: "id" },
     { route: "/drive/drop-points/[id]", kind: "drop point", id: "id" },
     { route: "/drive/snippets/[id]", kind: "snippet", id: "id" },
+    { route: "/drive/invite/[id]", kind: "drive invitation", id: "id" },
     { route: "/mail/a/[accountId]", kind: "mail account", id: "accountId" },
     { route: "/mail/shared/[accountId]", kind: "shared mailbox", id: "accountId" },
     { route: "/mail/f/[folderId]", kind: "mail folder", id: "folderId" },
@@ -105,12 +144,17 @@ export const SCREEN_RECORDS: readonly ScreenRecord[] = [
 const CORE = SCREEN_RECORDS.map((entry) => ({ entry, ...compileRoute(entry.route, "exact") }));
 
 /** The installed apps' screens, then core's, compiled once per registration. */
-let compiled: { from: readonly AppIntegrationsView[]; list: typeof CORE } = { from: [], list: CORE };
+let compiled: { from: readonly AppIntegrationsView[]; list: typeof CORE } = {
+    from: [],
+    list: CORE
+};
 
 function screens(): typeof CORE {
     const views = appIntegrations();
     if (compiled.from !== views) {
-        const own = views.flatMap((view) => view.screenKinds.map((entry) => ({ entry, ...compileRoute(entry.route, "exact") })));
+        const own = views.flatMap((view) =>
+            view.screenKinds.map((entry) => ({ entry, ...compileRoute(entry.route, "exact") }))
+        );
         compiled = { from: views, list: [...own, ...CORE] };
     }
     return compiled.list;

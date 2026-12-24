@@ -46,8 +46,14 @@ app update alone, the way Home Assistant add-ons and Grafana plugins do.
   in progress) and the new build's `onBoot` is not run on a swap.
 - `state.json` in `$POLARIS_DATA_DIR/apps/<id>/` records the build in use, the
   one before it (kept for rollback) and the image bundle it was pinned under.
-  A dashboard update brings the image's own bundle; an install with no state
-  gets the image's bundle, as before. Nothing needs the host daemon, so the
+  A dashboard update brings the image's own bundle unless the app was updated
+  on its own to a newer version that still runs on this host API: then that
+  build stays and the image's becomes the one to roll back to
+  (`newerThanImage` in `store.ts`). An install with no state gets the image's
+  bundle, as before.
+- An update applies the new build's own migrations (`app_<id>`, one
+  transaction under the app's advisory lock) before a line of it runs; when
+  they fail nothing of them is kept and the build serving now goes on serving. Nothing needs the host daemon, so the
   limited edition works the same.
 - While an app that was not running is being brought up, its pages show
   "Updating", its routes answer 503 with `Retry-After`.

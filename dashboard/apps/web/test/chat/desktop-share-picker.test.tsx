@@ -169,6 +169,31 @@ describe("desktop share picker", () => {
         await expect(picked).resolves.toEqual({ kind: "device", deviceId: "cam-1", audioId: "mic-1" });
     });
 
+    it("asks for the names and the pictures together, not one after the other", () => {
+        bridge = {
+            platform: "win32",
+            shareSources: vi.fn(() => new Promise<DesktopShareSources>(() => undefined))
+        } as unknown as PolarisDesktop;
+        void openPicker();
+        expect(bridge.shareSources).toHaveBeenCalledWith({ thumbnails: false });
+        expect(bridge.shareSources).toHaveBeenCalledWith({ thumbnails: true, kind: "window" });
+    });
+
+    it("stays open on the pictures when the names alone fail", async () => {
+        let settled = false;
+        bridge = {
+            platform: "win32",
+            shareSources: vi.fn(async (input?: { thumbnails?: boolean }) =>
+                input?.thumbnails === false ? null : listed
+            )
+        } as unknown as PolarisDesktop;
+        void openPicker().then(() => {
+            settled = true;
+        });
+        expect(await screen.findByRole("button", { name: /Notes/ })).toBeTruthy();
+        expect(settled).toBe(false);
+    });
+
     it("hands back to the app's own picker when it lists nothing", async () => {
         bridge = { platform: "win32", shareSources: vi.fn(async () => null) } as unknown as PolarisDesktop;
         await expect(openPicker()).resolves.toEqual({ kind: "system" });

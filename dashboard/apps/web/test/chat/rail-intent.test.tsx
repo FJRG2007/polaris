@@ -21,6 +21,7 @@ vi.mock("@/app/(app)/chat/message-reads", () => ({ readNewestPage }));
 vi.mock("@/app/(app)/chat/lock-session", () => ({ unlockProofFor: () => null }));
 vi.mock("@/lib/chat/e2ee/sealed-chat", () => ({
     sealedChatActive: () => false,
+    onSealedChatActive: () => () => undefined,
     openSealed: async () => new Map(),
     openedContent: () => undefined
 }));

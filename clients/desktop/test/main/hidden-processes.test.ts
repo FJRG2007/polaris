@@ -17,6 +17,7 @@ const CALL = /(?<![.\w])(spawn|spawnSync|execFile|execFileSync|exec|execSync)\(/
 const SHOWN = new Map([
     ["clients/desktop/src/main/default-browser.ts", "a browser the person opens"],
     ["clients/desktop/src/main/launcher-apps.ts", "an app the person launches"],
+    ["clients/desktop/src/main/release-install.ts", "an installer or app from the Downloads page"],
     ["clients/desktop/src/main/plugins/official.ts", "the vendor's own app, opened from the plugin's page"],
     ["clients/desktop/src/main/updates.ts", "Polaris' own installer"]
 ]);

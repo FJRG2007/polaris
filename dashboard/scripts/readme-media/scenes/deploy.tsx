@@ -4,7 +4,6 @@ import { tourScene } from "../runtime/tour";
 import { Chrome } from "../runtime/chrome";
 import { defineScene, type SceneContext } from "../runtime/scene";
 import { label, once, press } from "../runtime/interact";
-import { VIEWER } from "../fixtures/people";
 import { toWire } from "@/lib/app-bundles/wire";
 import { ProjectsGrid } from "@/app/(app)/apps/deploy/projects-grid";
 import { ProjectShell } from "@/app/(app)/apps/deploy/project-shell";
@@ -29,12 +28,13 @@ function DeployFrame({ children }: { children: ReactNode }) {
 
 export const deploy = defineScene({
     id: "deploy",
+    app: "apps",
     path: "/apps/deploy",
     // No site import from a cPanel backup in the last day.
     api: () => ({ "GET /api/deploy/import/cpanel": () => ({ imports: [] }) }),
     render: (ctx) => (
         <DeployFrame>
-            <ProjectsGrid projects={projectCards(ctx)} canManage localReady viewerId={VIEWER.id} />
+            <ProjectsGrid projects={projectCards(ctx)} canManage localReady />
         </DeployFrame>
     )
 });
@@ -64,6 +64,7 @@ function Project({ ctx, open }: { ctx: SceneContext; open: string | null }) {
 
 const deployProjectStill = defineScene({
     id: "deploy-project",
+    app: "apps",
     path: `/apps/deploy/${PROJECT_ID}`,
     params: { projectId: PROJECT_ID },
     actions: () => ({ deployFreshnessAction: () => null, imageUpdateAction: () => null }),
@@ -78,6 +79,7 @@ const deployProjectStill = defineScene({
 /** One release's live log, opened from the service's deployments. */
 export const deployLogs = defineScene({
     id: "deploy-logs",
+    app: "apps",
     path: `/apps/deploy/${PROJECT_ID}?service=${WEB_ID}`,
     params: { projectId: PROJECT_ID },
     actions: () => ({

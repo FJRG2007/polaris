@@ -144,7 +144,7 @@ export function DocsView({
                                 if (result?.id) open(result.id);
                                 else router.refresh();
                             }}
-                            className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                            className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                         >
                             <Plus className="size-3.5" />
                         </button>
@@ -214,10 +214,14 @@ export function DocsView({
                                 {doc.updatedByName
                                     ? t.rich("docs.updatedBy", {
                                           name: doc.updatedByName,
-                                          time: () => <RelativeTime key="time" iso={doc.updatedAt} />
+                                          time: () => (
+                                              <RelativeTime key="time" iso={doc.updatedAt} />
+                                          )
                                       })
                                     : t.rich("docs.updated", {
-                                          time: () => <RelativeTime key="time" iso={doc.updatedAt} />
+                                          time: () => (
+                                              <RelativeTime key="time" iso={doc.updatedAt} />
+                                          )
                                       })}
                             </span>
                             <span className="flex-1" />
@@ -228,7 +232,11 @@ export function DocsView({
                                         disabled={!dirty || saving}
                                         onClick={() => void save()}
                                     >
-                                        {saving ? t("docs.saving") : dirty ? tc("actions.save") : t("docs.saved")}
+                                        {saving
+                                            ? t("docs.saving")
+                                            : dirty
+                                              ? tc("actions.save")
+                                              : t("docs.saved")}
                                     </Button>
                                     <button
                                         type="button"
@@ -241,7 +249,7 @@ export function DocsView({
                                             );
                                             router.push("/tasks/docs");
                                         }}
-                                        className="rounded p-1 transition-colors hover:bg-muted hover:text-danger"
+                                        className="tap-target rounded p-1 transition-colors hover:bg-muted hover:text-danger"
                                     >
                                         <Trash2 className="size-3.5" />
                                     </button>

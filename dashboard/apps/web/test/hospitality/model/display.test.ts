@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { THANKS_MS, displayState, displayView, readScreen } from "@polaris-app/hospitality/src/model/display";
+import { DEFAULT_CUSTOMER_SCREEN, readCustomerScreen } from "@polaris-app/hospitality/src/model/customer-screen";
 
 const line = (over: object = {}) => ({ id: "l1", name: "Coffee", quantity: 2, unitPrice: 150, taxRateBp: 1000, modifiers: [], discount: null, note: "", course: 0, station: "bar", status: "sent", ...over });
 const order = (over: object = {}) => ({
@@ -35,5 +36,30 @@ describe("customer display", () => {
         const paid = order({ status: "paid", closedAt: new Date(now), payments: [{ method: "cash", amount: 300, rounding: 0, tip: 50, tendered: 500 }] });
         expect(displayView({ venueName: "Bar", currency: "EUR", order: paid, amount: 350, link: "https://x/r", now })).toMatchObject({ state: "paid", total: 350, change: 150, link: "https://x/r" });
         expect(displayView({ venueName: "Bar", currency: "EUR", order: null, amount: null, link: null })).toEqual({ state: "idle", venueName: "Bar" });
+    });
+
+    it("greets with the venue's logo and footer when idle, and leaves out the blank ones", () => {
+        expect(displayView({ venueName: "Bar", currency: "EUR", order: null, amount: null, link: null, logo: " /api/hospitality/images/x.webp ", footer: " Thanks " }))
+            .toEqual({ state: "idle", venueName: "Bar", logo: "/api/hospitality/images/x.webp", footer: "Thanks" });
+        expect(displayView({ venueName: "Bar", currency: "EUR", order: null, amount: null, link: null, logo: "  ", footer: "" })).toEqual({ state: "idle", venueName: "Bar" });
+    });
+
+    it("reads a venue's customer screen total: unset or unreadable is on with everything", () => {
+        expect(readCustomerScreen(null)).toEqual(DEFAULT_CUSTOMER_SCREEN);
+        expect(readCustomerScreen([1])).toEqual(DEFAULT_CUSTOMER_SCREEN);
+        expect(readCustomerScreen({ enabled: "no" })).toEqual(DEFAULT_CUSTOMER_SCREEN);
+        expect(readCustomerScreen({ enabled: false })).toEqual({ ...DEFAULT_CUSTOMER_SCREEN, enabled: false });
+    });
+
+    it("leaves out what the venue switched off", () => {
+        const now = Date.now();
+        const show = (over: object) => ({ ...DEFAULT_CUSTOMER_SCREEN, ...over });
+        const base = { venueName: "Bar", currency: "EUR", amount: null, logo: "/l.webp", footer: "Hi" };
+        expect(displayView({ ...base, order: order(), link: null, show: show({ enabled: false }) })).toMatchObject({ state: "idle" });
+        expect(displayView({ ...base, order: order(), link: null, show: show({ paying: false }) })).toMatchObject({ state: "idle", logo: "/l.webp" });
+        const paid = order({ status: "paid", closedAt: new Date(now), payments: [{ method: "cash", amount: 300, rounding: 0, tip: 0, tendered: 300 }] });
+        expect(displayView({ ...base, order: paid, link: "https://x/r", now, show: show({ thanks: false }) })).toMatchObject({ state: "idle" });
+        expect(displayView({ ...base, order: paid, link: "https://x/r", now, show: show({ receiptQr: false }) })).toMatchObject({ state: "paid", link: null });
+        expect(displayView({ ...base, order: null, link: null, show: show({ idle: false }) })).toEqual({ state: "idle", venueName: "Bar" });
     });
 });

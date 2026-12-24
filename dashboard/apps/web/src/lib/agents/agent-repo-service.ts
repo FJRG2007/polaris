@@ -10,7 +10,8 @@
  */
 
 import { parseRoleAgents, type RoleAgents } from "@/lib/agents/agent-roles";
-import { prisma } from "@polaris/db";
+import { prisma, type Prisma } from "@polaris/db";
+import { polarScope, type PolarOrg } from "@/lib/polar/shelf";
 import { getCapabilities } from "@polaris/config";
 import { appBaseUrl } from "@/lib/domain-service";
 import { parseLabels } from "@/lib/runners/runner-labels";
@@ -65,16 +66,34 @@ export interface AgentRepoView {
     error: string | null;
     automationCount: number;
     lastRunAt: Date | null;
+    /** The newest run's outcome, which outranks `error`. */
+    latestRun?: { state: string; error: string | null; failureKind: string | null } | null;
 }
 
-export async function listAgentRepos(ownerId: string): Promise<AgentRepoView[]> {
+/** `org` is the open workspace's shelf (`lib/polar/shelf.ts`); left out, every
+ *  repository of the owner. */
+export async function listAgentRepos(ownerId: string, org?: PolarOrg): Promise<AgentRepoView[]> {
+    return readAgentRepos(ownerId, org);
+}
+
+async function readAgentRepos(
+    ownerId: string,
+    org: PolarOrg | undefined,
+    only?: string
+): Promise<AgentRepoView[]> {
+    const scope = polarScope(org);
+    if (!scope) return [];
     const rows = await prisma.agentRepo.findMany({
-        where: { ownerId },
+        where: { ownerId, ...scope, ...(only ? { id: only } : {}) },
         orderBy: { repoFullName: "asc" },
         include: {
             pool: { select: { name: true } },
             _count: { select: { automations: true } },
-            runs: { orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } }
+            runs: {
+                orderBy: { createdAt: "desc" },
+                take: 1,
+                select: { createdAt: true, state: true, error: true, failureKind: true }
+            }
         }
     });
     return rows.map((row) => ({
@@ -103,13 +122,24 @@ export async function listAgentRepos(ownerId: string): Promise<AgentRepoView[]> 
         workflowInstalledAt: row.workflowInstalledAt,
         error: row.error,
         automationCount: row._count.automations,
-        lastRunAt: row.runs[0]?.createdAt ?? null
+        lastRunAt: row.runs[0]?.createdAt ?? null,
+        latestRun: row.runs[0]
+            ? {
+                  state: row.runs[0].state,
+                  error: row.runs[0].error,
+                  failureKind: row.runs[0].failureKind
+              }
+            : null
     }));
 }
 
-export async function getAgentRepo(ownerId: string, repoId: string): Promise<AgentRepoView | null> {
-    const all = await listAgentRepos(ownerId);
-    return all.find((row) => row.id === repoId) ?? null;
+export async function getAgentRepo(
+    ownerId: string,
+    repoId: string,
+    org?: PolarOrg
+): Promise<AgentRepoView | null> {
+    // One row, not the whole list filtered: a person with many repositories opens one page.
+    return (await readAgentRepos(ownerId, org, repoId))[0] ?? null;
 }
 
 /** The repository a webhook is about, whoever enabled it. Webhooks carry no
@@ -214,8 +244,13 @@ export interface EnableAgentRepoInput {
  */
 export async function upsertAgentRepo(
     ownerId: string,
-    input: EnableAgentRepoInput
-): Promise<{ id: string; created: boolean }> {
+    input: EnableAgentRepoInput,
+    org?: PolarOrg
+): Promise<{ id: string; created: boolean } | null> {
+    // A repository is enabled once per owner, so one already on another
+    // workspace's shelf is refused here rather than moved: null.
+    const scope = polarScope(org);
+    if (!scope) return null;
     const shared = {
         installationId: input.installationId,
         isPrivate: input.isPrivate,
@@ -249,11 +284,12 @@ export async function upsertAgentRepo(
     // not have rules somebody deleted put back.
     const before = await prisma.agentRepo.findUnique({
         where: { ownerId_repoFullName: { ownerId, repoFullName: input.repoFullName } },
-        select: { id: true }
+        select: { id: true, orgId: true }
     });
+    if (before && "orgId" in scope && before.orgId !== scope.orgId) return null;
     const row = await prisma.agentRepo.upsert({
         where: { ownerId_repoFullName: { ownerId, repoFullName: input.repoFullName } },
-        create: { ownerId, repoFullName: input.repoFullName, ...shared },
+        create: { ownerId, repoFullName: input.repoFullName, ...scope, ...shared },
         update: shared,
         select: { id: true }
     });
@@ -306,15 +342,43 @@ export async function seedDefaultAutomations(repoId: string): Promise<void> {
 /** Stop running agents here. The row stays: the automations and the run history on
  *  it are worth keeping, and turning it back on should not mean setting it up
  *  again. */
-export async function setAgentRepoEnabled(ownerId: string, repoId: string, enabled: boolean): Promise<boolean> {
-    const { count } = await prisma.agentRepo.updateMany({ where: { id: repoId, ownerId }, data: { enabled } });
+export async function setAgentRepoEnabled(
+    ownerId: string,
+    repoId: string,
+    enabled: boolean,
+    org?: PolarOrg
+): Promise<boolean> {
+    const scope = polarScope(org);
+    if (!scope) return false;
+    const { count } = await prisma.agentRepo.updateMany({
+        where: { id: repoId, ownerId, ...scope },
+        data: { enabled }
+    });
     return count > 0;
 }
 
+/** A branch that requires a check nothing will post again would never merge. */
+async function liftRulesRequirement(where: Prisma.AgentRepoWhereInput): Promise<void> {
+    const row = await prisma.agentRepo.findFirst({
+        where: { ...where, rules: { not: null } },
+        select: { id: true, repoFullName: true }
+    });
+    if (!row) return;
+    const others = await prisma.agentRepo.count({
+        where: { repoFullName: row.repoFullName, rules: { not: null }, id: { not: row.id } }
+    });
+    if (others > 0) return;
+    const { requireRulesCheck } = await import("@/lib/rules/enforce");
+    const state = await requireRulesCheck(row.repoFullName, false);
+    if ("error" in state) console.error("[agent-repo] could not lift the rules requirement:", state.error);
+}
+
 /** Forget the repository entirely, with its automations and runs. */
-export async function removeAgentRepo(ownerId: string, repoId: string): Promise<boolean> {
+export async function removeAgentRepo(ownerId: string, repoId: string, org?: PolarOrg): Promise<boolean> {
+    const scope = polarScope(org);
+    if (!scope) return false;
     const sessions = await prisma.agentSession.findMany({
-        where: { repoId, repo: { ownerId } },
+        where: { repoId, repo: { ownerId, ...scope } },
         select: { id: true }
     });
     // Delivered files are bytes in storage: found through their rows, which
@@ -325,7 +389,8 @@ export async function removeAgentRepo(ownerId: string, repoId: string): Promise<
             console.error("[agent-repo] could not discard session artifacts:", error)
         );
     }
-    const { count } = await prisma.agentRepo.deleteMany({ where: { id: repoId, ownerId } });
+    await liftRulesRequirement({ id: repoId, ownerId, ...scope });
+    const { count } = await prisma.agentRepo.deleteMany({ where: { id: repoId, ownerId, ...scope } });
     // Its workspaces cascade with it; what was lent of them does not.
     if (count > 0) {
         const { forgetSubject } = await import("@/lib/access/forget");

@@ -19,12 +19,12 @@ root modules (`main.ts`, `models.ts`, `modes.ts`, `effort.ts`, `lifecycle.ts`,
 
 ## What was left behind
 
-| Dropped | Why |
-| --- | --- |
-| `cli.ts`, `runCli.ts`, `commands/` | Upstream's developer CLI. Polaris drives runs from the dashboard, and the binaries carried the upstream name. |
-| `get-installation-token/` | A second composite action. Polaris mints installation tokens server-side. |
+| Dropped                                                            | Why                                                                                                                                                              |
+| ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cli.ts`, `runCli.ts`, `commands/`                                 | Upstream's developer CLI. Polaris drives runs from the dashboard, and the binaries carried the upstream name.                                                    |
+| `get-installation-token/`                                          | A second composite action. Polaris mints installation tokens server-side.                                                                                        |
 | `test/`, `scripts/`, `play.ts`, `docker.ts`, `Dockerfile`, `lint/` | An end-to-end matrix harness needing live provider keys and a scratch repository, plus upstream release tooling. The colocated `*.test.ts` unit tests were kept. |
-| `.github/`, `README.md`, `CONTRIBUTING.md` | Upstream project furniture. |
+| `.github/`, `README.md`, `CONTRIBUTING.md`                         | Upstream project furniture.                                                                                                                                      |
 
 ## Renames applied
 
@@ -32,16 +32,16 @@ Mechanical and ordered most-specific first. Re-run the same table when
 re-syncing: the literal tokens are visible in the tree being synced, so the
 mapping below is enough to reapply it.
 
-| Upstream | Here |
-| --- | --- |
-| the mascot-flavoured reviewer name | `reviewer` |
-| `<up>-approval` | `polaris-agent-approval` |
-| `RUN_STATUS_CHECK_NAME = "<up>"` | `"polaris-agent"` |
-| `<up>.yml` / `.yaml` | `polaris-agent.yml` / `.yaml` |
-| `<up>-api` (OIDC audience) | `polaris-agents` |
-| the upstream repository slug | `polaris/agent-runtime` |
-| `<UP>_*` env vars | `POLARIS_*` |
-| `<up>` in any casing | `Polaris` / `polaris` |
+| Upstream                                         | Here                                             |
+| ------------------------------------------------ | ------------------------------------------------ |
+| the mascot-flavored reviewer name                | `reviewer`                                       |
+| `<up>-approval`                                  | `polaris-agent-approval`                         |
+| `RUN_STATUS_CHECK_NAME = "<up>"`                 | `"polaris-agent"`                                |
+| `<up>.yml` / `.yaml`                             | `polaris-agent.yml` / `.yaml`                    |
+| `<up>-api` (OIDC audience)                       | `polaris-agents`                                 |
+| the upstream repository slug                     | `polaris/agent-runtime`                          |
+| `<UP>_*` env vars                                | `POLARIS_*`                                      |
+| `<up>` in any casing                             | `Polaris` / `polaris`                            |
 | the progress placeholder constant and its string | `PROGRESS_PLACEHOLDER_PREFIX`, `"Working on it"` |
 
 ## Behavioral changes
@@ -85,7 +85,9 @@ Everything below is a deliberate departure, not drift.
 - **Linked repositories.** `RepoSettings` gained `xrepo`, and `resolvePayload`
   falls back to it when the payload carries no cross-repo request, so the
   repositories an operator links in Polaris reach a run through the run context
-  instead of through a `--xrepo` flag nobody types here.
+  instead of through a `--xrepo` flag nobody types here. A server run's `GH_TOKEN`
+  reaches only its own repository, so `utils/token.ts` reads linked ones with
+  `POLARIS_LINKED_READ_TOKEN` when Polaris passes it.
 - **Why a run stopped.** Upstream treats a `session.error` as recoverable and
   reports only the harness's own terminal verdict. For one class that loses the
   reason: a provider refusing a request for exceeding the ACCOUNT's allowance is

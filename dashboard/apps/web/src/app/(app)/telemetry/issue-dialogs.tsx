@@ -12,6 +12,7 @@ import { useEffect, useState } from "react";
 import { runAction } from "@/lib/run-action";
 import { Check, ListTodo, Search } from "lucide-react";
 import { issueHref } from "./paths";
+import { useAppUrl } from "@/components/app-url";
 import { issueTaskDraft } from "@/lib/telemetry/issue-query";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { TaskListOption } from "@/lib/telemetry/workflow-service";
@@ -141,6 +142,7 @@ export function CreateTaskDialog({
     onCreated?: () => void;
 }) {
     const t = useTranslations("telemetry");
+    const appUrl = useAppUrl();
     const [query, setQuery] = useState("");
     const [lists, setLists] = useState<readonly TaskListOption[] | null>(null);
     const [listId, setListId] = useState<string | null>(null);
@@ -153,7 +155,7 @@ export function CreateTaskDialog({
 
     useEffect(() => {
         if (!issue) return;
-        const link = `${window.location.origin}${issueHref(issue.projectId, issue.id)}`;
+        const link = `${appUrl}${issueHref(issue.projectId, issue.id)}`;
         const draft = issueTaskDraft(
             { title: issue.title, culprit: issue.culprit, link },
             {
@@ -173,7 +175,7 @@ export function CreateTaskDialog({
         setError("");
         setAssign(true);
         setQuery("");
-    }, [issue, t]);
+    }, [issue, t, appUrl]);
 
     useEffect(() => {
         if (!issue) return;

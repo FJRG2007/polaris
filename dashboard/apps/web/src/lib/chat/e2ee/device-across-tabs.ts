@@ -27,9 +27,12 @@ const GENERATION = "polaris-mls/generation/";
 
 /**
  * The calls that take no lock: two answer at once from the shared notes, and
- * reading sealed messages touches no group state (only the delivery route and
- * the history keys kept in their own store), so a page's first messages never
- * wait behind another tab's send. The search segments' three are synchronous
+ * reading sealed messages reads no more than the delivery route and the history
+ * keys kept in their own store, so a page's first messages never wait behind
+ * another tab's send. The one part of a read that moves group state - catching
+ * the group up for the key of an epoch it has not reached - is handed back to
+ * the lock (`useLockedCatchUp`) and runs as one more operation in turn. The
+ * search segments' three are synchronous
  * (`search-segments-client.ts` uses what they return, never a promise of it)
  * and only read this tab's copy: its epoch, a member's key, or a signature by
  * the device's key, which never changes.
@@ -79,6 +82,8 @@ export async function deviceAcrossTabs(
     });
     let current: MlsDevice | null = null;
     let seen: string | null = null;
+    // The account key taken after the device opened (`adoptAccount`): handed to every copy opened since.
+    let adopted: Parameters<MlsDevice["adoptAccount"]>[0] | null = null;
     // One at a time within this tab too: Web Locks queue a tab behind itself,
     // and the fallback is this chain alone.
     let chain: Promise<unknown> = Promise.resolve();
@@ -99,6 +104,9 @@ export async function deviceAcrossTabs(
                 // Opening resends what an earlier run left unsent, which writes too.
                 if (!current || generation !== seen) {
                     current = await open(tracked);
+                    if (adopted) current.adoptAccount(adopted);
+                    // A read outside the lock that has to catch the group up does it here, in turn, on the newest copy (a stand-in may have no such hook).
+                    current.useLockedCatchUp?.((channelId, epoch) => turn((opened) => opened.keyFromLogHeld(channelId, epoch)));
                     seen = generation;
                 }
                 return await work(current);
@@ -118,6 +126,13 @@ export async function deviceAcrossTabs(
     return new Proxy({} as MlsDevice, {
         get(_target, property) {
             const live = current as MlsDevice;
+            // Taken at once, not queued behind the lock: whoever adopts it opens rows with it on the
+            // next line (`sealed-chat.ts`), and it touches no group state. Kept for later copies too.
+            if (property === "adoptAccount")
+                return (account: Parameters<MlsDevice["adoptAccount"]>[0]) => {
+                    adopted = account;
+                    live.adoptAccount(account);
+                };
             const value = Reflect.get(live, property, live) as unknown;
             if (typeof value !== "function") return value;
             if (AT_ONCE.has(property)) return (value as (...args: unknown[]) => unknown).bind(live);

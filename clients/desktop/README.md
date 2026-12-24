@@ -48,8 +48,9 @@ desktop with no secret service, it is kept only until the app quits.
 The window only ever loads the instance's own address, with one exception:
 connecting an outside account, or signing in with one, goes through the
 provider's pages in the window, since that is where the sign-in it started
-lives. File > Back returns to Polaris from a provider's page. Any other address
-opens in the system browser.
+lives. Those pages get a Back to Polaris button of their own, back to the
+screen the trip left from; File > Back and its Alt+Left / Cmd+[ shortcut do
+the same. Any other address opens in the system browser.
 
 Sharing your screen in a call opens a picker with a picture of every screen and
 window (on Windows, with a switch for the computer's sound); macOS shows its own.
@@ -72,6 +73,10 @@ On Linux systems that forbid unprivileged user namespaces (Ubuntu 24.04 and
 later by default), the .deb uses Chromium's setuid sandbox helper instead. The
 AppImage cannot, so on those systems, and only there, it starts without the
 sandbox.
+
+**Get help** (tray icon, or File on macOS) lets somebody on the same Polaris see
+this screen: show them the code or type theirs, then allow or deny. A bar stays
+on every display while they look, with Pause and Stop. Viewing only, for now.
 
 ## Developing
 

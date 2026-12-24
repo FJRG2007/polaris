@@ -18,6 +18,8 @@
 //! - [`theme`]: the screen's colors, label size and pictures, and the
 //!   palette they are drawn with.
 //! - [`plugin`]: the same settings as the plugin page's flat fields.
+//! - [`remember`]: the level each knob was last set to, given back to apps
+//!   that start later (a reboot, an app update), and its stored form.
 //! - [`sdk`]: the Hercules SDK's input state, as the same reports.
 //! - [`engine`]: reports in, volume changes and Polaris actions out.
 //! - [`screen`]: what the screen shows (each knob's volume), drawn into
@@ -37,6 +39,7 @@ pub mod engine;
 pub mod manifest;
 pub mod ownership;
 pub mod plugin;
+pub mod remember;
 pub mod report;
 pub mod screen;
 pub mod sdk;

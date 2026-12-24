@@ -67,6 +67,8 @@ import {
     MessagesSquare,
     MonitorSmartphone,
     Network,
+    MapPin,
+    RadioTower,
     NotebookPen,
     PartyPopper,
     RefreshCw,
@@ -126,10 +128,21 @@ import {
     EthernetPort,
     FileBadge,
     Award,
-    Laptop,
+    Disc3,
+    Grid2x2,
+    Layers,
+    Zap,
+    Flame,
     type LucideIcon
 } from "lucide-react";
-import { bundledNavEntries, bundledRailSections, bundledSections, placeNavEntries } from "@/lib/apps/bundled-apps";
+import { TOOL_GROUPS } from "@/lib/tools/catalog";
+import {
+    bundledNavEntries,
+    bundledRailSections,
+    bundledSections,
+    bundledSubapps,
+    placeNavEntries
+} from "@/lib/apps/bundled-apps";
 
 /**
  * What each app is for. The app menu draws one grid with no headings, so these
@@ -316,10 +329,24 @@ const CORE_APPS: AppEntry[] = [
         notificationGroups: ["network"],
         category: "infrastructure",
         label: "Router", // i18n-ignore
-        description: "Run a Linux machine as your network's router", // i18n-ignore
+        description: "Run your network's router, access points and Wi-Fi", // i18n-ignore
         icon: Router,
         href: "/router",
         adminOnly: true
+    },
+    {
+        /**
+         * Where Polaris decides who and what gets in: rules, bans, trusted addresses
+         * and jails for the network, the apps run here and Polaris itself. An app of
+         * its own beside the Router; the old /apps/firewall addresses redirect.
+         */
+        id: "firewall",
+        category: "infrastructure",
+        label: "Firewall", // i18n-ignore
+        description: "Decide who and what reaches your network, your apps and Polaris", // i18n-ignore
+        icon: ShieldCheck,
+        href: "/firewall",
+        permission: "deploy.manage"
     },
     {
         /**
@@ -369,6 +396,9 @@ const CORE_APPS: AppEntry[] = [
     },
     {
         id: "chat",
+        // Missed calls, invitations, join requests and message reminders. The
+        // messages themselves are muted by the `chat` app hold.
+        notificationGroups: ["chat"],
         category: "communication",
         label: "Chat", // i18n-ignore
         description: "Channels, direct messages and calls with the people here", // i18n-ignore
@@ -416,8 +446,9 @@ const CORE_APPS: AppEntry[] = [
          * deployment's default for it under Management > Roles.
          */
         id: "polar",
-        // Agent sessions run in Polar Code and their notices open there.
-        notificationGroups: ["polar", "agents"],
+        // Agent sessions run in Polar Code and their notices open there, so
+        // their alerts are listed in Polar's group.
+        notificationGroups: ["polar"],
         category: "work",
         label: "Polar", // i18n-ignore
         description: "Ask about any page, and have things done with your access", // i18n-ignore
@@ -501,7 +532,10 @@ const CORE_APPS: AppEntry[] = [
  * manifest's `nav.after` puts it (`bundled-apps.ts`). Mutable: the published
  * catalog's apps join it at runtime (`runtime-apps.ts`).
  */
-export const POLARIS_APPS: AppEntry[] = placeNavEntries(CORE_APPS, bundledNavEntries(new Set(APP_CATEGORIES.map((category) => category.id))));
+export const POLARIS_APPS: AppEntry[] = placeNavEntries(
+    CORE_APPS,
+    bundledNavEntries(new Set(APP_CATEGORIES.map((category) => category.id)))
+);
 
 export interface AppSection {
     label: string;
@@ -655,7 +689,7 @@ export function guestFace(
  * Twenty entries under three headings left nine under Machines and seven under
  * Operations - each a list to read through, not a place the eye lands. Grouped
  * the way infrastructure consoles split theirs: what you build with, the machines,
- * the network in front of them, the data and services on them, and how they are
+ * the data and services on them, and how they are
  * watched. Deploy and the Marketplace stay ungrouped at the top, because they are
  * where most visits start. No heading holds more than seven entries
  * (`test/navigation/rail-group-sizes.test.ts`).
@@ -663,7 +697,6 @@ export function guestFace(
 const DEVELOPMENT_GROUP = "Development";
 const CODE_REVIEW_GROUP = "Code review";
 const MACHINES_GROUP = "Machines";
-const NETWORK_GROUP = "Network";
 const DATA_GROUP = "Data & services";
 
 /** What people call the Network filter when they search for it: the rail and the
@@ -1054,7 +1087,10 @@ const ADMIN_AREAS: AppSubapp[] = [
                     "tailscale",
                     "relay",
                     "cgnat",
-                    "backup access"
+                    "backup access",
+                    "polaris cloud",
+                    "onpolaris",
+                    "free domain"
                 ]
             },
             {
@@ -1063,7 +1099,7 @@ const ADMIN_AREAS: AppSubapp[] = [
                 adminOnly: true,
                 group: DOMAINS_GROUP,
                 icon: EthernetPort,
-                keywords: ["port forwarding", "router", "game ports", "call ports", "nat"]
+                keywords: ["port forwarding", "router", "call ports", "nat"]
             },
             {
                 label: "Certificates", // i18n-ignore
@@ -1305,7 +1341,15 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             href: "/drive/quick-send",
             needs: "drive.write",
             icon: Send,
-            keywords: ["send", "transfer", "temporary", "expiring", "file.io", "wetransfer", "disposable"]
+            keywords: [
+                "send",
+                "transfer",
+                "temporary",
+                "expiring",
+                "file.io",
+                "wetransfer",
+                "disposable"
+            ]
         },
         {
             label: "Snippets", // i18n-ignore
@@ -1519,15 +1563,7 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             needs: "deploy.manage",
             icon: Network,
             keywords: ["wireguard", "nat", "cgnat", "expose", "public address", "vpn"],
-            group: NETWORK_GROUP
-        },
-        {
-            label: "Firewall", // i18n-ignore
-            href: "/apps/firewall",
-            needs: "deploy.manage",
-            icon: ShieldCheck,
-            keywords: ["waf", "ip", "allowlist", "denylist", "block", "access"],
-            group: NETWORK_GROUP
+            group: MACHINES_GROUP
         },
         {
             label: "Databases", // i18n-ignore
@@ -1827,7 +1863,17 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             label: "Automations", // i18n-ignore
             href: "/automations",
             icon: Workflow,
-            keywords: ["workflows", "rules", "triggers", "webhooks", "schedules", "flows", "alerts", "ntfy", "gotify"]
+            keywords: [
+                "workflows",
+                "rules",
+                "triggers",
+                "webhooks",
+                "schedules",
+                "flows",
+                "alerts",
+                "ntfy",
+                "gotify"
+            ]
         },
         {
             label: "Runs", // i18n-ignore
@@ -1857,25 +1903,9 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             keywords: ["tokens", "webhook urls", "credentials", "passwords"]
         },
         // The repository bot: an agent that reviews pull requests and works
-        // issues when GitHub says something happened. Its rules are ordinary
-        // automations; these are the repositories it is on and how it runs.
-        {
-            label: "Repositories", // i18n-ignore
-            href: "/automations/code-review",
-            needs: "agents.read",
-            icon: FolderGit2,
-            group: CODE_REVIEW_GROUP,
-            keywords: [
-                "code review",
-                "coding agent",
-                "repos",
-                "pull requests",
-                "issues",
-                "github",
-                "where it runs",
-                "runners"
-            ]
-        },
+        // issues when GitHub says something happened. Which repositories it is
+        // on moved to Polar's settings (the "Code review" entry under Polar);
+        // its runs and detailed settings stay here.
         {
             label: "Agent runs", // i18n-ignore
             href: "/automations/code-review/runs",
@@ -1938,6 +1968,24 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             icon: Settings,
             hidden: true,
             keywords: ["memory", "tools", "mcp", "connectors", "web search", "polar"]
+        },
+        // Polar's code review section: pull requests, repositories, the
+        // reviewer's settings and usage.
+        {
+            label: "Code review", // i18n-ignore
+            href: "/polar/code-review",
+            needs: "agents.read",
+            icon: FolderGit2,
+            hidden: true,
+            keywords: [
+                "code review",
+                "repositories",
+                "repos",
+                "pull requests",
+                "merge requests",
+                "github",
+                "gitlab"
+            ]
         },
         // What Polar may do without asking first: the "Always allow" answers
         // from its approval card, each with Revoke.
@@ -2236,7 +2284,15 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             label: "Two-factor", // i18n-ignore
             href: "/account/security/two-factor",
             icon: Smartphone,
-            keywords: ["2fa", "two-factor", "authenticator", "totp", "codes", "telegram", "approval"],
+            keywords: [
+                "2fa",
+                "two-factor",
+                "authenticator",
+                "totp",
+                "codes",
+                "telegram",
+                "approval"
+            ],
             group: "Security"
         },
         {
@@ -2314,15 +2370,6 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             ],
             group: DEVELOPERS_GROUP
         },
-        // The computers Polar Code sessions can run on, through their runner.
-        {
-            label: "Your computers", // i18n-ignore
-            href: "/account/computers",
-            icon: Laptop,
-            keywords: ["computer", "pc", "runner", "pair", "this computer", "claude code", "codex"],
-            group: DEVELOPERS_GROUP,
-            needs: "agents.manage"
-        },
         // Every Polaris Terminal the account signed in or was shared, opened
         // through the relay.
         {
@@ -2349,7 +2396,18 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             label: "General", // i18n-ignore
             href: "/account/app/general",
             icon: Power,
-            keywords: ["desktop", "startup", "open at login", "start with the computer", "open with the computer", "start in the tray", "tray"],
+            keywords: [
+                "desktop",
+                "startup",
+                "open at login",
+                "start with the computer",
+                "open with the computer",
+                "start in the tray",
+                "tray",
+                "update automatically",
+                "updates",
+                "auto update"
+            ],
             group: THIS_APP_GROUP,
             desktopOnly: true,
             phoneApp: true
@@ -2366,7 +2424,17 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             label: "Search and shortcuts", // i18n-ignore
             href: "/account/app/search",
             icon: Search,
-            keywords: ["launcher", "spotlight", "alt space", "alt+space", "hotkey", "search shortcut", "game mode", "search engine", "web search"],
+            keywords: [
+                "launcher",
+                "spotlight",
+                "alt space",
+                "alt+space",
+                "hotkey",
+                "search shortcut",
+                "game mode",
+                "search engine",
+                "web search"
+            ],
             group: THIS_APP_GROUP,
             desktopOnly: true
         },
@@ -2374,7 +2442,14 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             label: "Clipboard", // i18n-ignore
             href: "/account/app/clipboard",
             icon: ClipboardList,
-            keywords: ["clipboard history", "keep history for", "clear clipboard", "copied", "paste", "copy"],
+            keywords: [
+                "clipboard history",
+                "keep history for",
+                "clear clipboard",
+                "copied",
+                "paste",
+                "copy"
+            ],
             group: THIS_APP_GROUP,
             desktopOnly: true
         },
@@ -2382,7 +2457,32 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             label: "Voice widget and games", // i18n-ignore
             href: "/account/app/voice",
             icon: AudioLines,
-            keywords: ["overlay", "voice widget", "call widget", "games", "in game", "show voice widget during calls", "only while a game is running", "avatar size", "show names", "show people", "opacity", "position", "quick actions", "clickable while locked", "clickable regions", "max users displayed", "reset default layout", "pin", "pin widget", "overlay lock key", "lock key", "overlay hotkey", "overlay in games", "per game overlay"],
+            keywords: [
+                "overlay",
+                "voice widget",
+                "call widget",
+                "games",
+                "in game",
+                "show voice widget during calls",
+                "only while a game is running",
+                "avatar size",
+                "show names",
+                "show people",
+                "opacity",
+                "position",
+                "quick actions",
+                "clickable while locked",
+                "clickable regions",
+                "max users displayed",
+                "reset default layout",
+                "pin",
+                "pin widget",
+                "overlay lock key",
+                "lock key",
+                "overlay hotkey",
+                "overlay in games",
+                "per game overlay"
+            ],
             group: THIS_APP_GROUP,
             desktopOnly: true
         },
@@ -2408,7 +2508,16 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             label: "Device plugins", // i18n-ignore
             href: "/account/plugins",
             icon: Puzzle,
-            keywords: ["add-on", "addon", "plugin", "extension", "device", "usb", "controller", "mixer"],
+            keywords: [
+                "add-on",
+                "addon",
+                "plugin",
+                "extension",
+                "device",
+                "usb",
+                "controller",
+                "mixer"
+            ],
             group: THIS_APP_GROUP,
             desktopOnly: true
         }
@@ -2419,6 +2528,12 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             href: "/office",
             icon: Clock,
             keywords: ["all", "documents", "files", "everything"]
+        },
+        {
+            label: "On this computer", // i18n-ignore
+            href: "/office/local",
+            icon: FolderOpen,
+            keywords: ["local", "offline", "open file", "without uploading", "viewer"]
         },
         { label: "Starred", href: "/office/starred", icon: Star, keywords: ["favourites"] }, // i18n-ignore
         {
@@ -2637,6 +2752,16 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             keywords: ["map", "countries", "languages"]
         },
         {
+            label: "Heatmaps", // i18n-ignore
+            href: "/analytics/heatmaps",
+            needs: "deploy.manage",
+            requiresApp: "analytics",
+            // Somebody a single site was shared with reads every section of it.
+            reachedBy: "analytics.site",
+            icon: Flame,
+            keywords: ["clicks", "scroll", "attention"]
+        },
+        {
             label: "Sessions", // i18n-ignore
             href: "/analytics/sessions",
             needs: "deploy.manage",
@@ -2709,14 +2834,110 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             ]
         }
     ],
+    firewall: [
+        {
+            label: "Rules", // i18n-ignore
+            href: "/firewall",
+            icon: Scale,
+            keywords: ["waf", "allowlist", "denylist", "block", "access", "injection", "scope"]
+        },
+        {
+            label: "Sites", // i18n-ignore
+            href: "/firewall/sites",
+            icon: Globe,
+            keywords: ["domain", "proxy", "cloudflare", "external", "origin", "certificate", "dns"]
+        },
+        {
+            label: "Traffic", // i18n-ignore
+            href: "/firewall/traffic",
+            needs: "system.manage",
+            icon: ChartColumn,
+            keywords: ["requests", "anomalies", "blocked", "attacks", "log"]
+        },
+        {
+            label: "Trusted", // i18n-ignore
+            href: "/firewall/trusted",
+            needs: "system.manage",
+            icon: BadgeCheck,
+            keywords: ["allow", "addresses", "ip", "whitelist", "safe"]
+        },
+        {
+            label: "Blocked", // i18n-ignore
+            href: "/firewall/bans",
+            needs: "system.manage",
+            icon: ShieldBan,
+            keywords: ["bans", "banned", "ip", "unban", "denylist"]
+        },
+        {
+            label: "Jails", // i18n-ignore
+            href: "/firewall/jails",
+            needs: "system.manage",
+            icon: ScrollText,
+            keywords: ["fail2ban", "ban rules", "brute force", "probes", "scanners"]
+        }
+    ],
     router: [
         {
-            // Out of the rail: the app is this one screen. Kept so search finds it.
-            label: "Router setup", // i18n-ignore
+            label: "Overview", // i18n-ignore
             href: "/router",
             adminOnly: true,
             icon: Router,
-            hidden: true,
+            keywords: ["router", "overview", "internet lines", "networks", "guests", "failover"]
+        },
+        {
+            label: "Network equipment", // i18n-ignore
+            href: "/router/equipment",
+            adminOnly: true,
+            icon: Wifi,
+            keywords: [
+                "access point",
+                "controller",
+                "vlan",
+                "wifi",
+                "ssid",
+                "multi-wan",
+                "load balancing",
+                "mikrotik",
+                "routeros",
+                "unifi"
+            ]
+        },
+        {
+            label: "Wi-Fi", // i18n-ignore
+            href: "/router/wifi",
+            adminOnly: true,
+            icon: RadioTower,
+            keywords: ["wifi", "ssid", "wpa3", "wpa2", "password", "band", "hidden", "guest"]
+        },
+        {
+            label: "Clients", // i18n-ignore
+            href: "/router/clients",
+            adminOnly: true,
+            icon: MonitorSmartphone,
+            keywords: [
+                "clients",
+                "devices",
+                "dhcp",
+                "lease",
+                "mac address",
+                "block",
+                "rate limit",
+                "mikrotik",
+                "winbox"
+            ]
+        },
+        {
+            label: "Sites", // i18n-ignore
+            href: "/router/sites",
+            adminOnly: true,
+            icon: MapPin,
+            keywords: ["site", "location", "office", "house", "gateway", "routers"]
+        },
+        {
+            label: "Linux machine", // i18n-ignore
+            href: "/router/linux",
+            adminOnly: true,
+            icon: Server,
             keywords: [
                 "router",
                 "wan",
@@ -2730,6 +2951,23 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
                 "port forward"
             ]
         }
+    ],
+    // Every tool that is built, beside the front page that lists them all; one
+    // that is still coming has no screen yet, so it stays on the front page only.
+    tools: [
+        {
+            label: "All tools", // i18n-ignore
+            href: "/tools",
+            icon: Wrench,
+            keywords: ["convert", "resize", "optimize"]
+        },
+        ...TOOL_GROUPS.filter((group) => !group.soon).map((group): AppSection => ({
+            label: group.name,
+            href: group.href,
+            icon: group.icon,
+            keywords: [...group.does],
+            ...(group.permission === "tools.use" ? {} : { needs: group.permission })
+        }))
     ],
     vpn: [
         {
@@ -2856,7 +3094,9 @@ export const APP_SUBAPPS: AppSubapp[] = [
                 keywords: ["help", "setup", "runs-on", "getting started", "guide", "docs"]
             }
         ]
-    }
+    },
+    // Each bundled app's own (its settings), from its manifest.
+    ...bundledSubapps()
 ];
 
 /** Where an installed app's own screens live. */
@@ -3168,7 +3408,16 @@ const ADMIN_APP_SCREENS: Readonly<Record<string, readonly AppSection[]>> = {
             href: "",
             adminOnly: true,
             icon: Scale,
-            keywords: ["messages", "limits", "edit history", "delete", "attachments", "rate limit", "encryption", "end-to-end"]
+            keywords: [
+                "messages",
+                "limits",
+                "edit history",
+                "delete",
+                "attachments",
+                "rate limit",
+                "encryption",
+                "end-to-end"
+            ]
         },
         {
             label: "Files from Drive", // i18n-ignore
@@ -3233,7 +3482,10 @@ export function adminAppSubapp(id: string): AppSubapp {
                   }
               ]),
         ...(screens
-            ? screens.map((screen) => ({ ...screen, href: screen.href ? `${settings}/${screen.href}` : settings }))
+            ? screens.map((screen) => ({
+                  ...screen,
+                  href: screen.href ? `${settings}/${screen.href}` : settings
+              }))
             : [
                   {
                       label: "Settings", // i18n-ignore
@@ -3359,6 +3611,16 @@ export function orgSubapp(slug: string): AppSubapp {
                 keywords: ["quota", "quotas", "caps", "how many", "allowance", "usage"]
             },
             {
+                // The rules Polar holds the organization's people and keys to.
+                // Only for somebody who may change them: the screen has nothing
+                // to read for anybody else.
+                label: "Polar", // i18n-ignore
+                href: `${base}/polar`,
+                icon: BotMessageSquare,
+                permission: "polar.manage",
+                keywords: ["ai", "gateway", "models", "keys", "budget", "guardrails", "assistant"]
+            },
+            {
                 label: "Activity", // i18n-ignore
                 href: `${base}/activity`,
                 icon: History,
@@ -3386,12 +3648,144 @@ export function orgSlugForPath(pathname: string): string | null {
     return slug ? decodeURIComponent(slug) : null;
 }
 
+/** Where the device plugins live; the list itself keeps the account rail. */
+export const PLUGINS_BASE = "/account/plugins";
+
+/** A device plugin's own screens, by what the plugin is: from its manifest
+ *  and what the desktop app offers for it. Group labels are the plugin's own
+ *  words, already in the reader's language. */
+export interface PluginNav {
+    readonly name: string;
+    readonly groups: readonly {
+        readonly key: string;
+        readonly label: string;
+        readonly look: "rows" | "dials" | "buttons";
+    }[];
+    readonly profiles: boolean;
+    readonly actions: boolean;
+    readonly transfer: boolean;
+    readonly official: boolean;
+}
+
+/** One plugin's page, and each of its screens under it. */
+export function pluginHref(
+    id: string,
+    screen?: "profiles" | "actions" | "transfer" | "official" | "details"
+): string {
+    const base = `${PLUGINS_BASE}/${encodeURIComponent(id)}`;
+    return screen ? `${base}/${screen}` : base;
+}
+
+/** The screen of one of a plugin's groups of settings. */
+export function pluginGroupHref(id: string, group: string): string {
+    return `${pluginHref(id)}/settings/${encodeURIComponent(group)}`;
+}
+
+/** The plugin id in a path, or null when the path is not inside one. */
+export function pluginIdForPath(pathname: string): string | null {
+    if (!pathname.startsWith(`${PLUGINS_BASE}/`)) return null;
+    const id = pathname.slice(PLUGINS_BASE.length + 1).split("/")[0] ?? "";
+    return id ? decodeURIComponent(id) : null;
+}
+
+const PLUGIN_GROUP_ICONS: Record<PluginNav["groups"][number]["look"], LucideIcon> = {
+    dials: Disc3,
+    buttons: Grid2x2,
+    rows: SlidersHorizontal
+};
+
+/**
+ * A device plugin's rail: General, one screen per group of settings its
+ * manifest declares, and the screens every plugin has where they apply.
+ *
+ * Not in APP_SUBAPPS for the same reason an organization is not: there is no
+ * fixed list of plugins, and what one declares is only known on the desktop
+ * that installed it. Until the page has read it (`nav` null) the rail holds the
+ * screens every plugin has, so a plugin's page never draws the account's rail.
+ * Desktop only, like the list it is opened from.
+ */
+export function pluginSubapp(id: string, nav: PluginNav | null): AppSubapp {
+    const screen = (
+        label: string,
+        href: string,
+        icon: LucideIcon,
+        keywords: string[]
+    ): AppSection => ({ label, href, icon, keywords, desktopOnly: true });
+    const sections: AppSection[] = [
+        screen("General", pluginHref(id), LayoutDashboard, [
+            "overview",
+            "status",
+            "enable",
+            "update"
+        ]),
+        ...(nav?.profiles
+            ? [
+                  screen("Profiles", pluginHref(id, "profiles"), Layers, [
+                      "profile",
+                      "switch",
+                      "game",
+                      "meeting"
+                  ])
+              ]
+            : []),
+        ...(nav?.actions
+            ? [
+                  screen("Custom actions", pluginHref(id, "actions"), Zap, [
+                      "hotkey",
+                      "website",
+                      "open",
+                      "multi action"
+                  ])
+              ]
+            : []),
+        ...(nav?.official
+            ? [
+                  screen("Official software", pluginHref(id, "official"), AppWindow, [
+                      "vendor",
+                      "restore",
+                      "driver"
+                  ])
+              ]
+            : []),
+        // Import & export is done once in a while, so it is a button on Details, not a screen of the rail.
+        screen("Details", pluginHref(id, "details"), Store, [
+            "version",
+            "uninstall",
+            "about",
+            "changelog",
+            "import",
+            "export",
+            "backup"
+        ]),
+        ...(nav?.groups ?? []).map((group) => ({
+            ...screen(
+                group.label,
+                pluginGroupHref(id, group.key),
+                PLUGIN_GROUP_ICONS[group.look],
+                []
+            ),
+            group: "Device"
+        }))
+    ];
+    return {
+        id: `plugin:${id}`,
+        // The plugin's name once its page has read it; the rail is drawn from the path, which carries only the id.
+        label: nav?.name ?? id,
+        icon: Puzzle,
+        base: pluginHref(id),
+        parent: { label: "Device plugins", href: PLUGINS_BASE }, // i18n-ignore
+        sections
+    };
+}
+
 /** The subject a path is inside, or null when it is not inside one. */
 export function resolveSubapp(pathname: string): AppSubapp | null {
     const slug = orgSlugForPath(pathname);
     if (slug) return orgSubapp(slug);
     const adminApp = adminAppIdForPath(pathname);
     if (adminApp) return adminAppSubapp(adminApp);
+    const plugin = pluginIdForPath(pathname);
+    if (plugin) return pluginSubapp(plugin, null);
     return (
         APP_SUBAPPS.find((sub) =>
             [sub.base, ...(sub.match ?? [])].some(

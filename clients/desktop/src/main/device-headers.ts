@@ -28,14 +28,25 @@ export function deviceHeadersFor(url: string, serverOrigin: string | null, ident
     return headers;
 }
 
-/** Adds the headers to every request the session sends to the active server. */
-export function installDeviceHeaders(target: Session, server: () => string | null): void {
+/**
+ * Adds the headers to every request the session sends to the active server,
+ * and `extra`'s to whatever it names - the access credential of a Polaris
+ * reached on a bare public IP (`shared/access-link`), which has to go with the
+ * probe of an address not yet in use as well. One listener: Electron keeps
+ * only the last one a session was given.
+ */
+export function installDeviceHeaders(
+    target: Session,
+    server: () => string | null,
+    extra: (url: string) => Record<string, string> | null = () => null
+): void {
     let identity: DeviceIdentity | null = null;
     void deviceIdentity().then((read) => {
         identity = read;
     });
     target.webRequest.onBeforeSendHeaders((details, callback) => {
-        const extra = deviceHeadersFor(details.url, server(), identity);
-        callback({ requestHeaders: extra ? { ...details.requestHeaders, ...extra } : details.requestHeaders });
+        const device = deviceHeadersFor(details.url, server(), identity);
+        const more = extra(details.url);
+        callback({ requestHeaders: device || more ? { ...details.requestHeaders, ...device, ...more } : details.requestHeaders });
     });
 }

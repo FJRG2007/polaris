@@ -190,9 +190,10 @@ describe("which computers run it", () => {
         const input = { source: key, fallback: "claude", setting: choice.NATIVE_ENGINE, override: null, known: ["claude"], installed: null, place: "computer" as const };
         expect(choice.engineFor({ ...input, computerNative: false, enabled: false })).toBe("claude");
         expect(choice.engineFor({ ...input, computerNative: true, enabled: false })).toBe(choice.NATIVE_ENGINE);
-        // Automatic, with the switch on: native on a computer that runs it, the CLI on an older one.
+        // The switch on (as shipped): a key-paid model is native's on any computer;
+        // an older app refuses the start with the update as the reason (BUG-0279).
         expect(choice.engineFor({ ...input, setting: null, computerNative: true, enabled: true })).toBe(choice.NATIVE_ENGINE);
-        expect(choice.engineFor({ ...input, setting: null, computerNative: false, enabled: true })).toBe("claude");
+        expect(choice.engineFor({ ...input, setting: null, computerNative: false, enabled: true })).toBe(choice.NATIVE_ENGINE);
     });
 });
 

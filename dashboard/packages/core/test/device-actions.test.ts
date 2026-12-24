@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deviceActionRequestSchema, deviceActionSchema, MAX_DEVICE_ACTION_TOTAL_DELAY_MS, pluginActionRefSchema, readActionRef } from "../src/device-plugins";
+import { deviceActionRequestSchema, deviceActionSchema, MAX_DEVICE_ACTION_TOTAL_DELAY_MS, pluginActionRefSchema, polarisStepSchema, readActionRef } from "../src/device-plugins";
 
 const action = (steps: unknown[], extra: Record<string, unknown> = {}) => ({ id: "a1", name: "Open notes", steps, ...extra });
 
@@ -51,6 +51,42 @@ describe("custom device actions", () => {
         for (const bad of ["custom:", "custom:../x", "launcher:page:chat", "launcher:url:https://x", "rm -rf"]) expect(readActionRef(bad), bad).toBeNull();
         expect(pluginActionRefSchema.safeParse("custom:a1").success).toBe(true);
         expect(pluginActionRefSchema.safeParse("call.record").success).toBe(false);
+    });
+
+    it("keeps an action saved before Polaris steps existed exactly as it was", () => {
+        const saved = action([{ kind: "launcher", entry: "page:/chat" }, { kind: "delay", ms: 100 }, { kind: "polaris", action: "call.mic" }]);
+        expect(deviceActionSchema.parse(saved)).toEqual(saved);
+    });
+
+    it("takes a Polaris automation and a Polaris action, with defaults", () => {
+        const id = "5b0b8f8e-3c43-4d55-8a3e-2f4f6f0c9a11";
+        const parsed = deviceActionSchema.parse(
+            action([
+                { kind: "automation", automation: id },
+                { kind: "action", action: "chat.send", options: { conversationId: "c1", text: "On my way\nback soon" }, label: "Send a chat message" },
+                { kind: "action", action: "tool.places_set" }
+            ])
+        );
+        expect(parsed.steps[0]).toEqual({ kind: "automation", automation: id, label: "" });
+        expect(parsed.steps[1]).toMatchObject({ kind: "action", options: { text: "On my way\nback soon" } });
+        expect(parsed.steps[2]).toEqual({ kind: "action", action: "tool.places_set", options: {}, label: "" });
+    });
+
+    it("refuses a Polaris step it could not run safely", () => {
+        const tooMany = Object.fromEntries(Array.from({ length: 21 }, (_, at) => [`k${at}`, 1]));
+        for (const step of [
+            { kind: "automation", automation: "not-an-id" },
+            { kind: "action", action: "Chat.Send" },
+            { kind: "action", action: "nodot" },
+            { kind: "action", action: "chat.send", options: { "bad key": "x" } },
+            { kind: "action", action: "chat.send", options: { text: "bell\u0007" } },
+            { kind: "action", action: "chat.send", options: { nested: { a: 1 } } },
+            { kind: "action", action: "chat.send", options: tooMany },
+            { kind: "action", action: "chat.send", label: "two\nlines" }
+        ]) {
+            expect(polarisStepSchema.safeParse(step).success, JSON.stringify(step)).toBe(false);
+            expect(deviceActionSchema.safeParse(action([step])).success, JSON.stringify(step)).toBe(false);
+        }
     });
 
     it("checks each request the page sends", () => {

@@ -18,15 +18,15 @@ const workspaceRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const coreRoot = join(workspaceRoot, "packages", "core");
 const coreSourceTest = new RegExp(`${join(coreRoot, "src").replace(/[\\/]/g, "[\\\\/]")}[\\\\/]`);
 const coreSourceAliases = Object.fromEntries(
-    Object.entries(JSON.parse(readFileSync(join(coreRoot, "package.json"), "utf8")).exports).flatMap(
-        ([subpath, target]) => {
-            const built = typeof target === "string" ? target : target?.import;
-            const match = typeof built === "string" ? /^\.\/dist\/(.+)\.js$/.exec(built) : null;
-            const source = match ? join(coreRoot, "src", `${match[1]}.ts`) : null;
-            if (!source || !existsSync(source)) return [];
-            return [[`@polaris/core${subpath.slice(1)}$`, source]];
-        }
-    )
+    Object.entries(
+        JSON.parse(readFileSync(join(coreRoot, "package.json"), "utf8")).exports
+    ).flatMap(([subpath, target]) => {
+        const built = typeof target === "string" ? target : target?.import;
+        const match = typeof built === "string" ? /^\.\/dist\/(.+)\.js$/.exec(built) : null;
+        const source = match ? join(coreRoot, "src", `${match[1]}.ts`) : null;
+        if (!source || !existsSync(source)) return [];
+        return [[`@polaris/core${subpath.slice(1)}$`, source]];
+    })
 );
 
 /** Every path except a published calendar's embed, a shared analytics link's
@@ -91,7 +91,8 @@ export const TOKEN_PATH_PREFIXES = [
     "sa",
     "t",
     "tr",
-    "vs"
+    "vs",
+    "w"
 ];
 
 /** The CLI protocol versions this server speaks, oldest-newest. Written out
@@ -111,11 +112,16 @@ const BUILD_STAMP = BUILD_SHA
     ? createHash("sha256").update(BUILD_SHA).digest("hex").slice(0, 16)
     : Date.now().toString(36);
 
+/** How many static generation workers `next build` may start (see `experimental`). */
+const BUILD_CPUS = Number.parseInt(process.env.POLARIS_BUILD_CPUS ?? "", 10);
+
 /** How long webpack keeps a compile cache entry no build has read (see `webpack`). */
 const WEBPACK_CACHE_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 
 /** @type {import("next").NextConfig} */
 const nextConfig = {
+    // No `X-Powered-By: Next.js` on every response: it names the stack for nothing.
+    poweredByHeader: false,
     output: "standalone",
     reactStrictMode: true,
     // A Code session's preview (`/api/agents/preview/...`) is somebody's web
@@ -132,10 +138,19 @@ const nextConfig = {
     // build (any lockfile change empties .next/cache) died at CI's 6 GB cap. The
     // worker runs each compilation in a process of its own and frees it after;
     // the memory optimizations trade a little build time for a smaller peak.
+    //
+    // After the compile, "Collecting page data" and "Generating static pages" run
+    // in `experimental.cpus` worker processes (cores - 1 by default: 3 on a CI
+    // runner), each with Node's default heap. POLARIS_BUILD_CPUS caps them where a
+    // CI job sets it; unset, Next picks as before. They are not the build's peak:
+    // CI sampled them at about 1.3 GB each, against 14 GB for the server
+    // compilation's worker while it held a compile cache (see the `webpack` hook
+    // below, and BUG-0308).
     experimental: {
         serverActions: { bodySizeLimit: "32mb" },
         webpackBuildWorker: true,
-        webpackMemoryOptimizations: true
+        webpackMemoryOptimizations: true,
+        ...(BUILD_CPUS > 0 ? { cpus: BUILD_CPUS } : {})
     },
     // CI's checks job runs ESLint over these same sources beside the app build, so
     // linting again inside `next build` proved nothing new. Skipped only where that
@@ -239,6 +254,8 @@ const nextConfig = {
         { source: "/overview", destination: "/home", permanent: false },
         // The Drive overview was folded away; a saved link lands on the files.
         { source: "/drive/overview", destination: "/drive", permanent: false },
+        // The encrypted files open as a location of the Drive explorer now.
+        { source: "/drive/encrypted", destination: "/drive?c=encrypted%3Adrive", permanent: false },
         // The chat settings moved under Polaris apps > Chat > Settings. Kept for
         // good, temporary for the reason above.
         { source: "/admin/chat", destination: "/admin/apps/chat/settings", permanent: false },
@@ -266,6 +283,7 @@ const nextConfig = {
             ["/apps/mail-server", "/mail-server"],
             ["/apps/games", "/game-servers"],
             ["/apps/analytics", "/analytics"],
+            ["/apps/firewall", "/firewall"],
             ["/apps/telemetry", "/telemetry"]
         ].flatMap(([source, destination]) => [
             { source, destination, permanent: false },
@@ -355,7 +373,7 @@ const nextConfig = {
         // forwarding blindly says nothing about whether the project exists.
         {
             source: "/apps/deploy/:projectId/firewall",
-            destination: "/apps/firewall?scope=project&id=:projectId",
+            destination: "/firewall?scope=project&id=:projectId",
             permanent: false
         }
     ],
@@ -408,6 +426,9 @@ const nextConfig = {
             source,
             headers: [
                 { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
+                // A response is read as the type it declares: a file served here is
+                // never taken for a script because of what it looks like.
+                { key: "X-Content-Type-Options", value: "nosniff" },
                 { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" }
             ]
         })),
@@ -421,6 +442,19 @@ const nextConfig = {
                 {
                     key: "Content-Security-Policy",
                     value: `frame-ancestors 'self'; frame-src 'self' ${PLAYER_ORIGINS.join(" ")} polaris-plugin: polaris-addon:`
+                },
+                { key: "X-Frame-Options", value: "SAMEORIGIN" }
+            ]
+        },
+        // The heatmap viewer frames the site being measured, which is the one place
+        // Polaris draws somebody else's page. Only this screen may; it is still never
+        // framed by another site, and the frame gets a sandbox of its own.
+        {
+            source: "/analytics/heatmaps",
+            headers: [
+                {
+                    key: "Content-Security-Policy",
+                    value: `frame-ancestors 'self'; frame-src 'self' https: ${PLAYER_ORIGINS.join(" ")}`
                 },
                 { key: "X-Frame-Options", value: "SAMEORIGIN" }
             ]
@@ -515,8 +549,16 @@ const nextConfig = {
         // global Web Crypto is missing. A tab always has it, but webpack cannot
         // read a `node:` URL for the browser and fails the whole build on it.
         if (!isServer) {
-            const browserCrypto = join(dirname(fileURLToPath(import.meta.url)), "scripts", "browser-node-crypto.mjs");
-            config.plugins.push(new webpack.NormalModuleReplacementPlugin(/^node:crypto$/, (resource) => { resource.request = browserCrypto; }));
+            const browserCrypto = join(
+                dirname(fileURLToPath(import.meta.url)),
+                "scripts",
+                "browser-node-crypto.mjs"
+            );
+            config.plugins.push(
+                new webpack.NormalModuleReplacementPlugin(/^node:crypto$/, (resource) => {
+                    resource.request = browserCrypto;
+                })
+            );
         }
         // The production compile cache is carried from one CI build to the next
         // (dashboard-ci.yml), and webpack keeps an entry it has not used for 60
@@ -532,7 +574,11 @@ const nextConfig = {
         // The image build (docker/Dockerfile) starts from an empty .next and never
         // keeps it, so a compile cache there is only written, never read. Holding
         // and serializing it is what pushed the compile past the memory of CI's
-        // runner and the box that builds an update.
+        // runner and the box that builds an update: Next keeps every cache entry in
+        // memory for the whole production compile (`maxMemoryGenerations:
+        // Infinity`) and writes them all at the end. Measured on one tree, 14.7 GB
+        // with the cache and 8.3 GB without. CI's builds turn it off too
+        // (BUG-0308). The compiled output is the same either way.
         if (!dev && process.env.POLARIS_BUILD_COMPILE_CACHE === "off") config.cache = false;
         return config;
     }

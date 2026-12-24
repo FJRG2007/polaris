@@ -12,11 +12,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConnectivityReport } from "@/lib/connectivity/outage-tracker";
 
 let report: ConnectivityReport | null = null;
+// What the speed card's own read answers; `undefined` is a server from before
+// speed tests, which answers that URL with something else entirely.
+let speed: unknown = null;
 
 vi.mock("@/components/use-live-resource", () => ({
-    useLiveResource: () => ({
-        data: report,
-        loading: report === null,
+    useLiveResource: ({ url }: { url: string }) => ({
+        data: url.includes("/speed") ? speed : report,
+        loading: (url.includes("/speed") ? speed : report) === null,
         error: null,
         stale: null,
         refreshing: false,
@@ -100,6 +103,30 @@ function sample(): ConnectivityReport {
 
 beforeEach(() => {
     report = null;
+    speed = null;
+});
+
+describe("the speed card", () => {
+    it("waits in a skeleton of its own while its read is out", () => {
+        report = sample();
+        const html = renderToStaticMarkup(withMessages(<ConnectivityView admin />));
+        expect(html).toContain("Line speed");
+        expect(html).toContain("animate-pulse");
+    });
+
+    it("takes an answer without speed fields as no tests yet, never a crash", () => {
+        report = sample();
+        speed = { now: iso(NOW) };
+        const html = renderToStaticMarkup(withMessages(<ConnectivityView admin />));
+        expect(html).toContain("Line speed");
+        expect(html).toContain("Online");
+    });
+
+    it("is not offered to somebody who cannot run it", () => {
+        report = sample();
+        const html = renderToStaticMarkup(withMessages(<ConnectivityView admin={false} />));
+        expect(html).not.toContain("Line speed");
+    });
 });
 
 describe("the first paint", () => {

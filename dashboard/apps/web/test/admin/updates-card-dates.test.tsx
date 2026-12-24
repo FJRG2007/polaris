@@ -31,6 +31,7 @@ vi.mock("@/app/(app)/admin/updates/actions", () => ({
     updateReportAction: async () => ({ url: "" })
 }));
 vi.mock("@/lib/new-build", () => ({ checkForNewBuild: vi.fn(async () => false) }));
+vi.mock("@/app/(app)/account/step-up-actions", () => ({ proveStepUpAction: async () => ({}) }));
 
 const { UpdatesView } = await import("@/app/(app)/admin/updates/updates-view");
 

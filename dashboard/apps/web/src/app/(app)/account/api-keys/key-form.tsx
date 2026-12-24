@@ -56,6 +56,7 @@ import {
     type Permission,
     type UserAgentRules
 } from "@polaris/core";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** The Select value that swaps the fixed spans for a date of the user's choosing. */
 const CUSTOM_EXPIRY = "custom";
@@ -68,6 +69,9 @@ const KEEP_EXPIRY = "keep";
 function expiryLabel(days: number, t: NamespaceTranslator<"account">): string {
     return days === 0 ? t("apiKeys.form.neverExpires") : t("apiKeys.form.days", { count: days });
 }
+
+/** The Select value for a key that follows no client profile. */
+const NO_PROFILE = "none";
 
 /** A picked day expires at the end of it, local time - the day itself still works. */
 function endOfDay(date: string): Date | null {
@@ -88,11 +92,17 @@ export function KeyForm({
     groups,
     availableScopes,
     /** The key being changed, or null on the page that mints one. */
-    editing
+    editing,
+    polarProfiles,
+    polarProfileId
 }: {
     groups: AccessGroupView[];
     availableScopes: Permission[];
     editing: ApiKeyView | null;
+    /** The client profiles this account has, or null when it cannot use Polar. */
+    polarProfiles: { id: string; name: string }[] | null;
+    /** The profile the key is bound to now. */
+    polarProfileId: string | null;
 }) {
     const router = useRouter();
     const t = useTranslations("account");
@@ -123,6 +133,7 @@ export function KeyForm({
               }
             : EMPTY_CLIENT_RULES
     );
+    const [profile, setProfile] = useState(polarProfileId ?? NO_PROFILE);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     /** The value, for the moment it exists. */
@@ -159,7 +170,8 @@ export function KeyForm({
         scopes: new Set(scopes),
         keeping,
         rules,
-        clients
+        clients,
+        profile
     };
     // What the key held when this page opened: an edit that ends where it started saves nothing.
     const [loaded] = useState(() => values);
@@ -174,7 +186,8 @@ export function KeyForm({
             environment,
             scopes: expandPermissions(scopes),
             ...rules,
-            ...clients
+            ...clients,
+            ...(polarProfiles ? { polarProfileId: profile === NO_PROFILE ? null : profile } : {})
         };
 
         if (editing) {
@@ -230,7 +243,7 @@ export function KeyForm({
                             <Button
                                 variant="outline"
                                 onClick={() => {
-                                    void navigator.clipboard.writeText(issued).then(() => {
+                                    void writeClipboardText(issued).then(() => {
                                         setCopied(true);
                                         setTimeout(() => setCopied(false), 2000);
                                     });
@@ -347,6 +360,20 @@ export function KeyForm({
             >
                 <ScopePicker available={availableScopes} selected={scopes} onChange={setScopes} />
             </FormSection>
+
+            {polarProfiles && expandPermissions(scopes).includes("polar.use") ? (
+                <FormSection title={t("apiKeys.polar.keyProfile.title")} hint={t("apiKeys.polar.keyProfile.hint")}>
+                    <Select
+                        value={profile}
+                        onValueChange={setProfile}
+                        aria-label={t("apiKeys.polar.profiles.label")}
+                        options={[
+                            { value: NO_PROFILE, label: t("apiKeys.polar.profiles.none") },
+                            ...polarProfiles.map((entry) => ({ value: entry.id, label: entry.name }))
+                        ]}
+                    />
+                </FormSection>
+            ) : null}
 
             <FormSection title={t("apiKeys.form.where.title")} hint={t("apiKeys.form.where.hint")}>
                 <AccessRulesEditor value={rules} groups={groups} onChange={setRules} />

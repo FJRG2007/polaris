@@ -35,12 +35,14 @@ import type { TapoControls } from "../lib/camera-control-kinds";
 import { DetectionBox } from "./detection-box";
 import { boxLabel } from "./detection-label";
 import { usePlacesT } from "./use-places-t";
+import { hostUi } from "@polaris/app-host/client";
 import { useDetections } from "./use-detections";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useZoomPan } from "@polaris/ui/use-zoom-pan";
 import type { CameraView } from "../lib/cameras";
 import {
     Camera,
+    Loader2,
     Maximize2,
     Minimize2,
     Pause,
@@ -64,7 +66,10 @@ import {
     type Transport
 } from "../lib/player";
 import { playLive } from "../lib/live-player";
+import { drawsFromBattery } from "../lib/camera-models";
+import { WAKE_WINDOW_MS, wakeState } from "../lib/camera-wake";
 import { useReconnect } from "./use-reconnect";
+import { reportStall, routeLabel, useCameraRoutes } from "./use-camera-routes";
 import { streamBox, streamShape, viewerFrame } from "../lib/viewer-shape";
 
 /**
@@ -119,6 +124,8 @@ const MOVING_WIDTH = 640;
  *  enough to reach one, short enough not to sit over the picture. */
 const CHROME_LINGER_MS = 2500;
 
+const { CastButton } = hostUi.castButton;
+
 export function CameraViewer({
     camera,
     canControl,
@@ -169,6 +176,15 @@ export function CameraViewer({
     const [playing, setPlaying] = useState(false);
     const [trying, setTrying] = useState(true);
     const reconnect = useReconnect();
+    /**
+     * A battery camera is asleep until this opens it, and its first connections
+     * fail for a few seconds while it wakes. The window is how long that is
+     * waited out - saying "waking" and carrying on trying - before the view says
+     * the camera is asleep or out of reach. `wakeRound` restarts it.
+     */
+    const battery = drawsFromBattery(camera.power);
+    const [wakeOver, setWakeOver] = useState(false);
+    const [wakeRound, setWakeRound] = useState(0);
     const [transport, setTransport] = useState<Transport>("mse");
     /**
      * The picture the tile this was opened from was showing, if there was one.
@@ -193,6 +209,30 @@ export function CameraViewer({
     const boxes = useDetections(watching, true)[camera.id] ?? [];
 
     useEffect(() => setTransport(preferredTransport()), []);
+
+    // The window closing ends the attempts as well as the wording: a camera
+    // that has not woken in twenty seconds is not helped by being asked every
+    // few seconds after that, and each ask is charge.
+    useEffect(() => {
+        if (!battery || playing) return;
+        setWakeOver(false);
+        const closing = setTimeout(() => {
+            setWakeOver(true);
+            setTrying(false);
+        }, WAKE_WINDOW_MS);
+        return () => clearTimeout(closing);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- `playing`
+        // only cancels it; a stream dropping later starts no new window.
+    }, [battery, wakeRound]);
+    useEffect(() => {
+        if (playing) setWakeOver(false);
+    }, [playing]);
+    const waking = wakeState({
+        battery,
+        playing,
+        drawn,
+        windowOver: wakeOver
+    });
 
     // The frame's own shape, and every time it changes: entering fullscreen, a
     // dialog that resized, a phone turned on its side.
@@ -239,9 +279,10 @@ export function CameraViewer({
     /** The next format, then nothing. Giving up on the stream is not giving up
      *  on the camera: the frames are on screen and keep coming. A stream that
      *  had started and then dropped is reconnected as it was instead. */
-    const failed = (started = false) => {
+    const failed = (started = false, stalled = started) => {
         setPlaying(false);
         setHeld(null);
+        if (stalled) reportStall(camera.id);
         if (reconnect.dropped(started)) return;
         const next = nextTransport(transport);
         if (!next) {
@@ -252,6 +293,34 @@ export function CameraViewer({
     };
     const failedRef = useRef(failed);
     failedRef.current = failed;
+    /** When the stream on screen last started playing. */
+    const startedAt = useRef(0);
+
+    /** The route carrying the camera, measured while this is open. When it
+     *  changes under a playing stream, the stream is reconnected onto it at
+     *  once rather than left on a route the camera has been moved off. */
+    const routes = useCameraRoutes(camera.id, {
+        enabled: true,
+        video: videoElement,
+        onSwitch: (_route, since) => {
+            // A stream that started since then was already opened on the new
+            // route (the failover happened in its own request), so it is left.
+            // Otherwise it is reconnected - not reported as a stall, since the
+            // route it is moving to did nothing wrong.
+            if (playing && startedAt.current < since) failedRef.current(true, false);
+        }
+    });
+    const activeRoute = routes.status?.routes.find((route) => route.id === routes.status?.active);
+    const routeLine = activeRoute
+        ? [
+              routeLabel(t, activeRoute),
+              activeRoute.quality.height
+                  ? t("cameraRoutes.resolution", { height: activeRoute.quality.height })
+                  : null
+          ]
+              .filter(Boolean)
+              .join(" - ")
+        : null;
 
     /** Anything the element does that proves the stream is alive, so the clock
      *  below runs against silence rather than against the picture. */
@@ -369,7 +438,6 @@ export function CameraViewer({
             failedRef.current(started)
         );
     }, [videoElement, camera.id, transport, trying, paused, reconnect.waiting]);
-
 
     useEffect(() => {
         const element = video.current;
@@ -508,7 +576,7 @@ export function CameraViewer({
                                     return;
                                 }
                                 setDrawn(false);
-                                if (!playing) after(FRAME_RETRY_MS);
+                                if (!playing && !wakeOver) after(FRAME_RETRY_MS);
                             }}
                         />
                         {trying ? (
@@ -557,6 +625,7 @@ export function CameraViewer({
                                 onPlaying={() => {
                                     setPlaying(true);
                                     setHeld(null);
+                                    startedAt.current = Date.now();
                                     reconnect.played();
                                 }}
                                 onError={() => failed(playing)}
@@ -574,7 +643,33 @@ export function CameraViewer({
                         ))}
                     </div>
 
-                    {drawn === false && !playing ? (
+                    {waking === "waking" ? (
+                        <span
+                            role="status"
+                            className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 text-white/70"
+                        >
+                            <Loader2 className="size-6 shrink-0 animate-spin" />
+                            <span className="text-[0.75rem]">{t("viewer.waking")}</span>
+                        </span>
+                    ) : waking === "asleep" ? (
+                        <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center text-white/70">
+                            <Camera className="size-6 shrink-0" />
+                            <span className="text-[0.75rem]">{t("viewer.asleep")}</span>
+                            <button
+                                type="button"
+                                className="rounded-md bg-white/10 px-2.5 py-1 text-[0.75rem] text-white hover:bg-white/20"
+                                onClick={() => {
+                                    setDrawn(null);
+                                    setTransport(preferredTransport());
+                                    setTrying(true);
+                                    setWakeRound((value) => value + 1);
+                                    after(0);
+                                }}
+                            >
+                                {t("viewer.tryAgain")}
+                            </button>
+                        </span>
+                    ) : drawn === false && !playing ? (
                         <span className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 text-white/70">
                             <Camera className="size-6 shrink-0" />
                             <span className="text-[0.75rem]">{t("viewer.notAnswering")}</span>
@@ -636,8 +731,32 @@ export function CameraViewer({
                                     {camera.zone}
                                 </p>
                             ) : null}
+                            {routeLine ? (
+                                <p
+                                    className="truncate text-[0.6875rem] text-white/70"
+                                    title={routeLine}
+                                >
+                                    {routeLine}
+                                </p>
+                            ) : null}
                         </div>
                     </div>
+
+                    {/* Quiet, and only for a moment: the picture carried on,
+                        and this is the one sentence that says why it blinked. */}
+                    <span
+                        aria-live="polite"
+                        className={cn(
+                            "pointer-events-none absolute left-1/2 top-3 max-w-[calc(100%-7rem)] -translate-x-1/2 truncate rounded-full bg-black/70 px-2.5 py-1 text-[0.6875rem] text-white/80 transition-opacity",
+                            routes.switchedTo ? "opacity-100" : "opacity-0"
+                        )}
+                    >
+                        {routes.switchedTo
+                            ? t("cameraRoutes.switched", {
+                                  route: routeLabel(t, routes.switchedTo)
+                              })
+                            : null}
+                    </span>
 
                     {/* The controls a live picture has, in the corner a live
                         picture has them in. Icon-only and faded until somebody
@@ -702,6 +821,14 @@ export function CameraViewer({
                         {camera.talk !== "no" && canControl ? (
                             <TalkControl cameraId={camera.id} support={camera.talk} />
                         ) : null}
+                        <CastButton
+                            source={{
+                                kind: "app",
+                                path: streamSrc(camera.id, "main", "mp4"),
+                                live: true
+                            }}
+                            title={camera.name}
+                        />
                         <Control
                             label={t("viewer.zoomOut")}
                             disabled={!look.zoomed}
@@ -709,10 +836,7 @@ export function CameraViewer({
                         >
                             <ZoomOut className="size-4 shrink-0" />
                         </Control>
-                        <Control
-                            label={t("viewer.zoomIn")}
-                            onClick={look.zoomIn}
-                        >
+                        <Control label={t("viewer.zoomIn")} onClick={look.zoomIn}>
                             <ZoomIn className="size-4 shrink-0" />
                         </Control>
                         {/* Said rather than left to be worked out: a picture that

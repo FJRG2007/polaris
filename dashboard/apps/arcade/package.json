@@ -61,7 +61,8 @@
                 "es-ES": "Abre un juego desde la página de Juegos, o empieza uno en una llamada y todos los que estén pueden unirse y verse jugar. Los juegos se ejecutan en el navegador y nada se ejecuta en tus servidores. Los administradores eligen quién puede jugar y quién puede jugar en llamadas."
             },
             "permissions": [
-                "arcade.open"
+                "arcade.open",
+                "arcade.calls"
             ],
             "category": "Games",
             "icon": "Joystick",
@@ -84,6 +85,33 @@
                     "en-US": "Play on your own, or together from a call",
                     "es-ES": "Juega solo o con otros desde una llamada"
                 }
+            },
+            "sections": [],
+            "permissionDefs": [],
+            "events": [],
+            "automationSteps": [],
+            "automationNodes": [],
+            "notificationKinds": [],
+            "mcpTools": [],
+            "mcpSearch": [],
+            "mcpResources": [],
+            "mcpPrompts": [],
+            "polarTools": [],
+            "launcherCommands": [],
+            "chatCommands": [],
+            "chatComponents": [],
+            "deepLinks": [],
+            "auditTypes": [],
+            "settingsAt": null,
+            "userSettingsAt": null,
+            "apiRoutes": [],
+            "provides": {
+                "overviewCards": [],
+                "deckActions": [],
+                "automationNodes": [],
+                "backupSources": [],
+                "favorites": false,
+                "searchRecords": false
             }
         }
     },

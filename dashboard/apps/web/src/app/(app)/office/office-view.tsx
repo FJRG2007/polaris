@@ -22,6 +22,7 @@ import * as core from "@polaris/core";
 import { useRouter } from "next/navigation";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useShelfScope } from "@/components/shelf-scope";
+import { PERSONAL_SHELF } from "@/lib/shelf";
 import { RelativeTime } from "@/components/relative-time";
 import { asFiles } from "@/components/file-picker/as-files";
 import type { OfficeDocumentView } from "@/lib/office/documents";
@@ -48,8 +49,11 @@ import {
     Trash2,
     Undo2,
     Users,
-    Workflow
+    Workflow,
+    FolderOpen
 } from "lucide-react";
+import { useFileDrop } from "./local/use-file-drop";
+import { handOver } from "@/lib/office/local-files";
 import {
     archiveDocumentAction,
     createDocumentAction,
@@ -83,7 +87,7 @@ const KIND_ICONS: Record<core.OfficeKind, typeof FileText> = {
 /** The color each kind carries, which is the whole of how a list of five kinds
  *  is scanned. Deliberately the same five everywhere they appear. */
 const KIND_TONES: Record<core.OfficeKind, string> = {
-    doc: "text-info",
+    doc: "text-blue-400",
     sheet: "text-success",
     slides: "text-warning",
     diagram: "text-primary",
@@ -128,6 +132,10 @@ export function OfficeView({
     const router = useRouter();
     const toast = useToast();
     const on = useShelfScope();
+    // The organization a new document goes to: none on the personal shelf, whose
+    // id is a word rather than an organization's, and which the server refused
+    // as "not an organization you can create for".
+    const orgOn = on === PERSONAL_SHELF ? null : on;
     const [documents, setDocuments] = useState<OfficeDocumentView[] | null>(null);
     const [sort, setSort] = useState<core.OfficeSort>(core.DEFAULT_OFFICE_SORT);
     const [query, setQuery] = useState("");
@@ -232,6 +240,13 @@ export function OfficeView({
         return () => clearTimeout(timer);
     }, [load, query]);
 
+    // Dropped here, a file is opened where it is rather than uploaded: that
+    // is what Import is for.
+    useFileDrop((chosen) => {
+        handOver(chosen);
+        router.push("/office/local");
+    });
+
     const shown = useMemo(
         () => (documents ?? []).filter((row) => !sharedOnly || row.shared),
         [documents, sharedOnly]
@@ -263,7 +278,7 @@ export function OfficeView({
                 for (const file of files) {
                     const form = new FormData();
                     form.set("file", file);
-                    if (on) form.set("orgId", on);
+                    if (orgOn) form.set("orgId", orgOn);
                     const answer = await fetch("/api/office/import", {
                         method: "POST",
                         body: form
@@ -272,6 +287,7 @@ export function OfficeView({
                         id?: string;
                         kind?: core.OfficeKind;
                         error?: string;
+                        notice?: string;
                     } | null;
                     if (!answer.ok || !body?.id || !body.kind) {
                         toast.show({
@@ -279,6 +295,7 @@ export function OfficeView({
                         });
                         continue;
                     }
+                    if (body.notice) toast.show({ title: body.notice });
                     opened.push({ id: body.id, kind: body.kind });
                 }
 
@@ -382,6 +399,12 @@ export function OfficeView({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+                <Button size="sm" variant="ghost" asChild>
+                    <Link href="/office/local">
+                        <FolderOpen className="size-4 shrink-0" aria-hidden />
+                        {t("local.open")}
+                    </Link>
+                </Button>
                 <div className="relative min-w-0 flex-1 basis-64">
                     <Search
                         className="pointer-events-none absolute start-2 top-1/2 size-4 shrink-0 -translate-y-1/2 text-foreground-subtle"
@@ -513,7 +536,7 @@ export function OfficeView({
             )}
 
             {fromGoogle ? (
-                <GoogleImportDialog orgId={on ?? null} onClose={() => setFromGoogle(false)} />
+                <GoogleImportDialog orgId={orgOn} onClose={() => setFromGoogle(false)} />
             ) : null}
 
             {importing ? (

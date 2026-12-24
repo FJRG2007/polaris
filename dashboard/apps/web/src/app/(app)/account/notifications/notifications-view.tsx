@@ -401,7 +401,7 @@ function NotificationRow({
         <li
             ref={element}
             className={cn(
-                "flex flex-wrap items-start gap-x-2.5 px-3 py-2.5",
+                "flex flex-wrap gap-y-2 items-start gap-x-2.5 px-3 py-2.5",
                 !row.read && "bg-primary/5",
                 picked && "bg-primary/10",
                 expanded && "bg-muted/40"
@@ -414,7 +414,7 @@ function NotificationRow({
                 aria-label={t("history.selectRow", { title: row.title })}
             />
             <NotificationFace row={row} className="mt-0.5" />
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-[1_1_16rem]">
                 {/* The title opens the notice here rather than leaving for its
                     page: what happened is read first, and "Open ..." below goes
                     to the record once that is what is wanted. */}

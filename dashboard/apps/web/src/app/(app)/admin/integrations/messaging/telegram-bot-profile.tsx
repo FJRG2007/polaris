@@ -134,8 +134,8 @@ export function TelegramBotProfile({ channelId }: { channelId: string }) {
             </div>
             {loadError ? (
                 <div className="flex flex-wrap items-center gap-2">
-                    <p className={cn(settingType.error, "min-w-0 flex-1")}>{loadError}</p>
-                    <Button type="button" size="sm" variant="secondary" onClick={() => void load()}>
+                    <p className={cn(settingType.error, "min-w-0 flex-[1_1_16rem]")}>{loadError}</p>
+                    <Button className="ms-auto" type="button" size="sm" variant="secondary" onClick={() => void load()}>
                         {t("messaging.botProfile.retry")}
                     </Button>
                 </div>

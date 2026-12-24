@@ -36,7 +36,7 @@
  */
 
 import { apiPermission } from "@/lib/api-session";
-import { siteHost } from "@/lib/site-logo/site";
+import { siteHost } from "@polaris/core/site-host";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { resolveAvatar } from "@/lib/avatar-service";
 import { deadline } from "@/lib/concurrency-gate";

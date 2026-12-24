@@ -33,6 +33,21 @@ type Load =
 /** Monday first: what most of the places a booking page is sent to expect. */
 const FIRST_DAY = 1;
 
+/** Times the server started reading with the page itself, for the window it
+ *  chose: used for the month that window covers instead of a second request. */
+export interface InitialSlots {
+    readonly from: string;
+    readonly to: string;
+    readonly slots: Promise<SlotView[] | null>;
+}
+
+/** Whether a slot overlaps one of these busy times. */
+function overlaps(slot: SlotView, busy: readonly SlotView[]): boolean {
+    const start = Date.parse(slot.start);
+    const end = Date.parse(slot.end);
+    return busy.some((interval) => Date.parse(interval.start) < end && Date.parse(interval.end) > start);
+}
+
 export function SlotPicker({
     slug,
     zone,
@@ -40,7 +55,14 @@ export function SlotPicker({
     horizonDays,
     selected,
     onPick,
-    revision = 0
+    revision = 0,
+    initial = null,
+    code = "",
+    manageToken = "",
+    busy = [],
+    duration,
+    once = "",
+    zoneLocked = false
 }: {
     slug: string;
     zone: string;
@@ -52,6 +74,19 @@ export function SlotPicker({
     /** Bumped when the offered times are known to have changed (a slot was
      *  just taken): what was kept is read again. */
     revision?: number;
+    initial?: InitialSlots | null;
+    /** The page's access code, when it has one. */
+    code?: string;
+    /** A booking's manage link, which opens its page's times without a code. */
+    manageToken?: string;
+    /** The signed-in visitor's own busy time: those slots are marked. */
+    busy?: readonly SlotView[];
+    /** The length picked, on a page that offers several; absent is the page's own. */
+    duration?: number;
+    /** A single-use link's token, which opens the page's times like a code. */
+    once?: string;
+    /** The page keeps its own zone: the visitor sees it but cannot change it. */
+    zoneLocked?: boolean;
 }) {
     const t = useCalendarT();
     const locale = hostUi.i18nProvider.useLocale();
@@ -65,7 +100,7 @@ export function SlotPicker({
     const kept = useRef(new Map<string, SlotView[]>());
 
     useEffect(() => {
-        const key = `${month}|${zone}|${revision}`;
+        const key = `${month}|${zone}|${revision}|${duration ?? ""}`;
         const held = kept.current.get(key);
         if (held && turn === 0) {
             setLoad({ status: "ready", slots: held });
@@ -75,17 +110,40 @@ export function SlotPicker({
         setLoad({ status: "loading" });
         const from = dayStart(month, zone).toISOString();
         const to = dayStart(addMonths(month, 1), zone).toISOString();
-        fetch(
-            `/api/calendar/book/${encodeURIComponent(slug)}?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
-            { signal: controller.signal }
-        )
-            .then(async (response) => {
+        const inside = (slot: SlotView) => slot.start >= from && slot.start < to;
+        const covered =
+            initial !== null &&
+            turn === 0 &&
+            revision === 0 &&
+            duration === undefined &&
+            Date.parse(initial.from) <= Date.parse(from) &&
+            Date.parse(initial.to) >= Date.parse(to);
+        const read = (): Promise<SlotView[]> =>
+            fetch(
+                `/api/calendar/book/${encodeURIComponent(slug)}?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}${duration ? `&duration=${duration}` : ""}`,
+                {
+                    signal: controller.signal,
+                    headers: {
+                        ...(code ? { "x-booking-code": code } : {}),
+                        ...(manageToken ? { "x-booking-manage": manageToken } : {}),
+                        ...(once ? { "x-booking-once": once } : {})
+                    }
+                }
+            ).then(async (response) => {
                 if (response.status === 429) throw new Error(t("booking.slowDown"));
                 if (response.status === 404) throw new Error(t("booking.pageGone"));
                 if (!response.ok) throw new Error(t("booking.slotsFailed"));
                 const body = (await response.json()) as { slots: SlotView[] };
-                kept.current.set(key, body.slots);
-                setLoad({ status: "ready", slots: body.slots });
+                return body.slots;
+            });
+        (covered
+            ? initial.slots.then((found) => (found ? found.filter(inside) : read()))
+            : read()
+        )
+            .then((slots) => {
+                if (controller.signal.aborted) return;
+                kept.current.set(key, slots);
+                setLoad({ status: "ready", slots });
             })
             .catch((caught: unknown) => {
                 if (controller.signal.aborted) return;
@@ -96,7 +154,7 @@ export function SlotPicker({
             });
         return () => controller.abort();
         // `t` is stable for a page; the month, the zone and a retry decide a read.
-    }, [slug, month, zone, turn, revision]);
+    }, [slug, month, zone, turn, revision, code, manageToken, duration, once]);
 
     const byDay = useMemo(() => {
         const found = new Map<string, SlotView[]>();
@@ -120,6 +178,16 @@ export function SlotPicker({
     return (
         <div className="flex flex-col gap-4">
             <div className="flex flex-col gap-2">
+                {zoneLocked ? (
+                    <span className="flex w-fit max-w-full items-center gap-1.5 text-xs text-muted-foreground">
+                        <Globe className="size-3.5 shrink-0" />
+                        <span className="truncate">
+                            {t("booking.timesInLocked", {
+                                zone: engine.zoneLabel(zone, new Date(), locale)
+                            })}
+                        </span>
+                    </span>
+                ) : (
                 <button
                     type="button"
                     onClick={() => setZoneOpen((open) => !open)}
@@ -131,7 +199,8 @@ export function SlotPicker({
                         {t("booking.timesIn", { zone: engine.zoneLabel(zone, new Date(), locale) })}
                     </span>
                 </button>
-                {zoneOpen ? (
+                )}
+                {zoneOpen && !zoneLocked ? (
                     <ZonePicker
                         value={zone}
                         label={t("booking.yourZone")}
@@ -182,14 +251,14 @@ export function SlotPicker({
                     <div
                         role="grid"
                         aria-label={monthLabel}
-                        className="grid grid-cols-7 gap-1 text-center"
+                        className="grid grid-cols-[repeat(7,minmax(0,1fr))] gap-1 text-center"
                         aria-busy={load.status === "loading"}
                     >
                         {labels.map((label) => (
                             <span
                                 key={label}
                                 role="columnheader"
-                                className="pb-1 text-[11px] uppercase tracking-wider text-foreground-subtle"
+                                className="min-w-0 truncate pb-1 text-center text-[11px] uppercase tracking-wider text-foreground-subtle"
                             >
                                 {label}
                             </span>
@@ -212,7 +281,7 @@ export function SlotPicker({
                                     })}
                                     onClick={() => setDay(date)}
                                     className={cn(
-                                        "flex aspect-square max-h-11 items-center justify-center rounded-md text-[13px] tabular-nums transition-colors duration-fast",
+                                        "mx-auto flex aspect-square w-full max-w-11 items-center justify-center justify-self-center rounded-md text-[13px] tabular-nums transition-colors duration-fast",
                                         !inMonth && "invisible",
                                         chosen
                                             ? "bg-primary text-primary-foreground"
@@ -270,8 +339,19 @@ export function SlotPicker({
                                             className="w-full"
                                             aria-pressed={selected === slot.start}
                                             onClick={() => onPick(slot)}
+                                            title={overlaps(slot, busy) ? t("booking.youAreBusy") : undefined}
                                         >
                                             {formatTime(slot.start, zone, locale)}
+                                            {overlaps(slot, busy) ? (
+                                                <span className="text-xs font-normal text-warning-ink">
+                                                    {t("booking.youAreBusyShort")}
+                                                </span>
+                                            ) : null}
+                                            {slot.seatsLeft !== undefined ? (
+                                                <span className="text-xs font-normal text-muted-foreground">
+                                                    {t("booking.seatsLeft", { n: slot.seatsLeft })}
+                                                </span>
+                                            ) : null}
                                         </Button>
                                     </li>
                                 ))}

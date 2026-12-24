@@ -56,18 +56,34 @@ export function LabelsView({ labels }: { labels: MailLabelView[] }) {
             </div>
 
             {labels.length === 0 ? (
-                <p className={cn(settingType.body, "rounded-md border border-dashed border-border px-4 py-6 text-center text-muted-foreground")}>
+                <p
+                    className={cn(
+                        settingType.body,
+                        "rounded-md border border-dashed border-border px-4 py-6 text-center text-muted-foreground"
+                    )}
+                >
                     {t("labels.empty")}
                 </p>
             ) : (
                 <div className="overflow-x-auto rounded-lg border border-border">
                     <table className={cn(settingType.body, "w-full")}>
-                        <thead className={cn(settingType.small, "bg-surface/60 text-start text-muted-foreground")}>
+                        <thead
+                            className={cn(
+                                settingType.small,
+                                "bg-surface/60 text-start text-muted-foreground"
+                            )}
+                        >
                             <tr>
-                                <th scope="col" className="w-full max-w-0 px-3 py-2 text-start font-medium">
+                                <th
+                                    scope="col"
+                                    className="w-full max-w-0 px-3 py-2 text-start font-medium"
+                                >
                                     {t("labels.columns.name")}
                                 </th>
-                                <th scope="col" className="hidden px-3 py-2 text-start font-medium sm:table-cell">
+                                <th
+                                    scope="col"
+                                    className="hidden px-3 py-2 text-start font-medium sm:table-cell"
+                                >
                                     {t("labels.columns.messages")}
                                 </th>
                                 <th scope="col" className="px-3 py-2">
@@ -80,13 +96,25 @@ export function LabelsView({ labels }: { labels: MailLabelView[] }) {
                                 <tr key={label.id} className="border-t border-border">
                                     <td className="max-w-0 px-3 py-2 align-middle">
                                         <span className="flex min-w-0 items-center gap-2">
-                                            <Tag className="size-4 shrink-0" style={{ color: label.color }} aria-hidden />
-                                            <span className={cn(settingType.body, "min-w-0 truncate")} title={label.name}>
+                                            <Tag
+                                                className="size-4 shrink-0"
+                                                style={{ color: label.color }}
+                                                aria-hidden
+                                            />
+                                            <span
+                                                className={cn(settingType.body, "min-w-0 truncate")}
+                                                title={label.name}
+                                            >
                                                 {label.name}
                                             </span>
                                         </span>
                                     </td>
-                                    <td className={cn(settingType.hint, "hidden whitespace-nowrap px-3 py-2 align-middle sm:table-cell")}>
+                                    <td
+                                        className={cn(
+                                            settingType.hint,
+                                            "hidden whitespace-nowrap px-3 py-2 align-middle sm:table-cell"
+                                        )}
+                                    >
                                         {t("labels.count", { count: label.count })}
                                     </td>
                                     <td className="px-3 py-2 align-middle">
@@ -94,12 +122,18 @@ export function LabelsView({ labels }: { labels: MailLabelView[] }) {
                                             <Button
                                                 variant="ghost"
                                                 size="icon"
-                                                aria-label={t("labels.deleteNamed", { name: label.name })}
+                                                aria-label={t("labels.deleteNamed", {
+                                                    name: label.name
+                                                })}
                                                 title={t("labels.deleteHint", { name: label.name })}
                                                 onClick={() =>
                                                     void (async () => {
                                                         await deleteLabelAction(label.id);
-                                                        toast.show({ title: t("labels.deleted", { name: label.name }) });
+                                                        toast.show({
+                                                            title: t("labels.deleted", {
+                                                                name: label.name
+                                                            })
+                                                        });
                                                         router.refresh();
                                                     })()
                                                 }
@@ -121,7 +155,13 @@ export function LabelsView({ labels }: { labels: MailLabelView[] }) {
 }
 
 /** The name and color of a new label, in a dialog opened from the header. */
-function AddLabelDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+function AddLabelDialog({
+    open,
+    onOpenChange
+}: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+}) {
     const router = useRouter();
     const toast = useToast();
     const t = useTranslations("mailSettings");
@@ -178,18 +218,32 @@ function AddLabelDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (
                                 }}
                             />
                         </label>
-                        <ColorPicker value={color} onChange={setColor} aria-label={t("labels.colour")} />
+                        <ColorPicker
+                            value={color}
+                            onChange={setColor}
+                            aria-label={t("labels.colour")}
+                        />
                     </div>
                     {problem ? (
                         <p className={settingType.error} role="alert">
                             {problem}
                         </p>
                     ) : null}
-                    <div className="flex justify-end gap-2">
-                        <Button type="button" variant="ghost" disabled={saving} onClick={() => onOpenChange(false)}>
+                    <div className="flex flex-wrap justify-end gap-2">
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            disabled={saving}
+                            onClick={() => onOpenChange(false)}
+                        >
                             {t("labels.cancel")}
                         </Button>
-                        <Button type="submit" aria-disabled={!ready} disabled={saving} aria-busy={saving}>
+                        <Button
+                            type="submit"
+                            aria-disabled={!ready}
+                            disabled={saving}
+                            aria-busy={saving}
+                        >
                             {t("labels.make")}
                         </Button>
                     </div>

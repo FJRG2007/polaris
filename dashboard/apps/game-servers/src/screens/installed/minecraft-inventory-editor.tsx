@@ -501,9 +501,13 @@ export function InventoryEditor({
 
                 {!live && !loading && (
                     <p className="rounded-md border border-warning-edge bg-warning-soft px-3 py-2 text-xs">
-                        <span className="font-medium">
-                            {t("inventoryEditor.notOnServer", { name: player })}
-                        </span>{" "}
+                        {reading?.busy ? (
+                            <span className="font-medium">{t("inventoryEditor.busyNote")}</span>
+                        ) : (
+                            <span className="font-medium">
+                                {t("inventoryEditor.notOnServer", { name: player })}
+                            </span>
+                        )}{" "}
                         {reading?.takenAt
                             ? t("inventoryEditor.lastCopyNote")
                             : t("inventoryEditor.noCopyNote")}

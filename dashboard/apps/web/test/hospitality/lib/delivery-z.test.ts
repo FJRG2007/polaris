@@ -34,6 +34,7 @@ vi.mock("@polaris/db", () => ({
         hospitalityDelivery: { findMany: vi.fn(async () => [{ orderId: "o1", feeLineId: "fee" }, { orderId: "o3", feeLineId: "fee3" }]) },
         hospitalityCashMove: { findMany: vi.fn(async () => []) },
         hospitalityAccountSettlement: { findMany: vi.fn(async () => []) },
+        hospitalityGiftCardMove: { groupBy: vi.fn(async () => []) },
         hospitalityRefund: { findMany: vi.fn(async () => []) },
         hospitalityVenue: { findUnique: vi.fn(async () => ({ tenders: null })) },
         hospitalityAuditEvent: { count: vi.fn(async () => 0) }

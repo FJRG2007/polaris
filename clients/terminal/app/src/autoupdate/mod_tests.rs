@@ -746,8 +746,12 @@ fn live_update_harness() {
             eprintln!(
                 "[harness] install command: {} {}",
                 installer.display(),
-                windows::installer_args(std::path::Path::new(r"C:\Program Files\PolarisTerminal"))
-                    .join(" ")
+                windows::installer_args(
+                    std::path::Path::new(r"C:\Program Files\PolarisTerminal"),
+                    Some(windows::InstallScope::Machine),
+                    std::path::Path::new(r"C:\Temp\pterm_update.started"),
+                )
+                .join(" ")
             );
         }
     });

@@ -9,6 +9,7 @@
 import { z } from "zod";
 import { NextResponse } from "next/server";
 import { polarCaller } from "@/lib/polar/access";
+import { polarShelfOrg } from "@/lib/polar/shelf";
 import { stopPolarRun } from "@/lib/polar/runs";
 import { queueSchema, threadTitleSchema } from "@/lib/polar/shared";
 import {
@@ -59,7 +60,12 @@ export async function PATCH(request: Request, { params }: Params): Promise<Respo
     if (changing && user.viewingAs) return NextResponse.json({ error: "view_as" }, { status: 403 });
     let found = true;
     if (changing)
-        found = await changePolarThread(user.id, id.data, { pinned, archived, projectId });
+        found = await changePolarThread(
+            user.id,
+            id.data,
+            { pinned, archived, projectId },
+            projectId ? await polarShelfOrg(user) : undefined
+        );
     if (found && title !== undefined) found = await renamePolarThread(user.id, id.data, title);
     if (found && queue !== undefined) found = await setPolarQueue(user.id, id.data, queue);
     return found ? NextResponse.json({ ok: true }) : NOT_FOUND();

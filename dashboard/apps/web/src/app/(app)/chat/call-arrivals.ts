@@ -13,6 +13,13 @@
  * not read as them arriving again. Each change is announced once, whichever
  * source reported it first.
  *
+ * A seat can also be in the roster before its person is on the call server -
+ * a tab closed before the sweep, a join still on its way - and the server hands
+ * that seat straight back when they really connect, so the roster never changes
+ * to say so. Those seats were in the first roster this browser read, which is
+ * not announced, so their arrival would go unheard: the call server's word that
+ * they connected is what announces them, once.
+ *
  * Pure, so the rules can be checked without a call.
  */
 
@@ -21,6 +28,12 @@ export interface Presence {
     readonly present: ReadonlyMap<string, string>;
     /** Seats the call server saw leave that the roster still lists. */
     readonly departed: ReadonlyMap<string, string>;
+    /**
+     * Seats that were already in the roster when this browser came in and that
+     * the call server has not been seen to have. Their person connecting is an
+     * arrival nobody has announced yet.
+     */
+    readonly unannounced: ReadonlySet<string>;
 }
 
 export interface PresenceChange {
@@ -64,7 +77,23 @@ export function othersInRoom(
 
 /** The first roster seen: whoever is already here is not arriving. */
 export function startPresence(roster: ReadonlyMap<string, string>): Presence {
-    return { present: new Map(roster), departed: new Map() };
+    return { present: new Map(roster), departed: new Map(), unannounced: new Set(roster.keys()) };
+}
+
+/**
+ * Seats the call server already has, read when this browser connects: they were
+ * on the call before it, so they are here rather than unannounced. Says
+ * nothing - it only stops a later reconnect, which reports everybody as
+ * connecting again, from being heard as them arriving.
+ */
+export function fromMediaHere(state: Presence, ids: Iterable<string>): Presence {
+    let unannounced: Set<string> | null = null;
+    for (const id of ids) {
+        if (!state.unannounced.has(id)) continue;
+        unannounced ??= new Set(state.unannounced);
+        unannounced.delete(id);
+    }
+    return unannounced ? { ...state, unannounced } : state;
 }
 
 /** A new roster of the admitted seats. This browser's own seat is kept in the
@@ -88,7 +117,9 @@ export function fromRoster(
         if (!state.present.has(id) && id !== self) joined.push(name);
     }
     for (const [id, name] of state.present) if (!roster.has(id) && id !== self) left.push(name);
-    return { state: { present, departed }, joined, left };
+    // Only ever narrows: a seat new to the roster is announced by it, here.
+    const unannounced = new Set([...state.unannounced].filter((id) => present.has(id)));
+    return { state: { present, departed, unannounced }, joined, left };
 }
 
 /** The call server dropped a seat. */
@@ -99,19 +130,31 @@ export function fromMediaLeft(state: Presence, id: string): PresenceChange {
     present.delete(id);
     const departed = new Map(state.departed);
     departed.set(id, name);
-    return { state: { present, departed }, joined: [], left: [name] };
+    const unannounced = new Set(state.unannounced);
+    unannounced.delete(id);
+    return { state: { present, departed, unannounced }, joined: [], left: [name] };
 }
 
-/** The call server took a seat it had dropped back. Anything else arriving is
- *  the roster's to announce, since only the roster knows it was let in. */
+/**
+ * The call server connected a seat: one it had dropped and took back, or one
+ * that was in the roster before this browser came in and is only now really
+ * here. Anything else arriving is the roster's to announce, since only the
+ * roster knows it was let in.
+ */
 export function fromMediaJoined(state: Presence, id: string): PresenceChange {
-    const name = state.departed.get(id);
-    if (name === undefined) return { state, joined: [], left: [] };
-    const departed = new Map(state.departed);
-    departed.delete(id);
-    const present = new Map(state.present);
-    present.set(id, name);
-    return { state: { present, departed }, joined: [name], left: [] };
+    const back = state.departed.get(id);
+    if (back !== undefined) {
+        const departed = new Map(state.departed);
+        departed.delete(id);
+        const present = new Map(state.present);
+        present.set(id, back);
+        return { state: { ...state, present, departed }, joined: [back], left: [] };
+    }
+    const name = state.present.get(id);
+    if (name === undefined || !state.unannounced.has(id)) return { state, joined: [], left: [] };
+    const unannounced = new Set(state.unannounced);
+    unannounced.delete(id);
+    return { state: { ...state, unannounced }, joined: [name], left: [] };
 }
 
 /** What one toast says about a batch of changes: the translation key and its

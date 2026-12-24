@@ -17,7 +17,7 @@
  * set can be downloaded as the `.env` or JSON file it reads as.
  */
 
-import { Check, Copy, Download, Loader2, Search, Upload } from "lucide-react";
+import { Check, Copy, Download, Search, Upload } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CodeSurface } from "@/components/code-surface";
 import { FindBar } from "@/app/(app)/drive/viewer/find-bar";
@@ -42,10 +42,12 @@ import {
     DialogHeader,
     DialogTitle,
     SegmentedControl,
+    Skeleton,
     isDirty,
     shortcutPressed
 } from "@polaris/ui";
 import { useChooseFiles } from "@/components/file-picker/use-choose-files";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** The highlight.js grammar each format is painted with: a `.env` reads as
  *  INI's key = value lines, comments included. */
@@ -149,9 +151,8 @@ export function VariablesRawDialog({
     }
 
     async function copyAll(): Promise<void> {
-        if (!navigator.clipboard) return;
         try {
-            await navigator.clipboard.writeText(text);
+            await writeClipboardText(text);
         } catch {
             return;
         }
@@ -289,9 +290,10 @@ export function VariablesRawDialog({
                             currentMatch={on}
                         />
                         {values === null && !error && (
-                            <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-muted-foreground">
-                                <Loader2 className="size-5 animate-spin" />
-                            </span>
+                            <Skeleton
+                                aria-hidden
+                                className="pointer-events-none absolute inset-0 rounded-md"
+                            />
                         )}
                     </div>
                     {error && (

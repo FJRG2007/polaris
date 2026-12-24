@@ -11,12 +11,14 @@
  * about. Everything here is a type, so this module is shared by core and apps.
  */
 
+import type { SessionUser } from "@/lib/session";
 import type { GamePlayerJoinFrom } from "@/lib/chat/game-server-card";
 import type { ServerNode as AutomationServerNode } from "@/lib/automations/types";
 import type { McpTool } from "@/lib/mcp/protocol";
 import type { AppDeckAction } from "@/lib/deck/types";
 import type { McpSearchHit, McpSearchProvider } from "@/lib/mcp/search";
 import type { BusyEvent, Locale, PendingAppLink } from "@polaris/core";
+import type { OwnTv } from "@polaris/core/tv-compat";
 import type { BackupSource } from "@/lib/backups/sources/types";
 import type { GamePortRow, GamePortsPage, GamePortsReading } from "@/lib/apps/port-advice";
 import type { GamePortsQuery } from "@/lib/apps/game-ports-query";
@@ -189,6 +191,12 @@ export interface AppExtension {
     /** The catalog id of the app, the one its install row carries. */
     readonly id: string;
 
+    /**
+     * The weather outside this account's home, by the app's own rules of whose
+     * home is whose, or null when it knows none.
+     */
+    readonly outsideWeather?: (user: SessionUser) => Promise<OutsideWeather | null>;
+
     /** The scheduled jobs it runs. They only run while it is installed. */
     readonly jobs?: () => readonly AppJob[];
 
@@ -209,10 +217,37 @@ export interface AppExtension {
     readonly automationSteps?: () => Promise<Readonly<Record<string, AppStepHandler>>>;
 
     /**
+     * The answers to the data feeds its manifest provides (`feeds.provides`),
+     * keyed by contract ("venue-ledger/1"). The host has already checked that
+     * the consumer declared the contract and that the person holds the feed's
+     * permission. Import the implementations lazily inside.
+     */
+    readonly feedHandlers?: () => Promise<Readonly<Record<string, AppFeedHandler>>>;
+
+    /**
      * The runs an automation it moved to the central engine had before the
      * move, newest first, read-only: `legacyRef` is the one it imported it with.
      */
     readonly automationHistory?: (legacyRef: string) => Promise<readonly LegacyRunRow[]>;
+
+    /**
+     * What the editor should warn about in an automation of this app that the
+     * graph alone cannot say - such as several automations setting each other
+     * off. `others` are this automation's siblings of the same origin (live
+     * ones, with their graphs); the answer is words in the viewer's language,
+     * never blocking.
+     */
+    readonly automationWarnings?: (input: {
+        readonly actorId: string;
+        readonly automationId: string;
+        readonly name: string;
+        readonly graph: unknown;
+        readonly others: readonly {
+            readonly id: string;
+            readonly name: string;
+            readonly graph: unknown;
+        }[];
+    }) => Promise<readonly { readonly node?: string; readonly text: string }[]>;
 
     /**
      * What the central automations list shows when it is filtered to the
@@ -263,7 +298,11 @@ export interface AppExtension {
      */
     readonly apiRoutes?: () => Promise<readonly AppApiRoute[]>;
 
-    readonly afterPowerSwitched?: (ownerId: string, installedAppId: string, running: boolean) => Promise<void>;
+    readonly afterPowerSwitched?: (
+        ownerId: string,
+        installedAppId: string,
+        running: boolean
+    ) => Promise<void>;
 
     /** Before an install's data is purged: remove the files it wrote outside the
      *  database (recordings, pictures), while the rows that find them still exist.
@@ -423,7 +462,10 @@ export interface AppExtension {
 
     /** One bounded page of that reading - searched, filtered and sorted in the
      *  database - knocking only on the page's running, unproven servers. */
-    readonly readForwardedPortsPage?: (query: GamePortsQuery, probe: boolean) => Promise<GamePortsPage>;
+    readonly readForwardedPortsPage?: (
+        query: GamePortsQuery,
+        probe: boolean
+    ) => Promise<GamePortsPage>;
 
     /** What the firewall shows above the web rules for a service it runs. */
     readonly firewallSlot?: (ownerId: string, applicationId: string) => Promise<AppSlot | null>;
@@ -485,6 +527,10 @@ export interface AppExtension {
      *  chooses which messages go there is not offered. */
     readonly chatRelayReady?: (userId: string) => Promise<boolean>;
 
+    /** Whether a channel the app declared in its manifest (`notificationChannels`)
+     *  can be made by this account yet. Absent, every one of its choices can. */
+    readonly notificationSettingReady?: (settingId: string, userId: string) => Promise<boolean>;
+
     /** The accounts with a player on one of this app's servers right now, by
      *  its own record of who is on: the only accounts a message in a channel
      *  could reach in the game. Bounded by who is playing, not by how many
@@ -498,6 +544,31 @@ export interface AppExtension {
      * be one or two indexed reads rather than a question to any server.
      */
     readonly playingNow?: (userIds: readonly string[]) => Promise<readonly PlayingNow[]>;
+
+    /**
+     * Which of these machines on the local network are things of this app, by
+     * hardware address first and current address second. Asked once for a whole
+     * list, so it is a fixed handful of queries however long the list is.
+     */
+    readonly lanDevices?: (addresses: readonly LanAddress[]) => Promise<readonly AppLanDevice[]>;
+
+    /** The televisions of this app that one account reaches, with their LAN addresses. */
+    readonly tvsOnNetwork?: (viewer: import("@/lib/session").SessionUser) => Promise<AppTvs>;
+
+    /**
+     * Switch on one of those televisions as this account, by the app's own rules
+     * of who may. Null when the app cannot; `error` is a sentence for the reader.
+     */
+    readonly powerOnTv?: (
+        viewer: import("@/lib/session").SessionUser,
+        id: string
+    ) => Promise<{ readonly error?: string } | null>;
+
+    /**
+     * The televisions of this app the account can reach, by the app's own rules of
+     * who sees what, for the screen that says what each can install.
+     */
+    readonly televisions?: (user: SessionUser) => Promise<readonly AppTelevision[]>;
 
     /**
      * The servers of this app one account played on lately, newest first and
@@ -773,6 +844,20 @@ export type AppStepHandler = (
     }
 ) => Promise<{ readonly output?: Record<string, unknown>; readonly refused?: string }>;
 
+/**
+ * One provided data feed's answer to a consumer, for one person. What goes in
+ * and out is the contract's, which core never reads: plain JSON, capped.
+ */
+export type AppFeedHandler = (
+    input: Readonly<Record<string, unknown>>,
+    context: {
+        /** The person the consumer reads for, already holding the feed's permission. */
+        readonly userId: string;
+        /** The app asking, which declared it consumes the contract. */
+        readonly consumer: string;
+    }
+) => Promise<{ readonly output?: unknown; readonly refused?: string }>;
+
 /** One manifest-declared Chat command's answer: a reply, or a refusal only the writer sees. */
 export type AppChatCommandHandler = (input: {
     /** What followed the command's name, trimmed. */
@@ -935,13 +1020,24 @@ export interface AppShareResolver {
      * Whether this account may hand the thing to somebody else: the strongest
      * standing it has, never being able to open it. False refuses the share.
      */
-    readonly mayShare: (user: { readonly id: string; readonly isAdmin: boolean }, subjectId: string) => Promise<boolean>;
+    readonly mayShare: (
+        user: { readonly id: string; readonly isAdmin: boolean },
+        subjectId: string
+    ) => Promise<boolean>;
     /** The owner's account id for each of these ids, for "People with access". */
-    readonly owners?: (subjectIds: readonly string[]) => Promise<readonly (readonly [string, string | null])[]>;
+    readonly owners?: (
+        subjectIds: readonly string[]
+    ) => Promise<readonly (readonly [string, string | null])[]>;
     /** Whether an id has the shape this subject names; a UUID when absent. */
     readonly validId?: (subjectId: string) => boolean;
     /** Where the person it was shared with finds it, or null for no link. */
     readonly href?: (subjectId: string) => string | null;
+    /**
+     * The organization that owns it, or null for a personal one: the share
+     * dialog then offers that organization's people, teams and roles only.
+     * Absent means no organization owns this subject's things.
+     */
+    readonly ownerOrg?: (subjectId: string) => Promise<string | null>;
 }
 
 export interface AppExtension {
@@ -956,6 +1052,20 @@ export interface AppExtension {
     };
 }
 
+/** How the sky is drawn: one drawing and one word each. */
+export type SkyGroup =
+    "clear" | "partly" | "cloudy" | "fog" | "drizzle" | "rain" | "snow" | "storm";
+
+/** The weather outside one account's home. Temperatures in Celsius. */
+export interface OutsideWeather {
+    /** What they call the place. */
+    readonly place: string;
+    readonly group: SkyGroup;
+    readonly temperature: number;
+    readonly high: number | null;
+    readonly low: number | null;
+}
+
 /** One route of an app's REST API, as the Polaris API reference lists it. */
 export interface AppApiRoute {
     readonly method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -966,4 +1076,38 @@ export interface AppApiRoute {
     readonly scope: string;
     /** Changes something. */
     readonly changes: boolean;
+}
+
+/** What an app knows about televisions for one account. */
+export interface AppTvs {
+    /** `id` is what `powerOnTv` takes. Absent on an app older than that. */
+    readonly tvs: readonly {
+        readonly id?: string;
+        readonly name: string;
+        readonly address: string;
+    }[];
+    /** Whether the account may also see TVs found by searching the network. */
+    readonly network: boolean;
+}
+
+/** One television an app has; the registry adds the app's name. */
+export type AppTelevision = Omit<OwnTv, "app">;
+
+/** One machine on the local network, as `lanDevices` is asked about it. */
+export interface LanAddress {
+    /** Uppercase with colons. */
+    readonly mac: string;
+    /** Its current IPv4 or IPv6 address; null when it is not online. */
+    readonly ip: string | null;
+}
+
+/** What an app knows one of those machines as. */
+export interface AppLanDevice {
+    /** The `mac` it was asked about. */
+    readonly mac: string;
+    readonly name: string;
+    /** Null for a hub or bridge holding several kinds of thing. */
+    readonly type: import("@/lib/router/equipment/clients/merge").ListedType | null;
+    /** A path in this dashboard. */
+    readonly href: string;
 }

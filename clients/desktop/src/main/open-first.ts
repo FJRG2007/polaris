@@ -1,5 +1,6 @@
 /**
- * A start opens the app before it asks about updates. Pure, for the tests:
+ * With "Update automatically" off, a start opens the app before it asks about
+ * updates (with it on, `launch-update.ts` waits a few seconds first). Pure, for the tests:
  * `index.ts` hands it the step that opens the first window and the one that
  * starts the release check (`updates.ts`).
  *

@@ -32,6 +32,7 @@ import {
     Globe,
     Loader2
 } from "lucide-react";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 const PublicGrid = lazy(() => import("./public-grid"));
 
@@ -314,9 +315,8 @@ function CopyLinkButton({ value }: { value: string }) {
     const t = useCalendarT();
     const [copied, setCopied] = useState(false);
     async function copy(): Promise<void> {
-        if (!navigator.clipboard) return;
         try {
-            await navigator.clipboard.writeText(value);
+            await writeClipboardText(value);
         } catch {
             return;
         }

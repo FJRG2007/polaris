@@ -102,6 +102,7 @@ import {
     useToast
 } from "@polaris/ui";
 import { hostUi } from "@polaris/app-host/client";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 const { relativeTime } = hostUi.relativeTime;
 const { CopyButton } = hostUi.copyButton;
@@ -930,7 +931,7 @@ function ServerRow({
                         )}
                     </td>
                     <td className="px-3 py-2">
-                        <div className="flex justify-end gap-1">
+                        <div className="flex flex-nowrap justify-end gap-1">
                             <IconButton
                                 label={
                                     server.favorite
@@ -1045,7 +1046,7 @@ function ServerRow({
                         </ContextMenuItem>
                     ))}
                 {known && address && (
-                    <ContextMenuItem onSelect={() => void navigator.clipboard?.writeText(address)}>
+                    <ContextMenuItem onSelect={() => void writeClipboardText(address)}>
                         <Copy className="size-4" /> {t("list.copyAddress")}
                     </ContextMenuItem>
                 )}

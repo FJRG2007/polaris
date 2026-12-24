@@ -29,6 +29,8 @@ const fake = vi.hoisted(() => ({
     }[],
     playing: new Map<string, unknown>(),
     asked: [] as string[],
+    cover: null as string | null,
+    coverFor: [] as string[],
     fail: null as Error | null
 }));
 
@@ -91,6 +93,16 @@ vi.mock("@/lib/connections/lastfm", async (original) => {
         }
     };
 });
+vi.mock("@/lib/connections/spotify", async (original) => {
+    const real = await original<typeof import("@/lib/connections/spotify")>();
+    return {
+        ...real,
+        findSpotifyCover: async (title: string, artist: string) => {
+            fake.coverFor.push(`${title}|${artist}`);
+            return fake.cover;
+        }
+    };
+});
 vi.mock("@/lib/privacy-service", () => ({ allowedBy: async () => new Set() }));
 vi.mock("@/lib/presence-activity/live", () => ({ announceActivity: async () => undefined }));
 
@@ -124,6 +136,8 @@ beforeEach(() => {
     fake.activity = [];
     fake.playing.clear();
     fake.asked = [];
+    fake.cover = null;
+    fake.coverFor = [];
     fake.fail = null;
 });
 
@@ -170,7 +184,7 @@ describe("a pass", () => {
         fake.playing.set("listener_a", song("one"));
         await poll.pollLastfm(0);
         const started = fake.activity[0]!.startedAt;
-        await poll.pollLastfm(15_000);
+        await poll.pollLastfm(poll.LASTFM_WINDOW_MS / 2);
         expect(fake.asked).toHaveLength(1);
         await poll.pollLastfm(poll.LASTFM_WINDOW_MS);
         expect(fake.asked).toHaveLength(2);
@@ -178,6 +192,22 @@ describe("a pass", () => {
         fake.playing.set("listener_a", song("two"));
         await poll.pollLastfm(2 * poll.LASTFM_WINDOW_MS);
         expect(fake.activity[0]!.startedAt.getTime()).toBeGreaterThan(started.getTime());
+    });
+
+    it("falls back to Spotify's cover when Last.fm has no art, and keeps Last.fm's own", async () => {
+        fake.cover = "https://i.scdn.co/image/abc";
+        fake.playing.set("listener_a", song("one"));
+        await poll.pollLastfm(0);
+        expect(fake.coverFor).toEqual(["one|Artist"]);
+        expect(
+            (fake.activity[0] as unknown as { imageUrl: string | null }).imageUrl
+        ).toBe("https://i.scdn.co/image/abc");
+        fake.playing.set("listener_a", { ...song("two"), imageUrl: "https://lastfm.example/art.png" });
+        await poll.pollLastfm(2 * poll.LASTFM_WINDOW_MS);
+        expect(fake.coverFor).toHaveLength(1);
+        expect(
+            (fake.activity[0] as unknown as { imageUrl: string | null }).imageUrl
+        ).toBe("https://lastfm.example/art.png");
     });
 
     it("takes the card down when nothing plays", async () => {

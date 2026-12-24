@@ -166,8 +166,8 @@ beforeEach(() => {
         { id: T2, name: "9", venueId: MOON, orderToken: TOKEN2 }
     ];
     db.products = [
-        { id: BRAVAS, name: "Bravas", price: 550, available: true, openPrice: false, areaId: null, schedule: null, modifiers: null, categoryId: "c1", description: "", imageUrl: null, allergens: [], translations: null },
-        { id: PULPO, name: "Pulpo", price: 1450, available: true, openPrice: false, areaId: null, schedule: null, modifiers: null, categoryId: "c1", description: "", imageUrl: null, allergens: [], translations: null },
+        { id: BRAVAS, name: "Bravas", price: 550, available: true, openPrice: false, areaId: null, schedule: null, modifiers: null, categoryId: "c1", category: { schedule: null }, description: "", imageUrl: null, allergens: [], translations: null },
+        { id: PULPO, name: "Pulpo", price: 1450, available: true, openPrice: false, areaId: null, schedule: null, modifiers: null, categoryId: "c1", category: { schedule: null }, description: "", imageUrl: null, allergens: [], translations: null },
         {
             id: BURGER,
             name: "Burger",
@@ -177,6 +177,8 @@ beforeEach(() => {
             areaId: null,
             schedule: null,
             categoryId: "c1",
+            // The category the query selects with it: its hours (none here).
+            category: { schedule: null },
             description: "",
             imageUrl: null,
             allergens: [],

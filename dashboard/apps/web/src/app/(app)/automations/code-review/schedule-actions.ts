@@ -11,6 +11,7 @@ import { requirePermission } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
 import * as schedules from "@/lib/agents/session-schedules";
 import { getAgentRepo } from "@/lib/agents/agent-repo-service";
+import { polarShelfOrg } from "@/lib/polar/shelf";
 import { agentChoicesFor } from "@/lib/agents/agent-readiness";
 
 const repoIdSchema = z.string().uuid();
@@ -21,7 +22,7 @@ async function ownRepo(repoId: unknown) {
     const user = await requirePermission("agents.manage");
     const parsed = repoIdSchema.safeParse(repoId);
     if (!parsed.success) return { user, repo: null };
-    return { user, repo: await getAgentRepo(user.id, parsed.data) };
+    return { user, repo: await getAgentRepo(user.id, parsed.data, await polarShelfOrg(user)) };
 }
 
 export async function listSessionSchedulesAction(repoId: unknown): Promise<{
@@ -46,7 +47,7 @@ export async function saveSessionScheduleAction(
     const t = await getTranslations("agents");
     const parsed = schedules.sessionScheduleInputSchema.safeParse(input);
     if (!parsed.success) return { error: t("repoSchedules.errors.invalid") };
-    const repo = await getAgentRepo(user.id, parsed.data.repoId);
+    const repo = await getAgentRepo(user.id, parsed.data.repoId, await polarShelfOrg(user));
     if (!repo) return { error: t("errors.repoNotFound") };
     const saved = await schedules.saveSessionSchedule(parsed.data, user.id);
     if ("refusal" in saved)
@@ -64,7 +65,7 @@ export async function setSessionScheduleEnabledAction(input: unknown): Promise<{
     const t = await getTranslations("agents");
     const parsed = scheduleRefSchema.extend({ enabled: z.boolean() }).safeParse(input);
     if (!parsed.success) return { error: t("repoSchedules.errors.invalid") };
-    const repo = await getAgentRepo(user.id, parsed.data.repoId);
+    const repo = await getAgentRepo(user.id, parsed.data.repoId, await polarShelfOrg(user));
     if (!repo) return { error: t("errors.repoNotFound") };
     const done = await schedules.setSessionScheduleEnabled(repo.id, parsed.data.id, parsed.data.enabled);
     return done ? {} : { error: t("repoSchedules.errors.notFound") };
@@ -75,7 +76,7 @@ export async function deleteSessionScheduleAction(input: unknown): Promise<{ err
     const t = await getTranslations("agents");
     const parsed = scheduleRefSchema.safeParse(input);
     if (!parsed.success) return { error: t("repoSchedules.errors.invalid") };
-    const repo = await getAgentRepo(user.id, parsed.data.repoId);
+    const repo = await getAgentRepo(user.id, parsed.data.repoId, await polarShelfOrg(user));
     if (!repo) return { error: t("errors.repoNotFound") };
     return (await schedules.deleteSessionSchedule(repo.id, parsed.data.id)) ? {} : { error: t("repoSchedules.errors.notFound") };
 }

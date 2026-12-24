@@ -6,7 +6,7 @@
 import { useState } from "react";
 import { ArrowUp } from "lucide-react";
 import { Button, Input } from "@polaris/ui";
-import { usePolar } from "@/components/polar/polar-panel";
+import { usePolar } from "@/components/polar/polar-state";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 
 export function PolarWidget() {

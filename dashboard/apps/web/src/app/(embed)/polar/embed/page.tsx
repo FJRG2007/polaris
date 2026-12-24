@@ -6,7 +6,7 @@ import { getTranslations } from "@/lib/i18n/request";
 import { Messages } from "@/components/i18n/messages";
 import { EmbedNotice, PolarEmbed } from "./polar-embed";
 import { chatScope, extensionOrigin } from "@/lib/polar/embed-bridge";
-import { PolarProvider } from "@/components/polar/polar-panel";
+import { PolarProvider } from "@/components/polar/polar-state";
 
 export async function generateMetadata(): Promise<Metadata> {
     const t = await getTranslations("polar");

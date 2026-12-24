@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { RUNNER_CLOSE, RUNNER_LIMITS } from "./runner-protocol.js";
+import { LOCAL_MODEL_SERVERS, RUNNER_CLOSE, RUNNER_LIMITS } from "./runner-protocol.js";
 import { RunnerRelay, type RelayDeps, type RelaySocket } from "./runner-relay.js";
 
 const RUNNER = "0190a5f2-2222-7000-8000-000000000001";
@@ -56,6 +56,8 @@ describe("runner relay", () => {
         const { relay, deps } = setup();
         const { socket } = await connect(relay);
         expect(socket.sent[0]?.type).toBe("welcome");
+        // The local model server kinds it reads, so a newer runner reports no kind it cannot.
+        expect(socket.sent[0]?.localServers).toEqual([...LOCAL_MODEL_SERVERS]);
         expect(relay.holds(RUNNER)).toBe(true);
         expect(deps.presence).toHaveBeenCalledWith({ runnerId: RUNNER, userId: USER }, true);
     });

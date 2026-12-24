@@ -194,7 +194,7 @@ async function readHomeRelay(): Promise<HomeRelay> {
 }
 
 /** The address peers dial for a tunnel whose public end is this machine. */
-async function homeEndpointHost(): Promise<string | null> {
+export async function homeEndpointHost(): Promise<string | null> {
     return (await readHomeRelay()).address ?? (await getPublicIp());
 }
 
@@ -469,15 +469,15 @@ export async function readTunnelStatuses(
     return statuses;
 }
 
-interface EndToRead {
+export interface EndToRead {
     readonly id: string;
-    readonly target: TunnelRow["application"]["target"];
+    readonly target: EndTarget;
     readonly helper: string;
     readonly peer: string;
 }
 
 /** Read each end over one connection per server, filling in the ends that answered. */
-async function readEnds(
+export async function readEnds(
     ownerId: string,
     ends: readonly EndToRead[],
     now: number,
@@ -517,6 +517,16 @@ async function readEnds(
             }
         })
     );
+}
+
+/** A server one end of a tunnel or a share runs on. */
+export interface EndTarget {
+    readonly id: string;
+    readonly name: string;
+    readonly kind: string;
+    readonly hostId: string | null;
+    readonly runtime: string;
+    readonly proxyNetwork: string;
 }
 
 const TUNNEL_SELECT = {
@@ -601,8 +611,8 @@ async function bringUp(ownerId: string, id: string): Promise<void> {
     await publishRoutes(ownerId, row.publicTarget);
 }
 
-async function up(
-    target: TunnelRow["application"]["target"],
+export async function up(
+    target: EndTarget,
     ownerId: string,
     input: wg.EndSpecInput
 ): Promise<void> {
@@ -654,7 +664,7 @@ async function takeDown(ownerId: string, id: string, row: TunnelRow): Promise<st
 }
 
 /** Whether neither container of one end exists on its server any more. */
-async function endGone(
+export async function endGone(
     ports: Awaited<ReturnType<typeof getPorts>>,
     id: string,
     end: "public" | "nat"
@@ -704,7 +714,7 @@ async function publishRoutes(ownerId: string, target: TunnelRow["publicTarget"])
  * pushed directory is the operator's to repair (setting it up again stops what it
  * serves for a moment), so that is refused with the reason instead.
  */
-async function ensureEdge(hostId: string, ownerId: string, proxyNetwork: string): Promise<void> {
+export async function ensureEdge(hostId: string, ownerId: string, proxyNetwork: string): Promise<void> {
     const { readServerEdge, prepareServerEdge, withSetupLock } =
         await import("@/lib/deploy/server-edge");
     const edge = await readServerEdge(hostId, ownerId);

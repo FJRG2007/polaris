@@ -35,6 +35,10 @@ is the single source of truth for the wildcard base: `getNetworkStatus()` derive
 as unconfigured rather than trusted - a malformed layout would mint hostnames that
 resolve nowhere.
 
+An instance linked to Polaris Cloud gets one more deploy zone, `<name>.onpolaris.app`,
+which is read from the link rather than stored here and needs no DNS record of its
+own - see [polaris-cloud.md](polaris-cloud.md).
+
 ## Hostnames
 
 - Deterministic: `<slug>-<hash>.plr.example.com`, stable across redeploys, so a

@@ -85,7 +85,7 @@ function renderForAdmin(sessions: SessionView[]): string {
 describe("the session table", () => {
     it("names every column a session is judged by", () => {
         const markup = render([session()]);
-        for (const column of ["Device", "App", "System", "Address", "Domain", "Last active"]) {
+        for (const column of ["Device", "App", "System", "Address", "Host", "Last active"]) {
             expect(markup).toContain(`>${column}</th>`);
         }
     });

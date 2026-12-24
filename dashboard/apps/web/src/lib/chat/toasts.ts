@@ -44,7 +44,7 @@ import { isVoiceFileName } from "./voice-name";
 import { plainExcerpt } from "@/components/rich-text/excerpt";
 import { reachableChannelIds, type ChatActor } from "./access";
 import { isInlineImage, isPlayableMedia } from "./attachments";
-import { mentionsReader, muteStates, notifyLevels, readerTeams, repliesToReader } from "./notify";
+import { mentionsReader, muteStates, notifyLevels, readerTeams, repliesToReader, sealedNamesReader } from "./notify";
 import * as history from "./history-visibility";
 import { showsConversation } from "./message-alert";
 import { isViewingWhere } from "@/lib/notifications/presence";
@@ -350,6 +350,7 @@ export async function messageToasts(
         if (
             mentionsOnly.has(row.channelId) &&
             !mentionsReader(row.body, actor.id, teams) &&
+            !sealedNamesReader(row, actor.id) &&
             !(row.replyToId && !row.forwarded && replied.has(row.replyToId))
         ) {
             continue;
@@ -403,6 +404,9 @@ async function recentIn(userId: string, channelIds: readonly string[], since: Da
             id: true,
             channelId: true,
             body: true,
+            // Who a sealed one names, said by its device beside the seal (`sealed-mentions.ts`).
+            e2eeMentions: true,
+            e2eeRoomMention: true,
             e2eeEpoch: true,
             createdAt: true,
             ...AUTHOR_SELECT,

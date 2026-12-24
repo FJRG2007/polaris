@@ -31,7 +31,8 @@ import { createApiKey, scopesAvailableTo } from "@polaris/auth";
 import { revokeDeviceSession } from "@/lib/device-sessions/sessions";
 import { COMPANION_KEY_DESCRIPTION } from "@/lib/device-sessions/kinds";
 import { AUTHORIZATION_POLL_MS, AUTHORIZATION_TTL_MS, newUserCode } from "@/lib/device-code";
-import { createApiKeySchema, describeClient, parseStringList, stringifyList } from "@polaris/core";
+import { createApiKeySchema, parseStringList, stringifyList } from "@polaris/core";
+import { cliOs } from "@/lib/device-sessions/client-os";
 
 /**
  * What is asking. The Stream Deck plugin connects through this same grant: the
@@ -80,6 +81,9 @@ export interface PendingCliSignIn {
     readonly os: string;
     readonly kind: SignInKind;
     readonly scopes: readonly SignInScope[];
+    /** Asked for and not held by the approving account, so left off the key.
+     *  Only a terminal's request is approved with any missing. */
+    readonly withheld?: readonly SignInScope[];
     readonly requestIp: string | null;
     readonly host: string | null;
     readonly requestedAt: string;
@@ -150,25 +154,6 @@ const SIGN_IN_KEYS: Record<
 /** The kind a stored row names. A row from before the column read as "cli". */
 function storedKind(raw: unknown): SignInKind {
     return raw === "streamdeck" || raw === "tv" || raw === "terminal" ? raw : "cli";
-}
-
-/**
- * The OS a CLI's user-agent names. The CLI sends
- * `polaris-cli/<version> (<platform>; <arch>; node <version>)` - the Stream Deck
- * plugin says the same as `polaris-streamdeck/`, the Companion module as
- * `polaris-companion/`, Polaris Terminal as `polaris-terminal/` - which no browser
- * parser recognizes, so it is read here; anything else goes to the shared parser.
- */
-export function cliOs(userAgent: string | null): string {
-    const platform =
-        /^polaris-(?:cli|streamdeck|companion|terminal)\/\S+ \((win32|darwin|linux|freebsd|openbsd)\b/.exec(
-            userAgent ?? ""
-        )?.[1];
-    if (platform === "win32") return "Windows";
-    if (platform === "darwin") return "macOS";
-    if (platform === "linux") return "Linux";
-    if (platform) return "BSD";
-    return describeClient(userAgent).os;
 }
 
 /**
@@ -269,7 +254,8 @@ export async function answerCliSignIn(input: {
  * The scopes are narrowed here, to what the account holds now: the request was
  * the CLI's to word, the approval was for this account, and a key never carries
  * more than its owner. Nothing left after that is a refusal rather than a key
- * that can do nothing.
+ * that can do nothing, except for a TV or a terminal, whose key still says which
+ * account it is linked to.
  */
 export async function claimCliSignIn(
     deviceCode: string,
@@ -320,8 +306,9 @@ export async function claimCliSignIn(
     const companion =
         kind === "streamdeck" && /^polaris-companion\//.test(row.requestUserAgent ?? "");
     const scopes = storedScopes(row.scopes, kind).filter((scope) => held.has(scope));
-    // A TV's key carries no scope at all: it reaches /api/tv and nothing else.
-    if (scopes.length === 0 && kind !== "tv") return { status: "denied" };
+    // A TV's key carries no scope at all: it reaches /api/tv and nothing else. A
+    // terminal's may carry none too: it is then only linked to the account.
+    if (scopes.length === 0 && kind !== "tv" && kind !== "terminal") return { status: "denied" };
 
     // The schema supplies every default a key needs; the scopes are then put
     // back to exactly the ones the approval screen listed. The schema would
@@ -335,7 +322,7 @@ export async function claimCliSignIn(
             description: companion ? COMPANION_KEY_DESCRIPTION : label.description,
             environment: kind === "cli" ? "development" : "production",
             // Only to pass the form's own rule; the line after this puts back the real list.
-            scopes: kind === "tv" ? ["deploy.read"] : scopes,
+            scopes: scopes.length === 0 ? ["deploy.read"] : scopes,
             expiresInDays: label.days
         }),
         scopes

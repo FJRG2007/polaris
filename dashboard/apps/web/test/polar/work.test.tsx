@@ -101,6 +101,26 @@ describe("an answer's work", () => {
         expect(screen.getByText("Three apps are deployed.")).toBeTruthy();
     });
 
+    it("draws the thinking as it arrives and folds it away once the answer starts", async () => {
+        chat.status = "streaming";
+        answer([{ type: "reasoning", text: "Weighing the first option." }], {});
+        const view = mount();
+        expect(await screen.findByText("Weighing the first option.")).toBeTruthy();
+        answer([{ type: "reasoning", text: "Weighing the first option and the second." }], {});
+        view.rerender(<PolarChat />);
+        expect(screen.getByText("Weighing the first option and the second.")).toBeTruthy();
+        answer(
+            [
+                { type: "reasoning", text: "Weighing the first option and the second." },
+                { type: "text", text: "Go with the second." }
+            ],
+            {}
+        );
+        view.rerender(<PolarChat />);
+        expect(screen.getByText("Go with the second.")).toBeTruthy();
+        expect(screen.queryByText("Weighing the first option and the second.")).toBeNull();
+    });
+
     it("says one tool in the singular, and the count alone when the time is unknown", async () => {
         answer([done("c1"), { type: "text", text: "One." }], {});
         mount();

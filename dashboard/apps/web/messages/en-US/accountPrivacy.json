@@ -249,6 +249,7 @@
             "title": "Registered games",
             "description": "Every game the desktop app has seen you play, and the ones you added. Turn one off and it is never shown.",
             "nowPlaying": "Now playing",
+            "nowUsing": "Now using",
             "noneDetected": "No game detected",
             "addHint": "Not seeing your game? Add it below.",
             "added": "Your games",

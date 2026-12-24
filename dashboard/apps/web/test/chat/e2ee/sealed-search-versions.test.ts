@@ -17,7 +17,7 @@ const AFTER = "2026-11-21T09:30:00.000Z";
 
 const state = vi.hoisted(() => ({ reads: [] as string[][], encode: null as ((content: { body: string }) => Uint8Array) | null }));
 
-vi.mock("@/lib/chat/e2ee/account-key-client", () => ({ deviceAccountHpke: async () => null, setUpAccountKey: async () => false }));
+vi.mock("@/lib/chat/e2ee/account-key-client", () => ({ deviceAccountHpke: async () => null, setUpAccountKey: async () => false, onAccountKeyKept: () => () => undefined }));
 vi.mock("@/lib/chat/e2ee/mls-browser", () => ({
     browserDeviceId: (userId: string) => `device-of-${userId}`,
     openBrowserDevice: async () => ({

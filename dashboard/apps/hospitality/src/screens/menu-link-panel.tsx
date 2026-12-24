@@ -21,7 +21,7 @@ import { HINT, TOUCH, TOUCH_TALL } from "./touch";
 const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** A page with the venue's name, the QR and one line, printed from its own window so nothing of the dashboard comes along. */
-function printQr(svg: string, venue: string, scan: string): void {
+export function printQr(svg: string, venue: string, scan: string): void {
     const page = window.open("", "_blank", "width=480,height=640");
     if (!page) return;
     page.document.write(

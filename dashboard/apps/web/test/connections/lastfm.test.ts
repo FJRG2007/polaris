@@ -102,6 +102,33 @@ describe("reading what is playing", () => {
         expect(await lastfm.readLastfmPlaying("k", "u")).toBeNull();
     });
 
+    it("drops Last.fm's grey-star placeholder, keeping a real picture before it", async () => {
+        const blank = "https://lastfm.freetls.fastly.net/i/u/300x300/2a96cbd8b46e442fc41c2b86b821562f.png";
+        state.replies.push({
+            status: 200,
+            body: { recenttracks: { track: [playing({ image: [{ size: "large", "#text": blank }] })] } }
+        });
+        expect((await lastfm.readLastfmPlaying("k", "u"))?.imageUrl).toBeNull();
+        state.replies.push({
+            status: 200,
+            body: {
+                recenttracks: {
+                    track: [
+                        playing({
+                            image: [
+                                { size: "medium", "#text": "https://lastfm.freetls.fastly.net/i/u/64s/real.png" },
+                                { size: "large", "#text": blank }
+                            ]
+                        })
+                    ]
+                }
+            }
+        });
+        expect((await lastfm.readLastfmPlaying("k", "u"))?.imageUrl).toBe(
+            "https://lastfm.freetls.fastly.net/i/u/64s/real.png"
+        );
+    });
+
     it("drops a picture that is not an https address", async () => {
         state.replies.push({
             status: 200,

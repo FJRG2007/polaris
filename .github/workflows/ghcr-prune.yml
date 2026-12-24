@@ -14,7 +14,8 @@ name: Prune published images
 # What is never deleted: the version carrying the `latest` tag, and every digest
 # that version references. In the dashboard's package, also the installable apps'
 # bundles the latest dashboard names, which carry a `latest-app-<id>` tag moved in
-# the same job as `latest`; every older bundle goes like an older image. The
+# the same job as `latest` (and `image-app-<id>`, see dashboard/docker/app-bundles.sh);
+# every older bundle goes like an older image. The
 # service images there (SERVICE_TAGS) keep their tags and what those tags
 # reference - for the tunnel daemon, every version ever published, since an older
 # dashboard still names its own. A multi-arch image is an index whose per-architecture
@@ -217,8 +218,11 @@ jobs:
                 # each tagged `latest-app-<id>` by the job that moves `latest`
                 # (see dashboard/docker/app-bundles.sh). The tag is what the
                 # latest dashboard downloads; a bundle it has moved off is a
-                # replaced build like any other.
-                case ",${tags:-}," in *,latest-app-*) continue;; esac
+                # replaced build like any other. `image-app-<id>` is the bundle the
+                # `latest` dashboard names, kept apart once an app is published
+                # on its own and `latest-app-<id>` has moved past it: a server
+                # installing the app for the first time downloads that one.
+                case ",${tags:-}," in *,latest-app-*|*,image-app-*) continue;; esac
                 case ",${tags:-}," in *,latest-service-*) continue;; esac
                 # A Minecraft world, tagged by its content (app-bundles.sh worlds):
                 # a dashboard downloads it by the hash its catalog names, so one

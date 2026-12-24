@@ -42,6 +42,7 @@ import * as core from "@polaris/core";
 import * as queue from "@/lib/agents/session-queue";
 import * as runtime from "@/lib/agents/session-runtime";
 import * as sessions from "@/lib/agents/session-service";
+import { promptTitle } from "@/lib/agents/session-title-text";
 
 /** How many firings of one schedule are kept; older ones go as new ones arrive. */
 const KEPT_RUNS = 30;
@@ -53,7 +54,12 @@ const BUSY_STATES: ReadonlySet<string> = new Set(["queued", "starting", "working
 const TICK_TAKE = 100;
 
 /** When a schedule next fires after `after`, or null when it is off or never fires. */
-export function nextFiring(schedule: string, timezone: string, enabled: boolean, after = new Date()): Date | null {
+export function nextFiring(
+    schedule: string,
+    timezone: string,
+    enabled: boolean,
+    after = new Date()
+): Date | null {
     if (!enabled) return null;
     return core.nextCronRun(core.parseCron(schedule), after, timezone);
 }
@@ -64,7 +70,13 @@ export function nextFiring(schedule: string, timezone: string, enabled: boolean,
  * Null when it is off or ended. Pure.
  */
 export function nextFiringOf(
-    task: { schedule: string; timezone: string; enabled: boolean; runOnceAt: Date | null; endedReason: string | null },
+    task: {
+        schedule: string;
+        timezone: string;
+        enabled: boolean;
+        runOnceAt: Date | null;
+        endedReason: string | null;
+    },
     after = new Date()
 ): Date | null {
     if (!task.enabled || task.endedReason) return null;
@@ -107,7 +119,13 @@ type ViewRow = {
     enabled: boolean;
     nextRunAt: Date | null;
     lastRunAt: Date | null;
-    runs: { id: string; status: string; sessionId: string | null; error: string | null; createdAt: Date }[];
+    runs: {
+        id: string;
+        status: string;
+        sessionId: string | null;
+        error: string | null;
+        createdAt: Date;
+    }[];
 };
 
 /** A schedule's words, or nothing for one that does not parse (or a run-once
@@ -181,7 +199,10 @@ export async function saveSessionSchedule(
             data: { ...data, endedReason: null }
         });
         if (changed.count === 0) return { refusal: "notFound" };
-        const row = await prisma.agentSessionSchedule.findUniqueOrThrow({ where: { id: input.id }, select: VIEW_SELECT });
+        const row = await prisma.agentSessionSchedule.findUniqueOrThrow({
+            where: { id: input.id },
+            select: VIEW_SELECT
+        });
         return { view: toView(row) };
     }
     const held = await prisma.agentSessionSchedule.count({ where: { repoId: input.repoId } });
@@ -290,6 +311,7 @@ const FIRE_SELECT = {
     targetSessionId: true,
     notify: true,
     lastSessionId: true,
+    orgId: true,
     repo: { select: { repoFullName: true } }
 } as const;
 
@@ -305,6 +327,7 @@ type FireRow = {
     targetSessionId?: string | null;
     notify?: boolean;
     lastSessionId: string | null;
+    orgId?: string | null;
     repo: { repoFullName: string } | null;
 };
 
@@ -312,7 +335,10 @@ type FireRow = {
  *  first, so the agent and the person reading the thread can tell it from one
  *  they typed. Pure. */
 export function scheduledMessage(name: string, prompt: string): string {
-    const label = name.trim().replace(/[\r\n\]]/g, " ").slice(0, 80);
+    const label = name
+        .trim()
+        .replace(/[\r\n\]]/g, " ")
+        .slice(0, 80);
     return `[Scheduled task${label ? ` "${label}"` : ""}]\n\n${prompt}`;
 }
 
@@ -322,7 +348,11 @@ async function fire(
     trigger: "schedule" | "manual",
     firedAt: Date
 ): Promise<PersonalRunStatus> {
-    const record = async (status: PersonalRunStatus, sessionId: string | null, error: string | null) => {
+    const record = async (
+        status: PersonalRunStatus,
+        sessionId: string | null,
+        error: string | null
+    ) => {
         // Stamped with the moment the firing began, before anything was sent:
         // the completion notice counts only the turn that started after it.
         await prisma.agentSessionScheduleRun.create({
@@ -347,7 +377,11 @@ async function fire(
             scheduledMessage(row.name ?? "", row.prompt)
         );
         if ("outcome" in delivered)
-            return record(delivered.outcome === "queued" ? "queued" : "delivered", row.targetSessionId, null);
+            return record(
+                delivered.outcome === "queued" ? "queued" : "delivered",
+                row.targetSessionId,
+                null
+            );
         if (delivered.refusal === "gone") {
             // The session went: the task cannot fire again, and says why.
             await prisma.agentSessionSchedule.update({
@@ -364,11 +398,14 @@ async function fire(
                 (delivered.refusal === "queueFull"
                     ? // i18n-ignore stored with the firing, so written once in the default language
                       "The session's queue was full."
-                    : delivered.refusal === "kept"
+                    : delivered.refusal === "stopped"
                       ? // i18n-ignore stored with the firing, so written once in the default language
-                        "The session's work is held in its container, so it cannot start again yet."
-                      : // i18n-ignore stored with the firing, so written once in the default language
-                        "The session would not take the message.")
+                        "The session was stopped, so the task did not start it again."
+                      : delivered.refusal === "kept"
+                        ? // i18n-ignore stored with the firing, so written once in the default language
+                          "The session's work is held in its container, so it cannot start again yet."
+                        : // i18n-ignore stored with the firing, so written once in the default language
+                          "The session would not take the message.")
         );
     }
     if (row.lastSessionId) {
@@ -403,7 +440,9 @@ async function fire(
                 hostId: null,
                 baseRef: "",
                 taskId: null,
-                enigma: null
+                enigma: null,
+                // The session lands on the workspace shelf the task was saved on.
+                orgId: row.orgId ?? null
             },
             row.prompt
         );
@@ -411,7 +450,10 @@ async function fire(
             return record(
                 "failed",
                 admission.session.id,
-                sessions.readableFailure(admission.startError, `starting scheduled ${admission.session.id}`)
+                sessions.readableFailure(
+                    admission.startError,
+                    `starting scheduled ${admission.session.id}`
+                )
             );
         }
         if (admission.queuedAt !== null) return record("queued", admission.session.id, null);
@@ -423,15 +465,17 @@ async function fire(
         const shown =
             error instanceof sessions.SessionRefusal
                 ? error.message
-                : sessions.readableFailure(error, `a scheduled session on ${row.repo?.repoFullName ?? "a workspace"}`);
+                : sessions.readableFailure(
+                      error,
+                      `a scheduled session on ${row.repo?.repoFullName ?? "a workspace"}`
+                  );
         return record("failed", null, shown);
     }
 }
 
-/** The prompt's first line, as the session's title. */
+/** The prompt's first line that reads as words (`promptTitle`), as the session's title. */
 function titleOf(prompt: string): string {
-    const first = prompt.split(/\r?\n/, 1)[0]?.trim() ?? "";
-    return first.length > 80 ? `${first.slice(0, 79)}...` : first || "Scheduled session";
+    return promptTitle(prompt) || "Scheduled session";
 }
 
 /** Keep the newest firings of a schedule and drop the rest. */
@@ -443,7 +487,9 @@ async function pruneRuns(scheduleId: string): Promise<void> {
         select: { id: true }
     });
     if (stale.length > 0)
-        await prisma.agentSessionScheduleRun.deleteMany({ where: { id: { in: stale.map((run) => run.id) } } });
+        await prisma.agentSessionScheduleRun.deleteMany({
+            where: { id: { in: stale.map((run) => run.id) } }
+        });
 }
 
 // ---------------------------------------------------------------------------
@@ -554,8 +600,13 @@ function personalView(row: PersonalRow, titles: ReadonlyMap<string, string>): Pe
     };
 }
 
-async function titlesOf(rows: readonly { targetSessionId: string | null }[], userId: string): Promise<Map<string, string>> {
-    const ids = [...new Set(rows.map((row) => row.targetSessionId).filter((id): id is string => !!id))];
+async function titlesOf(
+    rows: readonly { targetSessionId: string | null }[],
+    userId: string
+): Promise<Map<string, string>> {
+    const ids = [
+        ...new Set(rows.map((row) => row.targetSessionId).filter((id): id is string => !!id))
+    ];
     if (ids.length === 0) return new Map();
     const sessions = await prisma.agentSession.findMany({
         where: { id: { in: ids }, startedById: userId },
@@ -566,9 +617,14 @@ async function titlesOf(rows: readonly { targetSessionId: string | null }[], use
 
 /** Every task this person saved - from Polar or from a repository's page -
  *  newest first, bounded by the per-person ceiling. */
-export async function listPersonalSchedules(userId: string): Promise<PersonalScheduleView[]> {
+export async function listPersonalSchedules(
+    userId: string,
+    /** One workspace shelf's tasks: an organization's, or null for the personal
+     *  one. Absent lists every shelf (the MCP tools). */
+    orgId?: string | null
+): Promise<PersonalScheduleView[]> {
     const rows = (await prisma.agentSessionSchedule.findMany({
-        where: { createdById: userId },
+        where: { createdById: userId, ...(orgId !== undefined ? { orgId } : {}) },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: PERSONAL_SCHEDULES_MAX,
         select: PERSONAL_SELECT
@@ -578,7 +634,8 @@ export async function listPersonalSchedules(userId: string): Promise<PersonalSch
 }
 
 /** Why a task was refused, as a code the screen words itself. */
-export type PersonalScheduleRefusal = "notFound" | "tooMany" | "past" | "repo" | "session" | "invalid";
+export type PersonalScheduleRefusal =
+    "notFound" | "tooMany" | "past" | "repo" | "session" | "invalid";
 
 /**
  * Create one of the person's tasks, or change one of theirs. The repository
@@ -588,8 +645,13 @@ export type PersonalScheduleRefusal = "notFound" | "tooMany" | "past" | "repo" |
 export async function savePersonalSchedule(
     input: PersonalScheduleInput,
     userId: string,
-    now = new Date()
+    now = new Date(),
+    /** The workspace shelf it is saved on: a new task is stamped with it, and
+     *  only that shelf's tasks may be changed. Absent is any shelf (the MCP
+     *  tools), a new one personal. */
+    orgId?: string | null
 ): Promise<{ view: PersonalScheduleView } | { refusal: PersonalScheduleRefusal }> {
+    const onShelf = orgId !== undefined ? { orgId } : {};
     let runOnceAt: Date | null = null;
     if (input.kind === "once") {
         runOnceAt = runOnceInstant(input.runAt, input.timezone);
@@ -609,14 +671,26 @@ export async function savePersonalSchedule(
         repoId = target.repoId;
         cli = target.cli;
     } else if (input.repoId) {
-        const repo = await prisma.agentRepo.findFirst({ where: { id: input.repoId, ownerId: userId }, select: { id: true } });
+        const repo = await prisma.agentRepo.findFirst({
+            where: { id: input.repoId, ownerId: userId },
+            select: { id: true }
+        });
         if (!repo) return { refusal: "repo" };
         repoId = repo.id;
     }
     const schedule = input.kind === "recurring" ? input.schedule : "";
     let nextRunAt: Date | null;
     try {
-        nextRunAt = nextFiringOf({ schedule, timezone: input.timezone, enabled: input.enabled, runOnceAt, endedReason: null }, now);
+        nextRunAt = nextFiringOf(
+            {
+                schedule,
+                timezone: input.timezone,
+                enabled: input.enabled,
+                runOnceAt,
+                endedReason: null
+            },
+            now
+        );
     } catch {
         return { refusal: "invalid" };
     }
@@ -636,7 +710,7 @@ export async function savePersonalSchedule(
     };
     if (input.id) {
         const changed = await prisma.agentSessionSchedule.updateMany({
-            where: { id: input.id, createdById: userId },
+            where: { id: input.id, createdById: userId, ...onShelf },
             data
         });
         if (changed.count === 0) return { refusal: "notFound" };
@@ -645,8 +719,14 @@ export async function savePersonalSchedule(
         if (held >= PERSONAL_SCHEDULES_MAX) return { refusal: "tooMany" };
     }
     const row = input.id
-        ? await prisma.agentSessionSchedule.findFirst({ where: { id: input.id, createdById: userId }, select: PERSONAL_SELECT })
-        : await prisma.agentSessionSchedule.create({ data: { ...data, createdById: userId }, select: PERSONAL_SELECT });
+        ? await prisma.agentSessionSchedule.findFirst({
+              where: { id: input.id, createdById: userId },
+              select: PERSONAL_SELECT
+          })
+        : await prisma.agentSessionSchedule.create({
+              data: { ...data, createdById: userId, orgId: orgId ?? null },
+              select: PERSONAL_SELECT
+          });
     if (!row) return { refusal: "notFound" };
     return { view: personalView(row as PersonalRow, await titlesOf([row as PersonalRow], userId)) };
 }
@@ -665,11 +745,18 @@ export async function setPersonalScheduleEnabled(
         select: { schedule: true, timezone: true, runOnceAt: true, endedReason: true }
     });
     if (!row) return { refusal: "notFound" };
-    if (enabled && row.runOnceAt && (row.endedReason === "fired" || row.runOnceAt.getTime() <= now.getTime()))
+    if (
+        enabled &&
+        row.runOnceAt &&
+        (row.endedReason === "fired" || row.runOnceAt.getTime() <= now.getTime())
+    )
         return { refusal: "past" };
     let nextRunAt: Date | null = null;
     try {
-        nextRunAt = nextFiringOf({ ...row, enabled, endedReason: enabled ? null : row.endedReason }, now);
+        nextRunAt = nextFiringOf(
+            { ...row, enabled, endedReason: enabled ? null : row.endedReason },
+            now
+        );
     } catch {
         return { refusal: "notFound" };
     }
@@ -682,7 +769,9 @@ export async function setPersonalScheduleEnabled(
 
 /** Remove one of the person's tasks and its history. */
 export async function deletePersonalSchedule(userId: string, id: string): Promise<boolean> {
-    const removed = await prisma.agentSessionSchedule.deleteMany({ where: { id, createdById: userId } });
+    const removed = await prisma.agentSessionSchedule.deleteMany({
+        where: { id, createdById: userId }
+    });
     return removed.count > 0;
 }
 
@@ -708,7 +797,10 @@ export async function firePersonalScheduleNow(
         where: {
             id,
             createdById: userId,
-            OR: [{ lastRunAt: null }, { lastRunAt: { lt: new Date(now.getTime() - FIRE_NOW_GAP_MS) } }]
+            OR: [
+                { lastRunAt: null },
+                { lastRunAt: { lt: new Date(now.getTime() - FIRE_NOW_GAP_MS) } }
+            ]
         },
         data: { lastRunAt: now }
     });
@@ -719,8 +811,14 @@ export async function firePersonalScheduleNow(
 }
 
 /** A task's firings, newest first, for its history. */
-export async function personalScheduleRuns(userId: string, id: string): Promise<PersonalRunView[] | null> {
-    const owned = await prisma.agentSessionSchedule.findFirst({ where: { id, createdById: userId }, select: { id: true } });
+export async function personalScheduleRuns(
+    userId: string,
+    id: string
+): Promise<PersonalRunView[] | null> {
+    const owned = await prisma.agentSessionSchedule.findFirst({
+        where: { id, createdById: userId },
+        select: { id: true }
+    });
     if (!owned) return null;
     const runs = await prisma.agentSessionScheduleRun.findMany({
         where: { scheduleId: id },

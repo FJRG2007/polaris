@@ -239,6 +239,33 @@ export const GROUPS: readonly Group[] = [
         ]
     },
     {
+        noun: "tunnel",
+        title: "Sharing a port",
+        defaultVerb: "list",
+        commands: [
+            {
+                verb: "share",
+                usage: "PORT [--tcp|--udp] [--name NAME] [--password|--org-only [--org ID]|--public] [--expires 2h] [--keep] [--server ID]",
+                summary: "Put a port of this computer on a public address until Ctrl+C",
+                run: async (context, flags, args) =>
+                    (await import("./commands/share.js")).share(context, flags, args)
+            },
+            {
+                verb: "list",
+                aliases: ["ls"],
+                summary: "Your shared ports",
+                run: async (context, flags) => (await import("./commands/share.js")).list(context, flags)
+            },
+            {
+                verb: "stop",
+                usage: "ID",
+                summary: "Stop a shared port",
+                run: async (context, flags, args) =>
+                    (await import("./commands/share.js")).stop(context, flags, args)
+            }
+        ]
+    },
+    {
         noun: "cli",
         title: "This CLI",
         commands: [
@@ -273,7 +300,9 @@ export const SHORTCUTS: Readonly<Record<string, Target>> = {
     // What somebody types to look after the CLI itself. `plr cli update` is the
     // same command and keeps working; the short one is the name to say.
     update: ["cli", "update"],
-    uninstall: ["cli", "uninstall"]
+    uninstall: ["cli", "uninstall"],
+    // What ngrok and bore call it: `plr share 3000`.
+    share: ["tunnel", "share"]
 };
 
 /** The names before `plr <noun> <verb>`. Hidden from the help; they keep working. */

@@ -35,3 +35,11 @@
 "hosts.open" = "Abre %@";
 "hosts.add" = "Añadir un Polaris";
 "hosts.taken" = "Otro servidor de este iPhone ya tiene esa dirección.";
+"access.refused" = "Ese enlace de acceso no abrió este Polaris. Pide uno nuevo a un administrador.";
+"access.certificate" = "%@ respondió con un certificado que este enlace no avala. Pide un enlace nuevo a un administrador.";
+"access.unreachable" = "No se pudo llegar a %@. Revisa la dirección y vuelve a probar.";
+"domain.title" = "Este Polaris ya tiene dominio: %@";
+"domain.text" = "¿Cambiar a él? Tiene un certificado de confianza. Vuelves a entrar allí.";
+"domain.switch" = "Cambiar";
+"domain.later" = "Ahora no";
+"domain.notReady" = "%@ aún no responde como este Polaris. La dirección se queda igual.";

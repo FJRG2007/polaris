@@ -83,9 +83,10 @@ function SharedBadge() {
     );
 }
 
-function publicUrl(slug: string): string {
-    if (typeof window === "undefined") return `${PUBLIC_BASE}/${slug}`;
-    return `${window.location.origin}${PUBLIC_BASE}/${slug}`;
+/** The address a page is shared on: the instance's public domain, never the
+ *  name this browser happened to reach Polaris on. */
+function publicUrl(appUrl: string, slug: string): string {
+    return `${appUrl}${PUBLIC_BASE}/${slug}`;
 }
 
 function PagesList({ manager }: { manager: boolean }) {
@@ -201,6 +202,7 @@ type Pending =
     | { kind: "maintenance"; id: string; name: string };
 
 function PageEditor({ pageId, manager }: { pageId: string; manager: boolean }) {
+    const appUrl = hostUi.appUrl.useAppUrl();
     const t = useStatusT();
     const locale = useStatusLocale();
     const toast = useToast();
@@ -322,7 +324,7 @@ function PageEditor({ pageId, manager }: { pageId: string; manager: boolean }) {
                     page ? (
                         <div className="flex flex-wrap items-center gap-2">
                             {manager ? null : <SharedBadge />}
-                            <CopyButton value={publicUrl(page.slug)} />
+                            <CopyButton value={publicUrl(appUrl, page.slug)} />
                             {page.published ? (
                                 <Button variant="outline" asChild>
                                     <a

@@ -8,6 +8,7 @@
  */
 
 import { useEffect, useState } from "react";
+import { attendingNow } from "@/components/use-attention";
 
 /** How long hidden or in the background before it counts as away. */
 export const AWAY_AFTER_MS = 60_000;
@@ -23,7 +24,7 @@ export function useGameAway(): boolean {
         let since: number | null = null;
         let timer: number | undefined;
         const check = () => {
-            const out = document.visibilityState === "hidden" || !document.hasFocus();
+            const out = !attendingNow();
             window.clearTimeout(timer);
             if (!out) {
                 since = null;

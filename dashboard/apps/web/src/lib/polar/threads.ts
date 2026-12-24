@@ -14,6 +14,7 @@ import type { UIMessage } from "ai";
 import { prisma, Prisma } from "@polaris/db";
 import { answerText, shownParts } from "@/lib/polar/control-tags";
 import { FAILURE_PART, keepStoredFailures } from "@/lib/polar/provider-failure";
+import { polarScope, type PolarOrg } from "@/lib/polar/shelf";
 import { polarCodeTaskSchema, type PolarCodeTask } from "@/lib/polar/code-task";
 import {
     keepSharedAttachments,
@@ -25,6 +26,7 @@ import {
     POLAR_SEARCH_PAGE,
     POLAR_THREAD_PAGE,
     queueSchema,
+    withoutKeyOwner,
     type ModelChoice,
     type PolarProjectRow,
     type PolarThreadRow,
@@ -126,18 +128,23 @@ export async function listPolarThreads(
 /** Everything the sidebar opens on, in one round trip: the first page of
  *  recents and of the pinned chats, whether each has another, and the
  *  projects. */
-export async function polarSidebar(userId: string): Promise<{
+export async function polarSidebar(
+    userId: string,
+    org?: PolarOrg
+): Promise<{
     threads: PolarThreadRow[];
     more: boolean;
     pinned: PolarThreadRow[];
     morePinned: boolean;
     projects: PolarProjectRow[];
 }> {
+    const scope = polarScope(org);
     const [recent, pinned, projects] = await Promise.all([
         listPolarThreads(userId),
         listPolarThreads(userId, undefined, "pinned"),
         prisma.polarProject.findMany({
-            where: { ownerId: userId },
+            // A shelf that lists nothing still answers in the same shape.
+            where: scope ? { ownerId: userId, ...scope } : { id: { in: [] } },
             select: { id: true, name: true, instructions: true },
             orderBy: [{ updatedAt: "desc" }, { id: "desc" }]
         })
@@ -279,7 +286,10 @@ export async function getPolarThread(userId: string, id: string): Promise<PolarT
             parentId: row.parentId && loaded.has(row.parentId) ? row.parentId : null,
             role: row.role as UIMessage["role"],
             // An answer saved before its markup was cleaned reads cleaned.
-            parts: shownParts(row.role, (Array.isArray(row.parts) ? row.parts : []) as UIMessage["parts"]),
+            parts: shownParts(
+                row.role,
+                (Array.isArray(row.parts) ? row.parts : []) as UIMessage["parts"]
+            ),
             metadata: row.metadata ?? undefined
         }))
     };
@@ -292,15 +302,25 @@ export function titleFrom(text: string): string {
     return line.length > 80 ? `${line.slice(0, 79)}...` : line || "New conversation";
 }
 
-/** Whether the project is this person's. */
-async function ownsProject(userId: string, projectId: string): Promise<boolean> {
-    return (await prisma.polarProject.count({ where: { id: projectId, ownerId: userId } })) > 0;
+/** Whether the project is this person's, and on the open shelf when one is given. */
+async function ownsProject(userId: string, projectId: string, org?: PolarOrg): Promise<boolean> {
+    const scope = polarScope(org);
+    if (!scope) return false;
+    return (
+        (await prisma.polarProject.count({ where: { id: projectId, ownerId: userId, ...scope } })) >
+        0
+    );
 }
 
 /** The thread, made if it is new - filed under `projectId` when that project is
  *  the person's, temporary when asked. Null when the id belongs to somebody
  *  else. An existing thread keeps the kind it was made with: a request cannot
- *  turn a saved chat temporary or the other way round. */
+ *  turn a saved chat temporary or the other way round.
+ *
+ *  `resumed` is a request that carries an earlier answer: its thread existed,
+ *  so a missing one was deleted - in another tab, on another device, or by the
+ *  temporary sweep - and is not made again from the history the client still
+ *  holds. Null then too. */
 export async function ensurePolarThread(
     userId: string,
     id: string,
@@ -310,7 +330,10 @@ export async function ensurePolarThread(
     temporary = false,
     code: PolarCodeTask | null = null,
     /** The custom agent a new chat starts with, already read as this person's. */
-    agentId: string | null = null
+    agentId: string | null = null,
+    /** The open workspace's shelf: a new chat is filed only into a project on it. */
+    org?: PolarOrg,
+    resumed = false
 ): Promise<{ temporary: boolean; projectId: string | null } | null> {
     const existing = await prisma.polarThread.findUnique({
         where: { id },
@@ -324,7 +347,9 @@ export async function ensurePolarThread(
             await prisma.polarThread.update({
                 where: { id },
                 data: {
-                    ...(choice ? { choice: choice as unknown as Prisma.InputJsonValue } : {}),
+                    ...(choice
+                        ? { choice: withoutKeyOwner(choice) as unknown as Prisma.InputJsonValue }
+                        : {}),
                     ...(code ? { code: code as unknown as Prisma.InputJsonValue } : {})
                 }
             });
@@ -332,8 +357,9 @@ export async function ensurePolarThread(
         // The project a chat is in decides which memory notes it sees.
         return { temporary: existing.temporary, projectId: existing.projectId ?? null };
     }
+    if (resumed) return null;
     const inProject =
-        !temporary && projectId && (await ownsProject(userId, projectId)) ? projectId : null;
+        !temporary && projectId && (await ownsProject(userId, projectId, org)) ? projectId : null;
     await prisma.polarThread.create({
         data: {
             id,
@@ -341,7 +367,9 @@ export async function ensurePolarThread(
             title: titleFrom(firstText),
             titleSource: "placeholder",
             projectId: inProject,
-            ...(choice ? { choice: choice as unknown as Prisma.InputJsonValue } : {}),
+            ...(choice
+                ? { choice: withoutKeyOwner(choice) as unknown as Prisma.InputJsonValue }
+                : {}),
             ...(code ? { code: code as unknown as Prisma.InputJsonValue } : {}),
             agentId,
             temporary
@@ -434,9 +462,10 @@ export interface PolarThreadChange {
 export async function changePolarThread(
     userId: string,
     id: string,
-    change: PolarThreadChange
+    change: PolarThreadChange,
+    org?: PolarOrg
 ): Promise<boolean> {
-    if (change.projectId && !(await ownsProject(userId, change.projectId))) return false;
+    if (change.projectId && !(await ownsProject(userId, change.projectId, org))) return false;
     const current = await prisma.polarThread.findFirst({
         where: { id, userId },
         select: { pinnedAt: true, archivedAt: true, updatedAt: true }
@@ -583,7 +612,8 @@ export async function deletePolarThread(userId: string, id: string): Promise<boo
 export async function changePolarThreads(
     userId: string,
     ids: readonly string[],
-    change: { kind: "move"; projectId: string | null } | { kind: "archive" }
+    change: { kind: "move"; projectId: string | null } | { kind: "archive" },
+    org?: PolarOrg
 ): Promise<number | null> {
     if (ids.length === 0) return 0;
     const list = [...ids];
@@ -594,7 +624,7 @@ export async function changePolarThreads(
             WHERE "userId" = ${userId}::uuid AND "id" = ANY(${list}::uuid[])
         `);
     }
-    if (change.projectId && !(await ownsProject(userId, change.projectId))) return null;
+    if (change.projectId && !(await ownsProject(userId, change.projectId, org))) return null;
     return prisma.$executeRaw(Prisma.sql`
         UPDATE "PolarThread"
         SET "projectId" = ${change.projectId}::uuid

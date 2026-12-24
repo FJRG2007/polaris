@@ -27,6 +27,7 @@ export const MAIL_REFUSALS: Readonly<Record<string, MailKey>> = {
     "That address is a mailbox here. Forwarding to it would loop.": "refusals.forwardLoop",
     "Forward only to an address you have verified on your account.": "refusals.forwardUnverified",
     "This mailbox has as many filters as it can hold.": "refusals.filtersFull",
+    "This mailbox has as many blocked senders as it can hold.": "refusals.blockedFull",
     "That mailbox is not yours.": "refusals.mailboxNotYours",
     "That mailbox is already here.": "refusals.mailboxAlreadyHere",
     "Choose the account that authorizes this mailbox.": "refusals.chooseAuthorizer",

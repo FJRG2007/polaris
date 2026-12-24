@@ -31,6 +31,7 @@ import { withImap } from "./imap";
 import * as core from "@polaris/core";
 import { readUpload } from "./uploads";
 import { ownedAccount, ownedFolder } from "./access";
+import { markMailImport } from "./dymo-spam";
 
 /** How many messages one batch appends. Small enough that a batch is seconds
  *  rather than minutes, big enough that the connection is worth opening. */
@@ -164,6 +165,9 @@ export async function importBatch(
 
     let done = 0;
     let failed = 0;
+    // What lands now is an archive, not mail arriving: the paid sender check
+    // leaves this mailbox alone while it is imported (`dymo-spam`).
+    markMailImport(target.accountId);
     await withImap(account, async (client) => {
         for (const raw of slice) {
             try {

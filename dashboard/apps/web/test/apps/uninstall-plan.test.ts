@@ -137,8 +137,14 @@ describe("install-scoped tables", () => {
                 )
             )
             .sort();
-        // Named like a file but not one: a camera's stream paths and a dedupe key.
-        const notFiles = ["Camera.mainPath", "Camera.subPath", "PlaceAutomationRun.firingKey"];
+        // Named like a file but not one: a camera's stream paths, a dedupe key and
+        // the maker account a device connection signed in to.
+        const notFiles = [
+            "Camera.mainPath",
+            "Camera.subPath",
+            "PlaceAutomationRun.firingKey",
+            "PlaceDeviceAccount.identityKey"
+        ];
         // Each of these is deleted by an app's purgeInstallFiles before the purge;
         // a new one has to be added there, then here.
         expect(fileColumns.filter((column) => !notFiles.includes(column))).toEqual([

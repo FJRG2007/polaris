@@ -6,6 +6,7 @@
 
 import { z } from "zod";
 import { readItems } from "../../../../../../lib/stock";
+import { shelfForUser, venueShelfWhere } from "../../../../../../lib/shelf";
 import { apiRoute, notFound, parseQuery } from "../../../../../../lib/api";
 import { itemQuery } from "../../../../../../model/stock-schemas";
 import { cursorParam, encodeCursor, PAGE_MAX, takeParam, uuid } from "../../../../../../model/api";
@@ -19,9 +20,9 @@ const query = z.object({
     cursor: cursorParam(uuid)
 });
 
-export const GET = apiRoute({ scope: "hospitality.manage", weight: "read" }, async (call) => {
+export const GET = apiRoute({ scope: "hospitality.stock.read", weight: "read" }, async (call) => {
     const q = parseQuery(call, query);
-    const view = await readItems(itemQuery.parse({ venueId: q.venueId ?? null, q: q.q ?? "", category: q.category ?? "", low: q.low === "true", take: q.take, after: q.cursor }));
+    const view = await readItems(itemQuery.parse({ venueId: q.venueId ?? null, q: q.q ?? "", category: q.category ?? "", low: q.low === "true", take: q.take, after: q.cursor }), venueShelfWhere(await shelfForUser(call.caller.userId)));
     if (!view) notFound();
     const last = view.items[view.items.length - 1];
     return {

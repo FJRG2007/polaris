@@ -40,7 +40,7 @@ vi.mock("@polaris/app-host", () => ({
     }
 }));
 vi.mock("@polaris-app/hospitality/src/lib/i18n", () => ({ hospitalityT: async () => (key: string) => `t:${key}` }));
-vi.mock("@polaris-app/hospitality/src/screens/view-menu", () => ({ ViewMenu: () => null, PhoneHint: () => null }));
+vi.mock("@polaris-app/hospitality/src/screens/view-menu", () => ({ ViewPrefsRoot: () => null }));
 vi.mock("@polaris-app/hospitality/src/screens/connection", () => ({ DegradedBanner: () => null }));
 vi.mock("@polaris-app/hospitality/src/screens/print-agent", () => ({ PrintAgent: () => null }));
 // The venue picker in the app bar is its own test (venue-picker.test.tsx).

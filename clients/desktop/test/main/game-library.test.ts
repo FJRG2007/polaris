@@ -117,6 +117,20 @@ HKEY_CURRENT_USER\\System\\GameConfigStore\\Children\\b2
         expect(stores.gameNameFromExe("C:\\bin\\fixture.exe")).toBe("fixture");
     });
 
+    it("Game Bar never names a runtime or a build folder as a game", () => {
+        expect(stores.gameNameFromExe("C:\\Program Files\\Java\\jdk-21\\bin\\java.exe")).toBe("");
+        expect(stores.gameNameFromExe("D:\\Games\\bin\\game.exe")).toBe("");
+        expect(stores.gameNameFromExe("C:\\bin\\node.exe")).toBe("");
+        const keys = reg(`
+HKEY_CURRENT_USER\\System\\GameConfigStore\\Children\\a1
+    MatchedExeFullPath    REG_SZ    C:\\Program Files\\Java\\jdk-21\\bin\\java.exe
+
+HKEY_CURRENT_USER\\System\\GameConfigStore\\Children\\b2
+    MatchedExeFullPath    REG_SZ    E:\\Games\\Hades\\x64\\Hades.exe
+`);
+        expect(stores.gameConfigFolders(keys, "C:\\Windows").map((game) => game.name)).toEqual(["Hades"]);
+    });
+
     it("Xbox: a title folder holding MicrosoftGame.config, on any drive", async () => {
         dirs.set("D:\\XboxGames", ["Forza Horizon 5", "NotAGame"]);
         files.set("D:\\XboxGames\\Forza Horizon 5\\Content\\MicrosoftGame.config", "<Game/>");

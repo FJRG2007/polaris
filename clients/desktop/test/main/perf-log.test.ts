@@ -116,6 +116,12 @@ describe("the main process's look", () => {
         expect(log.lines).toEqual([["loop", { p99: 812, max: 20_113, active: "Timeout:2,FSReqPromise:1" }]]);
     });
 
+    it("writes one stall of seconds that leaves the 99th percentile low", () => {
+        const log = recorder();
+        expect(checkLoop(histogram(40, 6_000), log, () => [], 250, 1_000)).toBe(true);
+        expect(log.lines).toEqual([["loop", { p99: 40, max: 6_000 }]]);
+    });
+
     it("still writes the delay when the waiting list cannot be read", () => {
         const log = recorder();
         checkLoop(histogram(900, 900), log, () => {

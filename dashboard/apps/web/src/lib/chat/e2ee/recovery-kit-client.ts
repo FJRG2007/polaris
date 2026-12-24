@@ -25,13 +25,25 @@ import { adoptRecoveredKey, deviceStore, keyState, publishedKeyVerifier } from "
 const ROUTE = "/api/e2ee/keys";
 const PROMPTED_KEY = "polaris.e2ee.recovery-kit-prompted";
 
+/**
+ * Which locks besides this browser can open the account key: the password
+ * (an account on OPAQUE with a password lock), a passkey at the current
+ * version, and whether the account is on OPAQUE at all, which sealing a
+ * password lock needs.
+ */
+export interface KitLocks {
+    readonly password: boolean;
+    readonly passkey: boolean;
+    readonly adopted: boolean;
+}
+
 export type KitStatus =
     /** The account has no key yet, or sealed chat is not served here. */
     | { kind: "none" }
     /** This browser holds the key; `saved` says whether a kit exists for it. */
-    | { kind: "held"; userId: string; email: string | null; saved: boolean }
+    | { kind: "held"; userId: string; email: string | null; saved: boolean; locks: KitLocks }
     /** The account has a key this browser does not hold: the restore form. */
-    | { kind: "missing"; userId: string; email: string | null; saved: boolean };
+    | { kind: "missing"; userId: string; email: string | null; saved: boolean; locks: KitLocks };
 
 export type RestoreResult = "restored" | "invalid" | "wrong" | "no-kit" | "failed";
 
@@ -66,9 +78,25 @@ export async function kitStatus(): Promise<KitStatus> {
         if (!state?.accountKey) return { kind: "none" };
         const saved = (state.accountKey as { hasRecoveryCode?: boolean }).hasRecoveryCode === true;
         const held = await deviceLock.openDeviceLock(deviceStore(), state.userId).catch(() => null);
-        const holds = held?.akVersion === state.accountKey.akVersion;
+        // Held means the key the account published, as the sealed device decides it (`fromDevice`): a copy at
+        // the current version that is not the published key opens nothing, and calling it held hid the
+        // missing-key line on a device whose rows said the key was missing (BUG-0295).
+        let holds = false;
+        try {
+            holds =
+                held?.akVersion === state.accountKey.akVersion &&
+                (await publishedKeyVerifier().verify(state.userId, held.akVersion, await account.accountPublicKeys(held.accountKey)));
+        } catch {
+            holds = false;
+        }
         held?.accountKey.fill(0);
-        return { kind: holds ? "held" : "missing", userId: state.userId, email: state.identity?.email ?? null, saved };
+        const { akVersion, hasPasswordLock, passkeyLocks } = state.accountKey;
+        const locks: KitLocks = {
+            password: hasPasswordLock === true,
+            passkey: (passkeyLocks ?? []).some((lock) => lock.akVersion === akVersion),
+            adopted: state.adopted === true
+        };
+        return { kind: holds ? "held" : "missing", userId: state.userId, email: state.identity?.email ?? null, saved, locks };
     } catch {
         return { kind: "none" };
     }

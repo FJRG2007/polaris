@@ -75,7 +75,7 @@ export function LightControls({
                             min={1}
                             max={100}
                             step={1}
-                            valueText={(level) => `${level}%`}
+                            format={(level) => `${level}%`}
                             disabled={disabled}
                             onLive={setLiveLevel}
                             onCommit={(level) =>
@@ -127,7 +127,8 @@ export function LightControls({
                         min={temperature.min}
                         max={temperature.max}
                         step={50}
-                        valueText={(kelvin) => t("devices.kelvinValue", { value: kelvin })}
+                        format={(kelvin) => t("devices.kelvinValue", { value: kelvin })}
+                        showValue={false}
                         track={kelvinTrack(temperature.min, temperature.max)}
                         disabled={disabled}
                         onLive={setLiveKelvin}

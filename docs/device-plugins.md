@@ -11,15 +11,15 @@ of Tauri's updater (Ed25519 over the exact bytes, public key in the app).
 
 ## Pieces
 
-| Piece | Where |
-|---|---|
-| Manifest, catalog, settings schema (zod 3 and 4) | `dashboard/packages/core/src/device-plugins.ts` |
-| Catalog fetch, signature, stale-while-revalidate cache | `clients/desktop/src/main/plugins/catalog.ts`, `signature.ts` |
-| Install, update, disable, uninstall, settings files | `clients/desktop/src/main/plugins/packages.ts` |
-| One process per plugin, restart with backoff, permission gate | `clients/desktop/src/main/plugins/supervisor.ts`, `clients/desktop/src/shared/plugin-protocol.ts` |
-| USB presence (plug events, no polling) | `clients/desktop/src/main/plugins/presence.ts`, `crates/polaris-core-usb` |
-| Electron wiring and the page bridge `window.polarisDesktop.plugins` | `clients/desktop/src/main/plugins/electron.ts` |
-| Build, sign, publish | `clients/device-plugins/scripts/publish.mjs`, `version-guard.mjs`, `json.mjs`, `.github/workflows/device-plugins.yml` |
+| Piece                                                                                                                                                                                                                                           | Where                                                                                                                            |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Manifest, catalog, settings schema (zod 3 and 4)                                                                                                                                                                                                | `dashboard/packages/core/src/device-plugins.ts`                                                                                  |
+| Catalog fetch, signature, stale-while-revalidate cache                                                                                                                                                                                          | `clients/desktop/src/main/plugins/catalog.ts`, `signature.ts`                                                                    |
+| Install, update, disable, uninstall, settings files                                                                                                                                                                                             | `clients/desktop/src/main/plugins/packages.ts`                                                                                   |
+| One process per plugin, restart with backoff, permission gate                                                                                                                                                                                   | `clients/desktop/src/main/plugins/supervisor.ts`, `clients/desktop/src/shared/plugin-protocol.ts`                                |
+| USB presence (plug events, no polling)                                                                                                                                                                                                          | `clients/desktop/src/main/plugins/presence.ts`, `crates/polaris-core-usb`                                                        |
+| Electron wiring and the page bridge `window.polarisDesktop.plugins`                                                                                                                                                                             | `clients/desktop/src/main/plugins/electron.ts`                                                                                   |
+| Build, sign, publish                                                                                                                                                                                                                            | `clients/device-plugins/scripts/publish.mjs`, `version-guard.mjs`, `json.mjs`, `.github/workflows/device-plugins.yml`            |
 | Listed beside the apps, marked Plugin, with an All / Apps / Plugins switch: the dashboard Marketplace (installs in the desktop app, offers the app in a browser) and the public site (a page per plugin, read from the manifests at build time) | `apps/web/src/app/(app)/apps/marketplace/marketplace-view.tsx` (`PluginsShelf`), `dashboard/apps/site/src/views/plugin-page.tsx` |
 
 ## Trust
@@ -65,9 +65,9 @@ notice is not offered.
 ## Updates
 
 `clients/desktop/src/main/plugins/updates.ts` decides, `manager.ts` acts. With anything
-installed the catalog is looked at a minute after start and every 6 hours, a
+installed the catalog is looked at a minute after start and every hour, a
 failed look (offline, GitHub down) retried from 5 minutes, doubling up to the
-6 hours; opening the store or plugging a claimed device in looks too.
+hour; opening the store or plugging a claimed device in looks too.
 
 - A newer version that fits this app goes in by itself, the way the app updates
   itself, through the same signed, hashed, manifest-checked install. The setting
@@ -107,6 +107,12 @@ above the page and follow its theme. Values are kept per device in
 `plugins/settings/<id>.json`, checked against the declaration on every read and
 write.
 
+A `range` may name a `unit` - `percent`, `seconds`, `milliseconds`, `decibels`,
+`times`, `degrees` or `pixels` - and the page shows the value beside the slider
+in it ("80%", "5 s", "3x"), in the reader's language. Without one the bare
+number is shown. A unit Polaris does not know reads as none, and a Polaris
+older than the field ignores it, so declaring one never costs an install.
+
 Desktop 0.1.138 adds `color` (`#rrggbb`, or "" for the plugin's own, with an
 optional `fallback` the page shows meanwhile) and `image` (a PNG or JPEG
 `data:` URL up to 2 MB, or ""; `width` and `height` are the size the device
@@ -130,6 +136,65 @@ is selected and assigned from its picker or the list, so a pointer is never
 needed. A setting joins a group with `group`; those in none come first. An app
 older than groups reads the same settings as one list.
 
+Each group is a screen of its own in the plugin's rail
+(`/account/plugins/<id>/settings/<group>`), beside General (the settings in
+no group), Profiles, Custom actions, Import & export and Official software
+where they apply, and Details (`pluginSubapp` in `lib/apps.ts`, read from the
+manifest by `plugin-nav.ts`). The knobs' and the buttons' screens both draw the
+device, each with its own controls selected first; a plugin with a `dials` or
+`buttons` group draws the same device on General too, so every control is
+reachable from the first screen. Picking a knob or a button there selects
+every setting that belongs to it together - a knob's turn and press, its own
+picture, off picture and name; a button and what holding it runs - instead of
+one at a time. Picking the screen (when the manifest has a `screen` or `look`
+group, past what a selected knob already owns) selects that group's settings
+the same way, inline beside the drawing.
+
+An `action` setting is picked from categories (`action-catalog.ts`): Polaris
+calls, the device's own, the apps its own actions reach, custom actions,
+Polaris pages and system commands. A plugin's own action is listed under an app
+by its value, `device:<app>.<name>` - `discord`, `media` (or `spotify`),
+`stream` (or `obs`, `streamlabs`) - and under the device otherwise.
+
+An `action` setting's value can be more than one step: up to
+`PLUGIN_ACTION_STEPS_MAX` (8) actions run in order, each after an optional
+wait of up to `PLUGIN_ACTION_DELAY_MAX_MS` (10 s) - picked, reordered, timed
+and removed the same way as one, in `action-steps-editor.tsx` on the device
+replica's selected control. The value is stored compactly
+(`device-plugins.ts`): nothing, the one action's id (what every file and page
+from before this still writes and reads), or the list; `readActionSteps`,
+`actionStepsOf` and `actionStepsValue` are what a caller reads and writes it
+through, so a control with one action is unchanged on disk. Dragging another
+action from the list onto a control that already runs one adds it after what
+is there; holding Alt while dropping replaces the list instead. A longer or
+branching sequence still needs a custom action (below; up to 50 steps, two
+states) - a control's own list is for a short, fixed order, such as muting in
+Discord and in Polaris with one press.
+
+A plugin action marked `held` in the manifest (push to talk, hold to mute)
+lasts while the control is held and ends when it is let go, which nothing in
+a list does: it is only ever a control's sole action, so the editor and a
+drop never put it beside others (`appendBlock`/`listable`, `action-steps.ts`).
+Dragging an action onto a control whose list it cannot join this way leaves
+the list as it was instead of throwing it away: the page says the action
+can't run with the control's other actions and offers to replace them
+instead, the same as holding Alt (`replicaDrop`, `device-replica.tsx`).
+Desktop 0.1.202 is the first app that saves a list; an older one refuses it,
+and the page says to update Polaris for desktop rather than that the save
+failed (`refusesStepLists`, `device-plugins-client.ts`).
+
+On the Hercules Stream 100 the firmware only ever names one action per
+control, so a control holding more than one step is sent as one id of the
+host's own (`custom:stack.<key>`, `steps.cjs`), named on the screen after its
+first step and how many more follow (or just the count when that step has no
+name the app gave). Its steps run in order, awaiting each one and its wait; a
+step that fails is logged and shown for 15 s on the page under the drawing of
+the device, and the steps after it still run. A step that is one of the
+device's own actions (a media key, a page, mute all, solo, a preset) runs on
+the controller as a press would (`Controller.runAction`, `Engine::run_step`);
+Discord's and the streaming app's run in the plugin, and the app's through
+the app. A held one in a list is refused there too, as a failed step.
+
 A plugin may also name a `view` for what plain settings cannot draw, such as a
 preview of the device's screen.
 
@@ -143,6 +208,8 @@ language.
 ## Profiles
 
 A manifest with `"profiles": true` gets profiles, the way Stream Deck and Hercules' own software keep them: several sets of the plugin's **grouped** settings (a setting with no `group` stays one for all profiles). The host does all of it; the plugin only ever receives the values of the profile in use through `start`/`settings`, so a plugin needs no code for it.
+
+The host tells every plugin when the computer is locked or unlocked (Win+L, the macOS lock, a Linux session lock): `locked` on `start`, then `{type: "locked", on}` on each change (`clients/desktop/src/main/plugins/screen-lock.ts`). A device with a screen can stop showing what it shows; the Stream 100 shows the Polaris logo, the person's picture, or its page as before (`lockScreen`). While the computer is locked, a button that names a custom action or a launcher entry runs nothing; a call action still runs.
 
 - **Storage.** Default is the settings file every install already has (`settings/<id>.json`), unchanged, so an install from before profiles keeps everything as Default and an older app reads and writes exactly what it did. The other profiles, their rules and a hand pick live beside it in `settings/<id>.profiles.json` (read through `readPluginProfiles`, which drops broken entries and refits values that no longer fit). Uninstalling removes both.
 - **Editing.** The page's picker offers Automatic, Default and every profile. Picking one uses it by hand; the settings drawn below always change the profile in use, as Stream Deck's editor changes the profile it shows. New (the plugin's defaults), Duplicate (a copy of the profile in use), Rename and Delete use the page's own dialogs; Default cannot be renamed or deleted. Up to 16 profiles besides Default.
@@ -170,6 +237,14 @@ deployment a Polaris update for a plugin change.
 repository plugin's id, name, device or status code in the dashboard's sources,
 messages or packages. A desktop app older than `statusTexts` drops them, so the
 plugin's English `detail` shows there until it updates.
+
+The same holds for another app's settings a plugin can bring in (its maker's
+own app, say): the manifest's `importSource` names it (`label`), says which
+files the picker takes (`accept`, such as `.ini`) and where that app keeps
+its file (`path`, shown to the reader). The settings page renders "Import from
+<label>" from it and hands any file that is not a Polaris settings file to the
+desktop app (`official` request `parse`), where the plugin's own reader
+decides; the page never parses or recognizes another app's format.
 
 ## Views
 
@@ -199,6 +274,20 @@ origin) and speaks `postMessage` (`apps/web/src/lib/device-plugin-view.ts`):
   change did not go through, which the app answers per plugin (`null` for one
   with no driver of its own). The setup itself is a requirement (below), not a
   setting.
+
+The Hercules Stream 100 view (`hercules-stream100/any/view/`) also carries the
+program panel: the running programs from `programs.look` (searchable, a letter
+badge each, a dot when one is playing) beside a zone per category (Calls,
+Music, Games, Browser, System, Other) and per knob. A zone lists what counts
+there automatically, what was added by hand, and what was taken out (struck
+through; a click restores it). Dragging a program onto a zone puts it there;
+dragging it back to the list or pressing its `x` takes it out; without a mouse,
+pick a chip and press "Put here". Every change rewrites the `programs` setting
+through `settings.set` in the device's own syntax (`2: Spotify`, `games+: javaw`,
+`music-: Discord`, at most 16 programs a list and 200 characters), and is put
+back when the app refuses it. The rules live in `programs.js`, apart from the
+drawing, so they are tested (`clients/desktop/test/main/plugins/hercules-programs.test.ts`).
+The Games zone points to Account > Privacy, where a game is added to show in your status.
 
 ## Requirements and host actions
 
@@ -235,8 +324,9 @@ An `action` setting (a lit button, or a knob press on the Stream 100) can name m
 `launcher:<entry>` runs a launcher entry (`system:<command>` or
 `page:/<path>`). Custom actions follow Stream Deck's System actions and Multi
 Action: steps that open a file or folder, open a website, run a program with an
-argument list, press a hotkey, run a launcher entry or a Polaris call action,
-and waits between them (10 s each, 60 s in all, 50 steps). With a second list
+argument list, press a hotkey, run a command line (the system's shell or PowerShell), mute, deafen or leave in Discord,
+type text into the program in front, run a launcher entry or a Polaris call action,
+run an automation or a Polaris action, and waits between them (10 s each, 60 s in all, 50 steps). With a second list
 (`off`) the action has two states and each press runs the other one (Multi
 Action Switch, Hotkey Switch). Schemas: `deviceActionSchema` in
 `@polaris/core/device-plugins`; host: `clients/desktop/src/main/plugins/device-actions.ts`.
@@ -262,6 +352,21 @@ Trust boundary:
 - Hotkeys are pressed on Windows through `keybd_event` in the game watcher's
   already-open PowerShell (no process per press); elsewhere a hotkey step does
   nothing and the page says so.
+- Two step kinds run in Polaris rather than on the computer (`polarisStepSchema`):
+  `automation` runs an automation through its Run by hand trigger
+  (`automations_run`), and `action` runs one entry of the Stream Deck catalog -
+  core's actions, the installed apps' manifest actions and every MCP tool that
+  changes something - with its settings. The desktop sends each one to
+  `POST /api/plugins/steps/run` on the window's own sign-in
+  (`clients/desktop/src/main/plugins/polaris-steps.ts`); the route checks the
+  step's shape, the person's permissions right now (the deck's closed scope
+  list plus `automations.use`, each through `sessionCan`) and the action's own
+  checks on every press (`apps/web/src/lib/deck/device-steps.ts`). The editor
+  offers only what `GET /api/plugins/steps` lists for that person, and offers
+  these kinds only to a desktop that says it runs them (`polarisSteps` in the
+  `list` answer). A step that cannot reach Polaris, or that Polaris refuses,
+  fails with one sentence - shown by Try it and in the press's notice - and the
+  steps after it still run.
 
 ## Publishing a plugin
 
@@ -300,14 +405,14 @@ showed "botón" as "botÃ³n"; escaped, the bytes read the same either way.
 Plugins were called add-ons until desktop 0.1.124. Desktop apps and hosts
 update on their own schedules, so both names are still honored:
 
-| Old name | Kept as |
-|---|---|
-| `device-addons` release | CI publishes the same signed catalog and packages there too; clients fall back to it |
-| catalog field `addons` | written beside `plugins`; read when `plugins` is absent |
-| `window.polarisDesktop.addons`, `polarisLauncher.addons()` | the same objects as `plugins` |
-| IPC `desktop:addons-*`, `launcher:addons` | answered beside the new channels |
-| `polaris-addon://` | still the view address (older hosts frame only it); `polaris-plugin://` is served too |
-| `/account/addons`, `/api/addons/catalog`, site `marketplace/addons/<id>/` | alias routes; the desktop still opens `/account/addons`, which every host serves |
-| `addons/` data folder, `installed.json` `addons` | moved and read once, saved under the new name |
+| Old name                                                                  | Kept as                                                                               |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `device-addons` release                                                   | CI publishes the same signed catalog and packages there too; clients fall back to it  |
+| catalog field `addons`                                                    | written beside `plugins`; read when `plugins` is absent                               |
+| `window.polarisDesktop.addons`, `polarisLauncher.addons()`                | the same objects as `plugins`                                                         |
+| IPC `desktop:addons-*`, `launcher:addons`                                 | answered beside the new channels                                                      |
+| `polaris-addon://`                                                        | still the view address (older hosts frame only it); `polaris-plugin://` is served too |
+| `/account/addons`, `/api/addons/catalog`, site `marketplace/addons/<id>/` | alias routes; the desktop still opens `/account/addons`, which every host serves      |
+| `addons/` data folder, `installed.json` `addons`                          | moved and read once, saved under the new name                                         |
 
 All of it can go once no supported desktop app or host predates 0.1.124.

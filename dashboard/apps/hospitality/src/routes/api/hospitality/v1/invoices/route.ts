@@ -18,10 +18,10 @@ const query = z.object({
     cursor: cursorParam(timeCursor)
 });
 
-export const GET = apiRoute({ scope: "hospitality.manage", weight: "read" }, async (call) => {
+export const GET = apiRoute({ scope: "hospitality.reports.read", weight: "read" }, async (call) => {
     const q = parseQuery(call, query);
-    if (q.venueId && !(await venueExists(q.venueId))) notFound();
-    const page = await readInvoicePage({ venueId: q.venueId ?? null, from: q.from ?? null, to: q.to ?? null, take: q.take, after: q.cursor });
+    if (q.venueId && !(await venueExists(q.venueId, call.caller.userId))) notFound();
+    const page = await readInvoicePage({ venueId: q.venueId ?? null, from: q.from ?? null, to: q.to ?? null, take: q.take, after: q.cursor, userId: call.caller.userId });
     const last = page.invoices[page.invoices.length - 1];
     return { body: { data: page.invoices, nextCursor: page.more && last ? encodeCursor({ t: last.issuedAt, i: last.id }) : null } };
 });

@@ -19,6 +19,17 @@ FROM node:24-bookworm
 ARG TARGETARCH
 ARG PLAYWRIGHT_VERSION=1.64.1
 
+# No tool reports home from here: Next.js, Vercel, Astro, Wrangler, the
+# GitHub CLI, Claude Code and anything else honoring DO_NOT_TRACK.
+ENV DO_NOT_TRACK=1 \
+    DISABLE_ERROR_REPORTING=1 \
+    DISABLE_TELEMETRY=1 \
+    NEXT_TELEMETRY_DISABLED=1 \
+    VERCEL_TELEMETRY_DISABLED=1 \
+    ASTRO_TELEMETRY_DISABLED=1 \
+    WRANGLER_SEND_METRICS=false \
+    GH_TELEMETRY=false
+
 ENV CHROME_PATH=/usr/bin/chromium \
     PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium \
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright

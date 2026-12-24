@@ -35,10 +35,13 @@ vi.mock("@/lib/notifications/session-breach", () => ({ notifySessionCompromised:
 vi.mock("@/lib/notifications/dispatch", () => dispatch);
 vi.mock("@/lib/session-directory", () => ({ describeOrigin: vi.fn(() => "Brave on Windows - 192.168.1.20") }));
 vi.mock("@/lib/notifications/notice-words", () => ({ wordsFor: vi.fn(async () => (key: string) => key) }));
+vi.mock("@/lib/vpn/own-exit", () => ({ onOwnVpn: vi.fn(async () => false) }));
 vi.mock("@/lib/account-rules", () => ({
     listAccountRules: vi.fn(async () => []),
-    evaluateAccountRequest: vi.fn(async () => ({ action: "allow", source: null, ruleName: null, country: null }))
+    evaluateAccountRequest: vi.fn(async () => ({ action: "allow", source: null, ruleName: null, country: null, vpnExcused: [], ownVpnExcused: [] }))
 }));
+// No security profile: the guard behaves as it did before profiles existed.
+vi.mock("@/lib/security-profile", () => ({ securityProfileOf: async () => null }));
 vi.mock("@/lib/instance-security", () => ({
     getInstanceSecurity: vi.fn(async () => ({ requireSecondFactor: false, requireLoginApproval: false })),
     owesPhishingResistantSignIn: vi.fn(async () => false),
@@ -137,6 +140,8 @@ describe("a session that is not provably a continuation", () => {
         await guardSession(input);
         expect(notices.notifySessionOpened).toHaveBeenCalledWith({
             userId: "user-1",
+            // The session names the one notice its device keeps on the bell (BUG-0313).
+            sessionId: "moved-1",
             origin: "Brave on Windows - 192.168.1.20"
         });
         expect(db.rateLimitCounter.deleteMany).not.toHaveBeenCalled();

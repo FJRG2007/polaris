@@ -177,5 +177,7 @@ export async function connectSessionRepo(
         isPrivate: match.private,
         config: { ...config, enabled: false }
     });
+    // Unscoped, so never refused; the guard only satisfies the shelf-aware signature.
+    if (!saved) return { kind: "unreachable" };
     return { id: saved.id, name: match.fullName };
 }

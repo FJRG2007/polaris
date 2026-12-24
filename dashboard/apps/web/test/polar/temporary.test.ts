@@ -96,6 +96,28 @@ describe("ensurePolarThread", () => {
         state.existing = { userId: "u2", temporary: true };
         expect(await threads.ensurePolarThread("u1", ID, "hi", choice)).toBeNull();
     });
+
+    // BUG-0394: a chat deleted in one tab came back, whole, with the next turn
+    // another tab (or a queued message) sent from its history.
+    it("does not make a deleted chat again from a history that has answers in it", async () => {
+        state.existing = null;
+        const before = state.created.length;
+        expect(
+            await threads.ensurePolarThread(
+                "u1",
+                ID,
+                "hi",
+                choice,
+                null,
+                false,
+                null,
+                null,
+                undefined,
+                true
+            )
+        ).toBeNull();
+        expect(state.created.length).toBe(before);
+    });
 });
 
 describe("lists", () => {

@@ -16,6 +16,8 @@
 import { z } from "zod";
 import { NextResponse } from "next/server";
 import { actionRoute } from "@/lib/poll-route";
+import { logShareReport } from "@/lib/chat/call-share-log";
+import { shareReportSchema } from "@/app/(app)/chat/call-share-report";
 import * as calls from "@/app/(app)/chat/meeting-actions";
 
 export const runtime = "nodejs";
@@ -44,6 +46,8 @@ const STEPS: Record<string, (request: Request) => Promise<Response>> = {
         ({ meetingId }) => calls.licensedFilterAction(meetingId),
         guest
     ),
+    // A guest shares and watches too; the figures are bounded and only logged.
+    "share-stats": actionRoute(shareReportSchema, async (report) => logShareReport(report), guest),
     claim: actionRoute(
         meeting.extend({ deviceId: z.string().max(100) }),
         ({ meetingId, deviceId }) => calls.claimCallAction(meetingId, deviceId),

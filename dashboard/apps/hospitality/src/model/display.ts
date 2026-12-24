@@ -7,6 +7,7 @@
 import { z } from "zod";
 import { lineTotal, orderTotals } from "./pricing";
 import { changeOf, type PrintOrder } from "./order-tickets";
+import { DEFAULT_CUSTOMER_SCREEN, type CustomerScreen } from "./customer-screen";
 
 const id = z.string().uuid();
 
@@ -41,7 +42,13 @@ export interface DisplayLine {
 }
 
 export type DisplayView =
-    | { readonly state: "idle"; readonly venueName: string }
+    | {
+          readonly state: "idle";
+          readonly venueName: string;
+          /** The venue's logo picture and its ticket footer, when it has them (absent in an older cached view). */
+          readonly logo?: string;
+          readonly footer?: string;
+      }
     | {
           readonly state: "paying";
           readonly venueName: string;
@@ -75,12 +82,17 @@ export function readScreen(kept: string | null): number | null {
 export interface DisplayInput {
     readonly venueName: string;
     readonly currency: string;
+    /** The venue's logo address and ticket footer, for the idle screen; "" or absent = none. */
+    readonly logo?: string;
+    readonly footer?: string;
     /** The check on the screen, as the papers print it, or null when none is. */
     readonly order: (PrintOrder & { readonly status: string; readonly closedAt: Date | null }) | null;
     /** What the till asked for last; null falls back to what is left to pay. */
     readonly amount: number | null;
     /** The receipt's address, asked only once the check is paid. */
     readonly link: string | null;
+    /** What the venue lets the screen show (model/customer-screen); absent: everything. */
+    readonly show?: CustomerScreen;
     readonly now?: number;
 }
 
@@ -88,8 +100,15 @@ export interface DisplayInput {
 export function displayView(input: DisplayInput): DisplayView {
     const { venueName, currency, order } = input;
     const now = input.now ?? Date.now();
+    const show = input.show ?? DEFAULT_CUSTOMER_SCREEN;
     const state = displayState(order, now);
-    if (!order || state === "idle") return { state: "idle", venueName };
+    // A part the venue switched off shows what the screen shows between checks instead.
+    const hidden = !show.enabled || (state === "paying" && !show.paying) || (state === "paid" && !show.thanks);
+    if (!order || state === "idle" || hidden) {
+        const logo = show.idle ? input.logo?.trim() : "";
+        const footer = show.idle ? input.footer?.trim() : "";
+        return { state: "idle", venueName, ...(logo ? { logo } : {}), ...(footer ? { footer } : {}) };
+    }
     // A set menu's dishes are on its own line, as on the bill.
     const lines = order.lines.filter((l) => l.status !== "void" && !l.setOf);
     const { total } = orderTotals(lines, order.discount, order.taxIncluded, order.serviceBp ?? 0);
@@ -112,7 +131,7 @@ export function displayView(input: DisplayInput): DisplayView {
         currency,
         total: total + tip,
         change: changeOf(order.payments),
-        link: input.link,
+        link: show.receiptQr ? input.link : null,
         until: new Date((order.closedAt?.getTime() ?? now) + THANKS_MS).toISOString()
     };
 }

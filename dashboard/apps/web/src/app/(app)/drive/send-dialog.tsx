@@ -17,6 +17,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Building2, Send, User, X } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
 import { findTransferPeopleAction, sendTransferAction } from "./transfer-actions";
+import { useStepUpGate } from "@/components/use-step-up-gate";
 import {
     Button,
     Dialog,
@@ -52,6 +53,7 @@ export function SendDialog({
     readonly onSent?: (count: number) => void;
 }) {
     const t = useTranslations("drive");
+    const gate = useStepUpGate("ownership-transfer");
     const [query, setQuery] = useState("");
     const [found, setFound] = useState<Candidate[]>([]);
     const [orgs, setOrgs] = useState<Candidate[]>([]);
@@ -110,18 +112,22 @@ export function SendDialog({
         if (chosen.length === 0) return;
         startTransition(() => {
             void runAction(
-                () =>
-                    sendTransferAction({
-                        connectionId,
-                        path,
-                        mode,
-                        note: note.trim() || undefined,
-                        to: chosen.map((one) =>
-                            one.isOrg ? { orgId: one.id } : { userId: one.id }
-                        )
-                    }),
+                async () =>
+                    (await gate.run(() =>
+                        sendTransferAction({
+                            connectionId,
+                            path,
+                            mode,
+                            note: note.trim() || undefined,
+                            to: chosen.map((one) =>
+                                one.isOrg ? { orgId: one.id } : { userId: one.id }
+                            )
+                        })
+                    )) ?? { cancelled: true as const },
                 setError
             ).then((result) => {
+                // Backed out of the proof a move asks for: nothing was sent.
+                if (result && "cancelled" in result) return;
                 if (result?.error) {
                     setError(result.error);
                     return;
@@ -135,12 +141,19 @@ export function SendDialog({
     const rows = [...orgs, ...found.filter((person) => !orgs.some((org) => org.id === person.id))];
 
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
+        <Dialog
+            open={open}
+            onOpenChange={(next) => {
+                if (!next) gate.cancel();
+                onOpenChange(next);
+            }}
+        >
             <DialogContent className="max-h-[85vh] overflow-y-auto overscroll-contain">
                 <DialogHeader>
                     <DialogTitle>{t("send.title", { name })}</DialogTitle>
                 </DialogHeader>
-                <div className="space-y-4">
+                {gate.pending ? gate.panel : null}
+                <div className={gate.pending ? "hidden" : "space-y-4"}>
                     {error ? <p className="text-sm text-danger">{error}</p> : null}
 
                     <Input
@@ -206,7 +219,10 @@ export function SendDialog({
                                         {candidate.name}
                                     </span>
                                     {candidate.allowed ? null : (
-                                        <span className="min-w-0 max-w-full shrink-0 truncate text-xs text-muted-foreground" title={t("send.notAcceptingFiles")}>
+                                        <span
+                                            className="min-w-0 max-w-full shrink-0 truncate text-xs text-muted-foreground"
+                                            title={t("send.notAcceptingFiles")}
+                                        >
                                             {t("send.notAcceptingFiles")}
                                         </span>
                                     )}
@@ -245,7 +261,7 @@ export function SendDialog({
                         </div>
                     </div>
 
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button variant="ghost" onClick={() => onOpenChange(false)}>
                             {t("send.cancel")}
                         </Button>

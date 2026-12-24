@@ -86,7 +86,7 @@ export function StageFlowPanel({ mine }: { mine: boolean }) {
                 ) : null}
             </div>
             {!flow && reading.error ? (
-                <p className="text-[0.8125rem] text-destructive">{reading.error}</p>
+                <p className="text-[0.8125rem] text-danger">{reading.error}</p>
             ) : (
                 <div className="overflow-x-auto rounded-lg border border-border bg-card">
                     <table className="w-full min-w-[30rem] text-[0.8125rem]">

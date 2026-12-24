@@ -40,6 +40,7 @@ vi.mock("@/lib/request-context", () => ({
 }));
 vi.mock("@/lib/notifications/dispatch", () => ({ notify: async () => undefined }));
 vi.mock("@/lib/session-directory", () => ({ describeOrigin: () => "" }));
+vi.mock("@/lib/ended-sessions", () => ({ recordEndedSession: async () => undefined }));
 vi.mock("@/lib/audit-service", () => ({
     recordAudit: async (input: Record<string, unknown>) => {
         audit = input;
@@ -74,6 +75,8 @@ vi.mock("@polaris/db", () => ({
     prisma: {
         sessionState: { findMany: async () => states },
         session: {
+            findMany: async ({ where }: { where: { id: { in: string[] } } }) =>
+                where.id.in.map((id) => ({ id, token: `token-${id}` })),
             deleteMany: async ({ where }: { where: { id: { in: string[] } } }) => {
                 deleted = where.id.in;
                 return { count: deleted.length };

@@ -122,3 +122,162 @@ export function watchClipboardBlocked(onChange: (blocked: boolean) => void): () 
         status?.removeEventListener("change", read);
     };
 }
+
+/*
+ * Writing the clipboard, on every browser Polaris is opened in.
+ *
+ * Safari (every browser on an iPhone is Safari underneath) lets a page write the
+ * clipboard only while the tap that asked for it is still being handled: one
+ * `await` before the write and the write is refused. A value that has to be
+ * fetched first therefore goes in as a promise inside a ClipboardItem, which
+ * Safari accepts during the tap and fills in when the promise settles. A page on
+ * a plain-http address has no clipboard API at all, so the hidden-textarea copy
+ * comes next, and when even that is refused the value is handed to whoever
+ * listens with `onManualCopy` - the dashboard shows it selected in a dialog, to
+ * be copied by hand. Every copy in Polaris goes through `copyText`; a guard test
+ * fails on a direct `navigator.clipboard.writeText` anywhere else.
+ */
+
+export interface CopyTextOptions {
+    /** A host clipboard of its own (the desktop app), tried before giving up. */
+    readonly fallback?: (text: string) => Promise<boolean> | boolean;
+    /** Skip the copy-it-by-hand dialog when every write fails. */
+    readonly silent?: boolean;
+}
+
+type ManualCopyListener = (text: string) => void;
+const manualCopyListeners = new Set<ManualCopyListener>();
+
+/**
+ * Called with the value when no way of writing the clipboard worked, so it can
+ * be shown selected for the person to copy by hand. Returns the unsubscribe.
+ */
+export function onManualCopy(listener: ManualCopyListener): () => void {
+    manualCopyListeners.add(listener);
+    return () => void manualCopyListeners.delete(listener);
+}
+
+function clipboardApi(): Clipboard | undefined {
+    return typeof navigator === "undefined" ? undefined : navigator.clipboard;
+}
+
+function isPromiseLike(value: unknown): value is PromiseLike<string> {
+    return typeof (value as { then?: unknown } | null)?.then === "function";
+}
+
+/**
+ * The copy that works without the clipboard API: select the text in a hidden
+ * textarea and ask for the copy command. iOS selects only an editable node
+ * through a range, hence contentEditable plus setSelectionRange, and readOnly
+ * keeps the keyboard from opening. The node is removed before this returns, so
+ * a copied secret is never left in the page.
+ *
+ * Inside an open dialog the node goes into that dialog: its focus trap pulls
+ * focus back from anything outside it the moment it is focused, the selection
+ * goes with it, and the copy command then copies nothing (BUG-0345). If focus
+ * still does not land on the node, nothing is claimed as copied.
+ */
+export function copyWithSelection(text: string): boolean {
+    if (typeof document === "undefined" || !document.body) return false;
+    const field = document.createElement("textarea");
+    field.value = text;
+    field.readOnly = true;
+    field.contentEditable = "true";
+    field.setAttribute("aria-hidden", "true");
+    field.style.cssText = "position:fixed;top:0;left:-9999px;opacity:0;font-size:16px;";
+    const active = document.activeElement as HTMLElement | null;
+    const selection = document.getSelection();
+    const saved = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
+    const trap = active?.closest?.<HTMLElement>('[role="dialog"],[role="alertdialog"]');
+    (trap ?? document.body).appendChild(field);
+    try {
+        field.focus({ preventScroll: true });
+        if (document.activeElement !== field) return false;
+        field.select();
+        field.setSelectionRange(0, text.length);
+        return typeof document.execCommand === "function" && document.execCommand("copy");
+    } catch {
+        return false;
+    } finally {
+        field.value = "";
+        field.remove();
+        if (saved && selection) {
+            selection.removeAllRanges();
+            selection.addRange(saved);
+        }
+        active?.focus?.({ preventScroll: true });
+    }
+}
+
+async function lastResorts(text: string, options: CopyTextOptions | undefined): Promise<boolean> {
+    if (copyWithSelection(text)) return true;
+    try {
+        if (options?.fallback && (await options.fallback(text))) return true;
+    } catch {
+        /* the host clipboard refused too */
+    }
+    if (!options?.silent) for (const listener of manualCopyListeners) listener(text);
+    return false;
+}
+
+/**
+ * Writes `value` to the clipboard and says whether it really got there. Call it
+ * straight from the click or key handler, with no `await` before it; pass a
+ * value that still has to be fetched as a promise, never await it first. Never
+ * rejects: false means nothing was copied and the manual-copy dialog has the
+ * value (unless `silent`).
+ */
+export function copyText(value: string | PromiseLike<string>, options?: CopyTextOptions): Promise<boolean> {
+    const clipboard = clipboardApi();
+    if (isPromiseLike(value)) {
+        const text = Promise.resolve(value);
+        // The write has to start now, inside the gesture, with the text to come.
+        if (typeof clipboard?.write === "function" && typeof ClipboardItem !== "undefined") {
+            let written: Promise<void>;
+            try {
+                const blob = text.then((resolved) => new Blob([resolved], { type: "text/plain" }));
+                // Observed here so a refused write plus a failed fetch is no unhandled rejection.
+                blob.catch(() => undefined);
+                written = clipboard.write([new ClipboardItem({ "text/plain": blob })]);
+            } catch (error) {
+                written = Promise.reject(error);
+            }
+            return written.then(
+                () => true,
+                () =>
+                    text.then(
+                        (resolved) => copyResolved(resolved, options),
+                        () => false
+                    )
+            );
+        }
+        return text.then(
+            (resolved) => copyResolved(resolved, options),
+            () => false
+        );
+    }
+    return copyResolved(value, options);
+}
+
+function copyResolved(text: string, options: CopyTextOptions | undefined): Promise<boolean> {
+    const clipboard = clipboardApi();
+    if (typeof clipboard?.writeText !== "function") return lastResorts(text, options);
+    let written: Promise<void>;
+    try {
+        written = clipboard.writeText(text);
+    } catch (error) {
+        written = Promise.reject(error);
+    }
+    return written.then(
+        () => true,
+        () => lastResorts(text, options)
+    );
+}
+
+/**
+ * `copyText` shaped like `navigator.clipboard.writeText`: resolves when copied,
+ * rejects when not, for a caller written around `.then(done, failed)`.
+ */
+export async function writeClipboardText(value: string | PromiseLike<string>, options?: CopyTextOptions): Promise<void> {
+    if (!(await copyText(value, options))) throw new Error("The clipboard refused the copy.");
+}

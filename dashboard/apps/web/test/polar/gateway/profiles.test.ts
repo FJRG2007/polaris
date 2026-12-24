@@ -2,7 +2,7 @@
  * The gateway's credentials: URL tokens stored as a hash and compared in
  * constant time, revoked or a banned owner's tokens refused, every write
  * named by its owner, a profile's deletion revoking what follows it, a key
- * never handed out without its binding, and the ceilings.
+ * bound only by its owner, and the ceilings.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,8 +14,9 @@ const db = {
     updates: [] as { model: string; args: Record<string, unknown> }[],
     bindingRows: [] as { apiKeyId: string }[],
     profileOwned: true,
-    bindingFails: false,
-    revoked: [] as string[],
+    profileWhere: null as null | Record<string, unknown>,
+    keyOrg: null as string | null,
+    keyOwned: true,
     counts: 0,
     keyLookups: 0,
     aggregate: { _count: { _all: 0 }, _sum: { inputTokens: 0, outputTokens: 0 } }
@@ -40,7 +41,10 @@ const prisma = {
         }
     },
     polarGatewayProfile: {
-        findFirst: async () => (db.profileOwned ? { id: "p1" } : null),
+        findFirst: async (args: { where: Record<string, unknown> }) => {
+            db.profileWhere = args.where;
+            return db.profileOwned ? { id: "p1" } : null;
+        },
         count: async () => db.counts,
         create: async (args: { data: Record<string, unknown> }) => ({ id: "p-new", ...args.data }),
         updateMany: async (args: Record<string, unknown>) => {
@@ -54,16 +58,24 @@ const prisma = {
     },
     polarGatewayKey: {
         count: async () => db.counts,
-        create: async (args: { data: Record<string, unknown> }) => {
-            if (db.bindingFails) throw new Error("write failed");
-            db.created.push(args.data);
-            return args.data;
+        upsert: async (args: Record<string, unknown>) => {
+            db.created.push(args);
+            return args;
         },
         findMany: async () => db.bindingRows,
-        findFirst: async () => ({ apiKeyId: "k1" }),
+        findFirst: async () => ({ apiKeyId: "k1", orgId: db.keyOrg }),
         findUnique: async () => {
             db.keyLookups += 1;
-            return { profile: { id: "p1", name: "P", systemPrompt: "S", model: null, monthlyTokens: null, monthlyRequests: null } };
+            return {
+                profile: {
+                    id: "p1",
+                    name: "P",
+                    systemPrompt: "S",
+                    model: null,
+                    monthlyTokens: null,
+                    monthlyRequests: null
+                }
+            };
         },
         updateMany: async (args: Record<string, unknown>) => {
             db.updates.push({ model: "key", args });
@@ -71,23 +83,18 @@ const prisma = {
         }
     },
     apiKey: {
+        findFirst: async () => (db.keyOwned ? { id: "k1" } : null),
         updateMany: async (args: Record<string, unknown>) => {
             db.updates.push({ model: "apiKey", args });
             return { count: 1 };
         }
     },
     polarUsage: { aggregate: async () => db.aggregate },
-    $transaction: async (work: (tx: unknown) => Promise<unknown>): Promise<unknown> => work(prisma as unknown)
+    $transaction: async (work: (tx: unknown) => Promise<unknown>): Promise<unknown> =>
+        work(prisma as unknown)
 };
 
 vi.mock("@polaris/db", () => ({ prisma }));
-vi.mock("@polaris/auth", () => ({
-    createApiKey: async (_userId: string, input: { scopes: string[] }) => {
-        db.created.push({ apiKey: input });
-        return { id: "k-new", prefix: "plk_x", secret: "plk_x.secret" };
-    },
-    revokeApiKey: async (_userId: string, id: string) => void db.revoked.push(id)
-}));
 
 const store = await import("@/lib/polar/gateway/profiles");
 
@@ -97,8 +104,9 @@ beforeEach(() => {
     db.updates = [];
     db.bindingRows = [];
     db.profileOwned = true;
-    db.bindingFails = false;
-    db.revoked = [];
+    db.profileWhere = null;
+    db.keyOrg = null;
+    db.keyOwned = true;
     db.counts = 0;
     db.keyLookups = 0;
 });
@@ -127,7 +135,11 @@ describe("URL tokens", () => {
             user: { bannedAt: null }
         };
         db.tokenRow = row;
-        expect(await store.verifyUrlToken(secret)).toEqual({ id: "t1", userId: "u1", profile: null });
+        expect(await store.verifyUrlToken(secret)).toEqual({
+            id: "t1",
+            userId: "u1",
+            profile: null
+        });
         expect(await store.verifyUrlToken(`${prefix}.${"x".repeat(43)}`)).toBeNull();
         expect(await store.verifyUrlToken("not a token")).toBeNull();
         db.tokenRow = { ...row, revokedAt: new Date() };
@@ -140,7 +152,11 @@ describe("URL tokens", () => {
         await store.revokeUrlToken("u1", "t1");
         await store.deleteUrlToken("u1", "t1");
         expect(db.updates[0]!.args.where).toEqual({ id: "t1", userId: "u1", revokedAt: null });
-        expect(db.updates[1]!.args.where).toEqual({ id: "t1", userId: "u1", revokedAt: { not: null } });
+        expect(db.updates[1]!.args.where).toEqual({
+            id: "t1",
+            userId: "u1",
+            revokedAt: { not: null }
+        });
     });
 
     it("stop at the most one account may hold", async () => {
@@ -148,25 +164,48 @@ describe("URL tokens", () => {
         expect(await store.createUrlToken("u1", { name: "x", profileId: null })).toBe("too_many");
     });
 
+    it("look for the profile in the organization they are made for", async () => {
+        await store.createUrlToken("u1", { name: "x", profileId: "p1" }, "org-a");
+        expect(db.profileWhere).toEqual({ id: "p1", userId: "u1", orgId: "org-a" });
+        await store.createUrlToken("u1", { name: "x", profileId: "p1" });
+        expect(db.profileWhere).toEqual({ id: "p1", userId: "u1", orgId: null });
+    });
+
     it("cannot be bound to somebody else's profile", async () => {
         db.profileOwned = false;
-        expect(await store.createUrlToken("u1", { name: "x", profileId: "theirs" })).toBe("not_found");
+        expect(await store.createUrlToken("u1", { name: "x", profileId: "theirs" })).toBe(
+            "not_found"
+        );
         expect(db.created).toHaveLength(0);
     });
 });
 
 describe("gateway keys", () => {
-    it("are Polaris API keys scoped to polar.use alone, bound to the profile", async () => {
-        const made = await store.createGatewayKey("u1", { name: "CI", profileId: "p1", expiresInDays: 30 });
-        expect(made).toEqual({ id: "k-new", secret: "plk_x.secret" });
-        expect((db.created[0]!.apiKey as { scopes: string[] }).scopes).toEqual(["polar.use"]);
-        expect(db.created[1]).toEqual({ apiKeyId: "k-new", userId: "u1", profileId: "p1" });
+    it("get a binding row the first time they are given a profile", async () => {
+        expect(await store.setKeyProfile("u1", "k1", "p1")).toBe(true);
+        expect(db.created.at(-1)).toEqual({
+            where: { apiKeyId: "k1" },
+            create: { apiKeyId: "k1", userId: "u1", profileId: "p1", orgId: null },
+            update: { profileId: "p1" }
+        });
     });
 
-    it("are revoked rather than handed out when the binding cannot be written", async () => {
-        db.bindingFails = true;
-        await expect(store.createGatewayKey("u1", { name: "CI", profileId: "p1", expiresInDays: 30 })).rejects.toThrow();
-        expect(db.revoked).toEqual(["k-new"]);
+    it("cannot be bound to somebody else's profile or key", async () => {
+        db.profileOwned = false;
+        expect(await store.setKeyProfile("u1", "k1", "theirs")).toBe(false);
+        db.profileOwned = true;
+        db.keyOwned = false;
+        expect(await store.setKeyProfile("u1", "theirs", "p1")).toBe(false);
+        expect(db.created).toHaveLength(0);
+    });
+
+    it("are bound only to a profile of the organization they act for", async () => {
+        db.keyOrg = "org-a";
+        await store.setKeyProfile("u1", "k1", "p1", null);
+        expect(db.profileWhere).toEqual({ id: "p1", userId: "u1", orgId: "org-a" });
+        db.keyOrg = null;
+        await store.setKeyProfile("u1", "k1", "p1", "org-b");
+        expect(db.profileWhere).toEqual({ id: "p1", userId: "u1", orgId: null });
     });
 
     it("read their profile once and trust it for a few seconds", async () => {
@@ -191,21 +230,53 @@ describe("profiles", () => {
         db.bindingRows = [{ apiKeyId: "k1" }, { apiKeyId: "k2" }];
         expect(await store.deleteProfile("u1", "p1")).toBe(true);
         const apiKeys = db.updates.find((entry) => entry.model === "apiKey")!;
-        expect(apiKeys.args.where).toMatchObject({ userId: "u1", id: { in: ["k1", "k2"] }, revokedAt: null });
+        expect(apiKeys.args.where).toMatchObject({
+            userId: "u1",
+            id: { in: ["k1", "k2"] },
+            revokedAt: null
+        });
         const tokens = db.updates.find((entry) => entry.model === "token")!;
         expect(tokens.args.where).toEqual({ userId: "u1", profileId: "p1", revokedAt: null });
-        expect(db.updates.at(-1)).toMatchObject({ model: "profile-delete", args: { where: { id: "p1", userId: "u1" } } });
+        expect(db.updates.at(-1)).toMatchObject({
+            model: "profile-delete",
+            args: { where: { id: "p1", userId: "u1" } }
+        });
     });
 
     it("bound their prompt and their ceilings", () => {
-        expect(store.profileInputSchema.safeParse({ name: "P", systemPrompt: "x".repeat(store.PROFILE_PROMPT_MAX + 1) }).success).toBe(false);
-        expect(store.profileInputSchema.safeParse({ name: "P", monthlyTokens: 0 }).success).toBe(false);
-        expect(store.profileInputSchema.parse({ name: " P ", model: "" })).toMatchObject({ name: "P", model: null });
+        expect(
+            store.profileInputSchema.safeParse({
+                name: "P",
+                systemPrompt: "x".repeat(store.PROFILE_PROMPT_MAX + 1)
+            }).success
+        ).toBe(false);
+        expect(store.profileInputSchema.safeParse({ name: "P", monthlyTokens: 0 }).success).toBe(
+            false
+        );
+        expect(store.profileInputSchema.parse({ name: " P ", model: "" })).toMatchObject({
+            name: "P",
+            model: null
+        });
     });
 
     it("say which ceiling is reached", () => {
-        expect(store.capReached({ monthlyTokens: 100, monthlyRequests: null }, { requests: 1, tokens: 99 })).toBeNull();
-        expect(store.capReached({ monthlyTokens: 100, monthlyRequests: null }, { requests: 1, tokens: 100 })).toBe("tokens");
-        expect(store.capReached({ monthlyTokens: null, monthlyRequests: 5 }, { requests: 5, tokens: 0 })).toBe("requests");
+        expect(
+            store.capReached(
+                { monthlyTokens: 100, monthlyRequests: null },
+                { requests: 1, tokens: 99 }
+            )
+        ).toBeNull();
+        expect(
+            store.capReached(
+                { monthlyTokens: 100, monthlyRequests: null },
+                { requests: 1, tokens: 100 }
+            )
+        ).toBe("tokens");
+        expect(
+            store.capReached(
+                { monthlyTokens: null, monthlyRequests: 5 },
+                { requests: 5, tokens: 0 }
+            )
+        ).toBe("requests");
     });
 });

@@ -7,6 +7,7 @@
 
 import { z } from "zod";
 import { readMenu } from "../../../../../lib/catalog";
+import { shelfForUser } from "../../../../../lib/shelf";
 import { apiRoute, notFound, parseQuery } from "../../../../../lib/api";
 import { cursorParam, encodeCursor, takeParam, uuid } from "../../../../../model/api";
 
@@ -15,9 +16,9 @@ const MENU_PAGE_MAX = 500;
 
 const query = z.object({ venueId: uuid.optional(), take: takeParam(MENU_PAGE_MAX, 200), cursor: cursorParam(uuid) });
 
-export const GET = apiRoute({ scope: "hospitality.use", weight: "read" }, async (call) => {
+export const GET = apiRoute({ scope: "hospitality.menu.read", weight: "read" }, async (call) => {
     const q = parseQuery(call, query);
-    const menu = await readMenu(q.venueId ?? null);
+    const menu = await readMenu(q.venueId ?? null, await shelfForUser(call.caller.userId));
     const venue = menu.venues.find((v) => v.id === menu.venueId);
     // An id that names no venue is never answered with another venue's menu.
     if (!venue || (q.venueId && venue.id !== q.venueId)) notFound();
@@ -28,7 +29,7 @@ export const GET = apiRoute({ scope: "hospitality.use", weight: "read" }, async 
     return {
         body: {
             venue: { id: venue.id, name: venue.name, currency: venue.currency, pricesIncludeTax: venue.pricesIncludeTax },
-            categories: menu.categories.map((c) => ({ id: c.id, name: c.name, color: c.color, station: c.station, imageUrl: c.imageUrl ?? null, translations: c.translations ?? {} })),
+            categories: menu.categories.map((c) => ({ id: c.id, name: c.name, color: c.color, icon: c.icon ?? "utensils", station: c.station, imageUrl: c.imageUrl ?? null, translations: c.translations ?? {}, schedule: c.schedule ?? null })),
             data: page.map((p) => ({
                 id: p.id,
                 categoryId: p.categoryId,

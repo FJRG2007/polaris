@@ -10,7 +10,7 @@
 
 import { formatFrom, type SesConfig } from "@polaris/core";
 import { createHash, createHmac, randomBytes } from "node:crypto";
-import { calendarContentType, INVITE_FILENAME, type EmailMessage } from "./types";
+import { calendarContentType, INVITE_FILENAME, safeHeaders, type EmailMessage } from "./types";
 
 const SERVICE = "ses";
 const ALGORITHM = "AWS4-HMAC-SHA256";
@@ -126,6 +126,7 @@ function rawMessage(
         `To: ${oneLine(message.to)}`,
         `Subject: ${encodeHeader(message.subject)}`,
         `Date: ${new Date().toUTCString()}`,
+        ...Object.entries(safeHeaders(message) ?? {}).map(([name, value]) => `${name}: ${value}`),
         "MIME-Version: 1.0",
         `Content-Type: multipart/mixed; boundary="${mixed}"`
     ];
@@ -157,7 +158,16 @@ function payloadFor(config: SesConfig, message: EmailMessage): string {
         Body: {
             Text: { Data: message.text, Charset: "UTF-8" },
             ...(message.html ? { Html: { Data: message.html, Charset: "UTF-8" } } : {})
-        }
+        },
+        // SES v2 carries custom headers on a simple message as Name/Value pairs.
+        ...(safeHeaders(message)
+            ? {
+                  Headers: Object.entries(safeHeaders(message) ?? {}).map(([Name, Value]) => ({
+                      Name,
+                      Value
+                  }))
+              }
+            : {})
     };
     return JSON.stringify({
         FromEmailAddress: formatFrom(config),

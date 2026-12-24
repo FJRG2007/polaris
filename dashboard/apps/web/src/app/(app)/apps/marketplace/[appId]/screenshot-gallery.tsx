@@ -9,12 +9,17 @@
  * does not match the reader's (see `screenshots.module.css`), so the first paint
  * is already right. The viewer is handed the theme in use at the moment it
  * opens.
+ *
+ * A capture whose file does not load is dropped from the strip rather than
+ * shown as a broken image, and with none left the gallery is the `fallback`
+ * the page gives it: the same designed preview an app with no captures shows.
  */
 
 import { Button } from "@polaris/ui";
 import styles from "./screenshots.module.css";
+import { isBrokenImage } from "@polaris/ui/store-card";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { AppScreenshot } from "@/lib/apps/app-screenshots";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ImageViewer, thumbnailOf, type ViewedImage } from "@/components/image-viewer";
@@ -29,9 +34,30 @@ function lightNow(): boolean {
     );
 }
 
-export function ScreenshotGallery({ name, shots }: { name: string; shots: AppScreenshot[] }) {
+export function ScreenshotGallery({
+    name,
+    shots: listed,
+    fallback = null
+}: {
+    name: string;
+    shots: AppScreenshot[];
+    /** What stands in when there is no capture to show, or none loads. */
+    fallback?: ReactNode;
+}) {
     const t = useTranslations("marketplace");
     const strip = useRef<HTMLDivElement>(null);
+    // Captures by their dark desktop file, the key each one is drawn under.
+    const [broken, setBroken] = useState<ReadonlySet<string>>(() => new Set());
+    const drop = (key: string) =>
+        setBroken((now) => (now.has(key) ? now : new Set(now).add(key)));
+    const shots = listed.filter((shot) => !broken.has(shot.dark.desktop));
+    // A file that failed before the page hydrated fired its error to nobody.
+    useEffect(() => {
+        const images = strip.current?.querySelectorAll<HTMLImageElement>("img[data-shot]") ?? [];
+        const failed = Array.from(images).filter(isBrokenImage);
+        if (failed.length > 0)
+            setBroken((now) => new Set([...now, ...failed.map((image) => image.dataset.shot!)]));
+    }, []);
     const [current, setCurrent] = useState(0);
     const [viewing, setViewing] = useState<ViewedImage | null>(null);
     const [gallery, setGallery] = useState<ViewedImage[]>([]);
@@ -74,9 +100,13 @@ export function ScreenshotGallery({ name, shots }: { name: string; shots: AppScr
         setViewing(now[index] ?? null);
     };
 
+    if (shots.length === 0) return <>{fallback}</>;
+    // A capture dropped while it was the one in view leaves the position past the end.
+    const at = Math.min(current, shots.length - 1);
+
     const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-        if (event.key === "ArrowRight") go(current + 1);
-        else if (event.key === "ArrowLeft") go(current - 1);
+        if (event.key === "ArrowRight") go(at + 1);
+        else if (event.key === "ArrowLeft") go(at - 1);
         else return;
         event.preventDefault();
     };
@@ -88,15 +118,15 @@ export function ScreenshotGallery({ name, shots }: { name: string; shots: AppScr
                 {shots.length > 1 && (
                     <div className="flex items-center gap-1">
                         <span className="text-xs text-muted-foreground" aria-live="polite">
-                            {t("detail.position", { index: current + 1, count: shots.length })}
+                            {t("detail.position", { index: at + 1, count: shots.length })}
                         </span>
                         <Button
                             size="icon-sm"
                             variant="ghost"
                             aria-label={t("detail.previous")}
                             title={t("detail.previous")}
-                            disabled={current === 0}
-                            onClick={() => go(current - 1)}
+                            disabled={at === 0}
+                            onClick={() => go(at - 1)}
                         >
                             <ChevronLeft className="size-4" />
                         </Button>
@@ -105,8 +135,8 @@ export function ScreenshotGallery({ name, shots }: { name: string; shots: AppScr
                             variant="ghost"
                             aria-label={t("detail.next")}
                             title={t("detail.next")}
-                            disabled={current === shots.length - 1}
-                            onClick={() => go(current + 1)}
+                            disabled={at === shots.length - 1}
+                            onClick={() => go(at + 1)}
                         >
                             <ChevronRight className="size-4" />
                         </Button>
@@ -126,7 +156,7 @@ export function ScreenshotGallery({ name, shots }: { name: string; shots: AppScr
                 {shots.map((shot, index) => (
                     <figure
                         key={shot.dark.desktop}
-                        aria-current={index === current ? "true" : undefined}
+                        aria-current={index === at ? "true" : undefined}
                         className="w-[85%] max-w-2xl shrink-0 snap-start sm:w-[70%]"
                     >
                         <button
@@ -147,6 +177,8 @@ export function ScreenshotGallery({ name, shots }: { name: string; shots: AppScr
                                         src={shot[theme].desktop}
                                         alt={alt(index)}
                                         loading={index === 0 ? "eager" : "lazy"}
+                                        data-shot={shot.dark.desktop}
+                                        onError={() => drop(shot.dark.desktop)}
                                         className="border-border w-full rounded-md border"
                                     />
                                 </picture>

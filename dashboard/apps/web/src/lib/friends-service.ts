@@ -16,6 +16,7 @@
 import { follow } from "@/lib/follow/follow";
 import { blockedEitherWay } from "@/lib/blocks";
 import { prisma, VISIBLE_USER } from "@polaris/db";
+import { nicknamesFor } from "@/lib/contact-names";
 import { contactLines } from "@/lib/privacy-service";
 import { notify } from "@/lib/notifications/dispatch";
 import { wordsFor } from "@/lib/notifications/notice-words";
@@ -28,6 +29,9 @@ export interface FriendView {
      *  Being friends is not consent to hand over an address - the setting for
      *  that is on their own privacy screen, and it may well say nobody. */
     readonly contact: string;
+    /** What this account calls them, when it gave them a name of its own
+     *  (`contact-names.ts`) - searched like the name, never shown to them. */
+    readonly nickname?: string;
 }
 
 /** A request waiting on somebody. */
@@ -59,12 +63,20 @@ async function drawn(
     viewerId: string,
     people: readonly { id: string; name: string; email: string; username: string | null }[]
 ): Promise<FriendView[]> {
-    const contacts = await contactLines({ id: viewerId, isAdmin: false }, people);
-    return people.map((person) => ({
-        id: person.id,
-        name: person.name,
-        contact: contacts.get(person.id) ?? ""
-    }));
+    const ids = people.map((person) => person.id);
+    const [contacts, nicknames] = await Promise.all([
+        contactLines({ id: viewerId, isAdmin: false }, people),
+        nicknamesFor(viewerId, ids)
+    ]);
+    return people.map((person) => {
+        const nickname = nicknames.get(person.id);
+        return {
+            id: person.id,
+            name: person.name,
+            contact: contacts.get(person.id) ?? "",
+            ...(nickname ? { nickname } : {})
+        };
+    });
 }
 
 /** How many friends one page carries. */
@@ -96,6 +108,9 @@ function byName(left: { id: string; name: string }, right: { id: string; name: s
     return left.name.localeCompare(right.name) || left.id.localeCompare(right.id);
 }
 
+/** The longest search the friends list takes. */
+export const FRIEND_QUERY_MAX = 100;
+
 /**
  * One page of friends, in alphabetical order.
  *
@@ -111,12 +126,28 @@ function byName(left: { id: string; name: string }, right: { id: string; name: s
  */
 export async function listFriendsPage(
     userId: string,
-    options: { after?: FriendCursor | null; limit?: number } = {}
+    options: { after?: FriendCursor | null; limit?: number; query?: string } = {}
 ): Promise<FriendsPage> {
     const limit = Math.min(Math.max(options.limit ?? FRIENDS_PAGE_SIZE, 1), 200);
     const after = options.after ?? null;
     const person = { select: { id: true, name: true, email: true, username: true } };
-    const beyond = after ? afterCursor(after) : {};
+    // A search narrows each half in the database, so a match on page forty of
+    // a long list is found without reading the thirty-nine before it. Name and
+    // handle only: an address the friend keeps private must not be guessable a
+    // letter at a time by searching for it. A nickname this account gave them
+    // is searched too: it is the name this account sees them by.
+    const query = options.query?.trim().slice(0, FRIEND_QUERY_MAX) ?? "";
+    const contains = { contains: query, mode: "insensitive" as const };
+    const matching = query
+        ? {
+              OR: [
+                  { name: contains },
+                  { username: contains },
+                  { contactNamesReceived: { some: { ownerId: userId, nickname: contains } } }
+              ]
+          }
+        : {};
+    const beyond = { AND: [after ? afterCursor(after) : {}, matching] };
 
     const [asked, wereAsked] = await Promise.all([
         prisma.friendship.findMany({
@@ -696,7 +727,9 @@ export async function clearFriendNoticesAbout(
             select: { id: true, metadata: true }
         });
         const mine = unread
-            .filter((row) => personIds.some((personId) => notificationIsAbout(row.metadata, personId)))
+            .filter((row) =>
+                personIds.some((personId) => notificationIsAbout(row.metadata, personId))
+            )
             .map((row) => row.id);
         if (mine.length === 0) return;
         await prisma.notification.updateMany({

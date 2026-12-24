@@ -26,8 +26,14 @@ export interface MenuActions {
     readonly reload: () => void;
     readonly forgetApiKey: () => void;
     readonly openApiKeys: () => void;
+    /** Remote support, this computer being the one helped (`main/support`). */
+    readonly getHelp: () => void;
     readonly installOnTv: () => void;
     readonly openInBrowser: () => void;
+    /** Put the logs that carry nothing personal on the clipboard (`diagnostics.ts`). */
+    readonly copyDiagnostics: () => void;
+    /** Its label, in the app's language. */
+    readonly copyDiagnosticsLabel: string;
 }
 
 const isMac = process.platform === "darwin";
@@ -92,10 +98,13 @@ export function appItems(
         { label: "Settings...", click: actions.changeServer },
         ...switchTo(actions, servers),
         { type: "separator" },
+        { label: "Get help...", click: actions.getHelp },
         { label: "API keys", click: actions.openApiKeys },
         { label: "Install on a TV...", click: actions.installOnTv },
         { label: "Forget the saved API key", click: actions.forgetApiKey },
-        { label: "Open this Polaris in the browser", click: actions.openInBrowser }
+        { label: "Open this Polaris in the browser", click: actions.openInBrowser },
+        { type: "separator" },
+        { label: actions.copyDiagnosticsLabel, click: actions.copyDiagnostics }
     ];
 }
 
@@ -134,6 +143,7 @@ export function installMenu(actions: MenuActions, update?: MenuUpdate, servers: 
                 { label: "Back", accelerator: isMac ? "Cmd+[" : "Alt+Left", click: actions.back },
                 { label: "Reload", accelerator: "CmdOrCtrl+R", click: actions.reload },
                 { type: "separator" },
+                { label: "Get help...", click: actions.getHelp },
                 { label: "API keys", click: actions.openApiKeys },
                 { label: "Install on a TV...", click: actions.installOnTv },
                 { label: "Forget the saved API key", click: actions.forgetApiKey },
@@ -183,6 +193,7 @@ export function installMenu(actions: MenuActions, update?: MenuUpdate, servers: 
             submenu: [
                 ...updateItems(update),
                 { label: "Open this Polaris in the browser", click: actions.openInBrowser },
+                { label: actions.copyDiagnosticsLabel, click: actions.copyDiagnostics },
                 ...(isMac ? [] : ([{ type: "separator" }, { role: "about" }] satisfies MenuItemConstructorOptions[]))
             ]
         }

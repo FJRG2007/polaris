@@ -1,6 +1,6 @@
-/** An installed app's own page. Game servers move on to /game-servers. */
+/** An installed app's own screens: the layout draws the frame, this checks the screen may be opened. Game servers move on to /game-servers. */
 
-import { InstalledAppScreen } from "../installed-screen";
+import { InstalledAppTab } from "../installed-screen";
 
 export const dynamic = "force-dynamic";
 
@@ -9,5 +9,5 @@ export default function InstalledAppPage({
 }: {
     params: Promise<{ id: string; tab?: string[] }>;
 }) {
-    return <InstalledAppScreen params={params} />;
+    return <InstalledAppTab params={params} />;
 }

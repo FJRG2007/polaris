@@ -80,3 +80,16 @@ function ReceiptQrDialog(props: { orderId: string; ticketNo: string | null; onCl
         </Dialog>
     );
 }
+
+/**
+ * The receipt QR offered right after a dine-in check is paid: `offer` opens the
+ * same dialog as a paid pickup's "Receipt QR" button; render `dialog` once on
+ * the screen, outside the order panel that closes on payment.
+ */
+export function useReceiptQrOffer() {
+    const [open, setOpen] = useState<{ orderId: string; ticketNo: string | null } | null>(null);
+    return {
+        dialog: open ? <ReceiptQrDialog orderId={open.orderId} ticketNo={open.ticketNo} onClose={() => setOpen(null)} /> : null,
+        offer: (orderId: string, ticketNo: string | null) => setOpen({ orderId, ticketNo })
+    };
+}

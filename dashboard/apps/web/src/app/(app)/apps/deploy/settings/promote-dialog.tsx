@@ -27,7 +27,8 @@ import {
     Select,
     Checkbox,
     settingType,
-    cn
+    cn,
+    withConfirmName
 } from "@polaris/ui";
 import { promoteEnvironmentAction } from "../project-actions";
 
@@ -76,7 +77,6 @@ export function PromoteDialog({
         setIncludeData(false);
         setTyped("");
         setError(null);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [source?.id]);
 
     useEffect(() => {
@@ -195,7 +195,12 @@ export function PromoteDialog({
                     {plan === null && !error ? (
                         <div className="h-20 animate-pulse rounded-md bg-muted" aria-hidden />
                     ) : plan ? (
-                        <div className={cn(settingType.body, "flex max-h-64 min-w-0 flex-col gap-2 overflow-y-auto overscroll-contain rounded-md border border-border/60 p-3")}>
+                        <div
+                            className={cn(
+                                settingType.body,
+                                "flex max-h-64 min-w-0 flex-col gap-2 overflow-y-auto overscroll-contain rounded-md border border-border/60 p-3"
+                            )}
+                        >
                             <p className="font-medium">
                                 {t("promotion.overwrites", { name: target?.name ?? "" })}
                             </p>
@@ -241,16 +246,17 @@ export function PromoteDialog({
                                     ))}
                                 </ul>
                             )}
-                            <p className={settingType.hint}>
-                                {t("promotion.noDowntime")}
-                            </p>
+                            <p className={settingType.hint}>{t("promotion.noDowntime")}</p>
                         </div>
                     ) : null}
 
                     {needsName && blocked === null && preview && (
                         <label className="flex flex-col gap-1.5">
                             <span className={cn(settingType.hint, "font-medium")}>
-                                {t("promotion.typeName", { name: target?.name ?? "" })}{" "}
+                                {withConfirmName(
+                                    (shown) => t("promotion.typeName", { name: shown }),
+                                    target?.name ?? ""
+                                )}{" "}
                                 <span aria-hidden>*</span>
                             </span>
                             <Input
@@ -266,7 +272,7 @@ export function PromoteDialog({
                         <p className={cn(settingType.body, "text-muted-foreground")}>{blocked}</p>
                     )}
                     {error && <p className={settingType.error}>{error}</p>}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button variant="ghost" onClick={onClose}>
                             {t("environments.cancel")}
                         </Button>
@@ -332,13 +338,18 @@ export function PromotionHistory({ projectId, version }: { projectId: string; ve
             {promotions === null && !error ? (
                 <div className="h-16 animate-pulse rounded-md bg-muted" aria-hidden />
             ) : promotions && promotions.length === 0 ? (
-                <p className={cn(settingType.body, "text-muted-foreground")}>{t("promotion.historyEmpty")}</p>
+                <p className={cn(settingType.body, "text-muted-foreground")}>
+                    {t("promotion.historyEmpty")}
+                </p>
             ) : (
                 <ul className="flex flex-col divide-y divide-border/40 rounded-md border border-border/60">
                     {(promotions ?? []).map((row) => (
                         <li
                             key={row.id}
-                            className={cn(settingType.body, "flex min-w-0 flex-col gap-1 px-3 py-2.5")}
+                            className={cn(
+                                settingType.body,
+                                "flex min-w-0 flex-col gap-1 px-3 py-2.5"
+                            )}
                         >
                             <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
                                 <span className="min-w-0 truncate font-medium">

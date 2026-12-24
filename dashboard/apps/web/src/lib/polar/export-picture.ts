@@ -114,7 +114,7 @@ function drawingOf(html: string): Drawing {
     sheet.textContent = style;
     const body = document.createElement("div");
     body.className = "page";
-    body.append(...Array.from(clean.childNodes));
+    body.append(...Array.from(clean?.childNodes ?? []));
     root.append(sheet, body);
     document.body.append(host);
     const height = Math.ceil(body.getBoundingClientRect().height);

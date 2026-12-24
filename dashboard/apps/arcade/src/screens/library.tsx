@@ -36,11 +36,11 @@ export function GamesScreen({ together }: { together: boolean }) {
     return (
         <div className="mx-auto w-full max-w-5xl px-4 py-6">
             <div className="flex min-w-0 flex-wrap items-start gap-3">
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-[1_1_16rem]">
                     <h1 className="text-xl font-semibold">{t("title")}</h1>
                     <p className="mt-1 text-sm text-muted-foreground">{t("intro")}</p>
                 </div>
-                <Button asChild variant="outline" className="max-sm:w-full">
+                <Button asChild variant="outline" className="ms-auto max-sm:w-full">
                     <Link href="/games/pad" title={t("phonePadIntro")}>
                         <Gamepad2 className="h-4 w-4" aria-hidden />
                         {t("phonePad")}

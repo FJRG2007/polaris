@@ -28,6 +28,11 @@
  * moved before it is what is measured), and a rate limit, because every run
  * spends the server's own bandwidth.
  *
+ * `measureSpeed` is the same measurement with its bounds passed in, for the
+ * scheduled tests of Watch > Connectivity: smaller caps and first chunks on a
+ * line that cannot take the defaults, an early stop once the rate settles, the
+ * bytes it spent, and the latency while the line is loaded.
+ *
  * Server-only.
  */
 
@@ -99,6 +104,18 @@ function median(values: number[]): number | null {
     return sorted[Math.floor(sorted.length / 2)] ?? null;
 }
 
+/** One empty request on a warm connection, less the far end's own time. */
+async function ping(timeoutMs: number): Promise<{ ms: number; server: string | null } | null> {
+    const started = performance.now();
+    const response = await fetch(`${ENDPOINT}/__down?bytes=0`, {
+        cache: "no-store",
+        signal: AbortSignal.timeout(timeoutMs)
+    });
+    await response.arrayBuffer();
+    if (!response.ok) return null;
+    return { ms: Math.max(0, performance.now() - started - serverMs(response)), server: colo(response) };
+}
+
 async function latency(): Promise<{ ms: number | null; server: string | null }> {
     const samples: number[] = [];
     let server: string | null = null;
@@ -106,15 +123,9 @@ async function latency(): Promise<{ ms: number | null; server: string | null }> 
     // not the round trip being asked about.
     for (let sample = 0; sample <= LATENCY_SAMPLES; sample++) {
         try {
-            const started = performance.now();
-            const response = await fetch(`${ENDPOINT}/__down?bytes=0`, {
-                cache: "no-store",
-                signal: AbortSignal.timeout(5000)
-            });
-            await response.arrayBuffer();
-            const took = performance.now() - started - serverMs(response);
-            server ??= colo(response);
-            if (response.ok && sample > 0) samples.push(Math.max(0, took));
+            const answer = await ping(5000);
+            server ??= answer?.server ?? null;
+            if (answer && sample > 0) samples.push(answer.ms);
         } catch {
             // One lost sample is not a result; the others still are.
         }
@@ -131,20 +142,84 @@ function refusal(response: Response): Transfer {
     return response.status === 429 || response.status === 413 ? "refused" : "failed";
 }
 
+/** The bounds of one measurement; every field defaults to the on-demand test's. */
+export interface MeasureOptions {
+    readonly downBytes?: number;
+    readonly upBytes?: number;
+    readonly legTimeoutMs?: number;
+    readonly downChunks?: readonly number[];
+    readonly upChunks?: readonly number[];
+    /** Connections per leg; fewer on a slow line, where six only share it. */
+    readonly streams?: number;
+    /** End a leg early once `stop` says the readings so far agree. A reading is
+     *  taken after each request, once the leg has run for `minMs`. */
+    readonly settle?: {
+        readonly stop: (samples: readonly number[]) => boolean;
+        readonly minMs: number;
+    };
+    /** Also time empty requests while each leg runs: the latency under load. */
+    readonly loaded?: boolean;
+}
+
+export interface Measurement {
+    readonly downloadMbps: number | null;
+    readonly uploadMbps: number | null;
+    readonly latencyMs: number | null;
+    readonly loadedLatencyMs: number | null;
+    readonly server: string | null;
+    /** What the test moved both ways, for a monthly budget. An upload counts in
+     *  full once sent, answered or not. */
+    readonly bytes: number;
+}
+
+interface LegResult {
+    readonly mbps: number | null;
+    readonly bytes: number;
+}
+
+type Settle = MeasureOptions["settle"];
+
+/** How often a loaded leg is pinged, and how long one ping may take. */
+const LOADED_PING_MS = 500;
+const LOADED_PING_TIMEOUT_MS = 3000;
+
+/** Run a leg while timing empty requests beside it, into `samples`. */
+async function underLoad(run: () => Promise<LegResult>, samples: number[] | null): Promise<LegResult> {
+    if (!samples) return run();
+    let done = false;
+    const pinger = (async () => {
+        while (!done) {
+            await new Promise((resolve) => setTimeout(resolve, LOADED_PING_MS));
+            if (done) break;
+            const answer = await ping(LOADED_PING_TIMEOUT_MS).catch(() => null);
+            if (answer && !done) samples.push(answer.ms);
+        }
+    })();
+    try {
+        return await run();
+    } finally {
+        done = true;
+        await pinger;
+    }
+}
+
 /**
- * Run `STREAMS` copies of one connection's loop until the leg's cap, its
- * deadline, or a failure. Each connection steps up through `sizes` after every
- * request that moved, and a request refused for its size steps that connection
- * back down for good instead of ending it - the endpoint's limit on large
- * requests is not the line's speed.
+ * Run `streams` copies of one connection's loop until the leg's cap, its
+ * deadline, `settled`, or a failure. Each connection steps up through `sizes`
+ * after every request that moved, and a request refused for its size steps that
+ * connection back down for good instead of ending it - the endpoint's limit on
+ * large requests is not the line's speed.
  */
 async function leg(
     cap: number,
     sizes: readonly number[],
-    transfer: (size: number, signal: AbortSignal, stream: number) => Promise<Transfer>
+    timeoutMs: number,
+    streams: number,
+    transfer: (size: number, signal: AbortSignal, stream: number) => Promise<Transfer>,
+    settled: () => boolean = () => false
 ): Promise<void> {
     const controller = new AbortController();
-    const deadline = setTimeout(() => controller.abort(), LEG_TIMEOUT_MS);
+    const deadline = setTimeout(() => controller.abort(), timeoutMs);
     let asked = 0;
     const stream = async (which: number): Promise<void> => {
         let level = 0;
@@ -155,6 +230,8 @@ async function leg(
             asked += size;
             const outcome = await transfer(size, controller.signal, which);
             if (outcome === "moved") {
+                // Settled: what is still in flight elsewhere adds nothing worth its bytes.
+                if (settled()) return controller.abort();
                 level = Math.min(level + 1, ceiling);
                 continue;
             }
@@ -167,19 +244,35 @@ async function leg(
     try {
         // The deadline ends every connection; what moved before it is the measurement.
         await Promise.all(
-            Array.from({ length: STREAMS }, (_, which) => stream(which).catch(() => undefined))
+            Array.from({ length: streams }, (_, which) => stream(which).catch(() => undefined))
         );
     } finally {
         clearTimeout(deadline);
     }
 }
 
+/** Record a reading for `settle`, if the leg has run long enough, and say
+ *  whether the readings so far agree. */
+function reading(settle: Settle, samples: number[], rate: number | null, ms: number): boolean {
+    if (!settle || rate === null || ms < settle.minMs) return false;
+    samples.push(rate);
+    return settle.stop(samples);
+}
+
 /** Timed from the first byte to the last, across every connection. */
-async function download(): Promise<number | null> {
+async function download(
+    cap: number,
+    sizes: readonly number[],
+    timeoutMs: number,
+    streams: number,
+    settle: Settle
+): Promise<LegResult> {
     let bytes = 0;
     let first: number | null = null;
     let last = 0;
-    await leg(DOWNLOAD_BYTES, DOWNLOAD_CHUNKS, async (size, signal) => {
+    const samples: number[] = [];
+    let stable = false;
+    await leg(cap, sizes, timeoutMs, streams, async (size, signal) => {
         const response = await fetch(`${ENDPOINT}/__down?bytes=${size}`, {
             cache: "no-store",
             signal
@@ -201,9 +294,10 @@ async function download(): Promise<number | null> {
                 break;
             }
         }
+        if (first !== null) stable ||= reading(settle, samples, mbps(bytes, last - first), last - first);
         return "moved";
-    });
-    return first === null ? null : mbps(bytes, last - first);
+    }, () => stable);
+    return { mbps: first === null ? null : mbps(bytes, last - first), bytes };
 }
 
 /**
@@ -218,18 +312,40 @@ async function download(): Promise<number | null> {
  * A connection that only ever finished one chunk, on a slow line, is timed from
  * its request instead.
  */
-async function upload(): Promise<number | null> {
+async function upload(
+    cap: number,
+    sizes: readonly number[],
+    timeoutMs: number,
+    count: number,
+    settle: Settle
+): Promise<LegResult> {
     // One buffer, sliced: the payload is noise either way, and fresh randomness
     // for every chunk is memory and time nobody needs.
-    const payload = randomBytes(Math.max(...UPLOAD_CHUNKS));
-    const streams = Array.from({ length: STREAMS }, () => ({
+    const payload = randomBytes(Math.max(...sizes));
+    const streams = Array.from({ length: count }, () => ({
         firstBytes: 0,
         firstTook: 0,
         firstAt: null as number | null,
         bytes: 0,
         last: 0
     }));
-    await leg(UPLOAD_BYTES, UPLOAD_CHUNKS, async (size, signal, which) => {
+    // Bytes per millisecond, added up across connections and rounded once.
+    const rate = (): number | null => {
+        let sum = 0;
+        for (const own of streams) {
+            if (own.firstAt === null) continue;
+            const [bytes, ms] =
+                own.bytes > 0 ? [own.bytes, own.last - own.firstAt] : [own.firstBytes, own.firstTook];
+            if (ms > 0) sum += bytes / ms;
+        }
+        return mbps(sum * 1000, 1000);
+    };
+    const began = performance.now();
+    const samples: number[] = [];
+    let sent = 0;
+    let stable = false;
+    await leg(cap, sizes, timeoutMs, count, async (size, signal, which) => {
+        sent += size;
         const started = performance.now();
         const response = await fetch(`${ENDPOINT}/__up`, {
             method: "POST",
@@ -250,17 +366,10 @@ async function upload(): Promise<number | null> {
             own.bytes += size;
             own.last = now;
         }
+        stable ||= reading(settle, samples, rate(), now - began);
         return "moved";
-    });
-    // Bytes per millisecond, added up across connections and rounded once.
-    let rate = 0;
-    for (const own of streams) {
-        if (own.firstAt === null) continue;
-        const [bytes, ms] =
-            own.bytes > 0 ? [own.bytes, own.last - own.firstAt] : [own.firstBytes, own.firstTook];
-        if (ms > 0) rate += bytes / ms;
-    }
-    return mbps(rate * 1000, 1000);
+    }, () => stable);
+    return { mbps: rate(), bytes: sent };
 }
 
 /** The last result, or null before the first run. */
@@ -272,6 +381,61 @@ export async function lastSpeedResult(): Promise<SpeedResult | null> {
         return parsed.success ? parsed.data : null;
     } catch {
         return null;
+    }
+}
+
+/** One leg at a time: run together they would share the link and each measure
+ *  half of it. */
+async function measure(options: MeasureOptions): Promise<Measurement> {
+    const timeoutMs = options.legTimeoutMs ?? LEG_TIMEOUT_MS;
+    const streams = options.streams ?? STREAMS;
+    const loaded = options.loaded ? ([] as number[]) : null;
+    const { ms: latencyMs, server } = await latency();
+    const down = await underLoad(
+        () =>
+            download(
+                options.downBytes ?? DOWNLOAD_BYTES,
+                options.downChunks ?? DOWNLOAD_CHUNKS,
+                timeoutMs,
+                streams,
+                options.settle
+            ),
+        loaded
+    );
+    const up = await underLoad(
+        () =>
+            upload(
+                options.upBytes ?? UPLOAD_BYTES,
+                options.upChunks ?? UPLOAD_CHUNKS,
+                timeoutMs,
+                streams,
+                options.settle
+            ),
+        loaded
+    );
+    const loadedMs = loaded ? median(loaded) : null;
+    return {
+        downloadMbps: down.mbps,
+        uploadMbps: up.mbps,
+        latencyMs,
+        loadedLatencyMs: loadedMs === null ? null : Math.round(loadedMs),
+        server,
+        bytes: down.bytes + up.bytes
+    };
+}
+
+/**
+ * One measurement with the bounds given, or null while another is running - the
+ * on-demand test or a scheduled one - since two at once would each measure half
+ * the line. No rate limit here: the caller decides how often.
+ */
+export async function measureSpeed(options: MeasureOptions = {}): Promise<Measurement | null> {
+    if (running) return null;
+    running = true;
+    try {
+        return await measure(options);
+    } finally {
+        running = false;
     }
 }
 
@@ -289,11 +453,7 @@ export async function runSpeedTest(): Promise<SpeedTestOutcome> {
         );
         if (!allowed.ok)
             return { ok: false, reason: "limited", retryAfterMs: allowed.retryAfterMs };
-        // One leg at a time: run together they would share the link and each
-        // measure half of it.
-        const { ms: latencyMs, server } = await latency();
-        const downloadMbps = await download();
-        const uploadMbps = await upload();
+        const { downloadMbps, uploadMbps, latencyMs, server } = await measure({});
         const result: SpeedResult = {
             downloadMbps,
             uploadMbps,

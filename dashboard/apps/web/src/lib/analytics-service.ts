@@ -18,14 +18,21 @@ import type { WebVitalsInput } from "@polaris/core";
 import { forgetSubject } from "@/lib/access/forget";
 import { sessionWhere } from "@/lib/analytics-reports";
 import { randomBytes } from "node:crypto";
-import { countryForIp } from "@/lib/analytics-geoip";
+import { countryOf } from "@/lib/ip-location";
+import { emailFromTraits, resolveVisitor } from "@/lib/analytics-visitors";
+import { pathGrouping, readTrackerOptions } from "@/lib/analytics-tracker-options";
+import { forgetOwnTracker } from "@/lib/analytics-own-tracker";
+import { visitorKeyFor } from "@/lib/analytics-visitor-key";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import {
     ANALYTICS_DEFAULTS,
     analyticsSettingsSchema,
     groupVisitPath,
+    activeSeconds,
+    parseLanguage,
     parseVisitAgent,
     parseVisitSource,
+    storedVisitIp,
     reportVisits,
     resolveCountry,
     visitDay,
@@ -92,7 +99,7 @@ export async function setAnalyticsSettings(settings: AnalyticsSettings): Promise
  * rather than an identity: yesterday's ids cannot be recomputed, so there is nothing
  * to join across days even for whoever holds the database.
  */
-async function dailySalt(now: number): Promise<string> {
+export async function dailySalt(now: number): Promise<string> {
     const day = visitDay(now);
     const raw = await getSetting(SALT_KEY);
     const saved = safeJson(raw) as { day?: number; salt?: string } | null;
@@ -111,7 +118,9 @@ export async function ensureAnalyticsSite(
     name: string,
     hostnames: readonly string[] = []
 ): Promise<AnalyticsSiteView> {
-    const existing = await prisma.analyticsSite.findUnique({ where: { scopeType_scopeId: { scopeType, scopeId } } });
+    const existing = await prisma.analyticsSite.findUnique({
+        where: { scopeType_scopeId: { scopeType, scopeId } }
+    });
     if (existing) {
         // The name and the domains are facts about the service, not about analytics -
         // so they follow a rename or a new domain instead of freezing at whatever they
@@ -160,7 +169,9 @@ async function siteRules(siteId: string): Promise<AnalyticsSiteSettings> {
     return rules;
 }
 
-function readRules(site: { excludedPaths: string; ignoredIps: string } | null): AnalyticsSiteSettings {
+function readRules(
+    site: { excludedPaths: string; ignoredIps: string } | null
+): AnalyticsSiteSettings {
     const parsed = analyticsSiteSettingsSchema.safeParse({
         excludedPaths: safeJson(site?.excludedPaths ?? "[]"),
         ignoredIps: safeJson(site?.ignoredIps ?? "[]")
@@ -171,13 +182,17 @@ function readRules(site: { excludedPaths: string; ignoredIps: string } | null): 
 export async function setSiteRules(siteId: string, rules: AnalyticsSiteSettings): Promise<void> {
     await prisma.analyticsSite.update({
         where: { id: siteId },
-        data: { excludedPaths: JSON.stringify(rules.excludedPaths), ignoredIps: JSON.stringify(rules.ignoredIps) }
+        data: {
+            excludedPaths: JSON.stringify(rules.excludedPaths),
+            ignoredIps: JSON.stringify(rules.ignoredIps)
+        }
     });
     rulesCache.delete(siteId);
 }
 
 export async function setTrackerEnabled(siteId: string, enabled: boolean): Promise<void> {
     await prisma.analyticsSite.update({ where: { id: siteId }, data: { trackerEnabled: enabled } });
+    forgetOwnTracker();
 }
 
 /** Issue a new key. The old one stops working immediately; recorded history is
@@ -185,6 +200,7 @@ export async function setTrackerEnabled(siteId: string, enabled: boolean): Promi
 export async function rotateTrackerKey(siteId: string): Promise<string> {
     const publicKey = randomBytes(16).toString("hex");
     await prisma.analyticsSite.update({ where: { id: siteId }, data: { publicKey } });
+    forgetOwnTracker();
     return publicKey;
 }
 
@@ -202,13 +218,23 @@ function toSiteView(site: {
     const hostnames = safeJson(site.hostnames);
     return {
         id: site.id,
-        scopeType: site.scopeType === "polaris" ? "polaris" : site.scopeType === "external" ? "external" : "application",
+        scopeType:
+            site.scopeType === "polaris"
+                ? "polaris"
+                : site.scopeType === "external"
+                  ? "external"
+                  : "application",
         scopeId: site.scopeId,
         name: site.name,
-        hostnames: Array.isArray(hostnames) ? hostnames.filter((entry): entry is string => typeof entry === "string") : [],
+        hostnames: Array.isArray(hostnames)
+            ? hostnames.filter((entry): entry is string => typeof entry === "string")
+            : [],
         publicKey: site.publicKey,
         trackerEnabled: site.trackerEnabled,
-        rules: readRules({ excludedPaths: site.excludedPaths ?? "[]", ignoredIps: site.ignoredIps ?? "[]" })
+        rules: readRules({
+            excludedPaths: site.excludedPaths ?? "[]",
+            ignoredIps: site.ignoredIps ?? "[]"
+        })
     };
 }
 
@@ -237,22 +263,100 @@ export async function createExternalSite(
     ownerId: string,
     name: string,
     hostname: string
-): Promise<AnalyticsSiteView | null> {
-    const held = await prisma.analyticsSite.count({
-        where: { scopeType: "external", scopeId: { startsWith: `${ownerId}:` } }
+): Promise<
+    { site: AnalyticsSiteView } | { refused: "tooMany" } | { refused: "taken"; name: string }
+> {
+    return prisma.$transaction(async (tx) => {
+        await lockOwnerSites(tx, ownerId);
+        const held = await tx.analyticsSite.count({
+            where: { scopeType: "external", scopeId: { startsWith: `${ownerId}:` } }
+        });
+        if (held >= EXTERNAL_SITE_CAP) return { refused: "tooMany" as const };
+        const taken = await externalSiteWithHost(ownerId, hostname, undefined, tx);
+        if (taken !== null) return { refused: "taken" as const, name: taken };
+        const created = await tx.analyticsSite.create({
+            data: {
+                scopeType: "external",
+                scopeId: `${ownerId}:${randomBytes(6).toString("hex")}`,
+                name,
+                hostnames: JSON.stringify(hostname ? [hostname] : []),
+                publicKey: randomBytes(16).toString("hex"),
+                trackerEnabled: true
+            }
+        });
+        return { site: toSiteView(created) };
     });
-    if (held >= EXTERNAL_SITE_CAP) return null;
-    const created = await prisma.analyticsSite.create({
-        data: {
-            scopeType: "external",
-            scopeId: `${ownerId}:${randomBytes(6).toString("hex")}`,
-            name,
-            hostnames: JSON.stringify(hostname ? [hostname] : []),
-            publicKey: randomBytes(16).toString("hex"),
-            trackerEnabled: true
-        }
+}
+
+/** What reads and writes an owner's external sites: the client, or a transaction on it. */
+type SitesDb = Pick<typeof prisma, "analyticsSite">;
+
+/**
+ * Makes one owner's adds and address changes take turns, for the rest of the
+ * transaction: hostnames sit in a JSON list no unique index can guard, so two
+ * sent at once would otherwise both pass the check and both be written.
+ */
+async function lockOwnerSites(
+    tx: Pick<typeof prisma, "$executeRaw">,
+    ownerId: string
+): Promise<void> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`polaris.analytics.external-site:${ownerId}`}))`;
+}
+
+/** The hostnames an external site measures, from its stored JSON list. */
+function storedHosts(raw: string): string[] {
+    let hosts: unknown;
+    try {
+        hosts = JSON.parse(raw);
+    } catch {
+        return [];
+    }
+    return Array.isArray(hosts)
+        ? hosts
+              .filter((one): one is string => typeof one === "string")
+              .map((one) => one.toLowerCase())
+        : [];
+}
+
+/**
+ * The owner's external sites with the hostnames each measures. Hostnames sit in a
+ * JSON list, so no index can refuse a second one; the owner's sites are capped
+ * (`EXTERNAL_SITE_CAP`), so reading them all is bounded.
+ */
+export async function ownedExternalHosts(
+    ownerId: string,
+    db: SitesDb = prisma
+): Promise<{ scopeId: string; name: string; hostnames: string[] }[]> {
+    const sites = await db.analyticsSite.findMany({
+        where: { scopeType: "external", scopeId: { startsWith: `${ownerId}:` } },
+        orderBy: { createdAt: "desc" },
+        select: { scopeId: true, name: true, hostnames: true },
+        take: EXTERNAL_SITE_CAP
     });
-    return toSiteView(created);
+    return sites.map((site) => ({
+        scopeId: site.scopeId,
+        name: site.name,
+        hostnames: storedHosts(site.hostnames)
+    }));
+}
+
+/**
+ * The name of the owner's external site that already measures this hostname, or
+ * null. `exceptScopeId` is the site being edited, which may keep its own address.
+ */
+export async function externalSiteWithHost(
+    ownerId: string,
+    hostname: string,
+    exceptScopeId?: string,
+    db: SitesDb = prisma
+): Promise<string | null> {
+    const wanted = hostname.trim().toLowerCase();
+    if (!wanted) return null;
+    const sites = await ownedExternalHosts(ownerId, db);
+    const taken = sites.find(
+        (site) => site.scopeId !== exceptScopeId && site.hostnames.includes(wanted)
+    );
+    return taken ? taken.name : null;
 }
 
 /** An external site by its scope id, or null. Never creates one. */
@@ -289,23 +393,56 @@ export async function findExternalSite(scopeId: string): Promise<AnalyticsSiteVi
     return row ? toSiteView(row) : null;
 }
 
-/** Rename an external site or change its address. Services follow their own. */
-export async function updateExternalSite(siteId: string, name: string, hostname: string): Promise<void> {
-    await prisma.analyticsSite.update({
-        where: { id: siteId },
-        data: { name, hostnames: JSON.stringify(hostname ? [hostname] : []) }
+/**
+ * Rename an external site or change its address. Services follow their own. With
+ * its scope id, the owner's lock is taken and the address checked in the same
+ * transaction, and the name of the site that already measures it comes back
+ * instead of a change; null when it was saved.
+ */
+export async function updateExternalSite(
+    siteId: string,
+    name: string,
+    hostname: string,
+    scopeId?: string
+): Promise<string | null> {
+    const owner = scopeId ? externalSiteOwner(scopeId) : null;
+    return prisma.$transaction(async (tx) => {
+        if (owner) {
+            await lockOwnerSites(tx, owner);
+            const current = await tx.analyticsSite.findUnique({
+                where: { id: siteId },
+                select: { hostnames: true }
+            });
+            const wanted = hostname.trim().toLowerCase();
+            const keeps = !!current && storedHosts(current.hostnames).includes(wanted);
+            const taken = keeps ? null : await externalSiteWithHost(owner, hostname, scopeId, tx);
+            if (taken !== null) return taken;
+        }
+        await tx.analyticsSite.update({
+            where: { id: siteId },
+            data: { name, hostnames: JSON.stringify(hostname ? [hostname] : []) }
+        });
+        return null;
     });
 }
 
 /** Remove an external site and, by cascade, everything it recorded. */
 export async function deleteExternalSite(siteId: string): Promise<void> {
-    const { count } = await prisma.analyticsSite.deleteMany({ where: { id: siteId, scopeType: "external" } });
+    // The recordings' files are not in the database, so they do not go by cascade.
+    const owned = await prisma.analyticsSite.findFirst({ where: { id: siteId, scopeType: "external" }, select: { id: true } });
+    // Loaded on demand: the recordings module reads the daily salt from this one.
+    if (owned) await import("@/lib/analytics-replay").then((replays) => replays.discardSiteReplays([siteId])).catch((error) => console.error("polaris: could not remove a site's recordings:", error));
+    const { count } = await prisma.analyticsSite.deleteMany({
+        where: { id: siteId, scopeType: "external" }
+    });
     // Shared under its record's id: nobody keeps a grant on a site that is gone.
     if (count > 0) await forgetSubject("analytics.site", siteId);
 }
 
 /** The external sites an account owns, newest first, bounded. */
-export async function ownedExternalSites(ownerId: string): Promise<{ scopeId: string; name: string }[]> {
+export async function ownedExternalSites(
+    ownerId: string
+): Promise<{ scopeId: string; name: string }[]> {
     return prisma.analyticsSite.findMany({
         where: { scopeType: "external", scopeId: { startsWith: `${ownerId}:` } },
         orderBy: { createdAt: "desc" },
@@ -320,7 +457,9 @@ export async function ownedExternalSites(ownerId: string): Promise<{ scopeId: st
  * log (the tracker is the only source that sets a screen or a language, or that
  * sends a custom event).
  */
-export async function firstRecorded(siteId: string): Promise<{ at: string; path: string; tracker: boolean } | null> {
+export async function firstRecorded(
+    siteId: string
+): Promise<{ at: string; path: string; tracker: boolean } | null> {
     const [first, tracked] = await Promise.all([
         prisma.analyticsEvent.findFirst({
             where: { siteId },
@@ -364,6 +503,23 @@ export interface VisitInput {
     readonly data?: Record<string, unknown> | null;
     /** How far down the page being left was scrolled, 0-100, on a leave beat. */
     readonly scroll?: number | null;
+    /** The `Accept-Language` header, for a source (the edge log) with nothing better. */
+    readonly acceptLanguage?: string | null;
+    /** The low-entropy client hints the request carried. */
+    readonly clientHints?: { brands?: string | null; mobile?: string | null; platform?: string | null } | null;
+    /** What the tracker read with `getHighEntropyValues`, when the site asked for it. */
+    readonly deviceHints?: { mobile?: boolean; model?: string; platformVersion?: string } | null;
+    /** The browser's fingerprint digests, to be keyed into the site's visitor id. */
+    readonly fingerprint?: string | null;
+    readonly viewport?: string | null;
+    readonly pixelRatio?: number | null;
+}
+
+/** The visitor id for a beat, or null when the site has it off or the beat has no fingerprint. */
+async function visitorKeyOf(input: VisitInput): Promise<string | null> {
+    if (!input.fingerprint) return null;
+    const options = await readTrackerOptions(input.siteId);
+    return options.visitorId ? visitorKeyFor(input.siteId, input.fingerprint) : null;
 }
 
 /** Whether this site ignores this visit: an excluded page or an ignored address.
@@ -389,7 +545,19 @@ async function ignored(input: VisitInput, path: string): Promise<boolean> {
  */
 export async function recordVisit(input: VisitInput): Promise<void> {
     const settings = await getAnalyticsSettings();
-    const agent = parseVisitAgent(input.userAgent);
+    const options = await readTrackerOptions(input.siteId);
+    const agent = parseVisitAgent(input.userAgent, {
+        brands: input.clientHints?.brands ?? null,
+        platform: input.clientHints?.platform ?? null,
+        mobile:
+            input.deviceHints?.mobile === undefined
+                ? (input.clientHints?.mobile ?? null)
+                : input.deviceHints.mobile
+                  ? "?1"
+                  : "?0",
+        model: input.deviceHints?.model ?? null,
+        platformVersion: input.deviceHints?.platformVersion ?? null
+    });
     if (agent.device === "bot" && !settings.countBots) {
         recordRejection(input.siteId, "bot", input.at);
         return;
@@ -408,27 +576,47 @@ export async function recordVisit(input: VisitInput): Promise<void> {
 
     const at = new Date(input.at);
     const kind = input.kind ?? "pageview";
+    const language = input.language ?? parseLanguage(input.acceptLanguage);
     // The proxy's own header when there is one, then the address, then - for a
     // tracker visit on a server that has no geo database yet - the time zone.
     const country =
-        resolveCountry(input.countryHeader ?? null, null) ?? countryForIp(input.ip) ?? resolveCountry(null, input.timezone ?? null);
+        resolveCountry(input.countryHeader ?? null, null) ??
+        countryOf(input.ip) ??
+        resolveCountry(null, input.timezone ?? null);
     // A duration beat says the visit lasted this long from its start, which is a
     // better last-seen than "now" for a tab that was closed a while ago.
     const lastSeen = input.durationMs && input.durationMs > 0 ? new Date(input.at) : at;
 
+    // The person this visit belongs to, when there is a way to say who: a visitor
+    // id from the fingerprint, or the site's own id from `polaris.identify()`.
+    const visitorKey = await visitorKeyOf(input);
+    const visitorId = await resolveVisitor({
+        siteId: input.siteId,
+        visitorKey,
+        distinctId: input.distinctId,
+        traits: input.data ?? null,
+        email: emailFromTraits(input.data),
+        country,
+        at: input.at
+    });
+
     const common = {
         lastSeenAt: lastSeen,
+        ...(visitorId ? { visitorId } : {}),
+        ...(visitorKey ? { visitorKey } : {}),
+        ...(input.viewport ? { viewport: input.viewport } : {}),
+        ...(input.pixelRatio ? { pixelRatio: input.pixelRatio } : {}),
         // These can arrive on a later beat than the first - the tracker knows the
         // screen and time zone, the edge log does not - so a known value replaces an
         // unknown one and never the other way round.
         ...(country ? { country } : {}),
-        ...(input.language ? { language: input.language } : {}),
+        ...(language ? { language } : {}),
         ...(input.screen ? { screen: input.screen } : {}),
         ...(input.distinctId ? { distinctId: input.distinctId } : {}),
         ...(input.data ? { data: JSON.stringify(input.data) } : {})
     };
 
-    await prisma.analyticsSession.upsert({
+    const session = await prisma.analyticsSession.upsert({
         where: { id: sessionId },
         create: {
             id: sessionId,
@@ -436,12 +624,19 @@ export async function recordVisit(input: VisitInput): Promise<void> {
             startedAt: at,
             lastSeenAt: lastSeen,
             views: kind === "pageview" ? 1 : 0,
-            ip: input.ip,
+            // The network by default, the whole address only on a site that asked.
+            ip: storedVisitIp(input.ip, options.storeIp),
+            visitorId,
+            visitorKey,
+            deviceBrand: agent.brand ?? null,
+            deviceModel: agent.model ?? null,
+            viewport: input.viewport ?? null,
+            pixelRatio: input.pixelRatio ?? null,
             browser: agent.browser,
             os: agent.os,
             device: agent.device,
             country,
-            language: input.language ?? null,
+            language: language ?? null,
             screen: input.screen ?? null,
             referrerKind: source.kind,
             referrerSource: source.source,
@@ -459,9 +654,10 @@ export async function recordVisit(input: VisitInput): Promise<void> {
             ...(kind === "pageview" ? { views: { increment: 1 } } : {})
         }
     });
+    await completeAgent(session, agent);
 
     if (kind === "event" && !input.name) return;
-    const grouped = groupVisitPath(path);
+    const grouped = groupVisitPath(path, pathGrouping(options));
     await prisma.analyticsEvent.create({
         data: {
             siteId: input.siteId,
@@ -474,6 +670,31 @@ export async function recordVisit(input: VisitInput): Promise<void> {
             props: input.props ? JSON.stringify(input.props) : null
         }
     });
+}
+
+/**
+ * A session first written from the edge log by a request that said nothing about
+ * itself is left Unknown, and the tracker beat that follows knows better. A known
+ * value fills an unknown one and never the other way round.
+ */
+async function completeAgent(
+    session: { id: string; browser: string; os: string; device: string; deviceBrand: string | null; deviceModel: string | null },
+    agent: ReturnType<typeof parseVisitAgent>
+): Promise<void> {
+    const fill: Record<string, string | null> = {};
+    if (session.browser === "Unknown" && agent.browser !== "Unknown") {
+        fill.browser = agent.browser;
+        fill.browserVersion = agent.browserVersion ?? null;
+    }
+    if (session.os === "Unknown" && agent.os !== "Unknown") {
+        fill.os = agent.os;
+        fill.osVersion = agent.osVersion ?? null;
+    }
+    if (session.device === "unknown" && agent.device !== "unknown") fill.device = agent.device;
+    if (!session.deviceBrand && agent.brand) fill.deviceBrand = agent.brand;
+    if (!session.deviceModel && agent.model) fill.deviceModel = agent.model;
+    if (Object.keys(fill).length === 0) return;
+    await prisma.analyticsSession.update({ where: { id: session.id }, data: fill });
 }
 
 /** Extend a visit without recording a page: what the tracker sends when a page is
@@ -493,16 +714,31 @@ export async function recordVisitLeave(input: VisitInput): Promise<void> {
 
     // The scroll depth and time of the view being left: the latest view of that
     // page in this visit that has none yet, so a repeated beat fills nothing twice.
-    const engagedMs = input.durationMs && input.durationMs > 0 ? Math.min(input.durationMs, 86_400_000) : null;
-    const scrollPct = typeof input.scroll === "number" ? Math.max(0, Math.min(100, Math.round(input.scroll))) : null;
+    const engagedMs =
+        input.durationMs && input.durationMs > 0 ? Math.min(input.durationMs, 86_400_000) : null;
+    const scrollPct =
+        typeof input.scroll === "number"
+            ? Math.max(0, Math.min(100, Math.round(input.scroll)))
+            : null;
     if (engagedMs === null && scrollPct === null) return;
     const [path] = splitUrl(input.url);
     const view = await prisma.analyticsEvent.findFirst({
-        where: { sessionId, siteId: input.siteId, kind: "pageview", path: groupVisitPath(path), engagedMs: null, scrollPct: null },
+        where: {
+            sessionId,
+            siteId: input.siteId,
+            kind: "pageview",
+            path: groupVisitPath(path, pathGrouping(await readTrackerOptions(input.siteId))),
+            engagedMs: null,
+            scrollPct: null
+        },
         orderBy: { at: "desc" },
         select: { id: true }
     });
-    if (view) await prisma.analyticsEvent.updateMany({ where: { id: view.id }, data: { engagedMs, scrollPct } });
+    if (view)
+        await prisma.analyticsEvent.updateMany({
+            where: { id: view.id },
+            data: { engagedMs, scrollPct }
+        });
 }
 
 /**
@@ -532,7 +768,7 @@ export async function recordVisitVitals(input: VisitInput, vitals: WebVitalsInpu
             siteId: input.siteId,
             sessionId,
             at: new Date(input.at),
-            path: groupVisitPath(path),
+            path: groupVisitPath(path, pathGrouping(await readTrackerOptions(input.siteId))),
             lcp: vitals.lcp ?? null,
             inp: vitals.inp ?? null,
             cls: vitals.cls ?? null,
@@ -542,10 +778,28 @@ export async function recordVisitVitals(input: VisitInput, vitals: WebVitalsInpu
     });
 }
 
-/** Name the visit, from `polaris.identify()`. Writes no event and starts no visit:
- *  an identity on its own is not a visit to anything. */
+/**
+ * Name the visitor, from `polaris.identify()`.
+ *
+ * The person is upserted whether or not a visit exists yet - identifying before
+ * the first page view is the normal order on a page that signs somebody in - and
+ * the visit of today, when there is one, is tied to them.
+ */
 export async function recordVisitIdentify(input: VisitInput): Promise<void> {
-    if (!input.distinctId && !input.data) return;
+    const visitorKey = await visitorKeyOf(input);
+    const options = await readTrackerOptions(input.siteId);
+    // What the browser stated about the device, when the site asked for it: the
+    // exact system (Windows 11, not just "10 or 11") and the model.
+    const detail = options.deviceDetail && input.deviceHints ? input.deviceHints : null;
+    if (!input.distinctId && !input.data && !visitorKey && !detail) return;
+    const visitorId = await resolveVisitor({
+        siteId: input.siteId,
+        visitorKey,
+        distinctId: input.distinctId,
+        traits: input.data ?? null,
+        email: emailFromTraits(input.data),
+        at: input.at
+    });
     const salt = await dailySalt(input.at);
     const sessionId = await visitSessionId({
         salt,
@@ -557,7 +811,27 @@ export async function recordVisitIdentify(input: VisitInput): Promise<void> {
         where: { id: sessionId, siteId: input.siteId },
         data: {
             ...(input.distinctId ? { distinctId: input.distinctId } : {}),
-            ...(input.data ? { data: JSON.stringify(input.data) } : {})
+            ...(input.data ? { data: JSON.stringify(input.data) } : {}),
+            ...(visitorId ? { visitorId } : {}),
+            ...(visitorKey ? { visitorKey } : {}),
+            ...(input.viewport ? { viewport: input.viewport } : {}),
+            ...(input.pixelRatio ? { pixelRatio: input.pixelRatio } : {})
+        }
+    });
+    if (!detail) return;
+    const agent = parseVisitAgent(input.userAgent, {
+        brands: input.clientHints?.brands ?? null,
+        platform: input.clientHints?.platform ?? null,
+        mobile: detail.mobile === undefined ? null : detail.mobile ? "?1" : "?0",
+        model: detail.model ?? null,
+        platformVersion: detail.platformVersion ?? null
+    });
+    await prisma.analyticsSession.updateMany({
+        where: { id: sessionId, siteId: input.siteId },
+        data: {
+            ...(agent.osVersion ? { osVersion: agent.osVersion } : {}),
+            ...(agent.model ? { deviceModel: agent.model } : {}),
+            ...(agent.brand ? { deviceBrand: agent.brand } : {})
         }
     });
 }
@@ -636,7 +910,16 @@ export async function readAnalytics(
     }
 
     const report = await rawVisitReport(site.id, from, now, filters, { buckets: spec.buckets });
-    return { ...report, site, from, to: now, online, source: "raw", unavailable: [], filtersIgnored: false };
+    return {
+        ...report,
+        site,
+        from,
+        to: now,
+        online,
+        source: "raw",
+        unavailable: [],
+        filtersIgnored: false
+    };
 }
 
 /**
@@ -660,6 +943,7 @@ export async function rawVisitReport(
         prisma.analyticsEvent.findMany({
             where: {
                 siteId,
+                kind: { not: "resource" },
                 at: { gte: new Date(from), lt: new Date(to) },
                 ...(filters.length ? { session: { is: narrow } } : {})
             },
@@ -687,7 +971,12 @@ export async function rawVisitReport(
  * only thing it can mean when sessions are cookieless and rotate daily, and what the
  * screen labels it as.
  */
-async function reportFromDays(siteId: string, from: number, to: number, buckets: number): Promise<VisitReport> {
+async function reportFromDays(
+    siteId: string,
+    from: number,
+    to: number,
+    buckets: number
+): Promise<VisitReport> {
     const rows = await prisma.analyticsDay.findMany({
         where: { siteId, day: { gte: new Date(visitDay(from)), lt: new Date(to) } },
         orderBy: { day: "asc" }
@@ -707,7 +996,13 @@ async function reportFromDays(siteId: string, from: number, to: number, buckets:
         visitors: 0
     }));
     for (const row of totals) {
-        const slot = slots[Math.min(slots.length - 1, Math.max(0, Math.floor((row.day.getTime() - from) / width)))];
+        const slot =
+            slots[
+                Math.min(
+                    slots.length - 1,
+                    Math.max(0, Math.floor((row.day.getTime() - from) / width))
+                )
+            ];
         if (!slot) continue;
         slot.views += row.views;
         slot.visitors += row.visitors;
@@ -724,7 +1019,9 @@ async function reportFromDays(siteId: string, from: number, to: number, buckets:
         }
         return [...tally]
             .map(([key, cell]) => ({ key, ...cell }))
-            .sort((a, b) => b.visitors - a.visitors || b.views - a.views || (a.key < b.key ? -1 : 1))
+            .sort(
+                (a, b) => b.visitors - a.visitors || b.views - a.views || (a.key < b.key ? -1 : 1)
+            )
             .slice(0, 10);
     };
 
@@ -734,7 +1031,9 @@ async function reportFromDays(siteId: string, from: number, to: number, buckets:
             visitors,
             sessions: visitors,
             views,
-            events: rows.filter((row) => row.dimension === "event").reduce((sum, row) => sum + row.views, 0),
+            events: rows
+                .filter((row) => row.dimension === "event")
+                .reduce((sum, row) => sum + row.views, 0),
             bounceRate: visitors > 0 ? bounces / visitors : null,
             avgVisitSec: measured > 0 ? Math.round(durationSec / measured) : null,
             viewsPerSession: visitors > 0 ? views / visitors : null
@@ -782,13 +1081,19 @@ export async function recentVisits(
     const ids = sessions.map((session) => session.id);
     const events = ids.length
         ? await prisma.analyticsEvent.findMany({
-              where: { sessionId: { in: ids }, kind: "pageview" },
+              where: { sessionId: { in: ids }, kind: { not: "resource" } },
               orderBy: { at: "desc" },
-              select: { sessionId: true, path: true, at: true }
+              select: { sessionId: true, kind: true, path: true, at: true }
           })
         : [];
     const latest = new Map<string, { path: string; at: Date }>();
-    for (const event of events) if (!latest.has(event.sessionId)) latest.set(event.sessionId, event);
+    const hits = new Map<string, number[]>();
+    for (const event of events) {
+        const list = hits.get(event.sessionId) ?? [];
+        list.push(event.at.getTime());
+        hits.set(event.sessionId, list);
+        if (event.kind === "pageview" && !latest.has(event.sessionId)) latest.set(event.sessionId, event);
+    }
 
     return sessions.map((session) => ({
         id: session.id,
@@ -804,7 +1109,7 @@ export async function recentVisits(
         views: session.views,
         startedAt: session.startedAt.toISOString(),
         lastSeenAt: session.lastSeenAt.toISOString(),
-        durationSec: Math.max(0, Math.round((session.lastSeenAt.getTime() - session.startedAt.getTime()) / 1000)),
+        durationSec: activeSeconds(hits.get(session.id) ?? [], session.lastSeenAt.getTime()),
         lastPath: latest.get(session.id)?.path ?? null
     }));
 }
@@ -853,7 +1158,13 @@ function toSessionRow(session: {
     };
 }
 
-function toEventRow(event: { sessionId: string; at: Date; kind: string; name: string | null; path: string }): VisitEventRow {
+function toEventRow(event: {
+    sessionId: string;
+    at: Date;
+    kind: string;
+    name: string | null;
+    path: string;
+}): VisitEventRow {
     return {
         sessionId: event.sessionId,
         at: event.at.getTime(),
@@ -867,7 +1178,9 @@ function splitUrl(url: string): [string, string | null] {
     const trimmed = url.trim() || "/";
     // Only the path is trusted from a client. An absolute URL is reduced to its path
     // rather than rejected, because a tracker on a page with a base tag will send one.
-    const withoutOrigin = /^https?:\/\//i.test(trimmed) ? (trimmed.replace(/^https?:\/\/[^/]*/i, "") || "/") : trimmed;
+    const withoutOrigin = /^https?:\/\//i.test(trimmed)
+        ? trimmed.replace(/^https?:\/\/[^/]*/i, "") || "/"
+        : trimmed;
     const hash = withoutOrigin.split("#")[0] ?? "/";
     const index = hash.indexOf("?");
     if (index === -1) return [hash || "/", null];

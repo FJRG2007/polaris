@@ -197,14 +197,13 @@ export function PhonePadScreen() {
                     length={6}
                     value={code}
                     onValueChange={setCode}
-                    className="h-12"
                 />
                 <Button type="submit" disabled={busy} aria-disabled={digits.length !== 6}>
                     {busy ? t("pad.connecting") : t("pad.connect")}
                 </Button>
             </form>
             {problem && (
-                <p role="alert" className="text-sm text-destructive">
+                <p role="alert" className="text-sm text-danger">
                     {t(`pad.${problem}` as never)}
                 </p>
             )}

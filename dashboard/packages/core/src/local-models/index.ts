@@ -25,7 +25,8 @@ import { z } from "zod";
 import seed from "./catalogue.json" with { type: "json" };
 
 /** Where the newest catalog is read from. Updated by a commit to main. */
-export const LOCAL_MODEL_CATALOGUE_URL = "https://raw.githubusercontent.com/FJRG2007/polaris/main/dashboard/packages/core/src/local-models/catalogue.json";
+export const LOCAL_MODEL_CATALOGUE_URL =
+    "https://raw.githubusercontent.com/FJRG2007/polaris/main/dashboard/packages/core/src/local-models/catalogue.json";
 /** The largest catalog a client reads. */
 export const LOCAL_MODEL_CATALOGUE_BYTES = 512 * 1024;
 
@@ -54,15 +55,33 @@ export const localHardwareSchema = z.object({
 export type LocalHardware = z.infer<typeof localHardwareSchema>;
 
 /** An Ollama tag: `name:tag`, optionally `namespace/name:tag`. */
-export const OLLAMA_TAG = /^[a-z0-9][a-z0-9._-]{0,79}(\/[a-z0-9][a-z0-9._-]{0,79})?:[a-z0-9][a-z0-9._-]{0,79}$/;
+export const OLLAMA_TAG =
+    /^[a-z0-9][a-z0-9._-]{0,79}(\/[a-z0-9][a-z0-9._-]{0,79})?:[a-z0-9][a-z0-9._-]{0,79}$/;
 export const ollamaTagSchema = z.string().max(170).regex(OLLAMA_TAG);
+
+/** A Hugging Face repository part, as the Hub allows it, never a `..`. */
+const HF_REPO_PART = "[A-Za-z0-9](?:[A-Za-z0-9._-]{0,94}[A-Za-z0-9_-])?";
+/** One quantization of a Hub GGUF repository, as Ollama pulls and lists it: `hf.co/<owner>/<name>:<quant>`. */
+export const HF_REF = new RegExp(
+    `^hf\\.co/${HF_REPO_PART}/${HF_REPO_PART}:[A-Za-z0-9][A-Za-z0-9._-]{0,40}$`
+);
+export const hfRefSchema = z
+    .string()
+    .max(240)
+    .regex(HF_REF)
+    .refine((ref) => !ref.includes(".."));
+/** A model an Ollama runtime pulls: a registry tag or a Hub reference. */
+export const pullableRefSchema = z.union([ollamaTagSchema, hfRefSchema]);
 
 export const MODEL_USES = ["chat", "code", "reasoning", "vision"] as const;
 
 export const modelVariantSchema = z.object({
     tag: ollamaTagSchema,
     /** As the registry names the file type: `Q4_K_M`, `Q8_0`, `MXFP4`... */
-    quant: z.string().max(20).regex(/^[A-Za-z0-9_]+$/),
+    quant: z
+        .string()
+        .max(20)
+        .regex(/^[A-Za-z0-9_]+$/),
     /** Everything the pull downloads. */
     sizeBytes: bytes.min(1)
 });
@@ -97,7 +116,14 @@ export const BUNDLED_MODEL_CATALOGUE: ModelCatalogue = modelCatalogueSchema.pars
 /** A fetched catalog, or null when it is not one. Unknown models are skipped
  *  one by one rather than losing the whole list. Pure. */
 export function readModelCatalogue(raw: unknown): ModelCatalogue | null {
-    const head = z.object({ version: z.literal(1), updated: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), runtime: z.literal("ollama"), models: z.array(z.unknown()).max(500) }).safeParse(raw);
+    const head = z
+        .object({
+            version: z.literal(1),
+            updated: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+            runtime: z.literal("ollama"),
+            models: z.array(z.unknown()).max(500)
+        })
+        .safeParse(raw);
     if (!head.success) return null;
     const models = head.data.models.flatMap((entry) => {
         const parsed = catalogueModelSchema.safeParse(entry);
@@ -141,14 +167,22 @@ export interface FitEstimate {
 }
 
 /** The memory one variant needs at `context` tokens. Pure. */
-export function modelMemoryBytes(model: Pick<CatalogueModel, "params">, variant: ModelVariant, context = PLANNED_CONTEXT_TOKENS): number {
-    return Math.round(variant.sizeBytes + context * model.params * KV_BYTES_PER_TOKEN_PER_B + OVERHEAD_BYTES);
+export function modelMemoryBytes(
+    model: Pick<CatalogueModel, "params">,
+    variant: ModelVariant,
+    context = PLANNED_CONTEXT_TOKENS
+): number {
+    return Math.round(
+        variant.sizeBytes + context * model.params * KV_BYTES_PER_TOKEN_PER_B + OVERHEAD_BYTES
+    );
 }
 
 /** How much of the GPU a model may use, and how fast it reads. Intel and other
  *  GPUs are not offloaded to by the runtime, so they count as none. Pure. */
-export function gpuBudget(hardware: LocalHardware): { bytes: number; bandwidth: number; } {
-    const usable = hardware.gpus.filter((gpu) => gpu.vendor === "nvidia" || gpu.vendor === "amd" || gpu.vendor === "apple");
+export function gpuBudget(hardware: LocalHardware): { bytes: number; bandwidth: number } {
+    const usable = hardware.gpus.filter(
+        (gpu) => gpu.vendor === "nvidia" || gpu.vendor === "amd" || gpu.vendor === "apple"
+    );
     if (usable.length === 0) return { bytes: 0, bandwidth: 0 };
     const unified = usable.find((gpu) => gpu.unified);
     if (unified) {
@@ -157,18 +191,29 @@ export function gpuBudget(hardware: LocalHardware): { bytes: number; bandwidth: 
         return { bytes: Math.round(hardware.ramBytes * share), bandwidth: BANDWIDTH.unified };
     }
     // Layers split across cards: the runtime fills them together.
-    return { bytes: Math.round(usable.reduce((sum, gpu) => sum + gpu.vramBytes, 0) * VRAM_SHARE), bandwidth: BANDWIDTH.gpu };
+    return {
+        bytes: Math.round(usable.reduce((sum, gpu) => sum + gpu.vramBytes, 0) * VRAM_SHARE),
+        bandwidth: BANDWIDTH.gpu
+    };
 }
 
 /** Whether and how fast one variant runs on this hardware. Pure. */
-export function estimateFit(model: CatalogueModel, variant: ModelVariant, hardware: LocalHardware, context = PLANNED_CONTEXT_TOKENS): FitEstimate {
+export function estimateFit(
+    model: CatalogueModel,
+    variant: ModelVariant,
+    hardware: LocalHardware,
+    context = PLANNED_CONTEXT_TOKENS
+): FitEstimate {
     const memoryBytes = modelMemoryBytes(model, variant, context);
     const gpu = gpuBudget(hardware);
     const unified = hardware.gpus.some((entry) => entry.unified && entry.vendor === "apple");
     const ram = hardware.ramBytes * RAM_SHARE;
-    const disk = hardware.freeDiskBytes === undefined || hardware.freeDiskBytes >= variant.sizeBytes * 1.05 + GIB;
+    const disk =
+        hardware.freeDiskBytes === undefined ||
+        hardware.freeDiskBytes >= variant.sizeBytes * 1.05 + GIB;
     // Bytes read per generated token: the active share of the weights.
-    const perToken = variant.sizeBytes * Math.min(1, (model.activeParams ?? model.params) / model.params);
+    const perToken =
+        variant.sizeBytes * Math.min(1, (model.activeParams ?? model.params) / model.params);
     let placement: FitEstimate["placement"];
     let gpuShare: number;
     if (gpu.bytes > 0 && memoryBytes <= gpu.bytes) {
@@ -181,20 +226,50 @@ export function estimateFit(model: CatalogueModel, variant: ModelVariant, hardwa
         placement = "cpu";
         gpuShare = 0;
     } else {
-        return { fit: "no", speed: "crawl", placement: "cpu", gpuShare: 0, tokensPerSecond: 0, memoryBytes, disk };
+        return {
+            fit: "no",
+            speed: "crawl",
+            placement: "cpu",
+            gpuShare: 0,
+            tokensPerSecond: 0,
+            memoryBytes,
+            disk
+        };
     }
-    const seconds = (gpuShare * perToken) / (gpu.bandwidth * 1e9 || 1) + ((1 - gpuShare) * perToken) / (BANDWIDTH.cpu * 1e9);
+    const seconds =
+        (gpuShare * perToken) / (gpu.bandwidth * 1e9 || 1) +
+        ((1 - gpuShare) * perToken) / (BANDWIDTH.cpu * 1e9);
     const tokensPerSecond = Math.round((1 / seconds) * 10) / 10;
-    const speed: ModelSpeed = tokensPerSecond >= 25 ? "fast" : tokensPerSecond >= 10 ? "good" : tokensPerSecond >= 4 ? "slow" : "crawl";
-    const fit: ModelFit = speed === "fast" || speed === "good" ? "fits" : speed === "slow" ? "slow" : "no";
-    return { fit, speed, placement, gpuShare: Math.round(gpuShare * 100) / 100, tokensPerSecond, memoryBytes, disk };
+    const speed: ModelSpeed =
+        tokensPerSecond >= 25
+            ? "fast"
+            : tokensPerSecond >= 10
+              ? "good"
+              : tokensPerSecond >= 4
+                ? "slow"
+                : "crawl";
+    const fit: ModelFit =
+        speed === "fast" || speed === "good" ? "fits" : speed === "slow" ? "slow" : "no";
+    return {
+        fit,
+        speed,
+        placement,
+        gpuShare: Math.round(gpuShare * 100) / 100,
+        tokensPerSecond,
+        memoryBytes,
+        disk
+    };
 }
 
 const RANK: Record<ModelFit, number> = { fits: 0, slow: 1, no: 2 };
 
 /** The variant to install: the largest quantization that fits well, else the
  *  smallest that runs at all, else the smallest. Pure. */
-export function bestVariant(model: CatalogueModel, hardware: LocalHardware, context = PLANNED_CONTEXT_TOKENS): { variant: ModelVariant; estimate: FitEstimate; } {
+export function bestVariant(
+    model: CatalogueModel,
+    hardware: LocalHardware,
+    context = PLANNED_CONTEXT_TOKENS
+): { variant: ModelVariant; estimate: FitEstimate } {
     const rated = [...model.variants]
         .sort((a, b) => a.sizeBytes - b.sizeBytes)
         .map((variant) => ({ variant, estimate: estimateFit(model, variant, hardware, context) }));
@@ -211,8 +286,19 @@ export interface ModelRecommendation {
 
 /** Every model with its best variant, fits first, then larger models first
  *  (more capable for the same fit). Pure. */
-export function recommendModels(catalogue: ModelCatalogue, hardware: LocalHardware, context = PLANNED_CONTEXT_TOKENS): ModelRecommendation[] {
+export function recommendModels(
+    catalogue: ModelCatalogue,
+    hardware: LocalHardware,
+    context = PLANNED_CONTEXT_TOKENS
+): ModelRecommendation[] {
     return catalogue.models
         .map((model) => ({ model, ...bestVariant(model, hardware, context) }))
-        .sort((a, b) => RANK[a.estimate.fit] - RANK[b.estimate.fit] || b.model.params - a.model.params || a.model.name.localeCompare(b.model.name));
+        .sort(
+            (a, b) =>
+                RANK[a.estimate.fit] - RANK[b.estimate.fit] ||
+                b.model.params - a.model.params ||
+                a.model.name.localeCompare(b.model.name)
+        );
 }
+
+export * from "./params.js";

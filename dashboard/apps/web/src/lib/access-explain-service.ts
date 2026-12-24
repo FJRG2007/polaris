@@ -62,7 +62,7 @@ async function resourceLabels(
 ): Promise<Map<string, { label: string; href: string | null }>> {
     const ids = (kind: core.ResourceKind) =>
         grants.filter((grant) => grant.kind === kind).map((grant) => grant.resourceId);
-    const [installs, projects, spaces, domains] = await Promise.all([
+    const [installs, projects, spaces, domains, automations] = await Promise.all([
         prisma.installedApp.findMany({
             where: { id: { in: ids("install") } },
             select: { id: true, name: true, catalogId: true }
@@ -78,6 +78,10 @@ async function resourceLabels(
         prisma.ownerDomain.findMany({
             where: { id: { in: ids("domain") } },
             select: { id: true, domain: true }
+        }),
+        prisma.automation.findMany({
+            where: { id: { in: ids("automation") } },
+            select: { id: true, name: true }
         })
     ]);
     const labels = new Map<string, { label: string; href: string | null }>();
@@ -89,6 +93,8 @@ async function resourceLabels(
     }
     for (const row of spaces) labels.set(`space:${row.id}`, { label: row.name, href: null });
     for (const row of domains) labels.set(`domain:${row.id}`, { label: row.domain, href: null });
+    for (const row of automations)
+        labels.set(`automation:${row.id}`, { label: row.name, href: `/automations/${row.id}` });
     return labels;
 }
 

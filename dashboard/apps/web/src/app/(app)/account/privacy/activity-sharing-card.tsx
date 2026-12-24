@@ -112,12 +112,23 @@ export function ActivitySharingCard({
     // already hidden even if they have since dropped off the seen list.
     const games = new Map<string, string>();
     for (const game of seenGames) games.set(game.key, game.name);
-    for (const game of draft.customGames)
-        if (!games.has(game.executable)) games.set(game.executable, game.name);
-    for (const key of draft.hiddenGames) if (!games.has(key)) games.set(key, key);
+    const customKeys = new Set(draft.customGames.map((game) => game.executable));
+    const added = new Map<string, string[]>();
+    for (const game of draft.customGames) {
+        const key = core.identifyGame(
+            { key: game.executable, name: game.name },
+            seenGames,
+            customKeys
+        ).key;
+        games.set(key, game.name);
+        added.set(key, [...(added.get(key) ?? []), game.executable]);
+    }
+    // A hidden game no longer on the seen list is named by the games list when
+    // it is one of its games, never by its bare program.
+    for (const key of draft.hiddenGames)
+        if (!games.has(key)) games.set(key, core.knownGameOf({ key })?.name ?? key);
 
     const off = !draft.share;
-    const added = new Set(draft.customGames.map((game) => game.executable));
     const seenAt = new Map(seenGames.map((game) => [game.key, game.seenAt]));
     // Discord's panel above the list: the game being played right now, from the
     // same presence everybody else sees, or that there is none.
@@ -148,7 +159,9 @@ export function ActivitySharingCard({
 
                     <label className="flex items-center gap-3 rounded-md border border-border px-3 py-2">
                         <span className="min-w-0 flex-1">
-                            <span className={cn("block", settingType.title)}>{t("activity.share")}</span>
+                            <span className={cn("block", settingType.title)}>
+                                {t("activity.share")}
+                            </span>
                             <span className={cn("block", settingType.hint)}>
                                 {t("activity.shareHint")}
                             </span>
@@ -228,9 +241,7 @@ export function ActivitySharingCard({
                 <CardBody className="flex flex-col gap-3 p-3">
                     <div>
                         <h2 className="text-sm font-medium">{t("activity.registered.title")}</h2>
-                        <p className={settingType.hint}>
-                            {t("activity.registered.description")}
-                        </p>
+                        <p className={settingType.hint}>{t("activity.registered.description")}</p>
                     </div>
 
                     {!off && draft.games ? (
@@ -240,9 +251,16 @@ export function ActivitySharingCard({
                                 gameId={playing?.gameId ?? null}
                             />
                             <span className="min-w-0 flex-1">
-                                <span className={cn(settingType.hint, "block uppercase tracking-[0.04em]")}>
+                                <span
+                                    className={cn(
+                                        settingType.hint,
+                                        "block uppercase tracking-[0.04em]"
+                                    )}
+                                >
                                     {playing
-                                        ? t("activity.registered.nowPlaying")
+                                        ? playing.kind === "app"
+                                            ? t("activity.registered.nowUsing")
+                                            : t("activity.registered.nowPlaying")
                                         : t("activity.registered.noneDetected")}
                                 </span>
                                 <span
@@ -260,7 +278,12 @@ export function ActivitySharingCard({
                             {t("activity.registered.added")}
                         </h3>
                         {games.size === 0 ? (
-                            <p className={cn(settingType.small, "rounded-md border border-dashed border-border px-3 py-3 text-muted-foreground")}>
+                            <p
+                                className={cn(
+                                    settingType.small,
+                                    "rounded-md border border-dashed border-border px-3 py-3 text-muted-foreground"
+                                )}
+                            >
                                 {t("activity.noGames")}
                             </p>
                         ) : (
@@ -268,19 +291,25 @@ export function ActivitySharingCard({
                                 {[...games].map(([key, name]) => {
                                     const hidden = draft.hiddenGames.includes(key);
                                     const seen = seenAt.get(key);
-                                    const own = added.has(key);
+                                    const own = added.get(key);
                                     return (
                                         <li key={key} className="flex items-center gap-3 px-3 py-2">
                                             <GameMark name={name} gameId={null} />
                                             <span className="min-w-0 flex-1">
                                                 <span
-                                                    className={cn(settingType.body, "block truncate")}
+                                                    className={cn(
+                                                        settingType.body,
+                                                        "block truncate"
+                                                    )}
                                                     title={name}
                                                 >
                                                     {name}
                                                 </span>
                                                 <span
-                                                    className={cn(settingType.hint, "block truncate")}
+                                                    className={cn(
+                                                        settingType.hint,
+                                                        "block truncate"
+                                                    )}
                                                     title={key}
                                                 >
                                                     {hidden
@@ -329,7 +358,8 @@ export function ActivitySharingCard({
                                                         commit((state) => ({
                                                             ...state,
                                                             customGames: state.customGames.filter(
-                                                                (entry) => entry.executable !== key
+                                                                (entry) =>
+                                                                    !own.includes(entry.executable)
                                                             )
                                                         }))
                                                     }
@@ -461,9 +491,7 @@ function OwnGames({
                     <h3 className="text-[0.6875rem] font-medium uppercase tracking-[0.04em] text-foreground-subtle">
                         {t("ownGames.title")}
                     </h3>
-                    <p className={settingType.hint}>
-                        {t("ownGames.description")}
-                    </p>
+                    <p className={settingType.hint}>{t("ownGames.description")}</p>
                 </div>
                 <Button
                     size="sm"
@@ -504,7 +532,10 @@ function OwnGames({
                                                 key={entry}
                                                 type="button"
                                                 onClick={() => setProgram(entry)}
-                                                className={cn(settingType.small, "max-w-[14rem] truncate rounded-full bg-muted px-2 py-0.5 transition-colors hover:bg-card-hover")}
+                                                className={cn(
+                                                    settingType.small,
+                                                    "max-w-[14rem] truncate rounded-full bg-muted px-2 py-0.5 transition-colors hover:bg-card-hover"
+                                                )}
                                                 title={entry}
                                             >
                                                 {entry}
@@ -520,7 +551,10 @@ function OwnGames({
                                             .then(setRunning)
                                             .catch(() => setRunning([]))
                                     }
-                                    className={cn(settingType.small, "self-start rounded text-muted-foreground underline decoration-dotted underline-offset-2 transition-colors hover:text-foreground")}
+                                    className={cn(
+                                        settingType.small,
+                                        "self-start rounded text-muted-foreground underline decoration-dotted underline-offset-2 transition-colors hover:text-foreground"
+                                    )}
                                 >
                                     {t("ownGames.chooseRunning")}
                                 </button>
@@ -535,7 +569,7 @@ function OwnGames({
                             />
                         </label>
                         {problem ? <p className={settingType.error}>{problem}</p> : null}
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
                                 {t("ownGames.cancel")}
                             </Button>

@@ -181,9 +181,11 @@ export const polarRoutingSchema = z
             .max(FALLBACKS_MOST)
             .default([])
             .superRefine((list, context) => noDuplicateTargets(list, context)),
-        /** Whether a model the person picked by hand falls back too. Off keeps
-         *  a pinned model's refusal on screen, as before. */
-        pinnedFallsBack: z.boolean().default(true),
+        /** Whether a model the person picked by hand falls back too. Off (the
+         *  default, as Claude Code, Cursor, OpenCode and OpenRouter treat a
+         *  named model): the picked model answers or the turn says why it
+         *  could not. Automatic always falls back. */
+        pinnedFallsBack: z.boolean().default(false),
         /** What a compatible-API request lands on when its model names no
          *  tier this sets, and no `provider/model`. Null is Automatic. */
         defaultModel: routeTargetSchema.nullable().default(null),

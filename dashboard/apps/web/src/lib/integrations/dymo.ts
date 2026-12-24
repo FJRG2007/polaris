@@ -275,3 +275,41 @@ export function domainReputation(
         };
     });
 }
+
+/** The email analysis with the spam plugin's answer, of which only the verdict
+ *  is read. `.catch` everywhere: an answer that does not carry the plugin is
+ *  "no verdict" for the caller to act on, not a failure that pauses the provider
+ *  for everybody. */
+const EMAIL_SPAM = z
+    .object({
+        email: z
+            .object({
+                fraud: FLAG,
+                plugins: z.object({ spam: FLAG }).partial().nullable().optional()
+            })
+            .nullable()
+            .optional()
+    })
+    .catch({});
+
+/**
+ * Whether Dymo's spam plugin lists an email address
+ * (`isValidDataRaw({ email, plugins: ["spam"] })`, answered as
+ * `email.plugins.spam`). The plugin needs a paid plan; an answer without it is
+ * `spam: null`, which the mail filter reads as "this plan cannot answer" and
+ * stops asking, rather than as a clean sender. The same answer carries Dymo's
+ * fraud verdict on the address (`email.fraud`), which costs nothing more and is
+ * read alongside: Dymo can hold an address as fraud without listing it as spam.
+ */
+export function checkEmailSpam(
+    apiKey: string,
+    email: string
+): Promise<{ spam: boolean | null; fraud: boolean }> {
+    return whileServing(PROVIDER, NAME, async () => {
+        const answer = EMAIL_SPAM.parse(
+            await clientFor(apiKey).isValidDataRaw({ email, plugins: ["spam"] })
+        );
+        const spam = answer.email?.plugins?.spam;
+        return { spam: typeof spam === "boolean" ? spam : null, fraud: answer.email?.fraud === true };
+    });
+}

@@ -15,6 +15,8 @@ import { setupSchema } from "@polaris/core";
 import { assignRole, hasAnyUser, provisionUser, seedDefaultRoles, setUserAdmin } from "@polaris/auth";
 import { adoptRequestLocale, getTranslations } from "@/lib/i18n/request";
 import { validationMessage } from "@/components/i18n/validation-message";
+import { cookies, headers } from "next/headers";
+import { IP_ACCESS_COOKIE, IP_ACCESS_MAX_AGE_S, PUBLIC_IP_HEADER, PUBLIC_IP_POLICY_STAMP, signIpAccess } from "@/lib/public-ip-access-token";
 
 export async function completeSetupAction(input: unknown): Promise<{ error?: string }> {
     const t = await getTranslations("auth");
@@ -50,8 +52,27 @@ export async function completeSetupAction(input: unknown): Promise<{ error?: str
         await assignRole(user.id, "admin");
         // The language this browser asks for, so the dashboard opens in it.
         await adoptRequestLocale(user.id);
+        await grantPublicIpAccess();
         return {};
     } catch (caught) {
         return { error: caught instanceof Error ? caught.message : t("setup.errors.failed") };
     }
+}
+
+/**
+ * Setup finished on the server's public address with the token typed rather
+ * than carried in the link: this browser gets the access cookie the link would
+ * have given, so the next page - signing in - opens here too.
+ */
+async function grantPublicIpAccess(): Promise<void> {
+    const secret = loadEnv().POLARIS_AUTH_SECRET;
+    const stamp = (await headers()).get(PUBLIC_IP_HEADER);
+    if (!secret || (stamp !== "1" && stamp !== PUBLIC_IP_POLICY_STAMP)) return;
+    (await cookies()).set(IP_ACCESS_COOKIE, await signIpAccess(secret), {
+        httpOnly: true,
+        secure: true,
+        sameSite: "lax",
+        path: "/",
+        maxAge: IP_ACCESS_MAX_AGE_S
+    });
 }

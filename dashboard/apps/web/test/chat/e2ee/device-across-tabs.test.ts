@@ -121,6 +121,84 @@ describe("one device across tabs", () => {
         await holding;
     });
 
+    it("runs the catch-up a read needs under the lock, behind another tab's operation, on the newest copy", async () => {
+        const locks = fakeLocks(), notes = memoryNotes();
+        let release: () => void = () => undefined;
+        const blocked = new Promise<void>((resolve) => (release = resolve));
+        const order: string[] = [];
+        let copies = 0;
+        const open = async (store: MlsDeviceStore) => {
+            const copy = ++copies;
+            let catchUp: ((channelId: string, epoch: bigint) => Promise<Uint8Array | null>) | null = null;
+            return {
+                useLockedCatchUp: (through: typeof catchUp) => void (catchUp = through),
+                keyFromLogHeld: async () => {
+                    order.push(`caught up on copy ${copy}`);
+                    return new Uint8Array([copy]);
+                },
+                hold: async () => {
+                    await blocked;
+                    order.push("held");
+                },
+                write: () => store.commit([{ key: new Uint8Array([1]), value: new Uint8Array([2]) }]),
+                // A read that needs the group caught up for a key asks through the hook, as `MlsDevice.readSealed` does.
+                readSealed: async () => {
+                    order.push("read started");
+                    return [await catchUp!("c", 3n)];
+                }
+            } as unknown as MlsDevice;
+        };
+        type Held = MlsDevice & { hold(): Promise<void>; write(): Promise<void> };
+        const one = (await deviceAcrossTabs("d", memoryStore(), open, { locks, notes })) as Held;
+        const two = (await deviceAcrossTabs("d", memoryStore(), open, { locks, notes })) as Held;
+        // The other tab writes: this tab's next operation opens a new copy first.
+        await two.write();
+        const holding = two.hold();
+        const reading = one.readSealed("c", ["m"]);
+        await pause();
+        // The read itself started at once; its catch-up waits for the lock.
+        expect(order).toEqual(["read started"]);
+        release();
+        await holding;
+        expect(await reading).toEqual([new Uint8Array([3])]);
+        expect(order).toEqual(["read started", "held", "caught up on copy 3"]);
+    });
+
+    it("takes an account key at once, even behind another operation, and keeps it when it opens the store again", async () => {
+        const locks = fakeLocks(), notes = memoryNotes();
+        let release: () => void = () => undefined;
+        const blocked = new Promise<void>((resolve) => (release = resolve));
+        const opened: { account: unknown }[] = [];
+        const open = async (store: MlsDeviceStore) => {
+            const copy = { account: null as unknown };
+            opened.push(copy);
+            return {
+                get holdsAccountKey() {
+                    return copy.account !== null;
+                },
+                adoptAccount: (account: unknown) => void (copy.account ??= account),
+                hold: () => blocked,
+                write: () => store.commit([{ key: new Uint8Array([1]), value: new Uint8Array([2]) }])
+            } as unknown as MlsDevice;
+        };
+        type Held = MlsDevice & { hold(): Promise<void>; write(): Promise<void> };
+        const one = (await deviceAcrossTabs("d", memoryStore(), open, { locks, notes })) as Held;
+        const two = (await deviceAcrossTabs("d", memoryStore(), open, { locks, notes })) as Held;
+        const holding = one.hold();
+        const account = { hpkePublicKey: new Uint8Array(1) } as unknown as Parameters<MlsDevice["adoptAccount"]>[0];
+        one.adoptAccount(account);
+        // Held while the join still has the lock: the rows read next open with it.
+        expect(one.holdsAccountKey).toBe(true);
+        release();
+        await holding;
+        // The other tab writes; this one opens a new copy from the store, which keeps the key.
+        await two.write();
+        await one.hold();
+        expect(opened).toHaveLength(3);
+        expect(opened[2]!.account).toBe(account);
+        expect(one.holdsAccountKey).toBe(true);
+    });
+
     it("passes a failure on and keeps serving after it", async () => {
         const locks = fakeLocks(), notes = memoryNotes();
         let fail = true;

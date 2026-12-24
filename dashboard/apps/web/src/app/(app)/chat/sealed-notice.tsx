@@ -20,7 +20,8 @@ import { LockKeyhole, LockKeyholeOpen } from "lucide-react";
 import { useEffect, useState } from "react";
 import { SafetyNumberView } from "./safety-number";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { publicUnsealed, sealedChatActive, sealsSendsIn } from "@/lib/chat/e2ee/sealed-chat";
+import { useSealedChatActive } from "./sealed-active";
+import { publicUnsealed, sealsSendsIn } from "@/lib/chat/e2ee/sealed-chat";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@polaris/ui";
 
 /** The one other person of a one-to-one conversation, when it is one. */
@@ -29,9 +30,10 @@ export type SealedPeer = { readonly id: string; readonly name: string } | null;
 /** Whether `channelId` is a sealed conversation; false while it is being told, and when it cannot be. */
 export function useConversationSealed(channelId: string): boolean {
     const [answer, setAnswer] = useState<{ readonly channelId: string; readonly sealed: boolean } | null>(null);
+    const active = useSealedChatActive();
 
     useEffect(() => {
-        if (!sealedChatActive()) return;
+        if (!active) return;
         let live = true;
         sealsSendsIn(channelId).then(
             (sealed) => {
@@ -42,9 +44,9 @@ export function useConversationSealed(channelId: string): boolean {
         return () => {
             live = false;
         };
-    }, [channelId]);
+    }, [active, channelId]);
 
-    return sealedChatActive() && answer?.channelId === channelId && answer.sealed;
+    return active && answer?.channelId === channelId && answer.sealed;
 }
 
 /**
@@ -53,9 +55,10 @@ export function useConversationSealed(channelId: string): boolean {
  */
 export function useConversationPublic(channelId: string): boolean {
     const [answer, setAnswer] = useState<{ readonly channelId: string; readonly open: boolean } | null>(null);
+    const active = useSealedChatActive();
 
     useEffect(() => {
-        if (!sealedChatActive()) return;
+        if (!active) return;
         let live = true;
         void publicUnsealed(channelId).then((open) => {
             if (live) setAnswer({ channelId, open });
@@ -63,9 +66,9 @@ export function useConversationPublic(channelId: string): boolean {
         return () => {
             live = false;
         };
-    }, [channelId]);
+    }, [active, channelId]);
 
-    return sealedChatActive() && answer?.channelId === channelId && answer.open;
+    return active && answer?.channelId === channelId && answer.open;
 }
 
 /** The explainer the notice and the lock open: what is sealed, and the safety number in a one-to-one. */

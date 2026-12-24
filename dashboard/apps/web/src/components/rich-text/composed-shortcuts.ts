@@ -49,7 +49,7 @@ const PAIRS: ReadonlyArray<{ mark: string; token: string; spaceBefore: boolean }
 
 /** Where a typed range sits, and whether only a pair closed exactly at its end
  *  counts - what a settle after a composition asks for. */
-interface Typed {
+export interface Typed {
     readonly from: number;
     readonly to: number;
     readonly closingOnly: boolean;
@@ -85,7 +85,7 @@ function undoesInputRule(state: EditorState, tr: Transaction): boolean {
 }
 
 /** Where, in the final document, a character or two was just put. */
-function typedRanges(transactions: readonly Transaction[], before: EditorState): Typed[] {
+export function typedRanges(transactions: readonly Transaction[], before: EditorState): Typed[] {
     const ranges: Typed[] = [];
     transactions.forEach((tr, index) => {
         const requested = tr.getMeta(settleKey) as number[] | number | null | undefined;

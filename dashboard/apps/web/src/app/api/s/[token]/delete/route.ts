@@ -8,6 +8,7 @@
  * runtime for the drivers.
  */
 
+import { forgetItemSizes } from "@/lib/drive/limits-service";
 import { normalizeRelPath } from "@polaris/core";
 import { gateShareRequest } from "@/lib/share-access";
 import { deleteDriveEntry } from "@/lib/drive-delete";
@@ -47,6 +48,7 @@ export async function POST(
         // A share rooted at the connection's own root has Polaris's hidden folder
         // inside it, and a visitor naming it by hand is the one caller who would.
         await deleteDriveEntry(driver, target);
+        await forgetItemSizes(share.connectionId, target).catch(() => undefined);
         await invalidateFolderSizes(share.connectionId, target);
         void logShareAccess({ shareId: share.id, action: "delete", ip, ipHash, userAgentHash });
         return Response.json({ ok: true });

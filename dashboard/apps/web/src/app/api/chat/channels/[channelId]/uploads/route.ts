@@ -18,15 +18,14 @@
  * browser can act on without reading the body.
  */
 
-import { can } from "@polaris/auth";
 import { readerWords } from "@/lib/i18n/reader-words";
 import { apiPermission } from "@/lib/api-session";
-import { rulesForChannel } from "@/lib/chat/rules";
 import { storageRefusal } from "@/lib/storage-refusal";
 import { isUnreachable, StorageRefused } from "@/lib/storage-target";
 import { cappedStream, wasTooLarge } from "@/lib/stream-cap";
-import { ChatAccessError, requirePostable } from "@/lib/chat/access";
+import { refused, uploadGate } from "@/lib/chat/upload-gate";
 import { discardUpload, stageUpload, UploadRefused } from "@/lib/chat/uploads";
+import { sealedFileSize } from "@polaris/chat-crypto/file-content";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -39,33 +38,9 @@ export async function PUT(
     if (user instanceof Response) return user;
     const { channelId } = await params;
 
-    try {
-        await requirePostable({ id: user.id }, channelId);
-    } catch (caught) {
-        if (caught instanceof ChatAccessError) {
-            return Response.json(
-                { error: caught.textIn((await readerWords("chat")).locale) },
-                { status: 403 }
-            );
-        }
-        throw caught;
-    }
-
-    // This account's standing, then the instance's rules for this kind of
-    // conversation. Both before the body is touched.
-    if (!(await can(user.id, "chat.attach"))) {
-        return Response.json(
-            { error: (await readerWords("chat"))("errors.noFilesAllowed") },
-            { status: 403 }
-        );
-    }
-    const rules = await rulesForChannel(channelId);
-    if (rules.maxAttachments === 0) {
-        return Response.json(
-            { error: (await readerWords("chat"))("errors.noFilesHere") },
-            { status: 400 }
-        );
-    }
+    const gate = await uploadGate(user.id, channelId);
+    if (refused(gate)) return Response.json({ error: gate.error }, { status: gate.status });
+    const rules = gate;
 
     const url = new URL(request.url);
     const name = url.searchParams.get("name");
@@ -80,7 +55,13 @@ export async function PUT(
             { status: 400 }
         );
 
-    const biggest = rules.maxAttachmentMib * 1024 * 1024;
+    // A sealed file arrives as its seal, a few bytes per 64 KiB bigger than the file the
+    // sender picked (`sealedFileSize`): allowed that much, so a file right at the limit
+    // goes sealed as it would in the clear.
+    const sealed = url.searchParams.get("sealed") === "1";
+    const biggest = sealed
+        ? sealedFileSize(rules.maxAttachmentMib * 1024 * 1024)
+        : rules.maxAttachmentMib * 1024 * 1024;
     // What the browser says it weighs. Refused here when it is already over the
     // limit, which saves sending the whole file to be told; never trusted as the
     // size, which is why the stream is capped as well.
@@ -96,7 +77,7 @@ export async function PUT(
             name,
             contentType: request.headers.get("content-type") ?? "application/octet-stream",
             spoiler: url.searchParams.get("spoiler") === "1",
-            sealed: url.searchParams.get("sealed") === "1",
+            sealed,
             body: cappedStream(request.body, biggest),
             declared: Number.isFinite(declared) && declared > 0 ? declared : undefined
         });

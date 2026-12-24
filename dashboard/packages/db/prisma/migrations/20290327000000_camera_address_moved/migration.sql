@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE "Camera" ADD COLUMN IF NOT EXISTS "addressMovedFrom" TEXT;
+ALTER TABLE "Camera" ADD COLUMN IF NOT EXISTS "addressMovedAt" TIMESTAMP(3);

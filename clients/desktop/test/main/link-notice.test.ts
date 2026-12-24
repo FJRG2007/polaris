@@ -17,6 +17,15 @@ describe("readLinkNotice", () => {
         expect(readLinkNotice(words)).toEqual(words);
     });
 
+    // BUG-0398: Windows refused to start the browser at all.
+    it("says the system refused the start, and still offers the link to copy", () => {
+        const words = linkNotice("https://store.example/app", true);
+        expect(words.body).toMatch(/Windows didn't let Polaris start your browser/);
+        expect(words.body).toMatch(/Copy the link/);
+        expect(readLinkNotice(words)).toEqual(words);
+        expect(linkNotice("mailto:someone@example.com", true).body).toMatch(/mail app/);
+    });
+
     it("refuses anything else", () => {
         for (const raw of [null, "x", { url: "javascript:alert(1)", title: "a", body: "b" }, { url: "https://a", title: 1, body: "b" }, { url: "https://a", title: "t".repeat(201), body: "b" }])
             expect(readLinkNotice(raw)).toBeNull();

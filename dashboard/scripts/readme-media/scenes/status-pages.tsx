@@ -7,6 +7,7 @@ import { StatusPagesScreen } from "../../../apps/status-pages/src/screens/manage
 
 export const statusPages = defineScene({
     id: "status-pages",
+    app: "status-pages",
     path: "/status-pages",
     actions: (ctx) => ({
         listPagesAction: () => ({

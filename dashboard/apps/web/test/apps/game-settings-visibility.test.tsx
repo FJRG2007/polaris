@@ -51,6 +51,7 @@ vi.mock("@/lib/apps/install-service", () => ({
         ].map((key) => ({ key, label: key, value: `${key.toLowerCase()}-value` }))
     )
 }));
+vi.mock("@/lib/transfer/service", () => ({ mayTransfer: vi.fn(async () => false) }));
 vi.mock("@/lib/app-extensions/registry", () => ({ installedPanelSlot: vi.fn(async () => null) }));
 vi.mock("@/components/i18n/messages", () => ({ Messages: () => null }));
 vi.mock("@/app/(app)/apps/installed/[id]/installed-app-dashboard", () => ({

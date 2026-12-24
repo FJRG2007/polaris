@@ -15,8 +15,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { OpenedOnce } from "./view-once-open";
 import { desktopBridge } from "@/lib/desktop-bridge";
+import { attendingNow } from "@/components/use-attention";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Button, cn, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@polaris/ui";
+import { MediaPlayer } from "@/components/media-player";
 
 const refuse = (event: { preventDefault(): void }) => event.preventDefault();
 
@@ -43,7 +45,7 @@ export function ViewOnceViewer({ opened, title, onClose }: { opened: OpenedOnce;
 
     // Hidden whenever the window is not the one in front, or a screenshot key went down.
     useEffect(() => {
-        const check = () => setAway(document.visibilityState === "hidden" || !document.hasFocus());
+        const check = () => setAway(!attendingNow());
         const key = (event: KeyboardEvent) => {
             if (event.key === "PrintScreen") setAway(true);
         };
@@ -95,18 +97,21 @@ export function ViewOnceViewer({ opened, title, onClose }: { opened: OpenedOnce;
                         ) : kind === "image" ? (
                             <img src={opened.url ?? undefined} alt={title} draggable={false} className="max-h-[70vh] max-w-full object-contain" />
                         ) : kind === "video" ? (
-                            <video
-                                src={opened.url ?? undefined}
+                            <MediaPlayer
+                                kind="video"
+                                src={opened.url ?? ""}
                                 autoPlay
-                                controls
-                                playsInline
-                                controlsList="nodownload noremoteplayback noplaybackrate"
-                                disablePictureInPicture
-                                disableRemotePlayback
-                                className="max-h-[70vh] max-w-full"
+                                restricted
+                                maxVideoHeight="70vh"
                             />
                         ) : (
-                            <audio src={opened.url ?? undefined} autoPlay controls controlsList="nodownload noremoteplayback" className="w-full max-w-md p-4" />
+                            <MediaPlayer
+                                kind="audio"
+                                src={opened.url ?? ""}
+                                autoPlay
+                                restricted
+                                className="max-w-md p-4"
+                            />
                         )}
                     </div>
                     {opened.watermark && !away && (

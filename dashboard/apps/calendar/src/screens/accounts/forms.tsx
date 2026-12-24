@@ -18,7 +18,7 @@ import { StatusNote, useIssueText } from "../public/kit";
 import { HOLIDAY_CALENDARS } from "../../lib/sync/holidays";
 import { useId, useMemo, useState, type FormEvent } from "react";
 import { Check, ExternalLink, Loader2, Plus, Search } from "lucide-react";
-import { Button, cn, Input, Select, type SelectOption } from "@polaris/ui";
+import { Button, cn, CountryFlag, Input, Select, type SelectOption } from "@polaris/ui";
 import { CALDAV_PRESETS, presetUrl, type CalDavPresetId } from "../../lib/sync/presets";
 import { caldavSourceSchema, CALENDAR_COLORS, icsSourceSchema } from "../../lib/schemas";
 
@@ -160,13 +160,13 @@ export function FeedForm({
             {note ? <StatusNote tone={note.tone}>{note.text}</StatusNote> : null}
             <div className="flex flex-wrap items-center justify-between gap-2">
                 {withProton ? (
-                    <p className="min-w-0 flex-1 text-xs text-foreground-subtle">
+                    <p className="min-w-0 flex-[1_1_16rem] text-xs text-foreground-subtle">
                         {t("accounts.feed.proton")}
                     </p>
                 ) : (
                     <span />
                 )}
-                <Button type="submit" disabled={busy} aria-disabled={!result.success}>
+                <Button className="ms-auto" type="submit" disabled={busy} aria-disabled={!result.success}>
                     {busy ? <Loader2 className="animate-spin" aria-hidden /> : null}
                     {t("accounts.feed.add")}
                 </Button>
@@ -483,6 +483,7 @@ export function HolidayPicker({
                                     key={feed.url}
                                     className="flex items-center gap-2 px-2.5 py-1.5 text-[13px]"
                                 >
+                                    <CountryFlag code={group.region} />
                                     <span className="min-w-0 flex-1 truncate" title={label}>
                                         {label}
                                     </span>

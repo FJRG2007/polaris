@@ -85,3 +85,58 @@ only, so somebody whose game is missing can send a screenshot.
 | Epic manifests folder | `HKCU\Software\Epic Games\EOS` `ModSdkMetadataDir`, else `ProgramData\Epic\EpicGamesLauncher\Data\Manifests` | GameFinder `EGSHandler.cs` (`TryGetManifestDirFromRegistry`); the value verified on the owner's PC, written with forward slashes |
 | Epic `.item` fields | Legendary's `EGLManifest` template writes `DisplayName`, `CatalogItemId`, `MainGameAppName` and others as empty strings | github.com/derrod/legendary `legendary/models/egl.py` |
 | A moved Epic game | a manifest's `InstallLocation` can be stale; `LauncherInstalled.dat` `InstallationList[].InstallLocation` is used then | github.com/JosefNemec/PlayniteExtensions `EpicLibrary.cs` (`GetInstalledGames`) |
+
+## Playing, not only running (2026-12-03, BUG-0265)
+
+Finding a game's program running is not enough to say somebody is playing it.
+On Windows the watcher's one look (`READER_SOURCE` in
+`clients/desktop/src/main/game-detect.ts`, the same PowerShell read every 15 s)
+also lists which processes show a window: visible (`IsWindowVisible`), unowned
+(`GetWindow(GW_OWNER)` empty), not a tool window (`WS_EX_TOOLWINDOW`), not
+cloaked by its own app (`DWMWA_CLOAKED` 1 or 4; 2, another virtual desktop,
+still counts) and with an area. A process whose child shows one counts too, up
+to four parents, through a `CreateToolhelp32Snapshot` parent map checked
+against creation times so a reused id is never taken for a parent. A program
+left in the notification area has only a hidden window, so it is not played
+(`playable`). Where windows could not be read (macOS, Linux, a shell that only
+gave names) a program counts as before, and so does a Store app under
+`WindowsApps`, whose window `ApplicationFrameHost` owns.
+
+Launchers, tray apps and crash handlers are never a game being played
+(`NOT_PLAYING`), window or not.
+
+| Source | What it settled | Reference |
+|---|---|---|
+| Roblox's programs | `RobloxPlayerBeta.exe` is the player (and the Roblox app); `RobloxCrashHandler.exe` runs beside it and is closed with it; `RobloxStudioBeta.exe` is Studio | github.com/bloxstraplabs/bloxstrap `Bloxstrap/AppData/RobloxPlayerData.cs`, `RobloxStudioData.cs`, `Bootstrapper.cs` (`KillRobloxInstances`) |
+| Roblox lingering without a window | the player process keeps running after its window closes, for minutes or for good | devforum.roblox.com "Roblox client process carries on in background when closed after crash", "Roblox staying open after application is closed" |
+| Roblox launcher | `RobloxPlayerLauncher.exe -app` starts the Roblox app | devforum.roblox.com "Roblox launching as background process only" |
+| Store clients | `steam.exe`, `EpicGamesLauncher.exe`, `GalaxyClient.exe`, `Battle.net.exe`, `UbisoftConnect.exe` | github.com/JosefNemec/PlayniteExtensions `source/Libraries/*Library` (`Steam.cs`, `EpicLauncher.cs`, `Gog.cs`, `BattleNet.cs`, `Uplay.cs`) |
+| Discord | matches the process list against known executables; no window check is documented, and users report background programs flagged as games | community reports only (support.discord.com feature requests on excluding background processes) |
+
+## Ambient software is never "playing" (2026-12-17)
+
+Some installed software sits in the process list beside whatever somebody
+does, windowed or not, and is never what they are doing: a live wallpaper
+(Wallpaper Engine), a VR runtime's background services (SteamVR). `playable`
+drops these before `NOT_PLAYING` even runs on them, through `isAmbient` in
+`clients/desktop/src/main/game-detect.ts`: a program whose key is on the
+shared list in `dashboard/packages/core/src/game-identity.ts`
+(`AMBIENT_PROGRAMS`, checked through `isAmbientGame`), or one unpacked under a
+`wallpaper_engine` or `steamvr` folder. `isAmbientGame` also reads a store id
+(`AMBIENT_STORE_REFS`) or a name (the private `AMBIENT_NAMES`), which the
+dashboard uses once a report names the game: to drop one of several
+candidates before `reportGame` picks among them, and to skip a row already
+stored under an older desktop app, so one never resurfaces as current or
+recent activity either.
+
+More than one program can look like a game at once - a live wallpaper from a
+Steam library running beside the game somebody is actually in. `matchGames`
+(what `matchGame` now returns the first of) reports every match, the
+foreground one(s) first and then the rest in the system's own process order.
+The desktop app sends its best guess as the game and up to three more
+(`MAX_ALSO`) beside it (`GameActivity.also`); only the dashboard knows which of
+them its store lists as software rather than a game, so it picks among them
+(`pickGame` in `dashboard/apps/web/src/lib/presence-activity/game-choice.ts`):
+a candidate that is not hidden and is a game wins over one that is software,
+software wins over nothing, and among equals the desktop app's own order
+stands.

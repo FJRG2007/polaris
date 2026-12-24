@@ -234,7 +234,8 @@ function NumberControl({
                 step={control.step}
                 value={control.value}
                 label={t("appCards.setting", { label: control.label, name: item.title })}
-                valueText={text}
+                format={text}
+                showValue={false}
                 disabled={blocked}
                 onLive={setLive}
                 onCommit={(value) => onAct({ item: item.id, control: control.id, value })}

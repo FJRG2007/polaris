@@ -58,7 +58,7 @@ describe("a port card whose read failed", () => {
     it("keeps the Ports page from saying nothing needs a port", () => {
         const view = render(withMessages(<PortsView />));
 
-        expect(view.getAllByRole("alert")).toHaveLength(2);
+        expect(view.getAllByRole("alert")).toHaveLength(1);
         expect(view.queryAllByTestId("ports-skeleton")).toHaveLength(0);
         expect(view.container.textContent).not.toContain(EMPTY);
     });

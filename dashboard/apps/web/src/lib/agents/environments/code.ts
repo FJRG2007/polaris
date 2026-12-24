@@ -24,7 +24,9 @@ export interface EnvironmentChoice {
 }
 
 export async function polarCodeEnvironments(user: SessionUser): Promise<EnvironmentChoice[]> {
-    const views = await store.listEnvironments(await actorForUser(user));
+    const actor = await actorForUser(user);
+    if (!actor) return [];
+    const views = await store.listEnvironments(actor);
     return views.map(({ id, name, scope, networkAccess, repositories, isDefault }) => ({
         id,
         name,

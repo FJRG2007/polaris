@@ -13,7 +13,7 @@
  * administrator's) without knowing anything about sessions.
  */
 
-import type { GrantSubject, Permission } from "@polaris/core";
+import { openingPermissions, type GrantSubject, type Permission } from "@polaris/core";
 import { APP_SECTIONS, APP_SUBAPPS, POLARIS_APPS, type AppEntry } from "@/lib/apps";
 
 /** Where somebody with no app at all belongs. */
@@ -71,6 +71,15 @@ export interface AppAccessInput {
     closes?: (appId: string) => Promise<boolean>;
 }
 
+/**
+ * Whether any grant that opens an app's entry is held: its own permission, or a
+ * finer one the app split it into. Asked one at a time, stopping at the first.
+ */
+async function opens(can: AppAccessInput["can"], permission: Permission): Promise<boolean> {
+    for (const one of openingPermissions(permission)) if (await can(one as Permission)) return true;
+    return false;
+}
+
 /** The apps this person may open, in registry order. Hidden apps (the account
  *  section) are not included: they are reached from the account menu.
  *
@@ -112,7 +121,7 @@ export async function reachableApps({
                     href: door.href
                 };
             }
-            if (app.permission && !(await can(app.permission))) {
+            if (app.permission && !(await opens(can, app.permission))) {
                 // Nothing in the registry says which apps can be lent an item at
                 // a time, because the registry is read in the browser and the
                 // answer is a database query. The caller knows.

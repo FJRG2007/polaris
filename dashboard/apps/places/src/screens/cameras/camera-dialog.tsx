@@ -18,6 +18,7 @@
 import * as actions from "../actions";
 import Link from "next/link";
 import type { CameraActivity } from "../../lib/vision-activity";
+import { MatterCodeInput } from "../matter-code-input";
 import { useEffect, useRef, useState } from "react";
 import type { CameraView } from "../../lib/cameras";
 import { CircleCheck, Loader2, Sparkles } from "lucide-react";
@@ -30,7 +31,11 @@ import {
     vendorNote
 } from "../../lib/vendors";
 import { usePlacesT } from "../use-places-t";
+import { MatterScan } from "../matter-scan";
 import { MachinePicker } from "../machine-picker";
+import { CameraRoutes } from "./camera-routes";
+import { OnNetwork } from "../on-network";
+import { AddressFollowNotice } from "./address-follow-notice";
 import {
     MATTER_VENDOR,
     leavesMatterBridge,
@@ -78,7 +83,8 @@ import {
     cn,
     isDirty,
     LanDetailsRegion,
-    pollWhileVisible
+    pollWhileVisible,
+    Slider
 } from "@polaris/ui";
 import { hostUi } from "@polaris/app-host/client";
 
@@ -659,6 +665,13 @@ export function CameraDialog({
                                 </Field>
                             ) : null}
                         </div>
+                        {camera && usesRtsp ? (
+                            <AddressFollowNotice
+                                camera={camera}
+                                typed={form.address}
+                                onUse={(address) => set("address", address)}
+                            />
+                        ) : null}
                         {camera ? (
                             <LanDetailsRegion
                                 load={async () => {
@@ -669,6 +682,9 @@ export function CameraDialog({
                                 labels={{ address: t("network.address"), mac: t("network.mac") }}
                                 failed={t("network.failed")}
                             />
+                        ) : null}
+                        {camera ? (
+                            <OnNetwork mac={camera.hardwareAddress} address={camera.address} />
                         ) : null}
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             {usesRtsp ? (
@@ -697,17 +713,16 @@ export function CameraDialog({
                                               : undefined
                                     }
                                 >
-                                    <Input
+                                    <MatterCodeInput
                                         value={form.password}
-                                        onChange={(event) => set("password", event.target.value)}
-                                        autoComplete="off"
-                                        spellCheck={false}
+                                        onValueChange={(code) => set("password", code)}
                                         disabled={matterAdded}
-                                        placeholder="3497-0112-332"
-                                        aria-invalid={
-                                            codeIssue === "format" || codeIssue === "check"
-                                        }
+                                        invalid={codeIssue === "format" || codeIssue === "check"}
+                                        label={t("dialog.matterCode")}
                                     />
+                                    {matterAdded ? null : (
+                                        <MatterScan onCode={(code) => set("password", code)} />
+                                    )}
                                 </Field>
                             ) : (
                                 <Field
@@ -766,7 +781,7 @@ export function CameraDialog({
                                     ) : (
                                         <Sparkles className="size-4 shrink-0" />
                                     )}
-                                    {t("dialog.ask")}
+                                    {testing && battery ? t("dialog.waking") : t("dialog.ask")}
                                 </Button>
                                 {tested ? (
                                     <span className="flex items-center gap-1.5 text-[0.75rem] text-muted-foreground">
@@ -804,6 +819,7 @@ export function CameraDialog({
                             }
                             fixed={[{ value: "direct", label: t("dialog.direct") }]}
                         />
+                        {camera ? <CameraRoutes cameraId={camera.id} /> : null}
                     </Section>
 
                     <Section title={t("dialog.sections.notice")}>
@@ -888,18 +904,18 @@ export function CameraDialog({
                                     looking has that setting in its own app. */}
                                 {needsSomewhereToRun(form.detector) ? (
                                     <Field
-                                        label={t("dialog.sensitivity", { value: form.sensitivity })}
+                                        label={t("dialog.sensitivity")}
                                         hint={t("dialog.sensitivityHint")}
                                     >
-                                        <input
-                                            type="range"
+                                        <Slider
                                             min={1}
                                             max={100}
                                             value={form.sensitivity}
-                                            onChange={(event) =>
-                                                set("sensitivity", Number(event.target.value))
+                                            format={String}
+                                            onValueChange={(sensitivity) =>
+                                                set("sensitivity", sensitivity)
                                             }
-                                            className="w-64 accent-primary"
+                                            className="w-64"
                                             aria-label={t("dialog.sensitivityLabel")}
                                         />
                                     </Field>
@@ -1022,6 +1038,11 @@ export function CameraDialog({
                                 { value: "continuous", label: t("dialog.keep.continuous") }
                             ]}
                         />
+                        {form.recording === "motion" && form.detector === "none" ? (
+                            <p className="text-[0.75rem] leading-relaxed text-warning">
+                                {t("dialog.keep.noDetector")}
+                            </p>
+                        ) : null}
                         {battery && form.recording !== "off" ? (
                             <p className="text-[0.75rem] leading-relaxed text-warning">
                                 {t(BATTERY_COST_WARNING)}

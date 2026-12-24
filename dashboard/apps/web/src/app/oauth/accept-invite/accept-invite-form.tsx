@@ -11,13 +11,11 @@
  * never navigates.
  */
 
-import { signIn } from "@/lib/auth-client";
 import { captchaProof } from "@/lib/captcha/client";
-import { useRouter } from "next/navigation";
 import { acceptInviteAction } from "./actions";
-import { refusalMessage, signInRefusal } from "@/app/oauth/sign-in-refusal";
+import { enterDashboard, signInNewAccount } from "@/app/oauth/new-account-sign-in";
 import { useZodForm } from "@/lib/use-zod-form";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { EnrollView } from "@/app/oauth/enroll/enroll-view";
 import { PasswordState } from "@/components/password-state";
 import { usePasswordSafety } from "@/lib/use-password-safety";
@@ -52,7 +50,6 @@ export function AcceptInviteForm({
     /** The organization accepting it also joins, when it was sent from one. */
     orgName?: string | null;
 }) {
-    const router = useRouter();
     const t = useTranslations("auth");
     const tv = useTranslations("validation");
     const form = useZodForm(acceptInviteSchema);
@@ -62,6 +59,8 @@ export function AcceptInviteForm({
     const [pending, setPending] = useState(false);
     /** The second factor this instance still wants, once the account exists. */
     const [enrollment, setEnrollment] = useState<PendingEnrollment | null>(null);
+    /** The address of the account the invite already made, once signing it in was refused: the next submit only signs in. */
+    const [created, setCreated] = useState<string | null>(null);
     // Refused before the submit rather than after it: the address is the invite's,
     // and the name and username are being chosen in the fields above. The hook runs
     // passwordMatchesIdentity over these and asks the breach corpus; claimInviteSchema
@@ -72,43 +71,72 @@ export function AcceptInviteForm({
     const fieldError = (field: "name" | "username" | "password") =>
         validationMessage(tv, form.error(field));
 
+    const base = useId();
+    const ids = {
+        name: `${base}-name`,
+        username: `${base}-username`,
+        password: `${base}-password`,
+        oneTime: `${base}-one-time`
+    };
+    const incomplete =
+        !form.complete(values) ||
+        Boolean(passwordError) ||
+        (needsPassword && oneTimePassword === "");
+
     function update(field: "name" | "username" | "password", value: string) {
         const next = { ...values, [field]: value };
         setValues(next);
         form.revalidate(next);
     }
 
-    async function onSubmit(event: FormEvent) {
+    async function onSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
+        if (pending) return;
         const parsed = form.submit(values);
-        if (!parsed || passwordError) {
+        // The button says it is not live with aria-disabled, never `disabled`: a
+        // disabled default button makes the browser drop Enter without a word.
+        // Enter reveals what is missing and moves to the first field that needs it.
+        if (!parsed || passwordError || incomplete) {
             if (passwordError) setError(passwordError);
+            else if (parsed && needsPassword && oneTimePassword === "")
+                setError(t("form.fieldsIncomplete"));
+            const first = !values.name.trim()
+                ? ids.name
+                : !values.username.trim()
+                  ? ids.username
+                  : !values.password || passwordError || !parsed
+                    ? ids.password
+                    : ids.oneTime;
+            event.currentTarget.querySelector<HTMLInputElement>(`[id="${first}"]`)?.focus();
             return;
         }
         setPending(true);
         setError(null);
-        const result = await acceptInviteAction({
-            token: token ?? "",
-            code: code ?? "",
-            oneTimePassword,
-            name: parsed.name,
-            username: parsed.username,
-            password: parsed.password
-        }, await captchaProof());
+        const result: { email?: string; error?: string } = created
+            ? { email: created }
+            : await acceptInviteAction(
+                  {
+                      token: token ?? "",
+                      code: code ?? "",
+                      oneTimePassword,
+                      name: parsed.name,
+                      username: parsed.username,
+                      password: parsed.password
+                  },
+                  await captchaProof()
+              );
         if (result.error || !result.email) {
             setPending(false);
             setError(result.error ?? t("invite.errors.failed"));
             return;
         }
-        const { error: signInError } = await signIn.email({
-            email: result.email,
-            password: parsed.password
-        });
-        // The account exists now; an address sign-in is refused on would only
-        // land them on a login that refuses them again, so say where to go.
-        if (signInRefusal(signInError) === "address") {
+        // The account exists now, so a refusal is said here and the next submit
+        // only signs in (BUG-0317).
+        const refused = await signInNewAccount(result.email, parsed.password, t);
+        if (refused) {
             setPending(false);
-            setError(await refusalMessage("address", t));
+            setError(`${t("invite.signInRefused")} ${refused}`);
+            setCreated(result.email);
             return;
         }
         // Asked now rather than letting the session guard bounce them into the
@@ -119,8 +147,7 @@ export function AcceptInviteForm({
             setEnrollment(owed);
             return;
         }
-        router.push("/");
-        router.refresh();
+        enterDashboard();
     }
 
     if (enrollment) {
@@ -130,10 +157,7 @@ export function AcceptInviteForm({
                 name={enrollment.name}
                 options={enrollment.options}
                 password={values.password}
-                onDone={() => {
-                    router.push("/");
-                    router.refresh();
-                }}
+                onDone={enterDashboard}
             />
         );
     }
@@ -157,8 +181,12 @@ export function AcceptInviteForm({
                     </p>
                     <form onSubmit={onSubmit} noValidate className="flex flex-col gap-3">
                         <div className="flex flex-col gap-1">
-                            <label className="text-sm">{t("invite.name")}</label>
+                            <label className="text-sm" htmlFor={ids.name}>
+                                {t("invite.name")}
+                            </label>
                             <Input
+                                id={ids.name}
+                                aria-describedby={fieldError("name") ? `${ids.name}-error` : undefined}
                                 autoComplete="name"
                                 autoCapitalize="words"
                                 autoCorrect="off"
@@ -176,12 +204,20 @@ export function AcceptInviteForm({
                                 aria-invalid={Boolean(form.error("name"))}
                             />
                             {fieldError("name") ? (
-                                <p className="text-xs text-danger">{fieldError("name")}</p>
+                                <p id={`${ids.name}-error`} role="alert" className="text-xs text-danger">
+                                    {fieldError("name")}
+                                </p>
                             ) : null}
                         </div>
                         <div className="flex flex-col gap-1">
-                            <label className="text-sm">{t("invite.username")}</label>
+                            <label className="text-sm" htmlFor={ids.username}>
+                                {t("invite.username")}
+                            </label>
                             <Input
+                                id={ids.username}
+                                aria-describedby={
+                                    fieldError("username") ? `${ids.username}-error` : undefined
+                                }
                                 autoComplete="username"
                                 placeholder={t("invite.usernamePlaceholder")}
                                 value={values.username}
@@ -190,17 +226,28 @@ export function AcceptInviteForm({
                                 aria-invalid={Boolean(form.error("username"))}
                             />
                             {fieldError("username") ? (
-                                <p className="text-xs text-danger">{fieldError("username")}</p>
+                                <p id={`${ids.username}-error`} role="alert" className="text-xs text-danger">
+                                    {fieldError("username")}
+                                </p>
                             ) : null}
                         </div>
                         <div className="flex flex-col gap-1">
-                            <label className="text-sm">{t("invite.password")}</label>
+                            <label className="text-sm" htmlFor={ids.password}>
+                                {t("invite.password")}
+                            </label>
                             {/* Checked against the breach corpus as it is typed and
                                 against the account's own identity, by
                                 usePasswordSafety above; both are refused again on
                                 the server, which is the enforcement point. */}
                             <Input
+                                id={ids.password}
+                                aria-describedby={
+                                    (fieldError("password") ?? passwordError)
+                                        ? `${ids.password}-error`
+                                        : undefined
+                                }
                                 type="password"
+                                generate="account"
                                 autoComplete="new-password"
                                 placeholder={t("invite.passwordPlaceholder")}
                                 value={values.password}
@@ -209,7 +256,7 @@ export function AcceptInviteForm({
                                 aria-invalid={Boolean(form.error("password") ?? passwordError)}
                             />
                             {(fieldError("password") ?? passwordError) ? (
-                                <p className="text-xs text-danger">
+                                <p id={`${ids.password}-error`} role="alert" className="text-xs text-danger">
                                     {fieldError("password") ?? passwordError}
                                 </p>
                             ) : null}
@@ -221,8 +268,11 @@ export function AcceptInviteForm({
                         </div>
                         {needsPassword ? (
                             <div className="flex flex-col gap-1">
-                                <label className="text-sm">{t("invite.oneTimePassword")}</label>
+                                <label className="text-sm" htmlFor={ids.oneTime}>
+                                    {t("invite.oneTimePassword")}
+                                </label>
                                 <Input
+                                    id={ids.oneTime}
                                     type="password"
                                     autoComplete="off"
                                     value={oneTimePassword}
@@ -233,7 +283,7 @@ export function AcceptInviteForm({
                                 </p>
                             </div>
                         ) : null}
-                        {error ? <p className="text-sm text-danger">{error}</p> : null}
+                        {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
                         {/* Not live before there is anything to send. A submit
                             that offers itself over an empty form teaches people
                             to press it and read the failure, which is the
@@ -241,14 +291,14 @@ export function AcceptInviteForm({
                             costs a round trip that creates nothing. */}
                         <Button
                             type="submit"
-                            disabled={
-                                pending ||
-                                !form.complete(values) ||
-                                Boolean(passwordError) ||
-                                (needsPassword && oneTimePassword === "")
-                            }
+                            disabled={pending}
+                            aria-disabled={incomplete}
                         >
-                            {pending ? t("invite.joining") : t("invite.join")}
+                            {pending
+                                ? t("invite.joining")
+                                : created
+                                  ? t("setup.signIn")
+                                  : t("invite.join")}
                         </Button>
                     </form>
                 </CardBody>

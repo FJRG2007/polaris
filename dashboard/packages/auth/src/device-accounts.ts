@@ -223,6 +223,41 @@ export function staleDeviceCookies(
     return stale;
 }
 
+/**
+ * Every session token this browser still presents, live or not: the one in the
+ * session cookie and the one each extra cookie is named after. Read without
+ * checking that any of them names a session, because the point is the ones that
+ * no longer do - a session Polaris ended leaves its token behind in these
+ * cookies, and that token is the only thing that still ties this browser to why
+ * it ended. Lowercased, the way the extra cookies spell it.
+ *
+ * Nothing here is trusted as an identity: a token only finds a record keyed by
+ * its own hash, and a token nobody holds finds nothing.
+ */
+export function presentedSessionTokens(cookieHeader: string | null, sessionCookie: string): string[] {
+    if (!cookieHeader) return [];
+    const tokens = new Set<string>();
+    for (const [name, value] of parseCookies(cookieHeader)) {
+        if (name === sessionCookie) {
+            // Signed as `<token>.<signature>`, usually percent-encoded.
+            let raw = value;
+            try {
+                raw = decodeURIComponent(value);
+            } catch {
+                // Kept as sent: a cookie that does not decode cannot be split better.
+            }
+            const token = raw.split(".")[0] ?? "";
+            if (token) tokens.add(token.toLowerCase());
+            continue;
+        }
+        const at = name.indexOf(MULTI_MARKER);
+        if (at < 0 || !name.startsWith(sessionCookie)) continue;
+        const token = name.slice(at + MULTI_MARKER.length);
+        if (token) tokens.add(token.toLowerCase());
+    }
+    return Array.from(tokens);
+}
+
 /** The request's cookies with the ones a previous call just issued laid over
  *  them, so a second call in the same action sees what the browser will. */
 function withIssued(headers: Headers, issued: readonly IssuedCookie[]): Headers {

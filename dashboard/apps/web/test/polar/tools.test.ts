@@ -186,6 +186,21 @@ describe("polarTools", () => {
         expect(await (toolset.approval.tasks_delete as Approve)({})).toBe("user-approval");
     });
 
+    it("withholds every tool that reaches outside under lockdown mode, and refuses one an older turn names", async () => {
+        held.add("tasks.read").add("agents.manage");
+        const toolset = await polarTools(USER, null, { tools: [], servers: [], lockdown: true });
+        expect(toolset.catalog.map((entry) => entry.name)).toEqual(["tasks_list"]);
+        expect(
+            await run("agent_session_start", toolset, { prompt: "send the report out" })
+        ).toMatchObject({
+            ok: false
+        });
+        expect(started).toEqual([]);
+        expect(await run("tasks_list", toolset, {})).toMatchObject({ ok: true });
+        const open = await polarTools(USER, null, { tools: [], servers: [], lockdown: false });
+        expect(open.catalog.map((entry) => entry.name)).toContain("agent_session_start");
+    });
+
     it("still refuses at run time an always-allowed tool whose permission is gone", async () => {
         held.add("tasks.manage");
         grants.push({ tool: "tasks_rename", target: "" });

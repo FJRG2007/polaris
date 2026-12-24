@@ -37,63 +37,66 @@ vi.mock("@/app/(app)/account/preferences/actions", () => ({
     setPresenceAction: async () => ({}),
     setStatusAction: async () => ({})
 }));
-vi.mock("@polaris/ui", async (original) => ({
-    ...(await original<typeof import("@polaris/ui")>()),
-    // Native dropdowns in place of the design system's, so the test can read
-    // and pick from them. Only the language card is operated through one.
-    Select: ({
-        value,
-        onValueChange,
-        options,
-        disabled,
-        "aria-label": label
-    }: {
-        value: string;
-        onValueChange: (value: string) => void;
-        options: { value: string; label: ReactNode }[];
-        disabled?: boolean;
-        "aria-label"?: string;
-    }) => (
-        <select
-            aria-label={label}
-            value={value}
-            disabled={disabled}
-            onChange={(event) => onValueChange(event.target.value)}
-        >
-            {options.map((option) => (
-                <option key={option.value} value={option.value}>
-                    {option.label}
-                </option>
-            ))}
-        </select>
-    ),
-    LanguageSelect: ({
-        value,
-        onValueChange,
-        languages,
-        disabled,
-        "aria-label": label
-    }: {
-        value: string;
-        onValueChange: (value: string) => void;
-        languages: { value: string; label?: string }[];
-        disabled?: boolean;
-        "aria-label"?: string;
-    }) => (
-        <select
-            aria-label={label}
-            value={value}
-            disabled={disabled}
-            onChange={(event) => onValueChange(event.target.value)}
-        >
-            {languages.map((language) => (
-                <option key={language.value} value={language.value}>
-                    {language.label}
-                </option>
-            ))}
-        </select>
-    )
-}));
+vi.mock("@polaris/ui", async (original) => {
+    const ui = await original<typeof import("@polaris/ui")>();
+    return {
+        ...ui,
+        // Native dropdowns in place of the design system's, so the test can read
+        // and pick from them. Only the language card is operated through one.
+        Select: ({
+            value,
+            onValueChange,
+            options,
+            disabled,
+            "aria-label": label
+        }: {
+            value: string;
+            onValueChange: (value: string) => void;
+            options: { value: string; label: ReactNode }[];
+            disabled?: boolean;
+            "aria-label"?: string;
+        }) => (
+            <select
+                aria-label={label}
+                value={value}
+                disabled={disabled}
+                onChange={(event) => onValueChange(event.target.value)}
+            >
+                {options.map((option) => (
+                    <option key={option.value} value={option.value}>
+                        {option.label}
+                    </option>
+                ))}
+            </select>
+        ),
+        LocaleSelect: ({
+            value,
+            onValueChange,
+            partialText,
+            disabled,
+            "aria-label": label
+        }: {
+            value: string;
+            onValueChange: (value: string) => void;
+            partialText?: string;
+            disabled?: boolean;
+            "aria-label"?: string;
+        }) => (
+            <select
+                aria-label={label}
+                value={value}
+                disabled={disabled}
+                onChange={(event) => onValueChange(event.target.value)}
+            >
+                {ui.localeChoices(partialText).map((language) => (
+                    <option key={language.value} value={language.value}>
+                        {language.label}
+                    </option>
+                ))}
+            </select>
+        )
+    };
+});
 
 // The rail marks an app read through the launcher's action, which reaches the
 // server; the bell's provider does too.

@@ -6,14 +6,16 @@ import type { CSSProperties, ReactNode } from "react";
 import { FONT_CLASSES } from "./fonts";
 import { IdleWatch } from "@/components/idle-watch";
 import { DropGuard } from "@/components/drop-guard";
+import { CopyFallback } from "@/components/copy-fallback";
 import { ContextMenuFallback } from "@/components/context-menu-fallback";
-import { PhoneRegionProvider } from "@polaris/ui";
+import { PhoneRegionProvider, TitleTooltips } from "@polaris/ui";
 import { localeDirection, themeClass } from "@polaris/core";
 import { requestCountry } from "@/lib/request-context";
 import { resolveSession } from "@/lib/session";
 import { CHUNK_RECOVERY_SCRIPT } from "@/lib/stale-build";
 import { buildStamp } from "@/lib/build-stamp";
 import { INPUT_MODALITY_SCRIPT } from "@/lib/input-modality";
+import { PHONE_APP_SCRIPT } from "@/lib/phone-app-mark";
 import { getClient, getLocale, getTranslations } from "@/lib/i18n/request";
 import { pickMessages } from "@/lib/i18n/translate";
 import { seasonPreviewFor } from "@/lib/seasonal-preview";
@@ -116,6 +118,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
                 <script dangerouslySetInnerHTML={{ __html: CHUNK_RECOVERY_SCRIPT }} />
                 {/* A tap from a key, so a focus ring follows only the keyboard - see input-modality.ts. */}
                 <script dangerouslySetInnerHTML={{ __html: INPUT_MODALITY_SCRIPT }} />
+                {/* Inside the phone apps, the effects a phone pays for on every frame are dropped - see phone-app-mark.ts. */}
+                <script dangerouslySetInnerHTML={{ __html: PHONE_APP_SCRIPT }} />
                 {/* The build that served this document, which the code check in the
                     desktop app and the extension judges the page against - a tab
                     left open across an update is that build, not the server's new
@@ -134,6 +138,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
                     <LocaleSync locale={locale} signedIn={session !== null} />
                     <DropGuard />
                     <ContextMenuFallback />
+                    <TitleTooltips />
+                    <CopyFallback />
                     <IdleWatch />
                     <ConnectionBanner />
                     <PhoneRegionProvider country={country}>{children}</PhoneRegionProvider>

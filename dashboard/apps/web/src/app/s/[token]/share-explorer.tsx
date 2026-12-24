@@ -38,6 +38,7 @@ import { PhotoGrid, type PhotoGridHandle } from "@/app/(app)/drive/photo-grid";
 import { EntryThumbnail, type ThumbnailUrls } from "@/app/(app)/drive/entry-thumbnail";
 import { drawsItsOwnFrame, thumbnailKind } from "@/lib/drive-thumbnail-kind";
 import { fileSteps, isMediaFolder, steppedFile } from "@/lib/drive-media";
+import { useSettledPerFolder } from "@/app/(app)/drive/use-settled-per-folder";
 import {
     rememberViewMode,
     rememberedViewMode,
@@ -103,6 +104,7 @@ import {
     DateInput,
     useResetOnOpen
 } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 type SortKey = "name" | "created" | "modified" | "size";
 type SortDir = "asc" | "desc";
@@ -490,13 +492,19 @@ export function ShareExplorer({
     /** Where the keyboard is in the photo view, apart from the range anchor. */
     const photoCursor = useRef<number | null>(null);
     const viewKey = `share:${token}`;
+    const openedAsMedia = useSettledPerFolder(
+        `${viewKey}\u0000${path}`,
+        entries,
+        loading,
+        mediaFolder
+    );
     useEffect(() => {
         if (loading) return;
         photoCursor.current = null;
         const remembered = rememberedViewMode(viewKey, path);
-        const mode = remembered ?? (mediaFolder ? "photos" : lastPlainView.current);
+        const mode = remembered ?? (openedAsMedia ? "photos" : lastPlainView.current);
         setViewMode(mode === "photos" && !allowPreview ? lastPlainView.current : mode);
-    }, [viewKey, path, loading, mediaFolder, allowPreview]);
+    }, [viewKey, path, loading, openedAsMedia, allowPreview]);
 
     useEffect(() => {
         if (sortChosen.current) return;
@@ -909,7 +917,7 @@ export function ShareExplorer({
                     <ShortcutHint id="general.rename" />
                 </ContextMenuItem>
             ) : null}
-            <ContextMenuItem onSelect={() => void navigator.clipboard.writeText(entry.name)}>
+            <ContextMenuItem onSelect={() => void writeClipboardText(entry.name)}>
                 <ClipboardCopy className="size-4" />
                 {t("share.copyName")}
             </ContextMenuItem>
@@ -1454,7 +1462,7 @@ export function ShareExplorer({
                                                         transform: `translateY(${row.start}px)`
                                                     }}
                                                     className={cn(
-                                                        "group flex cursor-default items-center gap-3 border-b border-border px-3 text-sm transition-colors",
+                                                        "group flex cursor-pointer items-center gap-3 border-b border-border px-3 text-sm transition-colors",
                                                         isSelected
                                                             ? "bg-primary/5"
                                                             : "hover:bg-card-hover"
@@ -1515,7 +1523,7 @@ export function ShareExplorer({
                             onChange={(event) => setNewFolderName(event.target.value)}
                             placeholder={td("explorer.newFolder.placeholder")}
                         />
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <DialogClose asChild>
                                 <Button type="button" variant="ghost">
                                     {td("explorer.cancel")}
@@ -1548,7 +1556,7 @@ export function ShareExplorer({
                             onChange={(event) => setRenameValue(event.target.value)}
                             placeholder={t("share.newName")}
                         />
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <DialogClose asChild>
                                 <Button type="button" variant="ghost">
                                     {td("explorer.cancel")}
@@ -1578,7 +1586,7 @@ export function ShareExplorer({
                                 : t("share.delete.bodyMany")}
                         </DialogDescription>
                     </DialogHeader>
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button
                             type="button"
                             variant="ghost"

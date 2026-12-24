@@ -44,6 +44,9 @@ export interface PickedPerson {
  */
 export interface FoundPerson extends PickedPerson {
     readonly unavailable?: string;
+    /** Their handle, drawn under the name when the search sends it, so two
+     *  people with one name can be told apart before either is picked. */
+    readonly username?: string | null;
 }
 
 /** How long the field sits still before it asks. Long enough that typing a name
@@ -235,8 +238,15 @@ export function PeoplePicker<P extends FoundPerson = FoundPerson>({
                                         )}
                                     >
                                         <Avatar person={person} size={20} />
-                                        <span className="truncate" title={person.name}>
-                                            <PersonName id={person.id} name={person.name} />
+                                        <span className="flex min-w-0 flex-col">
+                                            <span className="truncate" title={person.name}>
+                                                <PersonName id={person.id} name={person.name} />
+                                            </span>
+                                            {person.username && (
+                                                <span className="truncate text-xs text-muted-foreground">
+                                                    @{person.username}
+                                                </span>
+                                            )}
                                         </span>
                                     </PersonRow>
                                 </li>

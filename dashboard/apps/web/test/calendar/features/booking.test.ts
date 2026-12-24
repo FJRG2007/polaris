@@ -19,7 +19,7 @@ import { addUser, fake, host } from "../fixtures/fake-host";
 import * as objects from "@polaris-app/calendar/src/lib/objects";
 import * as effects from "@polaris-app/calendar/src/lib/effects";
 import * as booking from "@polaris-app/calendar/src/lib/booking";
-import type { BookingPageInput } from "@polaris-app/calendar/src/lib/scheduling-schemas";
+import { DEFAULT_RULES, type BookingPageInput } from "@polaris-app/calendar/src/lib/scheduling-schemas";
 
 const ZONE = "Europe/Madrid";
 const TUESDAY = "2026-10-06";
@@ -59,7 +59,8 @@ function pageInput(calendarId: string, conflictIds: string[]): BookingPageInput 
         },
         questions: [],
         meetingLink: false,
-        enabled: true
+        enabled: true,
+        rules: DEFAULT_RULES
     };
 }
 
@@ -95,7 +96,9 @@ describe("booking pages", () => {
             email,
             note: "",
             answers: {},
-            timezone: ZONE
+            timezone: ZONE,
+            code: "",
+            website: ""
         });
     }
 
@@ -347,7 +350,9 @@ describe("booking pages", () => {
                 email: "victim@outside.test",
                 note: "",
                 answers: {},
-                timezone: ZONE
+                timezone: ZONE,
+                code: "",
+                website: ""
             })
         ).rejects.toThrow(world.en("booking.pageGone"));
         expect(fake.rateKeys).toEqual(["calendar.book:203.0.113.7"]);

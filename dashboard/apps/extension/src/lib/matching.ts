@@ -1,5 +1,6 @@
 import { hostOf, uriMatches, type UriMatch } from "@polaris/core/vault-uris";
 import { URI_MATCH_NEVER } from "@polaris/core/vault";
+import { firstSiteHost } from "@polaris/core/site-host";
 
 /**
  * Which saved logins belong to the page somebody is looking at, and which one
@@ -65,9 +66,15 @@ export function rankForPage<T extends Matchable>(items: readonly T[], url: strin
         .sort((left, right) => closeness(left) - closeness(right) || left.name.localeCompare(right.name));
 }
 
-/** The address a list shows beside an item, which is the first one saved. */
+/**
+ * The address a list shows beside an item, and whose logo it draws: the first
+ * saved site with a public name, the same pick as the dashboard's Vault. A login
+ * saved for a bare address and then its site name shows the name; one saved for
+ * addresses only still shows the first of them.
+ */
 export function displayHost(uris: readonly SavedUri[]): string | null {
-    return uris[0] ? hostOf(uris[0].uri) : null;
+    const sites = uris.map((entry) => entry.uri);
+    return firstSiteHost(sites) ?? (sites[0] ? hostOf(sites[0]) : null);
 }
 
 /**

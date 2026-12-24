@@ -15,6 +15,7 @@ import { useEffect, useState } from "react";
 import { looksLikeAddress, readOrigin } from "@/lib/address";
 import { createSameInstanceCheck } from "@/lib/same-instance";
 import { createServerCheck, type ServerVerdict } from "@/lib/server-identity";
+import { parseAccessLink, redeemAccessLink } from "@/lib/access-link";
 
 const ASK_AFTER_MS = 400;
 
@@ -26,6 +27,8 @@ export type AddressCheck =
     | { readonly kind: "incomplete" }
     | { readonly kind: "invalid" }
     | { readonly kind: "checking"; readonly origin: string }
+    /** An access link the instance no longer accepts: expired, or revoked. */
+    | { readonly kind: "link-refused"; readonly origin: string }
     | (ServerVerdict & { readonly origin: string });
 
 function read(typed: string): AddressCheck | { kind: "ask"; origin: string } {
@@ -33,6 +36,8 @@ function read(typed: string): AddressCheck | { kind: "ask"; origin: string } {
     const origin = readOrigin(typed);
     if (!origin) return { kind: "invalid" };
     if (!looksLikeAddress(typed)) return { kind: "incomplete" };
+    // An access link is always asked afresh: its credential may change the answer.
+    if (parseAccessLink(typed)) return { kind: "ask", origin };
     const held = checker.peek(origin);
     return held ? { ...held, origin } : { kind: "ask", origin };
 }
@@ -51,10 +56,20 @@ export function useAddressCheck(typed: string): AddressCheck {
         setState({ kind: "checking", origin });
         const controller = new AbortController();
         const timer = setTimeout(() => {
-            checker
-                .check(origin, controller.signal)
+            // An access link (`lib/access-link`): its credential first, then the address
+            // is asked with it. Any other text is asked as it is.
+            const link = parseAccessLink(typed);
+            const ready = link
+                ? redeemAccessLink(link, controller.signal).then((outcome) => {
+                      if (outcome === "ok") checker.forget(origin);
+                      if (outcome === "refused" && !controller.signal.aborted) setState({ kind: "link-refused", origin });
+                      return outcome !== "refused";
+                  })
+                : Promise.resolve(true);
+            void ready
+                .then((go) => (go ? checker.check(origin, controller.signal) : null))
                 .then((verdict) => {
-                    if (!controller.signal.aborted) setState({ ...verdict, origin });
+                    if (verdict && !controller.signal.aborted) setState({ ...verdict, origin });
                 })
                 .catch(() => undefined);
         }, ASK_AFTER_MS);
@@ -129,6 +144,8 @@ export function AddressNote({ check }: { check: AddressCheck }): React.JSX.Eleme
                 return ["bad", t("servers.check.unreachable", { host })];
             case "unconfirmed":
                 return ["wait", t("servers.check.unconfirmed")];
+            case "link-refused":
+                return ["bad", t("servers.check.linkRefused")];
         }
     })();
     return (

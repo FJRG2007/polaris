@@ -33,6 +33,7 @@ import { ENVIRONMENT_CHOICES, environmentWords } from "./environment-meta";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { cancelEnrollmentAction, openEnrollmentAction } from "./actions";
 import * as polls from "./servers-polls";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** How often the page asks whether the machine has called home. Frequent enough
  *  to feel immediate, slow enough that a forgotten open dialog is not a load. */
@@ -210,7 +211,7 @@ export function QuickEnroll({
                     </span>
                 </p>
                 <EnrollmentProgress events={progress} />
-                <div className="mt-1 flex justify-end gap-2">
+                <div className="mt-1 flex flex-wrap justify-end gap-2">
                     <Button variant="ghost" onClick={onDone}>
                         {t("onboard.close")}
                     </Button>
@@ -248,7 +249,7 @@ export function QuickEnroll({
                         aria-label={t("enroll.copy")}
                         title={t("enroll.copy")}
                         onClick={() => {
-                            void navigator.clipboard.writeText(showing.command);
+                            void writeClipboardText(showing.command);
                             setCopied(true);
                         }}
                     >
@@ -312,7 +313,7 @@ export function QuickEnroll({
                     <p className="text-sm text-muted-foreground">{t("enroll.waiting")}</p>
                 )}
 
-                <div className="mt-1 flex justify-end gap-2">
+                <div className="mt-1 flex flex-wrap justify-end gap-2">
                     <Button variant="ghost" onClick={() => void discard()}>
                         {waitError && !stillUsable ? t("enroll.startOver") : t("enroll.cancel")}
                     </Button>

@@ -120,7 +120,8 @@ describe("emptying it", () => {
 
     it("reaches the whole folder on the server, not the page Polaris holds", async () => {
         const source = await trash;
-        expect(source).toContain("await client.messageDelete({ all: true }, { uid: true });");
+        expect(source).toContain("await client.search({ all: true }, { uid: true })");
+        expect(source).toContain("await client.messageDelete(listed, { uid: true })");
     });
 
     it("leaves the folder's own counts at nothing", async () => {

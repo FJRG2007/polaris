@@ -22,6 +22,8 @@
  * what a passkey deleted from the device looks like from here.
  */
 
+import { attendingNow } from "@/components/use-attention";
+
 const STORAGE_KEY = "polaris.passkeys.local";
 /** Set for the rest of the tab once an automatic prompt went unanswered, or the
  *  account was signed out on purpose: the next screen waits for the button. */
@@ -173,7 +175,7 @@ export function resumeAutomaticPasskey(): void {
  * prompt that times out in an empty room and counts against the passkey.
  */
 export function whenAttended(signal: AbortSignal): Promise<boolean> {
-    const attended = () => document.visibilityState === "visible" && document.hasFocus();
+    const attended = attendingNow;
     if (attended()) return Promise.resolve(true);
     return new Promise((resolve) => {
         const check = () => {

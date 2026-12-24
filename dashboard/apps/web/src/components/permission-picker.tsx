@@ -17,13 +17,23 @@
  * scroll back through the sections. An area whose scopes are a plain none /
  * read / read and write choice gets that choice beside its name.
  *
+ * Every other area with more than one scope gets a quick choice - Full, Read
+ * only, None - and, once opened, is split by the part of the app each scope
+ * reaches (the menu, the orders), each part with its own None / View / Edit.
+ * Those are names for sets of scopes (`lib/permission-groups.ts`): nothing new
+ * is stored, and a set no choice describes reads as custom. A dangerous scope -
+ * one that moves money, deletes records or changes how the app runs - is marked
+ * with the reason and is never ticked by Full or by the area's box: only its
+ * own box gives it. A scope the requester asked for is marked as requested.
+ *
  * Picking a broad permission ticks the narrower ones it cannot work without,
  * and those stay ticked and locked while the broader one is held, so the list
  * always shows what will actually be carried rather than what was clicked.
  *
  * The vocabulary is the caller's: what a scope is called, what it implies, and
- * what is drawn beside it. A key's permissions and an assistant's MCP scopes
- * are different sets with the same shape, and this is the one screen for both.
+ * what counts as a change or as dangerous. A key's permissions and an
+ * assistant's MCP scopes are different sets with the same shape, and this is
+ * the one screen for both.
  */
 
 import type { NamespaceKey } from "@/lib/i18n/types";
@@ -39,6 +49,15 @@ import {
     type ScopeLevels
 } from "@/lib/scope-levels";
 import {
+    appChoice,
+    choicesFor,
+    domainGroups,
+    readsByName,
+    withAppChoice,
+    type AppChoice,
+    type ScopeTraits
+} from "@/lib/permission-groups";
+import {
     AppLogo,
     Badge,
     Button,
@@ -49,6 +68,9 @@ import {
     hasAppLogo,
     settingType
 } from "@polaris/ui";
+
+/** How many chips are drawn before the rest fold behind "+N more". */
+const CHIP_LIMIT = 24;
 
 /** One area of the list: its name (already in the reader's words), its scopes
  *  in the order drawn, the app whose logo is beside it, and its levels. */
@@ -71,17 +93,24 @@ export interface PermissionPickerProps<S extends string> {
     label: (scope: S) => string;
     /** The sentence under a scope, when it has one. */
     hint?: (scope: S) => string;
-    /** Marks drawn beside a scope's name (Sensitive). */
-    badges?: (scope: S) => ReactNode;
-    /** A line under a scope (Not asked for by this app). */
-    note?: (scope: S) => ReactNode;
-    /** Scopes an area's own box never ticks: only their own box does. */
-    bulkSkips?: (scope: S) => boolean;
+    /** Whether a scope changes something; by default, whatever is not named
+     *  `.read` or `.view`. */
+    isWrite?: (scope: S) => boolean;
+    /** Scopes kept out of Full and the area's box, marked with a reason. */
+    dangerous?: (scope: S) => boolean;
+    /** The mark on a dangerous scope, when the caller has its own word. */
+    dangerousLabel?: string;
+    /** Why a dangerous scope is marked, when the caller has its own reason. */
+    dangerousHint?: string;
+    /** Scopes the requester asked for, marked as requested. */
+    requested?: (scope: S) => boolean;
     /** What a scope lets the holder do, behind an info button on its row. */
     explain?: { label: (scope: S) => string; render: (scope: S) => ReactNode };
     /** Said when nothing can be offered at all. */
     emptyText: string;
 }
+
+type Choice = Exclude<AppChoice, "custom">;
 
 /** An area's name in the reader's words, falling back to its English. */
 export function areaTitle(t: ReturnType<typeof useTranslations<"account">>, title: string): string {
@@ -97,9 +126,11 @@ export function PermissionPicker<S extends string>({
     implies,
     label,
     hint,
-    badges,
-    note,
-    bulkSkips,
+    isWrite,
+    dangerous,
+    dangerousLabel,
+    dangerousHint,
+    requested,
     explain,
     emptyText
 }: PermissionPickerProps<S>) {
@@ -109,10 +140,19 @@ export function PermissionPicker<S extends string>({
      *  the sections is that a hundred permissions are not on screen at once. */
     const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
     const [explained, setExplained] = useState<S | null>(null);
+    const [allChips, setAllChips] = useState(false);
 
     const total = useMemo(() => areas.reduce((sum, area) => sum + area.scopes.length, 0), [areas]);
     const needle = search.trim().toLowerCase();
     const effective = useMemo(() => new Set(expand(selected)), [expand, selected]);
+    const traits: ScopeTraits<S> = {
+        isWrite: isWrite ?? ((scope: S) => !readsByName(scope)),
+        isDangerous: dangerous ?? (() => false)
+    };
+    const dangerText = dangerousLabel ?? t("apiKeys.scopes.dangerous");
+    const dangerReason = dangerousHint ?? t("apiKeys.scopes.dangerousHint");
+    const chips = [...effective];
+    const chipsShown = allChips ? chips : chips.slice(0, CHIP_LIMIT);
 
     /** Which held scope pulled an implied one in, for the "Included with" note. */
     function includedBy(scope: S): S | null {
@@ -128,6 +168,106 @@ export function PermissionPicker<S extends string>({
 
     function toggle(scope: S, checked: boolean) {
         onChange(checked ? [...selected, scope] : selected.filter((entry) => entry !== scope));
+    }
+
+    /** The Full / Read only / None control over a set of scopes. A set held
+     *  in a shape no choice names leaves every option unpressed. */
+    function choiceControl(scopes: readonly S[], aria: string, labels: Record<Choice, string>) {
+        const current = appChoice(scopes, effective, traits);
+        return (
+            <SegmentedControl<Choice>
+                size="sm"
+                aria-label={aria}
+                value={current === "custom" ? null : current}
+                onValueChange={(next) => onChange(withAppChoice(selected, scopes, next, traits))}
+                options={choicesFor(scopes, traits)
+                    .filter((choice): choice is Choice => choice !== "custom")
+                    .map((choice) => ({ value: choice, label: labels[choice] }))}
+            />
+        );
+    }
+
+    /** A part's heading: its translated name, or the id made readable. */
+    function domainTitle(domain: string): string {
+        if (domain === "") return t("apiKeys.scopes.general");
+        const key = `apiKeys.scopes.domains.${domain}`;
+        if (t.has(key)) return t(key as NamespaceKey<"account">);
+        const words = domain.replace(/[._-]+/g, " ");
+        return words.charAt(0).toUpperCase() + words.slice(1);
+    }
+
+    function scopeRow(scope: S) {
+        const source = includedBy(scope);
+        const sentence = hint?.(scope);
+        const showing = explain !== undefined && explained === scope;
+        const risky = traits.isDangerous(scope);
+        return (
+            <div key={scope} className="flex min-w-0 flex-col gap-1.5">
+                <div className="flex min-w-0 items-start gap-2">
+                    <label
+                        className={cn(
+                            settingType.body, "flex min-w-0 flex-1 items-start gap-2",
+                            source ? "cursor-default" : "cursor-pointer"
+                        )}
+                    >
+                        <Checkbox
+                            className="mt-0.5"
+                            checked={effective.has(scope)}
+                            disabled={source !== null}
+                            onChange={(event) => toggle(scope, event.target.checked)}
+                        />
+                        <span className="min-w-0 flex-1">
+                            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+                                <span className="min-w-0 break-words">{label(scope)}</span>
+                                <code
+                                    className="min-w-0 max-w-full truncate text-[0.6875rem] text-muted-foreground"
+                                    title={scope}
+                                >
+                                    {scope}
+                                </code>
+                                {requested?.(scope) ? (
+                                    <Badge variant="neutral">{t("apiKeys.scopes.requested")}</Badge>
+                                ) : null}
+                                {risky ? (
+                                    <Badge variant="warning" title={dangerReason}>
+                                        {dangerText}
+                                    </Badge>
+                                ) : null}
+                                {source ? (
+                                    <span className={settingType.hint}>
+                                        {t("apiKeys.scopes.includedWith", { scope: label(source) })}
+                                    </span>
+                                ) : null}
+                            </span>
+                            {sentence ? (
+                                <span className={cn(settingType.hint, "block break-words")}>{sentence}</span>
+                            ) : null}
+                            {risky ? (
+                                <span className={cn(settingType.hint, "block break-words text-warning")}>
+                                    {dangerReason}
+                                </span>
+                            ) : null}
+                        </span>
+                    </label>
+                    {explain ? (
+                        <button
+                            type="button"
+                            aria-expanded={showing}
+                            aria-label={explain.label(scope)}
+                            title={explain.label(scope)}
+                            onClick={() => setExplained((current) => (current === scope ? null : scope))}
+                            className={cn(
+                                "shrink-0 rounded-sm p-0.5 text-muted-foreground hover:text-foreground",
+                                showing && "text-primary"
+                            )}
+                        >
+                            <Info aria-hidden className="size-4 shrink-0" />
+                        </button>
+                    ) : null}
+                </div>
+                {showing ? explain.render(scope) : null}
+            </div>
+        );
     }
 
     if (total === 0) {
@@ -156,10 +296,10 @@ export function PermissionPicker<S extends string>({
             {/* What will be carried, in one line. Each chip is the way to take
                 a permission back off without finding its row again. Implied
                 ones are shown but not removable: they go when the one that
-                pulled them in goes. */}
+                pulled them in goes. A long list folds behind "+N more". */}
             {effective.size > 0 && (
                 <div className="flex flex-wrap gap-1.5">
-                    {[...effective].map((scope) => {
+                    {chipsShown.map((scope) => {
                         const source = includedBy(scope);
                         return source ? (
                             <Badge
@@ -183,6 +323,17 @@ export function PermissionPicker<S extends string>({
                             </button>
                         );
                     })}
+                    {chips.length > CHIP_LIMIT ? (
+                        <button
+                            type="button"
+                            onClick={() => setAllChips((current) => !current)}
+                            className={cn(settingType.small, "rounded px-1.5 py-px font-medium text-muted-foreground hover:text-foreground")}
+                        >
+                            {allChips
+                                ? t("apiKeys.scopes.fewer")
+                                : t("apiKeys.scopes.more", { count: chips.length - CHIP_LIMIT })}
+                        </button>
+                    ) : null}
                 </div>
             )}
 
@@ -196,9 +347,9 @@ export function PermissionPicker<S extends string>({
                     const chosen = area.scopes.filter((scope) => effective.has(scope)).length;
                     // The area's box acts on what can be ticked by hand: a
                     // scope another one pulled in goes when that one goes, and
-                    // one the caller keeps to its own box is never in it.
+                    // a dangerous one is only ever given by its own box.
                     const bulk = area.scopes.filter(
-                        (scope) => includedBy(scope) === null && !bulkSkips?.(scope)
+                        (scope) => includedBy(scope) === null && !traits.isDangerous(scope)
                     );
                     const allHeld = bulk.length > 0 && bulk.every((scope) => effective.has(scope));
                     // Levels only where every scope they name is offered here.
@@ -207,6 +358,8 @@ export function PermissionPicker<S extends string>({
                         area.levels && area.levels.write.every((scope) => offered.has(scope))
                             ? area.levels
                             : undefined;
+                    const quick = !levels && area.scopes.length > 1;
+                    const parts = expanded ? domainGroups(shown, traits.isWrite) : [];
 
                     return (
                         <div key={area.title} className="border-b border-border last:border-b-0">
@@ -285,78 +438,50 @@ export function PermissionPicker<S extends string>({
                                         ]}
                                     />
                                 ) : null}
+                                {quick ? (
+                                    <span className="me-3 flex shrink-0 items-center gap-2 py-1">
+                                        {appChoice(area.scopes, effective, traits) === "custom" ? (
+                                            <span className={settingType.hint}>{t("apiKeys.scopes.custom")}</span>
+                                        ) : null}
+                                        {choiceControl(area.scopes, t("apiKeys.scopes.quickOf", { group: area.title }), {
+                                            full: t("apiKeys.scopes.quick.full"),
+                                            read: t("apiKeys.scopes.quick.read"),
+                                            none: t("apiKeys.scopes.quick.none")
+                                        })}
+                                    </span>
+                                ) : null}
                             </div>
 
                             {expanded && (
                                 <div className="flex flex-col gap-2 px-3 pb-3 ps-9">
-                                    {shown.map((scope) => {
-                                        const source = includedBy(scope);
-                                        const sentence = hint?.(scope);
-                                        const showing = explain !== undefined && explained === scope;
-                                        return (
-                                            <div key={scope} className="flex min-w-0 flex-col gap-1.5">
-                                                <div className="flex min-w-0 items-start gap-2">
-                                                    <label
-                                                        className={cn(
-                                                            settingType.body, "flex min-w-0 flex-1 items-start gap-2",
-                                                            source ? "cursor-default" : "cursor-pointer"
-                                                        )}
-                                                    >
-                                                        <Checkbox
-                                                            className="mt-0.5"
-                                                            checked={effective.has(scope)}
-                                                            disabled={source !== null}
-                                                            onChange={(event) =>
-                                                                toggle(scope, event.target.checked)
-                                                            }
-                                                        />
-                                                        <span className="min-w-0">
-                                                            <span className="flex flex-wrap items-center gap-x-2">
-                                                                <span className="min-w-0 break-words">{label(scope)}</span>
-                                                                <code className="text-[0.6875rem] text-muted-foreground">
-                                                                    {scope}
-                                                                </code>
-                                                                {badges?.(scope)}
-                                                                {source ? (
-                                                                    <span className={settingType.hint}>
-                                                                        {t("apiKeys.scopes.includedWith", {
-                                                                            scope: label(source)
-                                                                        })}
-                                                                    </span>
-                                                                ) : null}
-                                                            </span>
-                                                            {sentence ? (
-                                                                <span className={cn(settingType.hint, "block")}>
-                                                                    {sentence}
-                                                                </span>
-                                                            ) : null}
-                                                            {note?.(scope)}
-                                                        </span>
-                                                    </label>
-                                                    {explain ? (
-                                                        <button
-                                                            type="button"
-                                                            aria-expanded={showing}
-                                                            aria-label={explain.label(scope)}
-                                                            title={explain.label(scope)}
-                                                            onClick={() =>
-                                                                setExplained((current) =>
-                                                                    current === scope ? null : scope
-                                                                )
-                                                            }
-                                                            className={cn(
-                                                                "shrink-0 rounded-sm p-0.5 text-muted-foreground hover:text-foreground",
-                                                                showing && "text-primary"
-                                                            )}
-                                                        >
-                                                            <Info aria-hidden className="size-4 shrink-0" />
-                                                        </button>
-                                                    ) : null}
-                                                </div>
-                                                {showing ? explain.render(scope) : null}
-                                            </div>
-                                        );
-                                    })}
+                                    {parts.length < 2
+                                        ? shown.map(scopeRow)
+                                        : parts.map((part) => {
+                                              const title = domainTitle(part.domain);
+                                              const writes = part.scopes.some(traits.isWrite);
+                                              const reads = part.scopes.some((scope) => !traits.isWrite(scope));
+                                              const control = part.domain !== "" && writes && reads && !needle;
+                                              return (
+                                                  <div key={part.domain || "-"} className="flex min-w-0 flex-col gap-2">
+                                                      <div className="flex min-w-0 flex-wrap items-center gap-2 border-b border-border pb-1 pt-1">
+                                                          <span
+                                                              className={cn(settingType.small, "min-w-0 flex-1 truncate font-medium uppercase text-muted-foreground")}
+                                                              title={title}
+                                                          >
+                                                              {title}
+                                                          </span>
+                                                          {control
+                                                              ? choiceControl(part.scopes, t("apiKeys.scopes.domainOf", { group: title }), {
+                                                                    full: t("apiKeys.scopes.domainLevel.edit"),
+                                                                    read: t("apiKeys.scopes.domainLevel.view"),
+                                                                    none: t("apiKeys.scopes.domainLevel.none")
+                                                                })
+                                                              : null}
+                                                      </div>
+                                                      {part.scopes.map(scopeRow)}
+                                                  </div>
+                                              );
+                                          })}
                                 </div>
                             )}
                         </div>

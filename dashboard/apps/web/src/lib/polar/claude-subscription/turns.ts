@@ -10,9 +10,10 @@
  * the runner the turn was sent to, so a runner can never write into somebody
  * else's chat.
  *
- * Offered only while such a runner is online (`subscriptionRunnerFor`), with
- * the note that Anthropic does not officially support subscriptions in other
- * apps (`polar.claudeSubscription.note`).
+ * Preferred while such a runner is online (`subscriptionRunnerFor`); with
+ * none, the turn runs on the server instead (`route.ts`, `server-turns.ts`).
+ * Always with the note that Anthropic does not officially support
+ * subscriptions in other apps (`polar.claudeSubscription.note`).
  *
  * The registry is per process. An event that reaches a node with no such turn
  * is published on the runner bus (`computer-bus.ts`) and the node holding the
@@ -28,9 +29,10 @@ import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { isOnline } from "@/lib/computers/computer-service";
 import { sendToRunner } from "@/lib/computers/computer-commands";
+import { CLAUDE_PLAN_PROVIDER } from "@/lib/polar/chatgpt-plan/accounts";
 import { onRunnerLive, publishRunnerLive, type LiveNotice } from "@/lib/computers/computer-bus";
 
-export const CLAUDE_SUBSCRIPTION_PROVIDER = "claude-subscription";
+export const CLAUDE_SUBSCRIPTION_PROVIDER = CLAUDE_PLAN_PROVIDER;
 /** Silence after which a turn is given up on. */
 export const TURN_IDLE_MS = 120_000;
 /** Most events held for a turn that arrived ahead of a gap. */
@@ -110,8 +112,9 @@ export interface SubscriptionTurnInput {
     readonly effort: core.AgentEffortLevel | null;
     readonly mcp: { url: string; token: string } | null;
     /** A model server on that computer to run the turn on instead of Claude
-     *  (`local-models`). */
-    readonly local?: { server: core.LocalModelServer; host: string; model: string };
+     *  (`local-models`), with the tools, conversation and options the frame
+     *  carries. */
+    readonly local?: core.ServerChatTurn["local"];
     readonly signal?: AbortSignal;
     /** Carry on a turn that stopped at an approval instead of starting one:
      *  the position it stopped at and the person's answers. */

@@ -14,23 +14,38 @@
  * unreachable.
  */
 
+import { formatBytes } from "@polaris/core";
 import { prisma } from "@polaris/db";
 import { Readable } from "node:stream";
 import type { Prisma } from "@polaris/db";
 import { createReadStream } from "node:fs";
 import { sealArtifact } from "./sealed-copies";
+import { expectedWork } from "./progress";
+import { previousSize, reporterFor, type RunReporter } from "./progress-store";
+import { BackupRunningError, closeAbandonedRuns, holdWork, inBootGrace, openRun } from "./runs";
 import { allSources, sourceFor } from "./sources/registry";
 import { createNotification } from "@/lib/notification-service";
+import { REPEAT_WINDOW_MS } from "@/lib/notifications/alert-identity";
 import { wordsFor } from "@/lib/notifications/notice-words";
 import { SourceUnavailableError, type SourceResource, type StagedArtifact } from "./sources/types";
-import { DestinationUnavailableError, isSourceLocal, openDestination, type DestinationRow } from "./destination";
-import { APP_RESOURCE_KIND, DEFAULT_LOCAL_DESTINATION, DEFAULT_SOURCE_LOCAL_DESTINATION, type ResourceKind } from "./kinds";
+import {
+    DestinationUnavailableError,
+    isSourceLocal,
+    openDestination,
+    type DestinationRow
+} from "./destination";
+import {
+    APP_RESOURCE_KIND,
+    DEFAULT_LOCAL_DESTINATION,
+    DEFAULT_SOURCE_LOCAL_DESTINATION,
+    type ResourceKind
+} from "./kinds";
 import {
     backupDue,
     copiesToPrune,
+    dueDateFor,
     DEFAULT_POLICY,
     expiresAt,
-    nextBackupAt,
     readPolicy,
     type RetentionPolicy
 } from "./policy";
@@ -46,7 +61,7 @@ export interface BackupOutcome {
 }
 
 /** The columns every read of a resource needs. */
-const RESOURCE_SELECT = {
+export const RESOURCE_SELECT = {
     id: true,
     ownerId: true,
     kind: true,
@@ -69,7 +84,7 @@ function readConfig(raw: string): Record<string, unknown> {
     }
 }
 
-function toSourceResource(row: {
+export function toSourceResource(row: {
     id: string;
     ownerId: string;
     kind: string;
@@ -98,17 +113,21 @@ function toSourceResource(row: {
  * Without a plan there is still somewhere to put it: the owner's default. A
  * protected thing somebody backs up by hand should not need a schedule first.
  */
-async function destinationsFor(
-    ownerId: string,
-    planId: string | null
-): Promise<DestinationRow[]> {
+async function destinationsFor(ownerId: string, planId: string | null): Promise<DestinationRow[]> {
     if (planId) {
         const rows = await prisma.backupPlanDestination.findMany({
             where: { planId },
             orderBy: { position: "asc" },
             select: {
                 destination: {
-                    select: { id: true, name: true, kind: true, connectionId: true, hostId: true, basePath: true }
+                    select: {
+                        id: true,
+                        name: true,
+                        kind: true,
+                        connectionId: true,
+                        hostId: true,
+                        basePath: true
+                    }
                 }
             }
         });
@@ -116,7 +135,14 @@ async function destinationsFor(
     }
     const fallback = await prisma.backupDestination.findFirst({
         where: { ownerId, isDefault: true },
-        select: { id: true, name: true, kind: true, connectionId: true, hostId: true, basePath: true }
+        select: {
+            id: true,
+            name: true,
+            kind: true,
+            connectionId: true,
+            hostId: true,
+            basePath: true
+        }
     });
     return fallback ? [fallback] : [];
 }
@@ -126,7 +152,13 @@ async function policyFor(planId: string | null): Promise<RetentionPolicy> {
     if (!planId) return DEFAULT_POLICY;
     const plan = await prisma.backupPlan.findUnique({
         where: { id: planId },
-        select: { every: true, keepLast: true, keepDays: true, maxBytes: true, notifyOnFailure: true }
+        select: {
+            every: true,
+            keepLast: true,
+            keepDays: true,
+            maxBytes: true,
+            notifyOnFailure: true
+        }
     });
     return plan ? readPolicy(plan) : DEFAULT_POLICY;
 }
@@ -153,72 +185,133 @@ export async function runBackup(
     });
     if (!row) throw new SourceUnavailableError("That protected item no longer exists");
 
-    const job = await prisma.backupJob.create({
-        data: {
-            ownerId: row.ownerId,
-            resourceId: row.id,
-            type: "backup",
-            trigger: options.trigger ?? "manual",
-            status: "running",
-            actorUserId: options.actorUserId ?? null
-        },
-        select: { id: true }
+    const { jobId, pointId } = await openRun({
+        ownerId: row.ownerId,
+        resourceId: row.id,
+        planId: row.planId,
+        trigger: options.trigger ?? "manual",
+        actorUserId: options.actorUserId ?? null
     });
-
-    const point = await prisma.recoveryPoint.create({
-        data: { resourceId: row.id, planId: row.planId, status: "creating" },
-        select: { id: true }
-    });
+    const release = holdWork([jobId, pointId]);
+    const reporter = reporterFor(jobId, null);
 
     try {
-        const outcome = await produceAndReplicate(row, point.id);
+        // Before the work as well as after it: this run counts as a failure until
+        // it lands something, so one that takes the process down with it is
+        // retried later and later instead of on every boot.
+        await settleSchedule(row.id);
+        const outcome = await produceAndReplicate(row, pointId, reporter);
         await prisma.backupJob.update({
-            where: { id: job.id },
+            where: { id: jobId },
             data: {
                 status: outcome.status === "failed" ? "failed" : "succeeded",
                 finishedAt: new Date(),
-                pointId: point.id,
+                pointId,
                 bytes: BigInt(outcome.sizeBytes),
                 error: outcome.failures.length > 0 ? summarize(outcome.failures) : null
             }
         });
+        await settleSchedule(row.id);
         if (outcome.status !== "available") await notifyFailure(row, outcome);
         return outcome;
     } catch (error) {
         const reason = error instanceof Error ? error.message : "The backup failed";
+        reporter.step("failed");
+        await reporter.flush();
         await prisma.recoveryPoint.update({
-            where: { id: point.id },
+            where: { id: pointId },
             data: { status: "failed", error: reason }
         });
         await prisma.backupJob.update({
-            where: { id: job.id },
-            data: { status: "failed", finishedAt: new Date(), pointId: point.id, error: reason }
+            where: { id: jobId },
+            data: { status: "failed", finishedAt: new Date(), pointId, error: reason }
         });
         await prisma.protectedResource.update({
             where: { id: row.id },
             data: { lastStatus: "failed", lastError: reason }
         });
+        await settleSchedule(row.id);
         await notifyFailure(row, {
-            pointId: point.id,
+            pointId,
             status: "failed",
             sizeBytes: 0,
             failures: [{ destination: "the source", reason }],
             pruned: 0
         });
         throw error;
+    } finally {
+        release();
     }
+}
+
+/**
+ * Write the date a resource is next due, from what its history says.
+ *
+ * The newest copy alone is not enough: a run that landed nothing leaves it
+ * exactly where it was - in the past - and the sweep takes the same resource
+ * again on every pass, failing and notifying each time. The failures since that
+ * copy push the date out with a growing delay. Every path that moves the date
+ * goes through here, so deleting a copy or saving a plan keeps that delay.
+ */
+export async function settleSchedule(resourceId: string, now: Date = new Date()): Promise<void> {
+    const row = await prisma.protectedResource.findUnique({
+        where: { id: resourceId },
+        select: { status: true, planId: true }
+    });
+    if (!row) return;
+    const policy = await policyFor(row.planId);
+    const newest = await prisma.recoveryPoint.findFirst({
+        where: { resourceId, status: { in: ["available", "partial"] } },
+        orderBy: { takenAt: "desc" },
+        select: { takenAt: true }
+    });
+    // A run whose job never closed counts too: it has landed nothing yet, and
+    // may be one that died.
+    const failed = await prisma.backupJob.aggregate({
+        where: {
+            resourceId,
+            type: "backup",
+            status: { in: ["failed", "running"] },
+            ...(newest ? { startedAt: { gt: newest.takenAt } } : {})
+        },
+        _count: { _all: true },
+        _max: { startedAt: true, finishedAt: true }
+    });
+    const ended = [failed._max.startedAt, failed._max.finishedAt]
+        .filter((at) => at !== null)
+        .map((at) => at.getTime());
+    await prisma.protectedResource.update({
+        where: { id: resourceId },
+        data: {
+            nextDueAt: dueDateFor(row.status, policy, newest?.takenAt ?? null, now, {
+                count: failed._count._all,
+                last: ended.length > 0 ? new Date(Math.max(...ended)) : null
+            })
+        }
+    });
 }
 
 /** Produce the artifact once and write it everywhere the plan says. */
 async function produceAndReplicate(
-    row: { id: string; ownerId: string; kind: string; selector: string; name: string; config: string; planId: string | null },
-    pointId: string
+    row: {
+        id: string;
+        ownerId: string;
+        kind: string;
+        selector: string;
+        name: string;
+        config: string;
+        planId: string | null;
+    },
+    pointId: string,
+    reporter: RunReporter
 ): Promise<BackupOutcome> {
     const resource = toSourceResource(row);
     const source = sourceFor(resource.kind);
     const destinations = await destinationsFor(row.ownerId, row.planId);
     if (destinations.length === 0) {
-        throw new SourceUnavailableError("There is nowhere to put this backup. Add a destination first.");
+        throw new SourceUnavailableError(
+            "There is nowhere to put this backup. Add a destination first."
+        );
     }
     const policy = await policyFor(row.planId);
     const takenAt = new Date();
@@ -232,6 +325,12 @@ async function produceAndReplicate(
     // else is replicated from.
     const inPlaceTargets = destinations.filter(isSourceLocal);
     const remote = destinations.filter((destination) => !isSourceLocal(destination));
+    // What this run should weigh is what the last one did: the bar and the time
+    // left need a total, and nothing else knows one before the copy exists.
+    reporter.total(
+        remote.length > 0 ? expectedWork(await previousSize(row.id), remote.length) : null
+    );
+    reporter.step("started");
 
     for (const destination of inPlaceTargets) {
         if (!source.produceInPlace) {
@@ -265,13 +364,23 @@ async function produceAndReplicate(
     // so no destination ever holds it in the clear.
     let sealed: { artifact: StagedArtifact; keyId: string } | null = null;
     if (remote.length > 0) {
-        staged = await source.produce(resource);
+        reporter.step("reading", { name: resource.name });
+        staged = await source.produce(resource, { onBytes: (bytes) => reporter.bytes(bytes) });
         metadata = { ...staged.metadata, fileName: staged.fileName };
         sizeBytes = Math.max(sizeBytes, staged.sizeBytes);
+        // The real size replaces the last run's: from here the total is known.
+        reporter.endStage(staged.sizeBytes);
+        reporter.total(staged.sizeBytes * (2 + remote.length));
+        reporter.step("read", { size: formatBytes(BigInt(staged.sizeBytes)) });
     }
 
     try {
-        if (staged) sealed = await sealArtifact(staged, row.ownerId);
+        if (staged) {
+            reporter.step("sealing");
+            sealed = await sealArtifact(staged, row.ownerId, (bytes) => reporter.bytes(bytes));
+            reporter.endStage(staged.sizeBytes);
+            reporter.step("sealed");
+        }
         for (const destination of remote) {
             if (!sealed) break;
             const upload = sealed.artifact;
@@ -288,9 +397,14 @@ async function produceAndReplicate(
             });
             let handle;
             try {
+                reporter.step("copying", { destination: destination.name });
                 handle = await openDestination(destination, row.ownerId);
-                const body = Readable.toWeb(createReadStream(upload.path)) as ReadableStream<Uint8Array>;
+                const input = createReadStream(upload.path);
+                input.on("data", () => reporter.bytes(input.bytesRead));
+                const body = Readable.toWeb(input) as ReadableStream<Uint8Array>;
                 const written = await handle.put(copy.path, body, BigInt(upload.sizeBytes));
+                reporter.endStage(upload.sizeBytes);
+                reporter.step("copied", { destination: destination.name });
                 await prisma.recoveryPointCopy.update({
                     where: { id: copy.id },
                     data: { status: "available", sizeBytes: BigInt(written.sizeBytes) }
@@ -299,6 +413,8 @@ async function produceAndReplicate(
             } catch (error) {
                 const reason = reasonOf(error);
                 failures.push({ destination: destination.name, reason });
+                reporter.endStage(upload.sizeBytes);
+                reporter.step("copyFailed", { destination: destination.name });
                 await prisma.recoveryPointCopy.update({
                     where: { id: copy.id },
                     data: { status: "failed", error: reason }
@@ -306,10 +422,16 @@ async function produceAndReplicate(
                 // The destination is the thing that is wrong, not the backup:
                 // recording it here is what makes the console able to say which
                 // one has started refusing before the next run is due.
-                await prisma.backupDestination.update({
-                    where: { id: destination.id },
-                    data: { status: "unreachable", lastCheckedAt: new Date(), lastError: reason }
-                }).catch(() => undefined);
+                await prisma.backupDestination
+                    .update({
+                        where: { id: destination.id },
+                        data: {
+                            status: "unreachable",
+                            lastCheckedAt: new Date(),
+                            lastError: reason
+                        }
+                    })
+                    .catch(() => undefined);
             } finally {
                 await handle?.dispose().catch(() => undefined);
             }
@@ -332,11 +454,14 @@ async function produceAndReplicate(
         }
     });
 
+    reporter.step("pruning");
     const pruned = await pruneResource(row.id, policy);
-    await refreshResourceCounters(row.id, policy, {
+    await refreshResourceCounters(row.id, {
         lastStatus: status === "available" ? "ok" : status,
         lastError: failures.length > 0 ? summarize(failures) : null
     });
+    reporter.step(status === "failed" ? "failed" : "finished");
+    await reporter.flush();
 
     return { pointId, status, sizeBytes, failures, pruned };
 }
@@ -350,7 +475,10 @@ function reasonOf(error: unknown): string {
 }
 
 function summarize(failures: readonly { destination: string; reason: string }[]): string {
-    return failures.map((failure) => `${failure.destination}: ${failure.reason}`).join("; ").slice(0, 1000);
+    return failures
+        .map((failure) => `${failure.destination}: ${failure.reason}`)
+        .join("; ")
+        .slice(0, 1000);
 }
 
 /** Where a failed backup's notice opens: the resource it was protecting. */
@@ -381,7 +509,11 @@ async function notifyFailure(
         // A backup that did not land is worth acting on; one that landed
         // everywhere but a bucket is worth knowing about.
         level: outcome.status === "failed" ? "danger" : "warning",
-        actionRequired: outcome.status === "failed"
+        actionRequired: outcome.status === "failed",
+        // One open notice per resource: a copy retried every few minutes adds
+        // to its count instead of a line each time, whatever the reason says.
+        dedupKey: `backup.failed:${row.id}`,
+        repeat: { windowMs: REPEAT_WINDOW_MS }
     }).catch(() => undefined);
 }
 
@@ -395,14 +527,24 @@ async function notifyFailure(
  */
 export async function pruneResource(resourceId: string, policy: RetentionPolicy): Promise<number> {
     const copies = await prisma.recoveryPointCopy.findMany({
-        where: { point: { resourceId }, status: "available" },
+        where: {
+            point: { resourceId, status: { not: "deleting" } },
+            status: "available"
+        },
         select: {
             id: true,
             path: true,
             sizeBytes: true,
             point: { select: { takenAt: true } },
             destination: {
-                select: { id: true, name: true, kind: true, connectionId: true, hostId: true, basePath: true }
+                select: {
+                    id: true,
+                    name: true,
+                    kind: true,
+                    connectionId: true,
+                    hostId: true,
+                    basePath: true
+                }
             }
         }
     });
@@ -471,7 +613,11 @@ export async function pruneResource(resourceId: string, policy: RetentionPolicy)
 
     // A point nothing points at any more is not a backup.
     await prisma.recoveryPoint.deleteMany({
-        where: { resourceId, copies: { none: {} }, status: { not: "creating" } }
+        where: {
+            resourceId,
+            copies: { none: {} },
+            status: { notIn: ["creating", "deleting"] }
+        }
     });
     return removed;
 }
@@ -479,7 +625,6 @@ export async function pruneResource(resourceId: string, policy: RetentionPolicy)
 /** Recompute the denormalized columns the console's table sorts and filters on. */
 export async function refreshResourceCounters(
     resourceId: string,
-    policy: RetentionPolicy,
     outcome?: { lastStatus?: string | null; lastError?: string | null }
 ): Promise<void> {
     const points = await prisma.recoveryPoint.findMany({
@@ -487,18 +632,17 @@ export async function refreshResourceCounters(
         select: { takenAt: true, sizeBytes: true },
         orderBy: { takenAt: "desc" }
     });
-    const newest = points[0]?.takenAt ?? null;
     await prisma.protectedResource.update({
         where: { id: resourceId },
         data: {
             copyCount: points.length,
             sizeBytes: points.reduce((sum, point) => sum + point.sizeBytes, 0n),
-            lastBackupAt: newest,
-            nextDueAt: nextBackupAt(policy, newest),
+            lastBackupAt: points[0]?.takenAt ?? null,
             ...(outcome?.lastStatus !== undefined ? { lastStatus: outcome.lastStatus } : {}),
             ...(outcome?.lastError !== undefined ? { lastError: outcome.lastError } : {})
         }
     });
+    await settleSchedule(resourceId);
 }
 
 /**
@@ -530,12 +674,27 @@ export async function sweepDueBackups(now: Date = new Date()): Promise<{
     /** Due work this pass ran out of time for. Zero on an ordinary pass. */
     left: number;
 }> {
+    // Repair, idempotent: a paused resource carrying a due date is stale data
+    // from before the date was cleared on pause. Overdue active rows are
+    // repaired by the loop below, which re-dates every one it visits.
+    await prisma.protectedResource
+        .updateMany({
+            where: { status: { not: "active" }, nextDueAt: { not: null } },
+            data: { nextDueAt: null }
+        })
+        .catch(() => undefined);
+    await closeAbandonedRuns().catch(() => undefined);
     const due = await prisma.protectedResource.findMany({
         where: { status: "active", planId: { not: null }, nextDueAt: { lte: now } },
         select: { id: true, planId: true },
         orderBy: { nextDueAt: "asc" },
         take: 100
     });
+
+    // Right after boot nothing overdue starts: a backup of the instance's own
+    // database runs inside this process, and the first moments are when the
+    // dashboard is serving everybody who was waiting on the restart.
+    if (inBootGrace()) return { taken: 0, failed: 0, pruned: 0, left: due.length };
 
     const until = Date.now() + SWEEP_BUDGET_MS;
     let taken = 0;
@@ -560,7 +719,7 @@ export async function sweepDueBackups(now: Date = new Date()): Promise<{
             select: { takenAt: true }
         });
         if (!backupDue(policy, newest?.takenAt ?? null, now)) {
-            await refreshResourceCounters(resource.id, policy);
+            await refreshResourceCounters(resource.id);
             continue;
         }
         try {
@@ -568,8 +727,13 @@ export async function sweepDueBackups(now: Date = new Date()): Promise<{
             if (outcome.status === "failed") failed += 1;
             else taken += 1;
             pruned += outcome.pruned;
-        } catch {
+        } catch (error) {
+            // Somebody's own press got there first; the next pass looks again.
+            if (error instanceof BackupRunningError) continue;
             failed += 1;
+            // runBackup normally settles the date itself; this covers it
+            // having died before it could.
+            await settleSchedule(resource.id).catch(() => undefined);
         }
     }
     return { taken, failed, pruned, left };
@@ -577,7 +741,13 @@ export async function sweepDueBackups(now: Date = new Date()): Promise<{
 
 /** Everything of every kind that exists and is not protected yet. */
 export async function discoverUnprotected(ownerId: string): Promise<
-    { kind: ResourceKind; selector: string; name: string; context?: string; target: Record<string, unknown> }[]
+    {
+        kind: ResourceKind;
+        selector: string;
+        name: string;
+        context?: string;
+        target: Record<string, unknown>;
+    }[]
 > {
     const [found, existing] = await Promise.all([
         Promise.all(allSources().map((source) => source.discover(ownerId).catch(() => []))),

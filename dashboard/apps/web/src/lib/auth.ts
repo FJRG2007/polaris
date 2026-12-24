@@ -32,14 +32,16 @@ const requestAuth = createRequestAuth({
             { dashboardHosts, publicHostname },
             { getPolarisPublicUrl },
             { getTailscaleHost },
-            { lanSignInHosts }
+            { lanSignInHosts },
+            { publicIpSignInHosts }
         ] = await Promise.all([
             import("./domain-edge"),
             import("./polaris-tunnel-service"),
             import("./tailscale/tailscale-service"),
-            import("./lan-sign-in")
+            import("./lan-sign-in"),
+            import("./public-ip-access")
         ]);
-        const [hosts, tunnel, tailnet, lan] = await Promise.all([
+        const [hosts, tunnel, tailnet, lan, publicIp] = await Promise.all([
             dashboardHosts(),
             // A tunnel publishes the dashboard on a hostname nobody configured - the
             // provider mints it - so it is collected separately from the domains.
@@ -48,27 +50,32 @@ const requestAuth = createRequestAuth({
             getTailscaleHost().catch(() => null),
             // The machine's own private addresses, unless an administrator
             // turned that off (Admin > Domains, `polaris lan-access`).
-            lanSignInHosts(request).catch(() => [])
+            lanSignInHosts(request).catch(() => []),
+            // The server's public address, for a browser the setup link let in
+            // (lib/public-ip-access-token) - before a domain, or kept beside one.
+            publicIpSignInHosts(request).catch(() => [])
         ]);
         const tunnelHost = publicHostname(tunnel);
         return [
             ...hosts,
             ...(tunnelHost ? [tunnelHost] : []),
             ...(tailnet ? [tailnet] : []),
-            ...lan
+            ...lan,
+            ...publicIp
         ];
     },
     // The sign-in check (docs/auth-captcha.md): refused before better-auth sees
     // the request when an unauthenticated credential endpoint carries no valid
     // proof. Lazily imported: it reaches the database.
-    credentialGuard: async (request, run) => (await import("./captcha/guard")).guardCredentialRequest(request, run),
+    credentialGuard: async (request, run) =>
+        (await import("./captcha/guard")).guardCredentialRequest(request, run),
     // Lazily imported for the same reason as the domain modules: the mail service
     // reaches the database and pulls in an SMTP client, and this module is loaded
     // by everything. Resolved per send, so nominating a channel takes effect
     // without a restart.
     sendMail: async (message) => {
         const { sendAuthEmail } = await import("./auth-mail");
-        return sendAuthEmail(message);
+        return sendAuthEmail(message, { kind: "sign-in" });
     },
     // Same reason, and the same per-send resolution: which methods an account
     // accepts, and whether any of them can deliver, is decided at the moment a
@@ -98,3 +105,15 @@ export const auth = requestAuth.auth;
  * of the names this deployment answers on rather than only the published one.
  */
 export const handleAuthRequest = requestAuth.handle;
+
+/** The relying party and origins a passkey step-up on this request's address is
+ *  checked against, or null where no passkey can work (`lib/passkey-step-up`). */
+export const passkeyCeremony = requestAuth.passkeyCeremony;
+
+/** Which relying party a passkey ceremony on this request's address runs under,
+ *  and whether the main host's passkeys can work here at all. */
+export const passkeyHere = requestAuth.passkeyHere;
+
+/** The main host and the origins its `/.well-known/webauthn` lists, from the
+ *  live host list - a domain added or removed shows on the next call. */
+export const relatedOrigins = requestAuth.relatedOrigins;

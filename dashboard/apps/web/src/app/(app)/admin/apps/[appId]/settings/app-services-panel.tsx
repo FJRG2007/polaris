@@ -135,7 +135,7 @@ function ServiceRow({ appId, service }: { appId: string; service: AppService }) 
         <Card>
             <CardBody className="flex min-w-0 flex-col gap-3">
                 <div className="flex min-w-0 flex-wrap items-center gap-3">
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0 flex-[1_1_16rem]">
                         <p className={cn(settingType.body, "truncate font-medium")} title={title}>
                             {title}
                         </p>
@@ -162,7 +162,7 @@ function ServiceRow({ appId, service }: { appId: string; service: AppService }) 
                                     : formatBytes(service.memUsedBytes)
                         })}
                     </span>
-                    <div className="flex shrink-0 items-center gap-1">
+                    <div className="ms-auto flex shrink-0 items-center gap-1">
                         <Button
                             size="sm"
                             variant="ghost"

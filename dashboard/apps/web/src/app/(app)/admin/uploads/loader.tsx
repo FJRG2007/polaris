@@ -24,8 +24,6 @@ export function UploadsLoader({ revision }: { revision: number }) {
                     uploads={data.uploads}
                     avatars={data.avatars}
                     chat={data.chat}
-                    drives={data.drives}
-                    orgDrives={data.orgDrives}
                     footage={data.footage}
                     network={data.network}
                 />

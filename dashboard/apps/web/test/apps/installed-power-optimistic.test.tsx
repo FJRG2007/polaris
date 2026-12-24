@@ -26,6 +26,7 @@ vi.mock("@/app/(app)/apps/installed/[id]/use-runtime-log", () => ({
 vi.mock("@/app/(app)/apps/installed/[id]/redeploy-note", () => ({ RedeployNote: () => null }));
 vi.mock("@/components/app-extensions/installed-client", () => ({ AppSlotView: () => null }));
 vi.mock("@/components/log-viewer", () => ({ LogViewer: () => null }));
+vi.mock("@/components/transfer/transfer-button", () => ({ TransferButton: () => null }));
 vi.mock("@/app/(app)/apps/marketplace/uninstall-dialog", () => ({ UninstallDialog: () => null }));
 vi.mock("@/app/(app)/apps/installed/[id]/actions", () => ({
     setInstalledAppRunningAction: (id: string, running: boolean) => {

@@ -36,7 +36,8 @@ import {
     DialogDescription,
     DialogFooter,
     DialogHeader,
-    DialogTitle
+    DialogTitle,
+    Slider
 } from "@polaris/ui";
 
 /** What a picture is being cut to, wherever it will be drawn. */
@@ -384,16 +385,17 @@ export function ImageCropDialog({
 
                 <label className="mt-3 flex items-center gap-3 text-xs">
                     <span className="text-foreground-subtle font-medium">{t("cropper.zoom")}</span>
-                    <input
-                        type="range"
+                    <Slider
                         min={100}
                         max={MAX_ZOOM * 100}
                         step={1}
                         value={Math.round(framing.zoom * 100)}
                         disabled={!source}
                         aria-label={t("cropper.zoom")}
-                        onChange={(event) => setZoom(Number(event.target.value) / 100)}
-                        className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-border accent-primary"
+                        format={(zoom) => `${zoom}%`}
+                        onValueChange={(zoom) => setZoom(zoom / 100)}
+                        className="flex-1"
+                        inputClassName="bg-border"
                     />
                 </label>
 

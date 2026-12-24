@@ -24,6 +24,7 @@ import {
 
 export const inCall = defineScene({
     id: "in-call",
+    app: "chat",
     path: `/chat/c/${VOICE_CHANNEL_ID}`,
     params: { channelId: VOICE_CHANNEL_ID },
     actions: (ctx) => chatActions(ctx, VOICE_CHANNEL_ID),
@@ -35,6 +36,7 @@ export const inCall = defineScene({
 
 export const callMeeting = defineScene({
     id: "call-meeting",
+    app: "chat",
     path: `/chat/meetings/${PLANNING_ID}`,
     params: { meetingId: PLANNING_ID },
     actions: (ctx) => ({
@@ -67,6 +69,7 @@ export async function watchSharedScreen(ctx: SceneContext): Promise<void> {
 
 export const callGroup = defineScene({
     id: "call-group",
+    app: "chat",
     path: `/chat/c/${GROUP_ID}`,
     params: { channelId: GROUP_ID },
     actions: (ctx) => chatActions(ctx, GROUP_ID),
@@ -79,6 +82,7 @@ export const callGroup = defineScene({
 
 export const callDirect = defineScene({
     id: "call-direct",
+    app: "chat",
     path: `/chat/c/${ANA_DM_ID}`,
     params: { channelId: ANA_DM_ID },
     actions: (ctx) => chatActions(ctx, ANA_DM_ID),

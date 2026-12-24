@@ -66,19 +66,56 @@ export function formatTime(instant: string, zone: string, locale: string): strin
 }
 
 /** The frame of a page somebody outside Polaris opens from a link. */
+/** The person a page books time with: their photo when they show it to
+ *  anybody, their initials otherwise - the way a booking page introduces its
+ *  host. */
+export function HostBadge({ name, avatar }: { name: string; avatar: string | null }) {
+    const initials = name
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((word) => word[0]!.toLocaleUpperCase())
+        .join("");
+    return avatar ? (
+        // eslint-disable-next-line @next/next/no-img-element -- a same-origin avatar route, already sized
+        <img
+            src={avatar}
+            alt=""
+            width={40}
+            height={40}
+            className="size-10 shrink-0 rounded-full object-cover"
+        />
+    ) : (
+        <span
+            aria-hidden
+            className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-soft text-sm font-semibold text-primary"
+        >
+            {initials || "?"}
+        </span>
+    );
+}
+
 export function PublicFrame({
     title,
     subtitle,
     children,
-    wide = false
+    wide = false,
+    embedded = false
 }: {
     title: ReactNode;
     subtitle?: ReactNode;
     children: ReactNode;
     wide?: boolean;
+    /** Framed on another site: no full-screen height, less space around it. */
+    embedded?: boolean;
 }) {
     return (
-        <main className="min-h-dvh bg-background px-4 py-8 text-foreground sm:py-12">
+        <main
+            className={cn(
+                "bg-background px-4 text-foreground",
+                embedded ? "py-4" : "min-h-dvh py-8 sm:py-12"
+            )}
+        >
             <div
                 className={cn(
                     "mx-auto flex w-full flex-col gap-5",

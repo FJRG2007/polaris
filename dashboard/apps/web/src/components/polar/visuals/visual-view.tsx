@@ -15,12 +15,13 @@ import { downloadBytes } from "@/lib/download";
 import { Input, cn, CopyIcon, useCopied } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { VisualChart } from "@/components/polar/visuals/visual-chart";
-import { Check, ChevronDown, ChevronUp, Download } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Download, MessageCircleQuestion } from "lucide-react";
 import { VisualDiagram } from "@/components/polar/visuals/visual-diagram";
 import {
     ConversionCard,
     TimeCard,
     TranslationCard,
+    VisualInteractive,
     WeatherCard
 } from "@/components/polar/visuals/visual-cards";
 import { MessageAction, MessageResponse } from "@/components/polar/elements/message";
@@ -66,7 +67,14 @@ export function VisualDrawing() {
     );
 }
 
-export function PolarVisualView({ visual }: { visual: PolarVisual }) {
+export function PolarVisualView({
+    visual,
+    onAsk
+}: {
+    visual: PolarVisual;
+    /** Sends a question about this view as the next message; left out where nothing can be sent. */
+    onAsk?: (text: string) => void;
+}) {
     const t = useTranslations("polar");
     const markdown = useMemo(() => visualMarkdown(visual), [visual]);
     const csv = useMemo(() => visualCsv(visual.view), [visual]);
@@ -112,6 +120,14 @@ export function PolarVisualView({ visual }: { visual: PolarVisual }) {
                         <Download />
                     </MessageAction>
                 ) : null}
+                {onAsk ? (
+                    <MessageAction
+                        label={t("visual.ask")}
+                        onClick={() => onAsk(t("visual.askPrompt", { name }))}
+                    >
+                        <MessageCircleQuestion />
+                    </MessageAction>
+                ) : null}
                 <MessageAction
                     label={copied ? t("visual.copied") : t("visual.copy")}
                     onClick={() => void copy(visualMarkdown(visual))}
@@ -126,7 +142,9 @@ export function PolarVisualView({ visual }: { visual: PolarVisual }) {
                 style={tall && !open ? { maxHeight: VISUAL_FOLD_PX } : undefined}
             >
                 <VisualBoundary fallback={<MessageResponse>{markdown}</MessageResponse>}>
-                    <ViewBody view={visual.view} label={name} />
+                    <VisualInteractive.Provider value={!!onAsk}>
+                        <ViewBody view={visual.view} label={name} />
+                    </VisualInteractive.Provider>
                 </VisualBoundary>
                 {tall && !open ? (
                     <div
@@ -181,6 +199,11 @@ class VisualBoundary extends Component<
     override render() {
         return this.state.failed ? this.props.fallback : this.props.children;
     }
+}
+
+/** The body of a view with no frame, for a layout that holds one (`ui-tree-view.tsx`). */
+export function VisualViewBody({ view, label }: { view: PolarView; label: string }) {
+    return <ViewBody view={view} label={label} />;
 }
 
 function ViewBody({ view, label }: { view: PolarView; label: string }) {

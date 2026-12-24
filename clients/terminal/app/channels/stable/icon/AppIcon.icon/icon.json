@@ -1,6 +1,9 @@
 {
   "fill" : {
-    "automatic-gradient" : "extended-srgb:0.00000,0.53333,1.00000,1.00000"
+    "linear-gradient" : [
+      "extended-srgb:0.09020,0.07843,0.12157,1.00000",
+      "extended-srgb:0.09020,0.07843,0.12157,1.00000"
+    ]
   },
   "groups" : [
     {
@@ -8,20 +11,11 @@
       "hidden" : false,
       "layers" : [
         {
-          "blend-mode" : "multiply",
+          "blend-mode" : "normal",
           "fill" : "none",
           "glass" : false,
-          "image-name" : "Glyph (1).svg",
-          "name" : "Glyph (1)",
-          "opacity" : 1
-        },
-        {
-          "blend-mode" : "overlay",
-          "fill" : "none",
-          "glass" : false,
-          "hidden" : false,
-          "image-name" : "4-2.png",
-          "name" : "4-2",
+          "image-name" : "Glyph.svg",
+          "name" : "Glyph",
           "opacity" : 1
         }
       ],

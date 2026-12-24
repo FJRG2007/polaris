@@ -21,10 +21,25 @@
  * Pure.
  */
 
-export const DOWNLOAD_PHASES = ["queued", "downloading", "verifying", "paused", "done", "failed", "canceled"] as const;
+export const DOWNLOAD_PHASES = [
+    "queued",
+    "downloading",
+    "verifying",
+    "paused",
+    "done",
+    "failed",
+    "canceled"
+] as const;
 export type DownloadPhase = (typeof DOWNLOAD_PHASES)[number];
 
-export const DOWNLOAD_FAILURES = ["offline", "checksum", "disk", "not-found", "registry", "size"] as const;
+export const DOWNLOAD_FAILURES = [
+    "offline",
+    "checksum",
+    "disk",
+    "not-found",
+    "registry",
+    "size"
+] as const;
 export type DownloadFailure = (typeof DOWNLOAD_FAILURES)[number];
 
 export interface Expected {
@@ -51,7 +66,41 @@ export type DownloadEvent =
     | { readonly type: "ended" }
     | { readonly type: "fail"; readonly code: DownloadFailure };
 
-export const DOWNLOAD_START: DownloadState = { phase: "queued", layers: {}, code: null, verified: false };
+/** Tries in a row that bring no new bytes before a dropped download stays failed. */
+export const RETRIES_WITHOUT_PROGRESS = 10;
+export const FIRST_RETRY_MS = 2_000;
+export const LONGEST_RETRY_MS = 60_000;
+
+export interface RetryState {
+    readonly misses: number;
+    readonly waitMs: number;
+}
+
+export const RETRY_START: RetryState = { misses: 0, waitMs: FIRST_RETRY_MS };
+
+/**
+ * After a stream that dropped (`offline`): how long to wait before resuming
+ * from what arrived, or null to stop and leave it failed for the person to
+ * resume. A try that brought bytes starts the count and the wait over; one
+ * that did not waits three times longer, up to a minute, so a slow link keeps
+ * going and a dead one gives up after `RETRIES_WITHOUT_PROGRESS` tries. Pure.
+ */
+export function nextRetry(
+    state: RetryState,
+    progressed: boolean
+): { state: RetryState; waitMs: number } | null {
+    const misses = progressed ? 0 : state.misses + 1;
+    if (misses >= RETRIES_WITHOUT_PROGRESS) return null;
+    const waitMs = progressed ? FIRST_RETRY_MS : state.waitMs;
+    return { waitMs, state: { misses, waitMs: Math.min(waitMs * 3, LONGEST_RETRY_MS) } };
+}
+
+export const DOWNLOAD_START: DownloadState = {
+    phase: "queued",
+    layers: {},
+    code: null,
+    verified: false
+};
 
 /** Phases the download is over in: nothing more arrives. */
 export const FINAL: ReadonlySet<DownloadPhase> = new Set(["done", "canceled"]);
@@ -63,12 +112,21 @@ export function failureOf(message: string): DownloadFailure {
     const text = message.toLowerCase();
     if (text.includes("digest mismatch") || text.includes("sha256")) return "checksum";
     if (text.includes("no space") || text.includes("disk")) return "disk";
-    if (text.includes("does not exist") || text.includes("not found") || text.includes("401") || text.includes("403")) return "not-found";
+    if (
+        text.includes("does not exist") ||
+        text.includes("not found") ||
+        text.includes("401") ||
+        text.includes("403")
+    )
+        return "not-found";
     return "registry";
 }
 
 /** Bytes arrived and expected so far, over every layer. Pure. */
-export function progressOf(state: Pick<DownloadState, "layers">): { received: number; total: number } {
+export function progressOf(state: Pick<DownloadState, "layers">): {
+    received: number;
+    total: number;
+} {
     const layers = Object.values(state.layers);
     return {
         received: layers.reduce((sum, layer) => sum + layer.completed, 0),
@@ -81,7 +139,10 @@ export function progressOf(state: Pick<DownloadState, "layers">): { received: nu
  * one whose digest is the file's SHA-256, or, with no hash published, the
  * largest layer; either way its size must be the file's. Pure.
  */
-export function verifyArrival(state: Pick<DownloadState, "layers">, expected: Expected): DownloadFailure | null {
+export function verifyArrival(
+    state: Pick<DownloadState, "layers">,
+    expected: Expected
+): DownloadFailure | null {
     const entries = Object.entries(state.layers);
     if (entries.length === 0) return "size";
     if (expected.sha256) {
@@ -89,36 +150,63 @@ export function verifyArrival(state: Pick<DownloadState, "layers">, expected: Ex
         if (!layer) return "checksum";
         return layer.total === expected.sizeBytes ? null : "size";
     }
-    const largest = entries.reduce((best, entry) => (entry[1].total > best[1].total ? entry : best));
+    const largest = entries.reduce((best, entry) =>
+        entry[1].total > best[1].total ? entry : best
+    );
     // Without a hash, the size is all there is to compare: exact, as the Hub reports it.
     return largest[1].total === expected.sizeBytes ? null : "size";
 }
 
 function foldLine(state: DownloadState, line: string, expected: Expected): DownloadState {
-    let parsed: { status?: unknown; digest?: unknown; total?: unknown; completed?: unknown; error?: unknown };
+    let parsed: {
+        status?: unknown;
+        digest?: unknown;
+        total?: unknown;
+        completed?: unknown;
+        error?: unknown;
+    };
     try {
         parsed = JSON.parse(line) as typeof parsed;
     } catch {
         return state;
     }
     if (typeof parsed !== "object" || parsed === null) return state;
-    if (typeof parsed.error === "string") return { ...state, phase: "failed", code: failureOf(parsed.error) };
+    if (typeof parsed.error === "string")
+        return { ...state, phase: "failed", code: failureOf(parsed.error) };
     if (parsed.status === "success") {
         const failed = verifyArrival(state, expected);
-        return failed ? { ...state, phase: "failed", code: failed } : { ...state, phase: "done", code: null };
+        return failed
+            ? { ...state, phase: "failed", code: failed }
+            : { ...state, phase: "done", code: null };
     }
     if (typeof parsed.status === "string" && parsed.status.startsWith("verifying")) {
         return { ...state, phase: "verifying", verified: true };
     }
-    if (typeof parsed.digest === "string" && /^sha256:[0-9a-f]{64}$/.test(parsed.digest) && typeof parsed.total === "number" && parsed.total > 0) {
+    if (
+        typeof parsed.digest === "string" &&
+        /^sha256:[0-9a-f]{64}$/.test(parsed.digest) &&
+        typeof parsed.total === "number" &&
+        parsed.total > 0
+    ) {
         const total = Math.floor(parsed.total);
-        const completed = typeof parsed.completed === "number" ? Math.max(0, Math.min(Math.floor(parsed.completed), total)) : 0;
+        const completed =
+            typeof parsed.completed === "number"
+                ? Math.max(0, Math.min(Math.floor(parsed.completed), total))
+                : 0;
         const before = state.layers[parsed.digest];
         // A resumed layer starts from what is on disk; a line never goes backwards.
-        const layer = { total, completed: Math.max(completed, before && before.total === total ? before.completed : 0) };
-        return { ...state, phase: "downloading", layers: { ...state.layers, [parsed.digest]: layer } };
+        const layer = {
+            total,
+            completed: Math.max(completed, before && before.total === total ? before.completed : 0)
+        };
+        return {
+            ...state,
+            phase: "downloading",
+            layers: { ...state.layers, [parsed.digest]: layer }
+        };
     }
-    if (state.phase === "queued" && typeof parsed.status === "string") return { ...state, phase: "downloading" };
+    if (state.phase === "queued" && typeof parsed.status === "string")
+        return { ...state, phase: "downloading" };
     return state;
 }
 
@@ -127,7 +215,11 @@ function foldLine(state: DownloadState, line: string, expected: Expected): Downl
  * phase leaves it as it is: a pause of a finished download, a line after a
  * cancel, a resume of one still running. Pure.
  */
-export function step(state: DownloadState, event: DownloadEvent, expected: Expected): DownloadState {
+export function step(
+    state: DownloadState,
+    event: DownloadEvent,
+    expected: Expected
+): DownloadState {
     switch (event.type) {
         case "start":
             // Nothing is known until Ollama's first line.
@@ -142,7 +234,13 @@ export function step(state: DownloadState, event: DownloadEvent, expected: Expec
             if (state.phase === "paused") return { ...state, phase: "queued", code: null };
             if (state.phase === "failed") {
                 const clean = state.code === "checksum" || state.code === "size";
-                return { ...state, phase: "queued", code: null, verified: false, layers: clean ? {} : state.layers };
+                return {
+                    ...state,
+                    phase: "queued",
+                    code: null,
+                    verified: false,
+                    layers: clean ? {} : state.layers
+                };
             }
             return state;
         case "cancel":
@@ -150,7 +248,9 @@ export function step(state: DownloadState, event: DownloadEvent, expected: Expec
         case "ended":
             return ACTIVE.has(state.phase) ? { ...state, phase: "failed", code: "offline" } : state;
         case "fail":
-            return ACTIVE.has(state.phase) ? { ...state, phase: "failed", code: event.code } : state;
+            return ACTIVE.has(state.phase)
+                ? { ...state, phase: "failed", code: event.code }
+                : state;
     }
 }
 
@@ -163,14 +263,20 @@ export const DISK_MARGIN_BYTES = 1024 ** 3;
  * write, with a margin. Unknown free space is allowed - Ollama answers "no
  * space" itself, and that becomes a `disk` failure. Pure.
  */
-export function admitDownload(input: { freeDiskBytes: number | undefined; sizeBytes: number; pendingBytes: number }): "disk" | null {
+export function admitDownload(input: {
+    freeDiskBytes: number | undefined;
+    sizeBytes: number;
+    pendingBytes: number;
+}): "disk" | null {
     if (input.freeDiskBytes === undefined) return null;
     const needed = input.sizeBytes * 1.05 + input.pendingBytes + DISK_MARGIN_BYTES;
     return input.freeDiskBytes >= needed ? null : "disk";
 }
 
 /** What downloads under way still have to write. Pure. */
-export function pendingBytes(downloads: readonly { state: Pick<DownloadState, "phase" | "layers">; expected: Expected }[]): number {
+export function pendingBytes(
+    downloads: readonly { state: Pick<DownloadState, "phase" | "layers">; expected: Expected }[]
+): number {
     return downloads.reduce((sum, entry) => {
         if (FINAL.has(entry.state.phase)) return sum;
         const { received } = progressOf(entry.state);

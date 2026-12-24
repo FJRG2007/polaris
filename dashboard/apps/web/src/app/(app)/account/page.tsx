@@ -20,6 +20,7 @@
  * views.
  */
 
+import { Suspense } from "react";
 import { cn, settingType } from "@polaris/ui";
 import { getTranslations } from "@/lib/i18n/request";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
@@ -37,6 +38,8 @@ import {
 } from "@/lib/profile-service";
 import { getSetting } from "@/lib/setting-store";
 import { getProfileStyle } from "@/lib/profile-style-service";
+import { unlockedDecorations } from "@/lib/recap/unlocks";
+import { YearCard } from "@/components/year-recap/year-card";
 import {
     usernameChangeAllowedAt,
     usernameCooldownDays,
@@ -62,6 +65,7 @@ function cooldownLeft(
 
 export default async function AccountPage() {
     const session = await requireUser();
+    const unlocked = await unlockedDecorations(session.id);
     const t = await getTranslations("account");
     const [user, photo, banner, style, organizations, shown] = await Promise.all([
         prisma.user.findUnique({
@@ -110,12 +114,14 @@ export default async function AccountPage() {
             : undefined;
 
     return (
-        <div className="mx-auto flex max-w-2xl flex-col gap-4">
+        <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
             <div data-tour="settings.profile">
                 <h1 className="text-[1.0625rem] font-semibold tracking-tight">
                     {t("profile.page.title")}
                 </h1>
-                <p className={cn(settingType.body, "text-muted-foreground")}>{t("profile.page.intro")}</p>
+                <p className={cn(settingType.body, "text-muted-foreground")}>
+                    {t("profile.page.intro")}
+                </p>
             </div>
             <ProfileView
                 name={user?.name ?? session.name}
@@ -140,7 +146,11 @@ export default async function AccountPage() {
                 hasPhoto={photo !== null}
                 hasBanner={banner !== null}
                 initial={style}
+                unlocked={unlocked}
             />
+            <Suspense fallback={null}>
+                <YearCard userId={session.id} />
+            </Suspense>
             <DetailsCard
                 headline={user?.headline ?? ""}
                 pronouns={user?.pronouns ?? ""}

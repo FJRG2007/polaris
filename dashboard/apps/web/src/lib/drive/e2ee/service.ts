@@ -15,9 +15,61 @@ import { sealedChatServed } from "@/lib/chat/e2ee/flag";
 import { decryptSecret, encryptSecret } from "@polaris/storage";
 import { RECOVERY_CODE_LOCK_ID } from "@/lib/chat/e2ee/account-keys";
 
-/** Whether encrypted Drive is served here, read on every call so a test can switch it per case. */
+/** How long the answer to "is anything sealed in Drive here" is kept: it is asked on every request while the feature is off. */
+const SEALED_TTL_MS = 30_000;
+const SEALED_KEPT = Symbol.for("polaris.drive.e2ee.sealed");
+const sealedHolder = globalThis as { [SEALED_KEPT]?: { at: number; sealed: boolean } };
+
+/**
+ * Whether anything on this instance is end-to-end encrypted in Drive: a
+ * sealed node, or an account whose switch is on. Once true it stays true for
+ * the life of the process; a read that fails keeps the last answer, and with
+ * none says no for this one call only (nothing is kept, so the next call asks
+ * again).
+ */
+async function driveSealedAnywhere(): Promise<boolean> {
+    const kept = sealedHolder[SEALED_KEPT];
+    if (kept && (kept.sealed || Date.now() - kept.at < SEALED_TTL_MS)) return kept.sealed;
+    try {
+        const [node, account] = await Promise.all([
+            prisma.driveE2eeNode.findFirst({ select: { id: true } }),
+            prisma.driveE2eeAccount.findFirst({ where: { state: { in: ["migrating", "on"] } }, select: { userId: true } })
+        ]);
+        const sealed = !!node || !!account;
+        sealedHolder[SEALED_KEPT] = { at: Date.now(), sealed };
+        return sealed;
+    } catch (caught) {
+        if (kept) return kept.sealed;
+        console.error("drive e2ee: could not tell whether anything is sealed:", caught);
+        return false;
+    }
+}
+
+/** Forget the kept answer; for tests. */
+export function forgetDriveSealed(): void {
+    sealedHolder[SEALED_KEPT] = undefined;
+}
+
+/**
+ * Whether encrypted Drive is served here, read on every call so a test can
+ * switch it per case. It does not follow sealed chat's rollout: the account
+ * keys it needs are served whenever it is (`accountKeysServed`), so switching
+ * a chat pilot off never hides an encrypted file.
+ */
 export async function driveE2eeServed(): Promise<policy.DriveE2eeServed> {
-    return policy.driveE2eeStateFrom(process.env.POLARIS_INTERNAL_DRIVE_E2EE, policy.DRIVE_E2EE_DEFAULT_ON, await sealedChatServed());
+    const value = process.env.POLARIS_INTERNAL_DRIVE_E2EE;
+    const direct = policy.driveE2eeStateFrom(value, policy.DRIVE_E2EE_DEFAULT_ON, false);
+    if (direct !== "off") return direct;
+    return policy.driveE2eeStateFrom(value, policy.DRIVE_E2EE_DEFAULT_ON, await driveSealedAnywhere());
+}
+
+/**
+ * Whether the account-key routes (`/api/e2ee/keys`, the key log) answer: while
+ * sealed chat is served, and while encrypted Drive is, since the Drive key is
+ * sealed under the account key and opened with the same locks.
+ */
+export async function accountKeysServed(): Promise<boolean> {
+    return (await sealedChatServed()) || (await driveE2eeServed()) !== "off";
 }
 
 export interface DriveAccountState {
@@ -34,6 +86,7 @@ export interface DriveAccountState {
         readonly hpkePublicKey: Uint8Array;
         readonly envelope: Uint8Array;
         readonly rootEnvelope: Uint8Array;
+        readonly rootSignature: Uint8Array | null;
     } | null;
     readonly items: Readonly<Record<policy.ItemState, number>>;
 }
@@ -43,7 +96,17 @@ export async function accountState(userId: string): Promise<DriveAccountState> {
         driveE2eeServed(),
         prisma.driveE2eeAccount.findUnique({
             where: { userId },
-            select: { dkVersion: true, akVersion: true, signPublicKey: true, hpkePublicKey: true, envelope: true, rootEnvelope: true, state: true, padding: true }
+            select: {
+                dkVersion: true,
+                akVersion: true,
+                signPublicKey: true,
+                hpkePublicKey: true,
+                envelope: true,
+                rootEnvelope: true,
+                rootSignature: true,
+                state: true,
+                padding: true
+            }
         }),
         prisma.chatAccountKey.findUnique({ where: { userId }, select: { akVersion: true } }),
         prisma.chatAccountKeyLock.findFirst({ where: { userId, kind: "recovery-code", lockId: RECOVERY_CODE_LOCK_ID }, select: { akVersion: true } }),
@@ -53,7 +116,7 @@ export async function accountState(userId: string): Promise<DriveAccountState> {
     for (const row of counts) if (row.state in items) items[row.state as policy.ItemState] = row._count._all;
     return {
         served,
-        state: policy.accountStateFrom(account?.state),
+        state: policy.effectiveAccountState(policy.accountStateFrom(account?.state), items),
         padding: account?.padding ?? true,
         // A kit saved for an older key version does not open the current one.
         hasRecoveryKit: !!chatKey && kit?.akVersion === chatKey.akVersion,
@@ -64,7 +127,8 @@ export async function accountState(userId: string): Promise<DriveAccountState> {
             signPublicKey: account.signPublicKey,
             hpkePublicKey: account.hpkePublicKey,
             envelope: account.envelope,
-            rootEnvelope: account.rootEnvelope
+            rootEnvelope: account.rootEnvelope,
+            rootSignature: account.rootSignature ?? null
         },
         items
     };
@@ -77,37 +141,94 @@ export async function accountState(userId: string): Promise<DriveAccountState> {
  */
 export async function createDriveKey(
     userId: string,
-    input: { dkVersion: number; akVersion: number; signPublicKey: Uint8Array; hpkePublicKey: Uint8Array; envelope: Uint8Array; rootEnvelope: Uint8Array }
-): Promise<"created" | "exists" | "stale"> {
+    input: {
+        dkVersion: number;
+        akVersion: number;
+        signPublicKey: Uint8Array;
+        hpkePublicKey: Uint8Array;
+        envelope: Uint8Array;
+        rootEnvelope: Uint8Array;
+        rootSignature?: Uint8Array;
+    }
+): Promise<"created" | "exists" | "stale" | "invalid"> {
     const chatKey = await prisma.chatAccountKey.findUnique({ where: { userId }, select: { akVersion: true } });
     if (!chatKey || chatKey.akVersion !== input.akVersion) return "stale";
+    // The browser is what relies on this signature; checked here too so a malformed one is never stored.
+    if (input.rootSignature && !(await driveKeys.verifyRootEnvelope(input.signPublicKey, input.rootSignature, { userId, dkVersion: input.dkVersion }, input.rootEnvelope)))
+        return "invalid";
+    const { rootSignature, ...rest } = input;
     const created = await prisma.driveE2eeAccount.createMany({
-        data: [{ userId, ...input, state: "off" }],
+        data: [{ userId, ...rest, rootSignature: rootSignature ?? null, state: "off" }],
         skipDuplicates: true
     });
     return created.count === 1 ? "created" : "exists";
 }
 
+/**
+ * Store the signature over the root envelope already there, made by a device
+ * that proved that root against the account's signed tree. Only onto an
+ * unsigned root of the Drive key version the device saw, and only a
+ * signature the published signing key verifies.
+ */
+export async function signRoot(userId: string, dkVersion: number, rootSignature: Uint8Array): Promise<"signed" | "stale" | "invalid"> {
+    const account = await prisma.driveE2eeAccount.findUnique({ where: { userId }, select: { dkVersion: true, signPublicKey: true, rootEnvelope: true, rootSignature: true } });
+    if (!account || account.dkVersion !== dkVersion || account.rootSignature) return "stale";
+    if (!(await driveKeys.verifyRootEnvelope(account.signPublicKey, rootSignature, { userId, dkVersion }, account.rootEnvelope))) return "invalid";
+    const stored = await prisma.driveE2eeAccount.updateMany({ where: { userId, dkVersion, rootSignature: null }, data: { rootSignature } });
+    return stored.count === 1 ? "signed" : "stale";
+}
+
+/**
+ * Replace an unsigned root with a new one the device made and signed. Only
+ * while the encrypted tree is empty: with nothing under the root, a new root
+ * key loses nothing, and the old one is never trusted.
+ */
+export async function replaceRoot(userId: string, dkVersion: number, rootEnvelope: Uint8Array, rootSignature: Uint8Array): Promise<"replaced" | "stale" | "invalid"> {
+    const account = await prisma.driveE2eeAccount.findUnique({ where: { userId }, select: { dkVersion: true, signPublicKey: true, rootSignature: true } });
+    if (!account || account.dkVersion !== dkVersion || account.rootSignature) return "stale";
+    if (!(await driveKeys.verifyRootEnvelope(account.signPublicKey, rootSignature, { userId, dkVersion }, rootEnvelope))) return "invalid";
+    const stored = await prisma.driveE2eeAccount.updateMany({
+        where: { userId, dkVersion, rootSignature: null, user: { driveE2eeNodes: { none: {} } } },
+        data: { rootEnvelope, rootSignature }
+    });
+    return stored.count === 1 ? "replaced" : "stale";
+}
+
 /** Move the account's switch, but only from the state the caller saw, so two tabs cannot race each other. */
-async function moveState(userId: string, from: ReadonlyArray<policy.AccountState>, to: policy.AccountState): Promise<boolean> {
-    const moved = await prisma.driveE2eeAccount.updateMany({ where: { userId, state: { in: [...from] } }, data: { state: to, stateAt: new Date() } });
+async function moveState(userId: string, from: ReadonlyArray<policy.AccountState>, to: policy.AccountState, emptyTree = false): Promise<boolean> {
+    const moved = await prisma.driveE2eeAccount.updateMany({
+        where: { userId, state: { in: [...from] }, ...(emptyTree ? { user: { driveE2eeNodes: { none: {} } } } : {}) },
+        data: { state: to, stateAt: new Date() }
+    });
     return moved.count === 1;
 }
 
-/** Turn encryption on: refused without a saved recovery kit (decision 3). */
+/**
+ * Turn encryption on: refused without a saved recovery kit (decision 3). It
+ * opens "Encrypted files"; nothing migrates the rest of the Drive yet, so the
+ * switch goes straight to on rather than to a migration nothing would run.
+ */
 export async function turnOn(userId: string): Promise<policy.MigrationRefusal | null> {
     const state = await accountState(userId);
     const refusal = policy.migrationRefusal({ served: state.served, hasDriveKey: !!state.key, hasRecoveryKit: state.hasRecoveryKit, state: state.state });
     if (refusal) return refusal;
-    return (await moveState(userId, ["off", "reverting"], "migrating")) ? null : "already-on";
+    return (await moveState(userId, ["off", "reverting"], "on")) ? null : "already-on";
 }
 
-/** "Turn encryption off": every file comes back, possible only while nothing has been purged. */
-export async function turnOff(userId: string): Promise<"not-on" | "purged" | null> {
-    const state = await accountState(userId);
-    const refusal = policy.revertRefusal({ state: state.state, purged: state.items.purged });
-    if (refusal) return refusal;
-    return (await moveState(userId, ["migrating", "on"], "reverting")) ? null : "not-on";
+/**
+ * "Turn encryption off", possible only while nothing has been purged and the
+ * encrypted tree is empty. With no migrated item to bring back the switch is
+ * simply off; `reverting` is kept for the day a migration has items to undo.
+ */
+export async function turnOff(userId: string): Promise<{ refusal: policy.RevertRefusal } | { state: policy.AccountState }> {
+    const [state, nodes] = await Promise.all([accountState(userId), prisma.driveE2eeNode.count({ where: { userId } })]);
+    const refusal = policy.revertRefusal({ state: state.state, purged: state.items.purged, nodes });
+    if (refusal) return { refusal };
+    const migrated = state.items.plain + state.items.sealed + state.items.verified;
+    const to: policy.AccountState = migrated > 0 ? "reverting" : "off";
+    if (await moveState(userId, ["migrating", "on"], to, true)) return { state: to };
+    // Refused by the empty-tree condition when a file landed after the count.
+    return { refusal: (await prisma.driveE2eeNode.count({ where: { userId } })) > 0 ? "has-files" : "not-on" };
 }
 
 export async function setPadding(userId: string, padding: boolean): Promise<boolean> {

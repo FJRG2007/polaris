@@ -123,6 +123,7 @@ vi.mock("@polaris/db", () => {
         },
         chatReaction: {
             findMany: async () => [],
+            groupBy: async () => [],
             findFirst: async () => null,
             findUnique: async () => null,
             create: async ({ data }: { data: Record<string, unknown> }) => {

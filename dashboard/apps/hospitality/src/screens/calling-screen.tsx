@@ -8,10 +8,11 @@
  */
 
 import { TOUCH } from "./touch";
+import { NumberTilesSkeleton } from "./skeleton-shapes";
 import { LoadFailed } from "./states";
 import { BellRing, ChefHat } from "lucide-react";
 import { useHospitalityLive } from "./live-client";
-import { Skeleton, cn, useToast } from "@polaris/ui";
+import { cn, useToast } from "@polaris/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CallingBoard, CallingNumber } from "../model/pickup";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
@@ -92,7 +93,7 @@ export function CallingScreen() {
                     <span className="truncate">{t("calling.preparing")}</span>
                 </h2>
                 {board === null ? (
-                    <Skeleton className="h-32" />
+                    <NumberTilesSkeleton />
                 ) : board.preparing.length === 0 ? (
                     <p className="text-muted-foreground">{t("calling.nonePreparing")}</p>
                 ) : (
@@ -109,7 +110,7 @@ export function CallingScreen() {
                     <span className="truncate">{t("calling.ready")}</span>
                 </h2>
                 {board === null ? (
-                    <Skeleton className="h-32" />
+                    <NumberTilesSkeleton />
                 ) : board.ready.length === 0 ? (
                     <p className="text-muted-foreground">{t("calling.noneReady")}</p>
                 ) : (

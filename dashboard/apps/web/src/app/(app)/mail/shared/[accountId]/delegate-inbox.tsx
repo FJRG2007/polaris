@@ -278,10 +278,11 @@ export function DelegateInbox({
     return (
         <>
             <div className="mb-4 flex min-w-0 flex-wrap items-center gap-2">
-                <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+                <p className="min-w-0 flex-[1_1_16rem] text-xs text-muted-foreground">
                     {t(`delegate.levelNote.${level}`)}
                 </p>
                 <Button
+                    className="ms-auto"
                     size="sm"
                     variant="outline"
                     disabled={!mayRespond || busy}
@@ -317,7 +318,7 @@ export function DelegateInbox({
                                 key={one.id}
                                 className="flex min-w-0 flex-wrap items-center gap-2 px-3 py-2"
                             >
-                                <span className="min-w-0 flex-1">
+                                <span className="min-w-0 flex-[1_1_16rem]">
                                     <span className="block truncate text-sm" title={one.subject}>
                                         {one.subject || t("delegate.noSubject")}
                                     </span>
@@ -328,7 +329,7 @@ export function DelegateInbox({
                                         {one.to.join(", ")}
                                     </span>
                                     {one.failure ? (
-                                        <span className="block break-words text-xs text-destructive">
+                                        <span className="block break-words text-xs text-danger">
                                             {one.failure}
                                         </span>
                                     ) : null}
@@ -340,6 +341,7 @@ export function DelegateInbox({
                                 </Badge>
                                 {one.state === "queued" ? (
                                     <Button
+                                        className="ms-auto"
                                         size="sm"
                                         variant="ghost"
                                         disabled={busy}
@@ -427,7 +429,7 @@ export function DelegateInbox({
                             onBlur={() => setTouched(true)}
                         />
                         {problem("to") ? (
-                            <span className="text-destructive">{t("delegate.errors.to")}</span>
+                            <span className="text-danger">{t("delegate.errors.to")}</span>
                         ) : null}
                     </label>
                     <label className="grid gap-1 text-xs">
@@ -438,7 +440,7 @@ export function DelegateInbox({
                             onChange={(event) => setDraft({ ...draft, cc: event.target.value })}
                         />
                         {problem("cc") ? (
-                            <span className="text-destructive">{t("delegate.errors.to")}</span>
+                            <span className="text-danger">{t("delegate.errors.to")}</span>
                         ) : null}
                     </label>
                     <label className="grid gap-1 text-xs">

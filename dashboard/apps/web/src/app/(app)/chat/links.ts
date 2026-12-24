@@ -11,6 +11,7 @@
  * and nowhere else. Same reason, and the same helper, as a task link.
  */
 
+import * as clipboard from "@polaris/ui/clipboard";
 import { saveFile } from "@/components/transfers/move-file";
 
 /** The conversation itself: a channel, a group chat or a direct message. */
@@ -43,19 +44,12 @@ export function threadRootFor<T extends { readonly id: string; readonly parentId
 }
 
 /**
- * Put something on the clipboard, or do nothing.
- *
- * There is no clipboard on an insecure origin and none in a document that is not
- * focused, and neither is a state worth interrupting somebody about - they will
- * see that nothing was copied and press it again.
+ * Put something on the clipboard; true only once it is there. When every way is
+ * refused the shared copy dialog shows the value to copy by hand, so a caller
+ * confirms on true and says nothing on false.
  */
-export async function copyText(value: string): Promise<void> {
-    if (!navigator.clipboard) return;
-    try {
-        await navigator.clipboard.writeText(value);
-    } catch {
-        // Refused. Nothing useful to say about it.
-    }
+export function copyText(value: string | PromiseLike<string>): Promise<boolean> {
+    return clipboard.copyText(value);
 }
 
 /**

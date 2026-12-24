@@ -10,6 +10,7 @@ import { NextResponse } from "next/server";
 import { readCappedBody } from "@/lib/request-body";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { polarCaller } from "@/lib/polar/access";
+import { polarShelfOrg } from "@/lib/polar/shelf";
 import { liveTurnBodySchema } from "@/lib/polar/live-voice";
 import { ensurePolarThread, savePolarMessages } from "@/lib/polar/threads";
 
@@ -41,16 +42,33 @@ export async function POST(request: Request): Promise<Response> {
     if (!body.success) return refuse("invalid", 400);
     const { threadId, parentId, temporary, projectId, user: said, assistant } = body.data;
 
-    const owned = await ensurePolarThread(user.id, threadId, said.text, null, projectId, temporary);
+    const owned = await ensurePolarThread(
+        user.id,
+        threadId,
+        said.text,
+        null,
+        projectId,
+        temporary,
+        null,
+        null,
+        await polarShelfOrg(user),
+        // A parent means the chat already had messages: a deleted one stays deleted.
+        parentId !== null
+    );
     if (!owned) return refuse("not_found", 404);
     const messages: UIMessage[] = [
         { id: said.id, role: "user", parts: [{ type: "text", text: said.text }] },
         { id: assistant.id, role: "assistant", parts: [{ type: "text", text: assistant.text }] }
     ];
     try {
-        await savePolarMessages(user.id, threadId, messages, (index) => (index === 0 ? parentId : said.id));
+        await savePolarMessages(user.id, threadId, messages, (index) =>
+            index === 0 ? parentId : said.id
+        );
     } catch (error) {
-        console.error("polar: could not save a live voice turn", error instanceof Error ? error.name : "error");
+        console.error(
+            "polar: could not save a live voice turn",
+            error instanceof Error ? error.name : "error"
+        );
         return refuse("failed", 500);
     }
     return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });

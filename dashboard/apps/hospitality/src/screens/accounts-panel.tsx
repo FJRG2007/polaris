@@ -7,6 +7,7 @@
  */
 
 import { TOUCH } from "./touch";
+import { ListSkeleton } from "./skeleton-shapes";
 import { useHospitalityFormat } from "./format";
 import { unwrap, useHospitalityT } from "./i18n";
 import { parsePrice } from "../model/catalog-csv";
@@ -16,7 +17,7 @@ import { useHospitalityLive } from "./live-client";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Banknote, CreditCard, Pencil, Plus, Search, Smartphone } from "lucide-react";
 import { readAccountsAction, saveAccountAction, settleAccountAction } from "../actions/till";
-import { Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Skeleton, useToast } from "@polaris/ui";
+import { Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, useToast } from "@polaris/ui";
 
 
 /** A venue's open accounts, reloaded when the till changes anywhere. */
@@ -54,7 +55,7 @@ function AccountList(props: { accounts: AccountView[] | null; failed: string | n
             </div>
         );
     }
-    if (!props.accounts) return <Skeleton className="h-24" />;
+    if (!props.accounts) return <ListSkeleton count={2} framed />;
     return (
         <div className="flex min-w-0 flex-col gap-2">
             {props.accounts.length > 5 ? (

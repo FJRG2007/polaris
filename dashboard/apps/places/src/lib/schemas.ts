@@ -170,7 +170,7 @@ const reachViaSchema = z
     .trim()
     .regex(/^(direct|server:[0-9a-f-]{36})$/i, "Choose where this camera is reached from");
 
-const cameraFieldsSchema = z.object({
+export const cameraFieldsSchema = z.object({
     name: z.string().trim().min(1, "Give it a name").max(64),
     /** The place it is in. Checked against this install's places before it is
      *  stored - an id in a form is a request, not a fact. */
@@ -436,7 +436,10 @@ export const devicePairingSchema = deviceAccountSchema.extend({
     // A Philips sign-in token is longer than a scanned code; nothing in the
     // state is a secret either way (`drivers/contract.ts`).
     state: z.record(z.string().max(64), z.string().max(4000)).default({}),
-    accountId: z.string().trim().max(64).optional()
+    accountId: z.string().trim().max(64).optional(),
+    /** Answer as soon as the sign-in is accepted and stored, before the devices
+     *  are read, so the screen can say so; `finishDevicePairingAction` reads them. */
+    defer: z.boolean().optional()
 });
 
 /** What somebody can change about a device here. The rest belongs to the account

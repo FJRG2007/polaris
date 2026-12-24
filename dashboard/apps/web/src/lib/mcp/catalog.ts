@@ -16,6 +16,7 @@
  * Server-only.
  */
 
+import * as core from "@polaris/core";
 import { MCP_SEARCH_PROVIDERS, MCP_TOOLS } from "./tools";
 import type { McpSearchProvider } from "./search";
 import type { McpServerFeatures } from "./resources";
@@ -103,7 +104,7 @@ export async function mcpSearchProviders(): Promise<McpSearchProvider[]> {
 export function scopesOf(tools: readonly McpTool<never>[]): McpScope[] {
     const used = new Set<McpScope>();
     for (const tool of tools) {
-        for (const scope of toolScopes(tool)) if (!isLegacyScope(scope)) used.add(scope);
+        for (const scope of toolScopes(tool)) if (!isLegacyScope(scope) && !core.isLegacyPermission(scope)) used.add(scope);
     }
     return orderScopes(used);
 }

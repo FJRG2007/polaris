@@ -121,7 +121,9 @@ export async function queuePositions(
         orderBy: { createdAt: "asc" },
         take: accounts.length * MAX_QUEUED_PER_ACCOUNT
     });
-    return rankWithinAccount([...rows].sort((a, b) => queueKey(a).getTime() - queueKey(b).getTime()));
+    return rankWithinAccount(
+        [...rows].sort((a, b) => queueKey(a).getTime() - queueKey(b).getTime())
+    );
 }
 
 /** 1-based rank of each row within its own account, in the order given. */
@@ -194,7 +196,11 @@ export function idleToRetire(
  * deployment-wide ceiling is never relieved at another person's expense.
  * Returns how many were stopped.
  */
-export async function makeRoom(userId: string | null, wanted = 1, now = Date.now()): Promise<number> {
+export async function makeRoom(
+    userId: string | null,
+    wanted = 1,
+    now = Date.now()
+): Promise<number> {
     if (!userId || wanted <= 0) return 0;
     const current = await capacity.sessionCapacity(userId);
     const target = idleToRetire(current.mine, current.perAccount, wanted, current.perAccount);
@@ -214,7 +220,12 @@ export async function makeRoom(userId: string | null, wanted = 1, now = Date.now
         // a message since the read above is no longer idle and is left alone.
         const won = await prisma.agentSession.updateMany({
             where: { ...where, id: row.id },
-            data: { state: "stopped", finishedAt: new Date(now), tokenHash: null }
+            data: {
+                state: "stopped",
+                finishedAt: new Date(now),
+                retiredAt: new Date(now),
+                tokenHash: null
+            }
         });
         if (won.count !== 1) continue;
         stopped += 1;
@@ -338,6 +349,23 @@ export interface Admission {
 }
 
 /**
+ * The workspace shelf a new session lands on: the one its caller named, or else
+ * the shelf of the session it was forked from or asked for by, so a fork or a
+ * sub-agent never drops out of the organization its parent works in. Personal
+ * when there is neither.
+ */
+async function shelfOf(input: sessions.SessionCreateInput): Promise<string | null> {
+    if (input.orgId !== undefined) return input.orgId;
+    const from = input.parentId ?? input.spawnedById ?? null;
+    if (!from) return null;
+    const parent = await prisma.agentSession.findUnique({
+        where: { id: from },
+        select: { orgId: true }
+    });
+    return parent?.orgId ?? null;
+}
+
+/**
  * Create a session and start it, or queue it when a ceiling is full.
  *
  * The one way a session comes into being, from the screen, from MCP and from an
@@ -353,7 +381,12 @@ export async function admitSession(
     // A start that named no environment runs in its person's default, or its
     // parent's (`defaultEnvironmentFor`): every path - a schedule, an
     // orchestration run, a fork - gets the same one the Code screen would.
-    const input = { ...requested, environmentId: await environmentsStore.defaultEnvironmentFor(requested) };
+    const orgId = await shelfOf(requested);
+    const input = {
+        ...requested,
+        orgId,
+        environmentId: await environmentsStore.defaultEnvironmentFor({ ...requested, orgId })
+    };
     // The person's own conversations that sit idle give their slot up first,
     // so a new session starts now instead of queueing behind them.
     await makeRoom(input.startedById).catch((error: unknown) => {
@@ -380,7 +413,9 @@ export async function admitSession(
     // Nor a session in an environment: its variables, script and network are
     // the boot's, and a spare booted before anybody picked one.
     const spare =
-        input.agentPermission?.length || input.environmentId ? null : await takeSpare(input.startedById, input);
+        input.agentPermission?.length || input.environmentId
+            ? null
+            : await takeSpare(input.startedById, input);
     const { session, token } = await sessions.createSession(
         spare ? { ...input, id: spare.id, hostId: spare.hostId } : input
     );
@@ -404,7 +439,11 @@ export async function admitSession(
  * waits in the queue like any start. Null when it had not ended (another tab
  * reopened it first), so a double send never starts two machines.
  */
-export async function reopenSession(sessionId: string, userId: string, prompt: string | null): Promise<Admission | null> {
+export async function reopenSession(
+    sessionId: string,
+    userId: string,
+    prompt: string | null
+): Promise<Admission | null> {
     await makeRoom(userId).catch((error: unknown) => {
         console.error(`[agent-queue] could not make room for ${userId}:`, error);
     });

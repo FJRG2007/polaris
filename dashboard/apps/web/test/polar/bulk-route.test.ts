@@ -39,6 +39,7 @@ vi.mock("@/lib/polar/threads", () => ({
         return (args[1] as string[]).length;
     }
 }));
+vi.mock("@/lib/polar/shelf", () => ({ polarShelfOrg: async () => ({ orgId: "org-a" }) }));
 vi.mock("@/lib/rate-limit-service", () => ({ rateLimit: async () => ({ ok: true }) }));
 vi.mock("@/lib/download-ticket", () => ({ downloadTicketHeaders: () => ({}) }));
 vi.mock("@/lib/polar/export", () => ({
@@ -85,9 +86,9 @@ describe("POST /api/polar/threads/bulk", () => {
         await post({ action: "move", ids: [id(1)], projectId: null });
         await post({ action: "archive", ids: [id(1), id(3)] });
         expect(state.changed).toEqual([
-            ["u1", [id(1)], { kind: "move", projectId: PROJECT }],
-            ["u1", [id(1)], { kind: "move", projectId: null }],
-            ["u1", [id(1), id(3)], { kind: "archive" }]
+            ["u1", [id(1)], { kind: "move", projectId: PROJECT }, { orgId: "org-a" }],
+            ["u1", [id(1)], { kind: "move", projectId: null }, { orgId: "org-a" }],
+            ["u1", [id(1), id(3)], { kind: "archive" }, undefined]
         ]);
     });
 

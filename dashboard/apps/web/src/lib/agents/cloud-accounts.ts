@@ -13,6 +13,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import type { TokenFetch } from "@/lib/agents/cloud-tokens";
 import { createModelKey, ownerHasModelKeyName, type KeyOwner } from "@/lib/agents/model-keys";
 import { checkCloudCredential, type CloudCheck } from "@/lib/polar/cloud-models";
+import { warmBedrockList } from "@/lib/polar/bedrock-list";
 import {
     digitaloceanAuthorizeUrl,
     readDigitaloceanReturn,
@@ -49,6 +50,8 @@ export async function addCloudAccount(
             ? { expiresAt: new Date(checked.credential.expires) }
             : {})
     });
+    // The picker's list for a new Bedrock key, read now rather than at its first open.
+    if (checked.credential.provider === "amazon-bedrock") void warmBedrockList(writeCloudSecret(checked.credential));
     return { ok: true, keyId: row.id };
 }
 

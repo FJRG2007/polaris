@@ -40,6 +40,8 @@ export const REMOTE_SEARCH_SCOPES = [
     // Records an installed app keeps (the CRM's companies, people and
     // opportunities), answered by that app.
     "records",
+    // Files in the drives the reader can open, walked where they are stored.
+    "files",
     ...CHAT_SEARCH_SCOPES
 ] as const;
 

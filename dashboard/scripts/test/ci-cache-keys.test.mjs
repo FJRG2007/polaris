@@ -5,12 +5,14 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 /**
- * Dashboard CI restores the built packages and the Next cache that
- * dashboard-cache.yml saves on main, and a cache is only found by its exact key.
- * The packages key lives once, in .github/actions/workspace-packages; the Next
- * key is written out where it is used, and one edited without the other is a
- * cache nobody ever hits, so CI quietly goes back to building everything. These
- * fail first.
+ * Dashboard CI restores the built packages that dashboard-cache.yml saves on
+ * main, and a cache is only found by its exact key. The packages key lives once,
+ * in .github/actions/workspace-packages; one written anywhere else is a cache
+ * nobody ever hits, so CI quietly goes back to building everything. These fail
+ * first.
+ *
+ * No web build in CI carries webpack's compile cache (BUG-0308): holding and
+ * serializing it took the compile worker to 14 GB on a 16 GB runner.
  */
 
 const workflows = join(
@@ -56,17 +58,17 @@ test("the packages key leaves out everything the build writes, and is saved as r
     assert.match(action, /if:\s*steps\.build\.outcome == 'success'/, "saved only after a build that passed");
 });
 
-test("pull requests restore the Next cache under the prefix main saves it with", () => {
-    const [used] = keys(ci, "next-");
-    const saved = keys(warm, "next-");
-    assert.ok(used, "the app build restores a Next cache");
-    assert.equal(saved.length, 2, "restored, then saved, under one key");
-    assert.equal(saved[0], saved[1]);
-    assert.equal(used, saved[0]);
-});
-
-test("the CI build and the warming build skip the same lint", () => {
-    const flag = /POLARIS_BUILD_SKIP_LINT:\s*"1"/;
-    assert.match(ci, flag);
-    assert.match(warm, flag);
+test("every web build in CI runs without the compile cache, and none restores one", () => {
+    let builds = 0;
+    for (const name of readdirSync(workflows).filter((file) => file.endsWith(".yml"))) {
+        const source = read(name);
+        assert.doesNotMatch(source, /path:\s*dashboard\/apps\/web\/\.next\/cache/, `${name} carries a Next cache`);
+        assert.deepEqual(keys(source, "next-"), [], `${name} keys a Next cache`);
+        // Each `npm run build -w @polaris/web` step, up to the next step.
+        for (const step of source.split(/\n\s*- /).filter((part) => /npm run build -w @polaris\/web/.test(part))) {
+            builds++;
+            assert.match(step, /POLARIS_BUILD_COMPILE_CACHE:\s*"off"/, `${name} builds the web app with the compile cache`);
+        }
+    }
+    assert.equal(builds, 3, "dashboard-ci.yml, chat-e2ee-e2e.yml and polar-code-e2e.yml");
 });

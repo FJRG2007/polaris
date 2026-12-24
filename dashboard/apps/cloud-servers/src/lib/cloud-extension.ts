@@ -18,6 +18,8 @@ export const cloudServersExtension: AppExtension = {
     // an organization's, rather than from its own screen.
     connectionsSlot: async (viewer) =>
         (await import("./connections-slot")).cloudConnectionsSlot(viewer),
+    // `cloud-power/1`: Remote desktops starts and stops a linked instance.
+    feedHandlers: async () => (await import("./power-feed")).cloudPowerFeeds,
     jobs: () => [
         {
             key: "cloud-servers-refresh",
@@ -26,6 +28,13 @@ export const cloudServersExtension: AppExtension = {
             everyMs: 60 * MINUTE,
             leaseMs: 30 * MINUTE,
             run: async () => (await import("./service")).refreshAll()
+        },
+        {
+            key: "cloud-servers-firewall",
+            // Ports opened on a server reach its provider firewall within a minute.
+            everyMs: MINUTE,
+            leaseMs: 5 * MINUTE,
+            run: async () => (await import("./service")).syncFirewalls()
         }
     ]
 };

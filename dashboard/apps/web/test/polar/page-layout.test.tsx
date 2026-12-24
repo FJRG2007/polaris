@@ -10,6 +10,7 @@
 import type { ReactNode } from "react";
 import { ToastProvider } from "@polaris/ui";
 import { MessagesWrapper } from "../setup/i18n";
+import { usePageNavOpener } from "@/components/page-nav-drawer";
 import polarMessages from "../../messages/en-US/polar.json";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -110,6 +111,12 @@ function Wrapper({ children }: { children: ReactNode }) {
 
 function mountPage() {
     return render(<PolarChat fullPage />, { wrapper: Wrapper });
+}
+
+/** Stands in for the top bar's menu button, which opens what the page registered. */
+function TopBarMenu() {
+    const open = usePageNavOpener();
+    return open ? <button type="button" data-page-nav="" aria-label="Open navigation" onClick={open} /> : null;
 }
 
 function narrowWindow() {
@@ -223,10 +230,11 @@ describe("the /polar sidebar", () => {
         expect(screen.getByText("Long ago")).toBeTruthy();
     });
 
-    it("opens the conversations in a drawer on a phone, with focus inside and Escape to close", async () => {
+    it("opens the conversations in a drawer from the top bar's menu button on a phone, with focus inside and Escape to close", async () => {
         narrowWindow();
-        mountPage();
-        const menu = await screen.findByRole("button", { name: "Show conversations" });
+        render(<><TopBarMenu /><PolarChat fullPage /></>, { wrapper: Wrapper });
+        const menu = await screen.findByRole("button", { name: "Open navigation" });
+        expect(screen.queryByRole("button", { name: "Show conversations" })).toBeNull();
         expect(screen.queryByText("Fresh one")).toBeNull();
         menu.focus();
         fireEvent.click(menu);

@@ -22,6 +22,8 @@ export interface Actor {
     readonly role?: DeviceRole;
     /** The staff profile serving on a shared device, when the venue asks who is serving. */
     readonly staffId?: string;
+    /** A Polaris instance admin (never a device): reaches every organization's shelf. */
+    readonly isAdmin?: boolean;
 }
 
 /**
@@ -33,6 +35,14 @@ export function ownVenue(actor: Actor, venueId: string | null | undefined): void
 }
 
 export const LIVE = ["open", "billed"];
+
+/**
+ * The payments that still stand on a check: a payment voided while the check
+ * was open (lib/corrections) stays as it was written and is left out of what
+ * the check has been paid. The shift's report reads every payment and every
+ * void, so the money of both is counted where it moved.
+ */
+export const STANDING = { voided: { is: null } } satisfies Prisma.HospitalityPaymentWhereInput;
 
 export interface AuditEntry {
     readonly venueId: string;
@@ -67,15 +77,29 @@ export function audit(tx: Prisma.TransactionClient, actor: Actor, entry: AuditEn
  * instead of overwriting it. Without it (adding lines, a payment: facts that
  * add up and never overwrite) the change always applies.
  */
-export async function touchOrder(tx: Prisma.TransactionClient, orderId: string, actor: Actor, seen?: number): Promise<void> {
+export async function touchOrder(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+    actor: Actor,
+    seen?: number
+): Promise<void> {
     const done = await tx.hospitalityOrder.updateMany({
-        where: { id: orderId, status: { in: LIVE }, ...(seen === undefined ? {} : { version: seen }) },
+        where: {
+            id: orderId,
+            status: { in: LIVE },
+            ...(seen === undefined ? {} : { version: seen })
+        },
         data: { version: { increment: 1 }, updatedByName: actor.name }
     });
     if (done.count === 0) {
-        const now = await tx.hospitalityOrder.findUnique({ where: { id: orderId }, select: { status: true } });
+        const now = await tx.hospitalityOrder.findUnique({
+            where: { id: orderId },
+            select: { status: true }
+        });
         if (!now) throw new HospitalityRefusal("orders.gone");
-        throw new HospitalityRefusal(LIVE.includes(now.status) ? "orders.changed" : "orders.closed");
+        throw new HospitalityRefusal(
+            LIVE.includes(now.status) ? "orders.changed" : "orders.closed"
+        );
     }
 }
 

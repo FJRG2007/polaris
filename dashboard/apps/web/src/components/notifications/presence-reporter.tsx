@@ -21,7 +21,7 @@
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
-import { attending } from "@/components/use-attention";
+import { attendingNow } from "@/components/use-attention";
 import { desktopBridge } from "@/lib/desktop-bridge";
 
 const ENDPOINT = "/api/notifications/presence";
@@ -114,13 +114,13 @@ export function PresenceReporter() {
          * wrong in the same direction.
          */
         function settle(): void {
-            if (attending(document.visibilityState, document.hasFocus())) report(true);
+            if (attendingNow()) report(true);
             else withdraw();
         }
 
         settle();
         const timer = setInterval(() => {
-            if (attending(document.visibilityState, document.hasFocus())) report(true);
+            if (attendingNow()) report(true);
         }, BEAT_MS);
         document.addEventListener("visibilitychange", settle);
         window.addEventListener("focus", settle);

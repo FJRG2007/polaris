@@ -58,6 +58,10 @@ pub struct BlockGrid {
     /// When true, `len_displayed()` caps its return value at the bottommost
     /// visible content row to trim trailing blank rows.
     trim_trailing_blank_rows: bool,
+
+    /// Truncated-row count the applied filter last ran against. Rows dropped from the front shift
+    /// every match, so the filter is rerun only when this count moves, not on every wakeup.
+    filtered_at_truncation: u64,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -110,6 +114,7 @@ impl BlockGrid {
             should_scan_for_secrets,
             cached_starts_with_input_buffer_sequence: Default::default(),
             trim_trailing_blank_rows: false,
+            filtered_at_truncation: 0,
         }
     }
 
@@ -151,6 +156,7 @@ impl BlockGrid {
             should_scan_for_secrets: self.should_scan_for_secrets,
             cached_starts_with_input_buffer_sequence: Default::default(),
             trim_trailing_blank_rows: false,
+            filtered_at_truncation: 0,
         }
     }
 
@@ -663,12 +669,15 @@ impl BlockGrid {
     ) {
         self.grid_handler_mut()
             .filter_lines(dfas, num_context_lines, invert_filter);
+        self.filtered_at_truncation = self.grid_handler().num_lines_truncated();
     }
 
-    /// Re-applies the filter to the blockgrid if it has truncated rows.
+    /// Re-applies the filter to the blockgrid if rows were truncated since it last ran.
     pub fn maybe_refilter_lines(&mut self) {
-        if self.grid_handler().num_lines_truncated() > 0 {
+        let truncated = self.grid_handler().num_lines_truncated();
+        if truncated != self.filtered_at_truncation {
             self.grid_handler_mut().refilter_lines();
+            self.filtered_at_truncation = truncated;
         }
     }
 

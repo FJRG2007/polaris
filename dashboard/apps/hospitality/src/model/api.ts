@@ -38,7 +38,7 @@ export type ApiErrorCode = keyof typeof API_ERRORS;
  * key): something that does not exist is 404, something that moved since the
  * caller read it is 409, anything else the rules refused is 422.
  */
-const CONFLICTS = new Set(["prices.moved", "orders.changed", "orders.closed", "reservations.closed", "reservations.wrongStatus", "reservations.tableBusy"]);
+const CONFLICTS = new Set(["prices.moved", "orders.changed", "orders.closed", "reservations.closed", "reservations.wrongStatus", "reservations.tableBusy", "posImport.done", "posImport.chunk"]);
 
 export function refusalCode(key: string): ApiErrorCode {
     if (/gone$/i.test(key) || key === "stock.noVenue") return "not_found";

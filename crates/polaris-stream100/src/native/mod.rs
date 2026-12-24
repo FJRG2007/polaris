@@ -13,6 +13,7 @@ use crate::audio::{AudioError, AudioSessions, Cached};
 use crate::ownership::Observed;
 
 pub mod input;
+pub mod keys;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub mod libusb;
 #[cfg(target_os = "linux")]

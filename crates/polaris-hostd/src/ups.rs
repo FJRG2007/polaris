@@ -306,15 +306,20 @@ impl SnmpSource {
 // NUT configuration
 // ---------------------------------------------------------------------------
 
+/// A unit with a serial number is matched by vendor, product and serial alone:
+/// pinning its bus too would keep the driver from finding it again after the
+/// kernel re-enumerates it elsewhere. Only a unit with no serial needs the bus
+/// to be told apart from a twin.
 fn usb_section(ups: &UsbUps) -> String {
     let mut out = format!(
-        "\n[{}]\n  driver = usbhid-ups\n  port = auto\n  vendorid = {}\n  productid = {}\n  bus = \"{}\"\n",
+        "\n[{}]\n  driver = usbhid-ups\n  port = auto\n  vendorid = {}\n  productid = {}\n",
         ups.id,
         safe_token(&ups.vendor_id),
-        safe_token(&ups.product_id),
-        safe_token(&ups.bus)
+        safe_token(&ups.product_id)
     );
-    if !ups.serial.is_empty() {
+    if ups.serial.is_empty() {
+        out.push_str(&format!("  bus = \"{}\"\n", safe_token(&ups.bus)));
+    } else {
         out.push_str(&format!("  serial = \"{}\"\n", ups.serial));
     }
     out
@@ -722,6 +727,79 @@ struct Supervisor {
     /// when it has anything to serve.
     applied_conf: Option<String>,
     last_check: Option<Instant>,
+    /// Per driver, how long `upsd` has reported it stale and how often it has
+    /// been restarted for it.
+    health: BTreeMap<String, Recovery>,
+}
+
+/// How long a driver may report no data before it is restarted. Long enough to
+/// ride out the brief stale answers a busy USB bus produces on its own.
+const STALE_GRACE: Duration = Duration::from_secs(45);
+/// The wait after the first restart; it doubles on each one after that.
+const RESTART_BACKOFF_MIN: Duration = Duration::from_secs(30);
+/// The longest wait between restarts of a driver that stays stale.
+const RESTART_BACKOFF_MAX: Duration = Duration::from_secs(300);
+
+/// The least time between restart number `restarts` and the next one.
+fn restart_backoff(restarts: u32) -> Duration {
+    if restarts == 0 {
+        return Duration::ZERO;
+    }
+    let factor = 1u32.checked_shl(restarts - 1).unwrap_or(u32::MAX);
+    RESTART_BACKOFF_MIN
+        .saturating_mul(factor)
+        .min(RESTART_BACKOFF_MAX)
+}
+
+/// Whether `upsd` refused a reading because the driver behind it has lost the
+/// device (or never reached it), rather than because `upsd` itself is down.
+fn driver_lost(error: &io::Error) -> bool {
+    let text = error.to_string();
+    text.starts_with("ERR DATA-STALE") || text.starts_with("ERR DRIVER-NOT-CONNECTED")
+}
+
+/// One driver's recovery state. A process that is alive but has lost its
+/// device is never restarted by `reconcile`, which only replaces drivers that
+/// exited, so a UPS unplugged for a moment could stay unread until hostd
+/// itself restarted.
+#[derive(Debug, Clone, Copy)]
+struct Recovery {
+    stale_since: Option<Instant>,
+    restarts: u32,
+    started: Instant,
+}
+
+impl Recovery {
+    fn new(now: Instant) -> Self {
+        Recovery {
+            stale_since: None,
+            restarts: 0,
+            started: now,
+        }
+    }
+
+    /// Record one reading; true when the driver should be restarted now. A
+    /// driver stale past the grace is restarted, then again after a wait that
+    /// doubles each time up to the cap; one that reads well for as long as the
+    /// cap since its last restart starts over from the shortest wait.
+    fn observe(&mut self, stale: bool, now: Instant) -> bool {
+        let since_start = now.saturating_duration_since(self.started);
+        if !stale {
+            self.stale_since = None;
+            if since_start >= RESTART_BACKOFF_MAX {
+                self.restarts = 0;
+            }
+            return false;
+        }
+        let stale_for = now.saturating_duration_since(*self.stale_since.get_or_insert(now));
+        let due = stale_for >= STALE_GRACE
+            && since_start >= STALE_GRACE.max(restart_backoff(self.restarts));
+        if due {
+            self.restarts = self.restarts.saturating_add(1);
+            self.started = now;
+        }
+        due
+    }
 }
 
 fn supervisor() -> &'static Mutex<Supervisor> {
@@ -736,6 +814,7 @@ fn supervisor() -> &'static Mutex<Supervisor> {
             upsd: None,
             applied_conf: None,
             last_check: None,
+            health: BTreeMap::new(),
         })
     })
 }
@@ -841,6 +920,8 @@ impl Supervisor {
                 stop(child);
             }
         }
+        self.health
+            .retain(|name, _| wanted.iter().any(|(w, _, _)| w == name));
         for (name, driver, section) in &wanted {
             let running = self
                 .drivers
@@ -851,6 +932,11 @@ impl Supervisor {
                     .args(["-F", "-u", "root", "-a", name])
                     .spawn()?;
                 self.drivers.insert(name.clone(), (child, section.clone()));
+                // A fresh driver gets its full grace before it can be judged.
+                if let Some(record) = self.health.get_mut(name) {
+                    record.started = Instant::now();
+                    record.stale_since = None;
+                }
             }
         }
         let upsd_running = self.upsd.as_mut().is_some_and(alive);
@@ -875,6 +961,47 @@ impl Supervisor {
             std::thread::sleep(Duration::from_millis(500));
         }
         Ok(())
+    }
+
+    /// Record what `upsd` answered for each driver read, and restart every
+    /// driver that has been stale for too long. `rediscover` re-reads the USB
+    /// bus first, so a unit the kernel re-enumerated on another port is looked
+    /// for where it is now. `upsd` keeps running: it reconnects to a driver's
+    /// socket by itself.
+    fn recover(
+        &mut self,
+        outcomes: &[(String, bool)],
+        rediscover: Option<&dyn Fn() -> Vec<UsbUps>>,
+    ) -> io::Result<()> {
+        let now = Instant::now();
+        let mut due = Vec::new();
+        for (name, stale) in outcomes {
+            if !self.drivers.contains_key(name) {
+                continue;
+            }
+            let record = self
+                .health
+                .entry(name.clone())
+                .or_insert_with(|| Recovery::new(now));
+            if record.observe(*stale, now) {
+                due.push((name.clone(), record.restarts));
+            }
+        }
+        if due.is_empty() {
+            return Ok(());
+        }
+        for (name, restarts) in &due {
+            eprintln!(
+                "polaris-hostd: UPS driver {name} has no data, restarting it (attempt {restarts})"
+            );
+            if let Some((child, _)) = self.drivers.remove(name) {
+                stop(child);
+            }
+        }
+        if let Some(discover) = rediscover {
+            self.usb = discover();
+        }
+        self.reconcile()
     }
 }
 
@@ -917,11 +1044,25 @@ pub fn list_usb(sys_usb: &Path) -> io::Result<Vec<(UsbUps, Result<Reading, Strin
             sup.reconcile()?;
         }
     }
-    Ok(found
+    let read: Vec<(UsbUps, io::Result<Reading>)> = found
         .into_iter()
         .map(|ups| {
-            let reading =
-                read_one(&ups.id).map_err(|_| no_reading("the UPS driver has no reading yet"));
+            let reading = read_one(&ups.id);
+            (ups, reading)
+        })
+        .collect();
+    let outcomes: Vec<(String, bool)> = read
+        .iter()
+        .map(|(ups, r)| (ups.id.clone(), r.as_ref().is_err_and(driver_lost)))
+        .collect();
+    {
+        let mut sup = supervisor().lock().unwrap_or_else(|p| p.into_inner());
+        sup.recover(&outcomes, Some(&|| discover_usb(sys_usb)))?;
+    }
+    Ok(read
+        .into_iter()
+        .map(|(ups, r)| {
+            let reading = r.map_err(|_| no_reading("the UPS driver has no reading yet"));
             (ups, reading)
         })
         .collect())
@@ -941,7 +1082,13 @@ pub fn read_snmp(source: SnmpSource) -> io::Result<Result<Reading, String>> {
             sup.reconcile()?;
         }
     }
-    Ok(read_one(&name).map_err(|_| no_reading("the SNMP UPS has not answered yet")))
+    let reading = read_one(&name);
+    let stale = reading.as_ref().is_err_and(driver_lost);
+    {
+        let mut sup = supervisor().lock().unwrap_or_else(|p| p.into_inner());
+        sup.recover(&[(name, stale)], None)?;
+    }
+    Ok(reading.map_err(|_| no_reading("the SNMP UPS has not answered yet")))
 }
 
 /// Make the SNMP UPSes this daemon drives exactly `sources`: one left out has
@@ -1375,8 +1522,84 @@ mod tests {
             serial: "CT0".into(),
             bus: "001".into(),
         };
-        let conf = render_ups_conf(&[ups], &[]);
-        assert!(conf.contains("[usb-0764-0601-ct0]\n  driver = usbhid-ups\n  port = auto\n  vendorid = 0764\n  productid = 0601\n  bus = \"001\"\n  serial = \"CT0\"\n"));
+        let conf = render_ups_conf(std::slice::from_ref(&ups), &[]);
+        assert!(conf.contains("[usb-0764-0601-ct0]\n  driver = usbhid-ups\n  port = auto\n  vendorid = 0764\n  productid = 0601\n  serial = \"CT0\"\n"));
+        // The serial names the unit; a pinned bus would lose it on re-enumeration.
+        assert!(!conf.contains("bus ="));
+
+        let twin = UsbUps {
+            id: "usb-0764-0601-1-2".into(),
+            serial: String::new(),
+            ..ups
+        };
+        let conf = render_ups_conf(&[twin], &[]);
+        assert!(conf.contains("  productid = 0601\n  bus = \"001\"\n"));
+        assert!(!conf.contains("serial ="));
+    }
+
+    #[test]
+    fn restarts_back_off_and_stop_growing_at_the_cap() {
+        let waits: Vec<u64> = (0..8).map(|n| restart_backoff(n).as_secs()).collect();
+        assert_eq!(waits, [0, 30, 60, 120, 240, 300, 300, 300]);
+        assert_eq!(restart_backoff(u32::MAX), RESTART_BACKOFF_MAX);
+    }
+
+    #[test]
+    fn only_a_lost_driver_counts_as_stale() {
+        assert!(driver_lost(&io::Error::other("ERR DATA-STALE")));
+        assert!(driver_lost(&io::Error::other("ERR DRIVER-NOT-CONNECTED")));
+        assert!(!driver_lost(&io::Error::other("ERR UNKNOWN-UPS")));
+        assert!(!driver_lost(&io::Error::new(
+            io::ErrorKind::ConnectionRefused,
+            "connection refused"
+        )));
+    }
+
+    #[test]
+    fn a_stale_driver_is_restarted_after_the_grace_then_less_often() {
+        let t0 = Instant::now();
+        let at = |s: u64| t0 + Duration::from_secs(s);
+        let mut r = Recovery::new(t0);
+        // A brief stale answer inside the grace is left alone.
+        assert!(!r.observe(true, at(0)));
+        assert!(!r.observe(true, at(30)));
+        assert!(!r.observe(false, at(40)));
+        assert!(!r.observe(true, at(60)));
+        assert!(!r.observe(true, at(100)));
+        // Stale for the whole grace: restart.
+        assert!(r.observe(true, at(105)));
+        assert_eq!(r.restarts, 1);
+        // Still stale: the next restart waits max(grace, backoff).
+        assert!(!r.observe(true, at(140)));
+        assert!(r.observe(true, at(150)));
+        assert!(!r.observe(true, at(200)));
+        assert!(r.observe(true, at(210)));
+        assert!(!r.observe(true, at(320)));
+        assert!(r.observe(true, at(330)));
+        assert_eq!(r.restarts, 4);
+        assert!(r.observe(true, at(570)));
+        assert!(!r.observe(true, at(860)));
+        assert!(r.observe(true, at(870)));
+        assert!(r.observe(true, at(1170)));
+        assert_eq!(r.restarts, 7);
+    }
+
+    #[test]
+    fn a_driver_that_reads_well_long_enough_starts_over() {
+        let t0 = Instant::now();
+        let at = |s: u64| t0 + Duration::from_secs(s);
+        let mut r = Recovery::new(t0);
+        assert!(!r.observe(true, at(0)));
+        assert!(r.observe(true, at(45)));
+        // Good again, but not for the whole cap: the count is kept.
+        assert!(!r.observe(false, at(100)));
+        assert_eq!(r.restarts, 1);
+        // Good for the cap since the last restart: the count resets.
+        assert!(!r.observe(false, at(400)));
+        assert_eq!(r.restarts, 0);
+        assert!(!r.observe(true, at(500)));
+        assert!(r.observe(true, at(545)));
+        assert_eq!(r.restarts, 1);
     }
 }
 

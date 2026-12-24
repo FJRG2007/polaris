@@ -249,6 +249,7 @@
             "title": "Juegos registrados",
             "description": "Cada juego que la app de escritorio te ha visto jugar, y los que añadiste. Desactiva uno y nunca se mostrará.",
             "nowPlaying": "Jugando ahora",
+            "nowUsing": "Usando ahora",
             "noneDetected": "Sin juego detectado",
             "addHint": "¿No ves tu juego? Añádelo abajo.",
             "added": "Tus juegos",

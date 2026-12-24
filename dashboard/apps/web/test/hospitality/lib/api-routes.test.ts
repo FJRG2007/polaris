@@ -80,6 +80,12 @@ vi.mock("@polaris-app/hospitality/src/lib/api-reads", () => ({
     readApiOrder: state.lib.readApiOrder,
     venueExists: vi.fn(async (id: string) => state.venues.has(id))
 }));
+// Every venue here is on the key owner's shelf; the shelf itself is tested on its own.
+vi.mock("@polaris-app/hospitality/src/lib/shelf", () => ({
+    venueFilter: async (venueId: string | null) => (venueId ? { venueId } : {}),
+    shelfForUser: async () => null,
+    venueShelfWhere: () => ({})
+}));
 vi.mock("@polaris-app/hospitality/src/lib/catalog", () => ({ readMenu: state.lib.readMenu, setAvailability: state.lib.setAvailability, setMenuPrice: state.lib.setMenuPrice }));
 vi.mock("@polaris-app/hospitality/src/lib/invoices", () => ({ INVOICE_PAGE_MAX: 100, readInvoicePage: state.lib.readInvoicePage, readInvoice: state.lib.readInvoice }));
 vi.mock("@polaris-app/hospitality/src/lib/reports", () => ({ readReport: state.lib.readReport, readAllVenues: state.lib.readAllVenues }));
@@ -148,7 +154,7 @@ describe("who may call", () => {
         key("hospitality.use");
         const answer = await invoices.GET(get("/invoices"));
         expect(answer.status).toBe(403);
-        expect(await error(answer)).toEqual({ code: "forbidden", message: 't:api.forbidden{"scope":"hospitality.manage"}' });
+        expect(await error(answer)).toEqual({ code: "forbidden", message: 't:api.forbidden{"scope":"hospitality.reports.read"}' });
         expect(state.lib.readInvoicePage).not.toHaveBeenCalled();
         key("hospitality.manage");
         expect((await venues.GET(get("/venues"))).status).toBe(403);
@@ -353,7 +359,7 @@ describe("answers", () => {
     it("reads the sales report over business days, for one venue or all of them", async () => {
         state.lib.readReport.mockResolvedValue({ venue: { id: VENUE }, totals: { sales: 1000 } });
         expect((await sales.GET(get(`/sales?venueId=${VENUE}&from=2026-11-01&to=2026-11-30`))).status).toBe(200);
-        expect(state.lib.readReport).toHaveBeenCalledWith(expect.objectContaining({ venueId: VENUE, preset: "custom", from: "2026-11-01", to: "2026-11-30" }));
+        expect(state.lib.readReport).toHaveBeenCalledWith(expect.objectContaining({ venueId: VENUE, preset: "custom", from: "2026-11-01", to: "2026-11-30" }), expect.anything(), {});
         expect(state.rateLimit).toHaveBeenCalledWith("hospitality.api.report:key-1", 20, 60_000);
         expect((await sales.GET(get("/sales?from=2026-02-30"))).status).toBe(400);
         state.lib.readAllVenues.mockResolvedValue({ venues: [], currencies: [], mixed: false, left: 0, reports: [{ big: true }] });
@@ -365,8 +371,8 @@ describe("answers", () => {
     it("reads stock a page at a time with the next cursor", async () => {
         state.lib.readItems.mockResolvedValue({ venue: { id: VENUE, name: "Bar", currency: "EUR" }, items: [{ id: ITEM, name: "Gin", onHand: 700 }], categories: [], value: 900, lowCount: 0, more: true });
         const body = (await (await items.GET(get(`/stock/items?venueId=${VENUE}&low=true`))).json()) as { nextCursor: string; data: unknown[] };
-        expect(state.lib.readItems).toHaveBeenCalledWith(expect.objectContaining({ venueId: VENUE, low: true, take: 100, after: null }));
+        expect(state.lib.readItems).toHaveBeenCalledWith(expect.objectContaining({ venueId: VENUE, low: true, take: 100, after: null }), {});
         await items.GET(get(`/stock/items?venueId=${VENUE}&cursor=${body.nextCursor}`));
-        expect(state.lib.readItems).toHaveBeenLastCalledWith(expect.objectContaining({ after: ITEM }));
+        expect(state.lib.readItems).toHaveBeenLastCalledWith(expect.objectContaining({ after: ITEM }), {});
     });
 });

@@ -291,7 +291,7 @@ export function CameraMode({
             </div>
             <p className="text-xs text-muted-foreground" role="status">
                 {error ? (
-                    <span className="text-destructive">{error}</span>
+                    <span className="text-danger">{error}</span>
                 ) : !canCamera ? (
                     t("camera.unsupported")
                 ) : running && lines.length === 0 ? (

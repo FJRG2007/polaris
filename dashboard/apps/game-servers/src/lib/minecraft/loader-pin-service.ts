@@ -25,6 +25,7 @@ import { reachedReady } from "../crash-loop";
 import { gameOfServer } from "@polaris/core";
 import { editionOf, withServerContainer } from "./service";
 import { readContainerBytes } from "../container-files";
+import { MODPACK_MANIFEST_PATH, packLoaderFromManifest } from "./modrinth";
 import { fetchLoaderVersions } from "./loader-versions";
 
 const { listEnvVars, setEnvVars } = host.envVarService;
@@ -220,6 +221,22 @@ async function readManifest(
         readContainerBytes(server, pin.manifestPath(spec))
     ).catch(() => null);
     return bytes ? bytes.toString("utf8") : null;
+}
+
+/**
+ * The loader a Modrinth modpack server's pack runs on, from the manifest the
+ * image wrote when it installed the pack. Null before the first start, on a pack
+ * from another platform, and whenever the server cannot be reached - the caller
+ * browses every loader then rather than refusing.
+ */
+export async function readPackLoader(
+    ownerId: string,
+    installedAppId: string
+): Promise<string | null> {
+    const bytes = await withServerContainer(ownerId, installedAppId, (server) =>
+        readContainerBytes(server, MODPACK_MANIFEST_PATH)
+    ).catch(() => null);
+    return packLoaderFromManifest(bytes ? bytes.toString("utf8") : null);
 }
 
 /**

@@ -9,6 +9,7 @@
  */
 
 import { TOUCH, TOUCH_ROW } from "./touch";
+import { FieldsSkeleton, LinesSkeleton } from "./skeleton-shapes";
 import { useHospitalityFormat } from "./format";
 import { useEffect, useState } from "react";
 import { ExternalLink, FileText, Printer } from "lucide-react";
@@ -18,7 +19,7 @@ import type { InvoiceView } from "../model/invoices";
 import { CustomerFields, EMPTY_CUSTOMER, type CustomerDraft } from "./invoice-fields";
 import { customerProblem } from "../model/invoice-schemas";
 import { issueInvoiceAction, printInvoiceAction, readCheckInvoicesAction } from "../actions/invoices";
-import { Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Skeleton, useToast } from "@polaris/ui";
+import { Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, useToast } from "@polaris/ui";
 
 export function InvoiceButton(props: { orderId: string; ticketNo: string | null; disabled?: boolean }) {
     const t = useHospitalityT();
@@ -88,8 +89,8 @@ export function InvoiceDialog(props: { orderId: string; ticketNo: string | null;
                         <p role="alert" className="text-sm text-danger">{failure}</p>
                     ) : invoices === undefined ? (
                         <div className="flex flex-col gap-2" aria-busy>
-                            <Skeleton className="h-10 w-full" />
-                            <Skeleton className="h-40 w-full" />
+                            <FieldsSkeleton count={2} />
+                            <LinesSkeleton count={4} />
                         </div>
                     ) : full ? (
                         <div className="flex min-w-0 flex-col gap-3" data-invoice={full.number}>
@@ -155,4 +156,17 @@ export function InvoiceDialog(props: { orderId: string; ticketNo: string | null;
             </DialogContent>
         </Dialog>
     );
+}
+
+/**
+ * The invoice offered right after paying (the venue's drawer settings turn it
+ * on per way to pay): `offer` opens the same dialog as the paid check's
+ * "Invoice" button; render `dialog` once on the screen.
+ */
+export function useInvoiceOffer() {
+    const [open, setOpen] = useState<{ orderId: string; ticketNo: string | null } | null>(null);
+    return {
+        dialog: open ? <InvoiceDialog orderId={open.orderId} ticketNo={open.ticketNo} onClose={() => setOpen(null)} /> : null,
+        offer: (orderId: string, ticketNo: string | null) => setOpen({ orderId, ticketNo })
+    };
 }

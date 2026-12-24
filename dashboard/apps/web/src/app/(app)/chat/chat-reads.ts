@@ -59,10 +59,16 @@ export const callsOutside = (signal?: AbortSignal) =>
         signal
     );
 
-export const editHistory = (messageId: string, proof?: string | null, signal?: AbortSignal) =>
+export const editHistory = (
+    messageId: string,
+    proof?: string | null,
+    signal?: AbortSignal,
+    /** The `nextCursor` of the page before; none for the newest page. */
+    cursor?: string | null
+) =>
     readPoll<Answer<typeof actionsModule.editHistoryAction>>(
         "/api/chat/edit-history",
-        { messageId, ...(proof ? { proof } : {}) },
+        { messageId, ...(proof ? { proof } : {}), ...(cursor ? { cursor } : {}) },
         signal
     );
 

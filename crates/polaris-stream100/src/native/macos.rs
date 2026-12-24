@@ -871,6 +871,7 @@ impl AudioSessions for CoreAudioOutput {
                 program: program_of(process, pid),
                 pid: pid.max(0) as u32,
                 system: false,
+                idle: false,
                 volume: app.map_or(100, |app| app.volume),
                 muted: app.is_some_and(|app| app.muted),
             });

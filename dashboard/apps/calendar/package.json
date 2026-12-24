@@ -6,7 +6,7 @@
     "description": "Calendar: Polaris's own calendars and the ones people link from Google, Microsoft and CalDAV, with invitations and booking pages. An installable Polaris app.",
     "polaris": {
         "id": "calendar",
-        "hostApi": "1.2",
+        "hostApi": "1.14",
         "extension": "src/lib/calendar-extension.ts#calendarExtension",
         "slot": "src/screens/extension-slot.tsx#CalendarSlot",
         "integrations": {
@@ -938,7 +938,36 @@
                         "es-ES": "En {calendar}."
                     }
                 }
-            ]
+            ],
+            "keywords": [],
+            "permissionDefs": [],
+            "automationSteps": [],
+            "automationNodes": [],
+            "notificationKinds": [],
+            "mcpTools": [],
+            "mcpSearch": [],
+            "mcpResources": [],
+            "mcpPrompts": [],
+            "polarTools": [],
+            "launcherCommands": [],
+            "chatCommands": [],
+            "chatComponents": [],
+            "deepLinks": [],
+            "auditTypes": [],
+            "userSettingsAt": null,
+            "apiRoutes": [
+                "/api/calendar"
+            ],
+            "provides": {
+                "overviewCards": [],
+                "deckActions": [
+                    "calendar.timer"
+                ],
+                "automationNodes": [],
+                "backupSources": [],
+                "favorites": false,
+                "searchRecords": false
+            }
         }
     },
     "dependencies": {

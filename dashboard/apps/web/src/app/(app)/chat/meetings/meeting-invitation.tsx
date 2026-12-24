@@ -193,7 +193,7 @@ export function CopyInvitationButton({ meeting }: { meeting: MeetingSummary }) {
             variant="secondary"
             title={t("meetingInvites.copyInvitationHint")}
             onClick={async () => {
-                await copyText(text(meeting));
+                if (!(await copyText(text(meeting)))) return;
                 setCopied(true);
                 window.setTimeout(() => setCopied(false), 2000);
             }}
@@ -220,7 +220,7 @@ export function JoinCodeBadge({ code }: { code: string }) {
             title={t("meetingInvites.copyCode")}
             aria-label={t("meetingInvites.copyCodeNamed", { code: shown })}
             onClick={async () => {
-                await copyText(shown);
+                if (!(await copyText(shown))) return;
                 setCopied(true);
                 window.setTimeout(() => setCopied(false), 2000);
             }}

@@ -38,6 +38,7 @@
 
 import * as polarisLogin from "./polaris-login";
 import { versionAtLeast } from "./version-compare";
+import { isModpackType, withoutOptionalSeed } from "./runtime";
 import { anticheatMovedTo, withoutAnticheatBuild } from "./polaris-anticheat";
 import { hasSymbiote, symbioteMovedTo, withoutSymbiote } from "./symbiote";
 import { soundsHoldPlugin, soundsMovedTo } from "./sounds-env";
@@ -450,7 +451,22 @@ export async function guardForSave(
         soundsMovedTo(current, nextSoftware, nextVersion, mods(afterAnticheat))
     );
     // Symbiote, off a release it does not load on.
-    return overlay(afterSounds, symbioteMovedTo(nextSoftware, nextVersion, mods(afterSounds)));
+    const afterSymbiote = overlay(
+        afterSounds,
+        symbioteMovedTo(nextSoftware, nextVersion, mods(afterSounds))
+    );
+    // A move onto a modpack drops the plugin seed: the pack brings its own mods,
+    // and LuckPerms left on the list resolves to a modded build that kicks every
+    // player on NeoForge 1.21.1.
+    if (!software || !isModpackType(software)) return afterSymbiote;
+    const listed =
+        afterSymbiote.find((entry) => entry.key === PROJECTS_KEY)?.value ??
+        current.get(PROJECTS_KEY) ??
+        "";
+    const cleaned = withoutOptionalSeed(listed);
+    return cleaned === listed
+        ? afterSymbiote
+        : overlay(afterSymbiote, new Map([[PROJECTS_KEY, cleaned]]));
 }
 
 /** The saved list without a guard its software and release cannot load, as a

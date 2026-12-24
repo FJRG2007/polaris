@@ -27,6 +27,7 @@
  * themselves appear in is the same list read from the top.
  */
 
+import { forgetKeyLimit } from "@/lib/polar/router/health";
 import { prisma } from "@polaris/db";
 import { loadEnv } from "@polaris/config";
 import { getSetting, setSetting } from "@/lib/setting-store";
@@ -37,7 +38,13 @@ import {
     ANTHROPIC_HEADERS_ENV,
     ANTHROPIC_WORKSPACE_HEADER
 } from "@/lib/agents/agent-providers";
-import { agentSignins, isSigninRow, isSigninSlug, SIGNIN_PREFIX, signinSlug } from "@/lib/agents/agent-signins";
+import {
+    agentSignins,
+    isSigninRow,
+    isSigninSlug,
+    SIGNIN_PREFIX,
+    signinSlug
+} from "@/lib/agents/agent-signins";
 import {
     encryptSecret,
     decryptSecret,
@@ -50,16 +57,26 @@ import { keyStrategyFor, orderByStrategy } from "@/lib/agents/key-strategy";
 import { enabledKeyless, keylessSecret } from "@/lib/polar/keyless";
 import { keyHint } from "@/lib/agents/key-hint";
 import { readOAuthSecret, spendableSecret } from "@/lib/agents/provider-oauth";
-import { cloudBearer, readCloudSecret } from "@/lib/agents/cloud-credentials";
+import {
+    assertCloudSecretReadable,
+    cloudBearer,
+    readCloudSecret,
+    type CloudCredential
+} from "@/lib/agents/cloud-credentials";
 import { freshLogin } from "@/lib/agents/provider-login-refresh";
+import {
+    INSTANCE,
+    isOrgOwner,
+    orgKeyOwner,
+    ownerData,
+    ownerWhere,
+    type KeyOwner,
+    type KeyOwnerScope
+} from "@/lib/agents/key-owner";
+import { readAudience, type KeyAudience } from "@/lib/agents/key-audience";
+import { audienceReader } from "@/lib/agents/key-audience-read";
 
-/** Whose keys a call is about: an account, or the deployment itself. */
-export type KeyOwner = string | null;
-
-/** The deployment's own keys, which belong to no account and outlive all of
- *  them. Named rather than written as a bare null at every call site, because
- *  "the instance" is the thing being said. */
-export const INSTANCE: KeyOwner = null;
+export { INSTANCE, orgKeyOwner, type KeyOwner, type OrgKeyOwner } from "@/lib/agents/key-owner";
 
 /** Whether an account with no key of its own may run on the deployment's. */
 const SHARE_KEY = "agents.keys.shareInstance";
@@ -108,6 +125,10 @@ export interface ModelKeyView {
     keyHint: string;
     /** What the periodic health probe last learned (`key-probe.ts`). */
     probe?: KeyProbeView;
+    /** Who may spend it, for a deployment or organization key
+     *  (`key-audience.ts`); everyone when every list is empty. Null when the
+     *  stored value no longer reads, which admits nobody. */
+    audience?: KeyAudience | null;
 }
 
 /** The columns a screen may see. Everything absent from here is either the
@@ -128,7 +149,8 @@ const VIEW_SELECT = {
     keyHint: true,
     probeState: true,
     probedAt: true,
-    probeQuota: true
+    probeQuota: true,
+    audience: true
 } as const;
 
 function toView(row: {
@@ -148,6 +170,7 @@ function toView(row: {
     probeState?: string | null;
     probedAt?: Date | null;
     probeQuota?: string | null;
+    audience?: string;
 }): ModelKeyView {
     const cooling = row.coolingUntil && row.coolingUntil > new Date() ? row.coolingUntil : null;
     return {
@@ -164,7 +187,8 @@ function toView(row: {
         coolingUntil: cooling?.toISOString() ?? null,
         coolingReason: cooling ? row.coolingReason : null,
         keyHint: row.keyHint ?? "",
-        probe: probeViewOf(row)
+        probe: probeViewOf(row),
+        audience: readAudience(row.audience)
     };
 }
 
@@ -214,14 +238,16 @@ function parseConfig(json: string): Record<string, unknown> {
  *  would look like Polaris lost it. */
 export async function listModelKeys(owner: KeyOwner): Promise<ModelKeyView[]> {
     const rows = await prisma.userModelKey.findMany({
-        where: { userId: owner },
+        where: ownerWhere(owner),
         select: VIEW_SELECT,
         orderBy: [...BY_PRIORITY]
     });
     const missing = rows.filter((row) => row.keyHint === null).map((row) => row.id);
     if (missing.length === 0) return rows.map(toView);
     const filled = await backfillKeyHints(missing);
-    return rows.map((row) => toView(filled.has(row.id) ? { ...row, keyHint: filled.get(row.id)! } : row));
+    return rows.map((row) =>
+        toView(filled.has(row.id) ? { ...row, keyHint: filled.get(row.id)! } : row)
+    );
 }
 
 /**
@@ -235,7 +261,14 @@ export async function listModelKeys(owner: KeyOwner): Promise<ModelKeyView[]> {
 async function backfillKeyHints(ids: string[]): Promise<Map<string, string>> {
     const rows = await prisma.userModelKey.findMany({
         where: { id: { in: ids }, keyHint: null },
-        select: { id: true, provider: true, config: true, encryptedSecret: true, secretNonce: true, secretKeyId: true }
+        select: {
+            id: true,
+            provider: true,
+            config: true,
+            encryptedSecret: true,
+            secretNonce: true,
+            secretKeyId: true
+        }
     });
     const filled = new Map<string, string>();
     for (const row of rows) {
@@ -245,7 +278,10 @@ async function backfillKeyHints(ids: string[]): Promise<Map<string, string>> {
     }
     await Promise.all(
         [...filled].map(([id, hint]) =>
-            prisma.userModelKey.updateMany({ where: { id, keyHint: null }, data: { keyHint: hint } })
+            prisma.userModelKey.updateMany({
+                where: { id, keyHint: null },
+                data: { keyHint: hint }
+            })
         )
     );
     return filled;
@@ -255,7 +291,7 @@ async function backfillKeyHints(ids: string[]): Promise<Map<string, string>> {
  *  such key. Never returns the credential - only what to check it against. */
 export async function providerOfModelKey(owner: KeyOwner, id: string): Promise<string | null> {
     const row = await prisma.userModelKey.findFirst({
-        where: { id, userId: owner },
+        where: { id, ...ownerWhere(owner) },
         select: { provider: true }
     });
     return row?.provider ?? null;
@@ -269,7 +305,7 @@ export async function heldModelKey(
     id: string
 ): Promise<{ secret: string | null; workspaceId: string | null } | null> {
     const row = await prisma.userModelKey.findFirst({
-        where: { id, userId: owner },
+        where: { id, ...ownerWhere(owner) },
         select: {
             id: true,
             provider: true,
@@ -281,7 +317,38 @@ export async function heldModelKey(
     });
     if (!row) return null;
     const secret = readSecret(row);
-    return { secret: secret === null ? null : spendableSecret(secret), workspaceId: workspaceOf(row.config) };
+    return {
+        secret: secret === null ? null : spendableSecret(secret),
+        workspaceId: workspaceOf(row.config)
+    };
+}
+
+/** The stored cloud credential of one of this owner's keys, for the server to
+ *  merge an edit with - never handed to a screen. `credential` is null when the
+ *  row is not in the structured form (a raw key) or cannot be decrypted here;
+ *  the whole result is null when the owner holds no such key. */
+export async function heldCloudCredential(
+    owner: KeyOwner,
+    id: string
+): Promise<{ provider: string; credential: CloudCredential | null } | null> {
+    const row = await prisma.userModelKey.findFirst({
+        where: { id, ...ownerWhere(owner) },
+        select: {
+            id: true,
+            provider: true,
+            config: true,
+            encryptedSecret: true,
+            secretNonce: true,
+            secretKeyId: true
+        }
+    });
+    if (!row) return null;
+    const secret = readSecret(row);
+    const credential = secret === null ? null : readCloudSecret(secret);
+    return {
+        provider: row.provider,
+        credential: credential?.provider === row.provider ? credential : null
+    };
 }
 
 /**
@@ -337,7 +404,7 @@ export async function ownerHasModelKeyName(
     exceptId?: string
 ): Promise<boolean> {
     const rows = await prisma.userModelKey.findMany({
-        where: { userId: owner },
+        where: ownerWhere(owner),
         select: { id: true, name: true }
     });
     const wanted = name.trim().toLowerCase();
@@ -361,7 +428,7 @@ export async function ownerHasModelSecret(
     );
     const row = await prisma.userModelKey.findFirst({
         where: {
-            userId: owner,
+            ...ownerWhere(owner),
             provider,
             secretFingerprint: fingerprint,
             ...(exceptId ? { id: { not: exceptId } } : {})
@@ -387,7 +454,7 @@ export async function storedSecretIndexes(
         secretFingerprint(entry.secret.trim(), fingerprintScope(entry.provider), masterKey)
     );
     const rows = await prisma.userModelKey.findMany({
-        where: { userId: owner, secretFingerprint: { in: [...new Set(prints)] } },
+        where: { ...ownerWhere(owner), secretFingerprint: { in: [...new Set(prints)] } },
         select: { provider: true, secretFingerprint: true },
         take: entries.length * 2
     });
@@ -401,7 +468,11 @@ export async function storedSecretIndexes(
 
 /** The names this owner's keys already use, for naming imported ones. */
 export async function modelKeyNames(owner: KeyOwner, take = 2_000): Promise<Set<string>> {
-    const rows = await prisma.userModelKey.findMany({ where: { userId: owner }, select: { name: true }, take });
+    const rows = await prisma.userModelKey.findMany({
+        where: ownerWhere(owner),
+        select: { name: true },
+        take
+    });
     return new Set(rows.map((row) => row.name.toLowerCase()));
 }
 
@@ -425,14 +496,15 @@ export async function createModelKey(
         expiresAt?: Date | null;
     }
 ): Promise<ModelKeyView> {
+    assertCloudSecretReadable(input.provider, input.secret);
     const last = await prisma.userModelKey.findFirst({
-        where: { userId: owner },
+        where: ownerWhere(owner),
         orderBy: { priority: "desc" },
         select: { priority: true }
     });
     const row = await prisma.userModelKey.create({
         data: {
-            userId: owner,
+            ...ownerData(owner),
             provider: input.provider,
             name: input.name,
             priority: (last?.priority ?? -1) + 1,
@@ -468,10 +540,11 @@ export async function updateModelKey(
     }
 ): Promise<boolean> {
     const held = await prisma.userModelKey.findFirst({
-        where: { id, userId: owner },
+        where: { id, ...ownerWhere(owner) },
         select: { provider: true, config: true }
     });
     if (!held) return false;
+    assertCloudSecretReadable(held.provider, input.secret);
 
     // The gateway's fingerprint takes in its endpoint, so a key rewritten
     // alongside a new endpoint has to be fingerprinted against the new one.
@@ -507,7 +580,7 @@ export async function setModelKeyEnabled(
     enabled: boolean
 ): Promise<boolean> {
     const result = await prisma.userModelKey.updateMany({
-        where: { id, userId: owner },
+        where: { id, ...ownerWhere(owner) },
         data: { enabled }
     });
     return result.count > 0;
@@ -521,8 +594,23 @@ export async function setModelKeyLimits(
     limits: KeyLimits
 ): Promise<boolean> {
     const result = await prisma.userModelKey.updateMany({
-        where: { id, userId: owner },
+        where: { id, ...ownerWhere(owner) },
         data: { limits: JSON.stringify(limits) }
+    });
+    return result.count > 0;
+}
+
+/** Set who may spend one of a deployment's or organization's keys
+ *  (`key-audience.ts`). False when the owner holds no such key. The caller has
+ *  checked every id in it against the owner (`audienceRefusal`). */
+export async function setModelKeyAudience(
+    owner: KeyOwner,
+    id: string,
+    audience: string
+): Promise<boolean> {
+    const result = await prisma.userModelKey.updateMany({
+        where: { id, ...ownerWhere(owner) },
+        data: { audience }
     });
     return result.count > 0;
 }
@@ -531,14 +619,16 @@ export async function setModelKeyLimits(
  *  when its cool-down ends. False when it holds no such key. */
 export async function clearModelKeyCooling(owner: KeyOwner, id: string): Promise<boolean> {
     const result = await prisma.userModelKey.updateMany({
-        where: { id, userId: owner },
+        where: { id, ...ownerWhere(owner) },
         data: { coolingUntil: null, coolingReason: null }
     });
+    // The router holds a named limit in memory too.
+    if (result.count > 0) forgetKeyLimit(id);
     return result.count > 0;
 }
 
 export async function deleteModelKey(owner: KeyOwner, id: string): Promise<boolean> {
-    const result = await prisma.userModelKey.deleteMany({ where: { id, userId: owner } });
+    const result = await prisma.userModelKey.deleteMany({ where: { id, ...ownerWhere(owner) } });
     return result.count > 0;
 }
 
@@ -552,7 +642,7 @@ export async function deleteModelKey(owner: KeyOwner, id: string): Promise<boole
  */
 export async function reorderModelKeys(owner: KeyOwner, ids: string[]): Promise<void> {
     const rows = await prisma.userModelKey.findMany({
-        where: { userId: owner },
+        where: ownerWhere(owner),
         select: { id: true },
         orderBy: [...BY_PRIORITY]
     });
@@ -616,7 +706,8 @@ export async function probeCandidates(now: Date, take: number): Promise<ProbeCan
     });
     return rows.map((row) => {
         const read = readSecret(row);
-        const plain = read !== null && read !== "" && !readOAuthSecret(read) && !readCloudSecret(read);
+        const plain =
+            read !== null && read !== "" && !readOAuthSecret(read) && !readCloudSecret(read);
         return {
             id: row.id,
             userId: row.userId,
@@ -641,9 +732,18 @@ export async function probeCandidates(now: Date, take: number): Promise<ProbeCan
 export async function revealModelKeys(
     owner: KeyOwner,
     take: number
-): Promise<Array<{ id: string; provider: string; name: string; secret: string | null; limits: KeyLimits; config: Record<string, unknown> }>> {
+): Promise<
+    Array<{
+        id: string;
+        provider: string;
+        name: string;
+        secret: string | null;
+        limits: KeyLimits;
+        config: Record<string, unknown>;
+    }>
+> {
     const rows = await prisma.userModelKey.findMany({
-        where: { userId: owner, NOT: { provider: { startsWith: SIGNIN_PREFIX } } },
+        where: { ...ownerWhere(owner), NOT: { provider: { startsWith: SIGNIN_PREFIX } } },
         select: {
             id: true,
             provider: true,
@@ -683,6 +783,8 @@ interface StoredKey {
     limits?: string;
     coolingUntil?: Date | null;
     coolingReason?: string | null;
+    /** Who may spend it (`key-audience.ts`); "" is everyone. */
+    audience?: string;
 }
 
 /**
@@ -694,7 +796,7 @@ interface StoredKey {
  */
 async function storedKeys(owner: KeyOwner): Promise<StoredKey[]> {
     return prisma.userModelKey.findMany({
-        where: { userId: owner, ...spendable() },
+        where: { ...ownerWhere(owner), ...spendable() },
         select: {
             id: true,
             provider: true,
@@ -705,10 +807,32 @@ async function storedKeys(owner: KeyOwner): Promise<StoredKey[]> {
             name: true,
             limits: true,
             coolingUntil: true,
-            coolingReason: true
+            coolingReason: true,
+            audience: true
         },
         orderBy: [...BY_PRIORITY]
     });
+}
+
+/** The deployment's spendable keys this person may spend: none when the
+ *  deployment does not share them. */
+async function instanceKeysFor(
+    userId: string | null,
+    admit = audienceReader(userId)
+): Promise<StoredKey[]> {
+    if (!(await instanceKeysAreShared())) return [];
+    return admit(await storedKeys(INSTANCE), null);
+}
+
+/** An organization's spendable keys this person may spend; none without an
+ *  organization. The caller has confirmed the person acts for it. */
+async function orgKeysFor(
+    userId: string | null,
+    orgId: string | null,
+    admit = audienceReader(userId)
+): Promise<StoredKey[]> {
+    if (!orgId) return [];
+    return admit(await storedKeys(orgKeyOwner(orgId)), orgId);
 }
 
 /**
@@ -781,10 +905,12 @@ export async function connectedProviders(): Promise<string[]> {
 
 /** Provider and config of an owner's spendable keys, in their order. Enough to
  *  say which providers are covered without decrypting anything. */
-async function activeKeys(owner: KeyOwner): Promise<Array<{ provider: string; config: string }>> {
+async function activeKeys(
+    owner: KeyOwner
+): Promise<Array<{ provider: string; config: string; audience: string }>> {
     return prisma.userModelKey.findMany({
-        where: { userId: owner, ...spendable() },
-        select: { provider: true, config: true },
+        where: { ...ownerWhere(owner), ...spendable() },
+        select: { provider: true, config: true, audience: true },
         orderBy: [...BY_PRIORITY]
     });
 }
@@ -810,19 +936,36 @@ function usableProviders(keys: Array<{ provider: string; config: string }>): str
     return providers;
 }
 
-/** Which of the two owners a provider's credential would come from. */
+/**
+ * Who pays for a provider's credential: "own" is money that is not the
+ * deployment's - the person's own keys and, after them, those of the
+ * organization they act for - and "instance" is the deployment's. An
+ * organization's key is told apart by the `orgId` its credential carries; it is
+ * not the deployment's billing, so it needs no `polar.spend` and counts against
+ * no deployment ceiling.
+ */
 export type KeySource = "own" | "instance";
 
-/** Where each provider's credential comes from for this person, provider slug to
- *  source, in the order the account would have them tried. A provider absent from
- *  the map has no credential at all. */
-export async function keySourcesFor(userId: string): Promise<Map<string, KeySource>> {
-    const [own, instance, shared] = await Promise.all([
+/**
+ * Where each provider's credential comes from for this person, provider slug to
+ * source, in the order the account would have them tried: their own, then the
+ * organization's when `orgId` names the one they act for (already checked
+ * against its roster), then the deployment's. A provider absent from the map
+ * has no credential at all. Organization and deployment keys count only where
+ * their audience admits the person.
+ */
+export async function keySourcesFor(
+    userId: string,
+    orgId: string | null = null
+): Promise<Map<string, KeySource>> {
+    const admit = audienceReader(userId);
+    const [own, org, instance, shared] = await Promise.all([
         // Expired keys are not credentials. Counting one would say a provider is
         // covered by this account and stop the deployment's key from stepping in
         // underneath it.
         activeKeys(userId),
-        activeKeys(INSTANCE),
+        orgId ? activeKeys(orgKeyOwner(orgId)).then((rows) => admit(rows, orgId)) : [],
+        activeKeys(INSTANCE).then((rows) => admit(rows, null)),
         instanceKeysAreShared()
     ]);
 
@@ -830,6 +973,9 @@ export async function keySourcesFor(userId: string): Promise<Map<string, KeySour
     // key always wins the entry.
     const sources = new Map<string, KeySource>();
     for (const provider of usableProviders(own)) sources.set(provider, "own");
+    for (const provider of usableProviders(org)) {
+        if (!sources.has(provider)) sources.set(provider, "own");
+    }
     if (shared) {
         for (const provider of usableProviders(instance)) {
             if (!sources.has(provider)) sources.set(provider, "instance");
@@ -841,6 +987,25 @@ export async function keySourcesFor(userId: string): Promise<Map<string, KeySour
         if (!sources.has(provider)) sources.set(provider, "instance");
     }
     return sources;
+}
+
+/**
+ * The providers one owner's keys reach for this person, read the way a chat
+ * reads them (`chatCredentialsFor`): their own keys only when the owner is
+ * them, an organization's or the deployment's where the key's audience admits
+ * them, and the deployment's only while it shares them. What a providers
+ * table's Test asks before it offers itself.
+ */
+export async function providersReachedFrom(userId: string, owner: KeyOwner): Promise<Set<string>> {
+    const admit = audienceReader(userId);
+    let rows: Array<{ provider: string; config: string; audience: string }>;
+    if (owner === INSTANCE) {
+        if (!(await instanceKeysAreShared())) return new Set();
+        rows = await admit(await activeKeys(INSTANCE), null);
+    } else if (isOrgOwner(owner)) rows = await admit(await activeKeys(owner), owner.orgId);
+    else if (owner === userId) rows = await activeKeys(owner);
+    else return new Set();
+    return new Set(usableProviders(rows));
 }
 
 /**
@@ -859,9 +1024,8 @@ export async function keySourcesFor(userId: string): Promise<Map<string, KeySour
  */
 export async function runSecretsFor(userId: string | null): Promise<Record<string, string> | null> {
     try {
-        const shared = await instanceKeysAreShared();
         const own = userId ? await storedKeys(userId) : [];
-        const instance = shared ? await storedKeys(INSTANCE) : [];
+        const instance = await instanceKeysFor(userId);
 
         const secrets: Record<string, string> = {};
         const used: string[] = [];
@@ -931,29 +1095,47 @@ export interface ChatCredential {
     /** Set for a subscription login: what the vendor said at sign-in (an API
      *  address, an instance). */
     oauth?: Record<string, string>;
+    /** Set for an organization's key: the organization that owns it. */
+    orgId?: string;
 }
 
 /**
  * The credential a chat with this person spends for one provider: their own key
- * first, then the deployment's when it shares them - the order every run uses.
- * `payer` narrows it to one of the two when the person picked who pays. Null
- * when nothing usable is stored, or the store could not be read.
+ * first, then the organization's they act for, then the deployment's when it
+ * shares them - the order every run uses. `payer` narrows it to their own and
+ * the organization's keys, or to the deployment's, when the person picked who
+ * pays. Null when nothing usable is stored, or the store could not be read.
  */
 export async function chatCredentialFor(
     userId: string,
     provider: string,
-    payer: KeySource | null = null
+    payer: KeySource | null = null,
+    options: CredentialOptions = {}
 ): Promise<ChatCredential | null> {
-    const [first] = await chatCredentialsFor(userId, provider, payer, 1);
+    const [first] = await chatCredentialsFor(userId, provider, payer, 1, options);
     if (!first) return null;
     if (first.keyId) await noteUsed([first.keyId]);
     return first;
 }
 
+/** Which shared owners a credential read may reach beyond the person's own. */
+export interface CredentialOptions {
+    /** The organization the call acts for, already confirmed on its roster;
+     *  its keys are tried after the person's own. Null or absent reads none. */
+    orgId?: string | null;
+    /** False leaves the deployment's keys and keyless providers out, for a
+     *  person not allowed to spend them. */
+    instance?: boolean;
+    /** One owner's keys and nobody else's: the person's own (`account`) or
+     *  the organization's (`org`). Absent reads the usual order. */
+    only?: KeyOwnerScope | null;
+}
+
 /**
  * Every credential a chat with this person may spend for one provider, in the
- * order they are tried: their own keys in their order, then the deployment's
- * when it shares them. What Polar's router walks when one key is refused or has
+ * order they are tried: their own keys in their order, then the organization's
+ * the call acts for, then the deployment's when it shares them. Organization
+ * and deployment keys are read only where their audience admits the person. What Polar's router walks when one key is refused or has
  * spent its allowance. `most` stops reading once that many decrypted. Empty
  * when nothing usable is stored, or the store could not be read. Marks none of
  * them used: the router does, for the one that answered.
@@ -962,49 +1144,86 @@ export async function chatCredentialsFor(
     userId: KeyOwner,
     provider: string,
     payer: KeySource | null = null,
-    most = Number.POSITIVE_INFINITY
+    most = Number.POSITIVE_INFINITY,
+    options: CredentialOptions = {}
 ): Promise<ChatCredential[]> {
     const found: ChatCredential[] = [];
+    const only = options.only ?? null;
+    const instanceAllowed = options.instance !== false && only === null;
     try {
-        const owners: Array<[KeySource, KeyOwner]> = [];
+        const admit = audienceReader(typeof userId === "string" ? userId : null);
+        const owners: Array<[KeySource, KeyOwner, () => Promise<StoredKey[]>]> = [];
         // The deployment asking about its own keys reads them whether or not
         // members share them.
-        if (userId === INSTANCE) owners.push(["instance", INSTANCE]);
-        else {
-            if (payer !== "instance") owners.push(["own", userId]);
-            if (payer !== "own" && (await instanceKeysAreShared())) owners.push(["instance", INSTANCE]);
+        if (userId === INSTANCE) owners.push(["instance", INSTANCE, () => storedKeys(INSTANCE)]);
+        else if (typeof userId === "string") {
+            const orgId = options.orgId ?? null;
+            if (payer !== "instance") {
+                if (only !== "org") owners.push(["own", userId, () => storedKeys(userId)]);
+                if (orgId && only !== "account")
+                    owners.push([
+                        "own",
+                        orgKeyOwner(orgId),
+                        () => orgKeysFor(userId, orgId, admit)
+                    ]);
+            }
+            if (instanceAllowed && payer !== "own")
+                owners.push(["instance", INSTANCE, () => instanceKeysFor(userId, admit)]);
         }
-        for (const [source, owner] of owners) {
+        for (const [source, owner, read] of owners) {
             // An owner who spreads calls over this provider's keys has every
             // key read and then ordered (`key-strategy.ts`); failover stops
             // reading at `most`, as it always did.
             const strategy = await keyStrategyFor(owner, provider);
             const limit = strategy === "failover" ? most : Number.POSITIVE_INFINITY;
             const mine: ChatCredential[] = [];
-            for (const row of await storedKeys(owner)) {
+            for (const row of await read()) {
                 if (found.length + mine.length >= limit) break;
                 if (row.provider !== provider) continue;
                 const read = readSecret(row);
                 if (read === null) continue;
                 const { secret, oauth } = await unwrapLogin(row, read);
                 const credential = credentialOf(row, source, secret, oauth);
-                if (credential) mine.push(credential);
+                if (credential)
+                    mine.push(
+                        isOrgOwner(owner) ? { ...credential, orgId: owner.orgId } : credential
+                    );
             }
             found.push(...(await orderByStrategy(owner, provider, mine)));
             if (found.length >= most) return found.slice(0, most);
         }
         // A keyless provider the administrator switched on answers last, after
         // every stored key (`polar/keyless.ts`).
-        if (payer !== "own" && found.length < most) {
+        if (instanceAllowed && payer !== "own" && found.length < most) {
             const anonymous = await keylessSecret(provider);
             if (anonymous !== null) {
-                found.push({ provider, source: "instance", secret: anonymous, baseUrl: null, gatewayModel: null });
+                found.push({
+                    provider,
+                    source: "instance",
+                    secret: anonymous,
+                    baseUrl: null,
+                    gatewayModel: null
+                });
             }
         }
         return found;
     } catch {
         return found;
     }
+}
+
+/** The rows of a mixed read (a person's own and the deployment's) this person
+ *  may spend: their own always, the deployment's where its audience admits them. */
+async function sharedAdmitted<T extends { userId: string | null; audience?: string }>(
+    rows: T[],
+    userId: string | null
+): Promise<T[]> {
+    const shared = await audienceReader(userId)(
+        rows.filter((row) => row.userId === null),
+        null
+    );
+    const kept = new Set(shared);
+    return rows.filter((row) => row.userId !== null || kept.has(row));
 }
 
 /** One stored row as a chat credential, or null when it cannot serve a chat:
@@ -1140,15 +1359,15 @@ export async function sessionSecretsFor(
     const secrets = await runSecretsFor(userId);
     if (secrets === null) return null;
     try {
-        const shared = await instanceKeysAreShared();
         const own = userId ? await storedKeys(userId) : [];
-        const instance = shared ? await storedKeys(INSTANCE) : [];
+        const instance = await instanceKeysFor(userId);
         const used: string[] = [];
         for (const signin of agentSignins()) {
             // A login kept in an account folder lives in its owner's home, which
             // nobody else's session mounts: only the person's own rows count.
             const picked =
-                firstUsable(own, signin.slug) ?? (signin.folder ? null : firstUsable(instance, signin.slug));
+                firstUsable(own, signin.slug) ??
+                (signin.folder ? null : firstUsable(instance, signin.slug));
             if (!picked || !picked.secret) continue;
             secrets[signin.env] = (await unwrapLogin(picked.row, picked.secret)).secret;
             used.push(picked.row.id);
@@ -1157,6 +1376,168 @@ export async function sessionSecretsFor(
         return secrets;
     } catch {
         return null;
+    }
+}
+
+/** The rows of one sign-in a person may spend, best first: their own, then the
+ *  deployment's where it shares them and the login is not kept in a home. */
+async function signinRows(userId: string, env: string): Promise<StoredKey[]> {
+    const signin = agentSignins().find((entry) => entry.env === env);
+    if (!signin) return [];
+    const select = {
+        id: true,
+        provider: true,
+        config: true,
+        encryptedSecret: true,
+        secretNonce: true,
+        secretKeyId: true,
+        name: true,
+        limits: true,
+        coolingUntil: true,
+        coolingReason: true,
+        audience: true
+    } as const;
+    const read = (owner: KeyOwner) =>
+        prisma.userModelKey.findMany({
+            where: { ...ownerWhere(owner), provider: signin.slug, ...spendable() },
+            select,
+            orderBy: [...BY_PRIORITY],
+            take: 10
+        });
+    const own = await read(userId);
+    if (own.length > 0 || signin.folder || !(await instanceKeysAreShared())) return own;
+    return audienceReader(userId)(await read(INSTANCE), null);
+}
+
+/**
+ * The secret a session would sign one agent in with (`sessionSecretsFor`'s
+ * choice for that variable), for something outside a session that runs the
+ * same tool: a Polar Chat turn on the person's Claude subscription run on the
+ * server. Null when nothing usable is stored or the store could not be read.
+ */
+export async function signinSecretFor(
+    userId: string,
+    env: string,
+    accountId?: string
+): Promise<string | null> {
+    try {
+        const rows = await signinRows(userId, env);
+        // One named row of the sign-in (an account), else the first by priority.
+        const picked = firstUsable(
+            accountId ? rows.filter((row) => row.id === accountId) : rows,
+            signinSlug(env)
+        );
+        if (!picked?.secret) return null;
+        const secret = (await unwrapLogin(picked.row, picked.secret)).secret;
+        await noteUsed([picked.row.id]);
+        return secret;
+    } catch {
+        return null;
+    }
+}
+
+/** `coolingReason` of a sign-in the issuer refused for good: the person has to
+ *  sign in again. Cleared by any write of a new secret. */
+export const SIGNIN_EXPIRED_REASON = "signin";
+
+/** A stored sign-in row as the renewal of its login reads it. */
+export interface SigninRow {
+    readonly id: string;
+    /** The name the person gave the account. */
+    readonly name: string;
+    readonly provider: string;
+    readonly config: string;
+    readonly secret: string;
+    /** The stored ciphertext: a write that names it only lands while nobody
+     *  else has written the row since (compare-and-swap). */
+    readonly cipher: Uint8Array;
+    /** The row is flagged as needing a new sign-in. */
+    readonly expired: boolean;
+}
+
+function toSigninRow(picked: { row: StoredKey; secret: string }): SigninRow {
+    const { row } = picked;
+    return {
+        id: row.id,
+        name: row.name ?? "",
+        provider: row.provider,
+        config: row.config,
+        secret: picked.secret,
+        cipher: row.encryptedSecret,
+        expired:
+            row.coolingReason === SIGNIN_EXPIRED_REASON &&
+            !!row.coolingUntil &&
+            row.coolingUntil > new Date()
+    };
+}
+
+/** The sign-in row `signinSecretFor` would read, with what a renewal needs.
+ *  `accountId` names one row of the sign-in instead of the first by priority. */
+export async function signinRowFor(
+    userId: string,
+    env: string,
+    accountId?: string
+): Promise<SigninRow | null> {
+    try {
+        const rows = await signinRowsFor(userId, env);
+        const row = accountId ? rows.find((entry) => entry.id === accountId) : rows[0];
+        return row ?? null;
+    } catch {
+        return null;
+    }
+}
+
+/** Every usable row of one sign-in, best first: each is its own account. */
+export async function signinRowsFor(userId: string, env: string): Promise<SigninRow[]> {
+    try {
+        const slug = signinSlug(env);
+        const rows: SigninRow[] = [];
+        for (const row of await signinRows(userId, env)) {
+            if (row.provider !== slug) continue;
+            const secret = readSecret(row);
+            if (secret) rows.push(toSigninRow({ row, secret }));
+        }
+        return rows;
+    } catch {
+        return [];
+    }
+}
+
+/** Replace a sign-in's secret with its renewed one, only if the row still holds
+ *  what `row` read. False when another write got there first. */
+export async function rewriteSigninSecret(row: SigninRow, secret: string): Promise<boolean> {
+    const written = await prisma.userModelKey.updateMany({
+        where: { id: row.id, encryptedSecret: new Uint8Array(row.cipher) },
+        data: {
+            ...envelope(secret, row.provider, parseConfig(row.config)),
+            coolingUntil: null,
+            coolingReason: null
+        }
+    });
+    return written.count > 0;
+}
+
+/** Flag a sign-in as expired: the status badge and the pickers read it. A new
+ *  secret (`updateModelKey`, `rewriteSigninSecret`) clears it. */
+export async function flagSigninExpired(id: string): Promise<void> {
+    await prisma.userModelKey
+        .update({
+            where: { id },
+            data: {
+                coolingUntil: new Date(Date.now() + 10 * 365 * 24 * 3_600_000),
+                coolingReason: SIGNIN_EXPIRED_REASON
+            }
+        })
+        .catch(() => undefined);
+}
+
+/** Whether such a sign-in is stored, without reading any secret: what a
+ *  picker asks before it offers something that would use it. */
+export async function holdsSignin(userId: string, env: string): Promise<boolean> {
+    try {
+        return (await signinRows(userId, env)).length > 0;
+    } catch {
+        return false;
     }
 }
 
@@ -1216,16 +1597,26 @@ export async function signinOptionsFor(
             where: {
                 AND: [
                     {
-                        OR: [...(userId ? [{ userId }] : []), ...(shared ? [{ userId: null }] : [])]
+                        OR: [
+                            ...(userId ? [{ userId }] : []),
+                            ...(shared ? [{ userId: null, orgId: null }] : [])
+                        ]
                     },
                     spendable()
                 ]
             },
-            select: { id: true, userId: true, provider: true, name: true, config: true },
+            select: {
+                id: true,
+                userId: true,
+                provider: true,
+                name: true,
+                config: true,
+                audience: true
+            },
             orderBy: [...BY_PRIORITY]
         });
         const envOf = new Map(agentSignins().map((signin) => [signin.slug, signin.env]));
-        for (const row of rows) {
+        for (const row of await sharedAdmitted(rows, userId)) {
             const env = envOf.get(row.provider);
             if (!env) continue;
             const config = parseConfig(row.config);
@@ -1260,10 +1651,9 @@ export async function apiKeyOptionsFor(
     userId: string | null
 ): Promise<Array<{ id: string; env: string; name: string; source: KeySource }>> {
     const envOf = new Map(
-        modelProviders().filter((provider) => provider.slug !== GATEWAY_SLUG).map((provider) => [
-            provider.slug,
-            provider.envVar
-        ])
+        modelProviders()
+            .filter((provider) => provider.slug !== GATEWAY_SLUG)
+            .map((provider) => [provider.slug, provider.envVar])
     );
     try {
         const shared = await instanceKeysAreShared();
@@ -1271,16 +1661,19 @@ export async function apiKeyOptionsFor(
             where: {
                 AND: [
                     {
-                        OR: [...(userId ? [{ userId }] : []), ...(shared ? [{ userId: null }] : [])]
+                        OR: [
+                            ...(userId ? [{ userId }] : []),
+                            ...(shared ? [{ userId: null, orgId: null }] : [])
+                        ]
                     },
                     { provider: { in: [...envOf.keys()] } },
                     spendable()
                 ]
             },
-            select: { id: true, userId: true, provider: true, name: true },
+            select: { id: true, userId: true, provider: true, name: true, audience: true },
             orderBy: [...BY_PRIORITY]
         });
-        return rows
+        return (await sharedAdmitted(rows, userId))
             .map((row) => ({
                 id: row.id,
                 env: envOf.get(row.provider) ?? "",
@@ -1301,17 +1694,14 @@ export async function signinAccountsFor(
 ): Promise<Map<string, { name: string; identity: string | null; source: KeySource }>> {
     const found = new Map<string, { name: string; identity: string | null; source: KeySource }>();
     try {
-        const shared = await instanceKeysAreShared();
         const own = userId ? await storedKeys(userId) : [];
-        const instance = shared ? await storedKeys(INSTANCE) : [];
+        const instance = await instanceKeysFor(userId);
         // The name and whose account it is are not on the row the resolver
         // returns, so the descriptive columns are read alongside it.
         const described = new Map(
             (
                 await prisma.userModelKey.findMany({
-                    where: {
-                        OR: [...(userId ? [{ userId }] : []), ...(shared ? [{ userId: null }] : [])]
-                    },
+                    where: { id: { in: [...own, ...instance].map((row) => row.id) } },
                     select: { id: true, name: true, config: true }
                 })
             ).map((row) => [row.id, row])
@@ -1339,9 +1729,8 @@ export async function signinAccountsFor(
 export async function signinEnvsFor(userId: string | null): Promise<Set<string>> {
     const found = new Set<string>();
     try {
-        const shared = await instanceKeysAreShared();
         const own = userId ? await storedKeys(userId) : [];
-        const instance = shared ? await storedKeys(INSTANCE) : [];
+        const instance = await instanceKeysFor(userId);
         for (const signin of agentSignins()) {
             const slug = signinSlug(signin.env);
             if (firstUsable(own, slug) ?? firstUsable(instance, slug)) found.add(signin.env);
@@ -1378,7 +1767,10 @@ export async function secretForAccount(
                 AND: [
                     { id: accountId },
                     {
-                        OR: [...(userId ? [{ userId }] : []), ...(shared ? [{ userId: null }] : [])]
+                        OR: [
+                            ...(userId ? [{ userId }] : []),
+                            ...(shared ? [{ userId: null, orgId: null }] : [])
+                        ]
                     },
                     spendable()
                 ]
@@ -1390,10 +1782,12 @@ export async function secretForAccount(
                 config: true,
                 encryptedSecret: true,
                 secretNonce: true,
-                secretKeyId: true
+                secretKeyId: true,
+                audience: true
             }
         });
         if (!row) return null;
+        if ((await sharedAdmitted([row], userId)).length === 0) return null;
         const held = agentSignins().find((entry) => entry.slug === row.provider);
         // A login kept in an account folder is only in its owner's home.
         if (held?.folder && row.userId !== userId) return null;

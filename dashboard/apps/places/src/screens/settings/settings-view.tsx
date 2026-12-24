@@ -23,7 +23,7 @@ import Link from "next/link";
 import * as actions from "../actions";
 import { useEffect, useState } from "react";
 import { CircleAlert, CircleCheck, Loader2, ScanFace } from "lucide-react";
-import { Button, Input, isDirty, Skeleton, Switch } from "@polaris/ui";
+import { Slider, Button, Input, isDirty, Skeleton, Switch } from "@polaris/ui";
 import { hostUi } from "@polaris/app-host/client";
 import { usePlacesT } from "../use-places-t";
 import { MachinePicker } from "../machine-picker";
@@ -284,21 +284,18 @@ export function HomeSettingsView({
                     <>
                         <label className="flex flex-col gap-1.5">
                             <span className="text-[0.75rem] font-medium text-muted-foreground">
-                                {t("dialog.sensitivity", { value: defaults.sensitivity })}
+                                {t("dialog.sensitivity")}
                             </span>
-                            <input
-                                type="range"
+                            <Slider
                                 min={1}
                                 max={100}
                                 value={defaults.sensitivity}
-                                onChange={(event) => {
-                                    setDefaults({
-                                        ...defaults,
-                                        sensitivity: Number(event.target.value)
-                                    });
+                                format={String}
+                                onValueChange={(sensitivity) => {
+                                    setDefaults({ ...defaults, sensitivity });
                                     setSavedDefaults(false);
                                 }}
-                                className="w-64 accent-primary"
+                                className="w-64"
                                 aria-label={t("dialog.sensitivityLabel")}
                             />
                             <span className="text-[0.6875rem] text-foreground-subtle">

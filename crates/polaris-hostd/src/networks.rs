@@ -14,9 +14,10 @@
 //!
 //! Only names under the private prefix are ever created, and the only other thing
 //! done to one is attaching Polaris's own containers to it - the dashboard (found
-//! by the `polaris.role=edge` label the stack gives it) and the edge and guard of
-//! the same compose project - so the data browser can still open a database that
-//! has left the shared network, and the edge can still dial a service by name.
+//! by the `polaris.role=edge` label the stack gives it) and the edge, the guard
+//! and the remote desktop gateway of the same compose project - so the data
+//! browser can still open a database that has left the shared network, and the
+//! edge and the gateway can still dial a service by name.
 //! Nothing an app sends can name any other container or any other network.
 //!
 //! Three more kinds carry a service's private names (`<name>.polaris.internal`
@@ -46,8 +47,9 @@ const FALLBACK_ATTEMPTS: u32 = 32;
 
 /// A private network name as the dashboard mints them: the prefix, one letter for
 /// what it scopes (`e` an environment, `s` a service, `n` an environment's
-/// names, `p` a service's names, `x` a link between two projects, `i` a Code
-/// session sealed off the network), and ten hex characters.
+/// names, `p` a service's names, `x` a link between two projects, `i` a sealed
+/// network - a Code session's own, or a remote desktop connector's proxy
+/// network), and ten hex characters.
 pub fn is_private_network(name: &str) -> bool {
     let Some(rest) = name.strip_prefix(PREFIX) else {
         return false;
@@ -66,10 +68,13 @@ pub fn is_names_network(name: &str) -> bool {
 }
 
 /// Whether a network is a sealed one: a Code session whose environment limits its
-/// network is on it alone, beside its egress proxy. Always created `--internal`,
-/// so nothing on it has a route off the machine, and only the dashboard is
-/// attached to it (for the session's preview) - never the edge, which would be a
-/// way to every app this machine serves that does not pass the session's proxy.
+/// network is on it alone, beside its egress proxy, or a remote desktop
+/// connector's own proxy network. Always created `--internal`, so nothing on it
+/// has a route off the machine, and the dashboard is attached to it (for a
+/// session's preview, or so the gateway can dial the connector's proxy when it
+/// runs in the web container) - plus the desktop gateway too when the network
+/// carries a connector (`sealed_joiners`) - never the edge, which would be a way
+/// to every app this machine serves that does not pass the session's proxy.
 pub fn is_sealed_network(name: &str) -> bool {
     is_private_network(name) && name.as_bytes().get(PREFIX.len()) == Some(&b'i')
 }
@@ -282,8 +287,49 @@ fn create(name: &str, swarm: bool) -> Result<(), String> {
 
 /// The services of Polaris's own stack that have to reach what is on a private
 /// network: the dashboard (its data browser opens databases by name), the edge
-/// that routes to services with no published port, and the guard in front of it.
-const STACK_SERVICES: &[&str] = &["web", "traefik", "edge-guard"];
+/// that routes to services with no published port, the guard in front of it, and
+/// the remote desktop gateway, which dials a desktop by the same names the
+/// dashboard would.
+const STACK_SERVICES: &[&str] = &["web", "traefik", "edge-guard", GATEWAY_SERVICE];
+
+/// The compose service of the remote desktop gateway. It carries the
+/// `polaris.role=edge` label too - the edge only routes containers that do - so it
+/// is the one edge-labeled container that is never the dashboard.
+const GATEWAY_SERVICE: &str = "desktop-gateway";
+
+/// The edge-labeled containers, the dashboard first.
+///
+/// Since the gateway carries the same label, `ps` can list it before the
+/// dashboard, and whichever comes first is the one a sealed network is joined by
+/// and the one whose compose project names the rest of the stack. So each id is
+/// paired with its compose service and the gateway is moved behind everything
+/// else, keeping the order otherwise; an id whose service could not be read stays
+/// where it was, since an install predating the gateway labels only its dashboard.
+fn dashboard_first(edge: Vec<(String, String)>) -> Vec<String> {
+    let (gateways, others): (Vec<_>, Vec<_>) = edge
+        .into_iter()
+        .partition(|(_, service)| service == GATEWAY_SERVICE);
+    others
+        .into_iter()
+        .chain(gateways)
+        .map(|(id, _)| id)
+        .collect()
+}
+
+/// The compose service a container belongs to, or empty when it has none.
+fn compose_service(id: &str) -> String {
+    let (ok, service) = docker(&[
+        "inspect".to_string(),
+        "--format".to_string(),
+        "{{index .Config.Labels \"com.docker.compose.service\"}}".to_string(),
+        id.to_string(),
+    ]);
+    if ok {
+        service.trim().to_string()
+    } else {
+        String::new()
+    }
+}
 
 /// Container ids as `docker ps -q` prints them, and nothing else.
 fn ids_of(printed: &str) -> Vec<String> {
@@ -317,7 +363,20 @@ fn stack_container_ids() -> Vec<String> {
     if !ok {
         return Vec::new();
     }
-    let mut ids = ids_of(&printed);
+    let edge = ids_of(&printed);
+    // One edge-labeled container is the common case and needs no reading.
+    let mut ids = if edge.len() > 1 {
+        let labeled = edge
+            .into_iter()
+            .map(|id| {
+                let service = compose_service(&id);
+                (id, service)
+            })
+            .collect();
+        dashboard_first(labeled)
+    } else {
+        edge
+    };
     let Some(dashboard) = ids.first().cloned() else {
         return ids;
     };
@@ -352,10 +411,65 @@ fn stack_container_ids() -> Vec<String> {
 }
 
 /// The dashboard alone, out of the stack's containers: `stack_container_ids` puts
-/// it first (the container labeled `polaris.role=edge`), before the edge and the
-/// guard. The only one a sealed network is ever joined by.
+/// it first (the edge-labeled container that is not the desktop gateway), before
+/// the edge, the guard and the gateway. A sealed network's base joiner
+/// (`sealed_joiners` adds the gateway too for a connector's network).
 fn dashboard_only(stack: &[String]) -> Vec<String> {
     stack.first().cloned().into_iter().collect()
+}
+
+/// The compose project a remote desktop network path's connector runs under
+/// (`connectorNames` in the dashboard's `remote-desktops-tailnet.ts`).
+const CONNECTOR_PROJECT: &str = "polaris-rdnet-";
+
+/// Whether a compose project is a remote desktop connector's.
+pub fn is_connector_project(project: &str) -> bool {
+    project.starts_with(CONNECTOR_PROJECT)
+}
+
+/// Whether a network's attached container names, as `network inspect` prints
+/// them space-separated, include a remote desktop connector. Pure.
+pub fn names_carry_connector(printed: &str) -> bool {
+    printed
+        .split_whitespace()
+        .any(|name| name.trim_start_matches('/').starts_with(CONNECTOR_PROJECT))
+}
+
+/// Who joins a sealed network: the dashboard alone, and when the network carries
+/// a remote desktop connector, the desktop gateway too - it is the gateway that
+/// makes every session's dial through the connector's proxy, so a connector it
+/// cannot reach reads as one that is down. Pure.
+pub fn sealed_joiners(stack: &[String], gateways: &[String], connector: bool) -> Vec<String> {
+    let mut joiners = dashboard_only(stack);
+    if connector {
+        for id in gateways {
+            if stack.contains(id) && !joiners.contains(id) {
+                joiners.push(id.clone());
+            }
+        }
+    }
+    joiners
+}
+
+/// The desktop gateway's containers among the stack's.
+fn gateway_ids(stack: &[String]) -> Vec<String> {
+    stack
+        .iter()
+        .filter(|id| compose_service(id) == GATEWAY_SERVICE)
+        .cloned()
+        .collect()
+}
+
+/// Whether a network has a remote desktop connector attached now.
+fn carries_connector(name: &str) -> bool {
+    let (ok, printed) = docker(&[
+        "network".to_string(),
+        "inspect".to_string(),
+        "--format".to_string(),
+        "{{range .Containers}}{{.Name}} {{end}}".to_string(),
+        name.to_string(),
+    ]);
+    ok && names_carry_connector(&printed)
 }
 
 /// Attach Polaris's own containers to a network. Already attached is fine, and so
@@ -374,7 +488,7 @@ fn attach_stack(name: &str, stack: &[String]) {
 /// Make sure every private network a spec names exists, before compose is asked
 /// to join it. Names that are not private are left alone: the shared networks are
 /// created by the daemon at startup or by the stack itself.
-pub fn ensure(networks: &[String], swarm: bool) -> Result<(), String> {
+pub fn ensure(networks: &[String], swarm: bool, connector: bool) -> Result<(), String> {
     let private: Vec<&String> = networks
         .iter()
         .filter(|name| is_private_network(name))
@@ -393,7 +507,12 @@ pub fn ensure(networks: &[String], swarm: bool) -> Result<(), String> {
         }
         if is_sealed_network(name) {
             sealed_check(name, is_internal(name))?;
-            attach_stack(name, &dashboard_only(&stack));
+            let gateways = if connector {
+                gateway_ids(&stack)
+            } else {
+                Vec::new()
+            };
+            attach_stack(name, &sealed_joiners(&stack, &gateways, connector));
         } else if stack_joins(name) {
             attach_stack(name, &stack);
         }
@@ -484,7 +603,15 @@ pub fn reconcile(keep: &[String]) -> Reconciled {
             }
         } else {
             if is_sealed_network(name) {
-                attach_stack(name, &dashboard_only(&stack));
+                // The gateway is recreated by an update like the edge, so a
+                // connector's network gets it back here.
+                let connector = carries_connector(name);
+                let gateways = if connector {
+                    gateway_ids(&stack)
+                } else {
+                    Vec::new()
+                };
+                attach_stack(name, &sealed_joiners(&stack, &gateways, connector));
             } else if stack_joins(name) {
                 attach_stack(name, &stack);
             }
@@ -512,6 +639,33 @@ pub fn listed_networks(printed: &str) -> Vec<(String, bool)> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_connector_network_is_joined_by_the_gateway_too_and_no_other_sealed_one_is() {
+        let stack = vec!["dash".to_string(), "edge".to_string(), "gw".to_string()];
+        let gateways = vec!["gw".to_string()];
+        assert_eq!(sealed_joiners(&stack, &gateways, true), vec!["dash", "gw"]);
+        assert_eq!(sealed_joiners(&stack, &gateways, false), vec!["dash"]);
+        // A gateway id that is not one of the stack's is never attached.
+        assert_eq!(
+            sealed_joiners(&stack, &["other".to_string()], true),
+            vec!["dash"]
+        );
+        // No dashboard found, nothing joins.
+        assert!(sealed_joiners(&[], &gateways, true).is_empty());
+    }
+
+    #[test]
+    fn a_connector_is_told_by_its_project_and_by_its_container_name() {
+        assert!(is_connector_project("polaris-rdnet-0123456789"));
+        assert!(!is_connector_project("polaris-session-0123456789"));
+        assert!(names_carry_connector(
+            "polaris-rdnet-0123456789-polaris-rdnet-0123456789-1 polaris-web-1 "
+        ));
+        assert!(names_carry_connector("/polaris-rdnet-ab"));
+        assert!(!names_carry_connector("polaris-web-1 polaris-session-x-1"));
+        assert!(!names_carry_connector(""));
+    }
+
     use super::*;
 
     #[test]
@@ -577,6 +731,20 @@ mod tests {
         ];
         assert_eq!(dashboard_only(&stack), vec!["dashboard".to_string()]);
         assert!(dashboard_only(&[]).is_empty());
+    }
+
+    #[test]
+    fn the_desktop_gateway_is_never_taken_for_the_dashboard() {
+        let pair = |id: &str, service: &str| (id.to_string(), service.to_string());
+        // Listed first, the gateway would be the one a sealed network is joined by.
+        let ordered = dashboard_first(vec![pair("gw", "desktop-gateway"), pair("dash", "web")]);
+        assert_eq!(ordered, vec!["dash".to_string(), "gw".to_string()]);
+        assert_eq!(dashboard_only(&ordered), vec!["dash".to_string()]);
+        // An unreadable service keeps its place, and so does an order already right.
+        let ordered = dashboard_first(vec![pair("dash", ""), pair("gw", "desktop-gateway")]);
+        assert_eq!(ordered, vec!["dash".to_string(), "gw".to_string()]);
+        assert!(dashboard_first(Vec::new()).is_empty());
+        assert!(STACK_SERVICES.contains(&GATEWAY_SERVICE));
     }
 
     #[test]
@@ -701,6 +869,7 @@ mod tests {
         // Nothing runs for these: the loop filters them out before any docker call.
         assert!(ensure(
             &["polaris-proxy".to_string(), "polaris-hub".to_string()],
+            false,
             false
         )
         .is_ok());

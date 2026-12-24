@@ -9,12 +9,12 @@ import type { Approver } from "./approval";
 import { Prisma, prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
 import { publishHospitalityChange } from "./live";
-import { venueZone } from "../model/availability";
+import { readSchedule, venueZone } from "../model/availability";
 import type { Promotion } from "../model/promotions";
 import type { Schedule } from "../model/availability";
 import { audit, LIVE, ownVenue, touchOrder, type Actor } from "./audit";
-import { PROMOTION_SELECT, readPromotion, repriceOrder } from "./pricing";
-import type { AreaInput, AreaPricesInput, ChargesInput, OrderPromosInput, PromotionSaveInput } from "../model/pricing-schemas";
+import { PROMOTION_SELECT, hoursOf, pricesOf, readPromotion, repriceOrder } from "./pricing";
+import type { AreaHoursInput, AreaInput, AreaPricesInput, ChargesInput, OrderPromosInput, PromotionSaveInput } from "../model/pricing-schemas";
 
 export interface AreaView {
     readonly id: string;
@@ -24,8 +24,12 @@ export interface AreaView {
     readonly surchargeValue: number;
     readonly minimumSpend: number;
     readonly roomIds: string[];
+    /** A delivery-only brand (no rooms). */
+    readonly brand?: boolean;
     /** Product id -> the area's own price (cents). Products not here inherit the venue's. */
     readonly prices: Record<string, number>;
+    /** Product id -> the hours it is sold in this area, on top of its own. Products not here sell whenever they do; absent on a cached copy from before. */
+    readonly hours?: Record<string, Schedule>;
 }
 
 export interface PricingView {
@@ -49,7 +53,7 @@ export async function readPricing(venueId: string): Promise<PricingView> {
             where: { venueId },
             orderBy: [{ position: "asc" }, { createdAt: "asc" }],
             take: 100,
-            select: { id: true, name: true, floorLabel: true, surchargeKind: true, surchargeValue: true, minimumSpend: true, overrides: { where: { price: { not: null } }, select: { productId: true, price: true }, take: 5000 } }
+            select: { id: true, name: true, floorLabel: true, surchargeKind: true, surchargeValue: true, minimumSpend: true, brand: true, overrides: { where: { OR: [{ price: { not: null } }, { NOT: { schedule: { equals: Prisma.AnyNull } } }] }, select: { productId: true, price: true, schedule: true }, take: 5000 } }
         }),
         prisma.hospitalityRoom.findMany({ where: { venueId }, orderBy: [{ position: "asc" }, { createdAt: "asc" }], select: { id: true, name: true, areaId: true }, take: 100 }),
         prisma.hospitalityPromotion.findMany({ where: { venueId }, orderBy: [{ position: "asc" }, { createdAt: "asc" }], select: { ...PROMOTION_SELECT, roles: true }, take: 200 })
@@ -60,7 +64,8 @@ export async function readPricing(venueId: string): Promise<PricingView> {
         areas: areas.map(({ overrides, ...a }) => ({
             ...a,
             roomIds: rooms.filter((r) => r.areaId === a.id).map((r) => r.id),
-            prices: Object.fromEntries(overrides.map((o) => [o.productId, o.price as number]))
+            prices: pricesOf(overrides),
+            hours: hoursOf(overrides)
         })),
         rooms,
         promotions: promotions.map((p) => ({ ...readPromotion(p), roles: p.roles })),
@@ -126,6 +131,34 @@ export async function setAreaPrices(input: AreaPricesInput, actor: Actor): Promi
     });
     publishHospitalityChange({ venueId: area.venueId, actorId: actor.id, topic: "menu" });
     return changes.map((c) => ({ productId: c.productId, price: was.get(c.productId) ?? null }));
+}
+
+/**
+ * A product's hours in one area ("not on the terrace after 16:00"), or null
+ * to take them off. The row keeps any price and listing the area gave it; a
+ * new row on a subset or own menu is not listed, so giving hours never adds a
+ * product to a menu it was not on. Answers what it was, for the undo.
+ */
+export async function setAreaHours(input: AreaHoursInput, actor: Actor): Promise<{ schedule: Schedule | null }> {
+    const area = await prisma.hospitalityArea.findUnique({ where: { id: input.areaId }, select: { venueId: true, menuMode: true } });
+    if (!area) throw new HospitalityRefusal("orders.gone");
+    const product = await prisma.hospitalityProduct.findUnique({ where: { id: input.productId }, select: { id: true } });
+    if (!product) throw new HospitalityRefusal("orders.gone");
+    const key = { areaId_productId: { areaId: input.areaId, productId: input.productId } };
+    const before = await prisma.hospitalityAreaOverride.findUnique({ where: key, select: { schedule: true } });
+    const was = readSchedule(before?.schedule);
+    if (JSON.stringify(was) === JSON.stringify(input.schedule)) return { schedule: was };
+    const schedule = input.schedule === null ? Prisma.DbNull : (input.schedule as Prisma.InputJsonValue);
+    await prisma.$transaction(async (tx) => {
+        await tx.hospitalityAreaOverride.upsert({
+            where: key,
+            create: { areaId: input.areaId, productId: input.productId, schedule, listed: area.menuMode === "shared" },
+            update: { schedule }
+        });
+        await audit(tx, actor, { venueId: area.venueId, kind: "area.hours", payload: { areaId: input.areaId, productId: input.productId, schedule: input.schedule, was } });
+    });
+    publishHospitalityChange({ venueId: area.venueId, actorId: actor.id, topic: "menu" });
+    return { schedule: was };
 }
 
 export async function savePromotion(input: PromotionSaveInput, actor: Actor): Promise<string> {

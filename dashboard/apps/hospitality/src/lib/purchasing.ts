@@ -12,7 +12,8 @@
  * Server-only.
  */
 
-import { prisma } from "@polaris/db";
+import { prisma, type Prisma } from "@polaris/db";
+import { openVenueShelf, venueShelfWhere } from "./shelf";
 import { HospitalityRefusal } from "./outcome";
 import { audit, nextNumber, type Actor } from "./audit";
 import { afterStock, lockStock, stockVenue, writeMovements, type StockVenue } from "./stock";
@@ -104,8 +105,8 @@ function readStatus(value: string): PurchaseStatus {
 
 const lineTotal = (quantity: number, unit: StockUnit, unitCost: number) => Math.round(costOf(quantity, unit, unitCost));
 
-export async function readPurchases(venueId: string | null, status: string, take: number): Promise<{ venue: StockVenue; orders: PurchaseSummary[]; more: boolean } | null> {
-    const venue = await stockVenue(venueId);
+export async function readPurchases(venueId: string | null, status: string, take: number, shelf: Prisma.HospitalityVenueWhereInput = {}): Promise<{ venue: StockVenue; orders: PurchaseSummary[]; more: boolean } | null> {
+    const venue = await stockVenue(venueId, shelf);
     if (!venue) return null;
     const filter = status === "all" ? {} : status === "open" ? { status: { in: ["draft", "sent", "partial"] } } : { status };
     const rows = await prisma.hospitalityPurchaseOrder.findMany({
@@ -168,7 +169,7 @@ export async function readPurchase(id: string): Promise<PurchaseView> {
 
 /** Saves a draft: a new one gets the venue's next number; an existing one must still be a draft as the screen saw it. */
 export async function savePurchase(input: PurchaseInput, actor: Actor): Promise<string> {
-    const venue = await stockVenue(input.venueId);
+    const venue = await stockVenue(input.venueId, venueShelfWhere(await openVenueShelf(actor)));
     if (!venue) throw new HospitalityRefusal("stock.noVenue");
     const supplier = await prisma.hospitalitySupplier.findFirst({ where: { id: input.supplierId, archivedAt: null }, select: { id: true } });
     if (!supplier) throw new HospitalityRefusal("stock.supplierGone");
@@ -271,7 +272,7 @@ export async function receivePurchase(input: ReceiveInput, actor: Actor): Promis
  * items with no supplier are counted so the screen can say so.
  */
 export async function suggestPurchases(venueId: string, ids: readonly string[], actor: Actor): Promise<{ created: string[]; noSupplier: number }> {
-    const venue = await stockVenue(venueId);
+    const venue = await stockVenue(venueId, venueShelfWhere(await openVenueShelf(actor)));
     if (!venue) throw new HospitalityRefusal("stock.noVenue");
     const lowRows = await prisma.$queryRaw<Array<{ itemId: string; onHand: number; low: number; par: number | null }>>`
         SELECT l."itemId", l."onHand", l."low", l."par" FROM "HospitalityStockLevel" l

@@ -10,6 +10,7 @@
  */
 
 import { z } from "zod";
+import { discordActionSchema } from "@/shared/discord";
 import { pluginActionRefSchema, PLUGIN_STATUS_CODE, type PluginPermission, type PluginSettingValue, type UsbDevice } from "@polaris/core/device-plugins";
 
 /** The methods a plugin may call, and the permission each one needs (null: none). */
@@ -28,7 +29,16 @@ export const PLUGIN_METHODS = {
      * false. A new permission would also make every older app refuse the
      * whole signed catalog the moment a manifest listed it.
      */
-    "system.launchOfficial": null
+    "system.launchOfficial": null,
+    /**
+     * Run one Discord action through its local RPC (`shared/discord.ts`).
+     * Answers false while Discord is not connected, and the plugin presses
+     * the keyboard shortcut instead. Under `polaris-actions`, like the call
+     * actions: a new permission would make older apps refuse the catalog.
+     */
+    "discord.run": "polaris-actions",
+    /** How the Discord connection stands, with the voice state for a device to show. */
+    "discord.state": "polaris-actions"
 } as const satisfies Record<string, PluginPermission | null>;
 
 export type PluginMethod = keyof typeof PLUGIN_METHODS;
@@ -47,11 +57,18 @@ export const pluginNoteSchema = z.object({
     text: z.string().trim().min(1).max(200)
 });
 
-/** Which of its device's pages is shown, and the setting each control reads from there (`button1` -> `page2Button1`). */
+/** Which of its device's pages is shown, and the setting each control reads from there (`button1` -> `button1@2`). */
 export const pluginPageSchema = z.object({
-    index: z.number().int().min(0).max(7),
-    count: z.number().int().min(2).max(8),
-    slots: z.record(z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/), z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/)).refine((slots) => Object.keys(slots).length <= 32).optional()
+    index: z.number().int().min(0).max(9),
+    count: z.number().int().min(2).max(10),
+    slots: z.record(z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}$/), z.string().regex(/^[a-z][a-zA-Z0-9]{0,39}(@[0-9]{1,2})?$/)).refine((slots) => Object.keys(slots).length <= 32).optional()
+});
+
+/** A program its device can move, as the plugin's settings page lists it: the name, whether it plays audio now, and the category it counts in (null: none). */
+export const pluginProgramSchema = z.object({
+    name: z.string().min(1).max(80),
+    playing: z.boolean(),
+    category: z.enum(["music", "calls", "games", "browser", "system", "other"]).nullable()
 });
 
 export const pluginMessageSchema = z.discriminatedUnion("type", [
@@ -66,7 +83,9 @@ export const pluginMessageSchema = z.discriminatedUnion("type", [
         /** A status line under one of its settings groups (a connection it keeps, say), in the app's language. */
         notes: z.array(pluginNoteSchema).max(8).optional(),
         /** The page its controls are on, once there is more than one: `slots` names the setting each control runs from on it. */
-        page: pluginPageSchema.optional()
+        page: pluginPageSchema.optional(),
+        /** The programs it can move right now, for its settings page to sort into knobs and categories. */
+        programs: z.array(pluginProgramSchema).max(64).optional()
     }),
     /** What each channel plays now, 0-100 or null, sent only while a page watches (`watch`). */
     z.object({ type: z.literal("levels"), levels: z.array(z.number().int().min(0).max(100).nullable()).max(8) }),
@@ -85,16 +104,20 @@ export const PLUGIN_PARAMS = {
     "polaris.action": z.object({ action: pluginActionRefSchema }),
     "polaris.state": z.undefined(),
     "settings.get": z.undefined(),
-    "system.launchOfficial": z.undefined()
+    "system.launchOfficial": z.undefined(),
+    "discord.run": z.object({ action: discordActionSchema }),
+    "discord.state": z.undefined()
 } as const satisfies Record<PluginMethod, z.ZodType>;
 
 export type AppMessage =
-    | { readonly type: "start"; readonly id: string; readonly version: string; readonly permissions: readonly PluginPermission[]; readonly devices: readonly UsbDevice[]; readonly settings: Record<string, PluginSettingValue>; readonly locale?: string; readonly live?: boolean; }
+    | { readonly type: "start"; readonly id: string; readonly version: string; readonly permissions: readonly PluginPermission[]; readonly devices: readonly UsbDevice[]; readonly settings: Record<string, PluginSettingValue>; readonly locale?: string; readonly live?: boolean; readonly locked?: boolean; }
     | { readonly type: "devices"; readonly devices: readonly UsbDevice[]; }
     | { readonly type: "settings"; readonly settings: Record<string, PluginSettingValue>; }
     | { readonly type: "reply"; readonly id: number; readonly ok: true; readonly value: unknown; }
     | { readonly type: "reply"; readonly id: number; readonly ok: false; readonly error: "permission" | "unknown-method" | "bad-params" | "failed"; }
     | { readonly type: "watch"; readonly on: boolean; readonly frames?: boolean; }
+    /** The computer was locked (`on`) or unlocked; an older plugin ignores it. */
+    | { readonly type: "locked"; readonly on: boolean; }
     | { readonly type: "stop"; };
 
 export type CallVerdict =
@@ -112,4 +135,4 @@ export function judgeCall(granted: readonly PluginPermission[], method: string, 
 }
 
 /** A plugin's live values, as its newest `state` message carried them. */
-export type PluginLive = { readonly knobs: Extract<z.infer<typeof pluginMessageSchema>, { type: "state" }>["knobs"]; readonly notes?: readonly z.infer<typeof pluginNoteSchema>[]; readonly page?: z.infer<typeof pluginPageSchema> };
+export type PluginLive = { readonly knobs: Extract<z.infer<typeof pluginMessageSchema>, { type: "state" }>["knobs"]; readonly notes?: readonly z.infer<typeof pluginNoteSchema>[]; readonly page?: z.infer<typeof pluginPageSchema>; readonly programs?: readonly z.infer<typeof pluginProgramSchema>[] };

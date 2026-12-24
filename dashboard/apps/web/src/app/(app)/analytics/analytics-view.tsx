@@ -17,11 +17,11 @@
 import Link from "next/link";
 import { useAppUrl } from "@/components/app-url";
 import { CodeView } from "@/components/json-view";
-import { HeaderPortal } from "@/components/header-portal";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useDisplayFormat } from "@/components/display-format";
-import { useCallback, useEffect, useState, useTransition } from "react";
 import { ShareDialog } from "@/components/access/share-dialog";
+import { useCallback, useEffect, useState, useTransition } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { HeaderPortal, type HeaderScope } from "@/components/header-portal";
 import {
     ANALYTICS_SCOPES,
     scopeNeedsTarget,
@@ -29,8 +29,6 @@ import {
     type SiteOption
 } from "./site-catalog";
 import {
-    countryFlag,
-    countryName,
     type VisitDimension,
     type VisitRange,
     type VisitRow
@@ -54,6 +52,7 @@ import {
     CardHeader,
     CardTitle,
     cn,
+    CountryFlag,
     Input,
     ScrollRow,
     Select,
@@ -67,10 +66,10 @@ import {
     setTrackerEnabledAction,
     type AnalyticsOverview
 } from "./actions";
+import * as polls from "./analytics-polls";
+import { AnalyticsGuideLink } from "./guide-link";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { AnalyticsGuideLink } from "./guide-link";
-import * as polls from "./analytics-polls";
 import {
     BREAKDOWN_FILTER,
     Delta,
@@ -86,13 +85,15 @@ import {
     GeographySection,
     PagesSection,
     RealtimeSection,
+    RowLabel,
     SourcesSection,
     WorldMap,
     sectionTitleKey
 } from "./analytics-sections";
 import { List, Plus } from "lucide-react";
-import { grouped, percent, duration, notesByPoint } from "./analytics-format";
 import { Annotations } from "./annotations";
+import { writeClipboardText } from "@polaris/ui/clipboard";
+import { grouped, percent, duration, notesByPoint } from "./analytics-format";
 
 const RANGES: VisitRange[] = ["24h", "7d", "30d", "90d", "12m"];
 
@@ -225,7 +226,7 @@ export function AnalyticsView({
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-5">
             <div className="flex flex-col gap-3">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-2">
+                <div className="flex min-w-0 flex-[1_1_16rem] flex-wrap items-baseline gap-2">
                     <h1 className="text-[1.0625rem] font-semibold tracking-tight">
                         {t(sectionTitleKey(isReportTab(tab) ? "reports" : tab))}
                     </h1>
@@ -242,7 +243,7 @@ export function AnalyticsView({
                     ) : null}
                 </div>
                 {data?.shared ? <Badge variant="neutral">{t("view.sharedWithYou")}</Badge> : null}
-                <div className="flex shrink-0 items-center gap-1">
+                <div className="ms-auto flex shrink-0 items-center gap-1">
                 {/* The list of every site, and adding one, belong beside the
                     picker that moves between sites - not to the site on screen.
                     Icons alone on a phone, so the title row never spills. */}
@@ -448,22 +449,11 @@ function SitePicker({
         </span>
     );
 
-    return (
-        <>
-            <HeaderPortal>
-                <span className="hidden text-muted-foreground/40 tb-md:inline">/</span>
-                <span className="hidden items-center gap-2 tb-md:flex">
-                    {scopeSelect}
-                    {siteSelect ? <span className="text-muted-foreground/40">/</span> : null}
-                    {siteSelect}
-                </span>
-            </HeaderPortal>
-            <div className="flex w-full min-w-0 items-center gap-2 md:hidden under-tb-md:flex">
-                {scopeSelect}
-                {siteSelect}
-            </div>
-        </>
-    );
+    const siteValue = choices?.find((service) => service.id === (siteId || choices[0]?.id))?.label ?? (choices?.length === 0 ? t("view.noServicesShort") : "");
+    const headerScopes: HeaderScope[] = [{ key: "scope", label: t("view.whatToMeasure"), control: scopeSelect, value: t(`scopes.${scope}`) }];
+    if (siteSelect) headerScopes.push({ key: "site", label: t(`scopes.${scope}` as NamespaceKey<"analytics">), control: siteSelect, value: siteValue });
+
+    return <HeaderPortal scopes={headerScopes} />;
 }
 
 function RangeTabs({ range }: { range: VisitRange }) {
@@ -853,7 +843,7 @@ function Breakdowns({ data }: { data: AnalyticsOverview | null }) {
                         rows: rows?.country ?? null,
                         dimension: "country",
                         empty: t("breakdowns.noCountries"),
-                        render: (code) => `${countryFlag(code)} ${countryName(code)}`
+                        render: (code) => <RowLabel dimension="country" value={code} />
                     },
                     {
                         label: t("breakdowns.languages"),
@@ -896,7 +886,7 @@ function IpRow({ ip }: { ip: string }) {
         <span className="inline-flex min-w-0 items-center gap-1.5">
             <span className="truncate font-mono text-xs">{ip}</span>
             <Link
-                href="/apps/firewall"
+                href="/firewall"
                 title={t("breakdowns.firewall", { ip })}
                 className="shrink-0 text-muted-foreground transition-colors hover:text-foreground"
             >
@@ -947,7 +937,7 @@ function Recent({ data }: { data: AnalyticsOverview | null }) {
                                 </span>
                                 <span className="flex min-w-0 items-baseline gap-2 text-xs text-muted-foreground">
                                     <span className="min-w-0 flex-1 truncate">
-                                        {visit.country ? `${countryFlag(visit.country)} ` : ""}
+                                        {visit.country ? <CountryFlag code={visit.country} className="me-1.5 align-middle" /> : null}
                                         {visit.referrerSource ?? t("recent.direct")}
                                         {" - "}
                                         {t("recent.clientOn", { browser: visit.browser, os: visit.os })}
@@ -1002,7 +992,7 @@ function Recent({ data }: { data: AnalyticsOverview | null }) {
                                             {visit.ip ?? "-"}
                                         </td>
                                         <td className="whitespace-nowrap px-2 py-1.5">
-                                            {visit.country ? `${countryFlag(visit.country)} ` : ""}
+                                            {visit.country ? <CountryFlag code={visit.country} className="me-1.5 align-middle" /> : null}
                                             {visit.referrerSource ?? t("recent.direct")}
                                         </td>
                                         <td
@@ -1102,7 +1092,9 @@ function TrackerPanel({
                     </span>
                 </label>
 
-                {data.site.trackerEnabled ? (
+                {data.site.trackerEnabled && scope === "polaris" ? (
+                    <p className="text-xs text-muted-foreground">{t("tracker.builtIn")}</p>
+                ) : data.site.trackerEnabled ? (
                     <div className="flex flex-col gap-2">
                         <span className="text-xs font-medium text-muted-foreground">
                             {t("tracker.paste")}
@@ -1121,7 +1113,7 @@ function TrackerPanel({
                                 size="sm"
                                 className="shrink-0"
                                 onClick={() => {
-                                    void navigator.clipboard.writeText(snippet).then(() => {
+                                    void writeClipboardText(snippet).then(() => {
                                         setCopied(true);
                                         setTimeout(() => setCopied(false), 1500);
                                     });

@@ -59,11 +59,37 @@ authenticator app, codes by email or WhatsApp, passkeys, backup codes, a quick
 unlock PIN, trusted devices, sign-in with a connected account, idle lock and
 session limits, and a successor for your organizations. The account also has
 its profile, badges earned from activity across the apps, privacy,
-notifications, sessions, API keys and the AI assistants that may act as you.
+notifications, sessions, API keys, the AI assistants that may act as you, a
+way to paste the receipt off a message claiming to be from Polaris and learn
+whether it really was, and a year in review at `/year`, shareable into a chat
+and with a profile decoration of its own.
+
+Access rules decide where and on what the account may be used: a country, a
+saved address list, a browser, a time of day. A location rule can make an
+exception for a VPN, so a trip abroad does not sign you out. Polaris decides
+that from its own check of the address it sees (address reputation, under
+Integrations), never from what your device says, and the stricter choice also
+asks for a device the account already trusts: Polaris Desktop already signed in,
+the Android app (it proves its session with a key kept on the phone), or a
+browser remembered at two-step verification. Each time the exception lets a
+session through, the activity log records it.
+
+Polaris's own VPN never signs you out. While one of your devices is connected
+to one of this instance's VPN servers, a session reaching Polaris through that
+server keeps working: rules on the address, country or network stand aside,
+and a session tied to its address stays tied to the one it had before you
+connected, so turning the VPN off is not a move either. Polaris tells this from
+its own records of its servers and of your connection, not from anything the
+device says. That includes a server that sends traffic out through Tor: your
+traffic to Polaris itself leaves that server directly, so Polaris sees the
+server's address for it, while every other site still sees only Tor. A Tor
+address proper is judged like any other. An administrator's limits still apply.
 
 ## Everything else is configurable too
 
 Chat has [rules for the whole instance](chat.md#rules-for-the-whole-instance),
 [settings per channel](chat.md#channel-settings) and
 [your own privacy](chat.md#your-privacy); Mail has
-[its own settings](mail.md#settings).
+[its own settings](mail.md#settings); Drive has
+[storage limits](drive.md#storage-limits) and
+[how far sharing can go](drive.md#how-far-sharing-can-go).

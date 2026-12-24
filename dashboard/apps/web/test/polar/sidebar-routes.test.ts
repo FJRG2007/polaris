@@ -48,6 +48,7 @@ vi.mock("@/lib/polar/projects", () => ({
     updatePolarProject: async () => state.found,
     deletePolarProject: async () => state.found
 }));
+vi.mock("@/lib/polar/shelf", () => ({ polarShelfOrg: async () => ({ orgId: "org-a" }) }));
 vi.mock("@/lib/rate-limit-service", () => ({ rateLimit: async () => ({ ok: true }) }));
 vi.mock("@/lib/domain-service", () => ({ sharingBaseUrl: async () => "https://polaris.example" }));
 vi.mock("@polaris/config", () => ({ loadEnv: () => ({ POLARIS_MASTER_KEY: "k" }) }));
@@ -83,7 +84,7 @@ describe("PATCH /api/polar/threads/:id", () => {
             200
         );
         expect(state.changes).toEqual([
-            ["u1", ID, { pinned: true, archived: false, projectId: PROJECT }]
+            ["u1", ID, { pinned: true, archived: false, projectId: PROJECT }, { orgId: "org-a" }]
         ]);
     });
 
@@ -92,7 +93,8 @@ describe("PATCH /api/polar/threads/:id", () => {
         expect(state.changes[0]).toEqual([
             "u1",
             ID,
-            { pinned: undefined, archived: undefined, projectId: null }
+            { pinned: undefined, archived: undefined, projectId: null },
+            undefined
         ]);
     });
 

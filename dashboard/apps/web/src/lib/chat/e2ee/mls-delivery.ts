@@ -19,6 +19,7 @@ import { prisma } from "@polaris/db";
 import { getSetting } from "@/lib/setting-store";
 import { SERVICE_ACCOUNT_IDS } from "@/lib/chat/service-ids";
 import { SWEEP_EPOCH_FLOOR } from "./mls-history-keys";
+import { historyFloorsOf, readsFrom } from "@/lib/chat/history-rule";
 
 export const MAX_KEY_PACKAGES_PER_DEVICE = 100;
 export const MAX_CLAIM_USERS = 100;
@@ -44,11 +45,30 @@ const MAX_KEY_PACKAGE_ROWS = 2_000;
 export const RETAINED_EPOCHS = 256n;
 const PRUNE_EVERY_EPOCHS = 32n;
 
+/** What a request said it was, as a session records it: user-agent, brands, platform. */
+export interface DeviceClient {
+    readonly userAgent?: string;
+    readonly userAgentBrands?: string;
+    readonly userAgentPlatform?: string;
+}
+
+/** The longest user-agent kept: a header is as long as its sender wants, a real one is well under this. */
+const MAX_USER_AGENT = 512;
+
+/** The three columns of a reading, all written together so a newer one never mixes with an older one. */
+const clientColumns = (client: DeviceClient) => ({
+    userAgent: client.userAgent?.slice(0, MAX_USER_AGENT) ?? null,
+    userAgentBrands: client.userAgentBrands ?? null,
+    userAgentPlatform: client.userAgentPlatform ?? null
+});
+
 /** A device across accounts: `${userId}/${device}`. */
 export const deviceAddress = (userId: string, device: string) => `${userId}/${device}`;
 
 export class MlsDeliveryRefusal extends Error {
-    constructor(readonly reason: "unknownDevice" | "tooManyKeyPackages" | "unknownGroup" | "groupExists" | "staleEpoch" | "treeMissing") {
+    constructor(
+        readonly reason: "unknownDevice" | "tooManyKeyPackages" | "unknownGroup" | "groupExists" | "staleEpoch" | "treeMissing" | "malformedCommit" | "historyKeyRefused"
+    ) {
         super(reason);
         this.name = "MlsDeliveryRefusal";
     }
@@ -57,33 +77,33 @@ export class MlsDeliveryRefusal extends Error {
 /**
  * Record (or refresh) a device and the protocol version it declares.
  *
- * A device the account did not have, joining one it already had, tells the
- * account (docs/chat-e2ee-mls.md, "Device hygiene"): a new device reads every
- * sealed conversation from then on, so it is the one change worth hearing about
- * at once - the same alert WhatsApp and Signal raise for a linked device. The
- * account's first device says nothing (that is just turning sealed chat on), and
- * neither do the members the server runs, whose device registers on every act.
- * A browser signed out or removed that comes back is new again, and says so.
- * `holdsAccountKey` is the device's own word on whether it has the account's
- * chat key (BUG-0232): without it the alert says earlier messages will not open
- * there yet. It only changes the wording; the alert is raised either way.
+ * A new device raises no notice here: the session that registers it signed in,
+ * and that sign-in alert is the one notice the account gets about it
+ * (BUG-0318). `holdsAccountKey` is the device's own word on whether it has the
+ * account's chat key (BUG-0232), no longer read here and kept for the callers.
+ * `client` is what the request said it was, kept so the account's device list
+ * can name the device after its session ends (`sealed-device-names.ts`); left as
+ * it was when absent.
  */
-export async function registerDevice(userId: string, device: string, signatureKey: Uint8Array, e2eeVersion: number, holdsAccountKey?: boolean): Promise<void> {
+export async function registerDevice(
+    userId: string,
+    device: string,
+    signatureKey: Uint8Array,
+    e2eeVersion: number,
+    _holdsAccountKey?: boolean,
+    sessionId?: string,
+    client?: DeviceClient
+): Promise<void> {
     const now = new Date();
-    const known = await prisma.mlsDevice.findUnique({ where: { userId_device: { userId, device } }, select: { userId: true } });
+    // The session that registers it binds it: once that session ends, the device is retired (`retiredDevices`).
+    const bound = { ...(sessionId ? { sessionId } : {}), ...(client?.userAgent ? clientColumns(client) : {}) };
     await prisma.mlsDevice.upsert({
         where: { userId_device: { userId, device } },
-        create: { userId, device, signatureKey: Buffer.from(signatureKey), e2eeVersion, lastSeenAt: now },
-        update: { signatureKey: Buffer.from(signatureKey), e2eeVersion, lastSeenAt: now }
+        create: { userId, device, signatureKey: Buffer.from(signatureKey), e2eeVersion, lastSeenAt: now, ...bound },
+        update: { signatureKey: Buffer.from(signatureKey), e2eeVersion, lastSeenAt: now, ...bound }
     });
-    if (known || SERVICE_ACCOUNT_IDS.includes(userId)) return;
-    try {
-        const others = await prisma.mlsDevice.count({ where: { userId, device: { not: device } } });
-        if (others > 0) await (await import("@/lib/notifications/security-events")).notifySealedDeviceAdded(userId, holdsAccountKey !== false);
-    } catch (caught) {
-        // Telling the account is never worth failing the device it is about.
-        console.error("polaris: could not raise the new sealed-chat device alert:", caught);
-    }
+    // No notice of its own: the session's sign-in alert already told the account of
+    // this device, and a second one - or that one rewritten - is noise (BUG-0318).
 }
 
 /**
@@ -190,11 +210,26 @@ export async function retiredDevices(addresses: readonly string[], now = Date.no
     const parsed = wanted.map((address) => ({ address, userId: address.slice(0, address.indexOf("/")), device: address.slice(address.indexOf("/") + 1) }));
     const rows = await prisma.mlsDevice.findMany({
         where: { userId: { in: [...new Set(parsed.map((p) => p.userId))] }, device: { in: parsed.map((p) => p.device) } },
-        select: { userId: true, device: true, lastSeenAt: true }
+        select: { userId: true, device: true, lastSeenAt: true, sessionId: true }
     });
     const cutoffs = await inactiveCutoffs(parsed.map((p) => p.userId), now);
-    const live = new Set(rows.filter((r) => r.lastSeenAt >= cutoffs.get(r.userId)!).map((r) => deviceAddress(r.userId, r.device)));
+    const signedIn = await liveSessions(rows, now);
+    const live = new Set(rows.filter((r) => r.lastSeenAt >= cutoffs.get(r.userId)! && signedIn(r)).map((r) => deviceAddress(r.userId, r.device)));
     return parsed.filter((p) => !live.has(p.address)).map((p) => p.address);
+}
+
+/**
+ * Whether each device's session still stands: a device bound to a session that
+ * was signed out, ended from another device or by an administrator, or expired
+ * is retired at once (docs/chat-e2ee-mls.md, "New devices of an account"). A
+ * device registered before sessions were recorded is judged by inactivity
+ * alone. One indexed read for any number of devices.
+ */
+async function liveSessions(rows: readonly { sessionId: string | null }[], now: number): Promise<(row: { sessionId: string | null }) => boolean> {
+    const ids = [...new Set(rows.map((row) => row.sessionId).filter((id): id is string => Boolean(id)))];
+    if (!ids.length) return () => true;
+    const open = new Set((await prisma.session.findMany({ where: { id: { in: ids }, expiresAt: { gt: new Date(now) } }, select: { id: true } })).map((row) => row.id));
+    return (row) => !row.sessionId || open.has(row.sessionId);
 }
 
 /** How many one-use key packages of this device are still unclaimed, so it tops them up only when low. */
@@ -236,9 +271,11 @@ export async function claimKeyPackages(
 ): Promise<{ address: string; keyPackage: Uint8Array }[]> {
     const users = [...new Set(userIds)].slice(0, MAX_CLAIM_USERS);
     const cutoffs = await inactiveCutoffs(users);
-    const known = await prisma.mlsDevice.findMany({ where: { userId: { in: users } }, select: { userId: true, device: true, lastSeenAt: true } });
-    // A device unseen past its account's limit is added to nothing new, and its packages go (it publishes fresh ones when it is back).
-    const fresh = (d: { userId: string; lastSeenAt: Date }) => d.lastSeenAt >= cutoffs.get(d.userId)!;
+    const known = await prisma.mlsDevice.findMany({ where: { userId: { in: users } }, select: { userId: true, device: true, lastSeenAt: true, sessionId: true } });
+    // A device unseen past its account's limit, or whose session ended, is added to nothing new,
+    // and its packages go (it publishes fresh ones when it is back).
+    const signedIn = await liveSessions(known, Date.now());
+    const fresh = (d: { userId: string; lastSeenAt: Date; sessionId: string | null }) => d.lastSeenAt >= cutoffs.get(d.userId)! && signedIn(d);
     const stale = known.filter((d) => !fresh(d));
     for (const { userId, device } of stale) await prisma.mlsKeyPackage.deleteMany({ where: { userId, device } });
     const devices = known.filter(fresh);
@@ -289,16 +326,131 @@ export async function groupState(channelId: string) {
     });
 }
 
+/** The group's current epoch; null while the conversation has no group. */
+export async function groupEpoch(channelId: string): Promise<bigint | null> {
+    const row = await prisma.mlsGroup.findUnique({ where: { channelId }, select: { epoch: true } });
+    return row?.epoch ?? null;
+}
+
 /** How many parts the tree of the group's current epoch is kept in; null while it rides inside the GroupInfo. */
 export async function currentTreeParts(channelId: string, epoch: bigint): Promise<number | null> {
     const row = await prisma.mlsTreePart.findFirst({ where: { channelId, epoch, part: 0, committed: true }, select: { parts: true } });
     return row?.parts ?? null;
 }
 
+/** A reader over TLS-encoded MLS bytes (RFC 9420 section 2.1): fixed-width integers and variable-length vectors. */
+class MlsReader {
+    private at = 0;
+    constructor(private readonly bytes: Uint8Array) {}
+
+    get done(): boolean {
+        return this.at === this.bytes.length;
+    }
+
+    uint(width: 2 | 4 | 8): bigint {
+        if (this.at + width > this.bytes.length) throw new RangeError("truncated");
+        let value = 0n;
+        for (let index = 0; index < width; index++) value = (value << 8n) | BigInt(this.bytes[this.at + index]!);
+        this.at += width;
+        return value;
+    }
+
+    /** A vector's bytes, after its variable-length size (1, 2 or 4 bytes; the top two bits say which). */
+    vector(): Uint8Array {
+        const first = this.bytes[this.at];
+        if (first === undefined) throw new RangeError("truncated");
+        const width = [1, 2, 4][first >> 6];
+        if (width === undefined || this.at + width > this.bytes.length) throw new RangeError("malformed length");
+        let length = first & 0x3f;
+        for (let index = 1; index < width; index++) length = length * 256 + this.bytes[this.at + index]!;
+        this.at += width;
+        if (this.at + length > this.bytes.length) throw new RangeError("truncated");
+        const out = this.bytes.subarray(this.at, this.at + length);
+        this.at += length;
+        return out;
+    }
+}
+
+const MLS_10 = 1n;
+const WIRE_PUBLIC = 1n;
+const WIRE_PRIVATE = 2n;
+const WIRE_GROUP_INFO = 4n;
+
+const sameGroupId = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((byte, index) => byte === b[index]);
+
+/**
+ * The group id and epoch a handshake message names (an `MLSMessage` holding a
+ * PublicMessage or a PrivateMessage, which both begin with them); null for
+ * bytes that are not one.
+ */
+export function handshakeHeader(bytes: Uint8Array): { groupId: Uint8Array; epoch: bigint } | null {
+    try {
+        const reader = new MlsReader(bytes);
+        if (reader.uint(2) !== MLS_10) return null;
+        const wire = reader.uint(2);
+        if (wire !== WIRE_PUBLIC && wire !== WIRE_PRIVATE) return null;
+        return { groupId: reader.vector(), epoch: reader.uint(8) };
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * The group context a GroupInfo names (an `MLSMessage` holding one), read to
+ * its last byte: protocol version, cipher suite, group id and epoch, then the
+ * rest of the structure - tree hash, transcript hash, both extension lists,
+ * confirmation tag, signer and signature - each where it belongs and nothing
+ * after it. Null for bytes that are not one. The structure only: its signature
+ * is checked by the devices that join from it.
+ */
+export function groupInfoHeader(bytes: Uint8Array): { ciphersuite: number; groupId: Uint8Array; epoch: bigint } | null {
+    try {
+        const reader = new MlsReader(bytes);
+        if (reader.uint(2) !== MLS_10 || reader.uint(2) !== WIRE_GROUP_INFO) return null;
+        if (reader.uint(2) !== MLS_10) return null;
+        const ciphersuite = Number(reader.uint(2));
+        const groupId = reader.vector();
+        const epoch = reader.uint(8);
+        reader.vector(); // tree hash
+        reader.vector(); // confirmed transcript hash
+        reader.vector(); // group context extensions
+        reader.vector(); // GroupInfo extensions
+        reader.vector(); // confirmation tag
+        reader.uint(4); // signer
+        if (!reader.vector().length || !reader.done) return null; // signature, and nothing after it
+        return { ciphersuite, groupId, epoch };
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Whether a commit and its GroupInfo fit the group they are sent to: the
+ * commit names this group and the epoch it is made in, and the GroupInfo is
+ * whole and names this group, its suite and the epoch the commit moves into.
+ * What the server can check without the group's secrets; a device checks the
+ * rest when it applies the commit or joins from the GroupInfo.
+ */
+export function commitFits(group: { groupId: Uint8Array; ciphersuite: number }, epoch: bigint, commit: Uint8Array, groupInfo: Uint8Array): boolean {
+    const handshake = handshakeHeader(commit);
+    const info = groupInfoHeader(groupInfo);
+    return (
+        handshake !== null &&
+        info !== null &&
+        sameGroupId(handshake.groupId, group.groupId) &&
+        handshake.epoch === epoch &&
+        sameGroupId(info.groupId, group.groupId) &&
+        info.ciphersuite === group.ciphersuite &&
+        info.epoch === epoch + 1n
+    );
+}
+
 /**
  * Take a commit made in `epoch`: the group moves to `epoch + 1` and the commit,
  * then each Welcome, join the log - all or nothing. Refused with `staleEpoch`
- * when another commit got there first.
+ * when another commit got there first, and with `malformedCommit` when the
+ * commit or its GroupInfo does not fit the group (`commitFits`): the GroupInfo
+ * kept for rejoining is only ever replaced by one that does.
  */
 export async function submitCommit(
     channelId: string,
@@ -310,6 +462,10 @@ export async function submitCommit(
     treeParts?: number
 ): Promise<{ epoch: bigint }> {
     return prisma.$transaction(async (tx) => {
+        const group = await tx.mlsGroup.findUnique({ where: { channelId }, select: { groupId: true, ciphersuite: true, epoch: true } });
+        if (!group) throw new MlsDeliveryRefusal("unknownGroup");
+        if (group.epoch !== epoch) throw new MlsDeliveryRefusal("staleEpoch");
+        if (!commitFits({ groupId: new Uint8Array(group.groupId), ciphersuite: group.ciphersuite }, epoch, commit, groupInfo)) throw new MlsDeliveryRefusal("malformedCommit");
         const moved = await tx.mlsGroup.updateMany({
             where: { channelId, epoch },
             data: { epoch: epoch + 1n, groupInfo: Buffer.from(groupInfo) }
@@ -415,6 +571,45 @@ export async function accountPublicKeys(userIds: readonly string[]) {
     });
 }
 
+/** The signature key registered for one of `userId`'s devices; null when it has none (unknown, or retired). */
+export async function deviceSignatureKey(userId: string, device: string): Promise<Uint8Array | null> {
+    const row = await prisma.mlsDevice.findUnique({ where: { userId_device: { userId, device } }, select: { signatureKey: true } });
+    return row ? new Uint8Array(row.signatureKey) : null;
+}
+
+/**
+ * Whether `writer` (`userId`, and the device address that signed the
+ * envelopes) may store history-key envelopes of `epoch` for `recipients`:
+ *
+ * - an MLS epoch never above the group's current one, so nothing is written
+ *   ahead for an epoch that does not exist yet;
+ * - and the writer holds that epoch's key as far as the server can tell: its
+ *   account has an envelope of it, its device sent the commit into it or a
+ *   message in it, or its account sealed a message in it - or the envelopes are
+ *   all for its own account at the group's current epoch (a member's device
+ *   keeping its own copy of the key it just read).
+ *
+ * A key the server sealed (`SWEEP_EPOCH_FLOOR` and up) is passed on only by an
+ * account holding an envelope of it.
+ */
+export async function historyKeyWriter(channelId: string, writer: { userId: string; address: string }, epoch: bigint, recipients: readonly string[]): Promise<boolean> {
+    const group = await prisma.mlsGroup.findUnique({ where: { channelId }, select: { epoch: true } });
+    if (!group) return false;
+    const holds = () => holdsHistoryKey(channelId, epoch, writer.userId);
+    if (epoch >= SWEEP_EPOCH_FLOOR) return holds();
+    if (epoch < 0n || epoch > group.epoch) return false;
+    if (epoch === group.epoch && recipients.every((recipient) => recipient === writer.userId)) return true;
+    if (await holds()) return true;
+    const [event, sealed] = await Promise.all([
+        prisma.mlsGroupEvent.findFirst({
+            where: { channelId, sender: writer.address, OR: [{ kind: "commit", epoch: epoch - 1n }, { kind: "application", epoch }] },
+            select: { seq: true }
+        }),
+        prisma.chatMessage.findFirst({ where: { channelId, authorId: writer.userId, e2eeEpoch: epoch }, select: { id: true } })
+    ]);
+    return event !== null || sealed !== null;
+}
+
 /** Store history-key envelopes; one per (epoch, recipient), the first written wins. */
 export async function putHistoryKeys(
     channelId: string,
@@ -427,6 +622,22 @@ export async function putHistoryKeys(
     });
     // Envelopes written now, not already there: who was given a key they lacked.
     return written?.count ?? 0;
+}
+
+/**
+ * Up to `limit` accounts outside `except` holding an envelope of the
+ * conversation's history key for the group's current epoch: who could still
+ * open what is sealed next unless the epoch moves.
+ */
+export async function currentKeyHolders(channelId: string, except: readonly string[], limit: number): Promise<string[]> {
+    const group = await prisma.mlsGroup.findUnique({ where: { channelId }, select: { epoch: true } });
+    if (!group) return [];
+    const rows = await prisma.chatHistoryKey.findMany({
+        where: { channelId, epoch: group.epoch, recipient: { notIn: [...new Set(except)] } },
+        select: { recipient: true },
+        take: Math.max(1, limit)
+    });
+    return [...new Set(rows.map((row) => row.recipient))].filter((recipient) => !recipient.startsWith("ork:"));
 }
 
 /** Whether `recipient` has an envelope of the conversation's history key for `epoch`. */
@@ -482,15 +693,48 @@ export async function legacyKeyGaps(channelId: string, epoch: bigint, audience: 
     return found;
 }
 
+/** Stuck-device reports this process received, by `${userId}/${channelId}` (BUG-0232). */
+const stuckReports = new Map<string, { count: number; loggedAt: number }>();
+/** One account and conversation is logged again no sooner than this; every report still counts. */
+export const STUCK_LOG_EVERY_MS = 60 * 60 * 1000;
+/** The most account-and-conversation pairs counted at once; the oldest is let go past it. */
+const MOST_STUCK_PAIRS = 10_000;
+
+/**
+ * A device said sealed rows of a conversation waited on it past the bound and
+ * still did not open (`report-stuck`, BUG-0232). The coordinator finds a stuck
+ * device in the server log instead of waiting for somebody to notice: one line
+ * per account and conversation at most every `STUCK_LOG_EVERY_MS`, naming the
+ * account, the conversation, the device, how many rows, whether the device
+ * holds the account key, and how many reports this process counted for the
+ * pair. Never what a message says, and no key. Answers that count.
+ */
+export function noteStuckDevice(userId: string, device: string, channelId: string, rows: number, holdsAccountKey: boolean, now = Date.now()): number {
+    const pair = `${userId}/${channelId}`;
+    const entry = stuckReports.get(pair) ?? { count: 0, loggedAt: -Infinity };
+    entry.count += 1;
+    stuckReports.delete(pair);
+    stuckReports.set(pair, entry);
+    while (stuckReports.size > MOST_STUCK_PAIRS) stuckReports.delete(stuckReports.keys().next().value!);
+    if (now - entry.loggedAt >= STUCK_LOG_EVERY_MS) {
+        entry.loggedAt = now;
+        console.warn(
+            `polaris: sealed messages stuck on a device: account=${userId} conversation=${channelId} device=${device} rows=${rows} holdsAccountKey=${holdsAccountKey} reports=${entry.count}`
+        );
+    }
+    return entry.count;
+}
+
 /** Recent MLS epochs `epochKeyGaps` looks at per call. */
 export const EPOCH_GAP_EPOCHS = 16;
 
 /**
  * The members still missing the history key of a recent epoch that `holder`
  * holds, per epoch (newest first): in the audience, with an account key, no
- * envelope of that epoch, and a member of the conversation already when the
- * epoch's newest sealed message was sent - so nobody gets a key to messages
- * sent before they were let in. Epochs with no sealed message are left out:
+ * envelope of that epoch, and able to read the epoch's newest sealed message
+ * by the conversation's history rule (`historyFloorsOf`: earlier history shown
+ * to newcomers, or a member already when it was sent) - so nobody gets a key
+ * to messages a read would not show them. Epochs with no sealed message are left out:
  * there is nothing to read with their keys. At most `limit` gaps in all.
  *
  * `holder` holds an epoch when an envelope of it is sealed to them, or when
@@ -528,16 +772,15 @@ export async function epochKeyGaps(channelId: string, holder: string, audience: 
         _max: { createdAt: true }
     });
     const lastSent = new Map(sent.flatMap((row) => (row.e2eeEpoch !== null && row._max.createdAt ? [[row.e2eeEpoch, row._max.createdAt] as const] : [])));
-    const joined = new Map(
-        (await prisma.chatChannelMember.findMany({ where: { channelId, userId: { in: [...audience] } }, select: { userId: true, createdAt: true } })).map((row) => [row.userId, row.createdAt])
-    );
+    // Who may read the epoch's newest message may hold its key: the rule a read is answered by (`historyFloorsOf`),
+    // so history shown to a newcomer (the default) is history they can open, and history hidden stays shut.
+    const floors = await historyFloorsOf(channelId, audience);
     const out: { epoch: bigint; accountKeys: { userId: string; hpkePublicKey: Uint8Array }[] }[] = [];
     let budget = limit;
     for (const { epoch } of held) {
         const at = lastSent.get(epoch);
         if (!at || budget <= 0) continue;
-        // No member row, no proof they were here then: left out (a conversation's people all have one).
-        const eligible = audience.filter((id) => id !== holder && (joined.get(id)?.getTime() ?? Infinity) <= at.getTime());
+        const eligible = audience.filter((id) => id !== holder && readsFrom(floors, id, at));
         if (!eligible.length) continue;
         const gaps = await legacyKeyGaps(channelId, epoch, eligible, budget);
         if (gaps.length) out.push({ epoch, accountKeys: gaps.map((gap) => ({ userId: gap.userId, hpkePublicKey: gap.hpkePublicKey })) });

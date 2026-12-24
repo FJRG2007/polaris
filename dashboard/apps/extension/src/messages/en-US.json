@@ -172,6 +172,13 @@
             "startNowHint": "Restarts the extension, so you sign in to the vault again.",
             "title": "version {version} is available"
         },
+        "pin": {
+            "title": "Keep Polaris one click away",
+            "stepsChromium": "Open the puzzle piece next to the address bar and press the pin beside Polaris.",
+            "stepsEdge": "Open the puzzle piece next to the address bar and press the eye beside Polaris.",
+            "stepsFirefox": "Open the puzzle piece next to the address bar, right-click Polaris and choose Pin to Toolbar.",
+            "dismiss": "Dismiss"
+        },
         "connect": {
             "hint": "The address you open the dashboard at.",
             "asking": "Asking the browser",
@@ -370,7 +377,8 @@
             "redirects": "{host} sends visitors elsewhere. Type the address you open Polaris at.",
             "unreachable": "{host} did not answer. Check the address, or that the server is on.",
             "starting": "Polaris at {host} is starting. Try again in a minute.",
-            "unconfirmed": "Answers, but the browser checks it once you allow the address."
+            "unconfirmed": "Answers, but the browser checks it once you allow the address.",
+            "linkRefused": "This access link expired or was revoked. Ask an administrator for a new one."
         },
         "transfer": {
             "title": "Move your hosts",
@@ -406,6 +414,10 @@
             "scanWrongQr": "That QR is not a list of Polaris hosts.",
             "scanRetry": "Try again",
             "scanClose": "Close"
+        },
+        "domainOffer": {
+            "title": "This Polaris now has a domain: {domain}",
+            "switch": "Switch"
         }
     },
     "polar": {

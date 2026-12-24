@@ -457,6 +457,7 @@ type DeployZone = Awaited<ReturnType<typeof deployActions.deployZonesAction>>["z
  *  decision being made here. */
 function zoneOptionLabel(zone: DeployZone, t: ServiceT): string {
     if (zone.kind === "base") return t("domains.zoneBase", { host: zone.host });
+    if (zone.kind === "cloud") return t("domains.zoneCloud", { host: zone.host });
     return zone.kind === "owned" ? t("domains.zoneOwned", { host: zone.host }) : `*.${zone.host}`;
 }
 

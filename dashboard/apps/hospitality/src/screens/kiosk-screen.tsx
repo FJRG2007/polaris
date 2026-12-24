@@ -10,7 +10,8 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Button, Skeleton } from "@polaris/ui";
+import { ProductCardsSkeleton } from "./skeleton-shapes";
+import { Button } from "@polaris/ui";
 import type { KioskView, GuestRoundView } from "../lib/self-order";
 import type { PublicMenu as Menu } from "../model/public-menu";
 import type { GuestRoundInput } from "../model/self-order";
@@ -73,9 +74,7 @@ export function KioskScreen() {
     }
     if (!kiosk) {
         return (
-            <div className="grid gap-3 p-4 sm:grid-cols-3" aria-busy>
-                {[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-28" />)}
-            </div>
+            <ProductCardsSkeleton count={6} tall className="p-4 sm:grid-cols-3" />
         );
     }
     if (done) {

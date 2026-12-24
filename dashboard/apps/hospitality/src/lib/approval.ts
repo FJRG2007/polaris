@@ -13,6 +13,7 @@
  * Server-only.
  */
 
+import { worksAt } from "../model/staff-venues";
 import { prisma } from "@polaris/db";
 import { host } from "@polaris/app-host";
 import { verifyLinkPassword } from "@polaris/core/link-password";
@@ -24,8 +25,12 @@ import { own } from "./own-permission";
 export interface Approver {
     readonly id: string;
     readonly name: string;
-    /** "account": a signed-in manager; "pin": a staff PIN typed on this device. */
-    readonly via: "account" | "pin";
+    /**
+     * "account": a signed-in manager; "pin": a staff PIN typed on this device;
+     * "self": the venue does not ask a manager for this (its void approval is
+     * off), so whoever took the step is the one on record.
+     */
+    readonly via: "account" | "pin" | "self";
 }
 
 /** Asks for the approval only when the step needs it, so the lib can be tested without a session. */
@@ -40,7 +45,7 @@ const MAX_FAILURES = 5;
 export async function isManagerAccount(actor: Actor): Promise<boolean> {
     if (actor.device) return false;
     const user = await host.session.requireUser();
-    return host.session.sessionCan(user, own("hospitality.manage"));
+    return host.session.sessionCan(user, own("hospitality.cash.write"));
 }
 
 /**
@@ -55,7 +60,7 @@ async function byPin(actor: Actor, venueId: string, pin: string, allows: (role: 
     });
     if (failures >= MAX_FAILURES) throw new HospitalityRefusal("approval.locked");
     const staff = await prisma.hospitalityStaff.findMany({
-        where: { venueId, active: true, role: { in: [...PIN_ROLES] }, pinHash: { not: null } },
+        where: { ...worksAt(venueId), active: true, role: { in: [...PIN_ROLES] }, pinHash: { not: null } },
         select: { id: true, name: true, role: true, pinHash: true },
         take: 100
     });
@@ -100,6 +105,23 @@ export function approver(actor: Actor, pin: string | undefined): Approve {
         if (await isManagerAccount(actor)) return { id: actor.id, name: actor.name, via: "account" };
         if (!pin) throw new HospitalityRefusal("approval.needed");
         return byPin(actor, venueId, pin, (role) => role === "manager", "approval.notManager");
+    };
+}
+
+/**
+ * The say-so on voiding what the kitchen already has. A venue asks a
+ * manager's PIN for it only when `voidApproval` is on: on for every venue
+ * that existed before the setting (it always asked), off for new ones, as the
+ * owner asked. Off, the reason is enough, and the
+ * person who voided is recorded as having approved it. Every void is in the
+ * log either way (model/void-log).
+ */
+export function voidApprover(actor: Actor, pin: string | undefined): Approve {
+    const manager = approver(actor, pin);
+    return async (venueId) => {
+        const venue = await prisma.hospitalityVenue.findUnique({ where: { id: venueId }, select: { voidApproval: true } });
+        if (venue?.voidApproval) return manager(venueId);
+        return { id: actor.id, name: actor.name, via: "self" };
     };
 }
 

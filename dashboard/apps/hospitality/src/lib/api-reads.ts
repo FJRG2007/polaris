@@ -11,11 +11,12 @@
  */
 
 import { Prisma, prisma } from "@polaris/db";
-import { LIVE } from "./audit";
+import { LIVE, STANDING } from "./audit";
 import { lineView, readDiscount } from "./orders";
 import { channelOf } from "../model/availability";
 import { lineTotal, orderTotals } from "../model/pricing";
 import { pageOf, type Page, type TimeCursor } from "../model/api";
+import { shelfForUser, venueFilter, venueShelfWhere } from "./shelf";
 
 // ---------------------------------------------------------------- venues
 
@@ -31,22 +32,53 @@ export interface ApiVenue {
     readonly pricesIncludeTax: boolean;
 }
 
-const VENUE_FIELDS = { id: true, name: true, businessName: true, taxId: true, address: true, currency: true, country: true, timeZone: true, pricesIncludeTax: true } as const;
+const VENUE_FIELDS = {
+    id: true,
+    name: true,
+    businessName: true,
+    taxId: true,
+    address: true,
+    currency: true,
+    country: true,
+    timeZone: true,
+    pricesIncludeTax: true
+} as const;
 
-/** The venues in the menu's order, a page at a time. */
-export async function readVenuePage(input: { take: number; after: string | null }): Promise<Page<ApiVenue>> {
+/**
+ * The venues in the menu's order, a page at a time: those on the key owner's
+ * personal shelf - every venue with no organization. Another organization's
+ * venue is not listed.
+ */
+export async function readVenuePage(input: {
+    take: number;
+    after: string | null;
+    userId: string;
+}): Promise<Page<ApiVenue>> {
     const rows = await prisma.hospitalityVenue.findMany({
+        where: venueShelfWhere(await shelfForUser(input.userId)),
         select: VENUE_FIELDS,
         orderBy: [{ position: "asc" }, { createdAt: "asc" }, { id: "asc" }],
         ...(input.after ? { cursor: { id: input.after }, skip: 1 } : {}),
         take: input.take + 1
     });
-    return pageOf(rows, input.take, (v) => v, (v) => v.id);
+    return pageOf(
+        rows,
+        input.take,
+        (v) => v,
+        (v) => v.id
+    );
 }
 
-/** Whether a venue exists; a route asked about another id answers 404. */
-export async function venueExists(venueId: string): Promise<boolean> {
-    return (await prisma.hospitalityVenue.count({ where: { id: venueId } })) > 0;
+/**
+ * Whether a venue exists on the caller's shelf; a route asked about another
+ * id - or another organization's venue - answers 404.
+ */
+export async function venueExists(venueId: string, userId: string): Promise<boolean> {
+    return (
+        (await prisma.hospitalityVenue.count({
+            where: { id: venueId, ...venueShelfWhere(await shelfForUser(userId)) }
+        })) > 0
+    );
 }
 
 // ---------------------------------------------------------------- orders
@@ -60,6 +92,8 @@ export interface OrderQuery {
     readonly updatedSince: string | null;
     readonly take: number;
     readonly after: TimeCursor | null;
+    /** The key's owner; only the venues on their shelf are read. */
+    readonly userId: string;
 }
 
 export interface ApiOrderSummary {
@@ -114,14 +148,25 @@ function changedAfter(cursor: TimeCursor | null): Prisma.HospitalityOrderWhereIn
  * end, never skipped.
  */
 export async function readOrderPage(query: OrderQuery): Promise<Page<ApiOrderSummary>> {
-    const opened = query.from || query.to ? { openedAt: { ...(query.from ? { gte: new Date(query.from) } : {}), ...(query.to ? { lt: new Date(query.to) } : {}) } } : {};
+    const opened =
+        query.from || query.to
+            ? {
+                  openedAt: {
+                      ...(query.from ? { gte: new Date(query.from) } : {}),
+                      ...(query.to ? { lt: new Date(query.to) } : {})
+                  }
+              }
+            : {};
+    const venue = await venueFilter(query.venueId, query.userId);
     const rows = await prisma.hospitalityOrder.findMany({
         where: {
             AND: [
                 {
-                    ...(query.venueId ? { venueId: query.venueId } : {}),
+                    ...venue,
                     ...(query.status ? { status: query.status } : {}),
-                    ...(query.updatedSince ? { updatedAt: { gte: new Date(query.updatedSince) } } : {}),
+                    ...(query.updatedSince
+                        ? { updatedAt: { gte: new Date(query.updatedSince) } }
+                        : {}),
                     ...opened
                 },
                 changedAfter(query.after)
@@ -141,24 +186,49 @@ export interface ApiOrder extends ApiOrderSummary {
     readonly lines: ReadonlyArray<ReturnType<typeof lineView> & { readonly total: number }>;
     /** Worked out as the till does: per line, discounts, service, taxes per rate. */
     readonly totals: ReturnType<typeof orderTotals>;
-    readonly payments: ReadonlyArray<{ id: string; method: string; amount: number; tip: number; rounding: number; accountId: string | null; byName: string; createdAt: string }>;
-    readonly refunds: ReadonlyArray<{ id: string; kind: string; method: string; amount: number; tip: number; reason: string; byName: string; createdAt: string }>;
+    readonly payments: ReadonlyArray<{
+        id: string;
+        method: string;
+        amount: number;
+        tip: number;
+        rounding: number;
+        accountId: string | null;
+        byName: string;
+        createdAt: string;
+    }>;
+    readonly refunds: ReadonlyArray<{
+        id: string;
+        kind: string;
+        method: string;
+        amount: number;
+        tip: number;
+        reason: string;
+        byName: string;
+        createdAt: string;
+    }>;
     /** Full and rectifying invoices of the check, by id and number. */
     readonly invoices: ReadonlyArray<{ id: string; kind: string; number: string }>;
 }
 
-/** One order with its lines, payments, refunds and invoices; null for an id that is no order. */
-export async function readApiOrder(orderId: string): Promise<ApiOrder | null> {
+/**
+ * One order with its lines, payments, refunds and invoices; null for an id
+ * that is no order, or one of a venue off the caller's shelf.
+ */
+export async function readApiOrder(orderId: string, userId: string): Promise<ApiOrder | null> {
     const order = await prisma.hospitalityOrder.findUnique({
         where: { id: orderId },
         include: {
             lines: { orderBy: { createdAt: "asc" }, take: 2000 },
-            payments: { orderBy: { createdAt: "asc" }, take: 500 },
-            refunds: { orderBy: { createdAt: "asc" }, take: 500 },
-            invoices: { orderBy: { issuedAt: "asc" }, select: { id: true, kind: true, number: true }, take: 50 }
+            payments: { where: STANDING, orderBy: { createdAt: "asc" }, take: 500 },
+            refunds: { where: { kind: { not: "void" } }, orderBy: { createdAt: "asc" }, take: 500 },
+            invoices: {
+                orderBy: { issuedAt: "asc" },
+                select: { id: true, kind: true, number: true },
+                take: 50
+            }
         }
     });
-    if (!order) return null;
+    if (!order || !(await venueExists(order.venueId, userId))) return null;
     const lines = order.lines.map(lineView);
     const discount = readDiscount(order.discount);
     return {
@@ -169,8 +239,26 @@ export async function readApiOrder(orderId: string): Promise<ApiOrder | null> {
         discount,
         lines: lines.map((l) => ({ ...l, total: l.status === "void" ? 0 : lineTotal(l) })),
         totals: orderTotals(lines, discount, order.taxIncluded, order.serviceBp),
-        payments: order.payments.map((p) => ({ id: p.id, method: p.method, amount: p.amount, tip: p.tip, rounding: p.rounding, accountId: p.accountId, byName: p.byName, createdAt: p.createdAt.toISOString() })),
-        refunds: order.refunds.map((r) => ({ id: r.id, kind: r.kind, method: r.method, amount: r.amount, tip: r.tip, reason: r.reason, byName: r.byName, createdAt: r.createdAt.toISOString() })),
+        payments: order.payments.map((p) => ({
+            id: p.id,
+            method: p.method,
+            amount: p.amount,
+            tip: p.tip,
+            rounding: p.rounding,
+            accountId: p.accountId,
+            byName: p.byName,
+            createdAt: p.createdAt.toISOString()
+        })),
+        refunds: order.refunds.map((r) => ({
+            id: r.id,
+            kind: r.kind,
+            method: r.method,
+            amount: r.amount,
+            tip: r.tip,
+            reason: r.reason,
+            byName: r.byName,
+            createdAt: r.createdAt.toISOString()
+        })),
         invoices: order.invoices
     };
 }

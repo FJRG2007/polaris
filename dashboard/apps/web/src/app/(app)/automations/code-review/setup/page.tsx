@@ -4,6 +4,7 @@ import { requirePermission } from "@/lib/session";
 import { getGithubStatus } from "@/lib/github-service";
 import { providersFor } from "@/lib/agents/model-keys";
 import { listAgentRepos } from "@/lib/agents/agent-repo-service";
+import { polarShelfOrg } from "@/lib/polar/shelf";
 import { Button, Card, CardBody, PageHeader } from "@polaris/ui";
 import { getTranslations } from "@/lib/i18n/request";
 import { aiProvidersHref } from "@/lib/connections/hub-href";
@@ -25,7 +26,7 @@ export default async function AgentSetupPage() {
     const [github, providers, repos] = await Promise.all([
         getGithubStatus().catch(() => null),
         providersFor(user.id).catch(() => []),
-        listAgentRepos(user.id)
+        polarShelfOrg(user).then((org) => listAgentRepos(user.id, org))
     ]);
 
     const t = await getTranslations("agents");
@@ -59,7 +60,7 @@ export default async function AgentSetupPage() {
                         done={repoReady}
                         title={t("repos.add")}
                         body={t("setup.repo.body")}
-                        href="/automations/code-review"
+                        href="/polar/code-review/repositories"
                         action={t("repos.add")}
                     />
                 </div>

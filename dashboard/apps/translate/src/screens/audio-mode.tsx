@@ -342,7 +342,7 @@ export function AudioMode({
             </div>
             <p className="text-xs text-muted-foreground" role="status">
                 {error ? (
-                    <span className="text-destructive">{error}</span>
+                    <span className="text-danger">{error}</span>
                 ) : listening ? (
                     interim || t("audio.listening")
                 ) : busy ? (
@@ -373,7 +373,7 @@ export function AudioMode({
                                 {turn.source}
                             </p>
                             {turn.error ? (
-                                <p className="text-sm text-destructive">{turn.error}</p>
+                                <p className="text-sm text-danger">{turn.error}</p>
                             ) : turn.target === null ? (
                                 <Skeleton className="h-4 w-40 max-w-full" />
                             ) : (

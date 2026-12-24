@@ -39,12 +39,23 @@ function where(row: Row, w: Row): boolean {
     });
 }
 
+// "Works at the venue" (model/staff-venues) read as the venue it names: these people have no other venues.
+const atVenue = <W extends Record<string, unknown>>(w: W): W => {
+    const or = w.OR as Array<{ venueId?: string; alsoVenueIds?: unknown }> | undefined;
+    if (or?.[0]?.venueId !== undefined && or[1]?.alsoVenueIds) {
+        const { OR: _or, ...rest } = w;
+        return { ...rest, venueId: or[0].venueId } as unknown as W;
+    }
+    const and = w.AND as Array<Record<string, unknown>> | undefined;
+    return and ? (Object.assign({}, ...and.map(atVenue)) as W) : w;
+};
+
 vi.mock("@polaris/db", () => {
     const client = {
         hospitalityVenue: { findUnique: vi.fn(async () => db.venue) },
         hospitalityCounter: { upsert: vi.fn(async () => ({ value: 1 })) },
         hospitalityTable: { updateMany: vi.fn(async () => ({ count: 0 })), findFirst: vi.fn(async () => ({ id: "t" })) },
-        hospitalityStaff: { findFirst: vi.fn(async ({ where: w }: { where: Row }) => db.staff.find((s) => where(s, w)) ?? null) },
+        hospitalityStaff: { findFirst: vi.fn(async ({ where: w }: { where: Row }) => db.staff.find((s) => where(s, atVenue(w))) ?? null) },
         hospitalityOrder: {
             findUnique: vi.fn(async ({ where: w }: { where: { id: string } }) => db.orders.get(w.id) ?? null),
             findFirst: vi.fn(async () => null),

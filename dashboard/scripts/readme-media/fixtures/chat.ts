@@ -220,6 +220,8 @@ export function callSoundboard(ctx: SceneContext): CallSoundboard {
         volume: 1,
         durationMs: 2_400,
         uploaderName: TEAM.ana.name,
+        sourceUrl: null,
+        sourceTitle: null,
         createdAt: ago(ctx.now, minutes)
     });
     return {
@@ -229,6 +231,7 @@ export function callSoundboard(ctx: SceneContext): CallSoundboard {
             {
                 spaceId: SPACE_ID,
                 spaceName: chatSpaces(ctx)[0]!.name,
+                spaceColor: chatSpaces(ctx)[0]!.color,
                 here: true,
                 sounds: [
                     sound(1, "Ship it", "A producción", "\u{1F680}", 900),

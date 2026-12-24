@@ -157,6 +157,12 @@ export interface AppComposeTemplate {
     /** Handed the machine's NVIDIA cards when the server it lands on has any,
      *  and run on the CPU where it has none. */
     gpu?: boolean;
+    /** Runs on the host's own network instead of an isolated one, with nothing
+     *  published and no route: for the Matter bridge alone, whose device
+     *  discovery is multicast and never crosses a container network. Honored
+     *  only where the host daemon says it can (`hostNetwork`), and only for the
+     *  image the daemon recognizes as Polaris's own. */
+    hostNetwork?: boolean;
 }
 
 export interface AppManifest {
@@ -1350,7 +1356,10 @@ export const POLARIS_APP_CATALOG: readonly AppManifest[] = [
             ],
             // The fabric itself: losing it is every Matter camera added again.
             volumes: [{ name: "data", mountPath: "/data", label: "Matter fabric" }], // i18n-ignore
-            ports: [{ container: 5590, protocol: "http", label: "Bridge API" }] // i18n-ignore
+            ports: [{ container: 5590, protocol: "http", label: "Bridge API" }], // i18n-ignore
+            // Matter finds a device by multicast on the network the machine is
+            // on, which a container network never carries.
+            hostNetwork: true
         }
     },
     {
@@ -1507,15 +1516,24 @@ const runtime = ((globalThis as Record<symbol, unknown>)[Symbol.for("polaris.app
 }) as { apps: readonly AppManifest[]; all: readonly AppManifest[] | null };
 
 /**
- * Apps from the published catalog, beside the ones this image carries. An id
- * this image already has stays the image's, so an app baked in keeps working
- * exactly as it did. Called on the server when the catalog is read and in the
- * browser by `RuntimeAppsRegistrar`.
+ * Apps from the published catalog, beside the ones this image carries. An app
+ * the image carries keeps the image's manifest for how it is drawn and named,
+ * and takes from the listed entry - the published one when it is newer and runs
+ * here, see `listedCatalog` - the version and store page it is on. Called on
+ * the server when the catalog is read and in the browser by
+ * `RuntimeAppsRegistrar`.
  */
 export function setRuntimeApps(apps: readonly AppManifest[]): void {
-    const baked = new Set(POLARIS_APP_CATALOG.map((app) => app.id));
-    runtime.apps = apps.filter((app) => !baked.has(app.id));
-    runtime.all = runtime.apps.length ? [...POLARIS_APP_CATALOG, ...runtime.apps] : null;
+    const listed = new Map(apps.map((app) => [app.id, app]));
+    const baked = POLARIS_APP_CATALOG.map((app) => {
+        const entry = listed.get(app.id);
+        if (!entry?.runtime || entry.needsPolaris) return app;
+        return { ...app, runtime: entry.runtime, ...(entry.store ? { store: { ...app.store, ...entry.store } } : {}) };
+    });
+    const bakedIds = new Set(POLARIS_APP_CATALOG.map((app) => app.id));
+    runtime.apps = apps.filter((app) => !bakedIds.has(app.id));
+    const changed = baked.some((app, index) => app !== POLARIS_APP_CATALOG[index]);
+    runtime.all = runtime.apps.length || changed ? [...baked, ...runtime.apps] : null;
 }
 
 /** The apps registered from the published catalog. */

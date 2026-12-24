@@ -15,6 +15,7 @@
  * the same reason the approval on Account > Sessions asks for it.
  */
 
+import { USER_CODE_LENGTH } from "@/lib/device-code";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { scanTarget } from "@/lib/scan-target";
@@ -22,7 +23,7 @@ import { decideQrSignInAction } from "./actions";
 import { QuickPinInput, pinReady } from "@/components/quick-pin-input";
 import { RelativeTime } from "@/components/relative-time";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { Button, Card, CardBody, cn, Input, settingType } from "@polaris/ui";
+import { Button, Card, CardBody, cn, settingType, CodeInput } from "@polaris/ui";
 import { Camera, Check, ShieldQuestion, X } from "lucide-react";
 import type { QrSignInRequest } from "@/lib/qr-sign-in-service";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -49,7 +50,14 @@ export function ScanView({
     keyDeviceId?: string | null;
 }) {
     if (request)
-        return <DecideCard request={request} hasPin={hasPin} pinLength={pinLength} keyDeviceId={keyDeviceId} />;
+        return (
+            <DecideCard
+                request={request}
+                hasPin={hasPin}
+                pinLength={pinLength}
+                keyDeviceId={keyDeviceId}
+            />
+        );
     return <ReadCard stale={scanned} />;
 }
 
@@ -154,7 +162,12 @@ function ReadCard({ stale }: { stale: boolean }) {
         <Card>
             <CardBody className="flex flex-col gap-4">
                 {stale ? (
-                    <p className={cn(settingType.small, "rounded-md border border-border bg-muted/40 px-3 py-2 text-muted-foreground")}>
+                    <p
+                        className={cn(
+                            settingType.small,
+                            "rounded-md border border-border bg-muted/40 px-3 py-2 text-muted-foreground"
+                        )}
+                    >
                         {t("scan.stale")}
                     </p>
                 ) : null}
@@ -190,18 +203,27 @@ function ReadCard({ stale }: { stale: boolean }) {
                     <label className={settingType.body} htmlFor="qr-code">
                         {t("scan.typeCode")}
                     </label>
-                    <div className="flex gap-2">
-                        <Input
+                    <div className="flex flex-wrap items-center gap-2">
+                        <CodeInput
                             id="qr-code"
-                            // i18n-ignore: the shape of a sign-in code
-                            placeholder="ABCD-1234"
-                            autoComplete="off"
-                            autoCapitalize="characters"
-                            className="font-mono tracking-widest"
+                            autoSubmit
+                            autoFocus={false}
+                            length={USER_CODE_LENGTH}
+                            alphabet="alphanumeric"
+                            group={4}
+                            className="min-w-0 flex-1"
                             value={typed}
-                            onChange={(event) => {
-                                setTyped(event.target.value);
+                            onValueChange={(next) => {
+                                setTyped(next);
                                 setError(null);
+                            }}
+                            // A pasted link carries its own code, and boxes would cut it up.
+                            onPaste={(event) => {
+                                const text = event.clipboardData.getData("text");
+                                const target = text.includes("/") ? scanTarget(text) : null;
+                                if (!target) return;
+                                event.preventDefault();
+                                open(target);
                             }}
                         />
                         <Button type="submit" disabled={typed.trim().length === 0}>
@@ -287,7 +309,10 @@ function DecideCard({
                     </p>
                     <Link
                         href="/account/scan"
-                        className={cn(settingType.small, "text-muted-foreground underline underline-offset-2 hover:text-foreground")}
+                        className={cn(
+                            settingType.small,
+                            "text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                        )}
                     >
                         {t("scan.another")}
                     </Link>
@@ -320,13 +345,16 @@ function DecideCard({
                     />
                     <div className="min-w-0">
                         <h2 className="text-sm font-medium">{t("scan.decide.title")}</h2>
-                        <p className={settingType.hint}>
-                            {t("scan.decide.description")}
-                        </p>
+                        <p className={settingType.hint}>{t("scan.decide.description")}</p>
                     </div>
                 </div>
 
-                <dl className={cn(settingType.body, "grid gap-2 rounded-md border border-border p-3")}>
+                <dl
+                    className={cn(
+                        settingType.body,
+                        "grid gap-2 rounded-md border border-border p-3"
+                    )}
+                >
                     <Detail label={t("scan.decide.device")} value={request.device} />
                     <Detail label={t("scan.decide.from")} value={request.origin} />
                     {request.host ? (
@@ -359,7 +387,12 @@ function DecideCard({
                         </label>
                     </form>
                 ) : (
-                    <p className={cn(settingType.small, "rounded-md border border-border bg-muted/40 px-3 py-2 text-muted-foreground")}>
+                    <p
+                        className={cn(
+                            settingType.small,
+                            "rounded-md border border-border bg-muted/40 px-3 py-2 text-muted-foreground"
+                        )}
+                    >
                         {t.rich("scan.decide.needsPin", {
                             link: (chunks) => (
                                 <Link
@@ -376,7 +409,7 @@ function DecideCard({
 
                 {error ? <p className={settingType.error}>{error}</p> : null}
 
-                <div className="flex justify-end gap-2">
+                <div className="flex flex-wrap justify-end gap-2">
                     <Button variant="outline" disabled={busy} onClick={() => void decide(false)}>
                         <X className="size-4" />
                         {t("scan.decide.refuse")}

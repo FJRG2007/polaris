@@ -5,6 +5,7 @@
 
 import { describe, expect, it } from "vitest";
 import {
+    evenShare,
     allocate,
     changeDue,
     changedPrice,
@@ -94,5 +95,28 @@ describe("bulk price changes", () => {
     it("adds a fixed amount and never goes below zero", () => {
         expect(changedPrice(250, { kind: "amount", value: 50 })).toBe(300);
         expect(changedPrice(250, { kind: "amount", value: -500 })).toBe(0);
+    });
+});
+
+describe("an even split across several payments", () => {
+    it("charges each guest the same share, whoever pays first", () => {
+        expect(evenShare(10000, 0, 4)).toEqual({ paidShares: 0, due: 2500 });
+        expect(evenShare(10000, 2500, 4)).toEqual({ paidShares: 1, due: 2500 });
+        expect(evenShare(10000, 7500, 4)).toEqual({ paidShares: 3, due: 2500 });
+    });
+
+    it("lets the last guest pay exactly what is left, cent for cent", () => {
+        const first = evenShare(1000, 0, 3).due;
+        const second = evenShare(1000, first, 3).due;
+        const third = evenShare(1000, first + second, 3).due;
+        expect(first + second + third).toBe(1000);
+    });
+
+    it("shares what is left when part was paid another way", () => {
+        expect(evenShare(9000, 1000, 3)).toEqual({ paidShares: 0, due: 2667 });
+    });
+
+    it("never counts everyone as paid while something is left", () => {
+        expect(evenShare(10000, 9990, 2)).toEqual({ paidShares: 1, due: 10 });
     });
 });

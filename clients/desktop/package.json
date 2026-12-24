@@ -1,7 +1,7 @@
 {
     "name": "polaris-desktop",
     "productName": "Polaris",
-    "version": "0.1.163",
+    "version": "0.1.209",
     "private": true,
     "description": "Polaris for Windows, macOS and Linux: an instance in its own window, local pushes and native notifications.",
     "author": "FJRG2007 <fjrg2007@tpeoficial.com>",
@@ -17,6 +17,7 @@
         "typecheck": "tsc --noEmit",
         "test": "vitest run",
         "test:electron": "node test/electron/links/run.mjs",
+        "test:electron:key-store": "node test/electron/key-store/run.mjs",
         "start": "npm run build && electron-forge start",
         "package": "npm run build && electron-forge package",
         "make": "npm run build && electron-forge make",
@@ -34,6 +35,7 @@
         "@types/node": "24.13.4",
         "@types/react": "19.0.7",
         "@types/react-dom": "19.0.3",
+        "@types/ws": "8.18.2",
         "electron": "44.3.0",
         "esbuild": "0.28.2",
         "postcss": "8.5.30",
@@ -43,6 +45,7 @@
         "vitest": "4.1.11"
     },
     "dependencies": {
+        "@hpke/hybridkem-x-wing": "0.7.1",
         "@noble/curves": "2.4.0",
         "clsx": "2.1.1",
         "fflate": "0.8.3",
@@ -51,6 +54,7 @@
         "react": "19.0.8",
         "react-dom": "19.0.8",
         "tailwind-merge": "2.6.0",
+        "ws": "8.23.0",
         "zod": "4.6.7"
     }
 }

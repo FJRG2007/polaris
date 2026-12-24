@@ -74,11 +74,11 @@ export function WildcardCertificateCard() {
                 </p>
             ) : (
                 <div className={cn(settingType.small, "flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning-edge bg-warning-soft px-3 py-2 text-muted-foreground")}>
-                    <span className="min-w-0 flex-1 break-words">
+                    <span className="min-w-0 flex-[1_1_16rem] break-words">
                         {t(`domains.wildcard.problem.${PROBLEM_KEY[view.problem]}`, { base: view.base ?? "" })}
                     </span>
                     {view.problem === "no-dns-access" ? (
-                        <Button asChild size="sm" variant="secondary">
+                        <Button className="ms-auto" asChild size="sm" variant="secondary">
                             <Link href={CONNECT_URL}>{t("domains.wildcard.connect")}</Link>
                         </Button>
                     ) : (

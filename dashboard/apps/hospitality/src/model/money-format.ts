@@ -9,6 +9,8 @@
  * Pure: it takes the host's `DisplayFormat` (or anything with its `number`).
  */
 
+import { numberLocaleFor } from "@polaris/core";
+
 export interface NumberFormatter {
     number(value: number | null | undefined, options?: Intl.NumberFormatOptions): string;
 }
@@ -26,4 +28,15 @@ export function formatRate(format: NumberFormatter, basisPoints: number): string
 /** An amount as a person types it back into a field: 1250 -> "12,50" or "12.50", no grouping. */
 export function typedAmount(format: NumberFormatter, cents: number): string {
     return format.number(cents / 100, { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false });
+}
+
+/**
+ * The locale a venue's papers write amounts, rates and dates with: the words in
+ * `language`, the separators and symbol placement of the venue's country - a
+ * receipt in Madrid reads "12,50 €" even when the till is in English. A country
+ * may carry a subdivision ("ES-CN"); the country decides. No country yet follows
+ * the language.
+ */
+export function venueLocale(language: string, country: string | null | undefined): string {
+    return numberLocaleFor(language, country ? country.slice(0, 2).toUpperCase() : null);
 }

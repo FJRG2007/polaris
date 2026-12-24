@@ -6,7 +6,7 @@
  */
 
 import { useGameText } from "../game-text";
-import { LevelSlider } from "./sounds-parts";
+import { LevelSlider, pitchText, volumeText } from "./sounds-parts";
 import { useEffect, useState, useTransition } from "react";
 import type { SoundEntry } from "../../lib/minecraft/sounds-service";
 import { playSoundAction, updateSoundAction } from "./sounds-actions";
@@ -264,6 +264,7 @@ export function SoundPlayDialog({
                     <div className="grid grid-cols-2 gap-3">
                         <LevelSlider
                             label={t("sounds.play.volume")}
+                            format={volumeText}
                             value={volume}
                             min={0}
                             max={1}
@@ -272,6 +273,7 @@ export function SoundPlayDialog({
                         />
                         <LevelSlider
                             label={t("sounds.play.pitch")}
+                            format={pitchText}
                             value={pitch}
                             min={MIN_PITCH}
                             max={MAX_PITCH}

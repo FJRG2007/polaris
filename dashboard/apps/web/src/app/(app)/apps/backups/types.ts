@@ -6,6 +6,8 @@
  * ports - importing its types would drag its module graph into the browser.
  */
 
+import type { JobProgressView } from "@/lib/backups/progress";
+
 export interface ResourceRow {
     id: string;
     kind: string;
@@ -19,7 +21,10 @@ export interface ResourceRow {
     lastError: string | null;
     nextDueAt: string | null;
     copyCount: number;
+    /** Every kept copy together. */
     sizeBytes: number;
+    /** The newest kept copy alone, or null with none. */
+    lastSizeBytes: number | null;
     destinations: string[];
     canRestore: boolean;
     /** What putting a copy back does, worded by the app whose kind it is. */
@@ -82,6 +87,14 @@ export interface CopyRow {
     /** Written sealed under a backup key, rather than in the clear. */
     sealed: boolean;
     downloadable: boolean;
+    destinationKind: string;
+}
+
+/** What the copies table is cut by: the status filter and the order. */
+export interface PointCut {
+    status: "all" | "restorable" | "partial" | "failed" | "kept";
+    sort: "takenAt" | "sizeBytes" | "expiresAt";
+    direction: "asc" | "desc";
 }
 
 export interface PointRow {
@@ -91,6 +104,8 @@ export interface PointRow {
     status: string;
     sizeBytes: number;
     error: string | null;
+    restorable: boolean;
+    busy: boolean;
     copies: CopyRow[];
 }
 
@@ -105,11 +120,12 @@ export interface JobRow {
     resourceId?: string | null;
     resourceName?: string | null;
     bytes?: number;
+    /** What a run says about itself while it runs; null for one that never did. */
+    progress?: JobProgressView | null;
 }
 
 export interface ResourceDetail {
     resource: ResourceRow;
-    points: PointRow[];
     jobs: JobRow[];
 }
 

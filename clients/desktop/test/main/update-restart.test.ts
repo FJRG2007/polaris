@@ -1,6 +1,6 @@
 /**
  * The restart into an installed update opens the app again on every path
- * (docs/bugs/BUG-0129, BUG-0130, BUG-0131): on Windows it is asked of Squirrel's
+ * (docs/bugs/desktop-and-clients/BUG-0129, BUG-0130, BUG-0131): on Windows it is asked of Squirrel's
  * Update.exe directly, so a newer download still in flight cannot refuse it the
  * way Electron's `quitAndInstall()` does; the installer fallback runs without
  * `--silent`, which would leave the app closed; and each step leaves a line in
@@ -48,7 +48,7 @@ vi.mock("../../src/main/perf-watch", () => ({ perfEvent: perf.perfEvent }));
 const relaunch = vi.hoisted(() => ({ markRelaunch: vi.fn() }));
 vi.mock("../../src/main/relaunch", () => ({ markRelaunch: relaunch.markRelaunch }));
 
-const { SETUP_ARGS, squirrelRestart, watchForUpdates } = await import("../../src/main/updates");
+const { SETUP_ARGS, keepHiddenOnRestart, squirrelRestart, watchForUpdates } = await import("../../src/main/updates");
 const { UpdateReadyState } = await import("../../src/main/update-ready");
 
 const release = (tag: string) => ({ tag_name: tag, draft: false, prerelease: false, assets: [] });
@@ -78,6 +78,27 @@ describe("restarting into an installed update", () => {
         const { command, args } = squirrelRestart("C:\\Apps\\polaris\\app-0.1.1\\polaris.exe");
         expect(command.replace(/\\/g, "/")).toMatch(/\/polaris\/Update\.exe$/);
         expect(args).toEqual(["--processStartAndWait", "polaris.exe"]);
+    });
+
+    it("hands start arguments on to the new version", () => {
+        const { args } = squirrelRestart("C:\\Apps\\polaris\\app-0.1.1\\polaris.exe", ["--hidden", "--updated-in-background"]);
+        expect(args).toEqual(["--processStartAndWait", "polaris.exe", "--process-start-args", "--hidden --updated-in-background"]);
+    });
+
+    it("restarts into the tray while asked to, and in front again once that is cleared", async () => {
+        answers([release("desktop-v0.1.3")]);
+        const found = vi.fn();
+        const first = watchForUpdates(found);
+        await first.installing;
+        electron.listeners.get("update-downloaded")?.();
+        await first.installed;
+        const update = found.mock.calls[0]?.[0];
+        keepHiddenOnRestart(true);
+        update.restart();
+        expect(child.spawn.mock.calls[0]?.[1]).toEqual(["--processStartAndWait", "polaris.exe", "--process-start-args", "--hidden --updated-in-background"]);
+        keepHiddenOnRestart(false);
+        update.restart();
+        expect(child.spawn.mock.calls[1]?.[1]).toEqual(["--processStartAndWait", "polaris.exe"]);
     });
 
     it("reopens on Windows without Electron's quitAndInstall, which refuses while a newer download runs", async () => {

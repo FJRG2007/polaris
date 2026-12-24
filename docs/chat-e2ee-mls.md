@@ -93,7 +93,14 @@ and resends whatever an earlier run committed and never sent. Then:
   A send asks the roster beside reading the log (used only when the log
   left the group at the same epoch, else asked again), passes the migrated
   history on beside the message, and asks a link card beside both: two round
-  trips in a row per send (BUG-0094).
+  trips in a row per send (BUG-0094). Once a catch-up has found nothing left
+  for the roster to do, the next send in that conversation skips it: sealed at
+  once, and `send-sealed` names the copy's roster (`current`) for the server to
+  check what the catch-up would have found - the message is stored only when
+  its epoch is the group's current one and the same `roster` answer is empty,
+  else refused (`staleEpoch`, `rosterChanged`) and sealed again the long way.
+  One round trip per send while nothing changes (BUG-0224). The roster answer
+  was the server's word before as well, so this trusts the server no further.
 - A rejoin (external commit) first drops the device's own copy of the group
   (`forgetGroup`): a forked copy, one too far behind, or the previous attempt's
   join the server refused for a lost epoch race. A device that kept its key has
@@ -996,6 +1003,82 @@ Prior art: RFC 6962 and RFC 9162 (Certificate Transparency), CT clients
 pinning log keys, CONIKS self-monitoring, WhatsApp Key Transparency (AKD),
 IETF KEYTRANS, Signal safety numbers.
 
+## New devices of an account (built 2026-12-04, BUG-0296)
+
+What the person sees is Discord's model: a device signed in to the account reads
+its sealed chats, earlier ones included, with nothing scanned or typed. Each
+browser is its own MLS device with its own leaf and joins the account's groups
+when it opens them (BUG-0232); what it lacks on arrival is the account key, which
+every history key is sealed to. It now gets that from another of the account's
+devices:
+
+1. A browser without the account key (`device-key-handover.tsx`, mounted for
+   every signed-in page) derives an ephemeral X-Wing pair from a seed kept in
+   its own device lock slot (`handoverSlot`), so a reload, or an answer that
+   lands while the page is closed, still opens. It sends the public half
+   (`handover-request`); the server stores it (`E2eeDeviceKeyRequest`, 14 days)
+   and tells the account's open screens (`device-key` frame, account only).
+2. A browser holding the key reads the waiting requests (`handover-pending`) and
+   answers with the QR hand-over's transfer (`qr-approval.ts`): `AK` sealed to
+   the relayed key, the transcript signed with the account signing key. The new
+   browser keeps it only once it is the account's published and logged key,
+   exactly as after a QR scan.
+3. The account is told once per device (BUG-0313). The request's alert
+   rewrites that session's own sign-in alert in place (`deviceNoticeKey`, one
+   condition per session) to say the device reads the encrypted chats, links
+   to the sessions page where it is removed, and is not mailed or pushed a
+   second time. Only a device whose alert did not reach the bell gets the
+   "New device added" notice with Remove on the account's other browsers.
+   The session is then marked announced (`SessionState.keyDeviceAnnouncedAt`,
+   and `announcedAt` on the request), so a later request of the same session -
+   its storage cleared by Safari, a rotation it catches up on - raises
+   nothing; strict mode still says so each time. "It's mine" (`handover-keep`)
+   marks the session announced for the whole account. Remove
+   (`handover-remove`) ends that session, which retires its MLS device in
+   every group and, since it had been handed `AK`, asks the account for a
+   rotation. Signing out or ending a session anywhere does the same
+   (`sessionsEnded`). A browser whose own key store did not answer a read does
+   not ask at all: that is not "no key here".
+
+What the new device says while it waits (BUG-0307): in convenient mode the line
+above the composer says earlier messages open by themselves once one of the
+account's other devices is open, with a spinner, and they do when the key lands
+(`onAccountKeyKept`). The password, passkey and recovery code are a secondary
+"Use another way". No other session signed in at all says so instead. The
+"locked" line with Unlock is left for strict mode (its dialog shows the code),
+a refused request, and a browser that could not ask.
+
+A holding browser answers from any signed-in page, and also from a tab out of
+sight: every `POLL_MS` while visible, every `HIDDEN_POLL_MS` while hidden, and
+at once on the `device-key` frame on a chat page. Before BUG-0307 a hidden tab
+never looked, so a computer whose Polaris tab sat in the background left the
+new device waiting. A tab still running a build from before this feature cannot
+answer at all; it takes the new build by itself when it goes out of sight or
+comes back (`new-build-banner.tsx`), and answers from then on.
+
+### Device trust (Account > Security)
+
+One per-account policy for every consumer of the account key - sealed chat,
+sealed Drive, call keys - stored as `E2eeDeviceTrust` (no row = convenient):
+
+- **Convenient** (default): any signed-in device's request is answered on its
+  own. A server that registers a device of its own gets the key too; every other
+  device is told at once and can remove it. That is the trade-off of the model.
+- **Strict**: nothing is answered on its own. The device holding the key asks,
+  showing a 12-digit code (`handoverCode`, from the offer commitment); the new
+  device shows the same code in its unlock dialog. A key the server swapped in
+  gives another code (Matrix SAS). The server also checks the compared code
+  against the key it relayed. The password, passkey and recovery code from
+  BUG-0295 remain as the other ways in.
+
+The mode is a statement signed with the account key, so the server cannot turn
+strict into convenient; each browser remembers the newest revision it believed
+(`effectiveTrust`). Switching back to convenient asks for confirmation. The
+vault is not a consumer: its key comes from the master password on every device.
+
+Not run on a real phone: verified by `device-trust.e2e.ts` (desktop plus an
+Android-emulated Chrome context) in CI and unit tests.
+
 ## Device hygiene (built 2026-11-25)
 
 A leaf that nobody uses any more is a key that still receives everything said
@@ -1064,7 +1147,13 @@ proposal: 30 days by default, 7 to 90 adjustable.
   device, and removes any other one (`removeSealedDeviceAction`: retires it,
   audited as `account.chat-device.removed`, which raises the security notice).
   A removed device still signed in rejoins as a new device, so the copy says to
-  end its session too.
+  end its session too. Each row is named by what it is ("Brave on Windows",
+  "Polaris for Android", with the session's name and country), not only its
+  code (`sealed-device-names.ts`): from the live session it is bound to
+  (`MlsDevice.sessionId`), else, for a device bound to none, the one live
+  session whose client matches, else what it recorded at registration
+  (`MlsDevice.userAgent`/`userAgentBrands`/`userAgentPlatform`, since
+  2026-12-04). An older device with none of these keeps its code.
 - **What the server can do with it.** A server lying in `retired` can only
   make members remove a live device, which then rejoins by itself: a denial
   of service it could cause anyway by withholding messages. It cannot add a
@@ -1812,9 +1901,22 @@ later release drops them.
 Lose all three and the sealed history is gone. That is the design, and the
 Security page and the chat notice say so.
 
+**Unlocking where it is missing** (BUG-0295, `chat/chat-key-notice.tsx`). A
+browser already signed in never runs a sign-in's unlock again, so the key
+reached it by the recovery code alone. In a sealed conversation with messages
+waiting on a browser without the key, the line above the composer opens a
+dialog in place: a passkey with a lock (`unlockWithPasskey`, the PRF output is
+the proof), the password through the same OPAQUE unlock a sign-in runs
+(`unlockWithPassword`), or the recovery code. A key made by opening chat has no
+password lock until a password sign-in on the browser that made it, so that
+browser asks once for the password (`lockWithPassword`) to seal one. Nothing
+passes the key between signed-in devices without the QR's commitment: the
+server relays every message, so a transfer with no check on both screens would
+hand it the key.
+
 **The kit** (chat-crypto `recovery-code.ts`, `lib/chat/e2ee/recovery-kit-client.ts`,
 the Security page's "Recovery kit" card `account/security/chat-recovery-card.tsx`,
-the once-only chat line `chat/recovery-kit-notice.tsx`):
+the once-only chat line in `chat/chat-key-notice.tsx`):
 
     code      = 160 random bits, 32 Crockford base32 characters in 8 groups of 4
     lockKey   = PBKDF2-HMAC-SHA256(code, salt = label || userId, 600 000 iterations, 256 bits)

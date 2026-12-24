@@ -18,7 +18,9 @@
  * line per venue beside the totals and a venue column in the export.
  */
 
+import { VoidLogPanel } from "./void-log-panel";
 import { CHANNELS, type Channel } from "../model/availability";
+import { BarsSkeleton, LinesSkeleton, TableSkeleton } from "./skeleton-shapes";
 import { TOUCH } from "./touch";
 import { LoadFailed, NoVenue } from "./states";
 import { InvoiceBookPanel } from "./invoice-book";
@@ -193,7 +195,7 @@ export function ReportsScreen({ manager }: { manager: boolean }) {
     return (
         <div className="mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-4 p-4 sm:p-6">
             <header className="flex min-w-0 flex-wrap items-center gap-2">
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-[1_1_16rem]">
                     <h2 className="truncate text-lg font-semibold">{t("reports.title")}</h2>
                     <p className={cn(settingType.small, "truncate text-muted-foreground")} title={subtitle}>{subtitle}</p>
                 </div>
@@ -239,7 +241,7 @@ export function ReportsScreen({ manager }: { manager: boolean }) {
                             <Input type="date" value={draft.to} min={draft.from || undefined} onChange={(e) => typeDay("to", e.target.value)} aria-invalid={badRange || undefined} />
                         </label>
                     </div>
-                    {badRange ? <p role="alert" className="text-sm text-destructive">{t("reports.badRange")}</p> : null}
+                    {badRange ? <p role="alert" className="text-sm text-danger-ink">{t("reports.badRange")}</p> : null}
                 </div>
             ) : null}
 
@@ -301,7 +303,7 @@ export function ReportsScreen({ manager }: { manager: boolean }) {
                                 {s.tips ? <Line label={t("reports.tips.cash")} value={money(s.tipsCash ?? 0)} /> : null}
                                 {s.tips ? <Line label={t("reports.tips.card")} value={money(s.tipsCard ?? 0)} /> : null}
                             </dl>
-                        ) : <Skeleton className="h-28" />}
+                        ) : <LinesSkeleton count={6} />}
                     </Panel>
 
                     {report && report.totals.orders === 0 && report.refunds.length === 0 && report.voids.length === 0 ? (
@@ -309,11 +311,11 @@ export function ReportsScreen({ manager }: { manager: boolean }) {
                     ) : (
                         <div className="grid min-w-0 items-start gap-4 lg:grid-cols-2">
                             <Panel title={t("reports.sections.hours")}>
-                                {report ? <Bars rows={hourBars(report)} money={money} /> : <Skeleton className="h-40" />}
+                                {report ? <Bars rows={hourBars(report)} money={money} /> : <BarsSkeleton />}
                             </Panel>
                             {!report || report.days.length > 1 ? (
                                 <Panel title={t("reports.sections.days")}>
-                                    {report ? <Bars rows={report.days.map((d) => ({ label: format.date(`${d.day}T12:00:00Z`), value: d.sales, count: d.orders }))} money={money} /> : <Skeleton className="h-40" />}
+                                    {report ? <Bars rows={report.days.map((d) => ({ label: format.date(`${d.day}T12:00:00Z`), value: d.sales, count: d.orders }))} money={money} /> : <BarsSkeleton />}
                                 </Panel>
                             ) : null}
                             <Table title={t("reports.sections.products")} waiting={waiting} capped={Boolean(report && report.products.length >= 500)}
@@ -352,6 +354,7 @@ export function ReportsScreen({ manager }: { manager: boolean }) {
                         </div>
                     )}
                     {report ? <InvoiceBookPanel venueId={report.venue.id} preset={query.preset} from={query.from} to={query.to} zone={readerZone()} /> : null}
+                    {report ? <VoidLogPanel venueId={report.venue.id} start={report.range.start} end={report.range.end} money={money} /> : null}
                     {updatedAt ? (
                         <p className={cn(settingType.small, "text-muted-foreground")} role="status">
                             {t("reports.updated", { time: format.time(updatedAt) })}
@@ -429,7 +432,7 @@ function Table(props: { title: string; head: readonly string[]; rows: ReadonlyAr
     if (!props.waiting && props.rows.length === 0) return null;
     return (
         <Panel title={props.title}>
-            {props.waiting ? <Skeleton className="h-32" /> : (
+            {props.waiting ? <TableSkeleton rows={4} columns={props.head.length} /> : (
                 <>
                     <table className="w-full table-fixed text-sm">
                         <thead>

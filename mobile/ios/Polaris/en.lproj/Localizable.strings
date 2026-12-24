@@ -35,3 +35,11 @@
 "hosts.open" = "Opens %@";
 "hosts.add" = "Add a Polaris";
 "hosts.taken" = "Another server on this iPhone already has that address.";
+"access.refused" = "That access link didn't open this Polaris. Ask an administrator for a new one.";
+"access.certificate" = "%@ answered with a certificate this link doesn't vouch for. Ask an administrator for a new access link.";
+"access.unreachable" = "Couldn't reach %@. Check the address and try again.";
+"domain.title" = "This Polaris now has a domain: %@";
+"domain.text" = "Switch to it? It has a trusted certificate. You sign in again there.";
+"domain.switch" = "Switch";
+"domain.later" = "Not now";
+"domain.notReady" = "%@ isn't answering as this Polaris yet. The address stays as it is.";

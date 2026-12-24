@@ -23,6 +23,7 @@
  * Server-only.
  */
 
+import { listTreeOf, SHOWN_NOTE } from "@/lib/polar/tool-results";
 import { tool, type ToolSet } from "ai";
 import { mcpTools } from "@/lib/mcp/catalog";
 import { connectInProcess } from "@/lib/mcp/in-process";
@@ -39,6 +40,7 @@ import { callTarget, grantCovers, grantKeys } from "@/lib/polar/tool-grants";
 import { polarInputSchema } from "@/lib/polar/tool-input";
 import { codeTaskInput, type PolarCodeTask } from "@/lib/polar/code-task";
 import { POLARIS_SERVER } from "@/lib/polar/tool-servers";
+import { withheldUnderLockdown } from "@/lib/polar/lockdown";
 
 /** The scopes this person holds, worked out once per request. */
 export async function sessionScopes(user: SessionUser): Promise<McpScope[]> {
@@ -67,10 +69,12 @@ export async function polarCaller(
 }
 
 /** The person's own switches for Polaris's tools, as the settings store them:
- *  tools off by name, servers off by id (`tool-servers.ts`). */
+ *  tools off by name, servers off by id (`tool-servers.ts`), and whether
+ *  lockdown mode (`lockdown.ts`) is on for the account. */
 export interface PolarToolsOff {
     readonly tools: readonly string[];
     readonly servers: readonly string[];
+    readonly lockdown?: boolean;
 }
 
 /** Which of Polaris's tools are switched off: every one while the Polaris
@@ -97,6 +101,9 @@ export interface PolarToolDescription {
     category: McpCategory;
     writes: boolean;
     destructive: boolean;
+    /** False when every call is asked (`askEveryTime`): the card offers no
+     *  "Always allow". Absent counts as grantable. */
+    grantable?: boolean;
 }
 
 export interface PolarToolSet {
@@ -137,20 +144,31 @@ type RunOutcome =
 export async function polarTools(
     user: SessionUser,
     codeTask: PolarCodeTask | null = null,
-    off: PolarToolsOff | null = null
+    off: PolarToolsOff | null = null,
+    /** The model answering the chat's turn, read when a call runs: known only
+     *  once the turn is planned, after the tools are built (`McpCaller.chatModel`). */
+    chatModel: (() => McpCaller["chatModel"]) | null = null
 ): Promise<PolarToolSet> {
     const catalogue = await mcpTools();
     const hidden = hiddenPolarisTools(
         off,
         catalogue.map((entry) => entry.name)
     );
+    if (off?.lockdown) {
+        for (const entry of catalogue) if (withheldUnderLockdown(entry)) hidden.add(entry.name);
+    }
     const caller = await polarCaller(user, hidden);
     const readers = new Map<string, McpTool<never>>();
     const runAs = async (entry: McpTool<never>, written: unknown): Promise<RunOutcome> => {
         const input = codeTaskInput(entry.name, written, codeTask);
         // Checked again at the moment it runs: an approval can sit for a
         // while, and a permission removed in between must hold.
-        const fresh: McpCaller = { ...caller, scopes: await sessionScopes(user) };
+        const model = chatModel?.() ?? null;
+        const fresh: McpCaller = {
+            ...caller,
+            scopes: await sessionScopes(user),
+            ...(model ? { chatModel: model } : {})
+        };
         if (!callerMayUse(entry, fresh)) return { kind: "denied" };
         // Through the MCP server, as an external client's call goes: its scope
         // check, its parse of the input as the model wrote it (see
@@ -205,7 +223,13 @@ export async function polarTools(
                         text: `${entry.name} was called with input it does not take.`
                     };
                 }
-                return { ok: outcome.ok, text: outcome.text, data: outcome.data };
+                // A list the chat draws from `data` is not written out again (`tool-results.ts`).
+                const listed = outcome.ok && listTreeOf({ data: outcome.data }) !== null;
+                return {
+                    ok: outcome.ok,
+                    text: listed ? `${outcome.text}\n\n${SHOWN_NOTE}` : outcome.text,
+                    data: outcome.data
+                };
             }
         });
         if (writes) {
@@ -220,7 +244,8 @@ export async function polarTools(
             title: entry.title ?? entry.name,
             category: toolCategory(entry),
             writes,
-            destructive: writes && (entry.destructive ?? true)
+            destructive: writes && (entry.destructive ?? true),
+            ...(writes && entry.askEveryTime ? { grantable: false } : {})
         };
     }
     return result;

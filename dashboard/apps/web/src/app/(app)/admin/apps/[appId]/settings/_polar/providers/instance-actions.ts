@@ -19,7 +19,10 @@ export const INSTANCE_ACTIONS = {
         toggle: keys.toggleInstanceModelKeyAction,
         toggleMany: keys.toggleInstanceModelKeysAction,
         limit: keys.limitInstanceModelKeyAction,
-        revive: keys.reviveInstanceModelKeyAction
+        cloudRead: clouds.readCloudKeyAction,
+        cloudSave: clouds.editCloudKeyAction,
+        revive: keys.reviveInstanceModelKeyAction,
+        audience: keys.audienceInstanceModelKeyAction
     },
     // Plain objects of action references: a module namespace is not something
     // a client component's props can carry.

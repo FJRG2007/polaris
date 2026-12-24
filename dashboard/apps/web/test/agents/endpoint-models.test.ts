@@ -81,7 +81,14 @@ beforeEach(() => {
 describe("an endpoint's model list", () => {
     it("keeps usable ids once each, skipping anything else", () => {
         const rows = models.parseEndpointModels("mine", {
-            data: [{ id: "alpha", name: "Alpha" }, { id: "alpha" }, { id: "has space" }, { id: 7 }, "x", { id: "beta" }]
+            data: [
+                { id: "alpha", name: "Alpha" },
+                { id: "alpha" },
+                { id: "has space" },
+                { id: 7 },
+                "x",
+                { id: "beta" }
+            ]
         });
         expect(rows).toEqual([
             { slug: "mine/alpha", provider: "mine", modelId: "alpha", name: "Alpha" },
@@ -89,8 +96,94 @@ describe("an endpoint's model list", () => {
         ]);
     });
 
+    it("leaves out what is not a chat model, by its stated type or its family", () => {
+        const rows = models.parseEndpointModels("groq", {
+            data: [
+                { id: "llama-3.3-70b-versatile" },
+                { id: "canopylabs/orpheus-v1-english" },
+                { id: "playai-tts" },
+                { id: "whisper-large-v3-turbo" },
+                { id: "meta-llama/llama-prompt-guard-2-86m" },
+                { id: "flux-dev", type: "image" },
+                { id: "text-embedding-bge-m3", type: "embedding" },
+                { id: "venice-uncensored", type: "text" },
+                { id: "odd", type: 7 }
+            ]
+        });
+        expect(rows.map((row) => row.modelId)).toEqual([
+            "llama-3.3-70b-versatile",
+            "venice-uncensored",
+            "odd"
+        ]);
+    });
+
+    it("reads a list answered as { models }, leaving out its non-chat kinds", () => {
+        const rows = models.parseEndpointModels("free-ai", {
+            models: [
+                { id: "qwen7b", name: "Qwen4 35B", type: "chat" },
+                { id: "kokoro", type: "tts" },
+                { id: "trellis", type: "3d" },
+                { id: "paddle", type: "ocr" },
+                { id: "pyannote", type: "diarization" },
+                { id: "kontext", type: "image_edit" }
+            ],
+            total: 6
+        });
+        expect(rows).toEqual([
+            { slug: "free-ai/qwen7b", provider: "free-ai", modelId: "qwen7b", name: "Qwen4 35B" }
+        ]);
+    });
+
+    it("hides aliases of listed models and tells models of one name apart by id", () => {
+        // The shape a gateway answered with: 14 ids, nearly all under one name,
+        // five of them aliases of others on the same list.
+        const name = "Qwen4 35B";
+        const thinking = "Qwen4 35B Thinking";
+        const rows = models.parseEndpointModels("example-gateway", {
+            models: [
+                { id: "auto", name, type: "chat", alias_of: "qwen7b" },
+                { id: "auto-fast", name, type: "chat", alias_of: "qwen7b" },
+                { id: "auto-chat", name, type: "chat", alias_of: "qwen7b" },
+                { id: "auto-coding", name, type: "chat", alias_of: "qwen-coder" },
+                { id: "auto-reasoning", name: thinking, type: "chat", alias_of: "deepseek-r1" },
+                { id: "qwen7b", name, type: "chat" },
+                { id: "qwen-coder", name, type: "chat" },
+                { id: "deepseek-r1", name: thinking, type: "chat" },
+                { id: "qwen-math", name, type: "chat" },
+                { id: "qwen-long", name, type: "chat" },
+                { id: "qwen-think", name: thinking, type: "chat" },
+                { id: "qwen-fast", name, type: "chat" },
+                // An alias of something this list does not carry is the only way to it.
+                { id: "auto-legacy", name: "Legacy", type: "chat", alias_of: "retired-model" },
+                // An alias of itself is no alias.
+                { id: "solo", name: "Solo", type: "chat", alias_of: "solo" }
+            ],
+            total: 14
+        });
+        expect(rows.map((row) => [row.modelId, row.name])).toEqual([
+            ["qwen7b", "Qwen4 35B - qwen7b"],
+            ["qwen-coder", "Qwen4 35B - qwen-coder"],
+            ["deepseek-r1", "Qwen4 35B Thinking - deepseek-r1"],
+            ["qwen-math", "Qwen4 35B - qwen-math"],
+            ["qwen-long", "Qwen4 35B - qwen-long"],
+            ["qwen-think", "Qwen4 35B Thinking - qwen-think"],
+            ["qwen-fast", "Qwen4 35B - qwen-fast"],
+            ["auto-legacy", "Legacy"],
+            ["solo", "Solo"]
+        ]);
+        expect(new Set(rows.map((row) => row.name)).size).toBe(rows.length);
+        // A name nobody else uses is left as the endpoint wrote it.
+        expect(
+            models.parseEndpointModels("mine", { data: [{ id: "a", name: "Alpha" }, { id: "b" }] })
+        ).toEqual([
+            { slug: "mine/a", provider: "mine", modelId: "a", name: "Alpha" },
+            { slug: "mine/b", provider: "mine", modelId: "b", name: "b" }
+        ]);
+    });
+
     it("refuses an answer that is not the list shape", () => {
-        expect(models.parseEndpointModels("mine", { models: [{ id: "a" }] })).toEqual([]);
+        expect(models.parseEndpointModels("mine", { items: [{ id: "a" }] })).toEqual([]);
+        expect(models.parseEndpointModels("mine", { models: "a" })).toEqual([]);
         expect(models.parseEndpointModels("mine", null)).toEqual([]);
     });
 
@@ -129,8 +222,13 @@ describe("refreshing the endpoints' models", () => {
 
     it("refuses an answer past the byte ceiling", async () => {
         snapshot.replaceCatalogProviders([row("huge", "huge.example")]);
-        const data = Array.from({ length: 60_000 }, (_, i) => ({ id: `model-${i}-${"x".repeat(10)}` }));
-        state.bodies.set("https://huge.example/v1/models", { status: 200, body: JSON.stringify({ data }) });
+        const data = Array.from({ length: 60_000 }, (_, i) => ({
+            id: `model-${i}-${"x".repeat(10)}`
+        }));
+        state.bodies.set("https://huge.example/v1/models", {
+            status: 200,
+            body: JSON.stringify({ data })
+        });
         expect(await models.refreshEndpointModels()).toBe(0);
     });
 

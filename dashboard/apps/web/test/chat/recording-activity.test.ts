@@ -17,7 +17,7 @@ import { CHAT_ACTIVITIES, chatActivitySchema } from "@polaris/core";
 vi.mock("@polaris/db", () => ({
     prisma: {
         chatMessage: { findMany: async () => [], findFirst: async () => null },
-        chatReaction: { findMany: async () => [] },
+        chatReaction: { findMany: async () => [], groupBy: async () => [] },
         chatAttachment: { findMany: async () => [] },
         chatStar: { findMany: async () => [] },
         chatChannel: { findUnique: async () => ({ kind: "text" }) },

@@ -30,6 +30,7 @@
  * redeploying - is simply not offered.
  */
 
+import { RowSkeletons } from "@/components/row-skeletons";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { EnvVarView } from "@/lib/env-var-service";
 import type { VariableLink } from "@/lib/deploy/variable-links";
@@ -52,6 +53,7 @@ import {
     DropdownMenuItem,
     DropdownMenuSeparator,
     DropdownMenuTrigger,
+    FloatingSaveBar,
     Input,
     Switch,
     ShortcutHint,
@@ -87,6 +89,7 @@ import {
     type VariableChanges,
     type VariableDraft
 } from "@/lib/deploy/variable-changes";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 type Outcome = { error?: string };
 type Redeployed = Outcome & { redeployed?: boolean; skipped?: number; referrers?: number };
@@ -390,10 +393,11 @@ export function VariablesEditor({
     }
 
     async function copyValue(row: EnvVarView): Promise<void> {
-        const value = await valueOf(row);
-        if (value === null || !navigator.clipboard) return;
+        // Fetched inside the copy, not before it: Safari refuses a write that
+        // starts after an await.
+        const value = valueOf(row).then((text) => text ?? Promise.reject(new Error("No value to copy.")));
         try {
-            await navigator.clipboard.writeText(value);
+            await writeClipboardText(value);
         } catch {
             return;
         }
@@ -638,9 +642,7 @@ export function VariablesEditor({
             )}
 
             {rows === null ? (
-                <div className="flex justify-center py-6 text-muted-foreground">
-                    <Loader2 className="size-5 animate-spin" />
-                </div>
+                <RowSkeletons count={3} />
             ) : rows.length === 0 && draft.added.length === 0 ? (
                 <p className="py-4 text-center text-sm text-muted-foreground">
                     {canWrite ? t("variables.emptyWritable") : t("variables.empty")}
@@ -1032,48 +1034,45 @@ export function VariablesEditor({
             {error && <p className="text-sm text-danger-ink">{error}</p>}
 
             {canWrite && source.save && (count > 0 || draft.added.length > 0) && (
-                <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-2 rounded-lg border border-border-strong bg-elevated px-3 py-2 shadow-popover">
-                    <span className="text-sm">{t("variables.unsaved", { count })}</span>
-                    <div className="ms-auto flex flex-wrap items-center gap-2">
+                <FloatingSaveBar status={t("variables.unsaved", { count })}>
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={pending}
+                        onClick={() => {
+                            setDraft(EMPTY_DRAFT);
+                            setEditing(new Set());
+                            setLeft(new Set());
+                            setTried(false);
+                        }}
+                    >
+                        {t("variables.discard")}
+                    </Button>
+                    <Button
+                        variant={canDeploy ? "outline" : "primary"}
+                        size="sm"
+                        disabled={pending || count === 0}
+                        aria-disabled={blocked || undefined}
+                        onClick={() => save(false)}
+                    >
+                        {pending ? (
+                            <Loader2 className="size-4 animate-spin" />
+                        ) : (
+                            t("variables.save")
+                        )}
+                    </Button>
+                    {canDeploy && (
                         <Button
-                            variant="ghost"
-                            size="sm"
-                            disabled={pending}
-                            onClick={() => {
-                                setDraft(EMPTY_DRAFT);
-                                setEditing(new Set());
-                                setLeft(new Set());
-                                setTried(false);
-                            }}
-                        >
-                            {t("variables.discard")}
-                        </Button>
-                        <Button
-                            variant={canDeploy ? "outline" : "primary"}
                             size="sm"
                             disabled={pending || count === 0}
                             aria-disabled={blocked || undefined}
-                            onClick={() => save(false)}
+                            onClick={() => save(true)}
+                            title={t("variables.saveRedeployTitle", { target: redeployTarget })}
                         >
-                            {pending ? (
-                                <Loader2 className="size-4 animate-spin" />
-                            ) : (
-                                t("variables.save")
-                            )}
+                            {t("variables.saveRedeploy")}
                         </Button>
-                        {canDeploy && (
-                            <Button
-                                size="sm"
-                                disabled={pending || count === 0}
-                                aria-disabled={blocked || undefined}
-                                onClick={() => save(true)}
-                                title={t("variables.saveRedeployTitle", { target: redeployTarget })}
-                            >
-                                {t("variables.saveRedeploy")}
-                            </Button>
-                        )}
-                    </div>
-                </div>
+                    )}
+                </FloatingSaveBar>
             )}
 
             {dialog?.kind === "seal" && (

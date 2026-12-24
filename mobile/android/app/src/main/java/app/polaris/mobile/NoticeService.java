@@ -152,6 +152,7 @@ public final class NoticeService extends Service {
             // Twice the heartbeat: a connection that has gone quiet longer than that is dead.
             connection.setReadTimeout(60_000);
             connection.setRequestProperty("Accept", "text/event-stream");
+            IpAccess.apply(this, connection);
             connection.setRequestProperty("User-Agent", AppAgent.of(this));
             String cookie = HostProfiles.cookieFor(this, address);
             if (cookie != null) connection.setRequestProperty("Cookie", cookie);

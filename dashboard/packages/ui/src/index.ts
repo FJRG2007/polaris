@@ -6,11 +6,14 @@
  */
 
 export { cn } from "./lib/cn";
+export { listenForRowMenus, rowMenuTrigger } from "./lib/row-context-menu";
 // Menus, selects and tabs read the reading direction from this, not from
 // `<html dir>`: the dashboard wraps every page in it (see I18nProvider).
 export { DirectionProvider, useDirection } from "@radix-ui/react-direction";
 export { PUBLIC_DOCS, publicDocHref } from "./lib/public-docs";
 export { OverlayPortal, useOverlayRoot } from "./lib/overlay-root";
+export { listenForTitles } from "./lib/title-tooltips";
+export { TitleTooltips } from "./components/title-tooltips";
 export { applePlatform, formatShortcut } from "./lib/shortcut";
 export { KeyNamesProvider, useKeyNames } from "./lib/key-names";
 export { keepFocusOnClose } from "./lib/menu-focus";
@@ -41,7 +44,7 @@ export {
 export { moved, useListOrder } from "./lib/list-order";
 export { isDirty, sameValue } from "./lib/dirty";
 export { Button, buttonVariants, type ButtonProps } from "./components/button";
-export { Input, type InputProps } from "./components/input";
+export { Input, type InputProps } from "./components/input-with-dates";
 export { SizeField, type SizeFieldProps } from "./components/size-field";
 export { ListField, type ListFieldProps } from "./components/list-field";
 export { Textarea, type TextareaProps } from "./components/textarea";
@@ -69,11 +72,13 @@ export { Skeleton } from "./components/skeleton";
 export { ProgressBar, type ProgressBarProps, type ProgressTone } from "./components/progress-bar";
 export { EmptyState } from "./components/empty-state";
 export { SettingRow, settingType } from "./components/setting-row";
+export { FloatingSaveBar } from "./components/floating-save-bar";
 export {
     arrangeFindings,
     SEVERITY_ORDER,
     splitPackage,
     VulnerabilityTable,
+    type FindingFilters,
     type ImageFinding,
     type SortKey,
     type VulnerabilityTableLabels
@@ -86,9 +91,11 @@ export {
     type ResponsiveLayout
 } from "./components/bone-skeleton";
 export { Checkbox, type CheckboxProps } from "./components/checkbox";
+export { RadioGroup, RadioMark, type RadioOption } from "./components/radio-group";
 export {
     CODE_LENGTH,
     CodeInput,
+    codeClean,
     codeDigits,
     exampleCode,
     isWholeCode,
@@ -162,8 +169,10 @@ export {
     type LanguageChoice,
     type LanguageSelectProps
 } from "./components/language-select";
+export { LocaleSelect, localeChoices, type LocaleSelectProps } from "./components/locale-select";
 export { LanguageFlag, languageFlagCode } from "./components/language-flag";
 export { CountryFlag, flagKey } from "./components/country-flag";
+export { TimeZoneSelect, type TimeZoneSelectProps } from "./components/time-zone-select";
 export {
     findPhoneCountries,
     PhoneInput,
@@ -200,6 +209,8 @@ export {
     type CatalogEntry
 } from "./components/catalog-list";
 export { ControlSlider, type ControlSliderProps } from "./components/control-slider";
+export { Slider, useSliderFormat, type SliderProps } from "./components/slider";
+export { formatSliderValue, sliderFormat } from "./lib/slider-format";
 export { KEY_SETTLE_MS, useReleasedValue } from "./lib/use-released-value";
 export {
     bigStep,
@@ -227,6 +238,7 @@ export {
 } from "./lib/series-summary";
 export * from "./components/dropdown-menu";
 export * from "./components/context-menu";
+export * from "./components/confirm-name";
 export * from "./components/dialog";
 export * from "./components/bottom-tabs";
 export * from "./shell/capabilities";
@@ -256,7 +268,12 @@ export {
     PHONE_TABS_HIDE,
     shellScroller
 } from "./shell/app-shell";
-export { clearOfWindowControls, clearWindowControls, windowControlsBand, windowControlsHeight } from "./shell/window-controls";
+export {
+    clearOfWindowControls,
+    clearWindowControls,
+    windowControlsBand,
+    windowControlsHeight
+} from "./shell/window-controls";
 export type { CollisionPadding } from "./shell/window-controls";
 export { SWIPE_BACK_EDGE } from "./shell/swipe-back";
 export {

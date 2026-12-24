@@ -14,6 +14,8 @@
         "../game-servers/messages",
         "../places/src",
         "../places/messages",
+        "../finance/src",
+        "../finance/messages",
         "../hospitality/src",
         "../hospitality/messages"
     ]

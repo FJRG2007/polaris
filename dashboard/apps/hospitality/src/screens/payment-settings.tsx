@@ -66,7 +66,7 @@ export function TendersEditor(props: { value: Tender[]; saved: ReadonlySet<strin
                                     <Archive aria-hidden />
                                 </Button>
                             </div>
-                            {duplicate || blank ? <span id={`tender-${x.id}`} className="text-xs text-destructive">{duplicate ? t("tenders.duplicate") : t("tenders.noName")}</span> : null}
+                            {duplicate || blank ? <span id={`tender-${x.id}`} className="text-xs text-danger-ink">{duplicate ? t("tenders.duplicate") : t("tenders.noName")}</span> : null}
                             <RuleSwitch tender={x} rule="inDrawer" label={t("tenders.inDrawer")} hint={t("tenders.inDrawerHint")} onChange={update} />
                             <RuleSwitch tender={x} rule="change" label={t("tenders.change")} hint={t("tenders.changeHint")} onChange={update} />
                             <RuleSwitch tender={x} rule="refundSameWay" label={t("tenders.refundSameWay")} hint={x.refundSameWay ? t("tenders.refundSame") : t("tenders.refundCash")} onChange={update} />
@@ -130,7 +130,7 @@ export function TendersEditor(props: { value: Tender[]; saved: ReadonlySet<strin
                     <Plus aria-hidden /> {t("tenders.add")}
                 </Button>
             </div>
-            {nameTaken(all, draft) ? <p className="text-xs text-destructive">{t("tenders.duplicate")}</p> : full ? <p className="text-xs text-muted-foreground">{t("tenders.full")}</p> : null}
+            {nameTaken(all, draft) ? <p className="text-xs text-danger-ink">{t("tenders.duplicate")}</p> : full ? <p className="text-xs text-muted-foreground">{t("tenders.full")}</p> : null}
         </fieldset>
     );
 }
@@ -162,7 +162,7 @@ export function TipsEditor(props: { enabled: boolean; percents: string; valid: b
             {props.enabled ? (
                 <Field label={`${t("tips.percents")} *`}>
                     <Input value={props.percents} onChange={(e) => props.onPercents(e.target.value)} inputMode="numeric" placeholder="5, 10" aria-invalid={!props.valid} aria-describedby="tip-percents" />
-                    <span id="tip-percents" className={cn("text-xs", props.valid ? "text-muted-foreground" : "text-destructive")}>{props.valid ? t("tips.percentsHint") : t("tips.badPercents")}</span>
+                    <span id="tip-percents" className={cn("text-xs", props.valid ? "text-muted-foreground" : "text-danger-ink")}>{props.valid ? t("tips.percentsHint") : t("tips.badPercents")}</span>
                 </Field>
             ) : null}
         </fieldset>
@@ -219,7 +219,7 @@ export function TipPoolEditor(props: { value: TipPool; onChange: (value: TipPool
                                         emit(mode, next);
                                     }}
                                 />
-                                <span id={`points-${r}`} className={cn("truncate text-xs", bad ? "text-destructive" : "text-muted-foreground")}>
+                                <span id={`points-${r}`} className={cn("truncate text-xs", bad ? "text-danger-ink" : "text-muted-foreground")}>
                                     {bad ? t("tipPool.badPoints") : t("tipPool.points")}
                                 </span>
                             </Field>

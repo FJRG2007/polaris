@@ -238,6 +238,27 @@ export const AGENT_HOME_ENV: readonly string[] = [
 ];
 
 /**
+ * The PATH the agent has, for a command run in the machine through the daemon's
+ * exec rather than inside the session's window.
+ *
+ * An exec is root with the container's own environment, and the tools are
+ * installed for the agent: in `$POLARIS_HOME/.npm-global/bin` (npm) or
+ * `.local/bin` (the vendors' scripts), or the session's `bin` (Polaris's own
+ * agent). None of them is on that PATH, so a probe for `codex` answered "not
+ * found" on a machine where the agent was running happily - and Chat took that
+ * for a Codex that was not there.
+ */
+export const AGENT_EXEC_PATH =
+    'if [ -n "$POLARIS_HOME" ]; then PATH="$POLARIS_HOME/.npm-global/bin:$POLARIS_HOME/.local/bin:$PATH"; fi; ' +
+    'if [ -n "$POLARIS_STATE_DIR" ] && [ -d "$POLARIS_STATE_DIR/bin" ]; then PATH="$POLARIS_STATE_DIR/bin:$PATH"; fi; ' +
+    "export PATH";
+
+/** A command that finds the agent's tools where the agent does. */
+export function withAgentPath(command: string): string {
+    return `${AGENT_EXEC_PATH}\n${command}`;
+}
+
+/**
  * Who the agent will be, and the home it keeps.
  *
  * First, because everything after it depends on both. The account is decided
@@ -627,6 +648,21 @@ export const INSTALL_NATIVE = [
     "  fi",
     '  PATH="$POLARIS_STATE_DIR/bin:$PATH"',
     "  export PATH",
+    "fi"
+];
+
+/**
+ * Codex on an OpenAI API key. Its interface does not read `OPENAI_API_KEY` from
+ * the environment: with no stored login it opens its own browser sign-in and
+ * waits there, so a session given only a key sat on "Starting" for ever. The
+ * key is stored the way Codex documents (`codex login --with-api-key` reads it
+ * from stdin, so it never reaches a command line), once, and never over a
+ * login that is already there (a ChatGPT plan's file). Inert for every other tool.
+ * Exported for the shell test.
+ */
+export const SIGNIN_CODEX_KEY = [
+    'if [ "$POLARIS_AGENT_BINARY" = "codex" ] && [ -n "$OPENAI_API_KEY" ]; then',
+    "  as_agent 'command -v codex >/dev/null 2>&1 && [ ! -s \"$HOME/.codex/auth.json\" ] && printf %s \"$OPENAI_API_KEY\" | codex login --with-api-key >/dev/null 2>&1' && echo \"polaris: Codex is signed in with the OpenAI API key\" || true",
     "fi"
 ];
 
@@ -1534,6 +1570,31 @@ export function queuePromptCommand(stateDir: string, text: string): string {
     ].join("\n");
 }
 
+/** The folder under the state dir Polaris's own agent reads steered messages
+ *  from (`native/main.ts`), one file each. */
+export const STEER_DIR = "steer";
+
+/**
+ * Hand Polaris's own agent a message for the turn it is running: written
+ * aside, then renamed into `STEER_DIR`, where the agent reads it before its
+ * next model call. Exits non-zero when no turn runs in the runner (no
+ * `turn.txt`), so the caller queues the message instead of leaving it unread.
+ */
+export function steerPromptCommand(stateDir: string, text: string): string {
+    const encoded = Buffer.from(text, "utf8").toString("base64");
+    return [
+        `${runnerIn(stateDir)} || exit ${NOT_QUEUED.interactive}`,
+        `[ -f "${stateDir}/turn.txt" ] || exit ${NOT_INTERRUPTED.noTurn}`,
+        `q="${stateDir}/${STEER_DIR}"`,
+        'mkdir -p "$q"',
+        'n="$(date +%s%N 2>/dev/null)"',
+        'case "$n" in *N|"") n="$(date +%s)000000000" ;; esac',
+        'n="$n-$$"',
+        `printf %s ${encoded} | base64 -d > "$q/.$n"`,
+        'mv "$q/.$n" "$q/$n"'
+    ].join("\n");
+}
+
 /**
  * Claude Code's Shift+Tab cycle over the modes Polaris offers: `default`, then
  * `acceptEdits`, then `plan`, then `bypassPermissions`, which is in the cycle
@@ -1812,7 +1873,9 @@ const FIRST_RUN_FILE = "$(printenv TMPDIR || echo /tmp)/polaris-first-run.json";
  * the agent files they read in a checkout (`sessionAgentFiles`):
  * `.opencode/agent/` for OpenCode, `.claude/agents/` for Claude Code. A file
  * the repository already has there is never written over, and what is added
- * is listed in `.git/info/exclude`, so it is never committed.
+ * is listed in `.git/info/exclude`, so it is never committed. Also carries the
+ * per-task subagent definitions, which a workspace with no repository needs too,
+ * so it runs without one and only touches the exclude file of a real checkout.
  */
 export const REPO_AGENTS_PROGRAM = [
     "const fs = require(\"fs\"), path = require(\"path\");",
@@ -1826,7 +1889,7 @@ export const REPO_AGENTS_PROGRAM = [
     "  fs.writeFileSync(target, text, { flag: \"wx\" });",
     "  added.push(\"/\" + rel);",
     "}",
-    "if (added.length > 0) {",
+    "if (added.length > 0 && fs.existsSync(path.join(process.cwd(), \".git\"))) {",
     "  const exclude = path.join(process.cwd(), \".git\", \"info\", \"exclude\");",
     "  fs.mkdirSync(path.dirname(exclude), { recursive: true });",
     "  fs.appendFileSync(exclude, [\"\", ...added, \"\"].join(String.fromCharCode(10)));",
@@ -1834,7 +1897,7 @@ export const REPO_AGENTS_PROGRAM = [
 ].join("\n");
 
 export const REPO_AGENTS = [
-    'if [ -n "$POLARIS_REPO_AGENTS" ] && [ -n "$GITHUB_REPOSITORY" ]; then',
+    'if [ -n "$POLARIS_REPO_AGENTS" ]; then',
     '  printf %s "$POLARIS_REPO_AGENTS" | base64 -d > "$POLARIS_STATE_DIR/repo-agents.json"',
     `  printf %s ${Buffer.from(REPO_AGENTS_PROGRAM, "utf8").toString("base64")} | base64 -d > "$POLARIS_STATE_DIR/repo-agents.js"`,
     '  (cd "$POLARIS_WORKDIR" && as_agent "node \\"$POLARIS_STATE_DIR/repo-agents.js\\" \\"$POLARIS_STATE_DIR/repo-agents.json\\"") || echo "polaris: the agents in .polaris/agents could not be handed to the agent"',
@@ -2092,6 +2155,7 @@ export const SESSION_SETUP = [
     ...INSTALL_ENIGMA,
     ...INSTALL_NATIVE,
     ...INSTALL_AGENT,
+    ...SIGNIN_CODEX_KEY,
     ...REQUIRE_AGENT,
     ...INSTALL_GH,
     ...REPO_AGENTS,

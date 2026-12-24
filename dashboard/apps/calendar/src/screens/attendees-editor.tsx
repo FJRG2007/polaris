@@ -173,7 +173,7 @@ export function AttendeesEditor({
                             className="flex min-w-0 flex-wrap items-center gap-2 rounded-md px-1 py-1 hover:bg-card-hover sm:flex-nowrap"
                         >
                             <PartstatIcon partstat={attendee.partstat} label={answer} />
-                            <span className="min-w-0 flex-1">
+                            <span className="min-w-0 flex-[1_1_16rem]">
                                 <span className="block truncate text-[0.8125rem]" title={name}>
                                     {name}
                                 </span>
@@ -231,6 +231,7 @@ export function AttendeesEditor({
                                         />
                                     </span>
                                     <Button
+                                        className="ms-auto"
                                         size="icon-sm"
                                         variant="ghost"
                                         aria-label={t("attendeeEditor.remove", { name })}

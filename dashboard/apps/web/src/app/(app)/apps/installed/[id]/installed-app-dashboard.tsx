@@ -46,6 +46,7 @@ import {
     Trash2
 } from "lucide-react";
 import { redeployInstalledAppAction, setInstalledAppRunningAction } from "./actions";
+import { TransferButton } from "@/components/transfer/transfer-button";
 import { UninstallDialog } from "@/app/(app)/apps/marketplace/uninstall-dialog";
 
 /** The statuses the shell has words for; anything else is shown as it came. */
@@ -81,6 +82,7 @@ export function InstalledAppDashboard({
     held = [],
     canManage = true,
     canRemove = true,
+    canTransfer = false,
     duplicate = null
 }: {
     app: InstalledAppDetail;
@@ -96,6 +98,8 @@ export function InstalledAppDashboard({
     canManage?: boolean;
     /** Whether they may remove it. The owner's, and an administrator's. */
     canRemove?: boolean;
+    /** Whether they may hand it to another shelf; the server's own answer. */
+    canTransfer?: boolean;
     /** Whether they may duplicate it - a game server only - and why not. Null
      *  hides the action. */
     duplicate?:
@@ -277,6 +281,7 @@ export function InstalledAppDashboard({
                                     <CopyPlus className="size-4" /> {t("duplicate")}
                                 </Button>
                             ))}
+                        {canTransfer && <TransferButton kind="app" id={app.id} name={app.name} size="sm" />}
                         {canRemove && (
                             <Button
                                 size="sm"

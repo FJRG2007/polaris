@@ -46,7 +46,8 @@ import {
     CardTitle,
     ColorPicker,
     cn,
-    settingType
+    settingType,
+    Slider
 } from "@polaris/ui";
 import {
     frameCss,
@@ -81,7 +82,8 @@ export function AppearanceCard({
     name,
     hasPhoto,
     hasBanner,
-    initial
+    initial,
+    unlocked = []
 }: {
     userId: string;
     name: string;
@@ -90,6 +92,8 @@ export function AppearanceCard({
     hasPhoto: boolean;
     hasBanner: boolean;
     initial: core.ProfileStyle;
+    /** Year-in-review decorations this account has taken. */
+    unlocked?: readonly string[];
 }) {
     const t = useTranslations("account");
     const tc = useTranslations("common");
@@ -307,27 +311,24 @@ export function AppearanceCard({
                             </div>
                             <label className={cn(settingType.hint, "flex items-center gap-3")}>
                                 {t("appearance.banner.angle")}
-                                <input
-                                    type="range"
+                                <Slider
                                     min={0}
                                     max={359}
                                     value={style.banner.angle}
                                     aria-label={t("appearance.banner.angleLabel")}
-                                    onChange={(event) =>
+                                    format={(angle) => `${angle}°`}
+                                    onValueChange={(angle) =>
                                         set({
                                             banner: {
                                                 ...(style.banner as core.BannerFill & {
                                                     kind: "gradient";
                                                 }),
-                                                angle: Number(event.target.value)
+                                                angle
                                             }
                                         })
                                     }
-                                    className="h-1.5 max-w-xs flex-1 cursor-pointer appearance-none rounded-full bg-muted"
+                                    className="max-w-xs flex-1"
                                 />
-                                <span className="w-10 font-mono tabular-nums">
-                                    {style.banner.angle}&deg;
-                                </span>
                             </label>
                         </div>
                     ) : null}
@@ -357,7 +358,9 @@ export function AppearanceCard({
                                 status={false}
                             />
                         </Tile>
-                        {core.AVATAR_DECORATIONS.map((decoration) => (
+                        {core.AVATAR_DECORATIONS.filter(
+                            (decoration) => !decoration.earned || unlocked.includes(decoration.id)
+                        ).map((decoration) => (
                             <Tile
                                 key={decoration.id}
                                 chosen={style.decoration === decoration.id}
@@ -366,7 +369,11 @@ export function AppearanceCard({
                                 // Said out loud rather than left to be discovered
                                 // one press at a time, for somebody choosing
                                 // between them who does not want movement.
-                                note={core.decorationMoves(decoration) ? t("appearance.decoration.moves") : undefined}
+                                note={
+                                    core.decorationMoves(decoration)
+                                        ? t("appearance.decoration.moves")
+                                        : undefined
+                                }
                             >
                                 <Avatar
                                     person={{ id: userId, name }}
@@ -426,10 +433,7 @@ export function AppearanceCard({
                     inside the color controls the face could only be chosen by
                     first choosing paint. */}
                 <section className="flex flex-col gap-2">
-                    <Field
-                        label={t("appearance.font.label")}
-                        hint={t("appearance.font.hint")}
-                    />
+                    <Field label={t("appearance.font.label")} hint={t("appearance.font.hint")} />
                     <NameFontPicker
                         value={style.nameStyle}
                         onChange={(next) => set({ nameStyle: next })}
@@ -473,7 +477,11 @@ export function AppearanceCard({
                     {error || pictureError ? (
                         <p className={settingType.error}>{error || pictureError}</p>
                     ) : null}
-                    {done && !error ? <p className={cn(settingType.body, "text-success")}>{t("appearance.saved")}</p> : null}
+                    {done && !error ? (
+                        <p className={cn(settingType.body, "text-success")}>
+                            {t("appearance.saved")}
+                        </p>
+                    ) : null}
                     <div className="ms-auto flex items-center gap-2">
                         <Button
                             type="button"

@@ -20,8 +20,10 @@ import JSZip from "jszip";
 import { z } from "zod";
 import { createHash } from "node:crypto";
 import { loadEnv } from "@polaris/config";
+import { compareVersions } from "@polaris/core";
 import { afterPredecessor } from "@/lib/deploy/dashboard-peers";
 import { isNativeApp } from "@/lib/apps/native-apps";
+import { HOST_API, hostApiVerdict } from "@polaris/app-host/version";
 import { dirname, join, sep } from "node:path";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
@@ -364,6 +366,34 @@ async function ensureImageBundle(index: BundleIndex, id: string, ref: BundleRef)
     return target;
 }
 
+/**
+ * The folder of the build an app was updated to on its own, when a dashboard
+ * update brings an image whose bundle of it is older: the newer build wins and
+ * the image's becomes the one to roll back to. Only a build that is still on
+ * the volume, says its version and runs on this dashboard's host API; anything
+ * short of that gives way to the image's, as before.
+ */
+async function newerThanImage(
+    id: string,
+    state: BundleState | null,
+    ref: BundleRef,
+    target: string
+): Promise<string | null> {
+    if (!state || state.image === ref.digest || state.current.source !== "registry" || state.current.digest === ref.digest) return null;
+    const kept = bundleDir(id, state.current.digest);
+    if (!state.current.version || !existsSync(join(kept, "manifest.json"))) return null;
+    const image = await readManifest(target);
+    if (!image.version || compareVersions(state.current.version, image.version) <= 0) return null;
+    const own = await readManifest(kept).catch(() => null);
+    if (!own || !hostApiVerdict(own.hostApi, HOST_API).ok) return null;
+    await writeBundleState(id, {
+        current: state.current,
+        previous: { digest: ref.digest, source: "image", version: image.version },
+        image: ref.digest
+    });
+    return kept;
+}
+
 /** Kept on the process rather than in this module: Next evaluates a module once
  *  per bundle layer, and two copies must not unpack the same app over each other. */
 const inflight: Map<string, Promise<string>> = ((globalThis as Record<symbol, unknown>)[
@@ -416,6 +446,8 @@ export function ensureBundle(id: string): Promise<string> {
             if (existsSync(join(pinned, "manifest.json"))) return pinned;
         }
         const target = await ensureImageBundle(index, id, ref);
+        const outlives = isNativeApp(id) ? null : await newerThanImage(id, state, ref, target);
+        if (outlives) return outlives;
         if (state?.current.digest !== ref.digest || state.image !== ref.digest) {
             const manifest = await readManifest(target);
             const kept = state?.current.digest === ref.digest ? state.previous : state?.current;

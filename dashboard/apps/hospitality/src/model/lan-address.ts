@@ -117,3 +117,33 @@ export function moveTarget(lan: readonly string[], reach: Readonly<Record<string
 export function linkAddress(origin: string): string {
     return `${origin}/hospitality-link`;
 }
+
+/** Whether a hostname is a name someone gave this Polaris, not a bare IP address or `localhost`. */
+function isDomainName(hostname: string): boolean {
+    return hostname !== "localhost" && !hostname.startsWith("[") && !/^\d{1,3}(\.\d{1,3}){3}$/.test(hostname);
+}
+
+/**
+ * Where a device opened at `here` moves on its own, or null to stay put. A page
+ * opened on a domain (the Polaris one or any other the venue reaches it by)
+ * stays on that domain: the link, the QR and the device's cookie all keep the
+ * address it was opened from. It moves to a proven LAN address only when this
+ * device chose the local network, or when it was opened on a bare address with
+ * no domain at all - never because a LAN address happens to answer.
+ */
+export function autoMoveTarget(
+    here: string,
+    lan: readonly string[],
+    reach: Readonly<Record<string, AddressReach>>,
+    preferLan: boolean
+): string | null {
+    if (isLanOrigin(here)) return null;
+    let hostname: string;
+    try {
+        hostname = new URL(here).hostname;
+    } catch {
+        return null;
+    }
+    if (!preferLan && isDomainName(hostname)) return null;
+    return moveTarget(lan, reach);
+}

@@ -85,7 +85,7 @@ describe("a soundboard opened on another call's board", () => {
             uploaderName: null,
             createdAt: "2026-01-01T00:00:00.000Z"
         };
-        const group = { spaceId: "s1", spaceName: "Crew", here: true, sounds: [sound] };
+        const group = { spaceId: "s1", spaceName: "Crew", spaceColor: "#7c5cff", here: true, sounds: [sound] };
         vi.stubGlobal(
             "fetch",
             vi.fn(async () =>

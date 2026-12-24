@@ -14,86 +14,89 @@
  * shows the blank box it always did rather than a sketch that never leaves.
  */
 
-import { Skeleton } from "@polaris/ui";
 import type { HospitalityScreenId } from "./sections";
+import { settingsPage, type SettingsPage } from "../model/settings-sections";
+import { SettingsSkeleton } from "./settings-skeleton";
+import { BarsSkeleton, BillSkeleton, BoardSkeleton, LinesSkeleton, ListSkeleton, NumberTilesSkeleton, ProductCardsSkeleton, TableSkeleton, TicketsSkeleton } from "./skeleton-shapes";
+import { Skeleton } from "@polaris/ui";
 
-const CARDS = [0, 1, 2, 3, 4, 5, 6, 7];
-
-/** The grid each screen sketches while it waits, as its own loading state draws it. */
-function shapeOf(tab: HospitalityScreenId) {
+/** What each screen sketches while it waits, from the same shapes its own loading state draws. */
+function shapeOf(tab: HospitalityScreenId, settings: SettingsPage | undefined) {
     switch (tab) {
         case "":
         case "menu":
             return (
-                <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-4">
-                    {CARDS.map((i) => <Skeleton key={i} className="h-24" />)}
+                <div className="flex min-w-0 flex-col gap-4 p-4 sm:p-6">
+                    <Skeleton className="h-9 w-full sm:max-w-md" />
+                    <ProductCardsSkeleton />
                 </div>
             );
         case "kitchen":
         case "pass":
-            return (
-                <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-6 lg:grid-cols-3 xl:grid-cols-4">
-                    {[0, 1, 2].map((i) => <Skeleton key={i} className="h-40" />)}
-                </div>
-            );
+            return <TicketsSkeleton className="p-4 sm:p-6" />;
         case "calling":
             return (
-                <div className="grid gap-4 p-4 md:grid-cols-2">
-                    <Skeleton className="h-32" />
-                    <Skeleton className="h-32" />
+                <div className="grid gap-4 p-4 sm:p-6 md:grid-cols-2">
+                    {[0, 1].map((i) => (
+                        <div key={i} className="flex min-w-0 flex-col gap-3 rounded-lg border border-border p-4 sm:p-6">
+                            <Skeleton className="h-7 w-40" />
+                            <NumberTilesSkeleton />
+                        </div>
+                    ))}
                 </div>
             );
         case "delivery":
             return (
-                <div className="grid gap-3 p-4 md:grid-cols-2 xl:grid-cols-4">
-                    {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-48" />)}
+                <div className="p-3 sm:p-4">
+                    <BoardSkeleton columns={4} />
                 </div>
             );
         case "display":
             return (
-                <div className="p-4">
-                    <Skeleton className="mx-auto h-40 w-full max-w-xl" />
+                <div className="flex p-4">
+                    <BillSkeleton className="mx-auto" />
                 </div>
             );
         case "reports":
             return (
-                <div className="flex flex-col gap-4 p-4">
+                <div className="flex min-w-0 flex-col gap-4 p-4">
                     <Skeleton className="h-9 w-full max-w-md" />
-                    <Skeleton className="h-28" />
-                    <Skeleton className="h-40" />
+                    <LinesSkeleton count={6} />
+                    <BarsSkeleton />
                 </div>
             );
         case "reservations":
         case "stock":
+        case "customers":
             return (
-                <div className="flex flex-col gap-3 p-4">
+                <div className="flex min-w-0 flex-col gap-3 p-4">
                     <Skeleton className="h-9 w-full max-w-md" />
-                    {[0, 1, 2].map((i) => <Skeleton key={i} className="h-16" />)}
+                    <ListSkeleton count={5} framed />
                 </div>
             );
         case "settings":
-            return (
-                <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 px-4 py-6 sm:px-6">
-                    {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-16 w-full" />)}
-                </div>
-            );
+            return <SettingsSkeleton page={settings} />;
         case "devices":
+        case "clock":
             return (
-                <div className="flex flex-col gap-2 p-4">
-                    {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-10" />)}
+                <div className="p-4">
+                    <TableSkeleton rows={4} columns={4} />
                 </div>
             );
-        case "clock":
-            return <Skeleton className="m-4 h-40" />;
         default:
-            return <Skeleton className="m-4 h-48" />;
+            return (
+                <div className="p-4">
+                    <ListSkeleton count={5} framed />
+                </div>
+            );
     }
 }
 
-export function ScreenSkeleton(props: { tab: HospitalityScreenId }) {
+/** `settings` is the settings page segment of the address, when the tab is Settings. */
+export function ScreenSkeleton(props: { tab: HospitalityScreenId; settings?: string }) {
     return (
         <div data-hospitality-screen-skeleton aria-busy="true" className="hidden min-w-0 only:block">
-            {shapeOf(props.tab)}
+            {shapeOf(props.tab, settingsPage(props.settings) ?? undefined)}
         </div>
     );
 }

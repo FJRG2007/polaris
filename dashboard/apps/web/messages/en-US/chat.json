@@ -5,6 +5,9 @@
         "rejoin": "Rejoin"
     },
     "errors": {
+        "myInstantsBusy": "Too many MyInstants sounds in a row. Wait a moment.",
+        "myInstantsOffline": "This server can't reach MyInstants right now.",
+        "myInstantsUnavailable": "MyInstants didn't send that sound. Try another.",
         "notInConversation": "You are not in that conversation",
         "channelMenu": {
             "notAChannel": "Only a channel in a space can be duplicated",
@@ -18,7 +21,7 @@
         "pollNotEditable": "A poll cannot be rewritten. Delete it and ask again.",
         "sealedNotEditable": "This message is encrypted and cannot be edited here. Reload the page and try again.",
         "sealedOnly": "This conversation is end-to-end encrypted, and this can't be sent in it from here yet.",
-        "sealedOnlyReload": "This conversation is end-to-end encrypted now. Reload the page to keep writing in it.",
+        "sealedOnlyReload": "This conversation is end-to-end encrypted now. Reload to keep writing in it.",
         "sealedEditFailed": "The edit could not be saved. Your message is as it was.",
         "pollQuestionRequired": "Ask something first",
         "pollAnswersRequired": "Give it at least two answers",
@@ -321,7 +324,8 @@
         "roomMentionAdminsOnly": "Only the admins of this space can use @everyone and @here",
         "moderationRulesRefused": "Those rules could not be saved. Check each rule and try again.",
         "moderationRulesUnsigned": "Those rules are not signed with your current encryption key. Reload this page and save again.",
-        "moderationRulesStale": "Somebody else changed these rules first. Close the editor and open it again."
+        "moderationRulesStale": "Somebody else changed these rules first. Close the editor and open it again.",
+        "historyPageInvalid": "That page of the history is no longer there. Open it again."
     },
     "media": {
         "refused": {
@@ -685,6 +689,7 @@
         "sealedWaiting": "Waiting for this message. This may take a while.",
         "sealedUnopened": "This message could not be opened on this device.",
         "sealedNoKey": "Your chat key is not on this device, so this message cannot open here yet.",
+        "sealedStuck": "This message has not opened here: nobody who can read it has passed its key to this device yet. It opens when the sender or another member opens this chat.",
         "thisMessageWasDeleted": "This message was deleted.",
         "seeWhatItSaidBefore": "See what it said before",
         "removeFromSaved": "Remove star",
@@ -741,6 +746,7 @@
     },
     "attachSheet": {
         "title": "Add to the message",
+        "close": "Close",
         "camera": "Camera",
         "photos": "Photos",
         "files": "Files",
@@ -815,7 +821,13 @@
         },
         "timeLeft": "{time} left",
         "voiceViewOnce": "Send to be heard once",
-        "voiceViewOnceOn": "Will be heard once"
+        "voiceViewOnceOn": "Will be heard once",
+        "replace": "Replace",
+        "replaceNamed": "Replace {name}",
+        "notSentYet": "Not sent yet",
+        "dropToAttach": "Drop to attach",
+        "raiseLimit": "Raise the limit",
+        "dismissNotice": "Dismiss"
     },
     "sidebar": {
         "listLoadFailed": "Your conversations could not be loaded. Trying again.",
@@ -1022,6 +1034,7 @@
         "nothingKeptYetTheStar": "Nothing kept yet. The star in the corner of any image puts it here - in a message, or in the GIFs beside this.",
         "searchingForGifsAndStickers": "Searching for GIFs and stickers is switched off here. An administrator can turn it on.",
         "trending": "Trending",
+        "featured": "Featured",
         "nothingCameBackForThat": "Nothing came back for that.",
         "sendAPictureOrGif": "Send an image or GIF by its address",
         "send": "Send",
@@ -1777,7 +1790,9 @@
         "nothingEarlierWasRecordedFor": "Nothing earlier was recorded for this one.",
         "earlierVersionsAreNotKept": "Earlier versions are not kept in this kind of conversation.",
         "until": "Until <time></time>",
-        "notOpenedHere": "This version could not be opened on this device."
+        "notOpenedHere": "This version could not be opened on this device.",
+        "tryAgain": "Try again",
+        "couldNotRead": "The history could not be read. Check your connection and try again."
     },
     "directProfile": {
         "more": "More",
@@ -1973,6 +1988,10 @@
         "rejoin": "Rejoin call",
         "followsFrom": "Caused by the first notice",
         "serverLost": "This call lost the call server. Nothing more will be heard until it is back.",
+        "micUnpublishable": "This device could not put its microphone on the call, so nobody else can hear it. Leaving the call and joining again usually clears it.",
+        "videoMadeSmaller": "This device cannot encode video at the size it was sending, so the video has been made smaller. Closing other applications, or choosing a lower video quality, gives it back.",
+        "serverUnreachable": "This call could not reach the call server. It may be starting up, or an administrator may need to look at it.",
+        "deviceNotOpened": "Polaris could not open that device. Pick another one, or close the application using it.",
         "short": {
             "serverLost": "Disconnected from the call",
             "reconnecting": "Reconnecting to the call",
@@ -2090,7 +2109,8 @@
         "medium": "Medium",
         "high": "High",
         "highest": "Highest",
-        "fullSize": "Source, up to 60 fps"
+        "fullSize": "Source, up to 60 fps",
+        "fullSize30": "Source, up to 30 fps"
     },
     "devices": {
         "cameraN": "Camera {n}",
@@ -2234,6 +2254,12 @@
         "favorite": "Add {name} to favorites",
         "unfavorite": "Remove {name} from favorites",
         "volume": "Soundboard volume",
+        "playSounds": "Play soundboard sounds",
+        "turnOff": "Turn soundboard off",
+        "turnOn": "Turn soundboard on",
+        "theirSounds": "Their sounds",
+        "howLoudTheirSounds": "How loud {name}'s sounds are",
+        "offForYou": "Soundboard sounds are off for you",
         "manage": "Manage sounds",
         "cooling": "Waiting before the next sound",
         "cue": "Played a sound: {name}",
@@ -2249,7 +2275,13 @@
             "boing": "Boing",
             "whoosh": "Whoosh",
             "horn": "Air horn"
-        }
+        },
+        "library": "More sounds",
+        "libraryEmpty": "No sounds found.",
+        "libraryFailed": "Sounds couldn't load. Try again.",
+        "libraryOffline": "No internet on this server right now.",
+        "libraryBusy": "Too many searches. Wait a moment.",
+        "libraryRetry": "Try again"
     },
     "soundboardSettings": {
         "title": "Soundboard",
@@ -2308,7 +2340,24 @@
         "volume": "Volume",
         "volumeHint": "How loud it plays for everybody.",
         "cancel": "Cancel",
-        "save": "Save"
+        "save": "Save",
+        "sourceLabel": "Where the sound comes from",
+        "sourceFile": "File",
+        "sourceMyInstants": "Search MyInstants",
+        "myInstantsSearch": "Search or paste a MyInstants link",
+        "myInstantsHint": "Type at least 2 letters, or paste a link to a sound.",
+        "myInstantsEmpty": "Nothing on MyInstants matches that.",
+        "myInstantsQuota": "MyInstants' search limit is used up for now. Paste a link to a sound instead.",
+        "myInstantsOffline": "This server can't reach the internet right now.",
+        "myInstantsUnavailable": "MyInstants didn't answer. Try again in a moment.",
+        "myInstantsNotFound": "That sound isn't on MyInstants anymore.",
+        "myInstantsNotAudio": "That link isn't a sound.",
+        "myInstantsBusy": "Too many searches in a row. Wait a few seconds.",
+        "myInstantsLink": "Sound from this link",
+        "myInstantsPreview": "Listen to {name}",
+        "myInstantsPick": "Use",
+        "myInstantsRetry": "Try again",
+        "fromMyInstants": "From MyInstants: {title}"
     },
     "cameraProblem": {
         "noCanvas": "{surface, select, app {This app has no canvas to draw on.} other {This browser has no canvas to draw on.}}",
@@ -2319,6 +2368,14 @@
         "graphicsSaid": "The graphics card would not build the background: {said}",
         "tooSlow": "It took too long to start.",
         "silent": "It would not start, and said nothing about why."
+    },
+    "yearRecapCard": {
+        "label": "My Polaris {year}",
+        "shared": "{name} shared their Polaris {year}",
+        "youShared": "You shared your Polaris {year}",
+        "forwarded": "A Polaris {year} recap",
+        "see": "See your {year}",
+        "unavailable": "Your {year} recap is not available."
     },
     "inviteCard": {
         "youWereInvited": "You've been invited to join a server",
@@ -2565,7 +2622,8 @@
         "delivered": "Delivered",
         "sent": "Sent",
         "muted": "Muted",
-        "location": "Location"
+        "location": "Location",
+        "notOpened": "Couldn't be opened"
     },
     "lock": {
         "lock": "Lock chat",
@@ -2696,6 +2754,21 @@
         "callApproved": "Approved.",
         "callCancelled": "Canceled. Nothing was changed."
     },
+    "wifiCard": {
+        "label": "Wi-Fi: {name}",
+        "security": {
+            "wpa2": "WPA2",
+            "wpa2wpa3": "WPA2/WPA3",
+            "wpa3": "WPA3",
+            "open": "Open (no password)"
+        },
+        "hidden": "Hidden network",
+        "qrLabel": "QR code to join {name}",
+        "password": "Password",
+        "show": "Show password",
+        "hide": "Hide password",
+        "snapshot": "Sent {when}. The password may have changed since."
+    },
     "gameServerCard": {
         "gameServer": "Game server",
         "version": "Version {version}",
@@ -2705,7 +2778,7 @@
         "noAddress": "The address is not ready yet.",
         "howToJoin": "How to join",
         "open": "Open in Polaris",
-        "notification": "{name} added you to {server}",
+        "accessLabel": "You can play on {server} now",
         "invite": {
             "joinAs": "Join as {player}",
             "inviteFor": "Invite for {player}",
@@ -2847,11 +2920,13 @@
         "gone": "No longer available",
         "openedBy": "Opened by {count, plural, one {# person} other {# people}}",
         "phoneOnly": "This opens only once, from its message.",
+        "onPhone": "Open it on your phone, in the Polaris app.",
         "onlyMedia": "Only a photo, a video or a recording you attach can be sent to be seen once.",
         "notScheduled": "A message with a view-once file cannot be scheduled. Send it now or turn view once off.",
         "tooMany": "Too many attempts. Try again in a minute.",
         "refused": {
             "notFound": "This is no longer available.",
+            "elsewhere": "Open it on your phone, in the Polaris app.",
             "own": "You sent this one, so it is not yours to open.",
             "opened": "You already opened this.",
             "device": "This phone is not set up to open it. Update the Polaris app and try again.",
@@ -2863,6 +2938,7 @@
         "closesIn": "Closes in {seconds} s",
         "hiddenInBackground": "Hidden while this window is in the background",
         "notOpened": "It could not be opened. Try again.",
+        "notShown": "Opened, but it could not be shown here.",
         "opening": "Opening..."
     },
     "appCommands": {
@@ -3278,11 +3354,38 @@
         }
     },
     "recoveryKitNotice": {
-        "body": "Save your recovery kit: it is the only way to get your encrypted chats back if you lose every device.",
+        "body": "Save your recovery kit: it is the only way to get your encrypted chats and Drive files back if you lose every device.",
         "action": "Save it now",
+        "later": "Not now"
+    },
+    "chatKeyNotice": {
+        "missingBody": "Earlier messages are locked on this device.",
+        "unlock": "Unlock",
         "later": "Not now",
-        "missingBody": "Earlier encrypted messages cannot open on this device: your chat key is not on it. Enter your recovery code, or sign in here again by scanning the code with a device where they open.",
-        "missingAction": "Enter recovery code"
+        "unlockTitle": "Open earlier messages",
+        "unlockBody": "Open them here now instead of waiting for another device.",
+        "noLockBody": "This device cannot open them yet. Open Polaris on another of your devices where they open.",
+        "waitingBody": "Earlier messages open here by themselves once one of your other devices is open.",
+        "noDeviceBody": "Earlier messages open here once you sign in on another of your devices.",
+        "otherWay": "Use another way",
+        "usePasskey": "Use a passkey",
+        "passwordLabel": "Password",
+        "codeLabel": "Your recovery code",
+        "useCode": "Use your recovery code instead",
+        "usePassword": "Use your password instead",
+        "unlocking": "Unlocking...",
+        "cancel": "Cancel",
+        "close": "Close",
+        "wrongPassword": "That password is not right.",
+        "wrongCode": "That code does not match. Check it and try again.",
+        "invalidCode": "That is not a recovery code. Check it and try again.",
+        "passkeyUnavailable": "This passkey cannot unlock your chats here. Use another way.",
+        "failed": "Could not unlock right now. Try again in a few minutes.",
+        "lockBody": "Confirm your password so your other devices can open encrypted chats.",
+        "lockAction": "Confirm",
+        "lockTitle": "Confirm your password",
+        "lockDialogBody": "Your other signed-in devices can then unlock your encrypted chats with it.",
+        "saving": "Saving..."
     },
     "spaceModeration": {
         "title": "Moderation rules",
@@ -3337,5 +3440,17 @@
         "hidden": "Hidden by the space rule \"{rule}\".",
         "show": "Show",
         "report": "Report"
+    },
+    "sealedHere": {
+        "insecure": "Encrypted chats only open at this server's secure (https) address. Open Polaris there to read and send messages here.",
+        "insecureNamed": "Encrypted chats only open at this server's secure address, {address}. Open Polaris there to read and send messages here.",
+        "openSecure": "Open secure address",
+        "insecureRow": "This message opens only at this server's secure (https) address.",
+        "insecureNotSent": "Not sent: encrypted chats need this server's secure (https) address.",
+        "editUnopened": "This edit was not sent: the message it changes could not be opened on this device, and sending it would remove its files.",
+        "reminderBody": "This message is end-to-end encrypted. Open it to read it.",
+        "openFile": "Open {name}",
+        "reload": "Reload",
+        "viewOnceLocked": "Opens once its message opens here"
     }
 }

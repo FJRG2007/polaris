@@ -9,6 +9,7 @@
  * is kept for the tab and the browser so a screen opened from the rail keeps it.
  */
 
+import { freshWebStorage } from "../../helpers/memory-storage";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
@@ -16,7 +17,11 @@ const A = "0190f0a0-0000-7000-8000-00000000000a";
 const B = "0190f0a0-0000-7000-8000-00000000000b";
 const KEY = "hospitality:venue:user-1";
 
-const nav = vi.hoisted(() => ({ search: "", pathname: "/hospitality/kitchen", pushed: [] as string[] }));
+const nav = vi.hoisted(() => ({
+    search: "",
+    pathname: "/hospitality/kitchen",
+    pushed: [] as string[]
+}));
 const server = vi.hoisted(() => ({
     venues: [] as { id: string; name: string }[],
     locked: null as { id: string; name: string } | null,
@@ -25,7 +30,11 @@ const server = vi.hoisted(() => ({
 }));
 
 vi.mock("next/navigation", () => ({
-    useRouter: () => ({ prefetch: () => {}, push: (href: string) => nav.pushed.push(href), replace: () => {} }),
+    useRouter: () => ({
+        prefetch: () => {},
+        push: (href: string) => nav.pushed.push(href),
+        replace: () => {}
+    }),
     usePathname: () => nav.pathname,
     useSearchParams: () => new URLSearchParams(nav.search)
 }));
@@ -45,17 +54,27 @@ vi.mock("@polaris-app/hospitality/src/actions/venues", () => ({
     venuePickAction: async ({ venueId }: { venueId: string | null }) => {
         server.asked.push(venueId);
         if (server.locked) return { ok: true, venue: server.locked, locked: true };
-        return { ok: true, venue: server.venues.find((venue) => venue.id === venueId) ?? server.venues[0] ?? null, locked: false };
+        return {
+            ok: true,
+            venue: server.venues.find((venue) => venue.id === venueId) ?? server.venues[0] ?? null,
+            locked: false
+        };
     },
     venueOptionsAction: async (input: { query?: string; ids?: string[] }) => {
         server.pages.push(input);
         const query = (input.query ?? "").toLowerCase();
-        const items = server.venues.filter((venue) => (!input.ids || input.ids.includes(venue.id)) && venue.name.toLowerCase().includes(query));
+        const items = server.venues.filter(
+            (venue) =>
+                (!input.ids || input.ids.includes(venue.id)) &&
+                venue.name.toLowerCase().includes(query)
+        );
         return { items, next: null };
     }
 }));
 
-const { VenuePicker, NEW_VENUE_OPTION } = await import("@polaris-app/hospitality/src/screens/venue-picker");
+const { VenuePicker, NEW_VENUE_OPTION } =
+    await import("@polaris-app/hospitality/src/screens/venue-picker");
+const { announceVenueSaved } = await import("@polaris-app/hospitality/src/screens/venue-events");
 const { NewOptionIcon } = await import("@polaris/ui");
 
 /** The + every picker's "New ..." entry carries (Deploy's project and environment, Places'). */
@@ -90,11 +109,21 @@ beforeEach(() => {
     server.asked = [];
     server.pages = [];
     window.history.replaceState(null, "", "/hospitality/kitchen");
-    window.localStorage.clear();
-    window.sessionStorage.clear();
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    freshWebStorage();
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+        this: HTMLElement
+    ) {
         const size = this.isConnected ? { width: 300, height: 288 } : { width: 0, height: 0 };
-        return { x: 0, y: 0, top: 0, left: 0, right: size.width, bottom: size.height, ...size, toJSON: () => ({}) };
+        return {
+            x: 0,
+            y: 0,
+            top: 0,
+            left: 0,
+            right: size.width,
+            bottom: size.height,
+            ...size,
+            toJSON: () => ({})
+        };
     });
 });
 afterEach(() => {
@@ -104,15 +133,20 @@ afterEach(() => {
 });
 
 describe("the venue picker in the app bar", () => {
-    it("sits in the bar beside the app switcher, and at the top of the page for a narrow bar", async () => {
+    it("sits in the bar beside the app switcher, and behind the bar's own button for a narrow bar", async () => {
         page();
         await waitFor(() => expect(trigger().textContent).toContain("Bar Centro"));
-        // The bar's copy shows from the bar's md width; the page's copy only under it.
-        expect(bar().querySelector(".tb-md\\:flex")).not.toBeNull();
-        const below = document.querySelector("[data-venue-picker-page]")!;
-        expect(below.className).toContain("md:hidden");
-        expect(below.className).toContain("under-tb-md:flex");
-        expect(within(below as HTMLElement).getByRole("button", { name: "Venue" }).textContent).toContain("Bar Centro");
+        // Inline from the bar's md width; under it, the bar's compact button naming the venue.
+        expect(bar().querySelector("[data-header-scopes-inline]")!.contains(trigger())).toBe(true);
+        const narrow = bar().querySelector<HTMLElement>("[data-header-scopes-trigger]")!;
+        expect(narrow.textContent).toBe("Bar Centro");
+        // No copy of its own at the top of the page.
+        expect(document.querySelector("[data-venue-picker-page]")).toBeNull();
+        await act(async () => fireEvent.click(narrow));
+        const sheet = await screen.findByRole("dialog");
+        expect(within(sheet).getByRole("button", { name: "Venue" }).textContent).toContain(
+            "Bar Centro"
+        );
     });
 
     it("names the venue the server says the screen is on, not the address taken at its word", async () => {
@@ -133,7 +167,9 @@ describe("the venue picker in the app bar", () => {
         expect(await within(menu).findByText("Bar Playa")).toBeTruthy();
         const search = within(menu).getByPlaceholderText("Search venues");
         fireEvent.change(search, { target: { value: "playa" } });
-        await waitFor(() => expect(server.pages.some((input) => input.query === "playa")).toBe(true));
+        await waitFor(() =>
+            expect(server.pages.some((input) => input.query === "playa")).toBe(true)
+        );
         await act(async () => fireEvent.click(within(menu).getByText("Bar Playa")));
         expect(nav.pushed).toEqual([`/hospitality/kitchen?venue=${B}`]);
         // Kept for this tab and for this browser, under this account's key.
@@ -146,7 +182,9 @@ describe("the venue picker in the app bar", () => {
         await waitFor(() => expect(trigger().textContent).toContain("Bar Centro"));
         fireEvent.keyDown(trigger(), { key: "ArrowDown" });
         const menu = await screen.findByRole("menu");
-        fireEvent.change(within(menu).getByPlaceholderText("Search venues"), { target: { value: "nowhere" } });
+        fireEvent.change(within(menu).getByPlaceholderText("Search venues"), {
+            target: { value: "nowhere" }
+        });
         // Said on the list and to a screen reader.
         expect((await within(menu).findAllByText("No venue matches")).length).toBeGreaterThan(0);
     });
@@ -162,12 +200,24 @@ describe("the venue picker in the app bar", () => {
         const entries = within(menu).getAllByRole("menuitem");
         const created = entries[entries.length - 1]!;
         expect(created.textContent).toBe("New venue");
-        expect(entries.map((entry) => entry.textContent)).toEqual(["Bar Centro", "Bar Playa", "New venue"]);
+        expect(entries.map((entry) => entry.textContent)).toEqual([
+            "Bar Centro",
+            "Bar Playa",
+            "New venue"
+        ]);
         // The + every picker's New entry has, drawn by the same component.
         expect(created.querySelector("svg")?.outerHTML).toBe(sharedPlus());
         // Searching does not hide it: it is not a venue that has to match.
-        fireEvent.change(within(menu).getByPlaceholderText("Search venues"), { target: { value: "playa" } });
-        await waitFor(() => expect(within(menu).getAllByRole("menuitem").map((entry) => entry.textContent)).toEqual(["Bar Playa", "New venue"]));
+        fireEvent.change(within(menu).getByPlaceholderText("Search venues"), {
+            target: { value: "playa" }
+        });
+        await waitFor(() =>
+            expect(
+                within(menu)
+                    .getAllByRole("menuitem")
+                    .map((entry) => entry.textContent)
+            ).toEqual(["Bar Playa", "New venue"])
+        );
         await act(async () => fireEvent.click(within(menu).getByText("New venue")));
         expect(nav.pushed).toEqual(["/hospitality/kitchen?x=1&new=venue"]);
         expect(NEW_VENUE_OPTION).not.toMatch(/^[0-9a-f-]{36}$/);
@@ -191,6 +241,43 @@ describe("the venue picker in the app bar", () => {
     });
 });
 
+describe("after the venue is renamed in Settings (BUG-0331)", () => {
+    it("names it the new way at once, in the bar, the list and the kept pick", async () => {
+        page();
+        await waitFor(() => expect(trigger().textContent).toContain("Bar Centro"));
+        // The list was read once under the old name: it is cached for the next open.
+        fireEvent.keyDown(trigger(), { key: "ArrowDown" });
+        expect(await within(await screen.findByRole("menu")).findByText("Bar Centro")).toBeTruthy();
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+        server.venues = [
+            { id: A, name: "Bar Centro Nuevo" },
+            { id: B, name: "Bar Playa" }
+        ];
+        const asked = server.asked.length;
+        act(() => announceVenueSaved({ id: A, name: "Bar Centro Nuevo" }));
+        await waitFor(() => expect(trigger().textContent).toContain("Bar Centro Nuevo"));
+        // No second trip to the server for the name, and the copy a new tab starts from is the new one.
+        expect(server.asked.length).toBe(asked);
+        expect(window.sessionStorage.getItem("hospitality:venue-pick")).toContain(
+            "Bar Centro Nuevo"
+        );
+        // The list is read again rather than drawn from the cache that still had the old name.
+        const pagesBefore = server.pages.length;
+        fireEvent.keyDown(trigger(), { key: "ArrowDown" });
+        const menu = await screen.findByRole("menu");
+        expect(await within(menu).findByText("Bar Centro Nuevo")).toBeTruthy();
+        expect(server.pages.length).toBeGreaterThan(pagesBefore);
+    });
+
+    it("leaves the bar alone when another venue is renamed", async () => {
+        page();
+        await waitFor(() => expect(trigger().textContent).toContain("Bar Centro"));
+        act(() => announceVenueSaved({ id: B, name: "Bar Playa Sur" }));
+        expect(trigger().textContent).toContain("Bar Centro");
+        expect(trigger().textContent).not.toContain("Playa");
+    });
+});
+
 describe("on a linked device", () => {
     it("shows its venue's name and nothing to open, whatever the address asks for", async () => {
         server.locked = { id: B, name: "Bar Playa" };
@@ -199,7 +286,9 @@ describe("on a linked device", () => {
         page(true);
         await waitFor(() => expect(bar().textContent).toContain("Bar Playa"));
         expect(within(bar()).queryByRole("button")).toBeNull();
-        expect(bar().querySelector("[data-venue-locked]")?.getAttribute("aria-label")).toBe("Venue: Bar Playa");
+        expect(bar().querySelector("[data-venue-locked]")?.getAttribute("aria-label")).toBe(
+            "Venue: Bar Playa"
+        );
         expect(document.querySelectorAll("[role=menu]")).toHaveLength(0);
         // Its pick is never written: it keeps to the venue it was linked to.
         expect(window.localStorage.getItem(KEY)).toBeNull();

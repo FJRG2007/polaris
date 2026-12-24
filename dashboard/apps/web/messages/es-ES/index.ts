@@ -7,6 +7,8 @@ import api from "./api.json";
 import dns from "./dns.json";
 import mcp from "./mcp.json";
 import polar from "./polar.json";
+import modelMarket from "./modelMarket.json";
+import ownership from "./ownership.json";
 import nav from "./nav.json";
 import auth from "./auth.json";
 import chat from "./chat.json";
@@ -23,6 +25,7 @@ import setup from "./setup.json";
 import vault from "./vault.json";
 import automations from "./automations.json";
 import watch from "./watch.json";
+import year from "./year.json";
 import agents from "./agents.json";
 import common from "./common.json";
 import deploy from "./deploy.json";
@@ -52,6 +55,7 @@ import deployData from "./deployData.json";
 import mailServer from "./mailServer.json";
 import dnsBlocker from "./dnsBlocker.json";
 import tvCompat from "./tvCompat.json";
+import cast from "./cast.json";
 import vpn from "./vpn.json";
 import router from "./router.json";
 import tasksViews from "./tasksViews.json";
@@ -81,6 +85,7 @@ import domainSecurity from "./domainSecurity.json";
 import accountSecurity from "./accountSecurity.json";
 import accountNotifications from "./accountNotifications.json";
 import badges from "./badges.json";
+import auditActions from "./auditActions.json";
 
 export default {
     account,
@@ -129,6 +134,7 @@ export default {
     mailServer,
     dnsBlocker,
     tvCompat,
+    cast,
     vpn,
     router,
     mailSettings,
@@ -141,6 +147,8 @@ export default {
     announcements,
     office,
     polar,
+    modelMarket,
+    ownership,
     publicPages,
     reference,
     runners,
@@ -160,5 +168,7 @@ export default {
     vault,
     automations,
     watch,
-    badges
+    year,
+    badges,
+    auditActions
 };

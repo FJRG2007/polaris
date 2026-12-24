@@ -530,7 +530,7 @@ const ROWS: Row[] = [
                 metadata: { reasons: ["violence"], flagged_input: "..." }
             }
         },
-        "other"
+        "content"
     ],
     [
         "openrouter forwarded provider limit",

@@ -10,7 +10,7 @@
 
 import { useRouter } from "next/navigation";
 import { ExternalLink, Loader2 } from "lucide-react";
-import { createContext, useContext, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
     Button,
     Card,
@@ -31,7 +31,13 @@ import { IntegrationLogo } from "@/components/logos";
 import { useHubFlow, type ConnectionOption } from "./connection-hub";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useChooseFiles } from "@/components/file-picker/use-choose-files";
-import { cloudCredentialSchema, type CloudProvider } from "@/lib/agents/cloud-credentials";
+import {
+    cloudCredentialSchema,
+    isCloudProvider,
+    mergeCloudDraft,
+    type CloudProvider
+} from "@/lib/agents/cloud-credentials";
+import type { CloudEditRead, CloudEditResult } from "@/lib/agents/model-key-actions";
 import type * as cloudActions from "@/app/(app)/polar/settings/providers/cloud-actions";
 import type { CloudAddResult } from "@/lib/agents/connection-actions";
 import { openLink } from "@/lib/open-link";
@@ -125,7 +131,7 @@ const DOCS: Record<CloudProvider, string> = {
 };
 
 /** The request body a form's values make, before the schema sees it. */
-function payloadOf(provider: CloudProvider, method: MethodKey, values: Record<string, string>): unknown {
+export function payloadOf(provider: CloudProvider, method: MethodKey, values: Record<string, string>): unknown {
     const body: Record<string, unknown> = { provider, method };
     for (const field of METHODS[provider][method] ?? []) {
         const value = values[field.key] ?? "";
@@ -222,51 +228,18 @@ function CloudDialog({ provider, name, onClose }: { provider: CloudProvider; nam
     const { addCloudAccountAction, startDigitaloceanLoginAction, finishDigitaloceanLoginAction } = useCloudAccountActions();
     const t = useTranslations("account");
     const router = useRouter();
-    const methods = Object.keys(METHODS[provider]) as MethodKey[];
-    const [method, setMethod] = useState(methods[0]!);
-    const [values, setValues] = useState<Record<string, string>>({ location: "global" }); // i18n-ignore: value
+    const [method, setMethod] = useState(methodsOf(provider)[0]!);
+    const [values, set] = useCloudValues(DEFAULT_VALUES, () => setFailure(null));
     const [busy, setBusy] = useState(false);
     const [failure, setFailure] = useState<string | null>(null);
     const [login, setLogin] = useState<{ id: string; url: string } | null>(null);
-    const fields = METHODS[provider][method] ?? [];
     const oauth = provider === "digitalocean" && method === "oauth";
 
     const parsed = useMemo(
         () => cloudCredentialSchema.safeParse(payloadOf(provider, method, values)),
         [provider, method, values]
     );
-    /** Fields that hold something the schema refuses; an empty one is only incomplete. */
-    const invalid = new Set(
-        parsed.success
-            ? []
-            : parsed.error.issues
-                  .map((issue) => String(issue.path[0] ?? ""))
-                  .filter((key) => (values[key] ?? "").trim() !== "")
-    );
-
-    const set = (key: string, value: string) => {
-        setFailure(null);
-        setValues((current) => {
-            const next = { ...current, [key]: value };
-            // A service account names its project; offered until one is typed.
-            if (key === "serviceAccount" && !current.project) {
-                try {
-                    const project = (JSON.parse(value) as { project_id?: unknown }).project_id;
-                    if (typeof project === "string") next.project = project;
-                } catch {
-                    // Not JSON yet.
-                }
-            }
-            return next;
-        });
-    };
-
-    const [choose, chooser] = useChooseFiles();
-    const loadFile = async () => {
-        const [file] = await choose({ accept: "application/json,.json" });
-        if (!file || file.size > 64 * 1024) return;
-        void file.text().then((content) => set("serviceAccount", content));
-    };
+    const invalid = invalidFields(parsed, values);
 
     const finish = (result: CloudAddResult | null) => {
         setBusy(false);
@@ -279,24 +252,7 @@ function CloudDialog({ provider, name, onClose }: { provider: CloudProvider; nam
         setFailure(failureText(result.reason));
     };
 
-    const failureText = (reason: string) => {
-        switch (reason) {
-            case "refused":
-                return t("aiKeys.cloud.refused", { name });
-            case "no-deployments":
-                return t("aiKeys.cloud.noDeployments");
-            case "bad-paste":
-                return t("aiKeys.cloud.badPaste");
-            case "denied":
-                return t("aiKeys.cloud.denied");
-            case "gone":
-                return t("aiKeys.cloud.gone");
-            case "invalid":
-                return t("aiKeys.cloud.invalid");
-            default:
-                return t("aiKeys.cloud.unreachable", { name });
-        }
-    };
+    const failureText = (reason: string) => cloudFailureText(t, reason, name);
 
     const submit = () => {
         if (busy) return;
@@ -332,95 +288,37 @@ function CloudDialog({ provider, name, onClose }: { provider: CloudProvider; nam
                     <DialogTitle>{t("aiKeys.cloud.add", { name })}</DialogTitle>
                 </DialogHeader>
                 <div className="flex min-w-0 flex-col gap-3">
-                    {methods.length > 1 ? (
-                        <SegmentedControl
-                            aria-label={t("aiKeys.cloud.method")}
-                            value={method}
-                            onValueChange={(next) => {
-                                setMethod(next);
-                                setFailure(null);
-                            }}
-                            options={methods.map((value) => ({ value, label: t(`aiKeys.cloud.methods.${value}`) }))}
-                        />
-                    ) : null}
-                    <p className="text-muted-foreground text-xs">
-                        {t(`aiKeys.cloud.about.${provider}`)}{" "}
-                        <a
-                            className="inline-flex items-center gap-1 underline"
-                            href={DOCS[provider]}
-                            target="_blank"
-                            rel="noreferrer noopener"
-                        >
-                            {t("aiKeys.cloud.docs")}
-                            <ExternalLink className="size-3 shrink-0" />
-                        </a>
-                    </p>
-                    {oauth ? (
-                        <div className="flex min-w-0 flex-col gap-2">
-                            <p className="text-muted-foreground text-xs">{t("aiKeys.cloud.digitalocean.steps")}</p>
-                            <Button size="sm" variant="outline" className="self-start" onClick={startLogin}>
-                                {login ? t("aiKeys.cloud.digitalocean.again") : t("aiKeys.cloud.digitalocean.open")}
-                            </Button>
-                            {login ? (
-                                <label className="flex min-w-0 flex-col gap-1 text-sm">
-                                    <span>{t("aiKeys.cloud.digitalocean.paste")} *</span>
-                                    <Input
-                                        value={values.pasted ?? ""}
-                                        onChange={(event) => set("pasted", event.target.value)}
-                                        placeholder="http://localhost:1456/auth/callback#access_token=..." // i18n-ignore: address
-                                    />
-                                </label>
-                            ) : null}
-                        </div>
-                    ) : null}
-                    {fields.map((field) => (
-                        <label key={field.key} className="flex min-w-0 flex-col gap-1 text-sm">
-                            <span className="min-w-0">
-                                {t(`aiKeys.cloud.fields.${field.key}`)}
-                                {field.optional ? ` (${t("aiKeys.cloud.optional")})` : " *"}
-                            </span>
-                            {field.kind === "long" ? (
-                                <>
-                                    <CodeEditor
-                                        language="json"
-                                        value={values[field.key] ?? ""}
-                                        onChange={(next) => set(field.key, next)}
-                                        invalid={invalid.has(field.key)}
-                                        placeholder={t("aiKeys.cloud.serviceAccountPlaceholder")}
-                                        className="max-h-72"
-                                    />
-                                    <Button
-                                        type="button"
-                                        size="sm"
-                                        variant="outline"
-                                        className="self-start"
-                                        onClick={() => void loadFile()}
-                                    >
-                                        {t("aiKeys.cloud.chooseFile")}
-                                    </Button>
-                                    {chooser}
-                                </>
-                            ) : (
-                                <Input
-                                    type={field.kind === "secret" ? "password" : "text"}
-                                    autoComplete="off"
-                                    value={values[field.key] ?? ""}
-                                    onChange={(event) => set(field.key, event.target.value)}
-                                    aria-invalid={invalid.has(field.key) || undefined}
-                                    placeholder={field.placeholder}
-                                />
-                            )}
-                            {field.key === "deployments" ? (
-                                <span className="text-muted-foreground text-xs">{t("aiKeys.cloud.deploymentsHint")}</span>
-                            ) : null}
-                            {invalid.has(field.key) ? (
-                                <span className="text-destructive text-xs">
-                                    {t(`aiKeys.cloud.fieldInvalid.${field.key}`)}
-                                </span>
-                            ) : null}
-                        </label>
-                    ))}
-                    {failure ? <p className="text-destructive text-sm">{failure}</p> : null}
+                    <CloudFields
+                        provider={provider}
+                        method={method}
+                        onMethod={(next) => {
+                            setMethod(next);
+                            setFailure(null);
+                        }}
+                        values={values}
+                        set={set}
+                        invalid={invalid}
+                    >
+                        {oauth ? (
+                            <div className="flex min-w-0 flex-col gap-2">
+                                <p className="text-muted-foreground text-xs">{t("aiKeys.cloud.digitalocean.steps")}</p>
+                                <Button size="sm" variant="outline" className="self-start" onClick={startLogin}>
+                                    {login ? t("aiKeys.cloud.digitalocean.again") : t("aiKeys.cloud.digitalocean.open")}
+                                </Button>
+                                {login ? (
+                                    <label className="flex min-w-0 flex-col gap-1 text-sm">
+                                        <span>{t("aiKeys.cloud.digitalocean.paste")} *</span>
+                                        <Input
+                                            value={values.pasted ?? ""}
+                                            onChange={(event) => set("pasted", event.target.value)}
+                                            placeholder="http://localhost:1456/auth/callback#access_token=..." // i18n-ignore: address
+                                        />
+                                    </label>
+                                ) : null}
+                            </div>
+                        ) : null}
+                    </CloudFields>
+                    {failure ? <p className="text-danger text-sm">{failure}</p> : null}
                 </div>
                 <DialogFooter>
                     <Button variant="ghost" onClick={onClose}>
@@ -435,3 +333,279 @@ function CloudDialog({ provider, name, onClose }: { provider: CloudProvider; nam
         </Dialog>
     );
 }
+const DEFAULT_VALUES: Record<string, string> = { location: "global" }; // i18n-ignore: value
+
+function methodsOf(provider: CloudProvider): MethodKey[] {
+    return Object.keys(METHODS[provider]) as MethodKey[];
+}
+
+/** The form's text values, and the one setter. A service account names its
+ *  project, offered until one is typed. */
+function useCloudValues(initial: Record<string, string>, onChange?: () => void) {
+    const [values, setValues] = useState(initial);
+    const set = (key: string, value: string) => {
+        onChange?.();
+        setValues((current) => {
+            const next = { ...current, [key]: value };
+            if (key === "serviceAccount" && !current.project) {
+                try {
+                    const project = (JSON.parse(value) as { project_id?: unknown; }).project_id;
+                    if (typeof project === "string") next.project = project;
+                } catch {
+                    // Not JSON yet.
+                }
+            }
+            return next;
+        });
+    };
+    return [values, set, setValues] as const;
+}
+
+/** Fields that hold something the schema refuses; an empty one is only incomplete. */
+function invalidFields(parsed: ReturnType<typeof cloudCredentialSchema.safeParse>, values: Record<string, string>) {
+    return new Set(
+        parsed.success
+            ? []
+            : parsed.error.issues
+                  .map((issue) => String(issue.path[0] ?? ""))
+                  .filter((key) => (values[key] ?? "").trim() !== "")
+    );
+}
+
+function cloudFailureText(t: ReturnType<typeof useTranslations>, reason: string, name: string): string {
+    switch (reason) {
+        case "refused":
+            return t("aiKeys.cloud.refused", { name });
+        case "no-deployments":
+            return t("aiKeys.cloud.noDeployments");
+        case "bad-paste":
+            return t("aiKeys.cloud.badPaste");
+        case "denied":
+            return t("aiKeys.cloud.denied");
+        case "gone":
+            return t("aiKeys.cloud.gone");
+        case "invalid":
+            return t("aiKeys.cloud.invalid");
+        default:
+            return t("aiKeys.cloud.unreachable", { name });
+    }
+}
+
+/** The method choice, what the provider is about and the fields of the chosen
+ *  method: the same in the Add dialog and in a key's edit. `kept` names secrets
+ *  the key already holds, which may be left blank. */
+export function CloudFields({
+    provider,
+    method,
+    onMethod,
+    values,
+    set,
+    invalid,
+    kept,
+    skip,
+    children
+}: {
+    provider: CloudProvider;
+    method: MethodKey;
+    onMethod: (method: MethodKey) => void;
+    values: Record<string, string>;
+    set: (key: string, value: string) => void;
+    invalid: Set<string>;
+    kept?: ReadonlySet<string>;
+    /** Methods not offered here (a sign-in cannot be redone from a form). */
+    skip?: readonly MethodKey[];
+    /** Drawn between the provider's blurb and its fields. */
+    children?: ReactNode;
+}) {
+    const t = useTranslations("account");
+    const methods = methodsOf(provider).filter((one) => !skip?.includes(one));
+    const fields = METHODS[provider][method] ?? [];
+    const [choose, chooser] = useChooseFiles();
+    const loadFile = async () => {
+        const [file] = await choose({ accept: "application/json,.json" });
+        if (!file || file.size > 64 * 1024) return;
+        void file.text().then((content) => set("serviceAccount", content));
+    };
+    return (
+        <>
+            {methods.length > 1 ? (
+                <SegmentedControl
+                    aria-label={t("aiKeys.cloud.method")}
+                    value={method}
+                    onValueChange={onMethod}
+                    options={methods.map((value) => ({ value, label: t(`aiKeys.cloud.methods.${value}`) }))}
+                />
+            ) : null}
+            <p className="text-muted-foreground text-xs">
+                {t(`aiKeys.cloud.about.${provider}`)}{" "}
+                <a
+                    className="inline-flex items-center gap-1 underline"
+                    href={DOCS[provider]}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                >
+                    {t("aiKeys.cloud.docs")}
+                    <ExternalLink className="size-3 shrink-0" />
+                </a>
+            </p>
+            {children}
+            {fields.map((field) => {
+                const holds = field.kind !== "text" && (kept?.has(field.key) ?? false);
+                return (
+                    <label key={field.key} className="flex min-w-0 flex-col gap-1 text-sm">
+                        <span className="min-w-0">
+                            {t(`aiKeys.cloud.fields.${field.key}`)}
+                            {field.optional ? ` (${t("aiKeys.cloud.optional")})` : holds ? "" : " *"}
+                        </span>
+                        {field.kind === "long" ? (
+                            <>
+                                <CodeEditor
+                                    language="json"
+                                    value={values[field.key] ?? ""}
+                                    onChange={(next) => set(field.key, next)}
+                                    invalid={invalid.has(field.key)}
+                                    placeholder={
+                                        holds ? t("aiKeys.cloud.keepStored") : t("aiKeys.cloud.serviceAccountPlaceholder")
+                                    }
+                                    className="max-h-72"
+                                />
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    className="self-start"
+                                    onClick={() => void loadFile()}
+                                >
+                                    {t("aiKeys.cloud.chooseFile")}
+                                </Button>
+                                {chooser}
+                            </>
+                        ) : (
+                            <Input
+                                type={field.kind === "secret" ? "password" : "text"}
+                                autoComplete="off"
+                                value={values[field.key] ?? ""}
+                                onChange={(event) => set(field.key, event.target.value)}
+                                aria-invalid={invalid.has(field.key) || undefined}
+                                placeholder={holds ? t("aiKeys.cloud.keepStored") : field.placeholder}
+                            />
+                        )}
+                        {field.key === "deployments" ? (
+                            <span className="text-muted-foreground text-xs">{t("aiKeys.cloud.deploymentsHint")}</span>
+                        ) : null}
+                        {invalid.has(field.key) ? (
+                            <span className="text-danger text-xs">{t(`aiKeys.cloud.fieldInvalid.${field.key}`)}</span>
+                        ) : null}
+                    </label>
+                );
+            })}
+        </>
+    );
+}
+
+/** Stands in for a stored service account while the form is checked: the
+ *  schema only needs to see that one is there. */
+const KEPT_SERVICE_ACCOUNT = {
+    type: "service_account",
+    project_id: "kept-project",
+    private_key: "PRIVATE KEY", // i18n-ignore: stand-in
+    client_email: "kept@kept.example"
+};
+
+/** What a cloud key's edit form holds. */
+export interface CloudKeyEdit {
+    /** `fields` is the form; `signin` is a DigitalOcean sign-in, which has none;
+     *  `loading` until the stored method is read. */
+    kind: "loading" | "fields" | "signin";
+    /** A key stored before the structured form: it needs a method and region. */
+    raw: boolean;
+    method: MethodKey;
+    setMethod: (method: MethodKey) => void;
+    values: Record<string, string>;
+    set: (key: string, value: string) => void;
+    kept: ReadonlySet<string>;
+    invalid: Set<string>;
+    /** Every field the method asks for is filled, or held, and valid. */
+    ready: boolean;
+    /** Something differs from what is stored. A raw key always does. */
+    dirty: boolean;
+    /** The request body: blank secrets are left for the server to keep. */
+    credential: unknown;
+    failureText: (reason: string) => string;
+}
+
+/** The methods a key's edit offers: a sign-in is only ever the one stored. */
+export const EDIT_SKIP: readonly MethodKey[] = ["oauth"];
+
+/** Reads a cloud key's stored method and non-secret fields (never a secret)
+ *  and holds the edit. Null unless this is a cloud key and the screen can read it. */
+export function useCloudKeyEdit(
+    id: string,
+    provider: string,
+    read: ((input: unknown) => Promise<CloudEditRead>) | undefined
+): CloudKeyEdit | null {
+    const t = useTranslations("account");
+    const enabled = isCloudProvider(provider) && read !== undefined;
+    const cloud: CloudProvider = isCloudProvider(provider) ? provider : "amazon-bedrock";
+    const [stored, setStored] = useState<CloudEditRead | null>(null);
+    const [method, setMethod] = useState<MethodKey>(methodsOf(cloud)[0]!);
+    const [values, set, setValues] = useCloudValues(DEFAULT_VALUES);
+
+    useEffect(() => {
+        if (!enabled || !read) return;
+        let live = true;
+        read({ id })
+            .catch((): CloudEditRead => ({ state: "raw" }))
+            .then((answer) => {
+                if (!live) return;
+                setStored(answer);
+                if (answer.state === "cloud") {
+                    setMethod(answer.view.method as MethodKey);
+                    setValues({ ...DEFAULT_VALUES, ...answer.view.values });
+                }
+            });
+        return () => {
+            live = false;
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [id, enabled]);
+
+    const view = stored?.state === "cloud" ? stored.view : null;
+    const kept = useMemo(() => new Set(view && method === view.method ? view.kept : []), [view, method]);
+    const credential = useMemo(() => payloadOf(cloud, method, values), [cloud, method, values]);
+    const parsed = useMemo(() => {
+        const stub: Record<string, unknown> | null = view
+            ? {
+                  provider: cloud,
+                  method: view.method,
+                  ...Object.fromEntries(
+                      view.kept.map((key) => [key, key === "serviceAccount" ? KEPT_SERVICE_ACCOUNT : "kept-secret"])
+                  )
+              }
+            : null;
+        return cloudCredentialSchema.safeParse(mergeCloudDraft(cloud, stub, credential as Record<string, unknown>));
+    }, [cloud, view, credential]);
+
+    if (!enabled) return null;
+    const changed = (field: Field) =>
+        field.kind === "text"
+            ? (values[field.key] ?? "").trim() !== (view?.values[field.key] ?? DEFAULT_VALUES[field.key] ?? "").trim()
+            : (values[field.key] ?? "").trim() !== "";
+    const dirty = !view || method !== view.method || (METHODS[cloud][method] ?? []).some(changed);
+    return {
+        kind: stored === null ? "loading" : view?.method === "oauth" ? "signin" : "fields",
+        raw: stored !== null && stored.state !== "cloud",
+        method,
+        setMethod,
+        values,
+        set,
+        kept,
+        invalid: invalidFields(parsed, values),
+        ready: parsed.success,
+        dirty,
+        credential,
+        failureText: (reason) => cloudFailureText(t, reason, CLOUDS.find((one) => one.provider === cloud)?.name ?? cloud)
+    };
+}
+
+export type { CloudEditResult };

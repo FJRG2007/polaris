@@ -458,10 +458,9 @@ export function MinecraftRanks({ installedAppId }: { installedAppId: string }) {
             )}
 
             {!bedrock && draft && (dirty || pending) && (
-                <div className="sticky bottom-2 z-10 flex flex-wrap items-center justify-end gap-2 rounded-lg border bg-background/95 p-2 shadow-sm">
-                    <span className="me-auto min-w-0 text-sm text-muted-foreground">
-                        {valid || pending ? t("ranks.unsaved") : t("ranks.invalid")}
-                    </span>
+                <ui.FloatingSaveBar
+                    status={valid || pending ? t("ranks.unsaved") : t("ranks.invalid")}
+                >
                     <ui.Button
                         variant="ghost"
                         disabled={pending}
@@ -477,7 +476,7 @@ export function MinecraftRanks({ installedAppId }: { installedAppId: string }) {
                         {pending && <Loader2 className="size-4 animate-spin" />}
                         {pending ? t("ranks.saving") : t("ranks.save")}
                     </ui.Button>
-                </div>
+                </ui.FloatingSaveBar>
             )}
 
             {found && (

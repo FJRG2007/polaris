@@ -141,6 +141,14 @@ function touch(x: number, y = 300) {
     return { touches: [{ identifier: 1, clientX: x, clientY: y }] };
 }
 
+/** The DOM change seen (a microtask), then the report it schedules. */
+async function settle() {
+    await act(async () => {
+        await Promise.resolve();
+        vi.advanceTimersByTime(200);
+    });
+}
+
 function drag(target: Element, from: number, to: number) {
     fireEvent.touchStart(target, touch(from));
     fireEvent.touchMove(target, touch(from + 12));
@@ -246,5 +254,41 @@ describe("on a screen", () => {
         act(() => void vi.advanceTimersByTime(200));
         expect(swipeBack).toHaveBeenLastCalledWith(false);
         expect(window.polarisSwipeBack!.commit()).toBe(false);
+    });
+
+    it("holds no touch back on a screen with no back, so the browser scrolls and taps without waiting", async () => {
+        const added = vi.spyOn(document, "addEventListener");
+        const removed = vi.spyOn(document, "removeEventListener");
+        const blocking = () =>
+            added.mock.calls.filter(
+                ([type, , options]) =>
+                    (type === "touchmove" || type === "touchend") &&
+                    (options as AddEventListenerOptions | undefined)?.passive === false
+            ).length;
+        const { rerender } = render(
+            <ShellMain>
+                <p>home</p>
+            </ShellMain>
+        );
+        expect(blocking()).toBe(0);
+        // A drill-down screen: the swipe needs to claim its moves, so both are on.
+        rerender(
+            <ShellMain>
+                <button type="button" data-swipe-back="">
+                    back
+                </button>
+                <p>conversation</p>
+            </ShellMain>
+        );
+        await settle();
+        expect(blocking()).toBe(2);
+        // Back on a screen with no back: they come off again.
+        rerender(
+            <ShellMain>
+                <p>home</p>
+            </ShellMain>
+        );
+        await settle();
+        expect(removed.mock.calls.filter(([type]) => type === "touchmove" || type === "touchend")).toHaveLength(2);
     });
 });

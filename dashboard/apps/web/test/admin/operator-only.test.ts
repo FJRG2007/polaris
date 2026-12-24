@@ -126,7 +126,11 @@ describe("game servers", () => {
         "automationServerOptionsAction",
         // Names no server: an instance-wide setting, refused unless the reader
         // is an instance administrator (`user.isAdmin`), and audited.
-        "savePlayerAddressesSharedAction"
+        "savePlayerAddressesSharedAction",
+        // Names no server: where every game server keeps its worlds, an
+        // instance-wide setting refused unless the reader is an instance
+        // administrator (`user.isAdmin`), and audited.
+        "saveStoragePolicyAction"
     ]);
 
     it("asks about the server named in every action on one", () => {

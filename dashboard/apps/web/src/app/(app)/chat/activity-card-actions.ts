@@ -222,6 +222,8 @@ async function tell(
         await createNotification({
             userId,
             type: "arcade.invite",
+            // Somebody's own act: two alike are two messages, never folded.
+            dedupKey: null,
             title: t("activityCard.invited", { name: user.name, game: gameName }),
             href
         });

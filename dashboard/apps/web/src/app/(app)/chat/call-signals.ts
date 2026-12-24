@@ -134,6 +134,32 @@ export function shownGlyph(shown: ShownReaction): string {
     return REACTION_GLYPHS[shown.reaction];
 }
 
+/** The most reactions one person has on screen at once; a burst past it drops the oldest. */
+export const MAX_SHOWN_PER_PERSON = 6;
+
+/**
+ * The list of what is on screen once one more cue lands.
+ *
+ * A sound replaces that person's earlier sound cue instead of joining it: their
+ * clips already stop one another (`soundboard-player.ts`), so only the latest is
+ * sounding, and a cue that waits for "a clip of theirs" to finish would keep
+ * every earlier press on their face for as long as they kept pressing - a stack
+ * of emojis that went on playing after the sounds had. Reactions keep stacking,
+ * as they do in Discord, but never past `MAX_SHOWN_PER_PERSON` a person.
+ */
+export function withShown(
+    current: readonly ShownReaction[],
+    shown: ShownReaction
+): ShownReaction[] {
+    const kept = shown.sound
+        ? current.filter((entry) => !(entry.sound && entry.from === shown.from))
+        : [...current];
+    const theirs = kept.filter((entry) => entry.from === shown.from);
+    const over = theirs.length + 1 - MAX_SHOWN_PER_PERSON;
+    const dropped = new Set(over > 0 ? theirs.slice(0, over).map((entry) => entry.id) : []);
+    return [...kept.filter((entry) => !dropped.has(entry.id)), shown];
+}
+
 /** Whether an attribute bag says this person has their hand up. */
 export function handRaised(attributes: Record<string, string> | undefined): boolean {
     return attributes?.[HAND] === "1";

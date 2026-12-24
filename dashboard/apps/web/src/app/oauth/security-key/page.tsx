@@ -15,32 +15,44 @@
 import { prisma } from "@polaris/db";
 import { redirect } from "next/navigation";
 import { resolveSession } from "@/lib/session";
+import { returnTarget, withReturn } from "@/lib/safe-redirect";
+import { passkeyHostReader } from "@/lib/passkey-directory";
 import { SecurityKeyView } from "./security-key-view";
 import { Messages } from "@/components/i18n/messages";
 import { owesPhishingResistantSignIn } from "@/lib/instance-security";
 
 export const dynamic = "force-dynamic";
 
-export default async function SecurityKeyPage() {
+export default async function SecurityKeyPage({
+    searchParams
+}: {
+    searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+    const back = returnTarget((await searchParams).redirect);
     const session = await resolveSession();
-    if (!session) redirect("/oauth/login");
+    if (!session) redirect(withReturn("/oauth/login", back));
     // Nothing owed is also how a finished sign-in leaves this page.
-    if (!(await owesPhishingResistantSignIn(session.id, session.sessionId))) redirect("/");
+    if (!(await owesPhishingResistantSignIn(session.id, session.sessionId))) redirect(back);
 
     const keys = await prisma.passkey.findMany({
         where: { userId: session.id },
-        select: { credentialID: true, transports: true, name: true },
+        select: { credentialID: true, transports: true, name: true, disabledAt: true, rpId: true },
         orderBy: { createdAt: "asc" }
     });
+    // A turned-off key cannot sign in, so it is not offered; its name still
+    // counts against a new one's.
+    const usable = keys.filter((key) => !key.disabledAt);
+    const hostOf = passkeyHostReader();
     return (
         // Account > Security's words, for the refusals a registration can answer with.
         <Messages namespaces={["accountSecurity"]}>
             <SecurityKeyView
                 account={session.email}
                 name={session.name}
-                keys={keys.map((key) => ({
+                keys={usable.map((key) => ({
                     id: key.credentialID,
-                    transports: key.transports ? key.transports.split(",") : []
+                    transports: key.transports ? key.transports.split(",") : [],
+                    rpId: hostOf(key.rpId)
                 }))}
                 names={keys.map((key) => key.name ?? "")}
             />

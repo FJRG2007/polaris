@@ -40,12 +40,13 @@ import { addressesFrom, asJson } from "./json";
 import { recordAccountAttempt, recordAccountState } from "./accounts";
 import { missingFromWindow, nextCursor } from "./folder-window";
 import { reconcileDeletions } from "./reconcile-deletions";
-import { forgetRemoved, removedFrom, withoutRemoved } from "./removed-uids";
+import { forgetRemoved, isRemoved, removedFrom, withoutRemoved } from "./removed-uids";
 import { readUntilLanded } from "./settle-landing";
 import { getSetting } from "@/lib/setting-store";
 import { recordCredentialRefusal } from "./refused";
 import { recordSubscription } from "./subscriptions";
 import { fileJudgedJunk, judgeArrival } from "./spam";
+import { importingNow, isLiveArrival } from "./dymo-spam";
 import { MailUnreachableError, withImap } from "./imap";
 import { readShape, type MessageShape } from "./structure";
 import { reconcileAttachments } from "./attachment-rows";
@@ -713,7 +714,10 @@ async function syncFolder(
         const arrived = known
             ? await fetchSince(client, known, extraHeaders)
             : await fetchNewest(client, mailbox.exists, extraHeaders);
-        if (arrived.length > 0) await storeMessages(client, account, folder, arrived);
+        // `known` is null on a folder's first sync and after its uids were
+        // reissued: what that stores arrived long ago, so it is never "live".
+        if (arrived.length > 0)
+            await storeMessages(client, account, folder, arrived, true, known !== null);
         const cursor = nextCursor(
             seenNext,
             arrived.map((message) => message.uid)
@@ -832,7 +836,14 @@ function fetchSince(
     uidNext: bigint,
     extraHeaders: readonly string[]
 ): Promise<Fetched[]> {
-    return collect(client, `${uidNext}:*`, { uid: true }, extraHeaders);
+    // `N:*` always includes the newest message, even when N is past every uid
+    // the folder has (RFC 3501 6.4.8), so a pass with nothing new read the newest
+    // message again and wrote its row again - every pass, and the newest message
+    // is the one most often deleted. Only what is at or past the cursor arrived.
+    const since = Number(uidNext);
+    return collect(client, `${uidNext}:*`, { uid: true }, extraHeaders).then((fetched) =>
+        fetched.filter((message) => message.uid >= since)
+    );
 }
 
 /** The newest page of a folder nobody has read yet, by sequence number, because
@@ -890,7 +901,10 @@ async function storeMessages(
     fetched: readonly Fetched[],
     /** False for mail put back into the window (`refillWindow`): it is not
      *  arriving, so no rule, junk filter or away reply may act on it. */
-    arrivals = true
+    arrivals = true,
+    /** True only when the folder already had a cursor before this pass, so
+     *  what it stores is mail that arrived since (see `isLiveArrival`). */
+    hadCursor = false
 ): Promise<number> {
     // A uid Polaris moved or deleted out of this folder while the pass was
     // reading it is gone for good - uids are never reused - however stale this
@@ -945,7 +959,9 @@ async function storeMessages(
             unstored.set(folder.id, skipped);
             continue;
         }
-        stored += 1;
+        // Asked again here, not only at the top: the page was filtered before
+        // the previews were read, and a move or delete can have landed since.
+        if (isRemoved(folder.id, message.uid)) continue;
 
         const threadId = await threadFor(account.id, shape);
         const snippet = core.snippetFrom(snippets.get(message.uid) ?? "");
@@ -1028,6 +1044,14 @@ async function storeMessages(
             },
             select: { id: true, createdAt: true, updatedAt: true }
         });
+        // And once more after the write, for a delete that removed the row while
+        // it was being written: that row is this pass putting it back, and it
+        // goes before anything is announced or any rule sees it.
+        if (isRemoved(folder.id, message.uid)) {
+            await prisma.mailMessage.deleteMany({ where: { id: row.id } });
+            continue;
+        }
+        stored += 1;
 
         // Only what is new gets the rules and the contact collection run over it:
         // a folder resynced from scratch must not re-file a year of mail or
@@ -1066,9 +1090,15 @@ async function storeMessages(
                 // With the part that was already read for the preview: the
                 // filter's links and its account wording are in the body, and a
                 // row has no body until somebody opens the message.
+                const live = isLiveArrival({
+                    hadCursor,
+                    seen: message.flags.has("\\Seen"),
+                    receivedAt: message.internalDate ?? null,
+                    importing: importingNow(account.id)
+                });
                 if (
                     !neverSpam &&
-                    (await judgeArrival(account.id, row.id, snippets.get(message.uid) ?? ""))
+                    (await judgeArrival(account.id, row.id, snippets.get(message.uid) ?? "", live))
                 )
                     judged.push(row.id);
                 // The away reply reads the folder itself, so a message about to

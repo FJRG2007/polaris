@@ -25,9 +25,9 @@ const server = { key: "server:claude", kind: "server", engines: ["claude"] } as 
 const optionOf = (options: ReturnType<typeof engineOptions>, id: string) => options.find((option) => option.id === id);
 
 describe("engine choice switches", () => {
-    it("ships with native selectable and Automatic unchanged until real runs are done", () => {
+    it("ships with key-paid models on native (BUG-0279)", () => {
         expect(NATIVE_RUNTIME_READY).toBe(true);
-        expect(NATIVE_SESSIONS_ENABLED).toBe(false);
+        expect(NATIVE_SESSIONS_ENABLED).toBe(true);
     });
 
     it("names the engine as the session catalog does", () => {
@@ -76,15 +76,24 @@ describe("engineOptions", () => {
     });
 
     it("disables CLIs that cannot take the pick, and ones missing from the placement", () => {
-        const options = engineOptions(apiKey, KNOWN, new Set(["claude"]));
+        const both = { key: "account:p2", kind: "subscription", engines: ["claude", "opencode"] } as const;
+        const options = engineOptions(both, KNOWN, new Set(["claude"]));
         expect(optionOf(options, "claude")?.disabled).toBeNull();
         expect(optionOf(options, "opencode")?.disabled).toBe("notInstalled");
         expect(optionOf(options, "codex")?.disabled).toBe("cannotServe");
     });
 
     it("disables nothing for being absent when the placement's tools are unknown", () => {
-        const options = engineOptions(apiKey, KNOWN, null);
-        expect(optionOf(options, "opencode")?.disabled).toBeNull();
+        const options = engineOptions(plan, KNOWN, null);
+        expect(optionOf(options, "claude")?.disabled).toBeNull();
+    });
+
+    it("offers no CLI for a key-paid model: it is native's alone (BUG-0279)", () => {
+        for (const source of [apiKey, polar]) {
+            const options = engineOptions(source, KNOWN, null);
+            expect(optionOf(options, NATIVE_ENGINE)?.disabled).toBeNull();
+            for (const cli of KNOWN) expect(optionOf(options, cli)?.disabled).toBe("nativeOnly");
+        }
     });
 
     it("lists each engine once", () => {
@@ -100,8 +109,9 @@ describe("automaticEngine", () => {
         }
     });
 
-    it("as shipped, is today's engine", () => {
-        for (const source of [apiKey, polar, plan, machine, server]) expect(automaticEngine(source, "opencode")).toBe("opencode");
+    it("as shipped, sends key-paid models to native and keeps the rest on their CLI", () => {
+        for (const source of [apiKey, polar]) expect(automaticEngine(source, "opencode")).toBe(NATIVE_ENGINE);
+        for (const source of [plan, machine, server]) expect(automaticEngine(source, "opencode")).toBe("opencode");
     });
 
     it("switched on, sends API keys and Polar providers to native and keeps the rest", () => {
@@ -131,8 +141,8 @@ describe("engineFor", () => {
         expect(engineFor({ ...base, setting: AUTO_ENGINE, override: AUTO_ENGINE, enabled: false })).toBe("claude");
     });
 
-    it("is exactly the fallback as shipped, and native for an API key once switched on", () => {
-        expect(engineFor({ ...base, setting: null, override: null })).toBe("claude");
+    it("is native for an API key as shipped and once switched on", () => {
+        expect(engineFor({ ...base, setting: null, override: null })).toBe(NATIVE_ENGINE);
         expect(engineFor({ ...base, setting: null, override: null, enabled: true })).toBe(NATIVE_ENGINE);
         expect(engineFor({ ...base, setting: AUTO_ENGINE, override: AUTO_ENGINE, enabled: true })).toBe(NATIVE_ENGINE);
     });
@@ -147,10 +157,12 @@ describe("engineFor", () => {
         expect(engineFor({ ...base, setting: null, override: NATIVE_ENGINE })).toBe(NATIVE_ENGINE);
     });
 
-    it("keeps a computer whose app predates it on its CLI, whether native was asked for or Automatic would pick it", () => {
-        expect(engineFor({ ...base, setting: NATIVE_ENGINE, override: null, place: "computer" })).toBe("claude");
-        expect(engineFor({ ...base, setting: null, override: null, enabled: true, place: "computer" })).toBe("claude");
-        expect(engineFor({ ...base, setting: null, override: null, enabled: true, place: "local" })).toBe(NATIVE_ENGINE);
+    it("never hands a key-paid model to a CLI, even on a computer whose app predates native (refused there with the update)", () => {
+        expect(engineFor({ ...base, setting: NATIVE_ENGINE, override: null, place: "computer" })).toBe(NATIVE_ENGINE);
+        expect(engineFor({ ...base, setting: null, override: null, place: "computer" })).toBe(NATIVE_ENGINE);
+        expect(engineFor({ ...base, setting: "opencode", override: "opencode", place: "local" })).toBe(NATIVE_ENGINE);
+        // Switched off, the old placement rule still holds.
+        expect(engineFor({ ...base, setting: NATIVE_ENGINE, override: null, place: "computer", enabled: false })).toBe("claude");
     });
 
     it("runs native on a computer whose app announces it", () => {
@@ -158,19 +170,22 @@ describe("engineFor", () => {
         expect(engineFor({ ...base, setting: null, override: null, enabled: true, place: "computer", computerNative: true })).toBe(NATIVE_ENGINE);
     });
 
-    it("takes the override over the setting, and the setting over Automatic", () => {
-        expect(engineFor({ ...base, setting: "opencode", override: null })).toBe("opencode");
-        expect(engineFor({ ...base, setting: "opencode", override: "claude" })).toBe("claude");
-        expect(engineFor({ ...base, setting: "opencode", override: AUTO_ENGINE })).toBe("opencode");
+    it("takes the override over the setting, and the setting over Automatic, for a subscription", () => {
+        const both = { key: "account:p2", kind: "subscription", engines: ["claude", "opencode"] } as const;
+        const sub = { ...base, source: both };
+        expect(engineFor({ ...sub, setting: "opencode", override: null })).toBe("opencode");
+        expect(engineFor({ ...sub, setting: "opencode", override: "claude" })).toBe("claude");
+        expect(engineFor({ ...sub, setting: "opencode", override: AUTO_ENGINE })).toBe("opencode");
     });
 
     it("falls back to Automatic when the stored choice no longer fits the pick", () => {
-        expect(engineFor({ ...base, setting: "codex", override: null, enabled: false })).toBe("claude");
-        expect(engineFor({ ...base, setting: "unknown-cli", override: "gemini", enabled: false })).toBe("claude");
-        expect(engineFor({ ...base, installed: new Set(["claude"]), setting: "opencode", override: null, enabled: false })).toBe("claude");
-        // Automatic as shipped, and switched on.
-        expect(engineFor({ ...base, setting: "codex", override: null })).toBe("claude");
-        expect(engineFor({ ...base, setting: "codex", override: null, enabled: true })).toBe(NATIVE_ENGINE);
+        const both = { key: "account:p2", kind: "subscription", engines: ["claude", "opencode"] } as const;
+        const sub = { ...base, source: both };
+        expect(engineFor({ ...sub, setting: "codex", override: null })).toBe("claude");
+        expect(engineFor({ ...sub, setting: "unknown-cli", override: "gemini" })).toBe("claude");
+        expect(engineFor({ ...sub, installed: new Set(["claude"]), setting: "opencode", override: null })).toBe("claude");
+        // A key-paid pick as shipped: native whatever is stored.
+        expect(engineFor({ ...base, setting: "codex", override: null })).toBe(NATIVE_ENGINE);
     });
 
     it("never lets a subscription leave its vendor's tool", () => {

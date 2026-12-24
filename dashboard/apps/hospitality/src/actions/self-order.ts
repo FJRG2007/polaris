@@ -25,34 +25,34 @@ import {
 export async function readSelfOrderAction(raw: unknown): Promise<Outcome<{ settings: selfOrder.SelfOrderSettings }>> {
     const input = selfOrderVenueInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async () => ({ settings: await selfOrder.readSelfOrder(input.data.venueId) }));
+    return outcome("hospitality.settings.read", async () => ({ settings: await selfOrder.readSelfOrder(input.data.venueId) }));
 }
 
 export async function setSelfOrderAction(raw: unknown): Promise<Outcome<{ settings: selfOrder.SelfOrderSettings }>> {
     const input = selfOrderSwitchInput.safeParse(raw);
     if (!input.success) return invalid();
     const { venueId, ...change } = input.data;
-    return outcome("hospitality.manage", async (user) => ({ settings: await selfOrder.setSelfOrder(venueId, change, user) }));
+    return outcome("hospitality.settings.write", async (user) => ({ settings: await selfOrder.setSelfOrder(venueId, change, user) }));
 }
 
 /** A new link for one table: the QR printed for it stops working. */
 export async function changeTableLinkAction(raw: unknown): Promise<Outcome<{ link: string }>> {
     const input = tableLinkInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.manage", async (user) => ({ link: await selfOrder.changeTableLink(input.data.venueId, input.data.tableId, user) }));
+    return outcome("hospitality.settings.write", async (user) => ({ link: await selfOrder.changeTableLink(input.data.venueId, input.data.tableId, user) }));
 }
 
 export async function readGuestQueueAction(raw: unknown): Promise<Outcome<{ queue: selfOrder.GuestQueue }>> {
     const input = selfOrderVenueInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => (ownVenue(user, input.data.venueId), { queue: await selfOrder.readGuestQueue(input.data.venueId) }), "service");
+    return outcome("hospitality.orders.read", async (user) => (ownVenue(user, input.data.venueId), { queue: await selfOrder.readGuestQueue(input.data.venueId) }), "service");
 }
 
 /** A guest's round on the check and to the kitchen, as a waiter's Send. */
 export async function acceptGuestRoundAction(raw: unknown): Promise<Outcome<{ orderId: string; fired: number; lineIds: string[]; printed: KitchenPrint | null }>> {
     const input = guestRoundOnly.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => {
+    return outcome("hospitality.orders.write", async (user) => {
         const done = await selfOrder.acceptGuestRound(input.data.roundId, user);
         return { orderId: done.orderId, fired: done.fired.length, lineIds: done.fired, printed: done.printed ?? null };
     }, "service");
@@ -61,27 +61,27 @@ export async function acceptGuestRoundAction(raw: unknown): Promise<Outcome<{ or
 export async function rejectGuestRoundAction(raw: unknown): Promise<Outcome<object>> {
     const input = rejectGuestRoundInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => (await selfOrder.rejectGuestRound(input.data.roundId, input.data.reason, user), {}), "service");
+    return outcome("hospitality.orders.write", async (user) => (await selfOrder.rejectGuestRound(input.data.roundId, input.data.reason, user), {}), "service");
 }
 
 export async function closeGuestCallAction(raw: unknown): Promise<Outcome<object>> {
     const input = guestCallOnly.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => (await selfOrder.closeGuestCall(input.data.callId, user), {}), "service");
+    return outcome("hospitality.orders.write", async (user) => (await selfOrder.closeGuestCall(input.data.callId, user), {}), "service");
 }
 
 export async function readKioskMenuAction(): Promise<Outcome<{ kiosk: selfOrder.KioskView }>> {
-    return outcome("hospitality.use", async (user) => ({ kiosk: await selfOrder.readKioskMenu(user) }), "kiosk");
+    return outcome("hospitality.menu.read", async (user) => ({ kiosk: await selfOrder.readKioskMenu(user) }), "kiosk");
 }
 
 export async function submitKioskRoundAction(raw: unknown): Promise<Outcome<{ answer: selfOrder.SubmitAnswer }>> {
     const input = guestRoundInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => ({ answer: await selfOrder.submitKioskRound(user, input.data) }), "kiosk");
+    return outcome("hospitality.orders.write", async (user) => ({ answer: await selfOrder.submitKioskRound(user, input.data) }), "kiosk");
 }
 
 export async function readKioskRoundsAction(raw: unknown): Promise<Outcome<{ rounds: selfOrder.GuestRoundView[] }>> {
     const input = kioskRoundsInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.use", async (user) => ({ rounds: await selfOrder.readKioskRounds(user, input.data.ids) }), "kiosk");
+    return outcome("hospitality.orders.read", async (user) => ({ rounds: await selfOrder.readKioskRounds(user, input.data.ids) }), "kiosk");
 }

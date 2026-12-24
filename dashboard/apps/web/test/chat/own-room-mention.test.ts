@@ -58,7 +58,7 @@ vi.mock("@polaris/db", () => ({
         chatChannelMember: { findMany: async () => [] },
         teamMember: { findMany: async () => [{ teamId: TEAM }] },
         chatMessage: { findMany: async () => [] },
-        chatReaction: { findMany: async () => [] },
+        chatReaction: { findMany: async () => [], groupBy: async () => [] },
         chatAttachment: { findMany: async () => [] },
         chatStar: { findMany: async () => [] },
         user: {

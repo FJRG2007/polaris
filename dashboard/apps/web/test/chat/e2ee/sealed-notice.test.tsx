@@ -10,15 +10,22 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useEffect, type ReactNode } from "react";
 
 const sealed = vi.hoisted(() => ({
     active: true,
     answer: true as boolean | Error,
-    asked: [] as string[]
+    asked: [] as string[],
+    listeners: new Set<() => void>()
 }));
 
 vi.mock("@/lib/chat/e2ee/sealed-chat", () => ({
     sealedChatActive: () => sealed.active,
+    settleWaiting: () => undefined,
+    onSealedChatActive: (listener: () => void) => {
+        sealed.listeners.add(listener);
+        return () => void sealed.listeners.delete(listener);
+    },
     publicUnsealed: async () => false,
     sealsSendsIn: async (channelId: string) => {
         sealed.asked.push(channelId);
@@ -32,6 +39,15 @@ vi.mock("@/app/(app)/chat/safety-number", () => ({
 }));
 
 const { SealedMark, SealedNotice } = await import("@/app/(app)/chat/sealed-notice");
+
+/** The chat provider: turns sealed chat on in its effect, which React runs after its children's. */
+function TurnsSealedChatOn({ children }: { children: ReactNode }) {
+    useEffect(() => {
+        sealed.active = true;
+        for (const listener of sealed.listeners) listener();
+    }, []);
+    return <>{children}</>;
+}
 
 /** Lets the `sealsSendsIn` answer land. */
 async function settle(): Promise<void> {
@@ -63,6 +79,20 @@ describe("SealedNotice", () => {
         await settle();
         expect(container.textContent).toBe("");
         expect(sealed.asked).toEqual([]);
+    });
+
+    // BUG-0232: a hydration mismatch renders the whole page again on the client, so the conversation
+    // mounts in the same commit as the chat provider, and its effect runs before the provider's.
+    it("asks once sealed chat turns on in the effect of the provider it was mounted with", async () => {
+        sealed.active = false;
+        render(
+            <TurnsSealedChatOn>
+                <SealedNotice channelId="c1" peer={null} />
+            </TurnsSealedChatOn>
+        );
+        await settle();
+        expect(sealed.asked).toEqual(["c1"]);
+        expect(screen.getByText("sealedNotice.line")).toBeTruthy();
     });
 
     it("shows nothing in a conversation that still sends in the clear (held)", async () => {

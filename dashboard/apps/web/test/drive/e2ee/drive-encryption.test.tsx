@@ -4,7 +4,9 @@
  * The encryption card in Drive settings. Pinned: nothing at all while the
  * feature is not served (every install today); the recovery kit is asked for
  * before anything else; the Drive key is created from this device; the switch
- * appears only with both, and a refusal puts it back with the reason.
+ * appears only with both, and a refusal puts it back with the reason; and
+ * once on, the card says only Encrypted files is end-to-end encrypted, never
+ * a migration's progress that nothing is making.
  */
 
 import { MessagesWrapper } from "../../setup/i18n";
@@ -73,7 +75,8 @@ describe("the Drive encryption card", () => {
         fake.setUp = "no-account-key";
         await show();
         await act(async () => fireEvent.click(screen.getByRole("button", { name: "Create Drive key" })));
-        expect(screen.getByRole("alert").textContent).toMatch(/Unlock your encrypted chats/);
+        expect(screen.getByRole("alert").textContent).toMatch(/Unlock your account's encryption key on this device/);
+        expect(screen.getByRole("alert").textContent).not.toMatch(/chat/i);
     });
 
     it("puts the switch back with the reason when turning it on is refused", async () => {
@@ -86,7 +89,29 @@ describe("the Drive encryption card", () => {
         expect(screen.getByRole("alert").textContent).toMatch(/recovery kit/);
     });
 
-    it("shows the progress while files are being encrypted", async () => {
+    it("keeps the switch on and says to clear the encrypted files first when turning it off is refused for them", async () => {
+        fake.state = { ...ready(), state: "on" };
+        fake.switchResult = "has-files";
+        await show();
+        await act(async () => fireEvent.click(screen.getByRole("switch", { name: "End-to-end encryption" })));
+        expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("true");
+        expect(screen.getByRole("alert").textContent).toMatch(/Download what you want to keep/);
+        expect(screen.getByRole("link", { name: "Open encrypted files" })).toBeTruthy();
+    });
+
+    it("says what is encrypted once on, with no progress line while nothing is migrating", async () => {
+        fake.state = { ...ready(), state: "on" };
+        await show();
+        expect(screen.getByText(/Only files in Encrypted files are end-to-end encrypted/)).toBeTruthy();
+        expect(screen.queryByText(/Encrypting your files/)).toBeNull();
+        fake.state = { ...ready(), state: "migrating" };
+        cleanup();
+        await show();
+        expect(screen.queryByText(/Encrypting your files/)).toBeNull();
+        expect(screen.getByText(/Only files in Encrypted files are end-to-end encrypted/)).toBeTruthy();
+    });
+
+    it("shows the progress while a migration has items to encrypt", async () => {
         fake.state = { ...ready(), state: "migrating", items: { plain: 3, sealed: 1, verified: 4, purged: 2 } };
         await show();
         expect(screen.getByText("Encrypting your files: 6 of 10 done.")).toBeTruthy();

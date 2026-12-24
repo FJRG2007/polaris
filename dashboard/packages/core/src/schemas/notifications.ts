@@ -104,8 +104,9 @@ export const NOTIFICATION_GROUPS = [
     "places",
     "mail",
     "network",
+    "chat",
     "people",
-    "agents",
+    // Polar's own alerts and its agent sessions' (they run in Polar Code).
     "polar",
     "alerts",
     // Kinds an installed app declared in its manifest (`registerAppNotificationKinds`).
@@ -128,8 +129,8 @@ export const NOTIFICATION_GROUP_LABEL: Record<CoreNotificationGroup, string> = {
     places: "Places",
     mail: "Mail",
     network: "Network",
+    chat: "Chat",
     people: "People",
-    agents: "Agents",
     polar: "Polar",
     alerts: "Alerts",
     apps: "Apps",
@@ -439,7 +440,8 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         id: "security.firewall",
         group: "security",
         label: "A server without a firewall",
-        description: "A server has no firewall on, and the review of what turning it on would close waits on you.",
+        description:
+            "A server has no firewall on, and the review of what turning it on would close waits on you.",
         level: "warning",
         target: "/apps/servers/security",
         defaults: { inapp: true, email: false }
@@ -448,7 +450,8 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         id: "security.ssh",
         group: "security",
         label: "A server that takes passwords",
-        description: "A server still lets anyone try a password over SSH, and turning that off waits on you.",
+        description:
+            "A server still lets anyone try a password over SSH, and turning that off waits on you.",
         level: "warning",
         target: "/apps/servers/security",
         defaults: { inapp: true, email: false }
@@ -508,6 +511,29 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         defaults: { inapp: true, email: true }
     },
     {
+        id: "account.session.sharedDevice",
+        group: "security",
+        label: "A device you share was reported lost",
+        description:
+            "Someone else signed in on a device you also use reported it lost, and you were signed out there.",
+        // The account did nothing, and a session it may still be relying on is
+        // gone: it is told why, and never by whom.
+        level: "warning",
+        target: "/account/sessions",
+        critical: true,
+        defaults: { inapp: true, email: true }
+    },
+    {
+        id: "org.member.deviceLost",
+        group: "security",
+        label: "A member reported a lost device",
+        description:
+            "A member of an organization you run reported a device lost. Review the keys and secrets they can reach.",
+        level: "warning",
+        target: "/account/organizations/[slug]/people",
+        defaults: { inapp: true, email: true }
+    },
+    {
         id: "admin.safety.case",
         group: "system",
         label: "Something needs an administrator",
@@ -549,7 +575,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
     },
     {
         id: "chat.callMissed",
-        group: "people",
+        group: "chat",
         label: "Missed calls",
         description: "Somebody called you and nobody picked it up.",
         // A missed call is not an error, and it is not nothing either: it is the
@@ -561,7 +587,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
     },
     {
         id: "chat.groupInvite",
-        group: "people",
+        group: "chat",
         label: "Group invitations",
         description: "Somebody asked you to join a group they could not add you to.",
         // Somebody's own "who can add me to groups" turned an add into a
@@ -573,7 +599,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
     },
     {
         id: "chat.joinRequest",
-        group: "people",
+        group: "chat",
         label: "Requests to join a space",
         description: "Somebody asked to join a space you run that asks before letting people in.",
         // The space asks first, so somebody is waiting on an answer only the
@@ -585,7 +611,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
     },
     {
         id: "chat.reminder",
-        group: "people",
+        group: "chat",
         label: "Message reminders",
         description: "A reminder you set on a message came due.",
         // Asked for by the reader, at a time they chose: it is the point of the
@@ -607,6 +633,17 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         // Mail as well, unlike a friend request: nothing happens until this one
         // is answered, and an invitation that expires unseen in a bell nobody
         // opened is an invitation that was never sent.
+        defaults: { inapp: true, email: true }
+    },
+    {
+        id: "account.transfer",
+        group: "people",
+        label: "Ownership transfers",
+        description: "Somebody offered to hand you something, or answered your offer.",
+        level: "info",
+        target: "/account/organizations",
+        // Mailed like an invitation: nothing moves until it is answered, and the
+        // offer lapses after a day.
         defaults: { inapp: true, email: true }
     },
     {
@@ -711,6 +748,27 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         // data only a person can decide about - and the next thing that happens
         // is a deploy or a recording failing.
         defaults: { inapp: true, email: true }
+    },
+    {
+        id: "server.disk-health",
+        group: "deploy",
+        label: "A disk is failing",
+        description:
+            "A server's disk reported errors, the system logged failing reads, or a filesystem went read-only. Back up and replace the disk.",
+        level: "danger",
+        target: "/apps/servers/[serverId]",
+        // On, by email too: a disk that is failing is the notice that has to
+        // arrive before the machine stops, and nobody is looking at the screen.
+        defaults: { inapp: true, email: true }
+    },
+    {
+        id: "backups.protected",
+        group: "deploy",
+        label: "Polaris set up its own backup",
+        description: "Polaris found a network disk and now copies its own data there every day.",
+        level: "info",
+        target: "/apps/backups",
+        defaults: { inapp: true, email: false }
     },
     {
         id: "server.anomaly",
@@ -966,6 +1024,134 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         defaults: { inapp: true, email: false }
     },
     {
+        id: "network.starlinkOffline",
+        group: "network",
+        label: "The Starlink dish goes offline",
+        description: "Polaris can no longer reach the dish it was watching.",
+        level: "warning",
+        target: "/router/equipment",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "network.starlinkObstruction",
+        group: "network",
+        label: "The Starlink dish is blocked",
+        description: "Something has been blocking part of the dish's view of the sky.",
+        level: "warning",
+        target: "/router/equipment",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "network.starlinkOutage",
+        group: "network",
+        label: "The Starlink dish records an outage",
+        description: "The dish lost the satellites for a minute or more, with the cause it gives.",
+        level: "warning",
+        target: "/router/equipment",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "network.speedSlow",
+        group: "network",
+        label: "The connection gets slow",
+        description: "Speed tests keep coming out well below what the line usually gives.",
+        level: "warning",
+        target: "/watch/connectivity",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "network.speedBack",
+        group: "network",
+        label: "The connection's speed recovers",
+        description: "Speed tests are back to what the line usually gives.",
+        level: "success",
+        target: "/watch/connectivity",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "network.routerLineDown",
+        group: "network",
+        label: "A router's internet line goes down",
+        description: "A line stayed down for several checks in a row.",
+        level: "warning",
+        target: "/router/equipment",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "network.routerLineUp",
+        group: "network",
+        label: "A router's internet line comes back",
+        description: "The line works again, with how long it was down.",
+        level: "success",
+        target: "/router/equipment",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "network.routerApOffline",
+        group: "network",
+        label: "An access point goes offline",
+        description: "An access point stopped answering for several checks in a row.",
+        level: "warning",
+        target: "/router/equipment",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "network.routerApOnline",
+        group: "network",
+        label: "An access point comes back",
+        description: "The access point answers again, with how long it was gone.",
+        level: "success",
+        target: "/router/equipment",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "network.routerNewDevice",
+        group: "network",
+        label: "A new device joins a network",
+        description:
+            "A device never seen on a network connects. Chosen per network in Router; on for trusted networks, off for guest and IoT.",
+        level: "info",
+        target: "/router/clients",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "network.routerApplyFailed",
+        group: "network",
+        label: "A router refuses a change",
+        description: "A change saved from Router was not applied, with the reason the router gave.",
+        level: "warning",
+        target: "/router/equipment",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "network.routerLinesFound",
+        group: "network",
+        label: "A router has a second internet line",
+        description:
+            "A second line was found and Polaris set up the failover by itself: which line is primary and which takes over.",
+        level: "info",
+        target: "/router/equipment",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "network.routerUnreachable",
+        group: "network",
+        label: "A router stops answering",
+        description: "Polaris cannot reach a router or controller it manages.",
+        level: "warning",
+        target: "/router/equipment",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "year.recap",
+        group: "system",
+        label: "Your year in review is ready",
+        description: "Once a year, when your recap can be watched.",
+        level: "info",
+        target: "/year",
+        defaults: { inapp: true, email: false }
+    },
+    {
         id: "integration.attention",
         group: "system",
         label: "An integration needs attention",
@@ -1032,7 +1218,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
     },
     {
         id: "agent.waiting",
-        group: "agents",
+        group: "polar",
         label: "An agent needs you",
         description:
             "A session stopped on a question or a permission prompt and is waiting for an answer.",
@@ -1047,7 +1233,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         // The failure keeps the original id, so a rule somebody already saved for
         // "a background run finished" goes on applying to the half that needs one.
         id: "agent.run",
-        group: "agents",
+        group: "polar",
         label: "A background run failed",
         description: "An agent run started by a trigger or from Polaris failed.",
         level: "danger",
@@ -1056,7 +1242,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
     },
     {
         id: "agent.run.succeeded",
-        group: "agents",
+        group: "polar",
         label: "A background run succeeded",
         description:
             "An agent run started by a trigger or from Polaris finished without a problem.",
@@ -1068,7 +1254,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
     },
     {
         id: "agent.ended",
-        group: "agents",
+        group: "polar",
         label: "A session ended on its own",
         description:
             "A session failed, stopped reporting, or its agent exited without anybody pressing Stop.",
@@ -1078,7 +1264,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
     },
     {
         id: "agent.approval",
-        group: "agents",
+        group: "polar",
         label: "An agent asks for approval",
         description:
             "A session wants to run something and can be allowed or denied from the notification on your devices.",
@@ -1090,7 +1276,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
     },
     {
         id: "agent.ci.failed",
-        group: "agents",
+        group: "polar",
         label: "Checks failed on a session's pull request",
         description: "A check on the pull request a session opened finished with a failure.",
         level: "danger",
@@ -1099,7 +1285,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
     },
     {
         id: "agent.pr.ready",
-        group: "agents",
+        group: "polar",
         label: "A session's pull request is ready",
         description: "A session's pull request was opened or marked ready for review.",
         level: "info",
@@ -1108,7 +1294,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
     },
     {
         id: "agent.pr.merged",
-        group: "agents",
+        group: "polar",
         label: "A session's pull request was merged",
         description: "The pull request a session opened was merged.",
         level: "success",
@@ -1117,16 +1303,17 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
     },
     {
         id: "agent.schedule",
-        group: "agents",
+        group: "polar",
         label: "A scheduled task finished",
-        description: "The turn one of your scheduled tasks asked for finished, or the task could not run.",
+        description:
+            "The turn one of your scheduled tasks asked for finished, or the task could not run.",
         level: "info",
         target: "/polar/scheduled",
         defaults: { inapp: true, email: false }
     },
     {
         id: "agent.work",
-        group: "agents",
+        group: "polar",
         label: "A session's work could not be pushed",
         description:
             "A session ended with commits or changes Polaris could not push, so it kept them for you.",
@@ -1295,11 +1482,13 @@ export interface AppNotificationKindDefinition {
     readonly level: NotificationLevel;
     /** The page it opens; must be one of the app's own (`/x/<id>` or `/<id>`, or what `own` says). */
     readonly target: string;
-    readonly defaults?: { readonly inapp: boolean; readonly email: boolean; };
+    readonly defaults?: { readonly inapp: boolean; readonly email: boolean };
     /** With `own`: the group it is filed under, one of its namespaces. */
     readonly group?: string;
     /** With `own`: the label and description in other languages. */
-    readonly words?: Readonly<Record<string, { readonly label: string; readonly description: string; }>>;
+    readonly words?: Readonly<
+        Record<string, { readonly label: string; readonly description: string }>
+    >;
     /** The page it links to does not show what it says (see `NotificationEventInfo`). */
     readonly unreadWhenViewing?: boolean;
 }
@@ -1329,13 +1518,13 @@ export interface AppNotificationKindOptions {
         /** What its kinds' ids and groups may start with besides its id: the top
          *  segments of the routes it serves, for an app whose id is not the name its pages go by. */
         readonly namespaces: readonly string[];
-        /** Whether a page is one of its own. */
-        readonly ownsTarget: (target: string) => boolean;
+        /** Whether a page is one of its own: `/x/<app>/...` or a route under its id when absent. */
+        readonly ownsTarget?: (target: string) => boolean;
         readonly groups?: readonly AppNotificationGroupDefinition[];
     };
 }
 
-type RegisteredKind = NotificationEventInfo & { readonly app: string; readonly source: string; };
+type RegisteredKind = NotificationEventInfo & { readonly app: string; readonly source: string };
 
 interface RegisteredGroup {
     readonly id: string;
@@ -1346,11 +1535,13 @@ interface RegisteredGroup {
     readonly after?: string;
 }
 
-const kindRegistry = ((globalThis as Record<symbol, unknown>)[Symbol.for("polaris.notifications.app-kinds")] ??=
-    new Map()) as Map<string, RegisteredKind>;
+const kindRegistry = ((globalThis as Record<symbol, unknown>)[
+    Symbol.for("polaris.notifications.app-kinds")
+] ??= new Map()) as Map<string, RegisteredKind>;
 
-const groupRegistry = ((globalThis as Record<symbol, unknown>)[Symbol.for("polaris.notifications.app-groups")] ??=
-    new Map()) as Map<string, RegisteredGroup>;
+const groupRegistry = ((globalThis as Record<symbol, unknown>)[
+    Symbol.for("polaris.notifications.app-groups")
+] ??= new Map()) as Map<string, RegisteredGroup>;
 
 /** What an alert kind's id looks like: `<namespace>.<kind>` (`server.space`, `ups.onBattery`, `<app>.sync-failed`). */
 const KIND_ID = /^[a-z][a-z0-9-]{1,47}\.[a-z][a-zA-Z0-9.-]{0,63}$/;
@@ -1362,11 +1553,16 @@ const RESERVED_GROUPS: ReadonlySet<string> = new Set(["security", "alerts", "app
 const CORE_GROUPS: ReadonlySet<string> = new Set(NOTIFICATION_GROUPS);
 
 /** Whether `value` is a non-empty text of at most `max` characters. */
-const textOf = (max: number) => (value: unknown): value is string =>
-    typeof value === "string" && value.trim().length > 0 && value.length <= max;
+const textOf =
+    (max: number) =>
+    (value: unknown): value is string =>
+        typeof value === "string" && value.trim().length > 0 && value.length <= max;
 
 /** The entries of an app's per-language words that are a language tag and a valid value, at most 16. */
-function cleanWords<T>(words: Readonly<Record<string, T>> | undefined, valid: (value: T) => boolean): Record<string, T> {
+function cleanWords<T>(
+    words: Readonly<Record<string, T>> | undefined,
+    valid: (value: T) => boolean
+): Record<string, T> {
     const out: Record<string, T> = {};
     for (const [locale, value] of Object.entries(words ?? {}).slice(0, 16)) {
         if (/^[a-z]{2}(-[A-Z]{2})?$/.test(locale) && valid(value)) out[locale] = value;
@@ -1382,12 +1578,15 @@ export function registerAppNotificationKinds(
     options: AppNotificationKindOptions = {}
 ): void {
     const source = options.source ?? "catalog";
-    for (const [id, kind] of kindRegistry) if (kind.app === app && kind.source === source) kindRegistry.delete(id);
-    for (const [id, group] of groupRegistry) if (group.app === app && group.source === source) groupRegistry.delete(id);
+    for (const [id, kind] of kindRegistry)
+        if (kind.app === app && kind.source === source) kindRegistry.delete(id);
+    for (const [id, group] of groupRegistry)
+        if (group.app === app && group.source === source) groupRegistry.delete(id);
     const own = options.own;
     const namespaces = new Set([app, ...(own?.namespaces ?? [])]);
     for (const group of (own?.groups ?? []).slice(0, 4)) {
-        if (!GROUP_ID.test(group.id) || !namespaces.has(group.id) || CORE_GROUPS.has(group.id)) continue;
+        if (!GROUP_ID.test(group.id) || !namespaces.has(group.id) || CORE_GROUPS.has(group.id))
+            continue;
         if (groupRegistry.has(group.id) || !textOf(40)(group.label)) continue;
         groupRegistry.set(group.id, {
             id: group.id,
@@ -1404,18 +1603,27 @@ export function registerAppNotificationKinds(
         const taken = kindRegistry.get(definition.id);
         if (taken && taken.app !== app) continue;
         const target = definition.target;
-        const ownsTarget = own
+        const ownsTarget = own?.ownsTarget
             ? own.ownsTarget(target)
-            : target === `/x/${app}` || target.startsWith(`/x/${app}/`) || target === `/${app}` || target.startsWith(`/${app}/`);
+            : target === `/x/${app}` ||
+              target.startsWith(`/x/${app}/`) ||
+              target === `/${app}` ||
+              target.startsWith(`/${app}/`);
         if (!ownsTarget) continue;
         // Its own group only when it is one of its namespaces and a group exists there.
         const wanted = own ? definition.group : undefined;
         const group =
-            wanted && namespaces.has(wanted) && !RESERVED_GROUPS.has(wanted) && (CORE_GROUPS.has(wanted) || groupRegistry.get(wanted)?.app === app)
+            wanted &&
+            namespaces.has(wanted) &&
+            !RESERVED_GROUPS.has(wanted) &&
+            (CORE_GROUPS.has(wanted) || groupRegistry.get(wanted)?.app === app)
                 ? wanted
                 : null;
         const words = group
-            ? cleanWords(definition.words, (value) => textOf(160)(value?.label) && textOf(300)(value?.description))
+            ? cleanWords(
+                  definition.words,
+                  (value) => textOf(160)(value?.label) && textOf(300)(value?.description)
+              )
             : {};
         kindRegistry.set(definition.id, {
             id: definition.id,
@@ -1437,8 +1645,10 @@ export function registerAppNotificationKinds(
 /** Forget every app's kinds registered from `source` except those of `keep`. */
 export function retainAppNotificationKinds(keep: Iterable<string>, source = "catalog"): void {
     const kept = new Set(keep);
-    for (const [id, kind] of kindRegistry) if (kind.source === source && !kept.has(kind.app)) kindRegistry.delete(id);
-    for (const [id, group] of groupRegistry) if (group.source === source && !kept.has(group.app)) groupRegistry.delete(id);
+    for (const [id, kind] of kindRegistry)
+        if (kind.source === source && !kept.has(kind.app)) kindRegistry.delete(id);
+    for (const [id, group] of groupRegistry)
+        if (group.source === source && !kept.has(group.app)) groupRegistry.delete(id);
 }
 
 /**
@@ -1448,10 +1658,15 @@ export function retainAppNotificationKinds(keep: Iterable<string>, source = "cat
 export function notificationGroups(): readonly NotificationGroup[] {
     if (groupRegistry.size === 0) return NOTIFICATION_GROUPS;
     const groups: string[] = [...NOTIFICATION_GROUPS];
-    let pending = [...groupRegistry.values()].sort((left, right) => left.id.localeCompare(right.id));
+    let pending = [...groupRegistry.values()].sort((left, right) =>
+        left.id.localeCompare(right.id)
+    );
     while (pending.length > 0) {
         // One that follows another app's group waits for it; a cycle goes before "apps".
-        const ready = pending.filter((group) => !group.after || groups.includes(group.after) || !groupRegistry.has(group.after));
+        const ready = pending.filter(
+            (group) =>
+                !group.after || groups.includes(group.after) || !groupRegistry.has(group.after)
+        );
         const batch = ready.length > 0 ? ready : pending;
         for (const group of batch) {
             const at = group.after ? groups.indexOf(group.after) : -1;
@@ -1465,6 +1680,13 @@ export function notificationGroups(): readonly NotificationGroup[] {
 /** Whether a group is core's or one an installed app registered now. */
 export function isNotificationGroup(id: string): boolean {
     return CORE_GROUPS.has(id) || groupRegistry.has(id);
+}
+
+/** The groups of apps delivered by the published catalog, which kept their kinds in "apps" before they had their own. */
+export function catalogAppGroups(): string[] {
+    return [...groupRegistry.values()]
+        .filter((group) => group.source === "catalog")
+        .map((group) => group.id);
 }
 
 /** The app that registered a group, or null for one of core's (or none). */
@@ -1488,7 +1710,10 @@ export function notificationGroupLabel(id: string, locale = "en-US"): string {
 }
 
 /** An app kind's label and description in `locale`, or null for one with no words of its own there. */
-export function notificationEventWords(id: string, locale: string): { label: string; description: string; } | null {
+export function notificationEventWords(
+    id: string,
+    locale: string
+): { label: string; description: string } | null {
     return wordIn(kindRegistry.get(id)?.words, locale) ?? null;
 }
 
@@ -1510,7 +1735,9 @@ export function storedGroupIdKept(id: string): boolean {
 }
 /** Every kind an alert can be now: the built-in ones, then those installed apps registered. */
 export function notificationEvents(): readonly NotificationEventInfo[] {
-    return kindRegistry.size === 0 ? NOTIFICATION_EVENTS : [...NOTIFICATION_EVENTS, ...kindRegistry.values()];
+    return kindRegistry.size === 0
+        ? NOTIFICATION_EVENTS
+        : [...NOTIFICATION_EVENTS, ...kindRegistry.values()];
 }
 
 /** The catalog entry for an event id, or null when nothing declares it. */

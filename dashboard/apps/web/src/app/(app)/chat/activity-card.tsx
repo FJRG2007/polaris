@@ -86,7 +86,7 @@ export function ActivityCard({
         <div className="py-1 ps-14 pe-4">
             <div className="flex min-w-0 max-w-md flex-wrap items-center gap-3 rounded-md border bg-card p-3">
                 <Joystick className="size-5 shrink-0 text-muted-foreground" aria-hidden />
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-[1_1_16rem]">
                     <p
                         className="truncate text-sm"
                         title={t("activityCard.started", { name: starter, game })}
@@ -133,7 +133,7 @@ export function ActivityCard({
                     )}
                 </div>
                 {view && !view.ended && (
-                    <div className="flex shrink-0 flex-col items-end gap-1">
+                    <div className="ms-auto flex shrink-0 flex-col items-end gap-1">
                         <Button
                             size="sm"
                             disabled={

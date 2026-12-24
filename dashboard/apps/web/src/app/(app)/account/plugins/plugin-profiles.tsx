@@ -105,7 +105,7 @@ function NameDialog({ ask, onClose }: { ask: NameAsk | null; onClose: () => void
                         }}
                     />
                     {shown ? (
-                        <p role="alert" className={cn(settingType.hint, "text-destructive")}>
+                        <p role="alert" className={cn(settingType.hint, "text-danger")}>
                             {shown}
                         </p>
                     ) : null}

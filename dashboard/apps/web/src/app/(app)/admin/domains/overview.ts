@@ -8,6 +8,7 @@
  */
 
 import type { LanSignInView } from "@/lib/lan-sign-in";
+import type { PublicIpAccessView } from "@/lib/public-ip-access";
 import type { DomainConfig } from "@/lib/domain-service";
 import type { CheckedAddress } from "@/lib/address-health";
 import type { DomainZoneConfig } from "@/lib/domain-zones";
@@ -29,4 +30,5 @@ export interface DomainsOverview {
     /** Whether signing in on this machine's private address is allowed. Absent
      *  from a copy kept by a tab from before it existed. */
     lanSignIn?: LanSignInView;
+    publicIp?: PublicIpAccessView;
 }

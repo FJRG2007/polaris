@@ -5,10 +5,11 @@
  * its game, the address with a copy button, Join where the game takes a link,
  * and a fold-out guide for somebody who has never joined one.
  *
- * Two messages draw it. A line Polaris wrote when somebody was let onto the
- * server's page, and the invite a player gets from whoever added them, which
- * sits in that person's own row like a Discord server invite and also says who
- * to join as and from where.
+ * Two messages draw it, both in the sender's own row like a Discord server
+ * invite: the one somebody gets from whoever let them onto the server's page
+ * (older ones are lines Polaris wrote, drawn on their own), and the invite a
+ * player gets from whoever added them, which also says who to join as and from
+ * where.
  */
 
 import Link from "next/link";
@@ -68,6 +69,21 @@ export function GameServerCard({
     return (
         <div className="py-1 ps-14 pe-4">
             <ServerPanel view={view} message={message} canOpen />
+        </div>
+    );
+}
+
+/** The card somebody got from whoever let them onto the server, drawn in that
+ *  person's row, which shows the time. */
+export function GameServerAccessCard({ serverId, message }: { serverId: string; message: ChatMessageView }) {
+    const view = useCardView(
+        () => import("./game-server-card-actions").then((actions) => actions.readGameServerCard(serverId)),
+        [serverId, message]
+    );
+    if (view === null) return null;
+    return (
+        <div className="mt-1">
+            <ServerPanel view={view} message={null} canOpen />
         </div>
     );
 }

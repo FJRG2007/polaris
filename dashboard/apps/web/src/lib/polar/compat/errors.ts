@@ -16,7 +16,7 @@
  * Pure.
  */
 
-import { classifyProviderFailure } from "@/lib/polar/provider-failure";
+import { classifyProviderFailure, PLAN_LIMIT_MESSAGE, usageLimitOf } from "@/lib/polar/provider-failure";
 
 /** The Anthropic error types and the status each is sent with. */
 export const ERROR_STATUS = {
@@ -98,7 +98,30 @@ export function errorResponse(error: CompatError, wire: "anthropic" | "openai"):
  * sign in again, so it is a permission error that names where to fix it. A
  * refusal for want of credit is `billing_error`, as free-claude-code maps a 402.
  */
-export function providerError(error: unknown): CompatError {
+export function providerError(error: unknown, who?: FailedModel): CompatError {
+    const plain = providerErrorOf(error);
+    // Which model refused, so a Polar Code transcript never reads as another
+    // model's failure. The provider's own words stay out: this API answers
+    // clients outside Polaris, and the body can name the account.
+    return who ? { ...plain, message: `${who.provider} (${who.model}): ${plain.message}` } : plain;
+}
+
+/** The model a failed call was refused by. */
+export interface FailedModel {
+    provider: string;
+    model: string;
+}
+
+function providerErrorOf(error: unknown): CompatError {
+    const limit = usageLimitOf(error);
+    if (limit) {
+        const what = limit.plan ? PLAN_LIMIT_MESSAGE : "The model provider's limit is reached";
+        return compatError(
+            "rate_limit_error",
+            `${what}, resets at ${new Date(limit.resetAt).toISOString()}.`,
+            Math.ceil((limit.resetAt - Date.now()) / 1000)
+        );
+    }
     const failure = classifyProviderFailure(error);
     switch (failure.kind) {
         case "key":

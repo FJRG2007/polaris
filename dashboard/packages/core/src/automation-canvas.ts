@@ -664,6 +664,7 @@ export const CORE_NODE_OUTPUT_PATHS: Readonly<Record<graphs.CoreNodeType, readon
     "core.wait": ["waitedUntil"],
     "core.notify": ["sent", "delivered", "missed"],
     "core.http": ["status", "ok", "headers", "body"],
+    "core.package": ["data", "status"],
     "core.chat": ["status", "ok"],
     "core.called": ["id", "at", "inputs"],
     "core.onEvent": ["id", "at", "name", "payload"],

@@ -13,7 +13,8 @@ FROM eclipse-mosquitto:2.0.22
 
 # Its Alpine base is patched at build, so a rebuild carries the fixes released
 # since the tag was cut.
-RUN apk upgrade --no-cache
+ARG POLARIS_OS_REFRESH=""
+RUN echo "packages as of ${POLARIS_OS_REFRESH:-this build}" && apk upgrade --no-cache
 
 COPY services/mqtt-broker/entrypoint.sh /polaris-entrypoint.sh
 RUN chmod +x /polaris-entrypoint.sh

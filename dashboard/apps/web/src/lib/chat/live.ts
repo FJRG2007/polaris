@@ -63,7 +63,11 @@ export interface ChatChange {
      *      answer is posted as an ordinary message when it is done.
      *  badge - somebody cleared Chat's badge from the app list. Sent to that
      *      person alone (`audience`), so the badge on their other screens counts
-     *      again. Nothing inside Chat moves: no conversation was read. */
+     *      again. Nothing inside Chat moves: no conversation was read.
+     *  device-key - a device of this account asked for the account's end-to-end
+     *      key, or such a request was answered (`device-handover.ts`). Sent to the
+     *      account alone (`audience`), never what the request holds: its devices
+     *      read it through their own session. */
     readonly kind:
         | "posted"
         | "channels"
@@ -79,7 +83,8 @@ export interface ChatChange {
         | "call-settled"
         | "badge"
         | "draft"
-        | "keys";
+        | "keys"
+        | "device-key";
     /** Only on `read`: the mark moved BACKWARDS - somebody put a conversation
      *  back to unread. The same fact changing, so it is the same frame, but the
      *  opposite instruction for anything that withdraws a notice about it. */

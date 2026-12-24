@@ -234,10 +234,18 @@ describe("the flags", () => {
 
     it("puts nothing on a card without one, all of it with -1, and serves embeddings and vision when the model is that", () => {
         expect(flag(la.llamaArgs(launch({ gpu: false, load: { gpuLayers: 20 } })), "--n-gpu-layers")).toBe("0");
-        expect(flag(la.llamaArgs(launch({ load: { gpuLayers: -1 } })), "--n-gpu-layers")).toBe("all");
+        // "As many as fit" is the build's own fit, never every layer regardless.
+        expect(flag(la.llamaArgs(launch({ load: { gpuLayers: -1 } })), "--n-gpu-layers")).toBe("auto");
         expect(la.llamaArgs(launch()).includes("--n-gpu-layers")).toBe(false);
         expect(la.llamaArgs(launch({ embedding: true }))).toContain("--embedding");
         expect(flag(la.llamaArgs(launch({ projector: la.blobPath(PROJ_DIGEST) })), "--mmproj")).toBe(la.blobPath(PROJ_DIGEST));
+    });
+
+    it("leaves a mixture of experts' expert tensors to --fit: no tensor override, which would make it abort", () => {
+        for (const load of [{ gpuLayers: -1 }, {}]) {
+            const args = la.llamaArgs(launch({ load }));
+            for (const name of ["--n-cpu-moe", "-ncmoe", "--cpu-moe", "-cmoe", "--override-tensor", "-ot", "--fit"]) expect(args).not.toContain(name);
+        }
     });
 });
 

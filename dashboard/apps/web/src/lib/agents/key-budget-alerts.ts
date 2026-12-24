@@ -38,6 +38,7 @@ import {
     type KeyLimits
 } from "@/lib/agents/key-limits";
 import { hasPeriodLimits, keySpend, type KeySpend } from "@/lib/polar/router/limits";
+import { orgKeyRecipients } from "@/lib/polar/acting-org";
 
 /** The shares of a cap that are announced. */
 export const ALERT_LEVELS = [80, 100] as const;
@@ -91,8 +92,17 @@ export function levelOf(used: number, cap: number): AlertLevel | null {
  * the cap that reached it - the fullest, when two reach the same level. A
  * period below 80% on every cap has none. Pure.
  */
-export function budgetCrossings(limits: KeyLimits, spend: KeySpend | undefined, now: Date): BudgetCrossing[] {
-    const spent: KeySpend = spend ?? { requestsToday: 0, tokensToday: 0, tokensThisMonth: 0, requestsThisMonth: 0 };
+export function budgetCrossings(
+    limits: KeyLimits,
+    spend: KeySpend | undefined,
+    now: Date
+): BudgetCrossing[] {
+    const spent: KeySpend = spend ?? {
+        requestsToday: 0,
+        tokensToday: 0,
+        tokensThisMonth: 0,
+        requestsThisMonth: 0
+    };
     const periods = periodsOf(now);
     const found: BudgetCrossing[] = [];
     const groups = [
@@ -107,7 +117,11 @@ export function budgetCrossings(limits: KeyLimits, spend: KeySpend | undefined, 
             const used = USED[field](spent);
             const level = levelOf(used, cap);
             if (level === null) continue;
-            if (!best || level > best.level || (level === best.level && used / cap > best.used / best.cap)) {
+            if (
+                !best ||
+                level > best.level ||
+                (level === best.level && used / cap > best.used / best.cap)
+            ) {
                 best = { period: group.period, scope: group.scope, level, field, used, cap };
             }
         }
@@ -132,8 +146,9 @@ export async function claimAlert(keyId: string, crossing: BudgetCrossing): Promi
 /** Who hears about a key: its owner, or every administrator for the
  *  deployment's own. Bounded: the administrators of a deployment are few, and
  *  the read is capped all the same. */
-async function recipients(userId: string | null): Promise<string[]> {
+async function recipients(userId: string | null, orgId: string | null = null): Promise<string[]> {
     if (userId) return [userId];
+    if (orgId) return orgKeyRecipients(orgId);
     const admins = await prisma.user.findMany({
         where: { isAdmin: true, ...VISIBLE_USER },
         select: { id: true },
@@ -157,14 +172,23 @@ function capAmount(crossing: BudgetCrossing, locale: string): string {
 interface AlertKey {
     id: string;
     userId: string | null;
+    /** Set on an organization's key, whose owner and admins hear about it. */
+    orgId?: string | null;
+    org?: { slug: string } | null;
     name: string;
     provider: string;
 }
 
 /** Tell the people a crossing concerns, each in their own language. */
 async function announce(key: AlertKey, crossing: BudgetCrossing): Promise<void> {
-    const told = await recipients(key.userId);
+    const told = await recipients(key.userId, key.orgId ?? null);
     const mine = key.userId !== null;
+    const org = !mine && key.orgId ? (key.org?.slug ?? null) : null;
+    const href = mine
+        ? "/polar/settings/providers"
+        : org
+          ? `/account/organizations/${org}/polar`
+          : "/admin/apps/polar/settings/providers";
     const provider = modelProviderName(key.provider);
     await Promise.all(
         told.map(async (userId) => {
@@ -192,8 +216,8 @@ async function announce(key: AlertKey, crossing: BudgetCrossing): Promise<void> 
                         : t("gatewayKeys.alerts.nearBody", values),
                 level: crossing.level === 100 ? "warning" : "info",
                 dedupKey: `polar.keyBudget:${key.id}:${crossing.period}:${crossing.level}`,
-                audience: mine ? undefined : "admins",
-                href: mine ? "/polar/settings/providers" : "/admin/apps/polar/settings/providers"
+                audience: mine || key.orgId ? undefined : "admins",
+                href
             });
         })
     );
@@ -204,7 +228,12 @@ export function webhookPayload(key: AlertKey, crossing: BudgetCrossing, now: Dat
     return {
         event: "polar.key.budget",
         at: now.toISOString(),
-        key: { id: key.id, name: key.name, provider: key.provider, owner: key.userId ? "account" : "deployment" },
+        key: {
+            id: key.id,
+            name: key.name,
+            provider: key.provider,
+            owner: key.userId ? "account" : key.orgId ? "organization" : "deployment"
+        },
         period: crossing.period,
         scope: crossing.scope,
         level: crossing.level,
@@ -230,7 +259,12 @@ export function webhookAddressOf(value: string | null | undefined): string | nul
 
 /** POST one crossing to the deployment's webhook. A webhook that fails is
  *  logged and not retried: the notification is the alert, the webhook a copy. */
-async function postWebhook(address: string, key: AlertKey, crossing: BudgetCrossing, now: Date): Promise<void> {
+async function postWebhook(
+    address: string,
+    key: AlertKey,
+    crossing: BudgetCrossing,
+    now: Date
+): Promise<void> {
     try {
         const response = await configuredRequest(
             address,
@@ -267,8 +301,20 @@ export async function sweepKeyBudgets(now = new Date()): Promise<AlertRun> {
     const run: AlertRun = { looked: 0, sent: 0 };
     while (run.looked < ALERT_KEYS_PER_RUN) {
         const page = await prisma.userModelKey.findMany({
-            where: { enabled: true, NOT: { limits: "{}" }, ...(cursor ? { id: { gt: cursor } } : {}) },
-            select: { id: true, userId: true, name: true, provider: true, limits: true },
+            where: {
+                enabled: true,
+                NOT: { limits: "{}" },
+                ...(cursor ? { id: { gt: cursor } } : {})
+            },
+            select: {
+                id: true,
+                userId: true,
+                orgId: true,
+                org: { select: { slug: true } },
+                name: true,
+                provider: true,
+                limits: true
+            },
             orderBy: { id: "asc" },
             take: ALERT_PAGE
         });
@@ -282,13 +328,19 @@ export async function sweepKeyBudgets(now = new Date()): Promise<AlertRun> {
             .map((row) => ({ row, limits: keyLimitsOf(row.limits) }))
             .filter((entry) => hasPeriodLimits(entry.limits));
         if (limited.length > 0) {
-            const spend = await keySpend(limited.map((entry) => entry.row.id), now);
+            const spend = await keySpend(
+                limited.map((entry) => entry.row.id),
+                now
+            );
             for (const { row, limits } of limited) {
                 for (const crossing of budgetCrossings(limits, spend.get(row.id), now)) {
                     if (!(await claimAlert(row.id, crossing))) continue;
                     run.sent += 1;
                     await announce(row, crossing).catch((caught: unknown) =>
-                        console.warn("polar: budget alert not delivered", caught instanceof Error ? caught.message : "")
+                        console.warn(
+                            "polar: budget alert not delivered",
+                            caught instanceof Error ? caught.message : ""
+                        )
                     );
                     if (webhook) await postWebhook(webhook, row, crossing, now);
                 }

@@ -98,12 +98,17 @@ export function rulesKey(deny: readonly string[]): string {
 /**
  * What is already known, or null when there is nothing worth having - never
  * asked, asked too long ago, or asked under different conditions.
+ *
+ * `maxAgeMs` replaces the per-kind TTLs for a caller whose answer ages
+ * differently (the mail spam check keeps both verdicts for 30 days). It is
+ * still bounded by the retention sweep, which removes rows older than that.
  */
 export async function knownReputation(
     kind: ReputationKind,
     value: string,
     provider: string,
-    deny: readonly string[] = []
+    deny: readonly string[] = [],
+    maxAgeMs?: number
 ): Promise<Verdict | null> {
     const subject = normalizeSubject(kind, value);
     if (!subject) return null;
@@ -112,7 +117,7 @@ export async function knownReputation(
     });
     if (!row || row.rules !== rulesKey(deny)) return null;
     const age = Date.now() - row.checkedAt.getTime();
-    if (age > (row.allow ? TTL_MS[kind] : FLAGGED_TTL_MS[kind])) return null;
+    if (age > (maxAgeMs ?? (row.allow ? TTL_MS[kind] : FLAGGED_TTL_MS[kind]))) return null;
     return { allow: row.allow, reason: row.reason };
 }
 

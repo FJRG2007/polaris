@@ -27,6 +27,9 @@ export interface DeckOptionField {
     readonly choices?: readonly { readonly value: string; readonly label: string }[];
     readonly min?: number;
     readonly max?: number;
+    /** For `choice`: any number of the choices may be picked. The setting is
+     *  their values joined by commas. */
+    readonly multiple?: boolean;
 }
 
 /** One entry of the catalog, as `GET /api/deck/actions` hands it out. */
@@ -150,11 +153,18 @@ export interface DeckOptionsSchema {
 export interface DeckCaller {
     readonly userId: string;
     readonly isAdmin: boolean;
-    readonly keyId: string;
+    /** Null for a press that arrives on the person's own session (a custom
+     *  action of Polaris Desktop) rather than with a deck's key. */
+    readonly keyId: string | null;
     /** The key's scopes, already intersected with what its owner holds. */
     readonly scopes: readonly string[];
     readonly locale: Locale;
+    /** What the activity line says made a change; a deck's key when absent. */
+    readonly via?: "streamdeck" | "device";
 }
+
+/** A caller that arrived with a deck's own key. */
+export type DeckKeyCaller = DeckCaller & { readonly keyId: string };
 
 /**
  * An action an installed app offers a deck, bound to one of its own MCP tools.
@@ -182,6 +192,8 @@ export interface AppDeckAction {
         readonly required: boolean;
         readonly min?: number;
         readonly max?: number;
+        /** For `choice`: any number may be picked; see `DeckOptionField`. */
+        readonly multiple?: boolean;
         /** For `choice`: fixed values, named in every locale. */
         readonly fixed?: readonly {
             readonly value: string;

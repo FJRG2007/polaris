@@ -84,6 +84,8 @@ export function createSupervisor(options: SupervisorOptions) {
     let devices: readonly UsbDevice[] = [];
     /** The plugins a page watches now: they meter their channels, the rest read nothing. */
     const watched = new Set<string>();
+    /** Whether this computer is locked, told to every plugin as it changes and to each one as it starts. */
+    let locked = false;
 
     const changed = () => options.onChange?.();
 
@@ -112,7 +114,7 @@ export function createSupervisor(options: SupervisorOptions) {
                 slot.state = "running";
                 changed();
             } else if (message.type === "log") options.log?.(manifest.id, message.level, message.text);
-            else if (message.type === "state") options.onLive?.(manifest.id, { knobs: message.knobs, ...(message.notes ? { notes: message.notes } : {}), ...(message.page ? { page: message.page } : {}) });
+            else if (message.type === "state") options.onLive?.(manifest.id, { knobs: message.knobs, ...(message.notes ? { notes: message.notes } : {}), ...(message.page ? { page: message.page } : {}), ...(message.programs ? { programs: message.programs } : {}) });
             else if (message.type === "levels") options.onLevels?.(manifest.id, message.levels);
             else if (message.type === "frame") options.onFrame?.(manifest.id, message.png);
             else if (message.type === "status") {
@@ -131,7 +133,7 @@ export function createSupervisor(options: SupervisorOptions) {
             }
         });
         child.onExit(() => crashed(slot, generation));
-        child.postMessage({ type: "start", id: manifest.id, version: manifest.version, permissions: slot.wanted.granted, devices, settings: slot.wanted.settings, live: true, ...(options.locale ? { locale: options.locale() } : {}) });
+        child.postMessage({ type: "start", id: manifest.id, version: manifest.version, permissions: slot.wanted.granted, devices, settings: slot.wanted.settings, live: true, locked, ...(options.locale ? { locale: options.locale() } : {}) });
         if (watched.has(manifest.id)) child.postMessage({ type: "watch", on: true, frames: true });
         changed();
     }
@@ -196,6 +198,16 @@ export function createSupervisor(options: SupervisorOptions) {
             if (!slot) return;
             slot.wanted = { ...slot.wanted, settings };
             slot.child?.postMessage({ type: "settings", settings });
+        },
+        /** The computer was locked or unlocked: a device can hide what its screen shows. */
+        locked(on: boolean): void {
+            if (on === locked) return;
+            locked = on;
+            for (const slot of slots.values()) slot.child?.postMessage({ type: "locked", on });
+        },
+        /** Whether the computer is locked, as last told. */
+        isLocked(): boolean {
+            return locked;
         },
         /** A page started or stopped watching this plugin's live values. */
         watch(id: string, on: boolean): void {

@@ -9,31 +9,38 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { packageDir, pluginsFolder } from "./packages";
-import { judgeViewCall, readViewUrl, resolveViewFile, viewContentType, VIEW_CSP, VIEW_SCHEMES } from "./view";
+import { judgeViewCall, readViewUrl, resolveViewFile, viewContentType, viewPrograms, VIEW_CSP, VIEW_SCHEMES } from "./view";
 import { CHANNELS } from "@/shared/bridge";
 import type { PluginAction, PluginLive } from "@/shared/plugin-protocol";
 import { DeviceActions, heldActionNames, windowsKeyCodes } from "./device-actions";
+import { sendPolarisStep } from "./polaris-steps";
 import { openExternal } from "../open-external";
 import { launcherEntries, runLauncherEntry } from "../launcher";
 import { startProgram } from "../launcher-apps";
+import { runCommand } from "./command-step";
+import { typeText } from "./type-text";
 import { setTrayPlugins } from "../tray";
 import { watchUsb, type UsbWatch } from "./presence";
 import { pluginShortcuts, sameShortcuts, type PluginShortcuts } from "./ways-in";
 import type { PluginChild, WantedPlugin } from "./supervisor";
 import { createPluginManager, type PluginManager } from "./manager";
 import { createRequirements, type EnsureReason, type Requirements } from "./requirements";
-import { sharedWindowsLister } from "../game-detect";
+import { runningPrograms, sharedWindowsLister } from "../game-detect";
 import { watchProfileSignals } from "./profile-signals";
-import { createCollisionWatch, takeOverAction, TAKE_OVER_ACTION, type CollisionWatch } from "./collision";
-import { answerOfficial, DRIVER_REQUIREMENT, driverRunnerFor, lookDriver, officialRequestSchema, officialRunnerFor, requirementRunnerFor, udevRunnerFor } from "./official";
+import { watchScreenLock } from "./screen-lock";
+import { ProgramIcons, readIconNames } from "./program-icons";
+import { closeVendorAction, createCollisionWatch, takeOverAction, CLOSE_VENDOR_ACTION, TAKE_OVER_ACTION, type CollisionWatch } from "./collision";
+import { answerOfficial, DRIVER_REQUIREMENT, driverRunnerFor, lookDriver, OFFICIAL_PLUGINS, officialRequestSchema, officialRunnerFor, parseOfficial, requirementRunnerFor, udevRunnerFor } from "./official";
 import { showNotice } from "../notices";
 import { newsWords } from "./updates";
 import { perfEvent } from "../perf-watch";
 import { PerfLog } from "../perf-log";
 import { answerInstall, pluginIdSchema, requirementKeySchema } from "./install-call";
 import { callPageAction, voiceStateNow, voiceWidgetAction } from "../voice-widget";
+import { discordNow } from "../discord/electron";
+import { discordActionSchema, type DiscordAction } from "@/shared/discord";
 import { deviceActionRequestSchema, readActionRef, PLUGIN_PERMISSIONS, pluginPlatform, pluginRequirements, pluginText, type PluginManifest, type UsbDevice } from "@polaris/core/device-plugins";
-import { app, dialog, ipcMain, net, Notification, protocol, shell, utilityProcess, webContents, type IpcMainInvokeEvent, type WebContents } from "electron";
+import { app, dialog, ipcMain, net, Notification, powerMonitor, protocol, session, shell, utilityProcess, webContents, type IpcMainInvokeEvent, type WebContents } from "electron";
 
 let manager: PluginManager | null = null;
 /** The program keys of the games this app sees running, sent as `games` in a `polaris.state` answer. */
@@ -77,8 +84,10 @@ async function snapshotWithActions(running: PluginManager): Promise<unknown> {
     const installed = await Promise.all(
         snapshot.installed.map(async (plugin) => {
             const program = collisions?.program(plugin.id) ?? null;
+            const beside = program ? null : (collisions?.besideProgram(plugin.id) ?? null);
             const own = plugin.manifest && requirements ? await requirements.actions(plugin.id, plugin.manifest) : [];
-            return { ...plugin, actions: program ? [takeOverAction(program), ...own].slice(0, 8) : own };
+            const vendor = program ? takeOverAction(program) : beside ? closeVendorAction(beside) : null;
+            return { ...plugin, actions: vendor ? [vendor, ...own].slice(0, 8) : own };
         })
     );
     return { ...snapshot, installed };
@@ -211,6 +220,8 @@ function runPluginAction(action: PluginAction): boolean {
  * even when the dashboard does not draw.
  */
 let deviceActions: DeviceActions | null = null;
+/** The Polaris in use, where a custom action's Polaris steps are sent; null before one is set. */
+let polarisServer: () => string | null = () => null;
 function actionsNow(): DeviceActions {
     if (deviceActions) return deviceActions;
     const file = join(pluginsDir(), "device-actions.json");
@@ -247,8 +258,13 @@ function actionsNow(): DeviceActions {
                 const codes = windowsKeyCodes(step);
                 return process.platform === "win32" && codes !== null ? sharedWindowsLister().sendKeys(codes) : false;
             },
+            command: (step) => runCommand(step),
+            text: (text) => typeText(text),
+            discord: (step) => discordNow().run(step.op === "leave" ? { op: "leave" } : { op: step.op, to: step.to }),
             polaris: async (action) => runPluginAction(action),
-            launcher: async (entry) => runLauncherEntry(entry)
+            launcher: async (entry) => runLauncherEntry(entry),
+            // On the window's own session, so the person's sign-in goes with it and Polaris checks what they may do.
+            polarisStep: (step) => sendPolarisStep(step, { server: () => polarisServer(), fetch: (url, init) => session.defaultSession.fetch(url, init) })
         },
         sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
         launcherLabel: (entry) => launcherEntries().find((item) => item.entry === entry)?.label
@@ -265,7 +281,7 @@ async function polarisState(id: string) {
     // Names are extra: a settings file that cannot be read still answers the call and the games.
     const values = (await manager?.settings(id).catch(() => null)) ?? {};
     const actions = heldActionNames(values, await actionsNow().list().catch(() => []), (entry) => launcherEntries().find((item) => item.entry === entry)?.label);
-    return { call: voiceStateNow(), games: runningGames(), actions };
+    return { call: voiceStateNow(), games: runningGames(), actions, discord: discordNow().status() };
 }
 
 /** What a plugin's `polaris.action` names: a call action, a custom action or a launcher entry. */
@@ -273,9 +289,13 @@ async function runActionRef(value: string): Promise<boolean> {
     const ref = readActionRef(value);
     if (!ref) return false;
     if (ref.kind === "call") return runPluginAction(ref.action);
+    // Locked, the device is within reach of whoever is at the desk: a call
+    // action still works, a custom action or launcher entry (a program, a
+    // command, typed text) waits for the person to sign back in.
+    if (manager?.isLocked()) return false;
     if (ref.kind === "launcher") return runLauncherEntry(ref.entry);
-    const outcome = await actionsNow().run(ref.id);
-    if (outcome === "failed") showNotice({ title: "A custom action did not finish", body: "One of its steps did not go through. Open the device's page to check it.", tag: "device-action", silent: true });
+    const { outcome, message } = await actionsNow().runWithReport(ref.id);
+    if (outcome === "failed") showNotice({ title: "A custom action did not finish", body: message ?? "One of its steps did not go through. Open the device's page to check it.", tag: "device-action", silent: true });
     return outcome === "ran";
 }
 
@@ -284,6 +304,22 @@ let pluginLog: PerfLog | null = null;
 
 /** Each running plugin's newest live values, for a page that opens after they came. */
 const liveValues = new Map<string, PluginLive>();
+
+/** Every running program, listed at most every 10 s however often a view asks: a view polls every 2 s. */
+let runningSeen: { at: number; names: Promise<string[]> } | null = null;
+function runningNow(): Promise<string[]> {
+    if (!runningSeen || Date.now() - runningSeen.at > 10_000) runningSeen = { at: Date.now(), names: runningPrograms().catch(() => []) };
+    return runningSeen.names;
+}
+
+/** The programs' icons, read from their running executables on Windows; elsewhere none yet. */
+const programIcons = new ProgramIcons(
+    () => (process.platform === "win32" ? sharedWindowsLister().list() : Promise.resolve([])),
+    async (path) => {
+        const icon = await app.getFileIcon(path, { size: "normal" });
+        return icon.isEmpty() ? null : icon.toDataURL();
+    }
+);
 
 /** Which pages watch which plugins' live values; a plugin meters its channels while any does. */
 const watchers = new Map<string, Set<number>>();
@@ -361,9 +397,10 @@ function servePluginViews(): void {
     for (const scheme of VIEW_SCHEMES) protocol.handle(scheme, serve);
 }
 
-export function startDevicePlugins(showPolaris: (path?: string) => void, games: () => readonly string[] = () => []): PluginManager {
+export function startDevicePlugins(showPolaris: (path?: string) => void, games: () => readonly string[] = () => [], server: () => string | null = () => null): PluginManager {
     if (manager) return manager;
     runningGames = games;
+    polarisServer = server;
     const created = createPluginManager({
         dir: pluginsDir(),
         platform: pluginPlatform(process.platform, process.arch),
@@ -381,6 +418,8 @@ export function startDevicePlugins(showPolaris: (path?: string) => void, games: 
             if (method === "settings.get") return manager?.settings(id) ?? null;
             if (method === "polaris.state") return polarisState(id);
             if (method === "system.launchOfficial") return launchOfficial(id);
+            if (method === "discord.state") return discordNow().status();
+            if (method === "discord.run") return discordNow().run((params as { action: DiscordAction }).action);
             // judgeCall checked the shape: a call action, or a custom or launcher one.
             return runActionRef((params as { action: string }).action);
         },
@@ -454,6 +493,13 @@ export function startDevicePlugins(showPolaris: (path?: string) => void, games: 
         }
     });
     manager = created;
+    watchScreenLock(
+        {
+            on: (event, listener) => void (event === "lock-screen" ? powerMonitor.on("lock-screen", listener) : powerMonitor.on("unlock-screen", listener)),
+            getSystemIdleState: (threshold) => powerMonitor.getSystemIdleState(threshold)
+        },
+        (locked) => created.setLocked(locked)
+    );
     watchProfileSignals(
         {
             inCall: () => voiceStateNow() !== null,
@@ -554,6 +600,7 @@ export function registerPluginIpc(
     };
     handle(CHANNELS.pluginsGet, (event) => (allowed(event) ? snapshotWithActions(ready()) : null));
     handle(CHANNELS.pluginsLiveGet, (event, id: unknown) => (allowed(event) && typeof id === "string" ? (liveValues.get(id) ?? null) : null));
+    handle(CHANNELS.pluginsProgramIcons, (event, names: unknown) => (allowed(event) ? programIcons.of(readIconNames(names)) : {}));
     handle(CHANNELS.pluginsWatch, (event, id: unknown, on: unknown) => {
         if (!allowed(event) || typeof id !== "string" || typeof on !== "boolean") return false;
         watchFrom(event.sender, id, on);
@@ -583,6 +630,7 @@ export function registerPluginIpc(
         const found = await installedManifest(parsedId.data);
         const held = requirements;
         if (found && parsedAction.data === TAKE_OVER_ACTION) return collisions?.holding(parsedId.data) ? takeOver(ready(), parsedId.data, found) : false;
+        if (found && parsedAction.data === CLOSE_VENDOR_ACTION) return collisions?.beside(parsedId.data) ? takeOver(ready(), parsedId.data, found) : false;
         if (!found || !held) return false;
         // After any automatic setup already under way, so only one prompt is open.
         const run = ensuring.then(() => held.run(parsedId.data, found, parsedAction.data));
@@ -632,9 +680,13 @@ export function registerPluginIpc(
             }
             // Only the Stream 100 has a driver of its own; any other view gets null.
             if (verdict.kind === "driver") return { ok: true, value: await lookDriver(driverRunnerFor(parsed.data, pluginsDir()), requirements?.failure(parsed.data, DRIVER_REQUIREMENT) ?? null) };
+            // The programs the plugin hears plus every other one running, for the drag-and-drop panel.
+            if (verdict.kind === "programs") return { ok: true, value: viewPrograms(liveValues.get(parsed.data) ?? null, await runningNow()) };
             if (verdict.method === "settings.get") return { ok: true, value: await running.settings(parsed.data) };
             if (verdict.method === "polaris.state") return { ok: true, value: await polarisState(parsed.data) };
             if (verdict.method === "system.launchOfficial") return { ok: true, value: await launchOfficial(parsed.data) };
+            if (verdict.method === "discord.state") return { ok: true, value: discordNow().status() };
+            if (verdict.method === "discord.run") return { ok: true, value: await discordNow().run(discordActionSchema.parse((verdict.params as { action: unknown }).action)) };
             // A view's button runs what a device button does, custom actions asking first just the same.
             return { ok: true, value: await runActionRef((verdict.params as { action: string }).action) };
         } catch {
@@ -645,6 +697,8 @@ export function registerPluginIpc(
         const parsedId = idSchema.safeParse(id);
         const parsedRequest = officialRequestSchema.safeParse(request);
         if (!allowed(event) || !parsedId.success || !parsedRequest.success) return null;
+        // Reading a picked file needs no official software here, on any system.
+        if (parsedRequest.data.kind === "parse") return (OFFICIAL_PLUGINS as readonly string[]).includes(parsedId.data) ? parseOfficial(parsedRequest.data.text) : null;
         const runner = officialRunnerFor(parsedId.data, pluginsDir());
         if (!runner) return null;
         const dataDir = join(pluginsDir(), "official", parsedId.data);
@@ -680,13 +734,16 @@ export function registerPluginIpc(
         const actions = actionsNow();
         switch (parsed.data.kind) {
             case "list":
-                return { ok: true, value: { actions: await actions.list(), launcher: launcherEntries(), hotkeys: process.platform === "win32" ? null : "unsupported" } };
+                return { ok: true, value: { actions: await actions.list(), launcher: launcherEntries(), hotkeys: process.platform === "win32" ? null : "unsupported", polarisSteps: true, localSteps: ["command", "text", "discord"] } };
             case "save":
                 return (await actions.save(parsed.data.action)) ? { ok: true } : { ok: false, error: "bad-request" };
             case "remove":
                 return { ok: await actions.remove(parsed.data.id) };
-            case "run":
-                return { ok: true, value: await actions.run(parsed.data.id) };
+            case "run": {
+                // `value` stays the outcome an older page reads; `message` is what a Polaris step said.
+                const report = await actions.runWithReport(parsed.data.id);
+                return { ok: true, value: report.outcome, ...(report.message ? { message: report.message } : {}) };
+            }
             case "enable":
                 return { ok: await actions.enable(parsed.data.id) };
             case "pick": {

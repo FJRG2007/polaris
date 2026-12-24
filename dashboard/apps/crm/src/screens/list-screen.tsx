@@ -1303,7 +1303,7 @@ export function ListScreen({ object }: { object: CrmObject }) {
                     }}
                 />
                 <Dialog open={peek !== null} onOpenChange={(open) => !open && setPeek(null)}>
-                    <SheetContent aria-describedby={undefined} className="p-4 sm:w-[38rem]">
+                    <SheetContent aria-describedby={undefined} className="p-4 sm:p-4 sm:w-[38rem]">
                         {peek ? (
                             <RecordScreen
                                 key={peek}

@@ -9,6 +9,7 @@ import * as spaces from "@/lib/tasks/space-service";
 import { listForms } from "@/lib/tasks/form-service";
 import type { SpaceVisibility } from "@polaris/core";
 import { sharingBaseUrl } from "@/lib/domain-service";
+import { mayTransfer } from "@/lib/transfer/service";
 import { SpaceTree } from "@/app/(app)/tasks/space-tree";
 import { SpaceScreen } from "@/app/(app)/tasks/space-view";
 import { listAutomations } from "@/lib/tasks/automation-service";
@@ -86,6 +87,7 @@ export default async function SpacePage({
                 description={space.description}
                 visibility={space.visibility as SpaceVisibility}
                 orgName={space.org?.name ?? null}
+                canTransfer={await mayTransfer(actor, "space", spaceId)}
                 lists={allLists}
                 statuses={statuses}
                 fields={fields}

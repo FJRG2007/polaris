@@ -51,8 +51,9 @@ export interface TailscaleStatus {
     /** The machine's MagicDNS name, no trailing dot, e.g. `polaris.tail1234.ts.net`. */
     readonly host: string | null;
     readonly tailnet: string | null;
-    /** How many other devices the tailnet shows this machine. */
-    readonly peers: number;
+    /** How many other devices the tailnet shows this machine. Null when the
+     *  status was read without its peer list (too long to read whole). */
+    readonly peers: number | null;
     /** Whether the tailnet hands out HTTPS certificates. Null when not reported. */
     readonly https: boolean | null;
     /** Whether the tailnet policy lets this machine use Funnel. Null when not reported. */

@@ -1070,7 +1070,7 @@ export function ItemDialog({
                                         {t("identity.fromAccount")}
                                     </Button>
                                     {fromAccount === "failed" ? (
-                                        <p role="alert" className="text-xs text-destructive">
+                                        <p role="alert" className="text-xs text-danger">
                                             {t("identity.fromAccountFailed")}
                                         </p>
                                     ) : null}

@@ -51,10 +51,11 @@ export async function appEdgeOrigin(): Promise<string> {
  *  own public names, a deployed service's domain, or a WireGuard tunnel. */
 export async function edgeHostnameTaken(hostname: string): Promise<boolean> {
     const host = hostname.trim().toLowerCase();
-    const [dashboard, domain, tunnel] = await Promise.all([
+    const [dashboard, domain, tunnel, share] = await Promise.all([
         dashboardHosts(),
         prisma.domain.findUnique({ where: { hostname: host }, select: { id: true } }),
-        prisma.wireguardTunnel.findUnique({ where: { hostname: host }, select: { id: true } })
+        prisma.wireguardTunnel.findUnique({ where: { hostname: host }, select: { id: true } }),
+        prisma.portShare.findUnique({ where: { hostname: host }, select: { id: true } })
     ]);
-    return dashboard.includes(host) || domain !== null || tunnel !== null;
+    return dashboard.includes(host) || domain !== null || tunnel !== null || share !== null;
 }

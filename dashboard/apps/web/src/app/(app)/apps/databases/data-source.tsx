@@ -19,6 +19,7 @@ import type { KeyValueView, RowRequest } from "@/lib/data/browser";
 import { createContext, useContext, type ReactNode } from "react";
 import type { DatabaseStats } from "@/lib/data/stats";
 import type { DatabaseInsights } from "@/lib/data/insights";
+import type { EnableOutcome, SeriesReport, StatementsReport, TablesReport } from "@/lib/data/analytics/types";
 import type { RowDelete, RowInsert, TableDraft } from "@/lib/data/row-edit";
 import type {
     DataColumn,
@@ -65,6 +66,11 @@ export interface DataSource {
     redisValue(namespace: string | null, key: string): Reply<{ value?: KeyValueView }>;
     stats(): Reply<{ stats?: DatabaseStats }>;
     insights(): Reply<{ insights?: DatabaseInsights }>;
+    /** Activity: the history charts, per-table use, and latency per statement. */
+    activitySeries(range: string): Reply<{ series?: SeriesReport }>;
+    activityTables(): Reply<{ tables?: TablesReport }>;
+    activityStatements(): Reply<{ statements?: StatementsReport }>;
+    enableStatements(): Reply<{ outcome?: EnableOutcome }>;
 }
 
 /**
@@ -87,7 +93,11 @@ export function connectionSource(connectionId: string, database: string | null =
         createTable: (draft) => actions.createTableAction(connectionId, draft, database),
         redisValue: (namespace, key) => actions.redisValueAction(connectionId, namespace, key),
         stats: () => actions.statsAction(connectionId),
-        insights: () => actions.insightsAction(connectionId)
+        insights: () => actions.insightsAction(connectionId),
+        activitySeries: (range) => actions.activitySeriesAction(connectionId, range),
+        activityTables: () => actions.activityTablesAction(connectionId),
+        activityStatements: () => actions.activityStatementsAction(connectionId),
+        enableStatements: () => actions.enableStatementsAction(connectionId)
     };
 }
 

@@ -37,6 +37,7 @@ import { PERMISSION_MODES, type PermissionMode } from "@/lib/polar/native/tools"
 import { confineIn } from "@/lib/polar/native/paths";
 import type { Workspace } from "@/lib/polar/native/workspace";
 import type { RuleFile } from "@/lib/polar/native/rules";
+import { findRewindPoint, isRewindRef } from "@/lib/polar/code-rewind";
 
 /** A command file from `.claude/commands`. */
 export interface CustomCommand {
@@ -587,9 +588,17 @@ export async function runCommand(line: string, host: CommandHost, signal: AbortS
                     ].join("\n")
                 );
             }
-            const [rawIndex, rawWhat] = args.split(/\s+/);
-            const index = Number(rawIndex) - 1;
-            if (!Number.isInteger(index) || !points[index]) return done(`There is no checkpoint ${rawIndex}. /rewind lists them.`);
+            const [rawIndex = "", rawWhat] = args.split(/\s+/);
+            // A thread's Rewind names the turn by its prompt (`code-rewind.ts`).
+            const index = isRewindRef(rawIndex)
+                ? (findRewindPoint(points.map((point) => point.prompt), rawIndex) ?? -1)
+                : Number(rawIndex) - 1;
+            if (!Number.isInteger(index) || !points[index])
+                return done(
+                    isRewindRef(rawIndex)
+                        ? "That turn is no longer among this conversation's checkpoints, so nothing was changed. /rewind lists the ones it has."
+                        : `There is no checkpoint ${rawIndex}. /rewind lists them.`
+                );
             const what = (rawWhat ?? "both").toLowerCase();
             if (!["code", "conversation", "both"].includes(what)) return done("Say what to rewind: code, conversation or both.");
             const result = await session.rewind(index, { code: what !== "conversation", conversation: what !== "code" });

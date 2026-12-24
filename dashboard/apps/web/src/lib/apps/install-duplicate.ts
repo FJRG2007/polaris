@@ -167,7 +167,7 @@ export async function createInstallCopy(
 ): Promise<{ installedAppId: string; applicationId: string }> {
     const install = await prisma.installedApp.findFirst({
         where: { id: sourceInstalledAppId, ownerId, status: { not: "removed" } },
-        select: { id: true, catalogId: true, targetId: true, applicationId: true }
+        select: { id: true, catalogId: true, targetId: true, applicationId: true, orgId: true }
     });
     if (!install?.applicationId) throw new InstallCopyRefusal("not-found");
     const source = await prisma.application.findUnique({
@@ -270,7 +270,9 @@ export async function createInstallCopy(
                 applicationId: application.id,
                 status: "installing",
                 installedById: actorId,
-                config: JSON.stringify(input.config)
+                config: JSON.stringify(input.config),
+                // A copy stays on the workspace shelf its source is on.
+                orgId: install.orgId
             }
         });
         await copyGrants(install.id, input.installedAppId, actorId);

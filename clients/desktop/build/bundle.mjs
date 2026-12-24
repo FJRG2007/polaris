@@ -30,6 +30,7 @@ await build({
         app: join(ROOT, "src/preload/app.ts"),
         local: join(ROOT, "src/preload/local.ts"),
         usb: join(ROOT, "src/preload/usb.ts"),
+        support: join(ROOT, "src/preload/support.ts"),
         launcher: join(ROOT, "src/preload/launcher.ts")
     },
     outdir: join(DIST, "preload")
@@ -60,16 +61,36 @@ await build({
     logLevel: "info",
     legalComments: "none",
     jsx: "automatic",
+    // The core calculator the panel answers with imports zod, from the app's own modules.
+    nodePaths,
     define: { "process.env.NODE_ENV": JSON.stringify("production") },
     plugins: [ownPackages()],
     entryPoints: [join(ROOT, "src/renderer/launcher.tsx")],
+    outdir: join(DIST, "renderer")
+});
+// Get help's pages: the window, the indicator and the hidden streaming page,
+// which carries the session's encryption from the dashboard's own package.
+await build({
+    bundle: true,
+    platform: "browser",
+    target: "chrome140",
+    format: "iife",
+    nodePaths,
+    minify: true,
+    logLevel: "info",
+    legalComments: "none",
+    alias: {
+        "@polaris/chat-crypto/support-session": join(ROOT, "../../dashboard/packages/chat-crypto/src/support-session.ts")
+    },
+    plugins: [ownPackages()],
+    entryPoints: ["support", "support-bar", "support-stream"].map((page) => join(ROOT, "src/renderer", `${page}.ts`)),
     outdir: join(DIST, "renderer")
 });
 mkdirSync(join(DIST, "renderer"), { recursive: true });
 writeFileSync(join(DIST, "renderer", "launcher.css"), await launcherCss());
 
 mkdirSync(join(DIST, "renderer"), { recursive: true });
-for (const file of ["connect.html", "api-key.html", "push.html", "tv.html", "usb.html", "overlay.html", "voice-widget.html", "launcher.html", "styles.css", "mark.svg"]) {
+for (const file of ["connect.html", "api-key.html", "push.html", "tv.html", "usb.html", "overlay.html", "voice-widget.html", "launcher.html", "support.html", "support-bar.html", "support-stream.html", "styles.css", "mark.svg"]) {
     copyFileSync(join(ROOT, "src/renderer", file), join(DIST, "renderer", file));
 }
 // The dashboard's face, so these windows read the way it does.

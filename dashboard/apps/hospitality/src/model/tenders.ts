@@ -89,7 +89,7 @@ export function refundAs(method: string, tenders: readonly Tender[]): string {
 export function methodLabel(method: string, tenders: readonly Tender[], t: (key: never) => string): string {
     const tender = tenderOf(method, tenders);
     if (tender) return tender.name;
-    const builtIn = ["cash", "card", "bizum", "account"].includes(method) ? method : "other";
+    const builtIn = ["cash", "card", "bizum", "account", "giftCard"].includes(method) ? method : "other";
     return t(`pay.methods.${builtIn}` as never);
 }
 

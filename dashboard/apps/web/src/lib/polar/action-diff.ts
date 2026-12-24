@@ -44,14 +44,14 @@ function splitLines(text: string): string[] {
     return lines;
 }
 
-type Op = { readonly kind: "add" | "del" | "ctx"; readonly text: string };
+export type Op = { readonly kind: "add" | "del" | "ctx"; readonly text: string };
 
 /**
  * The line operations from `before` to `after`: the common start and end kept
  * as context, the middle compared by longest common subsequence while that is
  * affordable and replaced whole when it is not.
  */
-function lineOps(before: readonly string[], after: readonly string[]): Op[] {
+export function lineOps(before: readonly string[], after: readonly string[]): Op[] {
     let start = 0;
     while (start < before.length && start < after.length && before[start] === after[start]) start++;
     let endOld = before.length;

@@ -20,6 +20,7 @@
  */
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
     useEffect,
     useMemo,
@@ -57,6 +58,7 @@ import {
     Share2,
     SquareCheck,
     SquarePen,
+    GitPullRequest,
     Trash2,
     Copy,
     ExternalLink,
@@ -183,7 +185,8 @@ export function PolarThreads({
     onNew,
     hide,
     code,
-    newLabel
+    newLabel,
+    codeReview = false
 }: {
     sidebar: PolarSidebar;
     activeId: string;
@@ -198,8 +201,11 @@ export function PolarThreads({
     code?: PolarThreadsCode | null;
     /** The first row's words, when it starts something other than a chat. */
     newLabel?: string;
+    /** Whether the Code review section is open to them (`agents.read`). */
+    codeReview?: boolean;
 }) {
     const t = useTranslations("polar");
+    const inCodeReview = usePathname()?.startsWith("/polar/code-review") ?? false;
     const [deleting, setDeleting] = useState<PolarThreadRow | null>(null);
     const [sharing, setSharing] = useState<PolarThreadRow | null>(null);
     const [searching, setSearching] = useState(false);
@@ -355,10 +361,7 @@ export function PolarThreads({
                 <span className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">
                     {t("page.title")}
                 </span>
-                <IconButton
-                    label={t("history.search")}
-                    onClick={() => setSearching(true)}
-                >
+                <IconButton label={t("history.search")} onClick={() => setSearching(true)}>
                     <Search className="size-4" />
                 </IconButton>
                 <IconButton label={hide.label} onClick={hide.onClick}>
@@ -381,6 +384,17 @@ export function PolarThreads({
                 <NavRow icon={SquarePen} onClick={() => onNew(null)}>
                     {newLabel ?? t("actions.new")}
                 </NavRow>
+                {codeReview ? (
+                    <Link
+                        href="/polar/code-review"
+                        prefetch={false}
+                        aria-current={inCodeReview ? "page" : undefined}
+                        className="aria-[current=page]:bg-card-hover aria-[current=page]:text-foreground flex w-full min-w-0 items-center gap-2.5 rounded-md px-2 py-1.5 text-[0.8125rem] leading-5 text-muted-foreground transition-colors hover:bg-card-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                        <GitPullRequest className="size-4 shrink-0 text-foreground-subtle" />
+                        <span className="min-w-0 truncate">{t("codeReview.nav")}</span>
+                    </Link>
+                ) : null}
                 <NavRow icon={Link2} onClick={() => setManagingShares(true)}>
                     {t("sharing.links")}
                 </NavRow>
@@ -730,7 +744,9 @@ function CodeList({
     const box = useRef<HTMLDivElement>(null);
     const { rows, more, loadingMore, loadMore } = code.history;
     const shown = rows === null ? [] : filterCodeRows(rows, query);
-    const groups = polarShared.groupThreads(shown.map((row) => ({ ...row, updatedAt: row.createdAt })));
+    const groups = polarShared.groupThreads(
+        shown.map((row) => ({ ...row, updatedAt: row.createdAt }))
+    );
     /** The sessions as the list draws them, top to bottom: what a stretch and
      *  the arrows walk. */
     const orderKey = groups.flatMap((group) => group.rows.map((row) => row.id)).join(",");
@@ -744,9 +760,19 @@ function CodeList({
     if (rows === null) return <ListSkeleton />;
     const picked = selection.chosen.filter((id) => order.includes(id));
     const byId = new Map(rows.map((row) => [row.id, row]));
-    // Only a finished session can leave the history; a running one is kept and
-    // said so, the way its own menu says it.
-    const removable = picked.filter((id) => byId.get(id)?.live === false);
+    // A live one is stopped first, and the dialog says so. Stopping takes
+    // manage access, so without it a live one is left out.
+    const removable = picked.filter(
+        (id) => byId.has(id) && (code.canRename || byId.get(id)?.live !== true)
+    );
+    const stopsLive = removable.some((id) => byId.get(id)?.live === true);
+    const keptLive = picked.length - removable.length;
+    const deleteLabel =
+        removable.length === 0
+            ? t("code.bulkDeleteKeepsLive", { count: keptLive })
+            : stopsLive
+              ? t("code.deleteLive")
+              : t("history.delete");
     const removeChosen = () => {
         const ids = removable;
         setDeletingChosen(false);
@@ -777,10 +803,11 @@ function CodeList({
         if (!result) return;
         event.preventDefault();
         if (result.kind === "delete") {
-            if (picked.length > 0) setDeletingChosen(true);
-            else {
+            if (picked.length > 0) {
+                if (removable.length > 0) setDeletingChosen(true);
+            } else {
                 const row = focused ? byId.get(focused) : undefined;
-                if (row && !row.live) setDeleting(row);
+                if (row && (code.canRename || !row.live)) setDeleting(row);
             }
             return;
         }
@@ -808,7 +835,7 @@ function CodeList({
                         href="/polar/sessions"
                         prefetch={false}
                         title={t("sessionLifecycle.sessions.linkHint")}
-                        className="flex shrink-0 items-center gap-1 rounded text-[0.6875rem] text-foreground-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="flex shrink-0 items-center gap-1 rounded text-[0.6875rem] text-foreground-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring relative [@media(pointer:coarse)]:before:absolute [@media(pointer:coarse)]:before:-inset-x-1 [@media(pointer:coarse)]:before:-inset-y-3.5 [@media(pointer:coarse)]:before:content-['']"
                     >
                         <ListFilter className="size-3.5" aria-hidden />
                         {t("sessionLifecycle.sessions.short")}
@@ -818,14 +845,14 @@ function CodeList({
                         prefetch={false}
                         aria-label={t("sessionLifecycle.scheduled.title")}
                         title={t("sessionLifecycle.scheduled.title")}
-                        className="flex shrink-0 items-center rounded text-foreground-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="flex shrink-0 items-center rounded text-foreground-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring relative [@media(pointer:coarse)]:before:absolute [@media(pointer:coarse)]:before:-inset-x-1 [@media(pointer:coarse)]:before:-inset-y-3.5 [@media(pointer:coarse)]:before:content-['']"
                     >
                         <CalendarClock className="size-3.5" aria-hidden />
                     </Link>
                     <Link
                         href="/polar/board"
                         prefetch={false}
-                        className="flex shrink-0 items-center gap-1 rounded text-[0.6875rem] text-foreground-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="flex shrink-0 items-center gap-1 rounded text-[0.6875rem] text-foreground-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring relative [@media(pointer:coarse)]:before:absolute [@media(pointer:coarse)]:before:-inset-x-1 [@media(pointer:coarse)]:before:-inset-y-3.5 [@media(pointer:coarse)]:before:content-['']"
                     >
                         <LayoutGrid className="size-3.5" aria-hidden />
                         {t("history.openBoard")}
@@ -850,8 +877,8 @@ function CodeList({
                             type="button"
                             onClick={() => setDeletingChosen(true)}
                             disabled={removable.length === 0}
-                            aria-label={removable.length === 0 ? t("code.deleteLive") : t("history.delete")}
-                            title={removable.length === 0 ? t("code.deleteLive") : t("history.delete")}
+                            aria-label={deleteLabel}
+                            title={deleteLabel}
                             className={cn(BAR_ACTION, "disabled:opacity-50")}
                         >
                             <Trash2 className="size-4" />
@@ -917,7 +944,9 @@ function CodeList({
                     requireTyping={false}
                     kind={t("code.session")}
                     title={t("code.deleteTitle")}
-                    question={t("code.deleteQuestion", { title: deleting.title })}
+                    question={t(deleting.live ? "code.deleteLiveQuestion" : "code.deleteQuestion", {
+                        title: deleting.title
+                    })}
                     confirmLabel={t("history.deleteConfirm")}
                     onConfirm={() => {
                         const id = deleting.id;
@@ -936,11 +965,13 @@ function CodeList({
                     requireTyping={false}
                     kind={t("code.session")}
                     title={t("code.bulkDeleteTitle", { count: removable.length })}
-                    question={
-                        removable.length < picked.length
-                            ? `${t("code.bulkDeleteQuestion", { count: removable.length })} ${t("code.bulkDeleteKeepsLive", { count: picked.length - removable.length })}`
-                            : t("code.bulkDeleteQuestion", { count: removable.length })
-                    }
+                    question={[
+                        t("code.bulkDeleteQuestion", { count: removable.length }),
+                        stopsLive ? t("code.bulkDeleteStopsLive") : null,
+                        keptLive > 0 ? t("code.bulkDeleteKeepsLive", { count: keptLive }) : null
+                    ]
+                        .filter(Boolean)
+                        .join(" ")}
                     confirmLabel={t("history.deleteConfirm")}
                     onConfirm={removeChosen}
                 />
@@ -1044,11 +1075,15 @@ function CodeItem({
                     </Item>
                 </>
             ) : null}
-            <Separator />
-            <Item variant="danger" disabled={row.live} onSelect={take(onDelete)}>
-                <Trash2 />
-                {row.live ? t("code.deleteLive") : t("history.delete")}
-            </Item>
+            {row.live && !canRename ? null : (
+                <>
+                    <Separator />
+                    <Item variant="danger" onSelect={take(onDelete)}>
+                        <Trash2 />
+                        {row.live ? t("code.deleteLive") : t("history.delete")}
+                    </Item>
+                </>
+            )}
         </>
     );
 
@@ -2089,7 +2124,10 @@ function SearchDialog({
                                     >
                                         <span className="min-w-0 truncate">{row.title}</span>
                                         {row.archivedAt && !archived ? (
-                                            <span className="min-w-0 max-w-full shrink-0 truncate rounded bg-muted px-1.5 text-xs text-muted-foreground" title={t("history.archivedBadge")}>
+                                            <span
+                                                className="min-w-0 max-w-full shrink-0 truncate rounded bg-muted px-1.5 text-xs text-muted-foreground"
+                                                title={t("history.archivedBadge")}
+                                            >
                                                 {t("history.archivedBadge")}
                                             </span>
                                         ) : null}
@@ -2106,7 +2144,9 @@ function SearchDialog({
                             ))}
                         </ul>
                     )}
-                    {codeSearch && !archived && words ? <CodeSearchResults words={words} onOpen={onClose} /> : null}
+                    {codeSearch && !archived && words ? (
+                        <CodeSearchResults words={words} onOpen={onClose} />
+                    ) : null}
                     {more ? (
                         <button
                             type="button"
@@ -2146,9 +2186,13 @@ function CodeSearchResults({ words, onOpen }: { words: string; onOpen: () => voi
         const controller = new AbortController();
         const timer = window.setTimeout(() => {
             setFailed(false);
-            fetch(`/api/polar/code/search?q=${encodeURIComponent(words)}`, { signal: controller.signal })
+            fetch(`/api/polar/code/search?q=${encodeURIComponent(words)}`, {
+                signal: controller.signal
+            })
                 .then((response) => (response.ok ? response.json() : Promise.reject()))
-                .then((data: { value?: { results?: SessionSearchHit[] } }) => setHits(data.value?.results ?? []))
+                .then((data: { value?: { results?: SessionSearchHit[] } }) =>
+                    setHits(data.value?.results ?? [])
+                )
                 .catch(() => {
                     if (!controller.signal.aborted) setFailed(true);
                 });
@@ -2162,7 +2206,9 @@ function CodeSearchResults({ words, onOpen }: { words: string; onOpen: () => voi
     if (!failed && (hits === null || hits.length === 0)) return null;
     return (
         <section className="mt-2" aria-label={t("history.codeSessions")}>
-            <h3 className="px-2 py-1 text-xs font-medium text-muted-foreground">{t("history.codeSessions")}</h3>
+            <h3 className="px-2 py-1 text-xs font-medium text-muted-foreground">
+                {t("history.codeSessions")}
+            </h3>
             {failed ? (
                 <p className="px-2 py-1.5 text-sm text-danger">{t("history.searchFailed")}</p>
             ) : (
@@ -2178,7 +2224,10 @@ function CodeSearchResults({ words, onOpen }: { words: string; onOpen: () => voi
                             >
                                 <span className="min-w-0 truncate">{hit.title}</span>
                                 {hit.repoFullName ? (
-                                    <span className="min-w-0 shrink truncate text-xs text-muted-foreground" title={hit.repoFullName}>
+                                    <span
+                                        className="min-w-0 shrink truncate text-xs text-muted-foreground"
+                                        title={hit.repoFullName}
+                                    >
                                         {hit.repoFullName}
                                     </span>
                                 ) : null}

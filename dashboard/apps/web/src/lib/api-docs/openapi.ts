@@ -130,12 +130,18 @@ export function appOperationId(route: { readonly method: string; readonly path: 
     return `${method}${route.path.split(/[^A-Za-z0-9]+/).filter(Boolean).map((word) => word[0]!.toUpperCase() + word.slice(1)).join("")}`;
 }
 
-/** The whole document. `baseUrl` is the instance's own address, without a trailing slash. */
+/**
+ * The whole document. `baseUrl` is where the API is called, without a trailing
+ * slash: the API's own hostname when the owner gave it one. `alsoAt` lists the
+ * other addresses the same paths answer on - the dashboard's, which keeps serving
+ * them for integrations made before the API had a hostname of its own.
+ */
 export function buildOpenApi(
     baseUrl: string,
     routes: readonly DocumentedRoute[] = DOCUMENTED_ROUTES,
     /** The installed apps' own routes, each under its app's name (`appApiRoutes`). */
-    apps: readonly AppApiRoutes[] = []
+    apps: readonly AppApiRoutes[] = [],
+    alsoAt: readonly string[] = []
 ): JsonSchema {
     const paths: Record<string, Record<string, JsonSchema>> = {};
     for (const route of routes) {
@@ -164,7 +170,7 @@ export function buildOpenApi(
             description:
                 "Calls an API key can make. A key acts as the person who made it, and never with more than they can do themselves."
         },
-        servers: [{ url: baseUrl }],
+        servers: [...new Set([baseUrl, ...alsoAt])].map((url) => ({ url })),
         tags: [
             ...["Account", "Deploy", "MCP", "Polar", "Alerts", "Analytics"].map((name) => ({ name })),
             ...apps.map(({ app }) => ({ name: app }))

@@ -13,11 +13,12 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
  *
  * `protecting` picks the line: true only when the submit really runs the
  * password key stretching (OPAQUE's Argon2id), so the encryption line is never
- * shown for a wait that has nothing to do with it.
+ * shown for a wait that has nothing to do with it. `securing` is the step after
+ * a sign-in, when this device receives the account's chat key.
  */
-export function SlowSubmitLabel({ busyLabel, protecting }: { busyLabel: string; protecting: boolean }) {
+export function SlowSubmitLabel({ busyLabel, protecting, securing = false }: { busyLabel: string; protecting: boolean; securing?: boolean }) {
     const t = useTranslations("common");
-    const line = protecting ? t("slowSubmit.protecting") : t("slowSubmit.working");
+    const line = securing ? t("slowSubmit.securing") : protecting ? t("slowSubmit.protecting") : t("slowSubmit.working");
     return (
         <span className="grid min-w-0 max-w-full [grid-template-areas:'stack']">
             <span className="slow-submit-first min-w-0 truncate [grid-area:stack]" title={busyLabel}>{busyLabel}</span>

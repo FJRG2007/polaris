@@ -9,7 +9,9 @@ export const dynamic = "force-dynamic";
 export const GET = pollRoute(
     z.object({
         messageId: z.string().trim().min(1).max(200),
-        proof: z.string().max(200).optional()
+        proof: z.string().max(200).optional(),
+        // Shape only here; the action reads it with the history's own schema.
+        cursor: z.string().max(80).optional()
     }),
-    ({ messageId, proof }) => editHistoryAction(messageId, proof ?? null)
+    ({ messageId, proof, cursor }) => editHistoryAction(messageId, proof ?? null, cursor ?? null)
 );

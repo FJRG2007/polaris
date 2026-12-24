@@ -1,15 +1,8 @@
 /**
- * Which site a logo is asked of, from whatever a screen holds: a saved login's
- * address, a bare host somebody typed, or a sender's email address.
+ * Which hosts carry a site's logo, from the public host a screen asked for.
  *
- * Two questions, both pure so a browser and the server answer them the same way.
- *
- * **Is this a public site at all?** A bare address, a name on the local network
- * (`nas.lan`, `printer.internal`) or a single label is never somebody's public
- * site, and asking for its logo is either pointless or the first step of a
- * request forgery. The server's fetch refuses private addresses on its own; this
- * refuses the names before anything is resolved, and it is what a screen checks
- * before it asks at all.
+ * Whether something names a public site at all is `@polaris/core/site-host`,
+ * shared with the browser extension.
  *
  * **Which hosts carry its mark?** Almost nobody sends from the domain their logo
  * is on. Apple's receipts come from `email.apple.com`, a shop's from
@@ -41,51 +34,6 @@
  * saved logins autofill offers on a page, where over-matching hands a password
  * to the wrong site, so it errs the other way and must stay as it is.
  */
-
-/** Names that only ever resolve inside a network. */
-const PRIVATE_SUFFIXES = ["localhost", "local", "lan", "internal", "home.arpa", "home", "corp"];
-
-/**
- * Whether a host name could be a public website's.
- *
- * Only names: an IPv4 or IPv6 address, a single label and anything under a
- * suffix that never leaves a network are refused, so neither a screen nor the
- * server spends a request on one.
- */
-export function isPublicSite(host: string): boolean {
-    const name = host.trim().toLowerCase();
-    if (name.length === 0 || name.length > 253) return false;
-    if (/^[\d.]+$/.test(name) || name.includes(":") || name.startsWith("[")) return false;
-    if (!/^[a-z0-9.-]+$/.test(name)) return false;
-    if (!name.includes(".")) return false;
-    if (name.startsWith(".") || name.endsWith(".") || name.includes("..")) return false;
-    return !PRIVATE_SUFFIXES.some((suffix) => name === suffix || name.endsWith(`.${suffix}`));
-}
-
-/**
- * The public host something names, or null when it names none.
- *
- * Takes what screens actually hold: `https://www.brand.example/es/login`, `www.brand.example`,
- * `Brand.example:443`, `ana@mail.example.com`. A scheme other than http(s) - an Android
- * app id, an `ssh://` target - names no website. Internationalized names come
- * back in their ASCII form, which is the one a fetch and a cache key both need.
- */
-export function siteHost(input: string): string | null {
-    const text = input.trim().toLowerCase();
-    if (!text) return null;
-    const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//.test(text);
-    // An email address reads as `user@host` after a scheme, so `URL` hands back
-    // the host part of an address and of a link alike.
-    let url: URL;
-    try {
-        url = new URL(hasScheme ? text : `https://${text}`);
-    } catch {
-        return null;
-    }
-    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-    const host = url.hostname.replace(/\.$/, "");
-    return isPublicSite(host) ? host : null;
-}
 
 /**
  * The second-level suffixes worth knowing, by their top level.

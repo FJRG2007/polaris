@@ -26,7 +26,12 @@ import { LanguageCard } from "./language-card";
 import { SidebarPresetCard } from "@/components/setup/sidebar-preset-card";
 import { getLocale, getTranslations } from "@/lib/i18n/request";
 import { Messages } from "@/components/i18n/messages";
-import { saveDisplayPreferencesAction, saveTextSizeAction, setLocaleAction, setOpenLinksInAppAction } from "./actions";
+import {
+    saveDisplayPreferencesAction,
+    saveTextSizeAction,
+    setLocaleAction,
+    setOpenLinksInAppAction
+} from "./actions";
 import { OpenInAppCard } from "./open-in-app-card";
 import { prisma } from "@polaris/db";
 import { DisplayPreferencesForm } from "@/components/display-preferences-form";
@@ -63,12 +68,14 @@ export default async function PreferencesPage() {
 
     return (
         <Messages namespaces={["account", "setup"]}>
-            <div className="mx-auto flex max-w-2xl flex-col gap-4">
+            <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
                 <div>
                     <h1 className="text-[1.0625rem] font-semibold tracking-tight">
                         {t("preferences.title")}
                     </h1>
-                    <p className={cn(settingType.body, "text-muted-foreground")}>{t("preferences.intro")}</p>
+                    <p className={cn(settingType.body, "text-muted-foreground")}>
+                        {t("preferences.intro")}
+                    </p>
                 </div>
                 <LanguageCard current={locale} save={setLocaleAction} />
                 <DisplayPreferencesForm
@@ -89,7 +96,10 @@ export default async function PreferencesPage() {
                 />
                 <SidebarPresetCard />
                 <SeasonalCard allowed={seasonsOn} initial={seasonal} calendar={calendar} />
-                <OpenInAppCard initial={links?.openLinksInApp ?? true} save={setOpenLinksInAppAction} />
+                <OpenInAppCard
+                    initial={links?.openLinksInApp ?? true}
+                    save={setOpenLinksInAppAction}
+                />
                 <DeviceCacheCard />
                 {/* The install offer used to be on this page, because this is where the
                     browser's own install prompt was already being held. It has moved to
@@ -100,7 +110,9 @@ export default async function PreferencesPage() {
                         <CardTitle>{t("apps.title")}</CardTitle>
                     </CardHeader>
                     <CardBody className="flex flex-col items-start gap-3">
-                        <p className={cn(settingType.body, "text-muted-foreground")}>{t("apps.body")}</p>
+                        <p className={cn(settingType.body, "text-muted-foreground")}>
+                            {t("apps.body")}
+                        </p>
                         <Button asChild size="sm" variant="secondary">
                             <Link href="/account/downloads">{t("apps.downloads")}</Link>
                         </Button>

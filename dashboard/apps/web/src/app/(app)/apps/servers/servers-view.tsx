@@ -19,6 +19,7 @@
 import { MAXIMIZED_DIALOG, useTerminalLayout } from "@/lib/use-terminal-layout";
 import Link from "next/link";
 import { HostDialog } from "./host-dialog";
+import { listedRowId } from "@/components/already-listed";
 import { useRouter } from "next/navigation";
 import { runAction } from "@/lib/run-action";
 import { machineHref } from "@/lib/machines/machine-links";
@@ -73,6 +74,7 @@ import {
     rowClickIntent,
     TagList
 } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** How often reachability is re-checked. A server going down is worth noticing
  *  while the page is open, and each pass is one short-lived socket per server. */
@@ -213,7 +215,7 @@ export function ServersView({
         <div className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-sm font-medium text-muted-foreground">{t("list.heading")}</h2>
-                <HostDialog />
+                <HostDialog servers={servers} />
             </div>
 
             {/* What the removal could not finish on the machine itself. The row is
@@ -279,6 +281,7 @@ export function ServersView({
                                 >
                                     <ContextMenuTrigger asChild>
                                         <tr
+                                            id={listedRowId("server", server.id)}
                                             aria-selected={selected === server.id}
                                             tabIndex={0}
                                             onPointerEnter={() => {
@@ -403,7 +406,7 @@ export function ServersView({
                                                 </TagList>
                                             </td>
                                             <td className="px-3 py-2">
-                                                <div className="flex justify-end gap-1">
+                                                <div className="flex flex-nowrap justify-end gap-1">
                                                     {server.hostId ? (
                                                         // A shell and its files both need the
                                                         // machine to answer, so neither is
@@ -594,9 +597,7 @@ export function ServersView({
                                             <ShortcutHint id="general.rename" />
                                         </ContextMenuItem>
                                         <ContextMenuItem
-                                            onSelect={() =>
-                                                void navigator.clipboard?.writeText(address)
-                                            }
+                                            onSelect={() => void writeClipboardText(address)}
                                         >
                                             <Copy className="size-4" /> {t("list.copyAddress")}
                                         </ContextMenuItem>
@@ -813,7 +814,9 @@ function ShellDialog({ server, onClose }: { server: ServerRow | null; onClose: (
 
     return (
         <Dialog open={server !== null} onOpenChange={(next) => !next && onClose()}>
-            <DialogContent className={terminalLayout.layout.maximized ? MAXIMIZED_DIALOG : "max-w-3xl"}>
+            <DialogContent
+                className={terminalLayout.layout.maximized ? MAXIMIZED_DIALOG : "max-w-3xl"}
+            >
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
                         {server?.name}
@@ -850,7 +853,10 @@ function ShellDialog({ server, onClose }: { server: ServerRow | null; onClose: (
                         login={server.detail}
                         address={server.address}
                         machine={server.name}
-                        maximize={{ on: terminalLayout.layout.maximized, set: (on) => terminalLayout.change({ maximized: on }) }}
+                        maximize={{
+                            on: terminalLayout.layout.maximized,
+                            set: (on) => terminalLayout.change({ maximized: on })
+                        }}
                         findServer={() => findServer(server.hostId ?? server.id)}
                     />
                 ) : null}

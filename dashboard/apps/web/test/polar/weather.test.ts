@@ -193,7 +193,7 @@ describe("polar_weather", () => {
         const tools = polarWeatherTools();
         expect(Object.keys(tools)).toEqual([WEATHER_TOOL]);
         expect(String((tools[WEATHER_TOOL] as { description?: string }).description)).toContain(
-            "polar_show"
+            "drawn as a weather card"
         );
     });
 });

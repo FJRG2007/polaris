@@ -312,7 +312,7 @@ export function RouteView({
                     <ArrowLeft className="size-4" />
                 </Link>
                 {route ? (
-                    <h3 className="min-w-0 flex-1 truncate font-mono text-sm font-medium" title={route.name}>
+                    <h3 className="min-w-0 flex-[1_1_16rem] truncate font-mono text-sm font-medium" title={route.name}>
                         {route.name}
                     </h3>
                 ) : (
@@ -320,7 +320,7 @@ export function RouteView({
                 )}
                 {route && <Badge variant="neutral">{opLabel(t, route.op)}</Badge>}
                 {route?.issueId && !readOnly && (
-                    <Button variant="outline" size="sm" onClick={() => setAssigning(true)}>
+                    <Button className="ms-auto" variant="outline" size="sm" onClick={() => setAssigning(true)}>
                         <UserPlus aria-hidden="true" />
                         {t("performance.assign")}
                     </Button>

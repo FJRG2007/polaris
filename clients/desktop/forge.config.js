@@ -67,7 +67,8 @@ module.exports = {
         extendInfo: {
             NSMicrophoneUsageDescription: "Polaris uses the microphone for calls in Chat.",
             NSCameraUsageDescription: "Polaris uses the camera for video calls in Chat.",
-            NSAudioCaptureUsageDescription: "Polaris sets the volume of each app from your controller's knobs."
+            NSAudioCaptureUsageDescription: "Polaris sets the volume of each app from your controller's knobs.",
+            NSAppleEventsUsageDescription: "Polaris shows the song Spotify is playing on your profile."
         },
         icon: ICON,
         // Native binaries cannot be loaded from inside the archive: node-pty's,

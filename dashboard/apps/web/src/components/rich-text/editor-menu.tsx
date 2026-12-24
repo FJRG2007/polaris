@@ -48,6 +48,7 @@ import {
     Scissors,
     Strikethrough
 } from "lucide-react";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /**
  * What a surface can do with a list somebody selected.
@@ -231,7 +232,7 @@ export function EditorMenu({
 
     async function put(text: string): Promise<boolean> {
         try {
-            await navigator.clipboard.writeText(text);
+            await writeClipboardText(text);
             return true;
         } catch {
             // An insecure origin, or a document that is not focused. Nothing

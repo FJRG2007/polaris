@@ -113,11 +113,17 @@ function Router() {
 
 export const router = defineScene({
     id: "router",
+    app: "router",
     path: "/router",
     actions: (ctx) => ({
         listMachinesAction: () => ({
             machines: [{ id: MACHINE, name: "gateway-01", address: "10.20.0.1", root: true }],
             privateNetworks: []
+        }),
+        // One site, the home one, with no other router reporting into it.
+        readSitesAction: () => ({
+            sites: [{ id: "00000000-0000-4000-8000-000000000001", name: "Home", createdAt: new Date(ctx.now).toISOString() }],
+            routers: []
         }),
         readRouterAction: () => ({ plan: plan(ctx), reading: reading(ctx) })
     }),

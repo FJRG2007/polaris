@@ -45,11 +45,11 @@ describe("host-internet", () => {
         expect(hostOffline()).toBe(true);
         expect(told).toHaveBeenCalledTimes(1);
 
-        // Asked again within fifteen seconds while offline, not a minute.
-        await vi.advanceTimersByTimeAsync(15_000);
+        // Asked again within five seconds while offline, not a minute.
+        await vi.advanceTimersByTimeAsync(5_000);
         expect(fetch).toHaveBeenCalledTimes(2);
         expect(told).toHaveBeenCalledTimes(1);
-        await vi.advanceTimersByTimeAsync(15_000);
+        await vi.advanceTimersByTimeAsync(5_000);
         expect(hostOffline()).toBe(false);
         expect(told).toHaveBeenCalledTimes(2);
         stop();
@@ -59,7 +59,7 @@ describe("host-internet", () => {
         const { hostOffline, subscribeHostOffline } = await import("@/lib/host-internet");
         answers.push({ internet: false }, new TypeError("Failed to fetch"));
         const stop = subscribeHostOffline(() => undefined);
-        await vi.advanceTimersByTimeAsync(15_000);
+        await vi.advanceTimersByTimeAsync(5_000);
         expect(hostOffline()).toBe(true);
         stop();
         await vi.advanceTimersByTimeAsync(120_000);

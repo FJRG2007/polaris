@@ -32,7 +32,7 @@ const CACHE_SECONDS = 300;
 const OPEN = {
     "access-control-allow-origin": "*",
     "access-control-allow-methods": "GET, OPTIONS",
-    "access-control-allow-headers": "accept"
+    "access-control-allow-headers": "accept, x-polaris-ip-access"
 } as const;
 
 export function OPTIONS(): Response {

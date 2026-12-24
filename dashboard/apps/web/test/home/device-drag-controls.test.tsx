@@ -148,7 +148,7 @@ describe("the big slider", () => {
                 min={0}
                 max={100}
                 step={5}
-                valueText={(value) => `${value}%`}
+                format={(value) => `${value}%`}
                 onCommit={onCommit}
                 {...props}
             />
@@ -171,6 +171,19 @@ describe("the big slider", () => {
         fireEvent.pointerUp(element, { clientX: 500, clientY: 10, pointerId: 1 });
         expect(onCommit).toHaveBeenCalledTimes(1);
         expect(onCommit).toHaveBeenCalledWith(100);
+    });
+
+    it("draws its value inside the bar, and follows the drag", () => {
+        const { element } = slider();
+        expect(element.textContent).toBe("40%");
+        fireEvent.pointerDown(element, { clientX: 150, clientY: 10, pointerId: 1 });
+        expect(element.textContent).toBe("75%");
+    });
+
+    it("leaves the value out only where the screen draws it beside the bar", () => {
+        const { element } = slider(vi.fn(), { showValue: false });
+        expect(element.textContent).toBe("");
+        expect(element.getAttribute("aria-valuetext")).toBe("40%");
     });
 
     it("reads a vertical bar from the bottom", () => {

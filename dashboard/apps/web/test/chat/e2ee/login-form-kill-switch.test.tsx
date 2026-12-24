@@ -30,17 +30,23 @@ const actions = vi.hoisted(() => ({
     ssoOffered: vi.fn(async () => false)
 }));
 vi.mock("@/app/oauth/login/actions", () => actions);
+vi.mock("@/app/oauth/passkey-place-actions", () => ({
+    passkeyPlace: async () => ({ main: null, onMain: false, related: false })
+}));
 vi.mock("@/app/oauth/login/qr-panel", () => ({ QrSignInPanel: () => null }));
 vi.mock("@/app/oauth/login/account-chooser", () => ({ AccountChooser: () => null }));
 vi.mock("@/app/oauth/enroll/actions", () => ({ pendingEnrollmentAction: vi.fn(async () => null) }));
 vi.mock("@/app/oauth/enroll/enroll-view", () => ({ EnrollView: () => null }));
-vi.mock("@/app/device-account-actions", () => ({ prepareAddAccountAction: vi.fn(async () => undefined) }));
+vi.mock("@/app/device-account-actions", () => ({
+    prepareAddAccountAction: vi.fn(async () => undefined)
+}));
 const opaque = vi.hoisted(() => ({
     signInWithOpaque: vi.fn(),
     knownOnOpaque: vi.fn(async (_email: string) => false as boolean),
     refusedByCheck: vi.fn(() => false as boolean),
     adoptInBackground: vi.fn(async () => undefined),
-    settleInBackground: vi.fn(async () => undefined)
+    settleInBackground: vi.fn(async () => undefined),
+    settledWithin: vi.fn(async () => true as boolean)
 }));
 vi.mock("@/lib/chat/e2ee/sign-in-client", () => opaque);
 
@@ -56,7 +62,9 @@ async function submit(opaqueSignIn: boolean) {
     fireEvent.change(await screen.findByPlaceholderText(/email|username|correo|usuario/i), {
         target: { value: EMAIL }
     });
-    fireEvent.change(document.querySelector('input[type="password"]')!, { target: { value: PASSWORD } });
+    fireEvent.change(document.querySelector('input[type="password"]')!, {
+        target: { value: PASSWORD }
+    });
     fireEvent.submit(document.querySelector("form")!);
 }
 
@@ -80,7 +88,10 @@ describe("signing in with the kill switch thrown", () => {
     });
 
     it("a password the old route refuses gets in over OPAQUE, with nothing moved", async () => {
-        signIn.email.mockResolvedValue({ data: null, error: { status: 401, code: "INVALID_EMAIL_OR_PASSWORD" } });
+        signIn.email.mockResolvedValue({
+            data: null,
+            error: { status: 401, code: "INVALID_EMAIL_OR_PASSWORD" }
+        });
         opaque.signInWithOpaque.mockResolvedValue({ challenged: false });
         await submit(false);
         await waitFor(() => expect(router.push).toHaveBeenCalled());
@@ -93,7 +104,9 @@ describe("signing in with the kill switch thrown", () => {
         signIn.email.mockResolvedValue({ data: null, error: { status: 401 } });
         opaque.signInWithOpaque.mockResolvedValue({ challenged: true });
         await submit(false);
-        await waitFor(() => expect(router.push).toHaveBeenCalledWith(expect.stringMatching(/^\/oauth\/2fa/)));
+        await waitFor(() =>
+            expect(router.push).toHaveBeenCalledWith(expect.stringMatching(/^\/oauth\/2fa/))
+        );
     });
 
     it("a password both refuse is wrong, and a throttle is not retried", async () => {
@@ -122,6 +135,21 @@ describe("signing in with the password lock on", () => {
         await waitFor(() => expect(router.push).toHaveBeenCalled());
         expect(opaque.signInWithOpaque).toHaveBeenCalledTimes(1);
         expect(opaque.adoptInBackground).toHaveBeenCalledWith(EMAIL, PASSWORD, true);
+        expect(opaque.settledWithin).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not leave the page until the account key step is done (BUG-0257)", async () => {
+        let finish: (done: boolean) => void = () => undefined;
+        opaque.settledWithin.mockImplementationOnce(
+            () => new Promise<boolean>((resolve) => (finish = resolve))
+        );
+        opaque.signInWithOpaque.mockResolvedValue({ challenged: false });
+        await submit(true);
+        await waitFor(() => expect(opaque.settledWithin).toHaveBeenCalledTimes(1));
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(router.push).not.toHaveBeenCalled();
+        finish(true);
+        await waitFor(() => expect(router.push).toHaveBeenCalled());
     });
 
     it("an account this browser saw on OPAQUE never sends its password in the clear (VULN-0057)", async () => {
@@ -129,7 +157,9 @@ describe("signing in with the password lock on", () => {
         opaque.knownOnOpaque.mockResolvedValue(true);
         await submit(true);
         await waitFor(() =>
-            expect(document.body.textContent).toMatch(/Invalid email\/username or password|Correo, nombre de usuario o contraseña incorrectos/)
+            expect(document.body.textContent).toMatch(
+                /Invalid email\/username or password|Correo, nombre de usuario o contraseña incorrectos/
+            )
         );
         expect(opaque.knownOnOpaque).toHaveBeenCalledWith(EMAIL);
         expect(signIn.email).not.toHaveBeenCalled();
@@ -141,7 +171,11 @@ describe("signing in with the password lock on", () => {
         opaque.knownOnOpaque.mockResolvedValue(true);
         opaque.refusedByCheck.mockReturnValue(true);
         await submit(true);
-        await waitFor(() => expect(document.body.textContent).toMatch(/couldn't confirm this sign-in|No pudimos confirmar este acceso/));
+        await waitFor(() =>
+            expect(document.body.textContent).toMatch(
+                /couldn't confirm this sign-in|No pudimos confirmar este acceso/
+            )
+        );
         expect(signIn.email).not.toHaveBeenCalled();
         opaque.refusedByCheck.mockReturnValue(false);
     });

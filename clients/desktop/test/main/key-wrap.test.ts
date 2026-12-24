@@ -33,6 +33,16 @@ describe("desktop key wrap", () => {
         expect(openKey(storage(), `${ORIGIN}/chat`, sealed, "win32")).toBe(DATA);
     });
 
+    it("opens the longest value it seals, whatever the store adds on top", () => {
+        const longest = "A".repeat(4096);
+        // DPAPI-sized overhead: a few hundred bytes of blob header before the ciphertext.
+        const padded: SafeStorageLike = { ...storage(), encryptString: (plain) => Buffer.concat([Buffer.alloc(300, 1), storage().encryptString(plain)]), decryptString: (sealed) => storage().decryptString(sealed.subarray(300)) };
+        const sealed = sealKey(padded, PAGE, longest, "win32");
+        expect(sealed!.length).toBeGreaterThan(4096);
+        expect(openKey(padded, ORIGIN, sealed, "win32")).toBe(longest);
+        expect(sealKey(padded, PAGE, "A".repeat(4097), "win32")).toBeNull();
+    });
+
     it("never opens a value sealed for another server", () => {
         const sealed = sealKey(storage(), PAGE, DATA, "win32");
         expect(openKey(storage(), "https://other.example.com/chat", sealed, "win32")).toBeNull();

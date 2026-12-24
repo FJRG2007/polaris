@@ -23,7 +23,7 @@
 import * as actions from "./actions";
 import { keepTexts } from "./opened-sealed";
 import * as sealedVotes from "./sealed-votes";
-import { sealedChatActive } from "@/lib/chat/e2ee/sealed-chat";
+import { useSealedChatActive } from "./sealed-active";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Button, cn } from "@polaris/ui";
 import { useChatStream } from "./use-chat-stream";
@@ -74,8 +74,10 @@ export function PollCard({
     const sealed = shown.sealedVotes === true;
     const [ballots, setBallots] = useState<readonly sealedVotes.OpenedBallot[] | null>(null);
     const [ballotRead, setBallotRead] = useState(0);
+    // Read as a store: a card mounted before sealed chat turned on counts its votes once it does (BUG-0232).
+    const active = useSealedChatActive();
     useEffect(() => {
-        if (!sealed || !sealedChatActive()) return;
+        if (!sealed || !active) return;
         let live = true;
         sealedVotes
             .loadBallots(message.channelId, message.id, poll)
@@ -84,7 +86,7 @@ export function PollCard({
         return () => {
             live = false;
         };
-    }, [sealed, message.channelId, message.id, poll, ballotRead]);
+    }, [active, sealed, message.channelId, message.id, poll, ballotRead]);
     const view = sealed && ballots ? sealedVotes.withBallots(shown, ballots) : shown;
 
     const closed = shown.closed;
@@ -122,7 +124,7 @@ export function PollCard({
         )
     );
     // A sealed poll is never voted on in the clear: without sealed chat on this page it is read only.
-    const mayVote = canPost && !closed && !message.deleted && (!sealed || sealedChatActive());
+    const mayVote = canPost && !closed && !message.deleted && (!sealed || active);
     /** What the bars are a share of. People rather than presses: on a poll that
      *  takes several answers the shares add up past a hundred, which is the
      *  honest reading - "seven of the nine can make Tuesday". */

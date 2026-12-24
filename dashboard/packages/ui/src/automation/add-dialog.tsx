@@ -42,6 +42,8 @@ export interface AddItem {
     readonly label: string;
     /** What it does, in a line. */
     readonly description?: string;
+    /** Words the search matches besides the label: synonyms, in any language. Never shown. */
+    readonly keywords?: string;
     readonly icon?: ReactNode;
 }
 
@@ -84,15 +86,16 @@ type Tab = "target" | "type" | "blocks";
 /** How many search results are listed before "and N more". */
 const SEARCH_LIMIT = 40;
 
-/** Whether `term` is in the item's words, ignoring case and accents. */
-function matches(term: string, ...texts: (string | undefined)[]): boolean {
+/** Whether every word of `term` is in the item's words, ignoring case and accents. */
+export function matchesSearch(term: string, ...texts: (string | undefined)[]): boolean {
     const fold = (text: string) =>
         text
             .normalize("NFD")
             .replace(/\p{Diacritic}/gu, "")
             .toLowerCase();
-    const wanted = fold(term.trim());
-    return texts.some((text) => text !== undefined && fold(text).includes(wanted));
+    const words = fold(term.trim()).split(/\s+/).filter(Boolean);
+    const haystack = fold(texts.filter((text) => text !== undefined).join(" "));
+    return words.length > 0 && words.every((word) => haystack.includes(word));
 }
 
 /** Moves the focus to the next or previous option in `container`. */
@@ -221,14 +224,14 @@ export function AddBlockDialog({
         const hits: { key: string; item: AddItem; run: () => void }[] = [];
         for (const each of groups)
             for (const item of each.items)
-                if (matches(term, item.label, item.description, each.label))
+                if (matchesSearch(term, item.label, item.description, each.label, item.keywords))
                     hits.push({ key: `type:${item.value}`, item, run: () => pick(item.value) });
         for (const item of blocks ?? [])
-            if (matches(term, item.label, item.description))
+            if (matchesSearch(term, item.label, item.description, item.keywords))
                 hits.push({ key: `block:${item.value}`, item, run: () => pick(item.value) });
         for (const each of targets?.groups ?? [])
             for (const item of each.items)
-                if (matches(term, item.label, item.description, each.label))
+                if (matchesSearch(term, item.label, item.description, each.label))
                     hits.push({
                         key: `target:${item.value}`,
                         item: {

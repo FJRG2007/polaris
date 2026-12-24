@@ -31,7 +31,8 @@ import {
     Select,
     Switch,
     cn,
-    settingType
+    settingType,
+    RadioGroup
 } from "@polaris/ui";
 import {
     AccessRulesEditor,
@@ -156,41 +157,26 @@ export function InviteDialog({
                         </div>
 
                         <fieldset className="flex flex-col gap-2">
-                            <legend className={cn(settingType.body, "pb-1")}>{t("usersInvite.method")}</legend>
-                            {METHODS.map((option) => {
-                                const unavailable = option === "magic" && !canSendMail;
-                                return (
-                                    <label
-                                        key={option}
-                                        className={cn(
-                                            settingType.body, "flex cursor-pointer items-start gap-2 rounded-md border p-2 transition-colors",
-                                            method === option
-                                                ? "border-primary bg-primary/5"
-                                                : "border-border hover:bg-muted",
-                                            unavailable && "cursor-not-allowed opacity-60"
-                                        )}
-                                    >
-                                        <input
-                                            type="radio"
-                                            name="invite-method"
-                                            className="mt-1"
-                                            checked={method === option}
-                                            disabled={unavailable}
-                                            onChange={() => setMethod(option)}
-                                        />
-                                        <span className="min-w-0">
-                                            <span className="block">
-                                                {t(`usersInvite.methods.${option}.label`)}
-                                            </span>
-                                            <span className={cn(settingType.hint, "block")}>
-                                                {unavailable
-                                                    ? t("usersInvite.noMail")
-                                                    : t(`usersInvite.methods.${option}.hint`)}
-                                            </span>
-                                        </span>
-                                    </label>
-                                );
-                            })}
+                            <legend className={cn(settingType.body, "pb-1")}>
+                                {t("usersInvite.method")}
+                            </legend>
+                            <RadioGroup
+                                variant="card"
+                                aria-label={t("usersInvite.method")}
+                                value={method}
+                                onValueChange={setMethod}
+                                options={METHODS.map((option) => {
+                                    const unavailable = option === "magic" && !canSendMail;
+                                    return {
+                                        value: option,
+                                        disabled: unavailable,
+                                        label: t(`usersInvite.methods.${option}.label`),
+                                        description: unavailable
+                                            ? t("usersInvite.noMail")
+                                            : t(`usersInvite.methods.${option}.hint`)
+                                    };
+                                })}
+                            />
                         </fieldset>
 
                         <div className="flex flex-col gap-3 border-t border-border pt-3">
@@ -198,7 +184,10 @@ export function InviteDialog({
                                 type="button"
                                 onClick={() => setAdvanced((open) => !open)}
                                 aria-expanded={advanced}
-                                className={cn(settingType.body, "flex items-center gap-1 text-start text-muted-foreground hover:text-foreground")}
+                                className={cn(
+                                    settingType.body,
+                                    "flex items-center gap-1 text-start text-muted-foreground hover:text-foreground"
+                                )}
                             >
                                 <ChevronDown
                                     className={cn(
@@ -214,7 +203,9 @@ export function InviteDialog({
                                     <div className="flex flex-col gap-2">
                                         <div className="flex items-center justify-between gap-3">
                                             <div className="min-w-0">
-                                                <p className={settingType.body}>{t("usersInvite.otp.title")}</p>
+                                                <p className={settingType.body}>
+                                                    {t("usersInvite.otp.title")}
+                                                </p>
                                                 <p className={settingType.hint}>
                                                     {t("usersInvite.otp.hint")}
                                                 </p>
@@ -240,7 +231,9 @@ export function InviteDialog({
 
                                     <div className="flex flex-col gap-2">
                                         <div>
-                                            <p className={settingType.body}>{t("usersInvite.where.title")}</p>
+                                            <p className={settingType.body}>
+                                                {t("usersInvite.where.title")}
+                                            </p>
                                             <p className={settingType.hint}>
                                                 {t("usersInvite.where.hint")}
                                             </p>
@@ -262,7 +255,7 @@ export function InviteDialog({
                         </div>
 
                         {error ? <p className={settingType.error}>{error}</p> : null}
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <Button
                                 type="button"
                                 variant="ghost"
@@ -327,9 +320,7 @@ function IssuedInvite({ issued, onDone }: { issued: Issued; onDone: () => void }
                     {t("usersInvite.issued.sendError", { error: issued.sendError })}
                 </p>
             ) : null}
-            <p className={settingType.hint}>
-                {t("usersInvite.issued.shownOnce")}
-            </p>
+            <p className={settingType.hint}>{t("usersInvite.issued.shownOnce")}</p>
             <div className="flex justify-end">
                 <Button onClick={onDone}>{t("usersInvite.issued.done")}</Button>
             </div>

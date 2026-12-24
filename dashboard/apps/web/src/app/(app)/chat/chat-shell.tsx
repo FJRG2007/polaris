@@ -36,6 +36,7 @@ import { useRef, useMemo, useState, useCallback, type CSSProperties, type ReactN
 import { ChatProvider, useChat, type ChatAllowances } from "./chat-context";
 import * as readMarks from "@/lib/chat/read-marks";
 import * as sealedChat from "@/lib/chat/e2ee/sealed-chat";
+import { DEVICE_KEY_EVENT } from "@/components/device-key-handover";
 
 /**
  * What the conversation list may be narrowed and widened to.
@@ -223,6 +224,8 @@ function ChatColumns({ children }: { children: ReactNode }) {
                     refreshChannels();
                 // Sealed chat (BUG-0103): a device here is waiting for keys this one may hold, or this
                 // account was just given keys - what was waiting on them opens now.
+                // A device of this account asked for its end-to-end key, or such a request was answered.
+                if (frame.kind === "device-key") window.dispatchEvent(new Event(DEVICE_KEY_EVENT));
                 if (frame.kind === "keys") {
                     if (frame.wanted) sealedChat.answerKeyRequest(frame.channelId);
                     else sealedChat.keysArrived(frame.channelId);

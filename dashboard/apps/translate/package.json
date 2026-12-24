@@ -6,6 +6,7 @@
     "description": "Translate: text between languages, in the browser, on Polar's model or with DeepL and Google Cloud keys. An installable Polaris app.",
     "polaris": {
         "id": "translate",
+        "hostApi": "1.8",
         "extension": "src/lib/translate-extension.ts#translateExtension",
         "integrations": {
             "screenKinds": [
@@ -57,6 +58,78 @@
                     "en-US": "Translate text between languages",
                     "es-ES": "Traduce texto entre idiomas"
                 }
+            },
+            "keywords": [],
+            "sections": [
+                {
+                    "label": {
+                        "en-US": "Translate",
+                        "es-ES": "Traductor"
+                    },
+                    "path": "/translate",
+                    "icon": "Languages",
+                    "permission": "translate.use",
+                    "keywords": [
+                        {
+                            "en-US": "translation",
+                            "es-ES": "traducción"
+                        },
+                        {
+                            "en-US": "detect language",
+                            "es-ES": "detectar idioma"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Glossaries",
+                        "es-ES": "Glosarios"
+                    },
+                    "path": "/translate/glossaries",
+                    "icon": "BookOpen",
+                    "permission": "translate.use",
+                    "keywords": [
+                        {
+                            "en-US": "glossary",
+                            "es-ES": "glosario"
+                        },
+                        {
+                            "en-US": "terms",
+                            "es-ES": "términos"
+                        },
+                        {
+                            "en-US": "never translate",
+                            "es-ES": "no traducir"
+                        }
+                    ]
+                }
+            ],
+            "permissionDefs": [],
+            "events": [],
+            "automationSteps": [],
+            "automationNodes": [],
+            "notificationKinds": [],
+            "mcpTools": [],
+            "mcpSearch": [],
+            "mcpResources": [],
+            "mcpPrompts": [],
+            "polarTools": [],
+            "launcherCommands": [],
+            "chatCommands": [],
+            "chatComponents": [],
+            "deepLinks": [],
+            "auditTypes": [],
+            "userSettingsAt": null,
+            "apiRoutes": [
+                "/api/translate"
+            ],
+            "provides": {
+                "overviewCards": [],
+                "deckActions": [],
+                "automationNodes": [],
+                "backupSources": [],
+                "favorites": false,
+                "searchRecords": false
             }
         }
     },

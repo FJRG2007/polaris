@@ -264,3 +264,81 @@ describe("the notices a call has", () => {
         expect(noticesOf(callWith({})).top?.cause).toBe("line");
     });
 });
+
+/**
+ * A notice nobody could close: "Your camera is busy" stayed over the call with
+ * no X until the call ended. Every line closes now, stays closed while it stands,
+ * and comes back when it is news - another sentence, or the same one again after
+ * it had gone. See BUG-0328.
+ */
+describe("closing a call notice", () => {
+    function live(initial: Partial<CallState>) {
+        let call = callWith(initial);
+        const hook = renderHook(() => useCallNotices(call), { wrapper: MessagesWrapper });
+        return {
+            hook,
+            set(patch: Partial<CallState>) {
+                call = callWith(patch);
+                hook.rerender();
+            }
+        };
+    }
+
+    it("an error said by the call can be closed, and stays closed while it stands", () => {
+        const { hook, set } = live({ error: "Your camera is busy." });
+        expect(hook.result.current.top?.dismiss).toBeTypeOf("function");
+        act(() => hook.result.current.top?.dismiss?.());
+        expect(hook.result.current.top).toBeNull();
+        set({ error: "Your camera is busy." });
+        expect(hook.result.current.top).toBeNull();
+    });
+
+    it("a different sentence is shown again", () => {
+        const { hook, set } = live({ error: "Your camera is busy." });
+        act(() => hook.result.current.top?.dismiss?.());
+        set({ error: "Polaris could not reach your screen." });
+        expect(hook.result.current.top?.short).toBe("Polaris could not reach your screen.");
+    });
+
+    it("the same sentence is shown again once it had gone", () => {
+        const { hook, set } = live({ error: "Your camera is busy." });
+        act(() => hook.result.current.top?.dismiss?.());
+        set({ error: "" });
+        set({ error: "Your camera is busy." });
+        expect(hook.result.current.top?.short).toBe("Your camera is busy.");
+    });
+
+    it("a notice with a closer of its own keeps it", () => {
+        noAudio.warning = true;
+        const { hook } = live({});
+        act(() => hook.result.current.top?.dismiss?.());
+        expect(noAudio.dismiss).toHaveBeenCalledTimes(1);
+    });
+
+    it("closing the line about the microphone leaves the microphone marked", () => {
+        const { hook } = live({
+            audio: {
+                ok: false,
+                blame: "fault",
+                farEnd: false,
+                headline: "Your microphone is not being sent.",
+                fix: "",
+                lines: [],
+                link: "connected",
+                mic: "unpublished"
+            } as CallState["audio"]
+        });
+        act(() => hook.result.current.top?.dismiss?.());
+        expect(hook.result.current.top).toBeNull();
+        expect(hook.result.current.mic?.id).toBe("diagnosis");
+    });
+
+    it("draws the close button on the line and closes it from there", () => {
+        function Room({ call }: { call: CallState }) {
+            return <CallNoticeStrip order={useCallNotices(call)} />;
+        }
+        render(<Room call={callWith({ error: "Your camera is busy." })} />, { wrapper: MessagesWrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+        expect(screen.queryByRole("alert")).toBeNull();
+    });
+});

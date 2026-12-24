@@ -103,8 +103,8 @@ export function MapDownloadNotice({
                 className="flex flex-wrap items-center gap-2 rounded-md border border-danger-edge bg-danger-soft px-3 py-2 text-sm"
             >
                 <TriangleAlert className="size-4 shrink-0 text-danger" />
-                <span className="min-w-0 flex-1 text-danger">{t(FAILURE_KEYS[status.reason])}</span>
-                <Button size="sm" variant="outline" onClick={onRetry} disabled={retrying}>
+                <span className="min-w-0 flex-[1_1_16rem] text-danger">{t(FAILURE_KEYS[status.reason])}</span>
+                <Button className="ms-auto" size="sm" variant="outline" onClick={onRetry} disabled={retrying}>
                     <RefreshCw className="size-4" /> {t("mapDownload.retry")}
                 </Button>
             </div>

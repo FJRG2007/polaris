@@ -20,7 +20,7 @@ import { toolLine } from "@/lib/polar/step-words";
 import { isHiddenStep } from "@/lib/polar/code-steps";
 import { compactionOf } from "@/lib/polar/compaction";
 import { withoutPseudoToolCalls } from "@/lib/polar/pseudo-tools";
-import { isVisualPart, visualPartMarkdown } from "@/lib/polar/visuals";
+import { isUiPart, isVisualPart, visualPartMarkdown } from "@/lib/polar/visuals";
 import { createZipStream, type ZipSource } from "@/lib/zip-stream";
 
 /** Most messages one exported chat carries; the newest ones. */
@@ -121,7 +121,7 @@ function partsMarkdown(parts: readonly unknown[], names: ExportNames): string {
             lines.push(
                 `> ${names.file(typeof part.filename === "string" ? part.filename : names.attachment)}`
             );
-        } else if (isVisualPart(part)) {
+        } else if (isVisualPart(part) || isUiPart(part)) {
             // A view Polar drew is kept as its Markdown; one that never drew is left out.
             const visual = visualPartMarkdown(part as never);
             if (visual) lines.push(visual);

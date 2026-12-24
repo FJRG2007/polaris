@@ -382,7 +382,7 @@ export function NewEventCard({
                                 }))}
                             />
                         )}
-                        <div className="flex items-center justify-end gap-2">
+                        <div className="flex flex-wrap items-center justify-end gap-2">
                             <Button type="button" size="sm" variant="ghost" onClick={onMore}>
                                 {t("popover.more")}
                             </Button>
@@ -404,7 +404,7 @@ export function NewEventCard({
                                 {creation.error}
                             </p>
                         ) : null}
-                        <div className="flex items-center justify-end gap-2">
+                        <div className="flex flex-wrap items-center justify-end gap-2">
                             <Button
                                 type="button"
                                 size="sm"
@@ -429,7 +429,7 @@ export function NewEventCard({
                 ) : (
                     <>
                         <p className="text-xs text-muted-foreground">{t("popover.bookingHint")}</p>
-                        <div className="flex items-center justify-end gap-2">
+                        <div className="flex flex-wrap items-center justify-end gap-2">
                             <Button type="submit" size="sm">
                                 {t("popover.setUpBooking")}
                             </Button>

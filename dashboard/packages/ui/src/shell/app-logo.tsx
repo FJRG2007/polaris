@@ -266,6 +266,32 @@ const LOGOS: Readonly<Record<string, LogoDefinition>> = {
             </>
         )
     },
+    // A stack of coins with one standing in front, its rim drawn in.
+    finance: {
+        palette: ["#BEF264", "#84CC16", "#4D7C0F"],
+        draw: ({ base, face }) => (
+            <>
+                <rect x="4" y="22.5" width="16" height="5.5" rx="2.75" fill={base} />
+                <rect x="4" y="16.5" width="16" height="5.5" rx="2.75" fill={base} />
+                <rect x="4" y="10.5" width="16" height="5.5" rx="2.75" fill={base} />
+                <circle cx="20.5" cy="17.5" r="7.5" fill={face} />
+                <circle cx="20.5" cy="17.5" r="4.2" fill="none" stroke={WHITE} strokeWidth="2.6" opacity="0.9" />
+            </>
+        )
+    },
+    // A monitor on its stand, a desktop window open on it.
+    "remote-desktops": {
+        palette: ["#BAE6FD", "#38BDF8", "#0369A1"],
+        draw: ({ base, face }) => (
+            <>
+                <rect x="3" y="5" width="26" height="17" rx="3" fill={base} />
+                <rect x="7" y="9" width="13" height="9" rx="1.5" fill={WHITE} opacity="0.9" />
+                <path d="M7 11.2h13" stroke={face} strokeWidth="1.6" />
+                <path d="M13 22h6l1.2 4.2h-8.4z" fill={face} />
+                <rect x="9" y="25.6" width="14" height="2.4" rx="1.2" fill={face} />
+            </>
+        )
+    },
     // A status page: a header and a row of uptime bars.
     "status-pages": {
         palette: ["#6EE7B7", "#10B981", "#047857"],
@@ -436,6 +462,16 @@ const LOGOS: Readonly<Record<string, LogoDefinition>> = {
                 <circle cx="10" cy="21.5" r="1.8" fill={face} />
                 <circle cx="16" cy="21.5" r="1.8" fill={face} />
                 <circle cx="22" cy="21.5" r="1.8" fill={face} />
+            </>
+        )
+    },
+    // The firewall: a shield with a tick, what got through was let in.
+    firewall: {
+        palette: ["#FCA5A5", "#DC2626", "#991B1B"],
+        draw: ({ base, face }) => (
+            <>
+                <path d="M16 3.5l10 3.8v7.7c0 6.2-4.2 11.2-10 13.5C10.2 26.2 6 21.2 6 15V7.3z" fill={base} />
+                <path d="M11.2 15.4l3.4 3.4 6.2-6.6" {...LINE} stroke={face} strokeWidth={2.8} />
             </>
         )
     },

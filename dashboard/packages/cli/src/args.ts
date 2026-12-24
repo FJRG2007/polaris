@@ -55,6 +55,25 @@ export interface Flags {
     readonly pane?: string;
     /** `plr terminal run`: the action's parameters, as a JSON object. */
     readonly params?: string;
+    /** `plr share`: carry raw TCP or UDP instead of HTTP. */
+    readonly tcp: boolean;
+    readonly udp: boolean;
+    /** `plr share`: the share's name (the first label of its address). */
+    readonly name?: string;
+    /** `plr share`: ask for a password visitors must type (never on the command line). */
+    readonly password: boolean;
+    /** `plr share`: only members of an organization, signed in to Polaris. */
+    readonly orgOnly: boolean;
+    /** `plr share`: which organization, when you are in more than one. */
+    readonly org?: string;
+    /** `plr share`: anybody with the address, on purpose. */
+    readonly public: boolean;
+    /** `plr share`: how long it lasts, e.g. 30m, 2h, 7d. */
+    readonly expires?: string;
+    /** `plr share`: keep it after this command ends, until stopped or expired. */
+    readonly keep: boolean;
+    /** `plr share`: the public server, by id; this Polaris's own machine otherwise. */
+    readonly server?: string;
 }
 
 /** `--output-format`, as `claude -p` takes it (https://code.claude.com/docs/en/headless). */
@@ -93,7 +112,17 @@ const OPTIONS = {
     window: { type: "string" },
     tab: { type: "string" },
     pane: { type: "string" },
-    params: { type: "string" }
+    params: { type: "string" },
+    tcp: { type: "boolean" },
+    udp: { type: "boolean" },
+    name: { type: "string" },
+    password: { type: "boolean" },
+    "org-only": { type: "boolean" },
+    org: { type: "string" },
+    public: { type: "boolean" },
+    expires: { type: "string" },
+    keep: { type: "boolean" },
+    server: { type: "string" }
 } as const;
 
 /** The largest tail the server accepts. */
@@ -163,7 +192,17 @@ export function parse(argv: readonly string[]): Parsed {
             window: typeof values.window === "string" ? values.window : undefined,
             tab: typeof values.tab === "string" ? values.tab : undefined,
             pane: typeof values.pane === "string" ? values.pane : undefined,
-            params: typeof values.params === "string" ? values.params : undefined
+            params: typeof values.params === "string" ? values.params : undefined,
+            tcp: values.tcp === true,
+            udp: values.udp === true,
+            name: typeof values.name === "string" ? values.name : undefined,
+            password: values.password === true,
+            orgOnly: values["org-only"] === true,
+            org: typeof values.org === "string" ? values.org : undefined,
+            public: values.public === true,
+            expires: typeof values.expires === "string" ? values.expires : undefined,
+            keep: values.keep === true,
+            server: typeof values.server === "string" ? values.server : undefined
         }
     };
 }

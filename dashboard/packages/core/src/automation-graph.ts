@@ -1063,6 +1063,19 @@ export const CORE_NODE_CONFIGS = {
         ),
         items: text(500).default("")
     }),
+    /**
+     * One action of an automation package (`automation-packages.ts`), pinned
+     * to the version it was built with so a newer package never changes it.
+     * `input` is checked against that version's declared fields by the server;
+     * `connectionId` is the automation secret holding the service credential.
+     */
+    "core.package": z.object({
+        package: z.string().regex(/^[a-z][a-z0-9-]{1,47}$/, "packageRequired"),
+        action: z.string().regex(/^[a-z][a-zA-Z0-9]{0,47}$/, "packageRequired"),
+        version: z.number().int().min(1).max(1000),
+        connectionId: z.union([z.literal(""), secretRef]).default(""),
+        input: z.record(z.string().max(40), z.unknown()).default({})
+    }),
     "core.aiWrite": aiWriteConfigSchema,
     "core.aiAgent": aiAgentConfigSchema,
     "core.aiDecide": aiDecideConfigSchema,
@@ -1121,6 +1134,8 @@ export const CORE_NODE_META: Readonly<Record<CoreNodeType, CoreNodeMeta>> = {
     // Reads its input and nothing else: the same items give the same answer.
     "core.code": { role: "action", ports: [], idempotent: true },
     // A model's answer differs every time, and every ask is spent.
+    // Whether a package action may run twice is its own (`idempotent`); the node assumes not.
+    "core.package": { role: "action", ports: [], idempotent: false },
     "core.aiWrite": { role: "action", ports: [], idempotent: false },
     "core.aiAgent": { role: "action", ports: [], idempotent: false },
     // Its ports are its outcomes: see nodePorts.
@@ -2196,6 +2211,62 @@ export function appTemplateView(
     if (!template) return null;
     const words = template.words[locale] ?? template.words["en-US"]!;
     return { app: template.app, event: template.event, ...words };
+}
+
+/**
+ * A template an app builds in its own screens (it starts from a device or a
+ * room only the app can pick): in the gallery beside the others, and picking it
+ * opens `href`, a path inside the app, instead of creating a graph here.
+ */
+export interface AppTemplateLinkDefinition {
+    /** `<name>`, offered as `<app id>.<name>`. */
+    readonly key: string;
+    /** A path inside the app, opened when the template is picked. */
+    readonly href: string;
+    /** What the reader needs to hold for it to be offered. */
+    readonly permission: string;
+    /** Its words in every language the manifest has, `en-US` always among them. */
+    readonly words: Readonly<Record<string, { name: string; description: string }>>;
+}
+
+interface RegisteredTemplateLink extends AppTemplateLinkDefinition {
+    readonly app: string;
+}
+
+const templateLinkRegistry = ((globalThis as Record<symbol, unknown>)[Symbol.for("polaris.automation.app-template-links")] ??=
+    new Map()) as Map<string, RegisteredTemplateLink>;
+
+/** A path inside the app: one slash, no host, no traversal, an optional plain query. */
+const TEMPLATE_HREF = /^\/[a-zA-Z0-9][a-zA-Z0-9/_-]*(\?[a-zA-Z0-9=&_-]*)?$/;
+
+/** Register (or replace) the templates an app opens in its own screens. */
+export function registerAppTemplateLinks(app: string, definitions: readonly AppTemplateLinkDefinition[]): void {
+    for (const [key, link] of templateLinkRegistry) if (link.app === app) templateLinkRegistry.delete(key);
+    for (const definition of definitions) {
+        if (!TEMPLATE_NAME.test(definition.key) || !definition.words["en-US"] || !TEMPLATE_HREF.test(definition.href)) continue;
+        templateLinkRegistry.set(`${app}.${definition.key}`, { ...definition, app });
+    }
+}
+
+/** Forget every app's template links except those of `keep`. */
+export function retainAppTemplateLinks(keep: Iterable<string>): void {
+    const kept = new Set(keep);
+    for (const [key, link] of templateLinkRegistry) if (!kept.has(link.app)) templateLinkRegistry.delete(key);
+}
+
+/** The template links of installed apps in `locale` (English where a language has none), with the permission each asks. */
+export function appTemplateLinks(locale: string): {
+    key: string;
+    app: string;
+    href: string;
+    permission: string;
+    name: string;
+    description: string;
+}[] {
+    return [...templateLinkRegistry].map(([key, link]) => {
+        const words = link.words[locale] ?? link.words["en-US"]!;
+        return { key, app: link.app, href: link.href, permission: link.permission, ...words };
+    });
 }
 
 /**

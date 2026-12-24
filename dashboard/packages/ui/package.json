@@ -11,6 +11,10 @@
         },
         "./styles.css": "./src/styles/tokens.css",
         "./preset": "./src/tailwind-preset.ts",
+        "./title-tooltips": {
+            "types": "./src/lib/title-tooltips.ts",
+            "import": "./src/lib/title-tooltips.ts"
+        },
         "./zoom": {
             "types": "./src/lib/zoom.ts",
             "import": "./src/lib/zoom.ts"
@@ -155,6 +159,10 @@
             "types": "./src/downloads/account/model-marks.tsx",
             "import": "./src/downloads/account/model-marks.tsx"
         },
+        "./account-downloads/service-marks": {
+            "types": "./src/downloads/account/service-marks.tsx",
+            "import": "./src/downloads/account/service-marks.tsx"
+        },
         "./account-downloads/brand-icons": {
             "types": "./src/downloads/account/brand-icons.tsx",
             "import": "./src/downloads/account/brand-icons.tsx"
@@ -214,6 +222,10 @@
         "./search-panel": {
             "types": "./src/search/search-panel.tsx",
             "import": "./src/search/search-panel.tsx"
+        },
+        "./calculation-card": {
+            "types": "./src/search/calculation-card.tsx",
+            "import": "./src/search/calculation-card.tsx"
         },
         "./search-match": {
             "types": "./src/search/search-match.ts",
@@ -283,10 +295,10 @@
         "react-dom": "^19"
     },
     "devDependencies": {
-        "@types/react": "19.0.7",
-        "@types/react-dom": "19.0.3",
-        "react": "19.0.8",
-        "react-dom": "19.0.8",
+        "@types/react": "19.3.3",
+        "@types/react-dom": "19.3.0",
+        "react": "19.3.1",
+        "react-dom": "19.3.1",
         "tailwindcss": "3.4.17"
     }
 }

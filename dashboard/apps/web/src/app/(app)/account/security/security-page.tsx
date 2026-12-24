@@ -14,15 +14,19 @@
  * never going to be accepted.
  */
 
+import { passkeysPage } from "@/lib/account-lists/passkeys";
+import { passkeySummaryOf } from "@/lib/passkey-directory";
+import { PASSKEY_FILTER_ALL, passkeyListSchema } from "@/lib/account-lists/filters";
 import { cn, settingType } from "@polaris/ui";
 import { loadTwoFactorPolicy } from "@/lib/two-factor-policy-store";
 import { auth } from "@/lib/auth";
 import { prisma } from "@polaris/db";
 import { requireUser } from "@/lib/session";
 import { SecurityView, type SecurityPart } from "./security-view";
-import { listPasskeys } from "./passkey-actions";
 import { getAuthMailStatus } from "@/lib/auth-mail";
+import { getVault } from "@/lib/vault/account";
 import { getSuccessor } from "@/lib/successor-service";
+import { securityRecommendations } from "@/lib/security-recommendations";
 import { Messages } from "@/components/i18n/messages";
 import { getTranslations } from "@/lib/i18n/request";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
@@ -30,15 +34,28 @@ import { currentDeviceStanding } from "@/lib/device-grace";
 import { listUserSessions } from "@/lib/session-directory";
 import { accountLifecycle } from "@/lib/account-lifecycle";
 import { getInstanceSecurity } from "@/lib/instance-security";
+import {
+    getInstanceAlwaysAsk,
+    getInstanceSecurityProfile,
+    securityProfileOf
+} from "@/lib/security-profile";
+import { SecurityProfileCard } from "./security-profile-card";
+import { accountSecurityFloor } from "@/lib/security-profile-floor";
+import { SignInRiskCard } from "./sign-in-risk-card";
+import { RiskStatus } from "@/components/session-risk/risk-status";
+import { recentRiskDecisions, sessionRiskStatus } from "@/lib/session-risk/engine";
 import type { ConnectedSignIn } from "./connected-sign-in-card";
 import { describeTwoFactorMethods } from "@/lib/two-factor-delivery";
-import { CONNECTION_PROVIDERS, findConnectionProvider } from "@polaris/core";
+import { CONNECTION_PROVIDERS, findConnectionProvider, accountProfileView } from "@polaris/core";
+import { passkeyFloor } from "@/lib/passkey-floor";
 import { connectionSignInAllowed, listConnections } from "@/lib/connections/store";
 import {
+    ADVANCED_PROTECTION_MIN_PASSKEYS,
     backupCodesRemaining,
     countTrustedDevices,
     getUserSecurity,
     listSecurityQuestions,
+    sessionOpenedWithPasskey,
     twoFactorEnabled,
     type DeviceStanding
 } from "@polaris/auth";
@@ -73,19 +90,23 @@ async function connectedSignIns(userId: string): Promise<ConnectedSignIn[]> {
     );
     // A typed name is not an account anybody signed in to, so it is not offered
     // as a way in - a switch beside it would be one that can never turn on.
-    return linked.filter((account) => account.method !== "manual").map((account) => {
-        const provider = findConnectionProvider(account.provider);
-        return {
-            id: account.id,
-            provider: account.provider,
-            providerName: provider?.name ?? account.provider,
-            label: account.label,
-            signInEnabled: account.signInEnabled,
-            allowedHere: allowed.get(account.provider) ?? false,
-            warning: provider?.signInWarning
-        };
-    });
+    return linked
+        .filter((account) => account.method !== "manual")
+        .map((account) => {
+            const provider = findConnectionProvider(account.provider);
+            return {
+                id: account.id,
+                provider: account.provider,
+                providerName: provider?.name ?? account.provider,
+                label: account.label,
+                signInEnabled: account.signInEnabled,
+                allowedHere: allowed.get(account.provider) ?? false,
+                warning: provider?.signInWarning
+            };
+        });
 }
+
+const PASSKEYS_UNNARROWED = { query: "", filter: PASSKEY_FILTER_ALL };
 
 /** Each page's heading, by the keys it reads in `accountSecurity`. */
 const HEADINGS = {
@@ -114,12 +135,24 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
         lifecycle,
         account,
         t,
-        twoFactorPolicy
+        twoFactorPolicy,
+        vault,
+        optIn,
+        passkeySession,
+        instanceProfile,
+        profile,
+        session,
+        instanceAlwaysAsk,
+        floor,
+        riskStatus,
+        riskDecisions,
+        profileFloor,
+        passkeysFirst
     ] = await Promise.all([
         getUserSecurity(user.id),
         listSecurityQuestions(user.id),
         twoFactorEnabled(user.id),
-        listPasskeys(),
+        passkeySummaryOf(user.id),
         describeTwoFactorMethods(user.id),
         // Approving a sign-in is done from another open session, so the card says
         // how many there are rather than offering a gate with nothing behind it.
@@ -146,20 +179,95 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
         // about a concept.
         prisma.user.findUnique({ where: { id: user.id }, select: { username: true } }),
         getTranslations("accountSecurity"),
-        loadTwoFactorPolicy(user.id)
+        loadTwoFactorPolicy(user.id),
+        // Whether this account's own vault could hold the secret being created,
+        // which it must not: the vault is unlocked by the factor it would hold.
+        getVault(user.id),
+        // The two opt-in switches, read on their own: neither belongs to the
+        // settings object every other control is drawn from.
+        prisma.userSecurity.findUnique({
+            where: { userId: user.id },
+            select: { advancedProtectionAt: true, polarLockdown: true, alwaysAskSecondStep: true }
+        }),
+        sessionOpenedWithPasskey(user.sessionId),
+        // The security profile: the instance's floor, what the account is held
+        // to, and when this session began, to say whether it follows it yet.
+        getInstanceSecurityProfile(),
+        securityProfileOf(user.id),
+        prisma.session.findUnique({ where: { id: user.sessionId }, select: { createdAt: true } }),
+        getInstanceAlwaysAsk(),
+        // How many passkeys must stay on, for the switch that turns one off.
+        passkeyFloor(user.id),
+        // The risk engine's view of this session and its recent decisions.
+        sessionRiskStatus(user.sessionId),
+        part === "sign-in" ? recentRiskDecisions(user.id).catch(() => []) : Promise.resolve([]),
+        // The loosest the account's own profile may be, for Custom's locked rules.
+        accountSecurityFloor(user.isAdmin),
+        // The passkeys table's first page, so it paints with the screen.
+        part === "passkeys"
+            ? passkeysPage(user.id, passkeyListSchema.parse(PASSKEYS_UNNARROWED), null)
+            : Promise.resolve(undefined)
     ]);
     const lock = standing.settled ? undefined : { reason: waitMessage(standing, t) };
+    const activeKeys = passkeys.enabled;
+    // The card offers the levels and Custom only. An account with no profile, one
+    // that always asks for the second step, or one that enrolled in advanced
+    // protection on its own reads as Custom with the rules it is already held to.
+    const { level: effectiveLevel, rules: effectiveRules } = accountProfileView({
+        profile,
+        floor: profileFloor,
+        enrolled: Boolean(optIn?.advancedProtectionAt),
+        ownAlwaysAsk: optIn?.alwaysAskSecondStep === true
+    });
 
     return (
         <div className="mx-auto flex w-full max-w-7xl flex-col gap-4">
             <div>
-                <h1 className="text-[1.0625rem] font-semibold tracking-tight">{t(HEADINGS[part].title)}</h1>
-                <p className={cn(settingType.body, "text-muted-foreground")}>{t(HEADINGS[part].intro)}</p>
+                <div className="flex items-center justify-between gap-2">
+                    <h1 className="min-w-0 text-[1.0625rem] font-semibold tracking-tight">
+                        {t(HEADINGS[part].title)}
+                    </h1>
+                    <Messages namespaces={["accountSecurity"]}>
+                        <RiskStatus status={riskStatus} />
+                    </Messages>
+                </div>
+                <p className={cn(settingType.body, "text-muted-foreground")}>
+                    {t(HEADINGS[part].intro)}
+                </p>
             </div>
             <Messages namespaces={["accountSecurity", "validation"]}>
+                {part === "sign-in" ? (
+                    <SecurityProfileCard
+                        lock={lock}
+                        state={{
+                            effective: effectiveLevel,
+                            effectiveRules,
+                            instance: instanceProfile?.level ?? "off",
+                            floor: profileFloor,
+                            fromInstance:
+                                effectiveLevel !== "custom" &&
+                                profile !== null &&
+                                profile.level === instanceProfile?.level &&
+                                profile.since.getTime() === instanceProfile.since.getTime(),
+                            sessionPredates:
+                                profile !== null &&
+                                session !== null &&
+                                session.createdAt.getTime() < profile.since.getTime(),
+                            hasTwoFactor,
+                            hasPasskey: activeKeys > 0,
+                            passkeys: activeKeys,
+                            minPasskeys: ADVANCED_PROTECTION_MIN_PASSKEYS,
+                            passkeySession,
+                            instanceAlwaysAsk,
+                            ownAlwaysAsk: optIn?.alwaysAskSecondStep === true,
+                            noProfile: profile === null
+                        }}
+                    />
+                ) : null}
                 <SecurityView
                     part={part}
                     lock={lock}
+                    vaultHere={vault !== null}
                     account={user.email}
                     newDeviceGraceDays={settings.newDeviceGraceDays}
                     hasPin={settings.hasPin}
@@ -179,6 +287,8 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
                     backupCodesRemaining={backupCodes}
                     questions={questions.map((entry) => entry.question)}
                     passkeys={passkeys}
+                    passkeyFloor={floor.floor}
+                    passkeysFirst={passkeysFirst}
                     twoFactorMethods={methods}
                     trustedDevices={trustedDevices}
                     twoFactorPreferred={settings.twoFactorPreferred}
@@ -189,6 +299,18 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
                         enforced: instancePolicy.challengeConnectionSignIn
                     }}
                     otherSessions={sessions.filter((session) => !session.current).length}
+                    advanced={{
+                        polarLockdown: optIn?.polarLockdown === true,
+                        recommendations: securityRecommendations({
+                            sessions,
+                            passkeys: passkeys.enabled,
+                            twoFactorEnabled: hasTwoFactor,
+                            backupCodesRemaining: backupCodes ?? 0,
+                            hasSuccessor: successor !== null,
+                            advancedEnrolled: effectiveRules.advancedProtection,
+                            advancedMinPasskeys: ADVANCED_PROTECTION_MIN_PASSKEYS
+                        })
+                    }}
                     successor={
                         successor
                             ? {
@@ -199,6 +321,7 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
                             : null
                     }
                 />
+                {part === "sign-in" ? <SignInRiskCard decisions={riskDecisions} /> : null}
             </Messages>
         </div>
     );

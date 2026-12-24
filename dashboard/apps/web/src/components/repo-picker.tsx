@@ -11,6 +11,10 @@
  * makes a public repository nobody here owns reachable, including with GitHub not
  * connected at all.
  *
+ * A switcher narrows everything to one account or organization - the ones the
+ * connected GitHub reaches - for the list, the local matching and the search
+ * on GitHub alike. The last few repositories picked are offered first.
+ *
  * The two reads are props rather than imports because each app gates them on its
  * own permission - Deploy on `deploy.manage`, Agents on `agents.manage`, Runners
  * on its own - and a picker that reached for one of them would hand every screen
@@ -18,9 +22,10 @@
  */
 
 import { searchItems, type SearchField } from "@polaris/core/search-text";
-import { Button, Input } from "@polaris/ui";
+import { Button, Input, SearchableSelect } from "@polaris/ui";
 import { GitHubMark } from "@/components/brand-icons";
 import { externalGitUrl } from "@/lib/repo-reference";
+import { accountsOf, inAccount, withRecent } from "@/lib/repo-picker-accounts";
 import { Globe, Loader2, Lock, RefreshCw, Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -56,13 +61,42 @@ const SEARCH_DEBOUNCE_MS = 350;
 const listCache = new Map<string, RepoListResult>();
 const searchCache = new Map<string, PickerRepo[]>();
 
+/** What the switcher stores for "every account". */
+const ALL_ACCOUNTS = "__all__";
+
+const recentKey = (cacheKey: string) => `polaris:repo-picker:recent:${cacheKey}`;
+
+/** The repositories picked here before, newest first. Never throws: storage may be off. */
+function readRecent(cacheKey: string): PickerRepo[] {
+    try {
+        const parsed: unknown = JSON.parse(window.localStorage.getItem(recentKey(cacheKey)) ?? "[]");
+        if (!Array.isArray(parsed)) return [];
+        return parsed.filter(
+            (entry): entry is PickerRepo =>
+                typeof entry?.fullName === "string" &&
+                typeof entry?.defaultBranch === "string" &&
+                typeof entry?.private === "boolean"
+        );
+    } catch {
+        return [];
+    }
+}
+
+function writeRecent(cacheKey: string, repos: readonly PickerRepo[]): void {
+    try {
+        window.localStorage.setItem(recentKey(cacheKey), JSON.stringify(repos));
+    } catch {
+        // Not remembered; the pick itself still happened.
+    }
+}
+
 export interface RepoPickerProps {
     /** Names the session cache. One per screen. */
     cacheKey: string;
     /** The connected account's own repositories. */
     list: () => Promise<RepoListResult>;
     /** Anything the loaded list does not hold, asked of GitHub. */
-    search: (query: string) => Promise<{ repos: PickerRepo[] }>;
+    search: (query: string, owner?: string) => Promise<{ repos: PickerRepo[] }>;
     onPick: (repo: PickerRepo) => void;
     /** Offered when the input is a clonable git URL outside GitHub. Without this
      *  the picker only ever answers with a GitHub repository. */
@@ -95,6 +129,8 @@ export function RepoPicker({
     const [query, setQuery] = useState("");
     const [found, setFound] = useState<PickerRepo[]>([]);
     const [searching, setSearching] = useState(false);
+    const [owner, setOwner] = useState<string | null>(null);
+    const [recent, setRecent] = useState<PickerRepo[]>([]);
 
     // The action props are recreated on every render of the caller, so they are
     // read through a ref: depending on them would re-run the load on every
@@ -129,13 +165,27 @@ export function RepoPicker({
         load(false);
     }, [load]);
 
+    // Read after mount: the server render has no storage to read.
+    useEffect(() => setRecent(readRecent(cacheKey)), [cacheKey]);
+
+    const pick = (repo: PickerRepo) => {
+        const next = withRecent(recent, repo);
+        setRecent(next);
+        writeRecent(cacheKey, next);
+        onPick(repo);
+    };
+
     const trimmed = query.trim();
     const external = onPickUrl ? externalGitUrl(trimmed) : null;
 
-    const mine = useMemo(
-        () => (trimmed ? searchItems(repos, trimmed, REPO_FIELDS, { limit: 20 }) : repos),
-        [repos, trimmed]
-    );
+    const accounts = useMemo(() => accountsOf(repos), [repos]);
+    const inScope = useMemo(() => inAccount(repos, owner), [repos, owner]);
+    const recentHere = useMemo(() => (trimmed ? [] : inAccount(recent, owner)), [recent, owner, trimmed]);
+    const mine = useMemo(() => {
+        if (trimmed) return searchItems(inScope, trimmed, REPO_FIELDS, { limit: 20 });
+        const shown = new Set(recentHere.map((repo) => repo.fullName));
+        return inScope.filter((repo) => !shown.has(repo.fullName));
+    }, [inScope, trimmed, recentHere]);
 
     // Ask GitHub for whatever the loaded list does not already hold. A URL that is
     // not GitHub's is nothing to search for - it is the answer already.
@@ -146,7 +196,8 @@ export function RepoPicker({
             setSearching(false);
             return;
         }
-        const stored = searchCache.get(term);
+        const cacheAt = `${owner ?? ""}\n${term}`;
+        const stored = searchCache.get(cacheAt);
         if (stored) {
             setFound(stored);
             setSearching(false);
@@ -156,9 +207,9 @@ export function RepoPicker({
         let live = true;
         const timer = setTimeout(() => {
             void actions.current
-                .search(term)
+                .search(term, owner ?? undefined)
                 .then((result) => {
-                    searchCache.set(term, result.repos);
+                    searchCache.set(cacheAt, result.repos);
                     if (live) setFound(result.repos);
                 })
                 .catch(() => undefined)
@@ -170,14 +221,31 @@ export function RepoPicker({
             live = false;
             clearTimeout(timer);
         };
-    }, [query, onPickUrl]);
+    }, [query, onPickUrl, owner]);
 
-    const owned = new Set(mine.map((repo) => repo.fullName));
-    const discovered = found.filter((repo) => !owned.has(repo.fullName));
-    const empty = !external && mine.length === 0 && discovered.length === 0;
+    const owned = new Set([...mine, ...recentHere].map((repo) => repo.fullName));
+    const discovered = inAccount(found, owner).filter((repo) => !owned.has(repo.fullName));
+    const empty = !external && mine.length === 0 && discovered.length === 0 && recentHere.length === 0;
 
     return (
         <div className="flex flex-col gap-2">
+            {accounts.length > 1 || owner !== null ? (
+                <SearchableSelect
+                    value={owner ?? ALL_ACCOUNTS}
+                    onValueChange={(next) => setOwner(next === ALL_ACCOUNTS ? null : next)}
+                    aria-label={t("repoPicker.account")}
+                    searchPlaceholder={t("repoPicker.searchAccounts")}
+                    emptyText={t("repoPicker.noAccount")}
+                    options={[
+                        { value: ALL_ACCOUNTS, label: t("repoPicker.allAccounts") },
+                        ...accounts.map((account) => ({
+                            value: account.owner,
+                            label: account.owner,
+                            hint: String(account.count)
+                        }))
+                    ]}
+                />
+            ) : null}
             <div className="flex items-center gap-2">
                 <div className="relative flex-1">
                     <Search className="absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -219,7 +287,7 @@ export function RepoPicker({
                     <button
                         type="button"
                         onClick={() => onPickUrl(external)}
-                        className="flex w-full items-center gap-2 px-3 py-2 text-start text-sm transition-colors hover:bg-muted"
+                        className="flex w-full items-center gap-2 px-3 py-2 text-start text-[0.8125rem] transition-colors hover:bg-muted"
                     >
                         <Globe
                             className="size-4 shrink-0 text-muted-foreground"
@@ -228,16 +296,16 @@ export function RepoPicker({
                         <span className="min-w-0 flex-1 truncate" title={external}>
                             {external}
                         </span>
-                        <span className="min-w-0 max-w-full shrink-0 truncate text-xs text-muted-foreground" title={t("repoPicker.useUrl")}>
+                        <span className="min-w-0 max-w-full shrink-0 truncate text-[0.6875rem] text-muted-foreground" title={t("repoPicker.useUrl")}>
                             {t("repoPicker.useUrl")}
                         </span>
                     </button>
                 ) : loading && repos.length === 0 ? (
-                    <div className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
+                    <div className="flex items-center justify-center gap-2 py-8 text-[0.8125rem] text-muted-foreground">
                         <Loader2 className="size-4 animate-spin" /> {t("repoPicker.loading")}
                     </div>
                 ) : empty ? (
-                    <p className="px-3 py-8 text-center text-sm text-muted-foreground">
+                    <p className="px-3 py-8 text-center text-[0.8125rem] text-muted-foreground">
                         {searching
                             ? t("repoPicker.searching")
                             : trimmed
@@ -246,6 +314,14 @@ export function RepoPicker({
                     </p>
                 ) : (
                     <>
+                        {recentHere.length > 0 && (
+                            <RepoGroup
+                                label={t("repoPicker.recent")}
+                                repos={recentHere}
+                                selected={selected}
+                                onPick={pick}
+                            />
+                        )}
                         {mine.length > 0 && (
                             <RepoGroup
                                 label={
@@ -253,7 +329,7 @@ export function RepoPicker({
                                 }
                                 repos={mine}
                                 selected={selected}
-                                onPick={onPick}
+                                onPick={pick}
                             />
                         )}
                         {discovered.length > 0 && (
@@ -261,7 +337,7 @@ export function RepoPicker({
                                 label={t("repoPicker.public")}
                                 repos={discovered}
                                 selected={selected}
-                                onPick={onPick}
+                                onPick={pick}
                             />
                         )}
                     </>
@@ -286,7 +362,7 @@ function RepoGroup({
 }) {
     return (
         <div>
-            <p className="sticky top-0 bg-surface/95 px-3 py-1 text-xs font-medium uppercase tracking-wide text-muted-foreground backdrop-blur">
+            <p className="sticky top-0 bg-surface/95 px-3 py-1 text-[0.6875rem] font-medium uppercase tracking-wide text-muted-foreground backdrop-blur">
                 {label}
             </p>
             {repos.map((repo) => (
@@ -295,7 +371,7 @@ function RepoGroup({
                     type="button"
                     onClick={() => onPick(repo)}
                     aria-pressed={selected.includes(repo.fullName)}
-                    className={`flex w-full items-center gap-2 px-3 py-2 text-start text-sm transition-colors hover:bg-muted ${
+                    className={`flex w-full items-center gap-2 px-3 py-2 text-start text-[0.8125rem] transition-colors hover:bg-muted ${
                         selected.includes(repo.fullName) ? "bg-muted/60" : ""
                     }`}
                 >
@@ -303,7 +379,7 @@ function RepoGroup({
                     <span className="min-w-0 flex-1 truncate" title={repo.fullName}>
                         {repo.fullName}
                     </span>
-                    <span className="flex shrink-0 items-center gap-2 ps-2 text-xs text-muted-foreground">
+                    <span className="flex shrink-0 items-center gap-2 ps-2 text-[0.6875rem] text-muted-foreground">
                         {repo.private && <Lock className="size-3.5" />}
                         {repo.defaultBranch}
                     </span>

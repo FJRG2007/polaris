@@ -8,15 +8,15 @@
  */
 
 import { lanDetails, type LanDetails } from "@polaris/core";
-import { readNeighbourTable, type NeighbourTable } from "@/lib/storage-whereabouts/neighbours";
+import { readNeighborTable, type NeighborTable } from "@/lib/storage-whereabouts/neighbors";
 
 const TABLE_MS = 30_000;
 
-let held: { at: number; table: Promise<NeighbourTable> } | null = null;
+let held: { at: number; table: Promise<NeighborTable> } | null = null;
 
-function neighbours(now = Date.now()): Promise<NeighbourTable> {
+function neighbors(now = Date.now()): Promise<NeighborTable> {
     if (held && now - held.at < TABLE_MS) return held.table;
-    held = { at: now, table: readNeighbourTable().catch(() => new Map<string, string>()) };
+    held = { at: now, table: readNeighborTable().catch(() => new Map<string, string>()) };
     return held.table;
 }
 
@@ -26,5 +26,5 @@ export async function networkDetails(
     stored: string | null | undefined,
     knownMac: string | null = null
 ): Promise<LanDetails | null> {
-    return lanDetails(stored, await neighbours(), knownMac);
+    return lanDetails(stored, await neighbors(), knownMac);
 }

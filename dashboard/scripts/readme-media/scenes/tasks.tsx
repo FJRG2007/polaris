@@ -59,6 +59,7 @@ export function TaskBoard({
 
 const tasksStill = defineScene({
     id: "tasks",
+    app: "tasks",
     path: `/tasks/l/${TASK_LIST_ID}`,
     params: { listId: TASK_LIST_ID },
     render: (ctx) => <TaskBoard ctx={ctx} />
@@ -66,6 +67,7 @@ const tasksStill = defineScene({
 
 export const taskPanel = defineScene({
     id: "task-panel",
+    app: "tasks",
     path: `/tasks/l/${TASK_LIST_ID}`,
     params: { listId: TASK_LIST_ID },
     actions: (ctx) => ({ getTaskDetailAction: () => ({ detail: taskDetail(ctx) }) }),

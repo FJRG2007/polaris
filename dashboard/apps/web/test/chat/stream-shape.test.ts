@@ -58,9 +58,9 @@ describe("stream modes", () => {
 describe("the share follows a chosen shape", () => {
     it("is the ladder's rung until a shape is chosen", () => {
         expect(quality.screenRung("low")).toBe(quality.SCREEN_LADDER.rungs.low);
-        expect(quality.screenConstraints("high")).toEqual({
+        expect(quality.screenConstraints("medium")).toEqual({
             width: { ideal: 1920 },
-            frameRate: { ideal: 30 }
+            frameRate: { ideal: 15 }
         });
     });
 

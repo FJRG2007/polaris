@@ -10,6 +10,8 @@ import { getTranslations } from "@/lib/i18n/request";
 import { listApiKeys } from "@polaris/auth";
 import { requireUser } from "@/lib/session";
 import { ApiKeysView } from "./api-keys-view";
+import { PolarKeyAccess } from "./polar-access";
+import { polarKeyAccess } from "@/lib/polar/gateway/account-view";
 import { isClientKey } from "@/lib/vault/client-key";
 import { isDeviceSessionKind } from "@/lib/device-sessions/kinds";
 
@@ -30,7 +32,7 @@ export default async function ApiKeysPage() {
     // Sessions.
     // Nor a VPN device key: it adds a device to the VPN and is made, listed and
     // revoked in the VPN, under Add a device (`/vpn/add`).
-    const all = await listApiKeys(user.id);
+    const [all, polar] = await Promise.all([listApiKeys(user.id), polarKeyAccess(user.id)]);
     const keys = all.filter(
         (key) => !isClientKey(key.description) && !isDeviceSessionKind(key.kind)
     );
@@ -39,14 +41,23 @@ export default async function ApiKeysPage() {
         // Wider than the rest of the account screens, because this one is a
         // table: nine columns squeezed into a reading column is nine columns
         // nobody can compare.
-        <div className="mx-auto flex max-w-6xl flex-col gap-4">
+        <div className="mx-auto flex w-full max-w-6xl flex-col gap-4">
             <div>
                 <h1 className="text-[1.0625rem] font-semibold tracking-tight">
                     {t("apiKeys.page.title")}
                 </h1>
-                <p className={cn(settingType.body, "text-muted-foreground")}>{t("apiKeys.page.intro")}</p>
+                <p className={cn(settingType.body, "text-muted-foreground")}>
+                    {t("apiKeys.page.intro")}
+                </p>
             </div>
             <ApiKeysView keys={keys} />
+            {polar ? (
+                <PolarKeyAccess
+                    initial={polar.view}
+                    models={polar.models}
+                    readOnly={Boolean(user.viewingAs)}
+                />
+            ) : null}
         </div>
     );
 }

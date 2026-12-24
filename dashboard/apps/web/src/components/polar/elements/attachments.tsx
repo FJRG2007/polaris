@@ -18,13 +18,15 @@
 
 import { cn } from "@polaris/ui";
 import { formatBytes } from "@polaris/core";
-import { useState, type HTMLAttributes } from "react";
+import { useState, type HTMLAttributes, type ReactNode } from "react";
 import { polarAttachmentId } from "@/lib/polar/shared";
 import { fileIconFor } from "@/app/(app)/drive/file-icons";
 import { AlertCircle, Loader2, RotateCcw, X } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ImageViewer, type ViewedImage } from "@/components/image-viewer";
 import * as tile from "@/components/attachment-tile";
+import { AttachmentViewer, pendingViewableAs } from "@/app/(app)/chat/attachment-viewer";
+import { ClientMessages } from "@/components/i18n/client-namespaces";
 
 export interface AttachmentData {
     id: string;
@@ -197,7 +199,15 @@ export function Attachment({
             ) : null}
         </>
     );
-    const link = polarAttachmentId(file.url) !== null && !file.pending && !onRemove;
+    const stored = polarAttachmentId(file.url) !== null && !file.pending;
+    const link = stored && !onRemove;
+    // In the composer, a file that has finished uploading opens in the viewer a
+    // sent file would, so what is about to go can be checked before it goes.
+    const readable =
+        stored &&
+        Boolean(onRemove) &&
+        !file.failed &&
+        pendingViewableAs(name, file.mediaType) !== null;
     return (
         <li
             title={file.failed}
@@ -216,6 +226,16 @@ export function Attachment({
                 >
                     {chip}
                 </a>
+            ) : readable ? (
+                <ReadableChip
+                    url={file.url}
+                    name={name}
+                    size={file.size ?? 0}
+                    label={t("files.open", { name })}
+                    where={t("files.notSentYet")}
+                >
+                    {chip}
+                </ReadableChip>
             ) : (
                 chip
             )}
@@ -230,5 +250,53 @@ export function Attachment({
             ) : null}
             {state}
         </li>
+    );
+}
+
+/** A composer chip that opens its file in the viewer. */
+function ReadableChip({
+    url,
+    name,
+    size,
+    label,
+    where,
+    children
+}: {
+    url: string;
+    name: string;
+    size: number;
+    label: string;
+    where: string;
+    children: ReactNode;
+}) {
+    const [open, setOpen] = useState(false);
+    return (
+        <>
+            <button
+                type="button"
+                onClick={() => setOpen(true)}
+                aria-label={label}
+                className="flex min-w-0 items-center gap-1.5 rounded hover:underline"
+            >
+                {children}
+            </button>
+            {open && (
+                // The viewer's own words, asked for only once somebody opens a
+                // file: the composer is on every screen, the viewer rarely is.
+                <ClientMessages namespaces={["driveViewer"]} fallback={null}>
+                    <AttachmentViewer
+                        file={{
+                            id: url,
+                            name,
+                            size,
+                            sentAt: new Date().toISOString(),
+                            openedUrl: url,
+                            locationLabel: where
+                        }}
+                        onClose={() => setOpen(false)}
+                    />
+                </ClientMessages>
+            )}
+        </>
     );
 }

@@ -6,6 +6,7 @@
 
 import { NextResponse } from "next/server";
 import { polarCaller } from "@/lib/polar/access";
+import { polarShelfOrg } from "@/lib/polar/shelf";
 import * as store from "@/lib/polar/skills/store";
 import { getTranslations } from "@/lib/i18n/request";
 import { trialSkillSchema } from "@/lib/polar/skills/shared";
@@ -37,8 +38,8 @@ export async function POST(request: Request): Promise<Response> {
     if (!parsed.success) return refuse("failed", 400);
     const saved =
         "catalog" in parsed.data
-            ? await store.addCatalogSkill(user.id, parsed.data.catalog)
-            : await store.createSkill(user.id, parsed.data.draft);
+            ? await store.addCatalogSkill(user.id, parsed.data.catalog, await polarShelfOrg(user))
+            : await store.createSkill(user.id, parsed.data.draft, "custom", await polarShelfOrg(user));
     if (typeof saved === "string") {
         return refuse(saved === "invalid" ? "failed" : saved, saved === "not_found" ? 404 : 409);
     }

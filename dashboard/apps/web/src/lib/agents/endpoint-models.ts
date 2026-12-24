@@ -5,7 +5,7 @@
  * The index carries no models for a provider reached by its endpoint (Coarena,
  * an operator's own), so without this a picker offers only the one model its
  * row names. Each such endpoint is asked `GET {baseUrl}/models` - the
- * OpenAI-compatible list, `{ data: [{ id }] }` - and what it answers is stored
+ * OpenAI-compatible list, `{ data: [{ id }] }` (or `{ models }`) - and what it answers is stored
  * in the model catalog under the provider's slug, refreshed with the rest of
  * it once a day.
  *
@@ -22,8 +22,11 @@
 
 import { z } from "zod";
 import { prisma } from "@polaris/db";
+import { listedAsChat } from "@/lib/agents/model-kind";
+import { distinctNames } from "@/lib/agents/model-names";
 import { configuredRequest, readCapped } from "@/lib/safe-fetch";
 import { catalogProviders } from "@/lib/integrations/provider-catalog-snapshot";
+import { isRunnable } from "@/lib/integrations/provider-record";
 
 /** Most endpoints asked in one refresh. */
 export const MAX_PROVIDERS = 50;
@@ -44,41 +47,72 @@ const modelId = z
     .max(200)
     .regex(/^[^\s/][^\s]*$/);
 
-/** Only what is read: the id of each entry. Entries that are not usable are
- *  skipped rather than failing the whole list. */
-const modelListSchema = z.object({ data: z.array(z.unknown()).max(10_000) });
-const entrySchema = z.object({ id: modelId, name: z.string().trim().min(1).max(200).optional() });
+/** Only what is read: the id of each entry, its name, the kind the provider
+ *  states, and the model it is another name for (`alias_of`). Entries that are
+ *  not usable, or not chat models (`listedAsChat`), are skipped rather than
+ *  failing the whole list. */
+const entries = z.array(z.unknown()).max(10_000);
+/** The OpenAI-compatible `{ data }`, or `{ models }` as some endpoints (Free.ai) answer. */
+const modelListSchema = z.union([
+    z.object({ data: entries }).transform((list) => list.data),
+    z.object({ models: entries }).transform((list) => list.models)
+]);
+const entrySchema = z.object({
+    id: modelId,
+    name: z.string().trim().min(1).max(200).optional(),
+    type: z.string().max(100).optional().catch(undefined),
+    alias_of: z.string().trim().max(200).optional().catch(undefined)
+});
 
-/** One endpoint's answer as model rows, or an empty list for anything else. Pure. */
+type EndpointModelRow = { slug: string; provider: string; modelId: string; name: string };
+
+/**
+ * One endpoint's answer as model rows, or an empty list for anything else.
+ *
+ * Two things a list may do that a picker must not repeat: name one model
+ * twice, as an alias (`auto` with `alias_of: "qwen7b"`) beside the model it
+ * stands for, and give different models one display name. An alias of a model
+ * the same list carries is left out of the picker - its target is there - and
+ * stays callable by its id, which nothing here refuses. Models of one provider
+ * that still share a name are told apart by their id ("Qwen4 35B - qwen-coder").
+ * Pure.
+ */
+
 export function parseEndpointModels(
     provider: string,
-    payload: unknown
-): Array<{ slug: string; provider: string; modelId: string; name: string }> {
+    payload: unknown,
+    most = MAX_MODELS
+): EndpointModelRow[] {
     const parsed = modelListSchema.safeParse(payload);
     if (!parsed.success) return [];
     const seen = new Set<string>();
-    const rows: Array<{ slug: string; provider: string; modelId: string; name: string }> = [];
-    for (const raw of parsed.data.data) {
+    const listed: Array<z.infer<typeof entrySchema>> = [];
+    for (const raw of parsed.data) {
         const entry = entrySchema.safeParse(raw);
-        if (!entry.success || seen.has(entry.data.id)) continue;
+        if (!entry.success || seen.has(entry.data.id) || !listedAsChat(entry.data)) continue;
         seen.add(entry.data.id);
-        rows.push({
-            slug: `${provider}/${entry.data.id}`,
-            provider,
-            modelId: entry.data.id,
-            name: entry.data.name ?? entry.data.id
-        });
-        if (rows.length >= MAX_MODELS) break;
+        listed.push(entry.data);
     }
-    return rows;
+    const kept = listed
+        .filter(
+            (entry) => !entry.alias_of || entry.alias_of === entry.id || !seen.has(entry.alias_of)
+        )
+        .slice(0, most);
+    return distinctNames(
+        kept.map((entry) => ({ model: entry.id, name: entry.name ?? entry.id }))
+    ).map(({ model, name }) => ({ slug: `${provider}/${model}`, provider, modelId: model, name }));
 }
 
 /** The providers reached by an endpoint of their own, at most `MAX_PROVIDERS`. */
-export function endpointProviders(only?: readonly string[]): Array<{ slug: string; baseUrl: string }> {
+export function endpointProviders(
+    only?: readonly string[]
+): Array<{ slug: string; baseUrl: string }> {
     const wanted = only ? new Set(only) : null;
     const found: Array<{ slug: string; baseUrl: string }> = [];
     for (const row of catalogProviders()) {
         if (!row.outsideIndex || !row.baseUrl || (wanted && !wanted.has(row.slug))) continue;
+        // A removed provider is asked nothing: no run can use what it answers.
+        if (!isRunnable(row.status)) continue;
         found.push({ slug: row.slug, baseUrl: row.baseUrl.replace(/\/+$/, "") });
         if (found.length >= MAX_PROVIDERS) break;
     }
@@ -86,7 +120,12 @@ export function endpointProviders(only?: readonly string[]): Array<{ slug: strin
 }
 
 /** One endpoint's model list, or null when it could not be read. */
-async function readEndpoint(provider: { slug: string; baseUrl: string }, apiKey?: string) {
+async function readEndpoint(
+    provider: { slug: string; baseUrl: string },
+    apiKey?: string,
+    most = MAX_MODELS,
+    byteCap = MAX_BYTES
+) {
     try {
         const headers: Record<string, string> = { accept: "application/json" };
         if (apiKey) headers.authorization = `Bearer ${apiKey}`;
@@ -101,10 +140,14 @@ async function readEndpoint(provider: { slug: string; baseUrl: string }, apiKey?
         }
         const bytes = await readCapped(
             response as unknown as Parameters<typeof readCapped>[0],
-            MAX_BYTES
+            byteCap
         );
         if (!bytes) return null;
-        return parseEndpointModels(provider.slug, JSON.parse(new TextDecoder().decode(bytes)));
+        return parseEndpointModels(
+            provider.slug,
+            JSON.parse(new TextDecoder().decode(bytes)),
+            most
+        );
     } catch {
         return null;
     }
@@ -138,6 +181,30 @@ export async function refreshEndpointModelsWithKey(slug: string, apiKey: string)
     const provider = endpointProviders([slug])[0];
     if (!provider || !apiKey.trim()) return 0;
     return storeEndpointModels(slug, await readEndpoint(provider, apiKey.trim()));
+}
+
+/** Most models read from a provider's list for one person's picker: every
+ *  model a large router serves, still bounded. */
+export const KEY_LIST_MOST = 2000;
+/** Most bytes read from that list: a router's runs to a few megabytes. */
+export const KEY_LIST_BYTES = 16 * 1024 * 1024;
+
+/**
+ * What a provider lists to one key, `GET {baseUrl}/models` with it as the
+ * bearer token, through the guarded fetch. Not stored: the picker keeps it
+ * (`polar/key-models.ts`). Null when it could not be read.
+ */
+export function readModelsWithKey(
+    slug: string,
+    baseUrl: string,
+    apiKey: string
+): Promise<ReturnType<typeof parseEndpointModels> | null> {
+    return readEndpoint(
+        { slug, baseUrl: baseUrl.replace(/\/+$/, "") },
+        apiKey,
+        KEY_LIST_MOST,
+        KEY_LIST_BYTES
+    );
 }
 
 /** Replace what is stored for one provider, unless its read gave nothing. */

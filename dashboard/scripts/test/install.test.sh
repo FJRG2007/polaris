@@ -90,5 +90,42 @@ HOME=$saved_home
 PATH=$saved_path
 rm -rf "$fake_home"
 
+eval "$(extract route_address)"
+eval "$(extract is_private_ipv4)"
+eval "$(extract setup_links)"
+# The first-run link opens from where the reader is (BUG-0315): a VPS prints its
+# public address, a home server its LAN name with its own address beside it, and a
+# configured domain wins over both.
+out=$(setup_links tok "http://polaris.local" "203.0.113.7")
+case "$out" in *"https://203.0.113.7/oauth/setup?token=tok"*) ok "setup_links: a public server prints its public address" ;; *) bad "setup_links on a public server said: $out" ;; esac
+case "$out" in *"polaris.local"*) bad "setup_links: a public server still offers polaris.local" ;; *) ok "setup_links: a public server does not offer polaris.local" ;; esac
+out=$(setup_links tok "http://polaris.local" "192.168.1.20")
+case "$out" in *"http://polaris.local/oauth/setup?token=tok"*"https://192.168.1.20/oauth/setup?token=tok"*) ok "setup_links: a home server prints polaris.local and its LAN address" ;; *) bad "setup_links at home said: $out" ;; esac
+out=$(setup_links tok "http://polaris.local" "100.101.1.2")
+case "$out" in *"polaris.local"*) ok "setup_links: a CGNAT address counts as a network one" ;; *) bad "setup_links on CGNAT said: $out" ;; esac
+out=$(setup_links tok "https://polaris.example.org/" "203.0.113.7")
+case "$out" in "  https://polaris.example.org/oauth/setup?token=tok") ok "setup_links: a configured domain is the one link" ;; *) bad "setup_links with a domain said: $out" ;; esac
+out=$(setup_links tok "" "")
+case "$out" in "  http://polaris.local/oauth/setup?token=tok") ok "setup_links: no address known still prints the LAN name" ;; *) bad "setup_links with nothing known said: $out" ;; esac
+
+# One-line functions: extract() reads up to a closing brace on its own line.
+eval "$(grep -E '^(log|log_once)\(\) \{' "$install_sh")"
+eval "$(extract update_hint)"
+# Re-running the installer over an install pulls, then re-execs the pulled copy,
+# which walks the same path: the second pass must not say it all again.
+out=$(unset POLARIS_INSTALL_REEXEC; log_once "updating existing checkout in /opt/polaris")
+case "$out" in "polaris: updating existing checkout in /opt/polaris") ok "log_once: the first pass announces the update" ;; *) bad "log_once on the first pass said: $out" ;; esac
+out=$(POLARIS_INSTALL_REEXEC=1 log_once "updating existing checkout in /opt/polaris")
+case "$out" in "") ok "log_once: the re-exec'd pass stays quiet" ;; *) bad "log_once on the re-exec'd pass said: $out" ;; esac
+reexec_guards=$(grep -c 'POLARIS_INSTALL_REEXEC:-}" ] || git -C' "$install_sh")
+if [ "$reexec_guards" -eq 1 ]; then ok "install.sh: the re-exec'd pass does not pull again"; else bad "install.sh: the re-exec'd pass pulls again"; fi
+announced=$(grep -c '^ *log "\(found the running Polaris deployment\|updating existing checkout\)' "$install_sh" || true)
+if [ "$announced" -eq 0 ]; then ok "install.sh: both update notices go through log_once"; else bad "install.sh: $announced update notice(s) bypass log_once"; fi
+# Over an existing install the run ends by naming the command for next time.
+out=$(update_hint 1)
+case "$out" in *"'polaris update' (or 'plr update')"*) ok "update_hint: an update names polaris update and plr update" ;; *) bad "update_hint on an update said: $out" ;; esac
+out=$(update_hint "")
+case "$out" in "") ok "update_hint: a fresh install says nothing" ;; *) bad "update_hint on a fresh install said: $out" ;; esac
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

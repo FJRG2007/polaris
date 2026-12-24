@@ -252,7 +252,7 @@ export function FormEditorDialog({
                                                 draft.fields.filter((_, i) => i !== index)
                                             )
                                         }
-                                        className="shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger disabled:opacity-40"
+                                        className="tap-target shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger disabled:opacity-40"
                                     >
                                         <Trash2 className="size-3.5" />
                                     </button>
@@ -335,7 +335,7 @@ export function FormEditorDialog({
                     />
 
                     {error && <p className="text-xs text-danger">{error}</p>}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button size="sm" variant="ghost" onClick={onClose}>
                             {tc("actions.cancel")}
                         </Button>

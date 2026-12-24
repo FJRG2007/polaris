@@ -129,7 +129,7 @@ export function DeployHooksCard({ applicationId }: { applicationId: string }) {
                             key={hook.id}
                             className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
                         >
-                            <div className="min-w-0 flex-1">
+                            <div className="min-w-0 flex-[1_1_16rem]">
                                 <p className="truncate text-sm font-medium" title={hook.name}>
                                     {hook.name}
                                 </p>
@@ -143,13 +143,9 @@ export function DeployHooksCard({ applicationId }: { applicationId: string }) {
                                         : t("deployHooks.neverUsed")}
                                 </p>
                             </div>
-                            <div className="flex shrink-0 items-center gap-1">
+                            <div className="ms-auto flex shrink-0 items-center gap-1">
                                 <CopyButton value={urlFor(hook.id)} label={t("deployHooks.url")} />
-                                <HookSwitch
-                                    hook={hook}
-                                    onSaved={held}
-                                    onRefused={setError}
-                                />
+                                <HookSwitch hook={hook} onSaved={held} onRefused={setError} />
                                 <IconAction
                                     label={t("deployHooks.rotate")}
                                     onClick={() => setOpen({ kind: "rotate", hook })}
@@ -317,7 +313,7 @@ function AddDialog({
                         />
                     </label>
                     {error ? <p className="text-sm text-danger">{error}</p> : null}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button variant="ghost" onClick={onClose} disabled={pending}>
                             {tc("actions.cancel")}
                         </Button>

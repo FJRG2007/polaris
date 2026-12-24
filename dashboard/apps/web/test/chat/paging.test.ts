@@ -80,7 +80,7 @@ vi.mock("@polaris/db", () => ({
             },
             findUnique: async ({ where }: { where: { id: string } }) => byId.get(where.id) ?? null
         },
-        chatReaction: { findMany: async () => [] },
+        chatReaction: { findMany: async () => [], groupBy: async () => [] },
         chatAttachment: { findMany: async () => [] },
         chatStar: { findMany: async () => [] },
         contactName: { findMany: async () => [] },

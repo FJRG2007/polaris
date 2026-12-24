@@ -43,6 +43,8 @@ let grants: { id: string; badgeId: string; userId: string; grantedAt: Date }[] =
 let settings = new Map<string, string>();
 /** Whether the account-wide `badges` rule lets the viewer through. */
 let accountRuleAllows = true;
+/** Every raw query, as its text and values, so what it filters on can be read. */
+let rawQueries: { text: string; values: unknown[] }[] = [];
 const upsertGrant = vi.fn();
 const audited = vi.fn();
 
@@ -51,7 +53,10 @@ const grantId = (index: number) => `00000000-0000-4000-8000-${String(index + 1).
 const definitions = [{ id: BADGE, name: "Helper", description: "", icon: "star" }];
 
 vi.mock("@polaris/db", () => ({
-    Prisma: { sql: () => ({}), join: () => ({}) },
+    Prisma: {
+        sql: (strings: TemplateStringsArray, ...values: unknown[]) => ({ text: strings.join("?"), values }),
+        join: () => ({})
+    },
     prisma: {
         user: {
             findUnique: async ({ where }: { where: { id: string } }) =>
@@ -73,7 +78,10 @@ vi.mock("@polaris/db", () => ({
         task: { count: async () => 0 },
         arcadeSessionPlayer: { count: async () => 0 },
         gamePlayerLink: { findMany: async () => [] },
-        $queryRaw: async () => [{ seconds: 0 }],
+        $queryRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => {
+            rawQueries.push({ text: strings.join("?"), values });
+            return [{ seconds: 0 }];
+        },
         badgeGrant: {
             findMany: async (args: {
                 where: { userId?: string; badgeId?: string };
@@ -251,6 +259,7 @@ beforeEach(() => {
     grants = [];
     settings = new Map();
     accountRuleAllows = true;
+    rawQueries = [];
     upsertGrant.mockClear();
     audited.mockClear();
 });
@@ -563,5 +572,17 @@ describe("a ladder an installed app brings", () => {
         registerAppIntegrations([arcade]);
         const back = (await service.recordedBadges(ALICE)).find((badge) => badge.key === "ladder:arcade")!;
         expect(back.level).toBe(3);
+    });
+});
+
+describe("playtime badges", () => {
+    it("leave out playtime an older desktop app kept under a folder's or a runtime's name", async () => {
+        await service.activityValues(ALICE);
+        const query = rawQueries.find((entry) => entry.text.includes('FROM "UserGameTime"'));
+        expect(query?.text).toContain("AND NOT");
+        const condition = query?.values.find(
+            (value): value is { text: string; values: unknown[] } => typeof value === "object" && value !== null && "text" in value
+        );
+        expect(condition?.values[0]).toEqual(expect.arrayContaining(["bin", "java", "javaw", "x64"]));
     });
 });

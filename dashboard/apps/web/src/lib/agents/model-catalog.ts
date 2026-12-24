@@ -29,6 +29,7 @@ import {
     downloadModelIndex,
     noteIndexFailure,
     noteIndexUnchanged,
+    refreshCuratedProviders,
     storeProviderIndex
 } from "@/lib/integrations/provider-catalog";
 
@@ -268,6 +269,9 @@ export async function refreshModelCatalog(): Promise<CatalogRefresh> {
     // failing endpoint never fails the refresh.
     const [index] = await Promise.all([
         refreshIndexModels(),
+        // The curated providers' signed feed (`provider-feed.ts`): independent
+        // of the index, and never failing the refresh either.
+        refreshCuratedProviders(),
         refreshEndpointModels().catch((error: unknown) => {
             console.error("polar: could not read endpoint model lists", error);
             return 0;

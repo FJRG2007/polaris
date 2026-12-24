@@ -49,7 +49,7 @@ export function BackupsTab({ serverId }: { serverId: string }) {
                 />
             ) : (
                 <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border px-3 py-2">
-                    <span className="min-w-0 flex-1 text-[0.8125rem] text-foreground">
+                    <span className="min-w-0 flex-[1_1_16rem] text-[0.8125rem] text-foreground">
                         {t("backups.whole")}
                     </span>
                     {backups.resourceId ? (
@@ -74,7 +74,7 @@ export function BackupsTab({ serverId }: { serverId: string }) {
                             ) : (
                                 <Badge variant="success">{t("backups.protected")}</Badge>
                             )}
-                            <Button asChild size="sm" variant="outline">
+                            <Button className="ms-auto" asChild size="sm" variant="outline">
                                 <Link href={`/apps/backups/${backups.resourceId}`}>
                                     {t("backups.copies")}
                                 </Link>

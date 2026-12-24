@@ -80,16 +80,45 @@
     "blocked": {
         "noMailboxTitle": "Aún no hay buzón",
         "noMailboxBody": "Conecta uno y podrás empezar a rechazar remitentes en él.",
-        "explain": "El correo no se puede rechazar antes de que llegue. El servidor que lo envía entrega el mensaje en tu buzón mucho antes de que Polaris lo vea, y ningún programa de correo puede impedirlo: solo tu proveedor puede. Así que bloquear aquí significa lo siguiente mejor: todo lo de esa dirección va directo a la papelera y nunca llega a Recibidos. Sigue llegando y sigue ocupando tu buzón, pero no lo ves, y va a un sitio de donde puedes recuperarlo en lugar de a uno de donde no.",
+        "explain": "El correo de estos remitentes no llega a Recibidos: va a la papelera o a spam, donde aún puedes recuperarlo.",
         "title": "Bloqueados",
-        "empty": "Nadie. Bloquear a alguien desde un mensaje lo añade aquí.",
+        "empty": "Nadie todavía. Bloquea a alguien aquí o desde cualquier mensaje.",
         "toSpam": "Directo a spam",
         "toTrash": "Directo a la papelera",
         "caught": "{count, plural, =0 { - nada todavía} one { - # mensaje hasta ahora} other { - # mensajes hasta ahora}}",
-        "off": " - desactivado",
         "unblocked": "{address} ya no está bloqueado.",
         "unblock": "Desbloquear",
-        "filters": "Cada uno es un filtro normal, así que puedes abrirlo en <link>Filtros</link> para cambiar lo que pasa en lugar de tirar el correo."
+        "count": "{count, plural, =0 {ninguno} one {# bloqueado} other {# bloqueados}}",
+        "search": "Buscar bloqueados",
+        "searchPlaceholder": "Busca por dirección, dominio o nombre",
+        "noMatches": "Nada empieza por \"{query}\".",
+        "selectAll": "Marcar los mostrados",
+        "selectOne": "Seleccionar {value}",
+        "selectHint": "Selecciona varios para desbloquearlos a la vez.",
+        "unblockSelected": "{count, plural, one {Desbloquear #} other {Desbloquear #}}",
+        "unblockOneTitle": "¿Desbloquear {value}?",
+        "unblockManyTitle": "{count, plural, one {¿Desbloquear # remitente?} other {¿Desbloquear # remitentes?}}",
+        "unblockBody": "Sus próximos mensajes llegan a Recibidos. Lo que ya está en la papelera se queda.",
+        "unblockedMany": "{count, plural, one {# remitente desbloqueado.} other {# remitentes desbloqueados.}}",
+        "more": "Ver más",
+        "loading": "Cargando...",
+        "retry": "Reintentar",
+        "unreachable": "No se pudo conectar con Polaris. Inténtalo de nuevo.",
+        "addLabel": "Bloquear dirección o dominio",
+        "addPlaceholder": "nombre@example.com o example.com",
+        "valueLabel": "Dirección o dominio",
+        "cancel": "Cancelar",
+        "actionLabel": "Adónde va su correo",
+        "add": "Bloquear",
+        "added": "{value} está bloqueado.",
+        "notBlockable": "Escribe un correo o un dominio como example.com.",
+        "domainValue": "Cualquiera de {domain}",
+        "export": "Exportar",
+        "import": "Importar",
+        "importing": "Importando...",
+        "imported": "Añadidos: {added}. Omitidos: {skipped}, ya bloqueados o no válidos.",
+        "importTooBig": "Ese archivo supera los 20 MB.",
+        "importFailed": "No se pudo leer ese archivo."
     },
     "shortcuts": {
         "saving": "Guardando...",
@@ -412,7 +441,10 @@
             "age": "Edad",
             "read": "Leído",
             "starred": "Destacado",
-            "spamScore": "Nivel spam"
+            "spamScore": "Nivel spam",
+            "fromName": "Remitente: nombre",
+            "fromAddress": "Remitente: dirección",
+            "fromDomain": "Remitente: dominio"
         },
         "steps": {
             "move": "Mover a una carpeta",
@@ -600,8 +632,22 @@
             "emptyInbox": "La bandeja de entrada está vacía.",
             "countAll": "{matched, plural, =0 {Ninguno de los {scanned} mensajes coincide.} one {# de {scanned} mensajes coincide.} other {# de {scanned} mensajes coinciden.}}",
             "countNewest": "{matched, plural, =0 {Ninguno de los {scanned} mensajes más recientes coincide.} one {# de los {scanned} mensajes más recientes coincide.} other {# de los {scanned} mensajes más recientes coinciden.}}",
-            "noSubject": "(sin asunto)"
+            "noSubject": "(sin asunto)",
+            "more": "Ver más",
+            "loadingMore": "Cargando..."
         },
-        "fromName": "Mensajes de {name}"
+        "fromName": "Mensajes de {name}",
+        "apply": {
+            "label": "Aplicar también a lo que ya está en Recibidos",
+            "hint": "Completa las condiciones para ver cuántos coinciden.",
+            "count": "{count, plural, =0 {Ahora no coincide ningún mensaje.} one {Ahora coincide # mensaje.} other {Ahora coinciden # mensajes.}}",
+            "countAtLeast": "{count, plural, one {Coincide al menos # mensaje.} other {Coinciden al menos # mensajes.}}",
+            "confirmTitle": "{count, plural, one {¿Aplicar a # mensaje de Recibidos?} other {¿Aplicar a # mensajes de Recibidos?}}",
+            "confirmTitleAtLeast": "{count, plural, one {¿Aplicar a # o más mensajes de Recibidos?} other {¿Aplicar a # o más mensajes de Recibidos?}}",
+            "confirmTitleUnknown": "¿Aplicar a los mensajes de Recibidos que coinciden?",
+            "confirmBody": "Sus pasos se aplican ahora a cada uno, hasta los 5.000 más recientes.",
+            "confirm": "Aplicar",
+            "nothing": "Nada en Recibidos coincide con {name}."
+        }
     }
 }

@@ -407,7 +407,9 @@ export function taskDetail(ctx: SceneContext): TaskDetail {
                 resolvedAt: null,
                 createdAt: ago(ctx.now, 95),
                 author: { id: TEAM.lena.id, name: TEAM.lena.name },
-                files: []
+                agent: null,
+                files: [],
+                components: []
             },
             {
                 id: id("comment", 2),
@@ -420,7 +422,9 @@ export function taskDetail(ctx: SceneContext): TaskDetail {
                 resolvedAt: null,
                 createdAt: ago(ctx.now, 41),
                 author: { id: VIEWER.id, name: VIEWER.name },
-                files: []
+                agent: null,
+                files: [],
+                components: []
             }
         ],
         dependencies: [],

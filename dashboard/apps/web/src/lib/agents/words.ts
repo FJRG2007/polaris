@@ -69,16 +69,27 @@ export function agentWord(
  */
 const EXACT: Readonly<Record<string, NamespaceKey<"agents">>> = {
     "Canceled before it started.": "text.queueCancelled",
+    // Why a review failed, as `publicRunReason` words it.
+    "The model provider refused the request because of a rate limit.": "text.reviewRateLimited",
+    "The model provider refused the key or sign-in the review uses.": "text.reviewKeyRefused",
+    "The model account has no credit or budget left.": "text.reviewOutOfCredit",
+    "The configured model is not available to this account.": "text.reviewModelUnavailable",
+    "The keys the review needs were not available to it.": "text.reviewNoKeys",
+    "The change is too large for the model to read.": "text.reviewTooLarge",
+    "The agent stopped responding.": "text.reviewHung",
+    "The model provider was unavailable.": "text.reviewProviderDown",
     // The spelling runs finished before the catalogs moved to US English were stored with.
     "Cancelled before it started.": "text.queueCancelled",
-    "The agent could not reopen this conversation, so it was given a summary of it.": "text.resumeSummary",
+    "The agent could not reopen this conversation, so it was given a summary of it.":
+        "text.resumeSummary",
     "Polaris could not write the earlier conversation into this session. The agent was given a summary of it.":
         "text.handoffFileFailed",
     "The agent is still on the last message. Stop it or wait for it to finish.": "text.acpBusy",
     "This agent has no such mode in Chat.": "text.acpNoMode",
     "The agent exited as soon as it started.": "text.acpExited",
     "The agent did not start in time.": "text.acpSlow",
-    "This agent's version here is too old for Chat. Use Terminal for this session.": "text.acpTooOld",
+    "This agent's version here is too old for Chat. Use Terminal for this session.":
+        "text.acpTooOld",
     "This agent cannot be used in Chat here.": "text.acpUnavailable",
     "The agent stopped before it answered.": "text.acpTurnFailed",
     "The agent declined to carry on.": "text.acpRefused",
@@ -110,12 +121,17 @@ const EXACT: Readonly<Record<string, NamespaceKey<"agents">>> = {
     "Type something": "text.typeSomething",
     "That is longer than a code": "text.tooLongForCode",
     "A usage limit stopped this run.": "text.limitStopped",
+    "No AI provider is connected, so there is no model to run on.": "text.noProvider",
+    "This model runs through Polaris, and GitHub's runners cannot reach this Polaris from the internet. Pick a model from an API key, or run this repository on your own runners.":
+        "text.instanceModelUnreachable",
+    "The run could not be started": "text.runNotStarted",
     "Automatic runs are paused.": "text.pausedStopped",
     "Canceled from Polaris.": "text.cancelled",
     // The spelling runs finished before the catalogs moved to US English were stored with.
     "Cancelled from Polaris.": "text.cancelled",
     "The run stopped reporting and was closed out. Its logs, if any, are on the job it ran as.":
         "text.stoppedReporting",
+    "The run was still going past its time limit, so Polaris stopped it.": "text.runOverran",
     "The run reported a failure without saying why. Its log is on the run in GitHub Actions.":
         "text.reportedFailure",
     "Could not write the workflow file": "text.workflowWrite",
@@ -137,6 +153,8 @@ const EXACT: Readonly<Record<string, NamespaceKey<"agents">>> = {
     "its agent never opened a terminal to type into": "text.noTerminal",
     "The machine running this session stopped reporting.": "text.machineSilent",
     "The container running this session was deleted.": "text.containerDeleted",
+    "This session never got a machine: Polaris was interrupted while starting it. Send a message to start it again.":
+        "text.startLost",
     "The server restarted, so Polaris reopened this session on its checkout.":
         "text.serverReopened",
     "Preparing your machine": "boot.workspace",
@@ -238,7 +256,11 @@ const SHAPED: readonly (readonly [RegExp, NamespaceKey<"agents">, readonly strin
         ["conclusion"]
     ],
     // A session moving between accounts on a usage limit (`account-rotation.ts`).
-    [/^Switched to (.+) - (.+) hit its limit, resets at (\S+)\.$/, "text.accountSwitched", ["to", "from", "at"]],
+    [
+        /^Switched to (.+) - (.+) hit its limit, resets at (\S+)\.$/,
+        "text.accountSwitched",
+        ["to", "from", "at"]
+    ],
     [
         /^Switched to (.+) - (.+) hit its limit, back in rotation at (\S+)\.$/,
         "text.accountSwitchedBack",
@@ -258,7 +280,32 @@ const SHAPED: readonly (readonly [RegExp, NamespaceKey<"agents">, readonly strin
     [/^Moved to (.+) from (.+)\.$/, "text.accountMoved", ["to", "from"]],
     [/^Moved to (.+)\.$/, "text.accountMovedFresh", ["to"]],
     [/^Send your last message again to carry on\.$/, "text.resendYourself", []],
-    [/^The provider is overloaded\. Polaris sends the turn again in (\d+) seconds\.$/, "text.overloadedRetry", ["count"]]
+    // A start that never came up (`session-start-deadline.ts`, BUG-0279).
+    [
+        /^The machine for this session took more than (\d+) minutes to come up, so Polaris stopped waiting\. Send a message to try again\.$/,
+        "text.startTimedOut",
+        ["minutes"]
+    ],
+    [
+        /^The container for this run took more than (\d+) minutes to come up, so Polaris stopped waiting\.$/,
+        "text.runStartTimedOut",
+        ["minutes"]
+    ],
+    [
+        /^The agent did not come up within (\d+) minutes, so Polaris stopped the session\. Send a message to try again\.$/,
+        "text.bootStalled",
+        ["minutes"]
+    ],
+    [
+        /^The agent did not come up within (\d+) minutes, so Polaris stopped the session\. Send a message to try again\. Last step: (.+)$/,
+        "text.bootStalledStep",
+        ["minutes", "step"]
+    ],
+    [
+        /^The provider is overloaded\. Polaris sends the turn again in (\d+) seconds\.$/,
+        "text.overloadedRetry",
+        ["count"]
+    ]
 ];
 
 /** The usage-limit refusal, which names whose limit, what and over what window. */

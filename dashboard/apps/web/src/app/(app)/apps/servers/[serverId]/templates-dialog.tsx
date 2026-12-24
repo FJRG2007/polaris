@@ -145,7 +145,7 @@ function Field({
         >
             <span>{label}</span>
             {children}
-            {error ? <span className="text-destructive">{error}</span> : null}
+            {error ? <span className="text-danger">{error}</span> : null}
         </label>
     );
 }
@@ -482,7 +482,7 @@ function Editor({
             </Section>
 
             {error ? (
-                <p role="alert" className="text-sm text-destructive">
+                <p role="alert" className="text-sm text-danger">
                     {t(`templates.errors.${error}` as Parameters<T>[0])}
                 </p>
             ) : null}
@@ -600,7 +600,7 @@ export function TemplatesDialog({ open, onClose }: { open: boolean; onClose: () 
                             </p>
                         )}
                         {error ? (
-                            <p role="alert" className="text-sm text-destructive">
+                            <p role="alert" className="text-sm text-danger">
                                 {t(`templates.errors.${error}` as Parameters<T>[0])}
                             </p>
                         ) : null}

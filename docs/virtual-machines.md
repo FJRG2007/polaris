@@ -1,6 +1,6 @@
 # Virtual machines
 
-An optional app (`dashboard/apps/virtual-machines`, host API 1.12): virtual
+An optional app (`dashboard/apps/virtual-machines`, host API 1.26): virtual
 machines and containers on Incus, filed into the Servers rail by its manifest
 (`sections[].rail: "servers"`) and served at `/x/virtual-machines`, so it works
 whichever address Servers itself lives at.
@@ -19,7 +19,7 @@ whichever address Servers itself lives at.
   polaris`) is pasted once. It names the server's certificate fingerprint,
   which is pinned; the token is presented as `trust_token`.
 
-The client key is sealed with `host.secretBox` (the instance master key) and
+The client key is sealed with `host.appSecrets` (the instance master key) and
 never logged. Every TLS session checks the server certificate's SHA-256
 against the pin before a byte of the request is written.
 

@@ -18,18 +18,16 @@ import { z } from "zod";
 import type { CodeSource } from "@/lib/polar/agents/code-sources";
 
 /**
- * The rollout switch. Every "to build" row of the parity inventory in
- * docs/polar-native-sessions.md is built and tested, the runner on a person's
- * computer last, and "Polaris native" can be picked everywhere it runs. It
- * stays off until the last row of that page's checklist - side-by-side runs
- * against OpenCode and one real session per placement - is done: until then a
- * deployment keeps the engine its sessions ran on, and nobody is moved to one
- * that has not yet run a real session. On, Automatic sends API keys and
- * Polar's own providers to the native engine wherever it runs (`nativeRunsOn`)
- * and keeps subscriptions and machine sign-ins on their vendor's CLI; off, it
- * resolves exactly as `resolveCodeEngine()` does.
+ * The rollout switch, on. A model paid by an API key - a linked key or one of
+ * Polar's own providers (Numes, Venice, any key provider) - always runs on
+ * Polaris's own agent, with Polar's tools; a coding CLI (OpenCode and the
+ * rest) only ever runs a subscription or a machine's own sign-in, which only
+ * the vendor's tool can use. The owner's decision of 2026-12-03, after an
+ * API-key model was sent to OpenCode and sat on "Starting" through OpenCode's
+ * own first start (BUG-0279). Off, Automatic resolves exactly as
+ * `resolveCodeEngine()` does; kept as a switch so the tests can say both.
  */
-export const NATIVE_SESSIONS_ENABLED = false;
+export const NATIVE_SESSIONS_ENABLED = true;
 
 /**
  * Whether the native engine can be started yet: its bundle, catalog row and
@@ -66,7 +64,7 @@ export const sessionEngineSchema = z
     .max(40)
     .regex(/^[a-z0-9][a-z0-9-]*$/);
 
-export type EngineDisabledReason = "notReady" | "cannotServe" | "notInstalled" | "notOnComputer";
+export type EngineDisabledReason = "notReady" | "cannotServe" | "notInstalled" | "notOnComputer" | "nativeOnly";
 
 export interface EngineOption {
     readonly id: string;
@@ -106,6 +104,9 @@ export function engineOptions(
     computerNative: boolean = false
 ): EngineOption[] {
     const serving = new Set(cliEngines(source));
+    // A key-paid model is native's alone once the switch is on: no CLI is
+    // offered for it, with that reason rather than hidden.
+    const nativeOnly = NATIVE_SESSIONS_ENABLED && nativeReady && nativeCanServe(source);
     const native: EngineOption = {
         id: NATIVE_ENGINE,
         disabled: !nativeCanServe(source)
@@ -119,7 +120,13 @@ export function engineOptions(
     const clis = [...new Set([...cliEngines(source), ...known])].filter((id) => id !== NATIVE_ENGINE).map(
         (id): EngineOption => ({
             id,
-            disabled: !serving.has(id) ? "cannotServe" : installed && !installed.has(id) ? "notInstalled" : null
+            disabled: nativeOnly
+                ? "nativeOnly"
+                : !serving.has(id)
+                  ? "cannotServe"
+                  : installed && !installed.has(id)
+                    ? "notInstalled"
+                    : null
         })
     );
     return [native, ...clis];
@@ -141,8 +148,12 @@ export function automaticEngine(
 }
 
 /**
- * The engine a start runs on: the session's override, else the person's
- * setting, when that engine is enabled for the pick; Automatic otherwise.
+ * The engine a start runs on. A key-paid model runs on the native engine,
+ * whatever a setting or an override names (`NATIVE_SESSIONS_ENABLED`) - on a
+ * computer whose app predates it too, where the start is refused with the
+ * update as the reason rather than handed to a CLI. Otherwise the session's
+ * override, else the person's setting, when that engine is enabled for the
+ * pick; Automatic otherwise.
  */
 export function engineFor(input: {
     readonly source: SourceFacts;
@@ -162,6 +173,7 @@ export function engineFor(input: {
     const nativeReady = input.nativeReady ?? NATIVE_RUNTIME_READY;
     const place = input.place ?? null;
     const computerNative = input.computerNative ?? false;
+    if ((input.enabled ?? NATIVE_SESSIONS_ENABLED) && nativeReady && nativeCanServe(input.source)) return NATIVE_ENGINE;
     const options = engineOptions(input.source, input.known, input.installed, nativeReady, place, computerNative);
     const usable = (id: string | null) =>
         id && id !== AUTO_ENGINE && options.some((option) => option.id === id && option.disabled === null) ? id : null;

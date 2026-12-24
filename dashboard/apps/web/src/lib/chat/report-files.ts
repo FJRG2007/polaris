@@ -110,10 +110,32 @@ export async function copyOntoReport(
     for (const row of already) {
         const file = files.find((candidate) => candidate.id === row.attachmentId);
         if (row.sealedKey || !file?.sealedKey) continue;
-        const { name, size, contentType, durationMs, waveform, width, height, thumbhash, sealedKey, sealedDigest } = file;
+        const {
+            name,
+            size,
+            contentType,
+            durationMs,
+            waveform,
+            width,
+            height,
+            thumbhash,
+            sealedKey,
+            sealedDigest
+        } = file;
         await prisma.chatReportFile.update({
             where: { id: row.id },
-            data: { name, size, contentType, durationMs, waveform, width, height, thumbhash, sealedKey, sealedDigest }
+            data: {
+                name,
+                size,
+                contentType,
+                durationMs,
+                waveform,
+                width,
+                height,
+                thumbhash,
+                sealedKey,
+                sealedDigest
+            }
         });
     }
     const known = new Set(already.map((row) => row.attachmentId).filter(Boolean));
@@ -134,7 +156,9 @@ export async function copyOntoReport(
                 width: file.width,
                 height: file.height,
                 thumbhash: file.thumbhash,
-                ...(file.sealedKey ? { sealedKey: file.sealedKey, sealedDigest: file.sealedDigest } : {})
+                ...(file.sealedKey
+                    ? { sealedKey: file.sealedKey, sealedDigest: file.sealedDigest }
+                    : {})
             }))
         });
     }
@@ -168,7 +192,7 @@ export async function keepForReports(attachmentIds: readonly string[]): Promise<
 
     const held = await prisma.chatReportFile.findMany({
         where: { attachmentId: { in: [...attachmentIds] }, held: false },
-        select: { id: true, reportId: true, connectionId: true, path: true }
+        select: { id: true, reportId: true, connectionId: true, path: true, attachmentId: true }
     });
     if (held.length === 0) return;
 
@@ -176,7 +200,8 @@ export async function keepForReports(attachmentIds: readonly string[]): Promise<
         const moved = await holdFile(
             { connectionId: row.connectionId, path: row.path },
             row.reportId,
-            row.id
+            row.id,
+            { attachmentIds: row.attachmentId ? [row.attachmentId] : [] }
         );
         // Left alone when it could not be moved: a row still pointing at the
         // file is a row that at least says what was there, and one pointing at
@@ -184,7 +209,12 @@ export async function keepForReports(attachmentIds: readonly string[]): Promise<
         if (!moved) continue;
         await prisma.chatReportFile.update({
             where: { id: row.id },
-            data: { connectionId: moved.connectionId, path: moved.path, held: true, attachmentId: null }
+            data: {
+                connectionId: moved.connectionId,
+                path: moved.path,
+                held: true,
+                attachmentId: null
+            }
         });
     }
 }
@@ -202,9 +232,9 @@ export async function keepChannelForReports(channelIds: readonly string[]): Prom
 }
 
 /** What the queue draws for one report. */
-export async function reportFiles(reportIds: readonly string[]): Promise<
-    Map<string, ChatReportFileView[]>
-> {
+export async function reportFiles(
+    reportIds: readonly string[]
+): Promise<Map<string, ChatReportFileView[]>> {
     if (reportIds.length === 0) return new Map();
     const rows = await prisma.chatReportFile.findMany({
         where: { reportId: { in: [...reportIds] } },
@@ -287,16 +317,28 @@ export async function readReportFile(
 ): Promise<{ name: string; contentType: string; bytes: Uint8Array } | null> {
     const row = await prisma.chatReportFile.findFirst({
         where: { id: fileId, reportId },
-        select: { name: true, contentType: true, connectionId: true, path: true, sealedKey: true, sealedDigest: true }
+        select: {
+            name: true,
+            contentType: true,
+            connectionId: true,
+            path: true,
+            sealedKey: true,
+            sealedDigest: true
+        }
     });
     if (!row) return null;
 
     const bytes = await readStored(row.connectionId, row.path, `reported file ${fileId}`);
     if (!bytes) return null;
-    if (!row.sealedKey || !row.sealedDigest) return { name: row.name, contentType: row.contentType, bytes };
+    if (!row.sealedKey || !row.sealedDigest)
+        return { name: row.name, contentType: row.contentType, bytes };
     // Opened with the key its seal named and checked against the digest it
     // named: bytes that do not open to that file are gone, never served as it.
-    const opened = await openFile(new Uint8Array(row.sealedKey), bytes, new Uint8Array(row.sealedDigest)).catch(() => null);
+    const opened = await openFile(
+        new Uint8Array(row.sealedKey),
+        bytes,
+        new Uint8Array(row.sealedDigest)
+    ).catch(() => null);
     return opened ? { name: row.name, contentType: row.contentType, bytes: opened } : null;
 }
 

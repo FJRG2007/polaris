@@ -1,5 +1,6 @@
 package app.polaris.mobile;
 
+import android.content.Context;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
@@ -24,19 +25,19 @@ final class ServerProbe {
     }
 
     /** Blocking: call it off the main thread. */
-    static Verdict probe(String origin) {
+    static Verdict probe(Context context, String origin) {
         try {
-            Reply identity = ask(origin, "/api/polaris/identity");
+            Reply identity = ask(context, origin, "/api/polaris/identity");
             if (identity.redirect) return Verdict.REDIRECTS;
             if (identity.status == 200) return isIdentity(identity.body) ? Verdict.POLARIS : Verdict.NOT_POLARIS;
             if (!moveOn(identity.status)) return Verdict.NOT_POLARIS;
 
-            Reply instance = ask(origin, "/api/instance");
+            Reply instance = ask(context, origin, "/api/instance");
             if (instance.redirect) return Verdict.REDIRECTS;
             if (instance.status == 200) return isInstance(instance.body) ? Verdict.POLARIS : Verdict.NOT_POLARIS;
             if (!moveOn(instance.status)) return Verdict.NOT_POLARIS;
 
-            Reply health = ask(origin, "/api/health");
+            Reply health = ask(context, origin, "/api/health");
             if (health.redirect) return Verdict.REDIRECTS;
             return healthVerdict(health.status, health.body);
         } catch (Exception unreachable) {
@@ -94,9 +95,10 @@ final class ServerProbe {
         }
     }
 
-    private static Reply ask(String origin, String path) throws Exception {
+    private static Reply ask(Context context, String origin, String path) throws Exception {
         HttpURLConnection connection = (HttpURLConnection) new URL(origin + path).openConnection();
         try {
+            IpAccess.apply(context, connection);
             connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(TIMEOUT_MS);
             connection.setReadTimeout(TIMEOUT_MS);

@@ -7,6 +7,7 @@
  * chooses a real delete over the recycle bin.
  */
 
+import { forgetItemSizes } from "@/lib/drive/limits-service";
 import { isUuid } from "@/lib/uuid";
 import { prisma } from "@polaris/db";
 import { getDriver } from "@/lib/storage-service";
@@ -88,6 +89,7 @@ export async function sweepDueDeletions(connectionId?: string): Promise<number> 
                 const driver = await getDriver(row.connectionId, row.ownerId);
                 try {
                     await deleteDriveEntry(driver, row.path);
+                    await forgetItemSizes(row.connectionId, row.path).catch(() => undefined);
                 } finally {
                     await driver.dispose();
                 }

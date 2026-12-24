@@ -10,6 +10,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import {
+    AlreadyListed,
+    LISTED_ROW_FOCUS,
+    listedRowId,
+    useRevealListed,
+    useServerListed
+} from "@/components/already-listed";
 import { cn, settingType, useOptimisticToggle } from "@polaris/ui";
 import { RelativeTime } from "@/components/relative-time";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -25,6 +32,7 @@ import {
 import {
     createDestinationAction,
     deleteDestinationAction,
+    destinationTakenAction,
     setDestinationEnabledAction,
     setDestinationMinLevelAction,
     testDestinationAction
@@ -105,13 +113,23 @@ export function DestinationsCard({
             </CardHeader>
             <CardBody className="p-0">
                 {destinations.length === 0 ? (
-                    <p className={cn(settingType.body, "px-4 py-6 text-center text-muted-foreground")}>
+                    <p
+                        className={cn(
+                            settingType.body,
+                            "px-4 py-6 text-center text-muted-foreground"
+                        )}
+                    >
                         {t("destinations.empty")}
                     </p>
                 ) : (
                     <ul className="divide-y divide-border">
                         {destinations.map((destination) => (
-                            <li key={destination.id} className="flex flex-col gap-1 px-4 py-3">
+                            <li
+                                key={destination.id}
+                                id={listedRowId("destination", destination.id)}
+                                tabIndex={-1}
+                                className={cn("flex flex-col gap-1 px-4 py-3", LISTED_ROW_FOCUS)}
+                            >
                                 <div className="flex items-center justify-between gap-3">
                                     <div className="flex min-w-0 items-center gap-2">
                                         {destination.kind === "sms" ? (
@@ -120,7 +138,12 @@ export function DestinationsCard({
                                             <Webhook className="size-4 shrink-0 text-muted-foreground" />
                                         )}
                                         <div className="min-w-0">
-                                            <p className={cn(settingType.body, "truncate font-medium")}>
+                                            <p
+                                                className={cn(
+                                                    settingType.body,
+                                                    "truncate font-medium"
+                                                )}
+                                            >
                                                 {destination.name}
                                             </p>
                                             <p className={cn(settingType.hint, "truncate")}>
@@ -280,6 +303,22 @@ function AddDestinationDialog({ onClose, onAdded }: { onClose: () => void; onAdd
             ? { kind, label: label.trim(), url: target, format, minLevel }
             : { kind, label: label.trim(), phone: phone.trim(), minLevel };
     const checked = destinationInputSchema.safeParse(input);
+    const { reveal, onCloseAutoFocus } = useRevealListed();
+    // Targets are stored encrypted, so the server compares them as they are typed;
+    // creating refuses the same target again (`destinationWithTarget`).
+    const listed = useServerListed(
+        checked.success ? `${kind}\u0000${kind === "webhook" ? target : phone.trim()}` : null,
+        () => destinationTakenAction(checked.success ? checked.data : null)
+    );
+    const listedLine = listed ? (
+        <AlreadyListed
+            name={listed.name}
+            onShow={() => {
+                reveal(listedRowId("destination", listed.id));
+                onClose();
+            }}
+        />
+    ) : null;
 
     function submit() {
         setError(null);
@@ -288,6 +327,7 @@ function AddDestinationDialog({ onClose, onAdded }: { onClose: () => void; onAdd
             setError(parsed.error.issues[0]?.message ?? t("destinations.checkForm"));
             return;
         }
+        if (listed) return;
         startTransition(async () => {
             const result = await createDestinationAction(parsed.data);
             if (result.error) {
@@ -300,7 +340,7 @@ function AddDestinationDialog({ onClose, onAdded }: { onClose: () => void; onAdd
 
     return (
         <Dialog open onOpenChange={(open) => !open && onClose()}>
-            <DialogContent>
+            <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
                 <DialogHeader>
                     <DialogTitle>{t("destinations.dialog.title")}</DialogTitle>
                     <DialogDescription>{t("destinations.dialog.description")}</DialogDescription>
@@ -353,6 +393,7 @@ function AddDestinationDialog({ onClose, onAdded }: { onClose: () => void; onAdd
                                             onChange={(event) => setChatId(event.target.value)}
                                             placeholder="-1001234567890"
                                         />
+                                        {listedLine}
                                         <span className={settingType.hint}>
                                             {t("destinations.dialog.chatIdHint")}
                                         </span>
@@ -368,6 +409,7 @@ function AddDestinationDialog({ onClose, onAdded }: { onClose: () => void; onAdd
                                         onChange={(event) => setUrl(event.target.value)}
                                         placeholder="https://discord.com/api/webhooks/..."
                                     />
+                                    {listedLine}
                                     <span className={settingType.hint}>
                                         {t("destinations.dialog.urlHint", {
                                             example:
@@ -408,6 +450,7 @@ function AddDestinationDialog({ onClose, onAdded }: { onClose: () => void; onAdd
                                 showError={phoneTouched}
                                 onBlur={() => setPhoneTouched(true)}
                             />
+                            {listedLine}
                         </div>
                     )}
                     <label className={cn(settingType.body, "flex flex-col gap-1")}>
@@ -422,7 +465,7 @@ function AddDestinationDialog({ onClose, onAdded }: { onClose: () => void; onAdd
                         />
                     </label>
                     {error ? <p className={settingType.error}>{error}</p> : null}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button variant="ghost" onClick={onClose} disabled={pending}>
                             {tc("actions.cancel")}
                         </Button>
@@ -430,7 +473,10 @@ function AddDestinationDialog({ onClose, onAdded }: { onClose: () => void; onAdd
                             the same check the press used to make - so the button
                             says what the press would have said, before it is
                             pressed. */}
-                        <Button onClick={submit} disabled={pending || !checked.success}>
+                        <Button
+                            onClick={submit}
+                            disabled={pending || !checked.success || listed !== null}
+                        >
                             {t("destinations.add")}
                         </Button>
                     </div>

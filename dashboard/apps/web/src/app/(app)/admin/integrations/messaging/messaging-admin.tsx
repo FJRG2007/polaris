@@ -238,14 +238,14 @@ function SmsCodesRow({ senders, saved: initial }: { senders: SmsCodeSenderOption
             </div>
             {blocked ? (
                 <div id={reasonId} className="flex flex-wrap items-center gap-2">
-                    <p className={cn(settingType.hint, "min-w-0 flex-1")}>{t("messaging.codes.smsEmpty")}</p>
+                    <p className={cn(settingType.hint, "min-w-0 flex-[1_1_16rem]")}>{t("messaging.codes.smsEmpty")}</p>
                     <Link href="/admin/integrations/email" className={buttonVariants({ size: "sm", variant: "secondary" })}>
                         {t("messaging.codes.smsAdd")}
                     </Link>
                 </div>
             ) : on && !current?.connected ? (
                 <div id={reasonId} className="flex flex-wrap items-center gap-2">
-                    <p className={cn(settingType.small, "min-w-0 flex-1 text-warning")}>{t("messaging.codes.smsStopped")}</p>
+                    <p className={cn(settingType.small, "min-w-0 flex-[1_1_16rem] text-warning")}>{t("messaging.codes.smsStopped")}</p>
                     <Link href="/admin/integrations/email" className={buttonVariants({ size: "sm", variant: "secondary" })}>
                         {t("messaging.codes.smsFix")}
                     </Link>

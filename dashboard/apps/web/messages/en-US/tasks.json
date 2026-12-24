@@ -315,7 +315,11 @@
         "agentRunInvalid": "Check the selection and the model, then try again.",
         "agentRunNoAccess": "Some of these tasks are not yours to change. Select only tasks you can edit.",
         "agentRunNoRepo": "That repository is not connected to your account any more. Pick another.",
-        "agentRunFailed": "The agents could not be started. Try again."
+        "agentRunFailed": "The agents could not be started. Try again.",
+        "appGone": "That app is no longer connected. Pick another one.",
+        "checkRecipient": "Check who you are sending it to",
+        "sendingTooFast": "Too many sends in a row. Wait a minute and try again.",
+        "sendThroughApp": "That app could not send it. Check the recipient and try again."
     },
     "schema": {
         "nameRequired": "A name is required",
@@ -356,6 +360,7 @@
         "spotMovedShort": "That spot has moved. Try again",
         "pickOtherStatus": "Pick a different status to move the tasks to",
         "spaceNeedsStatus": "A space needs at least one status",
+        "statusNameTaken": "This space already has a status called {name}",
         "checklistGone": "That checklist no longer exists",
         "linkGone": "That link no longer exists",
         "stepGone": "That step no longer exists",
@@ -791,7 +796,7 @@
             "openOf": "{open} open of {total}"
         },
         "statuses": {
-            "hint": "Every list in this space shares these. The kind decides what Polaris counts as finished, whatever the status is called, and the order here is the order of the columns on a board. Move one with the arrows, or drag its column on a board.",
+            "hint": "Every list in this space shares these. The kind decides what Polaris counts as finished, whatever the status is called, and the order here is the order of the columns on a board. Drag one to move it, or drag its column on a board.",
             "edit": "Edit status",
             "remove": "Remove status",
             "deleteTitle": "Delete status",
@@ -800,13 +805,16 @@
             "moveTasksTo": "Move its tasks to",
             "replacement": "Replacement status",
             "color": "Status color",
-            "kind": "Status kind"
+            "kind": "Status kind",
+            "search": "Search statuses",
+            "noMatch": "No status matches \"{query}\".",
+            "empty": "No statuses yet.",
+            "addTitle": "New status",
+            "drag": "Drag to reorder, or use the arrow keys",
+            "dragNamed": "Move {name}: drag, or use the arrow keys",
+            "dragWhileSearching": "Clear the search to reorder"
         },
         "saving": "Saving...",
-        "moveUpNamed": "Move {name} up",
-        "moveUp": "Move up",
-        "moveDownNamed": "Move {name} down",
-        "moveDown": "Move down",
         "editNamed": "Edit {name}",
         "fields": {
             "hint": "Extra columns on every task in this space. They show in the table view and on the task panel.",

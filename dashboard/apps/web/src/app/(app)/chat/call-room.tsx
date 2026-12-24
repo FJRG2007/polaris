@@ -184,7 +184,8 @@ import {
     ContextMenuTrigger,
     cn,
     useShortcutHint,
-    useResetOnOpen
+    useResetOnOpen,
+    Slider
 } from "@polaris/ui";
 import { useChooseFiles } from "@/components/file-picker/use-choose-files";
 import { useShareAsked } from "./call-share-ask";
@@ -196,6 +197,8 @@ import { sharePress } from "./call-share-menu";
 import { useLayerRequest } from "./call-layer";
 import { MeetingLinkLimits } from "./meeting-link-limits";
 import { ownAudioCanBeLeftOut } from "./share-audio";
+import { writeClipboardText } from "@polaris/ui/clipboard";
+import { useAppUrl } from "@/components/app-url";
 
 /**
  * The room.
@@ -739,7 +742,7 @@ export function CallRoom({
                 so they sit up here as icons and leave the bar at the bottom to
                 the controls that are. Always drawn, because the hand is
                 everybody's - a guest included. */}
-                <div className="flex shrink-0 items-center justify-end gap-1">
+                <div className="flex flex-wrap shrink-0 items-center justify-end gap-1">
                     {/* A hand stays up until it is put down, and everybody who
                     joins later sees it. The number says how many are up, on
                     the button that is about hands; the strip below says
@@ -814,13 +817,18 @@ export function CallRoom({
                         title={t(`callRoom.lock.${call.lock}Hint`)}
                         className={cn(
                             "flex min-w-0 items-center gap-1.5 rounded border px-2 py-1 text-xs font-medium",
-                            call.lock === "off" ? "border-border text-muted-foreground" : "border-border text-foreground"
+                            call.lock === "off"
+                                ? "border-border text-muted-foreground"
+                                : "border-border text-foreground"
                         )}
                     >
                         {call.lock === "off" ? (
                             <LockOpen aria-hidden className="size-3 shrink-0" />
                         ) : call.lock === "pending" ? (
-                            <Loader2 aria-hidden className="size-3 shrink-0 motion-safe:animate-spin" />
+                            <Loader2
+                                aria-hidden
+                                className="size-3 shrink-0 motion-safe:animate-spin"
+                            />
                         ) : (
                             <Lock aria-hidden className="size-3 shrink-0" />
                         )}
@@ -1127,7 +1135,8 @@ export function CallRoom({
                                         ? call.shareStill
                                             ? "own"
                                             : undefined
-                                        : call.states.get(stage.key.slice("screen:".length))?.sharePaused
+                                        : call.states.get(stage.key.slice("screen:".length))
+                                                ?.sharePaused
                                           ? "theirs"
                                           : undefined
                                 }
@@ -1378,10 +1387,10 @@ export function CallRoom({
                                 listening
                                     ? t("callRoom.inTheAudience")
                                     : call.moderation.serverMuted || call.moderation.serverDeafened
-                                    ? t("callRoom.aModeratorMutedYou")
-                                    : call.deafened
-                                      ? withKey(t("callRoom.youCannotHearAnybodyAnd"))
-                                      : undefined
+                                      ? t("callRoom.aModeratorMutedYou")
+                                      : call.deafened
+                                        ? withKey(t("callRoom.youCannotHearAnybodyAnd"))
+                                        : undefined
                             }
                             icon={
                                 call.micOn && !call.deafened ? (
@@ -1449,41 +1458,45 @@ export function CallRoom({
                             />
                         </span>
 
-                        {!listening && <Split
-                            label={
-                                call.cameraOn ? t("callRoom.stopVideo") : t("callRoom.startVideo")
-                            }
-                            icon={
-                                call.cameraOn ? (
-                                    <Video className="size-4" />
-                                ) : (
-                                    <VideoOff className="size-4" />
-                                )
-                            }
-                            variant={call.cameraOn ? "success" : "secondary"}
-                            pressed={!call.cameraOn}
-                            onClick={call.toggleCamera}
-                            devices={call.cameras}
-                            chosenId={call.cameraId}
-                            devicesLabel={t("callRoom.devices.camera")}
-                            onChoose={call.chooseCamera}
-                            ladder={CAMERA_LADDER}
-                            quality={call.cameraQuality}
-                            level={call.cameraLevel}
-                            onQuality={call.setCameraQuality}
-                            qualityLabel="Video quality"
-                            mirrored={call.mirrored}
-                            onMirror={call.flipCamera}
-                            background={call.background}
-                            onBackground={call.setBackground}
-                            backgroundImage={call.backgroundImage}
-                            onPickBackground={call.pickBackground}
-                            onScene={call.chooseBackgroundScene}
-                            backgroundRunning={call.backgroundRunning}
-                            backgroundProblem={call.backgroundProblem}
-                            look={call.look}
-                            onLook={call.setLook}
-                        />}
+                        {!listening && (
+                            <Split
+                                label={
+                                    call.cameraOn
+                                        ? t("callRoom.stopVideo")
+                                        : t("callRoom.startVideo")
+                                }
+                                icon={
+                                    call.cameraOn ? (
+                                        <Video className="size-4" />
+                                    ) : (
+                                        <VideoOff className="size-4" />
+                                    )
+                                }
+                                variant={call.cameraOn ? "success" : "secondary"}
+                                pressed={!call.cameraOn}
+                                onClick={call.toggleCamera}
+                                devices={call.cameras}
+                                chosenId={call.cameraId}
+                                devicesLabel={t("callRoom.devices.camera")}
+                                onChoose={call.chooseCamera}
+                                ladder={CAMERA_LADDER}
+                                quality={call.cameraQuality}
+                                level={call.cameraLevel}
+                                onQuality={call.setCameraQuality}
+                                qualityLabel="Video quality"
+                                mirrored={call.mirrored}
+                                onMirror={call.flipCamera}
+                                background={call.background}
+                                onBackground={call.setBackground}
+                                backgroundImage={call.backgroundImage}
+                                onPickBackground={call.pickBackground}
+                                onScene={call.chooseBackgroundScene}
+                                backgroundRunning={call.backgroundRunning}
+                                backgroundProblem={call.backgroundProblem}
+                                look={call.look}
+                                onLook={call.setLook}
+                            />
+                        )}
                     </div>
 
                     <div role="group" aria-label={t("callRoom.bar.sharing")} className={CLUSTER}>
@@ -1536,7 +1549,7 @@ export function CallRoom({
                                 chosenId={null}
                                 devicesLabel={t("callRoom.devices.screen")}
                                 onChoose={() => undefined}
-                                ladder={SCREEN_LADDER}
+                                ladder={call.screenLadder ?? SCREEN_LADDER}
                                 quality={call.screenQuality}
                                 level={call.screenLevel}
                                 onQuality={call.setScreenQuality}
@@ -1956,7 +1969,9 @@ function Split({
                             question (`worthChoosing`). */}
                         {worthChoosing(devices) && (
                             <ChoiceSub
-                                label={meter !== undefined ? t("callRoom.inputDevice") : devicesLabel}
+                                label={
+                                    meter !== undefined ? t("callRoom.inputDevice") : devicesLabel
+                                }
                                 current={nameOfDevice(devices, chosenId, t)}
                             >
                                 {devices.map((device) => (
@@ -2029,27 +2044,24 @@ function Split({
                                             are different, and the one worth
                                             reading is the one being sent. */}
                                         <span>{t(showing.label)}</span>
-                                        <span className="tabular-nums">
-                                            {showing.detailKey
-                                                ? t(showing.detailKey)
-                                                : showing.detail}
-                                        </span>
                                     </span>
-                                    <input
-                                        type="range"
+                                    <Slider
                                         min={0}
                                         max={LEVELS.length - 1}
                                         step={1}
                                         value={LEVELS.indexOf(level)}
                                         aria-label={qualityLabel}
-                                        onChange={(event) => {
-                                            const picked = LEVELS[Number(event.target.value)];
+                                        format={(at) => {
+                                            const rung = ladder.rungs[LEVELS[at] ?? level];
+                                            return rung.detailKey ? t(rung.detailKey) : rung.detail;
+                                        }}
+                                        onValueChange={(at) => {
+                                            const picked = LEVELS[at];
                                             // Moving it by hand is how Automatic
                                             // is turned off - there is nothing
                                             // else the gesture could mean.
                                             if (picked) onQuality(picked);
                                         }}
-                                        className="w-full accent-primary"
                                     />
                                     <span className="flex items-center justify-between text-[0.6875rem] text-foreground-subtle">
                                         <span>{t("callRoom.leastData")}</span>
@@ -3039,12 +3051,10 @@ function Tile({
                         size={face}
                         person={{ id: personId ?? null, name }}
                         // In a call, so no presence dot - but no badge either:
-                        // the name plate below says it.
+                        // the name plate below says it. No speaking ring
+                        // either: the tile's own ring already says it, the way
+                        // Discord marks only the tile.
                         callBadge={null}
-                        className={cn(
-                            "transition-shadow duration-fast",
-                            speaking && "ring-2 ring-success"
-                        )}
                     />
                 </span>
             )}
@@ -3117,7 +3127,12 @@ function Tile({
                     </MicOff>
                 ) : null}
                 {guest && (
-                    <span className="min-w-0 max-w-full shrink-0 truncate text-muted-foreground" title={t("callRoom.guest")}>{t("callRoom.guest")}</span>
+                    <span
+                        className="min-w-0 max-w-full shrink-0 truncate text-muted-foreground"
+                        title={t("callRoom.guest")}
+                    >
+                        {t("callRoom.guest")}
+                    </span>
                 )}
                 {sharing && <LiveBadge />}
                 {volumeKey && volume === 0 && (
@@ -3165,7 +3180,10 @@ function Tile({
                         <span className="whitespace-nowrap rounded bg-background/80 px-1 text-[0.625rem] font-bold leading-4 tabular-nums">
                             {format.fps === null
                                 ? t("callRoom.streamHeight", { height: format.height })
-                                : t("callRoom.streamFormat", { height: format.height, fps: format.fps })}
+                                : t("callRoom.streamFormat", {
+                                      height: format.height,
+                                      fps: format.fps
+                                  })}
                         </span>
                     )}
                     <LiveBadge />
@@ -3378,12 +3396,15 @@ function InviteToCallDialog({
     const [link, setLink] = useState<string | null>(null);
     const [copied, setCopied] = useState(false);
     const [opening, setOpening] = useState(false);
+    // The guest is outside this network: the link is built on the instance's
+    // public address, never the name this tab reached Polaris on.
+    const appUrl = useAppUrl();
 
-    // Built after mount rather than in the initial state: the address of the
-    // page is not something a server render knows.
+    // Built after mount rather than in the initial state: outside a provider the
+    // base is the page's own address, which a server render does not know.
     useEffect(() => {
-        setLink(guestToken ? `${window.location.origin}/m/${guestToken}` : null);
-    }, [guestToken]);
+        setLink(guestToken ? `${appUrl}/m/${guestToken}` : null);
+    }, [guestToken, appUrl]);
 
     /** Open a link if there is not one yet, then put it on the clipboard. One
      *  press either way: "create a link" and "copy the link" are the same
@@ -3400,14 +3421,20 @@ function InviteToCallDialog({
                 return;
             }
             if (result.token) {
-                address = `${window.location.origin}/m/${result.token}`;
+                address = `${appUrl}/m/${result.token}`;
                 setLink(address);
                 onShared();
             }
         }
         setOpening(false);
         if (!address) return;
-        await navigator.clipboard.writeText(address).catch(() => undefined);
+        if (
+            !(await writeClipboardText(address).then(
+                () => true,
+                () => false
+            ))
+        )
+            return;
         setCopied(true);
         setTimeout(() => setCopied(false), 2000);
     };
@@ -3591,19 +3618,15 @@ function OutputVolumeItem() {
             onSelect={(event) => event.preventDefault()}
             className="flex-col items-stretch gap-1.5"
         >
-            <span className="flex items-center justify-between text-xs text-muted-foreground">
-                <span>{t("callRoom.outputVolume")}</span>
-                <span className="tabular-nums">{Math.round(volume * 100)}%</span>
-            </span>
-            <input
-                type="range"
+            <span className="text-xs text-muted-foreground">{t("callRoom.outputVolume")}</span>
+            <Slider
                 min={0}
                 max={MAX_VOLUME * 100}
                 step={5}
                 value={Math.round(volume * 100)}
                 aria-label={t("callRoom.outputVolume")}
-                onChange={(event) => setVolume(Number(event.target.value) / 100)}
-                className="w-full accent-primary"
+                format={(level) => `${level}%`}
+                onValueChange={(level) => setVolume(level / 100)}
             />
         </DropdownMenuItem>
     );
@@ -3623,19 +3646,17 @@ function MicVolumeItem() {
             onSelect={(event) => event.preventDefault()}
             className="flex-col items-stretch gap-1.5"
         >
-            <span className="flex items-center justify-between text-xs text-muted-foreground">
-                <span>{t("micSettings.microphoneVolume")}</span>
-                <span className="tabular-nums">{Math.round(gain * 100)}%</span>
+            <span className="text-xs text-muted-foreground">
+                {t("micSettings.microphoneVolume")}
             </span>
-            <input
-                type="range"
+            <Slider
                 min={GAIN_MIN * 100}
                 max={GAIN_MAX * 100}
                 step={5}
                 value={Math.round(gain * 100)}
                 aria-label={t("micSettings.microphoneVolume")}
-                onChange={(event) => setGain(Number(event.target.value) / 100)}
-                className="w-full accent-primary"
+                format={(level) => `${level}%`}
+                onValueChange={(level) => setGain(level / 100)}
             />
         </DropdownMenuItem>
     );

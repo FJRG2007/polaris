@@ -178,6 +178,15 @@ describe("the bell", () => {
         expect(open.getAttribute("href")).toBe("/game-servers/install-fixture/security");
     });
 
+    it("names its menu even when the trigger kept another id than the one it hydrated under (BUG-0329)", () => {
+        items = [row({})];
+        render(<NotificationBell />, { wrapper: MessagesWrapper });
+        // The id the server rendered, left on the element by a hydration that computed another.
+        screen.getByRole("button", { name: /Notifications/ }).id = "radix-_R_server_";
+        openBell();
+        expect(screen.getByRole("menu", { name: "Notifications" })).toBeTruthy();
+    });
+
     it("deletes an opened notice from its own actions", () => {
         items = [row({})];
         render(<NotificationBell />, { wrapper: MessagesWrapper });

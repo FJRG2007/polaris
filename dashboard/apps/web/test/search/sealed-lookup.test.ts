@@ -29,6 +29,7 @@ vi.mock("@/app/(app)/chat/actions", () => ({
 }));
 vi.mock("@/lib/chat/e2ee/sealed-chat", () => ({
     sealedChatActive: () => active,
+    settleWaiting: () => undefined,
     searchSealedEntries: async (...args: unknown[]) => {
         calls.indexed.push(args);
         return entries;

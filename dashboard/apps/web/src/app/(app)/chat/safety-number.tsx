@@ -22,6 +22,7 @@ import { QrScanPanel, type QrScanCopy } from "@/components/qr-scan-dialog";
 import { Button, Skeleton, useToast } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { PairSafety, SafetyTrouble } from "@/lib/chat/e2ee/account-key-client";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** What the QR carries: a prefix, so a reader app shows what it is. */
 const QR_PREFIX = "polaris-safety-number:1:";
@@ -136,8 +137,7 @@ export function SafetyNumberView({ channelId, peerId, peerName }: { channelId: s
     const groups = safety?.kind === "ready" ? (safety.digits.match(/\d{5}/g) ?? []) : null;
     const copy = () => {
         if (safety?.kind !== "ready") return;
-        void navigator.clipboard
-            .writeText(groups?.join(" ") ?? safety.digits)
+        void writeClipboardText(groups?.join(" ") ?? safety.digits)
             .then(() => toast.show({ key: "chat-safety-copied", title: t("info.safetyCopied") }))
             .catch(() => undefined);
     };

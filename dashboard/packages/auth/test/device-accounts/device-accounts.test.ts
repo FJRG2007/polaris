@@ -21,6 +21,7 @@ import {
     deviceAccountsPlugin,
     enrollDeviceAccount,
     listDeviceAccounts,
+    presentedSessionTokens,
     signOutAllDeviceAccounts,
     signOutDeviceAccount,
     staleDeviceCookies,
@@ -400,5 +401,34 @@ describe("staleDeviceCookies", () => {
             `__Secure-${SESSION_COOKIE}_multi-gone`
         ]);
         expect(staleDeviceCookies(null, [])).toEqual([]);
+    });
+});
+
+describe("presentedSessionTokens", () => {
+    it("still names a session Polaris ended, from the cookies the browser kept", async () => {
+        const browser = new Browser();
+        await signIn(browser, "ana");
+        await signIn(browser, "ben");
+        const ben = (await listDeviceAccounts(auth, browser.headers())).find((account) => account.active)!;
+
+        // The guard deletes the row; the browser never hears about it.
+        db.session = db.session.filter((row) => row.id !== ben.sessionId);
+
+        const accounts = await listDeviceAccounts(auth, browser.headers());
+        expect(accounts.map((account) => account.name)).toEqual(["ana"]);
+        expect(presentedSessionTokens(browser.headers().get("cookie"), SESSION_COOKIE)).toContain(
+            ben.token.toLowerCase()
+        );
+    });
+
+    it("reads the session cookie and the extra ones, and nothing else", () => {
+        const header = [
+            `${SESSION_COOKIE}=Live%2Etok.sig%3D`,
+            `${SESSION_COOKIE}_multi-abc=abc.sig`,
+            "polaris.ended=deadbeef",
+            "other_multi-zzz=1"
+        ].join("; ");
+        expect(presentedSessionTokens(header, SESSION_COOKIE).sort()).toEqual(["abc", "live"]);
+        expect(presentedSessionTokens(null, SESSION_COOKIE)).toEqual([]);
     });
 });

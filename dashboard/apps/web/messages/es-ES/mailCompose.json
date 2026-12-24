@@ -1,7 +1,13 @@
 {
     "recipients": {
         "remove": "Quitar {address}",
-        "invalid": "Esa no es una dirección de correo."
+        "invalid": "Esa no es una dirección de correo.",
+        "chip": "{address}, abrir opciones",
+        "chipInvalid": "{address}, no es una dirección válida, abrir opciones",
+        "copy": "Copiar correo",
+        "copied": "Correo copiado",
+        "edit": "Editar",
+        "removeOne": "Quitar"
     },
     "compose": {
         "tooBig": "{name} es más grande de lo que aceptan la mayoría de los servidores de correo.",
@@ -63,7 +69,8 @@
         },
         "keptOffline": "Guardado en este dispositivo. Se envía al volver Polaris.",
         "draftKeptOffline": "Borrador guardado en este dispositivo. Pasa a Borradores al volver Polaris.",
-        "draftNotKept": "No se pudo contactar con Polaris y este dispositivo no pudo guardar el borrador."
+        "draftNotKept": "No se pudo contactar con Polaris y este dispositivo no pudo guardar el borrador.",
+        "dropToAttach": "Suelta para adjuntar"
     },
     "offline": {
         "title": "En este dispositivo",

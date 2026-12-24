@@ -1,6 +1,7 @@
 /**
- * One device plugin (/account/plugins/<id>): its details, and once installed,
- * its device status, its settings, and turning it off or uninstalling it.
+ * One device plugin (/account/plugins/<id>), where Open on its card goes: its
+ * device status, what the app offers to do for it, turning it on and off, and
+ * its settings. Its store page is `details/`; one not installed draws that here.
  */
 
 import { requireUser } from "@/lib/session";

@@ -1,35 +1,19 @@
 /**
  * One telemetry project (/telemetry/<project>[/<section>[/<id>]]): its issues,
  * an issue, its event stream, an event, its releases, and its setup.
+ *
+ * Every one of them is drawn by the project's layout, which reads the section
+ * from the address (`projectRouteOf`) so that choosing one changes the section
+ * at once and leaves the heading and the rail where they are (BUG-0333). This
+ * page is what makes each address a route, and asks the same question of the
+ * reader the layout does; it has nothing of its own to draw.
  */
 
-import { TelemetryView } from "../../telemetry-view";
-import { sectionFor } from "../../project-sections";
-import { searchFrom, telemetryScreen } from "../../screen";
+import { telemetryScreen } from "../../screen";
 
 export const dynamic = "force-dynamic";
 
-export default async function TelemetryProjectPage({
-    params,
-    searchParams
-}: {
-    params: Promise<{ project: string; rest?: string[] }>;
-    searchParams: Promise<{ query?: string; sort?: string }>;
-}) {
-    const { viewer, mayTask } = await telemetryScreen();
-    const { project, rest = [] } = await params;
-    const { query, sort } = searchFrom(await searchParams);
-    return (
-        <div className="flex w-full min-w-0 flex-col gap-4">
-            <TelemetryView
-                projectId={decodeURIComponent(project)}
-                section={sectionFor(rest[0])}
-                itemId={rest[1] ? decodeURIComponent(rest[1]) : null}
-                query={query}
-                sort={sort}
-                viewer={viewer}
-                mayTask={mayTask}
-            />
-        </div>
-    );
+export default async function TelemetryProjectPage() {
+    await telemetryScreen();
+    return null;
 }

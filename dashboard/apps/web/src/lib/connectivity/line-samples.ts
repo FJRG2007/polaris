@@ -15,6 +15,7 @@
 
 import { z } from "zod";
 import { CONNECTIVITY_TRIGGER_EVENTS } from "@polaris/core";
+import type { IpChangeLabel } from "@/lib/router/starlink/rules";
 
 /** Addresses asked by IP, so a dead resolver cannot make a working line look dead. */
 export const LINE_TARGETS = [
@@ -378,6 +379,8 @@ export interface PublicIpChangeView {
     readonly at: string;
     readonly previous: string | null;
     readonly current: string;
+    /** What the Starlink dish was doing then; absent where no dish is watched. */
+    readonly starlink?: IpChangeLabel | null;
 }
 
 export interface LineReport {

@@ -102,6 +102,7 @@
         "sayExport": "Say what to export",
         "exportFailed": "That could not be exported",
         "notAnOrganization": "That is not an organization.",
+        "presentationPartsSkipped": "{count, plural, one {# object on the slides could not be brought in} other {# objects on the slides could not be brought in}}",
         "fileOpenFailed": "That file could not be opened.",
         "rangeBackwards": "The start of the range is after its end.",
         "fileLargerThan": "That file is larger than {megabytes} MB.",
@@ -186,6 +187,8 @@
             "cannotPreview": "This session cannot preview a role."
         },
         "aiKeys": {
+            "audienceUnknown": "One of the groups, roles or teams is gone or belongs elsewhere. Pick them again.",
+            "cloudForm": "Add this connection from its own sign-in form, with the method and region it needs.",
             "catalogUnreachable": "The catalog could not be reached.",
             "catalogEmpty": "The catalog listed no usable models.",
             "checkKey": "Check the key",
@@ -239,6 +242,7 @@
             "unavailable": "VirusTotal is unavailable ({status})"
         },
         "mailChannels": {
+            "taken": "Already on your list as {name}.",
             "enterSecret": "Enter the key or password for this provider.",
             "nameIt": "Give the channel a name.",
             "storeFailed": "Could not store the channel.",
@@ -350,6 +354,18 @@
                 "notInCall": "You are not in a call right now.",
                 "mayNotRecord": "Only the host can record this call."
             }
+        }
+    },
+    "deviceSteps": {
+        "errors": {
+            "throttled": "Too many Polaris steps in a minute. Wait a moment.",
+            "badRequest": "This step could not be read. Open the action and save it again.",
+            "unknownAction": "This step's action is not available any more. Edit the action and pick another one.",
+            "notAllowed": "You cannot do this in Polaris. Ask an administrator for access.",
+            "badOptions": "This step is not set up completely. Edit the action.",
+            "notRunnable": "This action only shows a value and cannot be a step.",
+            "refused": "Polaris could not do that just now.",
+            "reconnect": "You need access to: {what}."
         }
     },
     "mobile": {

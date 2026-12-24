@@ -50,7 +50,9 @@ enum PageHosts {
     }
 
     private static func check(_ address: String) async -> [String: Any] {
-        guard let origin = ServerAddress.origin(address) else {
+        let typed = await IpAccess.fromTyped(address)
+        if let error = typed.error { return ["ok": false, "message": error] }
+        guard let origin = ServerAddress.origin(typed.address) else {
             return ["ok": false, "message": String(localized: "server.invalid")]
         }
         let verdict = await ServerProbe.probe(origin)
@@ -60,7 +62,9 @@ enum PageHosts {
 
     /// Keeps a new host after checking it; the one open stays open, as on the desktop.
     private static func add(_ address: String, name: String) async -> [String: Any] {
-        guard let origin = ServerAddress.origin(address) else { return refused(String(localized: "server.invalid")) }
+        let typed = await IpAccess.fromTyped(address)
+        if let error = typed.error { return refused(error) }
+        guard let origin = ServerAddress.origin(typed.address) else { return refused(String(localized: "server.invalid")) }
         if ServerStore.find(origin: origin) != nil { return refused(String(localized: "hosts.taken")) }
         if let problem = await probeProblem(origin) { return refused(problem) }
         // Checked again: the list may have changed while the address was asked.
@@ -86,7 +90,9 @@ enum PageHosts {
         _ origin: String, address: String, name: String, reopen: @escaping () -> Void
     ) async -> [String: Any] {
         guard let host = ServerStore.find(origin: origin) else { return refused("") }
-        guard let next = ServerAddress.origin(address) else { return refused(String(localized: "server.invalid")) }
+        let typed = await IpAccess.fromTyped(address)
+        if let error = typed.error { return refused(error) }
+        guard let next = ServerAddress.origin(typed.address) else { return refused(String(localized: "server.invalid")) }
         if next != host.origin {
             if ServerStore.find(origin: next) != nil { return refused(String(localized: "hosts.taken")) }
             if let problem = await probeProblem(next) { return refused(problem) }
@@ -103,6 +109,7 @@ enum PageHosts {
         guard let host = ServerStore.find(origin: origin) else { return refused("") }
         let current = host.id == ServerStore.active?.id
         await ServerStore.remove(host.id)
+        IpAccess.forget(host.origin)
         if current { DispatchQueue.main.async(execute: reopen) }
         return done
     }
