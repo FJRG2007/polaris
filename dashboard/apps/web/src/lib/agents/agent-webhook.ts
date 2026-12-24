@@ -91,7 +91,7 @@ interface Payload {
         labels?: Array<{ name?: string }>;
         pull_request?: unknown;
     };
-    comment?: { body?: string; in_reply_to_id?: number; user?: { login?: string; type?: string } };
+    comment?: { id?: number; updated_at?: string; body?: string; in_reply_to_id?: number; user?: { login?: string; type?: string } };
     changes?: { body?: { from?: string } };
     review?: { body?: string; state?: string };
     requested_reviewer?: { login?: string };
@@ -123,7 +123,10 @@ function classify(event: string, payload: Payload, appHandle: string): Incident 
     const labels = (payload.issue?.labels ?? payload.pull_request?.labels ?? [])
         .map((row) => row?.name ?? "")
         .filter(Boolean);
-    const prNumber = payload.pull_request?.number ?? null;
+    // A comment on a pull request's conversation arrives as an issue's.
+    const prNumber =
+        payload.pull_request?.number ??
+        (payload.issue?.pull_request ? (payload.issue.number ?? null) : null);
     const issueNumber = payload.issue?.number ?? prNumber;
     const branch = payload.pull_request?.base?.ref ?? null;
     const headRepo = payload.pull_request?.head?.repo?.full_name ?? null;
@@ -412,7 +415,7 @@ export async function handleAgentWebhook(params: {
         payload.comment.user.login?.startsWith(params.appHandle) &&
         isActionsComment(payload.comment.body ?? "")
     )
-        return runTickedActions(repo, payload);
+        return runTickedActions(repo, payload, params.delivery ?? null);
 
     const incident = classify(params.event, payload, params.appHandle);
     if (!incident) return [];
@@ -541,7 +544,8 @@ export async function handleAgentWebhook(params: {
  */
 async function runTickedActions(
     repo: NonNullable<Awaited<ReturnType<typeof agentRepoByFullName>>>,
-    payload: Payload
+    payload: Payload,
+    delivery: string | null
 ): Promise<string[]> {
     const actor = payload.sender?.login ?? "";
     const prNumber = payload.issue?.pull_request ? payload.issue.number : undefined;
@@ -552,7 +556,13 @@ async function runTickedActions(
     const policy = await policyForRepo(repo.ownerId, repo);
     if (!policyAllowsVisibility(policy, repo.isPrivate)) return [];
     if (!(await canWriteToRepo(repo.repoFullName, actor))) return [];
+    // A box must not run an agent on a fork's code with this repository's
+    // credentials, as no other event does.
+    if (!(await ownBranch(repo.repoFullName, prNumber))) return [];
 
+    // A delivery can arrive twice, at two processes: each box it ticked is
+    // claimed with the run's row. Another edit is another request.
+    const edit = delivery ?? `${payload.comment?.id}@${payload.comment?.updated_at}`;
     const started: string[] = [];
     for (const one of ticked) {
         const run = actionRun(one, prNumber, repo.repoFullName, actor);
@@ -562,11 +572,35 @@ async function runTickedActions(
             prompt: run.prompt,
             mode: run.mode,
             issueNumber: prNumber,
-            prNumber
+            prNumber,
+            dispatchKey: `${repo.id}:${edit}:${one.action}`
         });
         if (result.runId) started.push(result.runId);
     }
     return started;
+}
+
+/** Whether the pull request's branch is this repository's own, not a fork's. */
+async function ownBranch(repoFullName: string, number: number): Promise<boolean> {
+    const [owner, repo] = repoFullName.split("/");
+    const token = await githubAppInstallationToken(owner).catch(() => null);
+    if (!token) return false;
+    try {
+        const response = await fetch(`https://api.github.com/repos/${owner}/${repo}/pulls/${number}`, {
+            headers: {
+                Authorization: `Bearer ${token}`,
+                Accept: "application/vnd.github+json",
+                "User-Agent": "polaris",
+                "X-GitHub-Api-Version": "2022-11-28"
+            },
+            cache: "no-store"
+        });
+        if (!response.ok) return false;
+        const body = (await response.json()) as { head?: { repo?: { full_name?: string } | null } };
+        return body.head?.repo?.full_name?.toLowerCase() === repoFullName.toLowerCase();
+    } catch {
+        return false;
+    }
 }
 
 /**

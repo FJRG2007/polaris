@@ -223,6 +223,32 @@ describe("a server run's credential", () => {
     });
 });
 
+describe("who writes a server run's failure on GitHub", () => {
+    it("is Polaris's status comment only where the run has a pull request", async () => {
+        const env = async (prNumber: number | null) => {
+            // Stopped once the container is asked for: only its environment matters.
+            mocks.composeUp.mockClear();
+            mocks.composeUp.mockRejectedValueOnce(new Error("asked"));
+            await expect(
+                startServerRun({
+                    runId: "run-1",
+                    runToken: "t",
+                    repoId: "repo-1",
+                    repoFullName: "acme/widgets",
+                    prompt: "",
+                    prNumber
+                })
+            ).rejects.toThrow("asked");
+            const [spec] = mocks.composeUp.mock.calls[0] as unknown as [
+                { services: { env: Record<string, string> }[] }
+            ];
+            return spec.services[0]!.env;
+        };
+        expect((await env(7)).POLARIS_STATUS_COMMENT).toBe("1");
+        expect(await env(null)).not.toHaveProperty("POLARIS_STATUS_COMMENT");
+    }, 30_000);
+});
+
 describe("a container that never comes up", () => {
     it("is given up on, and the daemon's command ended", async () => {
         vi.useFakeTimers();
