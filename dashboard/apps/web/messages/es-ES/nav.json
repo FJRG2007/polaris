@@ -212,9 +212,6 @@
         "router": {
             "description": "Gestiona el router, los puntos de acceso y el wifi de tu red"
         },
-        "dns-blocker": {
-            "description": "Bloquea anuncios, rastreadores y sitios no deseados en tu red"
-        },
         "analytics": {
             "description": "Quién visita los sitios que ejecutas aquí"
         },
@@ -240,7 +237,6 @@
         "Device": "Equipo",
         "Device plugins": "Plugins de equipos",
         "Heatmaps": "Heatmaps",
-        "Network filter": "Filtro de red",
         "Your terminals": "Tus terminales",
         "AI assistants": "Asistentes de IA",
         "Polar settings": "Ajustes de Polar",
