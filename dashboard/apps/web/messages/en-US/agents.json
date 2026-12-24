@@ -109,6 +109,10 @@
         "description": "Put a coding agent in your repositories. It reviews pull requests, answers issues, fixes failing checks, and opens pull requests when you ask it to."
     },
     "text": {
+        "runFailed": "The last run failed. Open the runs to see why.",
+        "setupFailed": "Polaris could not set this repository up. Save its settings to try again.",
+        "runUsageLimit": "The model provider's usage limit was reached.",
+        "runNoCredit": "The model provider account is out of credit.",
         "acpBusy": "The agent is still on the last message. Stop it or wait for it to finish.",
         "acpNoMode": "This agent has no such mode in Chat.",
         "acpExited": "The agent exited as soon as it started.",
@@ -147,6 +151,9 @@
         "signInClosed": "That sign-in is no longer open.",
         "typeSomething": "Type something",
         "tooLongForCode": "That is longer than a code",
+        "noProvider": "No AI provider is connected, so there is no model to run on.",
+        "instanceModelUnreachable": "This model runs through Polaris, and GitHub's runners cannot reach this Polaris from the internet. Pick a model from an API key, or run this repository on your own runners.",
+        "runNotStarted": "The run could not be started",
         "limitStopped": "A usage limit stopped this run.",
         "pausedStopped": "Automatic runs are paused.",
         "cancelled": "Canceled from Polaris.",
@@ -181,6 +188,8 @@
         "machineSilent": "The machine running this session stopped reporting.",
         "containerDeleted": "The container running this session was deleted.",
         "startLost": "This session never got a machine: Polaris was interrupted while starting it. Send a message to start it again.",
+        "runStartTimedOut": "The container for this run took more than {minutes} minutes to come up, so Polaris stopped waiting.",
+        "runOverran": "The run was still going past its time limit, so Polaris stopped it.",
         "startTimedOut": "The machine for this session took more than {minutes} minutes to come up, so Polaris stopped waiting. Send a message to try again.",
         "bootStalled": "The agent did not come up within {minutes} minutes, so Polaris stopped the session. Send a message to try again.",
         "bootStalledStep": "The agent did not come up within {minutes} minutes, so Polaris stopped the session. Send a message to try again. Last step: {step}",
@@ -197,7 +206,15 @@
         "accountMoved": "Moved to {to} from {from}.",
         "accountMovedFresh": "Moved to {to}.",
         "overloadedRetry": "The provider is overloaded. Polaris sends the turn again in {count} seconds.",
-        "resendYourself": "Send your last message again to carry on."
+        "resendYourself": "Send your last message again to carry on.",
+        "reviewRateLimited": "The model provider refused the request because of a rate limit.",
+        "reviewKeyRefused": "The model provider refused the key or sign-in the review uses.",
+        "reviewOutOfCredit": "The model account has no credit or budget left.",
+        "reviewModelUnavailable": "The configured model is not available to this account.",
+        "reviewNoKeys": "The keys the review needs were not available to it.",
+        "reviewTooLarge": "The change is too large for the model to read.",
+        "reviewHung": "The agent stopped responding.",
+        "reviewProviderDown": "The model provider was unavailable."
     },
     "errors": {
         "checkSettings": "Check the settings",
@@ -214,6 +231,7 @@
         "checkRequest": "Check the request",
         "notEnabled": "That repository is not enabled for agent runs",
         "runNotFound": "Run not found",
+        "runNotWaiting": "This run is no longer waiting",
         "poolNotYours": "That runner pool is not one of yours.",
         "githubAppMissing": "Polaris is not installed on {owner} on GitHub, so your account cannot reach this repository. Install it there, then try again.",
         "githubAppPrivate": "Polaris's GitHub app is private, so it cannot be installed on {owner} and your account cannot reach this repository. Make the app public, install it there, then try again.",
@@ -863,6 +881,8 @@
         "startedBy": "Started by",
         "ranOn": "Ran on",
         "state": "State",
+        "waitingLimit": "Waiting for the plan limit - starts at {time}",
+        "tryNow": "Try now",
         "openJob": "Open the job that ran this",
         "stop": "Stop this run",
         "paused": {
@@ -1171,10 +1191,12 @@
             "reviews": "Reviews",
             "review-content": "Review content",
             "checks": "Checks",
+            "rules": "Rules",
             "knowledge": "Knowledge",
             "schedule": "Sessions and schedule"
         },
         "intros": {
+            "rules": "Checked by code on every pull request. A broken rule fails the check, whatever the review says.",
             "runsOn": "The machine that does the work for this repository.",
             "model": "The model that reviews and writes. Automatic uses the best one your connected keys serve.",
             "permissions": "What the agent may do on its own in this repository.",
@@ -1233,5 +1255,55 @@
         "high": "High",
         "xhigh": "Extra high",
         "max": "Maximum"
+    },
+    "guardrails": {
+        "tools": "Tool names",
+        "sessionNote": "Commands and tools are refused in Claude Code sessions. File rules also stop its edits.",
+        "broken": "The saved rules could not be read, so every check fails. Save them again.",
+        "empty": "No rules yet.",
+        "add": "Add rule",
+        "editTitle": "Edit rule",
+        "up": "Move up",
+        "down": "Move down",
+        "edit": "Edit",
+        "delete": "Delete",
+        "cancel": "Cancel",
+        "save": "Save",
+        "name": "Name",
+        "kind": "Checks",
+        "action": "Action",
+        "pattern": "Regular expression",
+        "maxLines": "Most changed lines",
+        "names": "Dependencies",
+        "namesHint": "One per line. * matches any text.",
+        "onlyIn": "Only in these files",
+        "paths": "Files",
+        "pathsHint": "One glob per line. A name without / matches in any folder.",
+        "others": "Files that go with them",
+        "message": "Message",
+        "messageHint": "Shown on the pull request when the rule is broken.",
+        "require": "Require on GitHub",
+        "requireHint": "GitHub then refuses merges and direct pushes to the default branch until the rules pass.",
+        "requireFailed": "GitHub refused: {reason}",
+        "actions": {
+            "block": "Block",
+            "require": "Require"
+        },
+        "kinds": {
+            "command": "Commands run",
+            "tool": "Tools used",
+            "path": "Changed files",
+            "pattern": "Added lines",
+            "together": "Files changed together",
+            "size": "Size of the change",
+            "dependency": "New dependencies"
+        },
+        "errors": {
+            "invalid": "Some fields are not valid.",
+            "notFound": "That repository was not found.",
+            "pattern": "This is not a valid regular expression.",
+            "notWriter": "Only somebody who can push to this repository on GitHub can change its rules.",
+            "notAdmin": "Only an admin of this repository on GitHub can make the check required."
+        }
     }
 }

@@ -156,7 +156,7 @@ fn surface_list_rejects_target_selectors() {
 
 #[test]
 fn capabilities_advertises_the_complete_catalog() {
-    assert_eq!(capabilities().len(), 84);
+    assert_eq!(capabilities().len(), 85);
 }
 
 #[test]
@@ -463,6 +463,7 @@ fn relay_refuses_typing_and_changes_until_control_is_allowed() {
     for action in [
         ActionKind::InputInsert,
         ActionKind::InputReplace,
+        ActionKind::InputKeys,
         ActionKind::PaneSplit,
         ActionKind::TabClose,
         ActionKind::SettingSet,

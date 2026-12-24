@@ -115,6 +115,7 @@ export const POLARIS_ROUTE_ROOTS: readonly string[] = [
     "w",
     "wall",
     "watch",
+    "year",
     // Apps published after the image was built (`/x/<id>`), one root for all of them.
     "x"
 ];

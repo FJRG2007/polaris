@@ -107,6 +107,20 @@ describe("codexRequestBody", () => {
         expect(out).not.toHaveProperty("temperature");
     });
 
+    it("keeps one cache key for every turn of a conversation, and another for a new one", () => {
+        const turn = (history: unknown[]) =>
+            JSON.parse(codexRequestBody(JSON.stringify({ model: "m", input: [{ role: "system", content: "Review." }, ...history] })))
+                .prompt_cache_key as string;
+        const first = { role: "user", content: [{ type: "input_text", text: "diff A" }] };
+        const one = turn([first]);
+        const two = turn([first, { role: "assistant", content: [{ type: "output_text", text: "reading" }] }, { role: "user", content: "go on" }]);
+        const other = turn([{ role: "user", content: [{ type: "input_text", text: "diff B" }] }]);
+        expect(one).toMatch(/^[0-9a-f]{32}$/);
+        expect(two).toBe(one);
+        expect(other).not.toBe(one);
+        expect(JSON.parse(codexRequestBody(JSON.stringify({ input: [], prompt_cache_key: "conv-1" }))).prompt_cache_key).toBe("conv-1");
+    });
+
     it("gives instructions even for a turn with no system prompt, and leaves non-JSON alone", () => {
         expect(JSON.parse(codexRequestBody('{"input":[]}')).instructions).not.toBe("");
         expect(codexRequestBody("not json")).toBe("not json");
@@ -129,6 +143,8 @@ describe("a turn on a ChatGPT plan model", () => {
         expect(call.body.instructions).toBe("Be brief.");
         expect(call.body.store).toBe(false);
         expect(call.body.model).toBe("gpt-plan");
+        expect(call.body.prompt_cache_key).toMatch(/^[0-9a-f]{32}$/);
+        expect(call.headers.get("session_id")).toBe(call.body.prompt_cache_key);
     });
 
     it("fails as a refused sign-in, without leaving the server, when the plan is gone", async () => {

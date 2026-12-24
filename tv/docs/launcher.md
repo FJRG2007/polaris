@@ -48,30 +48,59 @@ that sets it to `false` gets the TV's own settings there instead). Hold OK on it
 - **Restart…** while `HomeKeyService` runs, which opens the system power menu (a launcher may not
   restart the TV itself).
 
-The launcher's own page has these rows, top to bottom:
+The launcher's own page has its groups on the left and the rows of the one in focus on the right. Right goes
+into a group and Left comes back to it.
 
-- **Reorder apps**, only with `launcher_settings_button`, the same as the menu's.
-- **Polaris account**: link this TV to your Polaris, or see the one it is linked to. Until it is linked,
-  Home also shows a **Link to Polaris** pill that opens the same page.
-- **Language**: the launcher's own language, or **Same as the TV**. It outlives a theme change; a theme's
-  `locale` applies only while nothing was picked here.
-- **TV settings**, the TV's own settings app.
+**Home screen**, with a small Home at the top that changes as you pick:
+
 - **Apps per row** 4, 5, 6 or 7; **Rows below dock** 0 to 3, how many rows of tiles stay visible under the
   dock band; **Dock band opacity** 100%, 70%, 50% or 30%. The last two only do anything while the dock is
   its own row (`dock_row`, on by default).
 - **Clock**: **System** follows the TV's 12- or 24-hour setting; **12-hour** or **24-hour** sets the launcher's
   clocks (Home and the clock screensaver) to that, whatever the TV uses (`clock_format` in a theme).
-- **Wallpaper**: one picture from the theme's collection (or its `wallpaper.jpg`), **None**, or **Theme
-  default**. A pick holds that picture and stops the rotation until you choose Theme default, press
-  Follow theme, or push the theme again.
-- **Animations** on or off, and **Advanced effects** (tile lift, icon zoom and smooth ambient-colour
-  transitions; they may use more memory) once animations are on.
+- **Reorder apps**, only with `launcher_settings_button`, the same as the menu's.
 - **Open on start**, only with `open_on_start_choice`: Off, or an app that opens instead of Home the first
   time Home comes up after the TV starts. Once per boot, so Home and Back still reach the launcher.
-- **Follow theme (reset on-TV choices)**, which clears every choice above. Pushing or resetting a theme
-  clears them too.
-- **Choose default home** opens Android's home picker, and **TV system settings** the TV's own settings
-  page.
+
+**Appearance**:
+
+- **Wallpaper**: one image from the theme's collection (or its `wallpaper.jpg`), one of your own, **None**, or
+  **Theme default**. A pick holds that image and stops the rotation until you choose Theme default, press
+  Follow theme, or push the theme again. **Add an image from this TV** shows on a TV with a file or photo app;
+  your images stay when the theme changes. **Remove one of your images** deletes one, and
+  whatever showed it goes back to the theme.
+- **Seasonal look**, on by default: Home dresses up by itself on the dates your Polaris uses - pumpkins and bats
+  from 7 October to 2 November, snow and snowmen from 15 November to 9 January, and lanterns for the lunar new
+  year. A theme with its own festival keeps it, and a Polaris with seasons turned off keeps the TV plain too.
+- **Weather outside**, on by default: the weather at the home set in your Polaris, under the date on Home and on
+  the screensaver. It needs a linked Polaris whose home has a location in Places.
+- **Themes & add-ons**: the catalog, to apply or install from the TV.
+- **Animations** on or off, and **Advanced effects** (tile lift, icon zoom and smooth ambient-color
+  transitions; they may use more memory) once animations are on.
+- **Follow theme (reset on-TV choices)**, which clears the choices a theme has a say in. Pushing or resetting a
+  theme clears them too.
+
+**Screensaver**:
+
+- **Starts after**: how long Home waits without a key before the clock comes up, or Never
+  (`home_idle_clock_minutes` in a theme).
+- **Background**: the same image as Home, a soft glow, black, or one image of the theme's or your own.
+- **See it now** opens it, and **Use it outside Home too** opens the TV's own screensaver settings, where it is
+  called Clock.
+
+**Account and profiles**:
+
+- **Polaris account**: link this TV to your Polaris, or see the one it is linked to. Until it is linked,
+  Home also shows a **Link to Polaris** pill that opens the same page.
+- **Profiles**: who uses this TV, each with a name, a color and a PIN if they want one, and kids profiles.
+- **Language**: the launcher's own language, or **Same as the TV**. It outlives a theme change; a theme's
+  `locale` applies only while nothing was picked here.
+
+**System**:
+
+- **Updates**: the version installed and, linked to a Polaris, the newest one and the way to install it.
+- **Block ads and trackers**: this TV's private DNS, on or off.
+- **TV system settings**, the TV's own settings app, and **Choose default home**, Android's home picker.
 
 **Change the default home:** Launcher settings and the optional Default-home tile
 (`show_home_settings_shortcut`) open Android's home picker. Choose the original launcher to stop using
@@ -83,7 +112,8 @@ home picker.
 
 English, German, Danish, Spanish, Latin American Spanish, Catalan, French, Russian, Serbian (Latin), Polish, Czech, Italian, Portuguese,
 Turkish, Arabic, Hebrew, Simplified Chinese, Traditional Chinese (Taiwan), Thai, Finnish, Vietnamese,
-Bangla, Indonesian, Norwegian Bokmål, Swedish, Dutch, Uzbek (Latin), Ukrainian, Korean and Asturian. The launcher follows the TV's language. Android 13+ can set it for the launcher
+Bangla, Indonesian, Norwegian Bokmål, Swedish, Dutch, Uzbek (Latin), Ukrainian, Korean,
+Japanese, Greek, Hungarian, Slovak and Asturian. The launcher follows the TV's language. Android 13+ can set it for the launcher
 alone: `tools/tv.py 'cmd locale set-app-locales app.polaris.tv --locales ca'`.
 
 Hebrew mirrors the layout:

@@ -97,4 +97,6 @@
     <string name="clock_format_system">Sistem</string>
     <string name="clock_format_12">12 saat</string>
     <string name="clock_format_24">24 saat</string>
+    <string name="festival_christmas_greeting">Mutlu Noeller</string>
+    <string name="festival_new_year_greeting">Mutlu yıllar</string>
 </resources>

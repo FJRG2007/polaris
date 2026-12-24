@@ -1966,11 +1966,11 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             hidden: true,
             keywords: ["memory", "tools", "mcp", "connectors", "web search", "polar"]
         },
-        // Which repositories Polar reviews on its own, moved here from
-        // Automations (the old address redirects).
+        // Polar's code review section: pull requests, repositories, the
+        // reviewer's settings and usage.
         {
             label: "Code review", // i18n-ignore
-            href: "/polar/settings/code-review",
+            href: "/polar/code-review",
             needs: "agents.read",
             icon: FolderGit2,
             hidden: true,

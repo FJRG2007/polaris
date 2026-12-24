@@ -4,13 +4,14 @@
  *
  * Loopback only, behind the internal key the sidecar already uses for its other
  * calls. Operations: check what a socket presented, record a terminal coming
- * online or leaving, say where a controller's request goes, carry a request or
+ * online or leaving, log remote control, say where a controller's request goes, carry a request or
  * its answer to another node, and name the held terminals whose key has ended.
  */
 
 import { z } from "zod";
 import { timingSafeEqual } from "node:crypto";
 import { originIp, originUserAgent } from "@polaris/core";
+import { recordAudit } from "@/lib/audit-service";
 import {
     TERMINAL_BODY_BYTES,
     authenticateRelaySocket,
@@ -53,6 +54,13 @@ const bodySchema = z.discriminatedUnion("op", [
         instanceId: z.string().uuid(),
         need: z.enum(["view", "control"]).default("control")
     }),
+    z.object({
+        op: z.literal("control"),
+        userId: z.string().uuid(),
+        keyId: z.string().uuid().nullable(),
+        instanceId: z.string().uuid(),
+        on: z.boolean()
+    }),
     z.object({ op: z.literal("watch"), node, origin: node, instanceId: z.string().uuid(), pane: paneSchema, on: z.boolean() }),
     z.object({ op: z.literal("stream"), node, instanceId: z.string().uuid(), pane: paneSchema, frame: z.unknown() }),
     z.object({
@@ -93,7 +101,8 @@ export async function POST(request: Request): Promise<Response> {
         return Response.json({ error: "forbidden" }, { status: 403 });
     const raw = await request.text();
     // i18n-ignore read by a machine, not shown to a person
-    if (raw.length > TERMINAL_BODY_BYTES) return Response.json({ error: "too large" }, { status: 413 });
+    if (raw.length > TERMINAL_BODY_BYTES)
+        return Response.json({ error: "too large" }, { status: 413 });
     let json: unknown;
     try {
         json = JSON.parse(raw);
@@ -114,7 +123,8 @@ export async function POST(request: Request): Promise<Response> {
                 ip: originIp(origin),
                 userAgent: originUserAgent(origin)
             });
-            if (identity?.instanceId) listenForTerminalCalls();
+            if (identity && "instanceId" in identity && identity.instanceId)
+                listenForTerminalCalls();
             return Response.json(identity);
         }
         case "presence":
@@ -124,22 +134,44 @@ export async function POST(request: Request): Promise<Response> {
         case "route":
             listenForTerminalCalls();
             return Response.json(await routeTerminalRequest(body));
+        case "control":
+            await recordAudit({
+                actorId: body.userId,
+                action: body.on ? "terminal.control.started" : "terminal.control.ended",
+                targetType: "terminalInstance",
+                targetId: body.instanceId,
+                metadata: { via: body.keyId ? "key" : "web" }
+            });
+            return Response.json({ ok: true });
         case "forward":
             return Response.json({
                 ok: await sendRemoteCall(body.node, {
                     path: "/terminal/deliver",
-                    body: { instanceId: body.instanceId, id: body.id, origin: body.origin, envelope: body.envelope }
+                    body: {
+                        instanceId: body.instanceId,
+                        id: body.id,
+                        origin: body.origin,
+                        envelope: body.envelope
+                    }
                 })
             });
         case "reply":
             return Response.json({
-                ok: await sendRemoteCall(body.node, { path: "/terminal/reply", body: { id: body.id, frame: body.frame } })
+                ok: await sendRemoteCall(body.node, {
+                    path: "/terminal/reply",
+                    body: { id: body.id, frame: body.frame }
+                })
             });
         case "watch":
             return Response.json({
                 ok: await sendRemoteCall(body.node, {
                     path: "/terminal/watch",
-                    body: { instanceId: body.instanceId, pane: body.pane, origin: body.origin, on: body.on }
+                    body: {
+                        instanceId: body.instanceId,
+                        pane: body.pane,
+                        origin: body.origin,
+                        on: body.on
+                    }
                 })
             });
         case "stream":

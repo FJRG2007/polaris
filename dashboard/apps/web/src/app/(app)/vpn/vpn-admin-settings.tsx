@@ -21,6 +21,7 @@ import { NodePlaceDialog } from "./node-place-dialog";
 import { NodeReachStatus } from "./node-reach-status";
 import { countryName } from "@/components/map/country-name";
 import { MapPin, Pencil, Plus, Trash2 } from "lucide-react";
+import { ADD_SERVER_HREF } from "@/components/add-server";
 import { dropServerOptions, ServerPicker } from "@/components/server-picker";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import { DEFAULT_DEVICE_LIMIT, DEFAULT_PORT, isPublicEndpoint } from "@/lib/vpn/wireguard";
@@ -126,7 +127,6 @@ export function VpnAdminSettings() {
     }
 
     const mine = new Set(data?.mine);
-    const canAdd = data?.canAdd ?? false;
 
     return (
         <div className="flex min-w-0 flex-col gap-6">
@@ -142,16 +142,30 @@ export function VpnAdminSettings() {
                         <h2 className="text-sm font-medium">{t("nodes.title")}</h2>
                         <p className="text-xs text-muted-foreground">{t("nodes.hint")}</p>
                     </div>
-                    <ui.Button
-                        size="sm"
-                        variant="secondary"
-                        disabled={!canAdd}
-                        title={!canAdd ? t("nodes.noMachines") : undefined}
-                        onClick={() => setNodeDialog("new")}
-                    >
-                        <Plus />
-                        {t("nodes.add")}
-                    </ui.Button>
+                    {data?.canAdd !== false ? (
+                        <ui.Button
+                            size="sm"
+                            variant="secondary"
+                            disabled={!data}
+                            onClick={() => setNodeDialog("new")}
+                        >
+                            <Plus />
+                            {t("nodes.add")}
+                        </ui.Button>
+                    ) : (
+                        // Every machine that could be one already is: the next one
+                        // has to be added to Polaris first, so this leads there.
+                        <ui.Button asChild size="sm" variant="secondary">
+                            <Link
+                                href={ADD_SERVER_HREF}
+                                prefetch={false}
+                                title={t("nodes.noMachines")}
+                            >
+                                <Plus />
+                                {t("nodes.add")}
+                            </Link>
+                        </ui.Button>
+                    )}
                 </div>
                 <VpnTableToolbar
                     state={nodeTable}

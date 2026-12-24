@@ -95,8 +95,16 @@ interface Warm {
 }
 
 /** One connection per paired TV. Bounded by the TVs of the install, and each is
- *  dropped after `IDLE_MS` of nothing. */
-const warm = new Map<string, Warm>();
+ *  dropped after `IDLE_MS` of nothing.
+ *
+ *  Held on globalThis: Places' device watch reads the TV from instrumentation,
+ *  which is bundled apart from the server actions that press its keys, and a
+ *  module-scoped Map would be two Maps - two connections under one certificate,
+ *  each one the TV drops in favor of the other, so a press lands only when it
+ *  happens to go out on the one still open. */
+const WARM = Symbol.for("polaris.cast.tv-warm");
+const warm: Map<string, Warm> = ((globalThis as { [WARM]?: Map<string, Warm> })[WARM] ??=
+    new Map());
 
 function drop(id: string, entry: Warm): void {
     if (warm.get(id) === entry) warm.delete(id);
@@ -286,7 +294,11 @@ interface Waiting {
     readonly expires: number;
 }
 
-const waiting = new Map<string, Waiting>();
+/** On globalThis for the same reason as `warm`: one attempt, whoever asks. */
+const WAITING = Symbol.for("polaris.cast.tv-pairing");
+const waiting: Map<string, Waiting> = ((globalThis as { [WAITING]?: Map<string, Waiting> })[
+    WAITING
+] ??= new Map());
 const PAIRING_MS = 5 * 60 * 1000;
 
 function forgetOld(): void {

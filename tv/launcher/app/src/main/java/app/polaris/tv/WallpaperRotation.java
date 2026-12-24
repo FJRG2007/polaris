@@ -14,6 +14,9 @@ final class WallpaperRotation {
     static final String ORDER_SEQUENTIAL = "sequential";
     static final String ORDER_SHUFFLE = "shuffle";
 
+    /** How many pictures are read from one folder. */
+    static final int MOST = 100;
+
     static boolean validOrder(String order) {
         return ORDER_SEQUENTIAL.equals(order) || ORDER_SHUFFLE.equals(order);
     }
@@ -29,7 +32,7 @@ final class WallpaperRotation {
                     && (name.endsWith(".jpg") || name.endsWith(".jpeg")
                     || name.endsWith(".png") || name.endsWith(".webp"))) {
                 result.add(entry);
-                if (result.size() == 100) break;
+                if (result.size() == MOST) break;
             }
         }
         return result;

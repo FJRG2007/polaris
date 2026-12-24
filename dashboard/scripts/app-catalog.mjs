@@ -83,7 +83,7 @@ export function catalogEntry(pkg, bundle, hostApi, published) {
         ...(about.automationTemplateLinks ? { automationTemplateLinks: about.automationTemplateLinks } : {}),
         notificationKinds: about.notificationKinds ?? [],
         // Optional: an entry from before they existed omits it, and a host that predates them ignores it.
-        ...(about.notificationSettings ? { notificationSettings: about.notificationSettings } : {}),
+        ...(about.notificationChannels ? { notificationChannels: about.notificationChannels } : {}),
         automationSteps: about.automationSteps ?? [],
         ...(about.automationNodes ? { automationNodes: about.automationNodes } : {}),
         ...(about.automationRunErrors ? { automationRunErrors: about.automationRunErrors } : {}),

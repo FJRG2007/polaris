@@ -16,6 +16,8 @@ export interface HealthRun {
     readonly failureKind: string | null;
     readonly createdAt: Date;
     readonly model: string;
+    /** Why it failed, already in the reader's words. */
+    readonly reason?: string;
 }
 
 export interface HealthFacts {
@@ -49,7 +51,7 @@ export type HealthIssue =
     | { kind: "webhook-failing"; statusCode: number; at: string }
     | { kind: "silent"; since: Date | null }
     | { kind: "provider-credit"; model: string }
-    | { kind: "runs-failing"; count: number };
+    | { kind: "runs-failing"; count: number; reason?: string };
 
 export function codeReviewIssues(facts: HealthFacts): HealthIssue[] {
     if (facts.enabledRepos === 0) return [];
@@ -93,7 +95,12 @@ export function codeReviewIssues(facts: HealthFacts): HealthIssue[] {
         if (latest.every((run) => CREDIT_FAILURE_KINDS.includes(run.failureKind ?? ""))) {
             // The pause above already says it; naming the model is what is new.
             out.push({ kind: "provider-credit", model: newest.model });
-        } else out.push({ kind: "runs-failing", count: latest.length });
+        } else
+            out.push({
+                kind: "runs-failing",
+                count: latest.length,
+                ...(newest.reason ? { reason: newest.reason } : {})
+            });
     }
     return out;
 }

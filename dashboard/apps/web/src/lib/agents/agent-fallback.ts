@@ -87,6 +87,7 @@ async function fallBack(runId: string): Promise<FallbackOutcome> {
             mode: true,
             issueNumber: true,
             prNumber: true,
+            headSha: true,
             startedById: true,
             parentRunId: true,
             prompt: true,
@@ -108,19 +109,8 @@ async function fallBack(runId: string): Promise<FallbackOutcome> {
     if (!run || run.state !== "failed" || !run.repo?.enabled) return {};
     if (!failureIsWorthRetrying(run.failureKind)) return {};
 
-    const chain = await modelChainFor(run.repo.ownerId, run.repo.repoFullName, run.repo.model);
-    // The chain starts at the repository's own model, so attempt 1 used index 0.
-    // Anything past the end means every candidate has now refused.
-    const remaining = chain.slice(run.attempt);
-    if (remaining.length === 0) return { exhausted: true };
-
-    const reachable = new Set(await providersFor(run.repo.ownerId));
-    const next = remaining.find((candidate) => {
-        const provider = providerForModel(candidate);
-        // A raw specifier for a provider Polaris does not carry is somebody's
-        // deliberate choice; it is not this module's place to refuse it.
-        return !provider || reachable.has(provider.slug);
-    });
+    const { left, next } = await nextFallback(run.repo, run.attempt);
+    if (!left) return { exhausted: true };
     if (!next) {
         return {
             reason: "No model left in the fallback list has a provider key this account can use.",
@@ -129,18 +119,16 @@ async function fallBack(runId: string): Promise<FallbackOutcome> {
     }
 
     const result = await dispatchRun({
-        repo: { ...run.repo, model: next },
+        repo: { ...run.repo, model: next.model },
         trigger: run.trigger as AgentTrigger,
         prompt: run.prompt ?? "",
         instructions: run.instructions,
         mode: run.mode,
         issueNumber: run.issueNumber,
         prNumber: run.prNumber,
+        headSha: run.headSha,
         startedById: run.startedById,
-        // Counted from the candidate actually used, not from the last attempt
-        // plus one: a candidate skipped for having no key never ran, and
-        // charging the chain for it would cut it short.
-        attempt: chain.indexOf(next) + 1,
+        attempt: next.attempt,
         // The chain hangs off the first run, not off the one before it, so the
         // screen can gather a whole chain with one read.
         parentRunId: run.parentRunId ?? run.id
@@ -148,8 +136,34 @@ async function fallBack(runId: string): Promise<FallbackOutcome> {
     return result.error ? { reason: result.error } : { runId: result.runId };
 }
 
+/**
+ * The next model a run on its `attempt`th try would move to: whether the chain
+ * has any `left`, and the first of them this account can use.
+ */
+export async function nextFallback(
+    repo: { ownerId: string; repoFullName: string; model: string },
+    attempt: number
+): Promise<{ left: boolean; next: { model: string; attempt: number } | null }> {
+    const chain = await modelChainFor(repo.ownerId, repo.repoFullName, repo.model);
+    // The chain starts at the repository's own model, so attempt 1 used index 0.
+    // Anything past the end means every candidate has now refused.
+    const remaining = chain.slice(attempt);
+    if (remaining.length === 0) return { left: false, next: null };
+    const reachable = new Set(await providersFor(repo.ownerId));
+    const model = remaining.find((candidate) => {
+        const provider = providerForModel(candidate);
+        // A raw specifier for a provider Polaris does not carry is somebody's
+        // deliberate choice; it is not this module's place to refuse it.
+        return !provider || reachable.has(provider.slug);
+    });
+    // Counted from the candidate actually used, not from the last attempt plus
+    // one: a candidate skipped for having no key never ran, and charging the
+    // chain for it would cut it short.
+    return { left: true, next: model ? { model, attempt: chain.indexOf(model) + 1 } : null };
+}
+
 /** The models to try for this repository, most preferred first. */
-export async function modelChainFor(
+async function modelChainFor(
     ownerId: string,
     repoFullName: string,
     model: string

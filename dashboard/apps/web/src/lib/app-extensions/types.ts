@@ -11,12 +11,14 @@
  * about. Everything here is a type, so this module is shared by core and apps.
  */
 
+import type { SessionUser } from "@/lib/session";
 import type { GamePlayerJoinFrom } from "@/lib/chat/game-server-card";
 import type { ServerNode as AutomationServerNode } from "@/lib/automations/types";
 import type { McpTool } from "@/lib/mcp/protocol";
 import type { AppDeckAction } from "@/lib/deck/types";
 import type { McpSearchHit, McpSearchProvider } from "@/lib/mcp/search";
 import type { BusyEvent, Locale, PendingAppLink } from "@polaris/core";
+import type { OwnTv } from "@polaris/core/tv-compat";
 import type { BackupSource } from "@/lib/backups/sources/types";
 import type { GamePortRow, GamePortsPage, GamePortsReading } from "@/lib/apps/port-advice";
 import type { GamePortsQuery } from "@/lib/apps/game-ports-query";
@@ -188,6 +190,12 @@ export interface CallActivityControls {
 export interface AppExtension {
     /** The catalog id of the app, the one its install row carries. */
     readonly id: string;
+
+    /**
+     * The weather outside this account's home, by the app's own rules of whose
+     * home is whose, or null when it knows none.
+     */
+    readonly outsideWeather?: (user: SessionUser) => Promise<OutsideWeather | null>;
 
     /** The scheduled jobs it runs. They only run while it is installed. */
     readonly jobs?: () => readonly AppJob[];
@@ -519,7 +527,7 @@ export interface AppExtension {
      *  chooses which messages go there is not offered. */
     readonly chatRelayReady?: (userId: string) => Promise<boolean>;
 
-    /** Whether a choice the app declared in its manifest (`notificationSettings`)
+    /** Whether a channel the app declared in its manifest (`notificationChannels`)
      *  can be made by this account yet. Absent, every one of its choices can. */
     readonly notificationSettingReady?: (settingId: string, userId: string) => Promise<boolean>;
 
@@ -543,6 +551,24 @@ export interface AppExtension {
      * list, so it is a fixed handful of queries however long the list is.
      */
     readonly lanDevices?: (addresses: readonly LanAddress[]) => Promise<readonly AppLanDevice[]>;
+
+    /** The televisions of this app that one account reaches, with their LAN addresses. */
+    readonly tvsOnNetwork?: (viewer: import("@/lib/session").SessionUser) => Promise<AppTvs>;
+
+    /**
+     * Switch on one of those televisions as this account, by the app's own rules
+     * of who may. Null when the app cannot; `error` is a sentence for the reader.
+     */
+    readonly powerOnTv?: (
+        viewer: import("@/lib/session").SessionUser,
+        id: string
+    ) => Promise<{ readonly error?: string } | null>;
+
+    /**
+     * The televisions of this app the account can reach, by the app's own rules of
+     * who sees what, for the screen that says what each can install.
+     */
+    readonly televisions?: (user: SessionUser) => Promise<readonly AppTelevision[]>;
 
     /**
      * The servers of this app one account played on lately, newest first and
@@ -1026,6 +1052,20 @@ export interface AppExtension {
     };
 }
 
+/** How the sky is drawn: one drawing and one word each. */
+export type SkyGroup =
+    "clear" | "partly" | "cloudy" | "fog" | "drizzle" | "rain" | "snow" | "storm";
+
+/** The weather outside one account's home. Temperatures in Celsius. */
+export interface OutsideWeather {
+    /** What they call the place. */
+    readonly place: string;
+    readonly group: SkyGroup;
+    readonly temperature: number;
+    readonly high: number | null;
+    readonly low: number | null;
+}
+
 /** One route of an app's REST API, as the Polaris API reference lists it. */
 export interface AppApiRoute {
     readonly method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -1037,6 +1077,21 @@ export interface AppApiRoute {
     /** Changes something. */
     readonly changes: boolean;
 }
+
+/** What an app knows about televisions for one account. */
+export interface AppTvs {
+    /** `id` is what `powerOnTv` takes. Absent on an app older than that. */
+    readonly tvs: readonly {
+        readonly id?: string;
+        readonly name: string;
+        readonly address: string;
+    }[];
+    /** Whether the account may also see TVs found by searching the network. */
+    readonly network: boolean;
+}
+
+/** One television an app has; the registry adds the app's name. */
+export type AppTelevision = Omit<OwnTv, "app">;
 
 /** One machine on the local network, as `lanDevices` is asked about it. */
 export interface LanAddress {

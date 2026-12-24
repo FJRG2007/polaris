@@ -21,8 +21,16 @@
 import { availableParallelism } from "node:os";
 import { appBaseUrl } from "@/lib/domain-service";
 import { HostdPorts } from "@/lib/deploy/ports-hostd";
+import * as scoping from "@/lib/github-installation-scope";
 import { markRunStarted } from "@/lib/agents/agent-run-service";
-import { cloneAuthHeader, githubAppInstallationToken } from "@/lib/github-service";
+import {
+    START_TIMEOUT_MINUTES,
+    START_TIMEOUT_MS,
+    withDeadline
+} from "@/lib/agents/session-start-deadline";
+import { cloneAuthHeader } from "@/lib/github-service";
+import { repositoryToken } from "@/lib/agents/repository-token";
+import { linkedReadToken, linkedRepositories, runRepository } from "@/lib/agents/run-token";
 
 /**
  * The image a run happens in.
@@ -38,8 +46,18 @@ const IMAGE = "node:24";
  *  rather than by matching names it does not own. */
 const LABEL_KEY = "polaris.agent-run";
 
-/** How much of a container's log is read back at once. */
+/** How much of a container's log is read back at once, counted from its end. */
 const MAX_LOG = 200_000;
+
+/** How long the engine gets to say what state a container is in. */
+const STATE_TIMEOUT_MS = 15 * 1000;
+
+/** How long taking a run's container down may take. */
+const STOP_TIMEOUT_MS = 60 * 1000;
+
+/** On a run whose container was not up within `START_TIMEOUT_MS`. */
+// i18n-ignore stored with the run and said in the reader's words by lib/agents/words.ts
+export const RUN_START_TIMED_OUT = `The container for this run took more than ${START_TIMEOUT_MINUTES} minutes to come up, so Polaris stopped waiting.`;
 
 /** The project, and therefore the container, one run gets. */
 export function containerNameFor(runId: string): string {
@@ -50,6 +68,7 @@ export interface StartServerRunInput {
     runId: string;
     /** Handed to the container once, through the environment. */
     runToken: string;
+    repoId: string;
     repoFullName: string;
     prompt: string;
 }
@@ -59,7 +78,8 @@ export interface StartServerRunInput {
  *
  * Returns as soon as the container is up: the run reports its own progress
  * through the control plane from inside, and holding this call open for an hour
- * would tie a request to the length of a run.
+ * would tie a request to the length of a run. Refused, and the daemon's command
+ * ended, when that takes longer than `START_TIMEOUT_MS`.
  */
 /** What one run may take, so a burst of reviews cannot starve the machine the
  *  dashboard runs on. A CPU limit above the machine's own count is refused. */
@@ -67,17 +87,29 @@ const RUN_MEMORY_MB = 6144;
 const RUN_CPUS = 2;
 
 export async function startServerRun(input: StartServerRunInput): Promise<void> {
-    const owner = input.repoFullName.split("/")[0] ?? "";
-    const token = await githubAppInstallationToken(owner);
-    if (!token) {
-        throw new Error(
-            `Polaris has no GitHub App installation for ${owner}, so it cannot check the repository out.`
-        );
-    }
+    const controller = new AbortController();
+    await withDeadline(bringUp(input, controller.signal), START_TIMEOUT_MS, () => {
+        const refusal = new Error(RUN_START_TIMED_OUT);
+        controller.abort(refusal);
+        return refusal;
+    });
+    await markRunStarted(input.runId, { containerId: containerNameFor(input.runId) });
+}
+
+async function bringUp(input: StartServerRunInput, signal: AbortSignal): Promise<void> {
+    const repo = await runRepository(input.repoId);
+    if (!repo) throw new Error("The run could not be started");
+    const token = await repositoryToken(input.repoFullName, scoping.runPermissions(repo.push));
+    const readToken = await linkedRepositories(repo)
+        .then((linked) => linkedReadToken(input.repoFullName, linked))
+        .catch((error) => {
+            console.error(`[agent-run] linked repositories of ${input.repoFullName}:`, error);
+            return null;
+        });
 
     const apiUrl = (await appBaseUrl()).replace(/\/+$/, "");
     const name = containerNameFor(input.runId);
-    const ports = new HostdPorts();
+    const ports = new HostdPorts(signal);
 
     // Room for this one: a burst of runs ends faster than the clock sweeps them.
     const { reapLeftoverContainers } = await import("@/lib/agents/leftover-containers");
@@ -94,6 +126,10 @@ export async function startServerRun(input: StartServerRunInput): Promise<void> 
                 env: {
                     POLARIS_API_URL: apiUrl,
                     POLARIS_RUN_ID: input.runId,
+                    // The pull request's status comment is written from here
+                    // (`run-status-comment`), so the run does not post a failure
+                    // comment of its own beside it.
+                    POLARIS_STATUS_COMMENT: "1",
                     // The runtime reads its inputs the way a GitHub Action does, so
                     // one entrypoint serves all three executions. The prompt carries
                     // a pull request's body, line breaks and all, and the host daemon
@@ -111,7 +147,8 @@ export async function startServerRun(input: StartServerRunInput): Promise<void> 
                     GITHUB_REPOSITORY: input.repoFullName,
                     // The runtime's git tooling reads this for pushes; it is the
                     // same installation token the clone uses.
-                    GH_TOKEN: token
+                    GH_TOKEN: token,
+                    ...(readToken ? { POLARIS_LINKED_READ_TOKEN: readToken } : {})
                 },
                 ports: [],
                 volumes: [],
@@ -128,8 +165,6 @@ export async function startServerRun(input: StartServerRunInput): Promise<void> 
         volumes: [],
         networks: []
     });
-
-    await markRunStarted(input.runId, { containerId: name });
 }
 
 /**
@@ -184,19 +219,38 @@ export function redactRunLog(text: string): string {
         .replace(/\b(gh[pousr]_[A-Za-z0-9_.-]{8,}|github_pat_[A-Za-z0-9_]{8,})/g, "[redacted]");
 }
 
+/** A log's lines as the runtime printed them: they arrive with the engine's
+ *  timestamp in front and may carry color. */
+function plainLines(log: string): string[] {
+    return log.split("\n").map((line) =>
+        line
+            .replace(/\x1b\[[0-9;]*m/g, "")
+            .replace(/^\S*\d{4}-\d{2}-\d{2}T[\d:.]+Z\s+/, "")
+            .trim()
+    );
+}
+
+/** Whether a stopped run's log shows it finished its work: the runtime prints
+ *  "Task complete." only on the paths that delivered a result, and its
+ *  entrypoint prints "::error::run failed" for anything that failed after. */
+export function finishedCleanly(log: string): boolean {
+    const lines = plainLines(log);
+    const completed = lines.some((line) => /(^|\s)Task complete\.$/.test(line));
+    return completed && !lines.some((line) => line.startsWith("::error::run failed"));
+}
+
+/** The last error a run's log marks as one, or null when it marks none. */
+export function markedErrorOf(log: string): string | null {
+    const lines = plainLines(redactRunLog(log)).reverse();
+    const marked = lines.find((line) => line.startsWith("::error::"));
+    return marked?.replace("::error::", "").slice(0, 300) || null;
+}
+
 /** The last line a run's log says went wrong, for a run that died before it
  *  could report. */
 export function lastErrorOf(log: string): string | null {
-    const lines = redactRunLog(log)
-        .split("\n")
-        .map((line) => line.trim())
-        .filter(Boolean);
-    for (let index = lines.length - 1; index >= 0; index -= 1) {
-        const line = lines[index]!;
-        const marked = /^::error::(.*)$/.exec(line);
-        if (marked) return marked[1]!.slice(0, 300);
-    }
-    return lines.length > 0 ? lines[lines.length - 1]!.slice(0, 300) : null;
+    const last = plainLines(redactRunLog(log)).reverse().find(Boolean);
+    return markedErrorOf(log) ?? last?.slice(0, 300) ?? null;
 }
 
 /** What the container has printed so far. Polled by the run screen while a run is
@@ -205,25 +259,38 @@ export function lastErrorOf(log: string): string | null {
 export async function serverRunLog(runId: string): Promise<string> {
     const ports = new HostdPorts();
     let collected = "";
+    let truncated = false;
     await ports
         .logs(
             containerNameFor(runId),
             (chunk) => {
-                if (collected.length < MAX_LOG) collected += chunk.toString("utf8");
+                collected += chunk.toString("utf8");
+                if (collected.length <= MAX_LOG) return;
+                collected = collected.slice(-MAX_LOG);
+                truncated = true;
             },
             { tail: 2000 }
         )
         .catch(() => undefined);
-    return redactRunLog(collected.slice(0, MAX_LOG));
+    if (!truncated) return redactRunLog(collected);
+    const firstBreak = collected.indexOf("\n");
+    return firstBreak === -1 ? "" : redactRunLog(collected.slice(firstBreak + 1));
 }
 
-/** Whether a run's container has stopped or is gone, read from the engine. */
-export async function serverRunStopped(runId: string): Promise<boolean> {
-    const state = await new HostdPorts().containerState(containerNameFor(runId)).catch(() => null);
-    return state === "stopped" || state === "gone";
+/** What the engine says of a run's container, or null when it did not answer. */
+export async function serverRunState(
+    runId: string
+): Promise<"running" | "stopped" | "gone" | null> {
+    return withDeadline(
+        new HostdPorts().containerState(containerNameFor(runId)),
+        STATE_TIMEOUT_MS,
+        () => new Error("The engine did not answer in time")
+    ).catch(() => null);
 }
 
 /** Stop a run and take its container with it. */
 export async function stopServerRun(runId: string): Promise<void> {
-    await new HostdPorts().composeDown(containerNameFor(runId)).catch(() => undefined);
+    await new HostdPorts(AbortSignal.timeout(STOP_TIMEOUT_MS))
+        .composeDown(containerNameFor(runId))
+        .catch(() => undefined);
 }
