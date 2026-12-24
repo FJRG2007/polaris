@@ -152,10 +152,7 @@ export async function SetupNotice() {
             <Notice>
                 {t.rich("notice.noProvider", {
                     link: link(
-                        aiProvidersHref(
-                            (await polarAccessFor(user.id)).use,
-                            "/polar/settings/code-review"
-                        )
+                        aiProvidersHref((await polarAccessFor(user.id)).use, "/polar/code-review")
                     )
                 })}
             </Notice>

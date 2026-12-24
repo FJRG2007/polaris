@@ -122,6 +122,14 @@ export interface AppDeployPlan {
      */
     readonly private?: boolean;
     /**
+     * Run on the host's own network: nothing published, no route, no network of
+     * Polaris's and no names, and the registry's image as it is rather than a kept
+     * release of it (the host daemon vouches for that image by what the registry
+     * served, which a retag would lose). Only the Matter bridge ever gets this,
+     * on a daemon that reports `hostNetwork`.
+     */
+    readonly hostNetwork?: boolean;
+    /**
      * A second name the container answers to on the proxy network: the service's
      * own, carried by a release that runs beside the one it replaces. Whatever reaches
      * the service by that name - a tunnel connector, another service - goes on

@@ -396,12 +396,32 @@ export async function securityProfileRequiresKey(userId: string): Promise<boolea
 
 /** Whether this session's sign-in was recorded as a passkey or a security key. */
 export async function sessionOpenedWithPasskey(sessionId: string): Promise<boolean> {
-    const state = await prisma.sessionState.findUnique({
-        where: { sessionId },
-        select: { signInMethod: true }
-    });
-    return state?.signInMethod === "passkey";
+    // A session carried to another address of this Polaris (the desktop app
+    // moving to its LAN address, `/api/instance/handoff/redeem`) is the same
+    // client continuing, so it was opened the way the session it came from was.
+    // Without this the move lands on the passkey gate at an address the
+    // passkey is not registered for, where the key cannot answer at all.
+    // Only that method is followed: a QR or approval sign-in is another device
+    // and still has to prove itself.
+    let current: string | null = sessionId;
+    let owner: string | null = null;
+    for (let hop = 0; current && hop < HANDOFF_HOPS; hop += 1) {
+        const state: { userId: string; signInMethod: string | null; authorizedBySessionId: string | null } | null =
+            await prisma.sessionState.findUnique({
+                where: { sessionId: current },
+                select: { userId: true, signInMethod: true, authorizedBySessionId: true }
+            });
+        if (!state || (owner !== null && state.userId !== owner)) return false;
+        owner = state.userId;
+        if (state.signInMethod === "passkey") return true;
+        if (state.signInMethod !== "address-handoff") return false;
+        current = state.authorizedBySessionId;
+    }
+    return false;
 }
+
+/** How many address moves are followed back to the sign-in they continue. */
+const HANDOFF_HOPS = 4;
 
 export { ADVANCED_PROTECTION_MIN_PASSKEYS } from "@polaris/core";
 

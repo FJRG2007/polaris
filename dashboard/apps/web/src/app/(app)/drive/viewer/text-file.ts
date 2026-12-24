@@ -138,3 +138,9 @@ export function readOnlyReason(file: LoadedText): string | null {
     if (file.lossy) return "Preview only (unsupported encoding)";
     return null;
 }
+
+/** A textarea's text with the file's own line endings: it reports every break
+ *  as a bare newline, and saving that would rewrite a CRLF file line by line. */
+export function keepLineEndings(original: string, draft: string): string {
+    return original.includes("\r\n") ? draft.replace(/\r?\n/g, "\r\n") : draft;
+}

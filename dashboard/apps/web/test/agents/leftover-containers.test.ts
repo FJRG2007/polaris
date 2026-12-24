@@ -20,7 +20,8 @@ const state = vi.hoisted(() => ({
 vi.mock("@polaris/db", () => ({
     prisma: {
         agentSession: { findMany: async () => state.sessions },
-        agentSigninAttempt: { findMany: async () => [] }
+        agentSigninAttempt: { findMany: async () => [] },
+        agentRun: { findMany: async () => [] }
     }
 }));
 vi.mock("@polaris/hostd-client", () => ({
@@ -165,5 +166,38 @@ describe("reaping a session that ended on its own", () => {
         expect(state.endContainerSession).not.toHaveBeenCalled();
         // With its checkout, which lives on the box rather than in the container.
         expect(state.releaseContainer).toHaveBeenCalledWith(`${PREFIX}${ID}`);
+    });
+});
+
+describe("server runs", () => {
+    it("are taken down too, network and all, once they ended", () => {
+        const run = { name: `polaris-agent-${ID}`, project: `polaris-agent-${ID}`, createdAt: ago(3_600_000) };
+        const ended = new Map([[ID, ago(61_000)]]);
+        expect(leftoverProjects([run], "polaris-agent-", ended, NOW, 60_000)).toEqual([run.project]);
+        expect(leftoverProjects([run], "polaris-agent-", new Map([[ID, null]]), NOW, 60_000)).toEqual([]);
+    });
+});
+
+describe("what compose leaves standing", () => {
+    it("removes by name only the containers of the project, forced and without volumes", async () => {
+        const calls: string[] = [];
+        const daemon = {
+            dockerRequest: async (method: string, path: string) => {
+                calls.push(`${method} ${path}`);
+                return { status: 204, body: "" };
+            }
+        };
+        const mine = container(ID);
+        const theirs = container(OTHER);
+        const { removeStragglers } = await import("@/lib/agents/leftover-containers");
+        const removed = await removeStragglers(daemon as never, [mine, theirs], mine.project);
+        expect(removed).toBe(1);
+        expect(calls).toEqual([`DELETE /containers/${PREFIX}${ID}?force=1&v=0`]);
+    });
+
+    it("does not count a container the engine refused to remove", async () => {
+        const daemon = { dockerRequest: async () => ({ status: 409, body: "" }) };
+        const { removeStragglers } = await import("@/lib/agents/leftover-containers");
+        expect(await removeStragglers(daemon as never, [container(ID)], `${PREFIX}${ID}`)).toBe(0);
     });
 });

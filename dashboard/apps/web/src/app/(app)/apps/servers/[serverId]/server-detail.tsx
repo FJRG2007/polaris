@@ -16,12 +16,11 @@
 
 import { MAXIMIZED_DIALOG, useTerminalLayout } from "@/lib/use-terminal-layout";
 import Link from "next/link";
+import { LOCAL_SERVER_ID } from "@polaris/core";
 import { useState } from "react";
 import { EdgePanel } from "../edge-panel";
 import { SharedHostPanel } from "../shared-host-panel";
 import { ServerGpu } from "../server-gpu";
-import { ServerModels } from "../server-models";
-import { LOCAL_SERVER_ID } from "@polaris/core";
 import { ServerUsage } from "../server-usage";
 import { ServerStorage } from "../server-storage";
 import { ServerWorkload } from "./server-workload";
@@ -145,7 +144,8 @@ export function ServerDetail({
         <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
             <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
-                    <Link data-swipe-back
+                    <Link
+                        data-swipe-back
                         href="/apps/servers"
                         className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
                     >
@@ -293,10 +293,19 @@ export function ServerDetail({
                         One line where it has none. */}
                     <ServerGpu metricsId={metricsId} />
 
-                    {/* The models Polar answers with on this machine, and the
-                        model server that runs them. */}
+                    {/* The local models Polar answers with are managed in Polar. */}
                     {server.kind === "local" || server.hostId ? (
-                        <ServerModels serverId={server.kind === "local" ? LOCAL_SERVER_ID : server.hostId!} />
+                        <p className="text-xs text-muted-foreground">
+                            {t("detail.modelsInPolar")}{" "}
+                            <Link
+                                href={`/polar/settings/local-models?server=${encodeURIComponent(
+                                    server.kind === "local" ? LOCAL_SERVER_ID : server.hostId!
+                                )}&tab=install`}
+                                className="underline underline-offset-2"
+                            >
+                                {t("detail.modelsInPolarOpen")}
+                            </Link>
+                        </p>
                     ) : null}
 
                     <section className="flex flex-col gap-1">
@@ -422,7 +431,9 @@ export function ServerDetail({
             {/* Mounted only while open, so closing it tears the SSH session down
                 rather than leaving one attached in the background. */}
             <Dialog open={shellOpen} onOpenChange={setShellOpen}>
-                <DialogContent className={terminalLayout.layout.maximized ? MAXIMIZED_DIALOG : "max-w-3xl"}>
+                <DialogContent
+                    className={terminalLayout.layout.maximized ? MAXIMIZED_DIALOG : "max-w-3xl"}
+                >
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
                             {server.name}
@@ -450,7 +461,10 @@ export function ServerDetail({
                             login={server.detail}
                             address={server.address}
                             machine={server.name}
-                            maximize={{ on: terminalLayout.layout.maximized, set: (on) => terminalLayout.change({ maximized: on }) }}
+                            maximize={{
+                                on: terminalLayout.layout.maximized,
+                                set: (on) => terminalLayout.change({ maximized: on })
+                            }}
                             findServer={() => findServer(server.hostId ?? server.id)}
                         />
                     ) : null}

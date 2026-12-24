@@ -47,11 +47,13 @@ import { closingInFlight, mustCloseDirectPort } from "@/lib/deploy/direct-port";
 import { appBaseUrl, getPublicIp } from "./domain-service";
 import { balancedOver, copiesOf } from "./deploy/replicas";
 import { resolveWaf, resolveWafBatch } from "./waf-service";
+import { loadSiteRoutes } from "./firewall/site-routes";
 import { passthroughWaf } from "./vpn/edge";
 import { VPN_ENGINE_APP } from "./vpn/settings";
 import { projectEntryWhere } from "./deploy-project-access";
 import { releaseEnvFor, releaseImageFor } from "./app-extensions/registry";
 import { findApp } from "@/lib/apps/catalog";
+import { hostNetworkImageFor } from "@/lib/deploy/host-network";
 import { dropGrantsOfGoneDomains } from "@/lib/access/grants";
 import { forgetSubject } from "@/lib/access/forget";
 import { speaksHttp } from "@/lib/deploy/portless";
@@ -156,6 +158,7 @@ import {
     shortHash,
     slugify,
     type AppDeployPlan,
+    hostNetworkPlan,
     type DeployResult,
     type HttpLogEntry,
     type HttpMetricPoint,
@@ -1806,6 +1809,15 @@ async function publishAppRoutes(
             });
         }
     }
+    // Protected sites - hostnames hosted elsewhere that the firewall fronts - ride the
+    // same file. A failure reading them never costs the deployed services their routes.
+    const siteRoutes = await loadSiteRoutes(appBaseUrl, edgeLoginKeys, flooded).catch(
+        (error: unknown) => {
+            console.error("polaris: the routes of protected sites could not be read:", error);
+            return [];
+        }
+    );
+    localRoutes.push(...siteRoutes);
     await new LocalRouter(await deployZoneHosts(), force).sync(localRoutes);
     // Every name this edge now routes gets its address on the tailnet too, through
     // the same routers. Quick-tunnel names are internal and get none, and neither does
@@ -1815,7 +1827,12 @@ async function publishAppRoutes(
         localRoutes.filter((route) => !holdsOnTailnet(route)).map((route) => route.hostname)
     );
     const tailnetNames = localRoutes
-        .filter((route) => !route.id.startsWith("qtunnel-") && !offTailnet.has(route.hostname))
+        .filter(
+            (route) =>
+                !route.id.startsWith("qtunnel-") &&
+                !route.id.startsWith("site-") &&
+                !offTailnet.has(route.hostname)
+        )
         .map((route) => route.hostname);
     // Without the server's own address nothing was routed this pass, which says
     // nothing about which names are gone.
@@ -2896,6 +2913,14 @@ export async function deleteApplication(
     // Its numbers go whatever happens to the volumes: nothing can open a
     // service's analytics once the service is gone, and the sessions, events,
     // days and reports follow the site by cascade.
+    const analyticsSites = await prisma.analyticsSite.findMany({
+        where: { scopeType: "application", scopeId: applicationId },
+        select: { id: true }
+    });
+    // Recordings are files in storage, which the cascade below does not reach.
+    await import("./analytics-replay")
+        .then((replays) => replays.discardSiteReplays(analyticsSites.map((site) => site.id)))
+        .catch(() => undefined);
     await prisma.analyticsSite.deleteMany({
         where: { scopeType: "application", scopeId: applicationId }
     });
@@ -3513,6 +3538,12 @@ async function buildAppPlan(
               }
             : {})
     };
+    // The Matter bridge alone runs on the host's own network (see
+    // `deploy/host-network.ts`): nothing published, no route, no names. Never a
+    // kept or overlapping release, which would be a second copy on the same ports.
+    const hostImage = kept || cutover ? null : await hostNetworkImageFor(app);
+    const finalPlan =
+        hostImage && planned.build.imageRef === hostImage ? hostNetworkPlan(planned) : planned;
     let gitSource: GitSource | undefined;
     if (typeof source.repoUrl === "string" && source.repoUrl) {
         gitSource = {
@@ -3571,14 +3602,14 @@ async function buildAppPlan(
               }
             : undefined;
     return {
-        plan: planned,
+        plan: finalPlan,
         target: app.target,
         gitSource,
         uploadArchive,
         buildConfig: app.buildConfig,
         buildCommands,
         keepsHistory: deployReleases.keepsReleases(app),
-        liveNames: names.enabled && !kept ? names.live : null,
+        liveNames: names.enabled && !kept && !finalPlan.hostNetwork ? names.live : null,
         cutover: release ? cutover : await changesOver(app, ownerId),
         closesPort,
         unresolved: references.unresolved,

@@ -71,6 +71,12 @@ export function thinqBaseUrl(country: string): string {
 export const THINQ_DEVICE_OFFLINE = "The appliance is not connected to LG ThinQ right now.";
 export const THINQ_DEVICE_GONE = "LG ThinQ no longer lists that appliance.";
 
+/** LG's NOT_SUPPORTED_COUNTRY: the country sent is one ThinQ serves, but not
+ *  the one the token's account belongs to. The picked country has to match the
+ *  account, not the reader's whereabouts. */
+export const THINQ_COUNTRY_MISMATCH =
+    "LG says the token's account is not in the country picked. Pick the country your LG account was made in, which can differ from where you are now, and connect again.";
+
 /** LG's codes, by what each means here. From the error list in LG's SDK. */
 const TOKEN_CODES = new Set(["1103", "1218", "1302", "1303", "1202", "1301"]);
 const SCOPE_CODES = new Set(["1305", "1309"]);
@@ -112,11 +118,10 @@ function failureFor(code: string): DriverError {
             "lapsed"
         );
     }
-    if (code === "1307") {
-        return new DriverError(
-            "LG ThinQ does not serve that country. Pick the country your LG account was made in.",
-            "unauthorized"
-        );
+    // LG's SDK names 1307 NOT_SUPPORTED_COUNTRY; the name is matched too in
+    // case an answer carries it instead of the number.
+    if (code === "1307" || code === "NOT_SUPPORTED_COUNTRY") {
+        return new DriverError(THINQ_COUNTRY_MISMATCH, "unauthorized");
     }
     if (code === "1306") {
         return new DriverError(

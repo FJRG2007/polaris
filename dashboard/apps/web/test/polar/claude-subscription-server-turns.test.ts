@@ -58,6 +58,18 @@ async function drain(events: AsyncGenerator<unknown>): Promise<unknown[]> {
     return out;
 }
 
+describe("runServerSubscriptionTurn account", () => {
+    it("spends the token of the account the turn names, and the first by priority when it names none", async () => {
+        const runtime = fakeRuntime(async function* () {
+            yield SUCCESS;
+        });
+        await drain(runServerSubscriptionTurn(input("0190a5f2-2222-7000-8000-0000000000a1", { account: "home-row" }), runtime.deps));
+        expect(runtime.deps.token).toHaveBeenLastCalledWith("u1", "home-row");
+        await drain(runServerSubscriptionTurn(input("0190a5f2-2222-7000-8000-0000000000a2"), runtime.deps));
+        expect(runtime.deps.token).toHaveBeenLastCalledWith("u1", undefined);
+    });
+});
+
 describe("runServerSubscriptionTurn", () => {
     it("runs Claude Code isolated, with only Polaris's tools and the stored subscription, and streams its answer", async () => {
         const runtime = fakeRuntime(async function* () {

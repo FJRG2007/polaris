@@ -193,6 +193,14 @@ export type RotorVerdict =
     | "advance"
     /** The session has a rotor and the request carried none. Soft. */
     | "missing"
+    /**
+     * The generation just before the newest, after its grace. On a phone this
+     * is a request that left before the rotation and stalled while the device
+     * moved between networks, retried later with the headers it was built
+     * with. It is refused, never served, but it does not end the session: a
+     * copy holding it gets nothing, and the browser holding the newest goes on.
+     */
+    | "stale"
     /** An older generation after a newer one was used: two copies. Hard. */
     | "reuse";
 
@@ -215,8 +223,8 @@ export function rotorVerdict(state: RotorState, presented: number | null, now: D
     // from the rotation or from a loss, whichever came last: a tab's request in
     // flight across either is the owner's, never a copy.
     const since = Math.max(state.seenAt?.getTime() ?? 0, state.lostAt?.getTime() ?? 0);
-    if (presented === state.seen - 1 && since > 0 && now.getTime() - since <= ROTOR_GRACE_MS)
-        return "ok";
+    if (presented === state.seen - 1)
+        return since > 0 && now.getTime() - since <= ROTOR_GRACE_MS ? "ok" : "stale";
     return "reuse";
 }
 

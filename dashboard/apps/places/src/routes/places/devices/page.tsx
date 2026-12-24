@@ -20,9 +20,9 @@ export const dynamic = "force-dynamic";
 export default async function DevicesPage({
     searchParams
 }: {
-    searchParams: Promise<{ account?: string }>;
+    searchParams: Promise<{ account?: string; device?: string }>;
 }) {
-    const { account } = await searchParams;
+    const { account, device } = await searchParams;
     const t = await placesT();
     // Somebody lent one door reaches this screen, and sees that door.
     const { user, install, canControl, canManage, lent } = await requireHomeReach();
@@ -49,6 +49,7 @@ export default async function DevicesPage({
                     canControl={canControl}
                     canManage={canManage}
                     initialAccount={typeof account === "string" ? account.slice(0, 64) : null}
+                    initialDevice={typeof device === "string" ? device.slice(0, 64) : null}
                 />
             </LentActionsProvider>
         </div>

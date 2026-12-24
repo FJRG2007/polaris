@@ -19,7 +19,8 @@ interface Row {
 
 const db = vi.hoisted(() => ({
     vouchers: [] as Row[],
-    guests: [] as Row[]
+    guests: [] as Row[],
+    users: [] as Row[]
 }));
 const hotspot = vi.hoisted(() => ({
     users: [] as Record<string, string>[],
@@ -35,7 +36,8 @@ function table(rows: () => Row[], set: (next: Row[]) => void) {
             if (key === "OR") return (want as Record<string, unknown>[]).some((one) => matches(row, one));
             const have = row[key];
             if (want !== null && typeof want === "object" && !(want instanceof Date)) {
-                const cond = want as { in?: unknown[]; lt?: Date };
+                const cond = want as { in?: unknown[]; lt?: Date; not?: unknown };
+                if ("not" in cond) return have !== cond.not;
                 if (cond.in) return cond.in.includes(have);
                 if (cond.lt) return have instanceof Date && have < cond.lt;
             }
@@ -81,6 +83,10 @@ vi.mock("@polaris/db", () => ({
             () => db.guests,
             (next) => (db.guests = next)
         ),
+        user: {
+            findMany: async ({ where }: { where: { id: { in: string[] }; bannedAt: null } }) =>
+                db.users.filter((one) => where.id.in.includes(one.id) && one.bannedAt === null)
+        },
         $transaction: async (all: Promise<unknown>[]) => Promise.all(all)
     }
 }));
@@ -157,6 +163,7 @@ const redeem = (code = "ABCDEFGHJK") =>
 beforeEach(() => {
     db.vouchers = [];
     db.guests = [];
+    db.users = [];
     hotspot.users.length = 0;
     hotspot.active.length = 0;
     hotspot.removed.length = 0;
@@ -378,5 +385,178 @@ describe("the sweep", () => {
         ];
         await service.sweepPortals(new Date(NOW.getTime() + 10_000_001));
         expect(db.guests).toHaveLength(1);
+    });
+});
+describe("registering with no end", () => {
+    const register = () =>
+        service.registerGuest(
+            {
+                action: "register",
+                r: ROUTER,
+                n: "guest1",
+                name: "Ana Lopez",
+                contact: { kind: "email", value: "ana@example.com" },
+                mac: "",
+                dst: "",
+                accept: "on"
+            },
+            NOW
+        );
+
+    it("makes a user with no uptime limit and a record with no end", async () => {
+        setPlan({ mode: "register", terms: "", sessionMinutes: null });
+        await register();
+        expect(hotspot.users[0]).not.toHaveProperty("limit-uptime");
+        expect(db.guests[0]!.expiresAt).toBeNull();
+    });
+
+    it("keeps the user online past any date and past the retention, until it is revoked", async () => {
+        setPlan({ mode: "register", terms: "", sessionMinutes: null, retentionDays: 1 });
+        await register();
+        const later = new Date(NOW.getTime() + 400 * 86_400_000);
+        await service.sweepPortals(later, true);
+        expect(db.guests).toHaveLength(1);
+        expect(hotspot.users).toHaveLength(1);
+        await service.revokeGuest(db.guests[0]!.id as string, false, later);
+        await service.sweepPortals(new Date(later.getTime() + 2 * 86_400_000), true);
+        expect(db.guests).toHaveLength(0);
+    });
+
+    it("gives a length beyond the old thirty days to the router as it is", async () => {
+        setPlan({ mode: "register", terms: "", sessionMinutes: 60 * 24 * 90 });
+        await register();
+        expect(hotspot.users[0]).toMatchObject({ "limit-uptime": "90d" });
+    });
+});
+
+describe("accounts only", () => {
+    const account = { id: "u1", name: "Ana Lopez", email: "ana@example.com" };
+    const deps = (extra: object = {}) => ({
+        byEmail: async () => ({ ...account, bannedAt: null, twoFactorEnabled: false }),
+        byId: async () => ({ ...account, bannedAt: null, twoFactorEnabled: false }),
+        password: async () => true,
+        burn: async () => undefined,
+        closed: async () => false,
+        totp: async () => true,
+        recovery: async () => true,
+        allow: async () => true,
+        secret: () => "test-secret",
+        now: () => NOW.getTime(),
+        ...extra
+    });
+    const enter = (extra: object = {}, via = deps()) =>
+        service.enterWithAccount(
+            {
+                action: "account",
+                r: ROUTER,
+                n: "guest1",
+                email: "ana@example.com",
+                password: "right horse",
+                mac: "",
+                dst: "",
+                accept: "on",
+                ...extra
+            } as never,
+            via,
+            NOW
+        );
+
+    beforeEach(() => setPlan({ mode: "both", access: "accounts", terms: "", sessionMinutes: 60 }));
+
+    it("lets an account in like a registration, tied to the account", async () => {
+        const entry = await enter();
+        expect(entry.kind).toBe("redirect");
+        expect(db.guests[0]).toMatchObject({ userId: "u1", name: "Ana Lopez", contactKind: "account" });
+        expect(hotspot.users[0]).toMatchObject({ "limit-uptime": "1h" });
+    });
+
+    it("turns the registration form away: only accounts get in here", async () => {
+        await expect(
+            service.registerGuest(
+                {
+                    action: "register",
+                    r: ROUTER,
+                    n: "guest1",
+                    name: "Ana Lopez",
+                    contact: { kind: "email", value: "ana@example.com" },
+                    mac: "",
+                    dst: ""
+                },
+                NOW
+            )
+        ).rejects.toMatchObject({ code: "mode" });
+        expect(hotspot.users).toHaveLength(0);
+    });
+
+    it("turns an account away from a network that lets anyone in", async () => {
+        setPlan({ mode: "both", terms: "" });
+        await expect(enter()).rejects.toMatchObject({ code: "mode" });
+    });
+
+    it("refuses with one answer and makes nothing on the router", async () => {
+        await expect(enter({}, deps({ password: async () => false }))).rejects.toMatchObject({
+            code: "account"
+        });
+        await expect(enter({}, deps({ byEmail: async () => null }))).rejects.toMatchObject({
+            code: "account"
+        });
+        expect(hotspot.users).toHaveLength(0);
+        expect(db.guests).toHaveLength(0);
+    });
+
+    it("shows the account's name among who is online", async () => {
+        await enter();
+        hotspot.active.push({
+            ".id": "*A",
+            user: hotspot.users[0]!.name!,
+            server: "polaris-guest1",
+            address: "10.99.20.50"
+        });
+        const sessions = await service.listSessions(ROUTER, "guest1");
+        expect(sessions?.[0]).toMatchObject({ who: "Ana Lopez", account: true });
+    });
+
+    it("ends the access of an account that was banned, though it has no end", async () => {
+        setPlan({ mode: "both", access: "accounts", terms: "", sessionMinutes: null });
+        db.users = [{ id: "u1", bannedAt: null }];
+        await enter();
+        await service.sweepPortals(NOW, true);
+        expect(hotspot.users).toHaveLength(1);
+        db.users = [{ id: "u1", bannedAt: NOW }];
+        await service.sweepPortals(new Date(NOW.getTime() + 400_000), true);
+        expect(hotspot.users).toHaveLength(0);
+    });
+
+    it("lets staff revoke the account's access like any guest's", async () => {
+        await enter();
+        await service.revokeGuest(db.guests[0]!.id as string, false, NOW);
+        expect(hotspot.users).toHaveLength(0);
+        expect(db.guests[0]!.revokedAt).toEqual(NOW);
+    });
+
+    it("asks a second step of an account with a second factor, and lets it in after", async () => {
+        const via = deps({
+            byEmail: async () => ({ ...account, bannedAt: null, twoFactorEnabled: true })
+        });
+        const first = await enter({}, via);
+        expect(first.kind).toBe("code");
+        expect(hotspot.users).toHaveLength(0);
+        if (first.kind !== "code") return;
+        const second = await service.enterWithAccount(
+            {
+                action: "account-code",
+                r: ROUTER,
+                n: "guest1",
+                challenge: first.challenge,
+                code: "123456",
+                mac: "",
+                dst: "",
+                accept: "on"
+            } as never,
+            via,
+            NOW
+        );
+        expect(second.kind).toBe("redirect");
+        expect(db.guests[0]).toMatchObject({ userId: "u1" });
     });
 });

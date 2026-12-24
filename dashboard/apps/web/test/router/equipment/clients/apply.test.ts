@@ -9,6 +9,8 @@ import * as fx from "../fixtures/replay";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const settings = new Map<string, string>();
+const fake = await vi.hoisted(async () => (await import("./known-db")).knownDb());
+vi.mock("@polaris/db", () => ({ prisma: fake.prisma }));
 const ROUTER_ID = "0b6f1c0e-5a3d-4c1e-9d7a-2f4b8c6d1e90";
 
 vi.mock("@/lib/setting-store", () => ({
@@ -65,6 +67,7 @@ function router(raw: unknown[] = [], queues: unknown[] = []) {
         fx.on("GET", "/rest/ip/firewall/raw", { body: raw }),
         fx.on("GET", "/rest/queue/simple", { body: queues }),
         fx.on("GET", "/rest/ip/firewall/address-list", { body: [] }),
+        fx.on("GET", "/rest/system/scheduler", { body: [] }),
         fx.on("POST", "/rest/execute", { body: { ret: "*5" } }),
         fx.on("PUT", "/rest/ip/firewall/raw", { body: {} }),
         fx.on("PUT", "/rest/queue/simple", { body: {} }),
@@ -102,6 +105,7 @@ const PLAN = {
 
 beforeEach(() => {
     settings.clear();
+    fake.reset();
     view.devices = [];
     applied.length = 0;
     clients.forgetClients(ROUTER_ID);
@@ -353,6 +357,7 @@ describe("a change that cannot be confirmed", () => {
             fx.on("GET", "/rest/ip/firewall/raw", { body: [] }),
             fx.on("GET", "/rest/queue/simple", { body: [] }),
             fx.on("GET", "/rest/ip/firewall/address-list", { body: [] }),
+            fx.on("GET", "/rest/system/scheduler", { body: [] }),
             fx.on("POST", "/rest/execute", { body: { ret: "*5" } }),
             fx.on("PUT", "/rest/ip/firewall/raw", { body: {} }),
             fx.on("GET", "/rest/system/resource", { status: 401, body: { error: 401 } })

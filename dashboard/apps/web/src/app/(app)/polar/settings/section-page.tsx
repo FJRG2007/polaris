@@ -27,6 +27,7 @@ import { Messages } from "@/components/i18n/messages";
 import { PolarRoutingSettings } from "./polar-routing";
 import { Card, CardBody, settingType, Skeleton } from "@polaris/ui";
 import { PolarBrowserSites } from "./polar-browser-sites";
+import { PolarPermissionSettings } from "./polar-permission-settings";
 import { PolarSkills } from "./polar-skills";
 import { EnigmaSettings } from "./enigma-settings";
 import { enigmaPrefsOf } from "@/lib/polar/enigma-prefs";
@@ -91,7 +92,6 @@ export async function sectionMetadata(id: PolarSettingsSection): Promise<Metadat
         api: t("gatewayApi.nav"),
         "coding-tools": t("settings.nav.codingTools"),
         environments: t("environments.nav"),
-        "code-review": t("codeReview.nav"),
         providers: t("settings.nav.providers"),
         marketplace: t("settings.nav.marketplace"),
         usage: t("settings.nav.usage"),
@@ -351,9 +351,14 @@ export async function SettingsSectionPage({
             );
         case "permissions": {
             const account = await getTranslations("account");
+            const polar = await getTranslations("polar");
             return (
                 <section className="flex flex-col gap-2">
-                    <div className="min-w-0">
+                    <h2 className="text-sm font-medium text-foreground">
+                        {polar("permissionMode.settingsTitle")}
+                    </h2>
+                    <PolarPermissionSettings readOnly={Boolean(user.viewingAs)} />
+                    <div className="mt-4 min-w-0">
                         <h2 className="text-sm font-medium text-foreground">
                             {account("polarTools.title")}
                         </h2>
@@ -506,9 +511,6 @@ export async function SettingsSectionPage({
         }
         case "data":
             return <DataSettings />;
-        case "code-review":
-            // A page of its own (`code-review/page.tsx`).
-            redirect(settingsSection("code-review"));
     }
 }
 

@@ -198,6 +198,9 @@ export async function servicesOfScope(
             return { AND: [owned, { environmentId: scopeId }] };
         case "application":
             return { AND: [owned, { id: scopeId }] };
+        // A protected site is not a deployed service: there is no host port of ours to close.
+        case "site":
+            return { id: { in: [] } };
     }
 }
 

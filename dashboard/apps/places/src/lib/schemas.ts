@@ -170,7 +170,7 @@ const reachViaSchema = z
     .trim()
     .regex(/^(direct|server:[0-9a-f-]{36})$/i, "Choose where this camera is reached from");
 
-const cameraFieldsSchema = z.object({
+export const cameraFieldsSchema = z.object({
     name: z.string().trim().min(1, "Give it a name").max(64),
     /** The place it is in. Checked against this install's places before it is
      *  stored - an id in a form is a request, not a fact. */

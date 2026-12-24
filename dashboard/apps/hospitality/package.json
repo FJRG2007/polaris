@@ -138,6 +138,10 @@
                     {
                         "contract": "venue-ledger/1",
                         "permission": "hospitality.reports.read"
+                    },
+                    {
+                        "contract": "access-windows/1",
+                        "permission": "hospitality.reservations.read"
                     }
                 ],
                 "consumes": []

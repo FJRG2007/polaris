@@ -149,8 +149,11 @@ describe("mentionRefusal", () => {
 });
 
 describe("reviewInstructions", () => {
-    it("adds nothing when every setting is at its default", () => {
-        expect(core.reviewInstructions(core.DEFAULT_REVIEW)).toBe("");
+    it("adds only the quiet profile's line when nothing is configured", () => {
+        const text = core.reviewInstructions(core.DEFAULT_REVIEW);
+        expect(core.DEFAULT_REVIEW.profile).toBe("chill");
+        expect(text).toContain("Skip style nitpicks");
+        expect(text.split("\n").filter((line) => line.startsWith("- "))).toHaveLength(1);
         expect(core.recipeInstructions(core.DEFAULT_REVIEW)).toBe("");
     });
 
@@ -182,7 +185,7 @@ describe("reviewInstructions", () => {
 
     it("leaves a check that is off out", () => {
         const text = core.reviewInstructions(
-            settings({ customChecks: [{ name: "Off one", instructions: "x", level: "off" }], titleCheck: "off" })
+            settings({ profile: "default", customChecks: [{ name: "Off one", instructions: "x", level: "off" }], titleCheck: "off" })
         );
         expect(text).toBe("");
     });
@@ -229,7 +232,7 @@ describe("rows still being typed", () => {
 
 describe("scanners", () => {
     it("asks Review mode to run them only when turned on", () => {
-        expect(core.reviewInstructions(core.DEFAULT_REVIEW)).toBe("");
+        expect(core.reviewInstructions(core.DEFAULT_REVIEW)).not.toContain("run_scanners");
         expect(core.reviewInstructions({ ...core.DEFAULT_REVIEW, scanners: true })).toContain("`run_scanners`");
     });
 });

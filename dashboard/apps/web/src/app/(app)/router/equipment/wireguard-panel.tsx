@@ -8,6 +8,7 @@
  */
 
 import * as ui from "@polaris/ui";
+import * as reads from "../reads";
 import { useEffect, useRef, useState } from "react";
 import { formatBytes } from "@polaris/core";
 import { ReadFailure } from "../read-failure";
@@ -36,7 +37,7 @@ export function WireguardPanel({ routerId }: { routerId: string }) {
     const [confirm, confirmElement] = useConfirm();
     const read = useVpnRead(
         `router:equipment:wireguard:${routerId}`,
-        () => actions.readWireguardAction({ id: routerId }),
+        () => reads.readWireguardAction({ id: routerId }),
         t("errors.generic")
     );
     const [busy, setBusy] = useState(false);

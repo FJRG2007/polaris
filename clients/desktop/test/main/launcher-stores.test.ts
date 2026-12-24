@@ -242,6 +242,68 @@ describe("Epic Games", () => {
     });
 });
 
+describe("the new Epic Games Launcher", () => {
+    const local = join(base, "Local");
+    const root = join(local, "com.epicgames.eglv2");
+    const log = join(root, "installations.jsonl");
+    const catalog = join(root, "cache", "prod", "catalog-cache.json");
+    const fortnite = join(base, "Games", "Fortnite");
+    const record = (fields: Record<string, unknown>) =>
+        JSON.stringify({ platform: "Windows", namespace: "fn", ...fields });
+    const LINK = "com.epicgames.launcher://apps/fn%3A4fe75bbc5a674f4f9b356b5c90567da5%3AFortnite?action=launch&silent=true";
+
+    it("lists a game from its install log, the last record of an install winning, launched through Epic", async () => {
+        dir(fortnite, ["FortniteGame"]);
+        file(log, [
+            JSON.stringify({ version: 1, writtenAt: "2026-12-20T00:00:00Z", entries: 3 }),
+            record({ installationId: "A", complete: false, dir: fortnite, itemId: "4fe75bbc5a674f4f9b356b5c90567da5", artifactId: "Fortnite" }),
+            // Content installed inside it: part of the game, not a game.
+            record({ installationId: "B", complete: true, dir: fortnite, itemId: "b619cf61a4144d67bd753dc990637e7c", artifactId: "94bc5ec13f8f438c97fdbef3e9019e27", parentInstallationId: "A" }),
+            "{ not json",
+            record({ installationId: "A", complete: true, dir: fortnite, itemId: "4fe75bbc5a674f4f9b356b5c90567da5", artifactId: "Fortnite" })
+        ].join("\r\n"));
+        file(catalog, JSON.stringify({ items: { "4fe75bbc5a674f4f9b356b5c90567da5": { item: { title: "Fortnite" } } } }));
+        const games = await stores.epicV2Games(local);
+        expect(games).toEqual([{
+            label: "Fortnite",
+            path: "epic:Fortnite",
+            launch: { kind: "uri", uri: LINK },
+            store: "epic:fn:4fe75bbc5a674f4f9b356b5c90567da5",
+            folder: fortnite
+        }]);
+        expect(stores.isVettedLaunchUri(LINK)).toBe(true);
+    });
+
+    it("keeps a game being updated, names it by its folder without a catalog, and refuses ids that would change the link", async () => {
+        const among = join(base, "Games", "AmongUs");
+        dir(fortnite, ["FortniteGame"]);
+        dir(among);
+        file(log, [
+            record({ installationId: "A", complete: false, dir: fortnite, itemId: "item1", artifactId: "app1" }),
+            // An install that never finished: nothing in its folder yet.
+            record({ installationId: "C", complete: false, dir: among, itemId: "item2", artifactId: "app2" }),
+            record({ installationId: "D", complete: true, dir: fortnite, itemId: "item3", artifactId: "x?action=uninstall" })
+        ].join("\n"));
+        const games = await stores.epicV2Games(local);
+        expect(games.map((game) => [game.label, game.updating ?? false])).toEqual([["Fortnite", true]]);
+    });
+
+    it("lists a game both launchers know once, from the new one", async () => {
+        const manifests = join(base, "Epic", "EpicGamesLauncher", "Data", "Manifests");
+        dir(fortnite, ["FortniteGame"]);
+        dir(manifests, ["A.item"]);
+        file(join(manifests, "A.item"), JSON.stringify({ DisplayName: "Fortnite", AppName: "Fortnite", CatalogNamespace: "fn", CatalogItemId: "4fe75bbc5a674f4f9b356b5c90567da5", InstallLocation: fortnite }));
+        file(log, record({ installationId: "A", complete: true, dir: fortnite, itemId: "4fe75bbc5a674f4f9b356b5c90567da5", artifactId: "Fortnite" }));
+        const games = await stores.allEpicGames({ LOCALAPPDATA: local, ProgramData: base }, stores.storeTally("epic"));
+        expect(games.map((game) => game.path)).toEqual(["epic:Fortnite"]);
+    });
+
+    it("lists nothing, and no error, where the new launcher is not installed", async () => {
+        expect(await stores.epicV2Games(local)).toEqual([]);
+        expect(await stores.epicV2Games(undefined)).toEqual([]);
+    });
+});
+
 describe("Steam", () => {
     const steam = join(base, "Steam");
     const second = join(base, "SteamLibrary");

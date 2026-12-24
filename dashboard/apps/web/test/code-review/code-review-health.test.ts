@@ -115,3 +115,15 @@ describe("security analysis cadence", () => {
         expect(choiceOf({ schedule: "1 1 * * *", enabled: true })).toBeNull();
     });
 });
+
+describe("why the last reviews failed", () => {
+    it("carries the newest run's reason", () => {
+        const runs = [
+            run({ failureKind: null, reason: "newest" }),
+            run({ failureKind: null, reason: "older" })
+        ];
+        expect(codeReviewIssues(facts({ runs }))).toEqual([
+            { kind: "runs-failing", count: 2, reason: "newest" }
+        ]);
+    });
+});

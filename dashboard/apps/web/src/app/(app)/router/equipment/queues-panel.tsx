@@ -9,6 +9,7 @@
  */
 
 import * as ui from "@polaris/ui";
+import * as reads from "../reads";
 import { Field } from "../router-field";
 import * as actions from "./queue-actions";
 import { ReadFailure } from "../read-failure";
@@ -63,7 +64,7 @@ export function QueuesPanel({
     const [confirm, confirmElement] = useConfirm();
     const read = useVpnRead(
         `router:equipment:queues:${routerId}`,
-        () => actions.readQueuesAction({ id: routerId }),
+        () => reads.readQueuesAction({ id: routerId }),
         t("errors.generic")
     );
     const [busy, setBusy] = useState(false);

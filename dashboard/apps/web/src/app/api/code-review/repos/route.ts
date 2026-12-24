@@ -2,7 +2,7 @@
 // an action: it is asked as somebody types (see lib/poll-route).
 import { z } from "zod";
 import { jsonParam, pollRoute } from "@/lib/poll-route";
-import { listCodeReviewReposAction } from "@/app/(app)/polar/settings/code-review/actions";
+import { listCodeReviewReposAction } from "@/app/(app)/polar/code-review/actions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

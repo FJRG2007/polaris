@@ -3,11 +3,12 @@
 /** One network behind the router, added to the draft: nothing reaches the machine
  *  until Apply. A private network from the VPN fills in its own subnet. */
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { usePasswordBreached } from "@/lib/use-password-safety";
 import * as ui from "@polaris/ui";
 import { Field, HelpNote, VlanField } from "./router-field";
 import { PortSelect, usePortEntries } from "./port-select";
+import { NetworkSelect } from "./network-select";
 import {
     hostCount,
     nextFreeVlan,
@@ -113,6 +114,15 @@ export function LanDialog({
     const [wifiPassword, setWifiPassword] = useState("");
     const [band, setBand] = useState<"2.4" | "5">(lan?.wifi?.band ?? "5");
     const [country, setCountry] = useState(lan?.wifi?.country ?? defaultCountry());
+    const privateOptions = useMemo(
+        () =>
+            privateNetworks.map((network) => ({
+                value: network.cidr,
+                label: network.name,
+                detail: network.cidr
+            })),
+        [privateNetworks]
+    );
 
     const clean = normalizeCidr(cidr);
     const subnetBad = cidr.trim() !== "" && !isUsableCidr(clean);
@@ -172,14 +182,11 @@ export function LanDialog({
                 </ui.DialogHeader>
                 <div className="flex min-w-0 flex-col gap-3">
                     {privateNetworks.length > 0 && !lan ? (
-                        <ui.Select
+                        <NetworkSelect
                             aria-label={t("usePrivate")}
-                            value=""
+                            value={null}
                             placeholder={t("usePrivate")}
-                            options={privateNetworks.map((network) => ({
-                                value: network.cidr,
-                                label: network.name
-                            }))}
+                            networks={privateOptions}
                             onValueChange={(value) => {
                                 const network = privateNetworks.find((one) => one.cidr === value);
                                 if (!network) return;

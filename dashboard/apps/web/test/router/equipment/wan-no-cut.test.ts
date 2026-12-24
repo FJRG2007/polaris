@@ -66,14 +66,14 @@ const apply = (router: RouterOs, wan: WanPlan, previous: WanPlan) =>
 const held = {
     gateway: "192.0.2.1",
     "add-default-route": "no",
-    script: dhcpScript({ id: "main" })
+    script: dhcpScript({ id: "main", interface: "ether2" })
 };
 const ownRoutes = [
     {
         ".id": "*A",
         comment: "polaris:wan:main:probe",
         "dst-address": "1.0.0.1/32",
-        gateway: "192.0.2.1",
+        gateway: "192.0.2.1%ether2",
         scope: "10"
     },
     {

@@ -24,9 +24,10 @@
  */
 
 import { macOf } from "./merge";
-import { DAYS, type Day, type Limit, type Restriction, type Schedule } from "./shapes";
-import type { PolicyStore } from "./policy-store";
-import { clockText, parseFirewallTime } from "../firewall-time";
+import { DAYS, type Limit, type Restriction, type Schedule } from "./shapes";
+import { accessOf, type PolicyStore } from "./policy-store";
+import { ACCESS_KEYS, NETWORK_DROP, SCHEDULER, SCHEDULER_WRITABLE, accessRecords } from "../access/records";
+import { clockText, parseFirewallTime, timeOf } from "../firewall-time";
 import { ownedKey, type CurrentState, type DesiredState, type OwnedRecord } from "../reconcile";
 
 export {
@@ -38,6 +39,7 @@ export {
     scheduleSchema
 } from "./shapes";
 export type { Day, Limit, Restriction, Schedule } from "./shapes";
+export { timeOf };
 
 export const RAW = "/ip/firewall/raw";
 export const QUEUE = "/queue/simple";
@@ -57,13 +59,13 @@ export const PRIVATE_LIST6 = "polaris-private6";
 export const PRIVATE_RANGES6 = ["fc00::/7", "fe80::/10", "ff00::/8"] as const;
 const V6 = "client:v6:";
 
-/** Most devices blocked or capped at once: a household, not a fleet. */
-export const MAX_BLOCKED = 256;
-export const MAX_LIMITED = 128;
+/** Safety ceilings on what Polaris writes in one go: far above a building, below what makes a router stall. */
+export const MAX_BLOCKED = 20_000;
+export const MAX_LIMITED = 20_000;
 /** Raw rules in all: a block is one, a restriction at most 2 x 8, a policy the same. */
-export const MAX_RAW_RULES = 1024;
+export const MAX_RAW_RULES = 100_000;
 /** Queues in all: a device's own cap and a policy's, each its own record. */
-export const MAX_QUEUES = 256;
+export const MAX_QUEUES = 50_000;
 
 /** The ranges that are the local network: what an "internet only" restriction leaves open. */
 export const PRIVATE_RANGES = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"] as const; // enigma:allow-private-value - RFC 1918 range
@@ -90,15 +92,6 @@ export type RuleChange =
           readonly limit: (Limit & { readonly ip: string }) | null;
       };
 
-/** RouterOS's `time` value: `22:00:00-23:59:59,mon,tue`; all seven days are written as none. */
-export function timeOf(from: string, to: string, days: readonly Day[]): string {
-    const full = (clockTime: string) => (clockTime.length === 5 ? `${clockTime}:00` : clockTime);
-    const range = `${full(from)}-${full(to)}`;
-    return days.length === 7
-        ? range
-        : `${range},${DAYS.filter((day) => days.includes(day)).join(",")}`;
-}
-
 /** The rule windows a schedule comes to: one, or two when it runs past midnight. */
 export function windowsOf(schedule: Schedule): { part: "a" | "b"; time: string }[] {
     if (schedule.from < schedule.to)
@@ -120,12 +113,22 @@ const WRITABLE: Readonly<Record<string, readonly string[]>> = {
         "src-address-list",
         "dst-address",
         "dst-address-list",
+        "in-interface",
         "time",
         "action"
     ],
+    [SCHEDULER]: SCHEDULER_WRITABLE,
     [QUEUE]: ["name", "target", "max-limit"],
     [ADDRESS_LIST]: ["list", "address"],
-    [RAW6]: ["chain", "src-mac-address", "src-address-list", "dst-address-list", "time", "action"],
+    [RAW6]: [
+        "chain",
+        "src-mac-address",
+        "src-address-list",
+        "dst-address-list",
+        "in-interface",
+        "time",
+        "action"
+    ],
     [ADDRESS_LIST6]: ["list", "address"]
 };
 
@@ -153,7 +156,13 @@ const memberKey = (policyId: string, address: string) =>
 const policyLimitKey = (mac: string) => `${PREFIX}plimit:${mac}`;
 
 /** Keys the policies derive from the stored policies, never carried over from the router. */
-const DERIVED = [`${PREFIX}policy:`, `${PREFIX}pm:`, `${PREFIX}plimit:`, `${PREFIX}private:`];
+const DERIVED = [
+    `${PREFIX}policy:`,
+    `${PREFIX}pm:`,
+    `${PREFIX}plimit:`,
+    `${PREFIX}private:`,
+    ...ACCESS_KEYS
+];
 
 /**
  * The raw rules a restriction is, for whoever `source` selects (one MAC, or a
@@ -250,7 +259,9 @@ export function desiredRules(
     changes: RuleChange | readonly RuleChange[],
     policies?: PolicyStore,
     /** The router has the IPv6 package: every drop is written for IPv6 as well. */
-    v6 = false
+    v6 = false,
+    /** The router's own clock (`YYYY-MM-DDTHH:mm`), which timed access is measured on. */
+    now: string | null = null
 ): DesiredState {
     const owned = new Map<string, OwnedRecord>();
     for (const menu of [RAW, QUEUE])
@@ -303,6 +314,8 @@ export function desiredRules(
         );
         for (const record of policyRecords(policies, ownLimits)) owned.set(record.key, record);
     }
+    const access = policies ? accessRecords(accessOf(policies), now) : null;
+    for (const record of access?.v4 ?? []) owned.set(record.key, record);
     const all = [...owned.values()];
     const raws = all.filter((one) => one.menu === RAW);
     // The shared list of local ranges exists exactly while some rule needs it.
@@ -319,15 +332,24 @@ export function desiredRules(
     ];
     const sorted = raws.sort((a, b) => rank(a.key) - rank(b.key));
     const mirrored = v6 ? mirror6(sorted, policies, needsPrivate) : { raws: [], entries: [] };
+    const scheduled = access?.scheduled ?? [];
     return {
-        menus: [RAW, QUEUE, ADDRESS_LIST, ...(v6 ? [RAW6, ADDRESS_LIST6] : [])],
+        menus: [
+            RAW,
+            QUEUE,
+            ADDRESS_LIST,
+            ...(policies ? [SCHEDULER] : []),
+            ...(v6 ? [RAW6, ADDRESS_LIST6] : [])
+        ],
         // Array sort is stable: a device's own rules keep the order they were made in.
         owned: [
             ...sorted,
             ...all.filter((one) => one.menu === QUEUE),
             ...entries,
+            ...scheduled,
             ...mirrored.raws,
-            ...mirrored.entries
+            ...mirrored.entries,
+            ...(v6 ? (access?.v6 ?? []) : [])
         ],
         foreign: [],
         // Read top down: ours go ahead of the operator's, or theirs would win. Among
@@ -338,7 +360,12 @@ export function desiredRules(
         lists: [ADDRESS_LIST, ...(v6 ? [ADDRESS_LIST6] : [])],
         // The queues menu is shared with the Queues screen's own (`queue:`): a device's
         // apply only ever reconciles the caps it owns.
-        scope: { [ADDRESS_LIST]: PREFIX, [ADDRESS_LIST6]: PREFIX, [QUEUE]: PREFIX },
+        scope: {
+            [ADDRESS_LIST]: PREFIX,
+            [ADDRESS_LIST6]: PREFIX,
+            [QUEUE]: PREFIX,
+            [SCHEDULER]: PREFIX
+        },
         writable: WRITABLE
     };
 }
@@ -356,7 +383,8 @@ function mirror6(
 ): { raws: OwnedRecord[]; entries: OwnedRecord[] } {
     const out: OwnedRecord[] = [];
     for (const record of raws) {
-        if (record.fields["dst-address"]) continue;
+        // A network's drop names its own interface and lists: it has its own twin.
+        if (record.fields["dst-address"] || record.key.startsWith(NETWORK_DROP)) continue;
         const { "dst-address-list": negated, ...rest } = record.fields;
         out.push({
             menu: RAW6,

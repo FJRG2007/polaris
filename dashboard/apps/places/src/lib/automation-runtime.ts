@@ -284,6 +284,27 @@ export async function observeDevices(
     }
 }
 
+/** A remote's presses just read for the first time, each one a firing. Never a
+ *  reason for a sync to fail, like `observeDevices`. */
+export async function observePresses(
+    installedAppId: string,
+    presses: readonly { deviceId: string; key: string; word: string; at: Date }[]
+): Promise<void> {
+    if (presses.length === 0) return;
+    const running = automationEngine();
+    const byDevice = new Map<string, (typeof presses)[number][]>();
+    for (const press of presses) {
+        byDevice.set(press.deviceId, [...(byDevice.get(press.deviceId) ?? []), press]);
+    }
+    for (const [deviceId, list] of byDevice) {
+        try {
+            await running.pressed(installedAppId, deviceId, list);
+        } catch (error) {
+            console.error("places: an automation could not read a press:", error);
+        }
+    }
+}
+
 /**
  * The minute tick.
  *

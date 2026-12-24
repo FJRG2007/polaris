@@ -26,7 +26,14 @@ import { useConfirm } from "@/components/confirm-dialog";
 import { HardDrive, Loader2, Trash2 } from "lucide-react";
 import { useLiveRead } from "@/components/use-live-resource";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { hostSpaceAction, reclaimBuildCacheAction, reclaimHostSpaceAction } from "./actions";
+import type { SupersededPlan } from "@/lib/deploy/superseded-images-run";
+import {
+    hostSpaceAction,
+    reclaimBuildCacheAction,
+    reclaimHostSpaceAction,
+    removeSupersededImagesAction,
+    supersededImagesAction
+} from "./actions";
 
 /** Slow: this is a picture of a disk, and a disk does not change between two
  *  glances at it. Re-read straight after a reclaim, which is when it does. */
@@ -63,7 +70,38 @@ export function ContainerStorage() {
         intervalMs: REFRESH_MS
     });
 
+    const loadOld = useCallback(async (): Promise<SupersededPlan> => {
+        const plan = await supersededImagesAction();
+        if (!plan) throw new Error("unavailable");
+        return plan;
+    }, []);
+    const { data: old, refresh: refreshOld } = useLiveRead<SupersededPlan>({
+        load: loadOld,
+        cacheKey: "servers.superseded-images",
+        intervalMs: REFRESH_MS
+    });
+    const [removed, setRemoved] = useState<{ count: number; size: number; refused: number } | null>(
+        null
+    );
+
     if (!space) return null;
+
+    const removeOld = async () => {
+        setFreeing(true);
+        setError(null);
+        const result = await removeSupersededImagesAction();
+        setFreeing(false);
+        if (result.error) {
+            setError(result.error);
+            return;
+        }
+        setRemoved({
+            count: result.removed ?? 0,
+            size: result.freed ?? 0,
+            refused: result.refused ?? 0
+        });
+        await Promise.all([refresh(), refreshOld()]);
+    };
 
     const rows = [
         { id: "images", label: t("space.images"), value: space.images },
@@ -147,6 +185,69 @@ export function ContainerStorage() {
                     </Button>
                 ) : null}
             </div>
+
+            {/* Old Polaris releases: listed with what they give back before
+                anything runs; removed only from this button. */}
+            {old ? (
+                <div className="flex flex-col gap-1.5 rounded-lg border border-border bg-surface px-3 py-2">
+                    <p className="text-xs font-medium">{t("space.superseded.title")}</p>
+                    {old.images.length === 0 ? (
+                        <p className="text-xs text-muted-foreground">{t("space.superseded.none")}</p>
+                    ) : (
+                        <>
+                            <p className="text-xs">
+                                {t("space.superseded.summary", {
+                                    count: old.images.length,
+                                    size: size(old.bytes)
+                                })}
+                            </p>
+                            <details className="text-xs text-muted-foreground">
+                                <summary className="cursor-pointer">{t("space.superseded.list")}</summary>
+                                <ul className="mt-1 flex flex-col gap-0.5">
+                                    {old.images.map((image) => (
+                                        <li key={image.id} className="flex min-w-0 justify-between gap-2">
+                                            <span className="min-w-0 truncate" title={image.tags.join(", ")}>
+                                                {image.tags[0]}
+                                            </span>
+                                            <span className="shrink-0 tabular-nums">{size(image.size)}</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </details>
+                            <div>
+                                <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    disabled={freeing}
+                                    onClick={() =>
+                                        void confirm({
+                                            title: t("space.superseded.confirmTitle", {
+                                                count: old.images.length
+                                            }),
+                                            description: t("space.superseded.confirmBody"),
+                                            confirmLabel: t("space.superseded.confirm"),
+                                            danger: true
+                                        }).then((agreed) => {
+                                            if (agreed) void removeOld();
+                                        })
+                                    }
+                                >
+                                    {freeing ? <Loader2 className="size-4 shrink-0 animate-spin" /> : null}
+                                    {freeing ? t("space.superseded.removing") : t("space.superseded.remove")}
+                                </Button>
+                            </div>
+                        </>
+                    )}
+                    {removed ? (
+                        <p className="text-xs text-success">
+                            {t("space.superseded.done", { count: removed.count, size: size(removed.size) })}
+                            {removed.refused > 0
+                                ? ` ${t("space.superseded.partial", { count: removed.refused })}`
+                                : ""}
+                        </p>
+                    ) : null}
+                </div>
+            ) : null}
 
             {/* What was actually removed, which is not always the estimate above:
                 the daemon decides when it runs, and it reports exactly. */}
