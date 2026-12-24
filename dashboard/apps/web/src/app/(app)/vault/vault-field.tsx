@@ -170,7 +170,7 @@ export function PhoneField({
                     <DialogHeader>
                         <DialogTitle className="truncate">{label}</DialogTitle>
                     </DialogHeader>
-                    <p className="max-h-[60dvh] overflow-y-auto whitespace-pre-wrap break-all text-center font-mono text-3xl tracking-wide">
+                    <p className="max-h-[60dvh] overflow-y-auto overscroll-contain whitespace-pre-wrap break-all text-center font-mono text-3xl tracking-wide">
                         {value}
                     </p>
                 </DialogContent>

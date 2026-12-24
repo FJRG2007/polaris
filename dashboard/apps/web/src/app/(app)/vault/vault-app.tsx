@@ -1367,7 +1367,7 @@ export function VaultApp() {
                                                             </p>
                                                         </div>
                                                         {item.favorite ? (
-                                                            <Star className="size-3 shrink-0 fill-amber-400 text-amber-400" />
+                                                            <Star className="size-3 shrink-0 fill-warning text-warning" />
                                                         ) : null}
                                                     </button>
                                                 </ContextMenuTrigger>
@@ -1458,7 +1458,7 @@ export function VaultApp() {
                                         onClick={() => void onStar(current)}
                                     >
                                         <Star
-                                            className={`size-4 ${current.favorite ? "fill-amber-400 text-amber-400" : ""}`}
+                                            className={`size-4 ${current.favorite ? "fill-warning text-warning" : ""}`}
                                         />
                                     </Button>
                                     {current.type === core.CIPHER_IDENTITY && !current.deleted ? (

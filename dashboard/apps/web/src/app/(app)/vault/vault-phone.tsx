@@ -105,7 +105,7 @@ function PhoneItemRow({
                     <span className="truncate text-xs text-muted-foreground" title={detail}>{detail}</span>
                 </span>
                 {item.favorite ? (
-                    <Star className="size-3.5 shrink-0 fill-amber-400 text-amber-400" />
+                    <Star className="size-3.5 shrink-0 fill-warning text-warning" />
                 ) : null}
             </button>
             <Button
@@ -485,7 +485,7 @@ export function PhoneItemScreen({
                     }
                     onClick={onFavorite}
                 >
-                    <Star className={cn("size-5", item.favorite && "fill-amber-400 text-amber-400")} />
+                    <Star className={cn("size-5", item.favorite && "fill-warning text-warning")} />
                 </Button>
                 <Button variant="ghost" className="min-h-11 shrink-0" onClick={onEdit}>
                     {t("app.edit")}
