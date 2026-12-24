@@ -40,7 +40,7 @@ export default async function RepoLayout({
                     </Link>
                     <div className="flex min-w-0 items-center gap-2">
                         <h2
-                            className="min-w-0 truncate text-base font-semibold tracking-tight"
+                            className="min-w-0 truncate text-[0.8125rem] font-semibold tracking-tight"
                             title={repo.repoFullName}
                         >
                             {repo.repoFullName}

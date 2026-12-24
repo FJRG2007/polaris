@@ -91,7 +91,7 @@ async function Summary({ userId, isAdmin }: { userId: string; isAdmin: boolean }
                             <dt className={cn(settingType.small, "text-muted-foreground")}>
                                 {stat.label}
                             </dt>
-                            <dd className="text-xl font-semibold tabular-nums">{stat.value}</dd>
+                            <dd className="text-[1.0625rem] font-semibold tabular-nums">{stat.value}</dd>
                         </CardBody>
                     </Card>
                 ))}
