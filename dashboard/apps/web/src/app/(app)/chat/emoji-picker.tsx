@@ -29,6 +29,7 @@ import { cn } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { createPortal } from "react-dom";
 import { keepOwnScroll } from "@/lib/keep-own-scroll";
+import { useDecorationSeason } from "@/components/seasonal/season-context";
 import type { TenorResult } from "@/lib/chat/tenor";
 import Link from "next/link";
 import * as core from "@polaris/core";
@@ -91,8 +92,11 @@ let warmed = false;
  *  not ask the same thing a second time. */
 const asking = new Map<string, Promise<readonly TenorResult[]>>();
 
-function answerKey(tab: Tab, query: string): string {
-    return `${tab}:${query.trim().toLowerCase()}`;
+/** A season changes only what is shown before anything is typed, so only that
+ *  answer is kept apart by it. */
+function answerKey(tab: Tab, query: string, season: core.Season | null): string {
+    const term = query.trim().toLowerCase();
+    return term ? `${tab}:${term}` : `${tab}::${season ?? ""}`;
 }
 
 /**
@@ -109,15 +113,19 @@ function answerKey(tab: Tab, query: string): string {
  * break the tab for as long as the page stayed open - and nobody is waiting on
  * the warm-up, so its rejection would have nowhere to go.
  */
-async function askFor(kind: "gif" | "sticker", query: string): Promise<readonly TenorResult[]> {
-    const key = answerKey(kind, query);
+async function askFor(
+    kind: "gif" | "sticker",
+    query: string,
+    season: core.Season | null
+): Promise<readonly TenorResult[]> {
+    const key = answerKey(kind, query, season);
     const known = answers.get(key);
     if (known) return known;
 
     const already = asking.get(key);
     if (already) return already;
 
-    const question = searchTenorAction(query, kind)
+    const question = searchTenorAction(query, kind, season)
         .then((answer) => {
             if (answer.results.length > 0) answers.set(key, answer.results);
             return answer.results as readonly TenorResult[];
@@ -264,6 +272,8 @@ export function EmojiPicker({
         },
         [open, openAsked, onOpenChange]
     );
+    // The reader's own date and the operator's switch, as the frame decided them.
+    const season = useDecorationSeason();
     const [tab, setTab] = useState<Tab>("emoji");
     const [query, setQuery] = useState("");
     const [tenorReady, setTenorReady] = useState<boolean | null>(null);
@@ -417,13 +427,13 @@ export function EmojiPicker({
     useEffect(() => {
         if (!open || !tenorReady || warmed) return;
         warmed = true;
-        void askFor("gif", "");
-    }, [open, tenorReady]);
+        void askFor("gif", "", season);
+    }, [open, tenorReady, season]);
 
     useEffect(() => {
         if (!open || tab === "emoji" || tab === "saved" || !tenorReady) return;
 
-        const known = answers.get(answerKey(tab, query));
+        const known = answers.get(answerKey(tab, query, season));
         if (known) {
             setResults(known);
             setSearching(false);
@@ -435,7 +445,7 @@ export function EmojiPicker({
         setSearching(true);
         let live = true;
         const timer = setTimeout(async () => {
-            const results = await askFor(tab, query);
+            const results = await askFor(tab, query, season);
             if (!live) return;
             setResults(results);
             setSearching(false);
@@ -444,7 +454,7 @@ export function EmojiPicker({
             live = false;
             clearTimeout(timer);
         };
-    }, [open, tab, query, tenorReady]);
+    }, [open, tab, query, tenorReady, season]);
 
     /**
      * How much of the list is drawn on the frame the picker opens.
@@ -773,7 +783,9 @@ export function EmojiPicker({
                                 />
                                 {results.length > 0 && (
                                     <h3 className="px-1 pb-1 pt-2 text-[0.625rem] font-medium uppercase tracking-[0.04em] text-foreground-subtle">
-                                        {t("emojiPicker.trending")}
+                                        {t(
+                                            season ? "emojiPicker.featured" : "emojiPicker.trending"
+                                        )}
                                     </h3>
                                 )}
                                 <MediaGrid
