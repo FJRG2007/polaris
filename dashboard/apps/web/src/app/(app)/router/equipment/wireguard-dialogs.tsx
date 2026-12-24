@@ -15,6 +15,7 @@ import { findListed } from "@/lib/list-entry";
 import { CodeView } from "@/components/json-view";
 import { AlreadyListed } from "@/components/already-listed";
 import { Copy, Download } from "lucide-react";
+import { copyText } from "@/lib/context-menu/editing";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
     interfaceInputSchema,
@@ -419,9 +420,10 @@ export function DeviceDialog({
                                 variant="outline"
                                 size="sm"
                                 onClick={() =>
-                                    void navigator.clipboard
-                                        .writeText(config.text)
-                                        .then(() => toast.show({ title: t("wireguard.copied") }))
+                                    void copyText(config.text).then(
+                                        (copied) =>
+                                            copied && toast.show({ title: t("wireguard.copied") })
+                                    )
                                 }
                             >
                                 <Copy className="size-4" aria-hidden />

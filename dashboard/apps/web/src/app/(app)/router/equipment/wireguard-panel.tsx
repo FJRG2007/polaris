@@ -15,6 +15,7 @@ import { ReadFailure } from "../read-failure";
 import * as actions from "./wireguard-actions";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
+import { copyText } from "@/lib/context-menu/editing";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { LISTED_ROW_FOCUS, listedRowId, useRevealListed } from "@/components/already-listed";
 import { Copy, Plus, Smartphone, Trash2, UserPlus } from "lucide-react";
@@ -29,7 +30,9 @@ import {
 const POLL_MS = 10_000;
 
 type Open =
-    { kind: "interface" } | { kind: "peer"; iface: string } | { kind: "device"; iface: string };
+    | { kind: "interface" }
+    | { kind: "peer"; iface: string }
+    | { kind: "device"; iface: string };
 
 export function WireguardPanel({ routerId }: { routerId: string }) {
     const t = useTranslations("router");
@@ -301,9 +304,9 @@ function InterfaceCard({
                     variant="ghost"
                     aria-label={t("wireguard.copy")}
                     onClick={() =>
-                        void navigator.clipboard
-                            .writeText(one.publicKey)
-                            .then(() => toast.show({ title: t("wireguard.copied") }))
+                        void copyText(one.publicKey).then(
+                            (copied) => copied && toast.show({ title: t("wireguard.copied") })
+                        )
                     }
                 >
                     <Copy className="size-4" aria-hidden />
