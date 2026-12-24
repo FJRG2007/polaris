@@ -20,6 +20,7 @@
  * server reads them all in one query before computing.
  */
 
+import { verifyEd25519 } from "./ed25519";
 import { canonical, concat, owned } from "./bytes";
 
 const LEAF_LABEL = "polaris/chat-e2ee/key-log/v1/leaf";
@@ -85,8 +86,7 @@ export function headMessage(head: Pick<TreeHead, "treeSize" | "timestamp" | "roo
 export async function verifyHead(head: TreeHead, publicKey: Uint8Array): Promise<boolean> {
     if (publicKey.length !== 32 || head.signature.length !== 64 || head.rootHash.length !== HASH_BYTES) return false;
     try {
-        const key = await crypto.subtle.importKey("raw", owned(publicKey), { name: "Ed25519" }, false, ["verify"]);
-        return await crypto.subtle.verify({ name: "Ed25519" }, key, owned(head.signature), owned(headMessage(head)));
+        return await verifyEd25519(publicKey, head.signature, headMessage(head));
     } catch {
         return false;
     }
@@ -291,8 +291,7 @@ export async function verifyHandover(handover: KeyHandover): Promise<boolean> {
     const { fromKey, toKey, head, signature } = handover;
     if (!signature || fromKey.length !== 32 || toKey.length !== 32 || signature.length !== 64 || head.rootHash.length !== HASH_BYTES) return false;
     try {
-        const key = await crypto.subtle.importKey("raw", owned(fromKey), { name: "Ed25519" }, false, ["verify"]);
-        return await crypto.subtle.verify({ name: "Ed25519" }, key, owned(signature), owned(handoverMessage(handover)));
+        return await verifyEd25519(fromKey, signature, handoverMessage(handover));
     } catch {
         return false;
     }

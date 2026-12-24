@@ -18,6 +18,7 @@ import { beginTransfer } from "@/components/transfers/transfer-store";
 import * as thumbs from "./thumbnails";
 import * as streams from "./stream-client";
 import { fromText, toText } from "@/lib/chat/e2ee/base64url";
+import { type Ed25519PrivateKey } from "@polaris/chat-crypto/ed25519";
 import * as driveKeys from "@polaris/chat-crypto/drive-keys";
 import * as content from "@polaris/chat-crypto/drive-content";
 import {
@@ -40,7 +41,7 @@ export interface DriveSession {
     readonly signPublicKey: Uint8Array;
     /** The signing keys of generations a rotation replaced, newest first: records signed before it still verify. */
     readonly previousSignPublicKeys?: ReadonlyArray<Uint8Array>;
-    readonly signingKey: CryptoKey;
+    readonly signingKey: Ed25519PrivateKey;
     /** Folder keys opened so far, by node id; the root's is there from the start. */
     readonly folderKeys: Map<string, Uint8Array>;
 }

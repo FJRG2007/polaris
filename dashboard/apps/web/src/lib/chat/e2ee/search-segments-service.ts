@@ -15,6 +15,7 @@
  * a segment outlives neither's rules on its own.
  */
 
+import { signEd25519, type Ed25519PrivateKey } from "@polaris/chat-crypto/ed25519";
 import { prisma } from "@polaris/db";
 import * as segment from "./search-segment";
 import { SEGMENT_MAX_BYTES, SEGMENT_MESSAGES, SEGMENT_MIN_BYTES, verifySegmentSignature } from "./search-segment";
@@ -253,7 +254,7 @@ async function builderKey(channelId: string, builder: string): Promise<Uint8Arra
 
 /** What the migrator signs segments with: its run's own Ed25519 key (`ChatMigration.signKey`). */
 export interface MigrationSigner {
-    readonly privateKey: CryptoKey;
+    readonly privateKey: Ed25519PrivateKey;
 }
 
 /** What the binding's `signContent` puts in front of the payload (polaris_core::mls::CONTENT_SIGNATURE_LABEL). */
@@ -295,7 +296,7 @@ export async function indexMigrated(channelId: string, epoch: bigint, historyKey
             try {
                 const { nonce, ciphertext } = await segment.sealSegment(key, binding, index);
                 const payload = await segment.segmentSignaturePayload(binding, nonce, ciphertext);
-                const signed = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, signer.privateKey, Buffer.concat([CONTENT_SIGNATURE_LABEL, payload])));
+                const signed = await signEd25519(signer.privateKey, Buffer.concat([CONTENT_SIGNATURE_LABEL, payload]));
                 await prisma.chatSearchSegment.create({
                     data: {
                         channelId,

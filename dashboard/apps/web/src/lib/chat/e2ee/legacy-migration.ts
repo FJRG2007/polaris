@@ -36,6 +36,7 @@ import { chatE2eeAccounts, chatE2eeRollout, sealingAllowed } from "./flag";
 import { announceSealing } from "./sealing-notice";
 import { prisma, Prisma } from "@polaris/db";
 import { conversationAudience } from "@/lib/chat/access";
+import { generateEd25519KeyPair, signEd25519, type Ed25519PrivateKey } from "@polaris/chat-crypto/ed25519";
 import * as content from "@polaris/chat-crypto/message-content";
 import { accountPublicKeys, putHistoryKeys } from "./mls-delivery";
 import { encodeSealedContent, decodeSealedContent, type SealedContent } from "./sealed-chat";
@@ -57,7 +58,7 @@ const CONTENT_SIGNATURE_LABEL = new TextEncoder().encode("polaris/chat-e2ee/cont
 
 export type MigrationOutcome = "cut" | "pending" | "failed" | "off";
 
-type Signer = { readonly privateKey: CryptoKey; readonly publicKey: Uint8Array };
+type Signer = { readonly privateKey: Ed25519PrivateKey; readonly publicKey: Uint8Array };
 
 type PlainRow = {
     id: string;
@@ -87,15 +88,14 @@ export function contentOf(body: string, translation: Prisma.JsonValue): SealedCo
 }
 
 export async function newSigner(): Promise<Signer> {
-    const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, false, ["sign", "verify"])) as CryptoKeyPair;
-    return { privateKey: pair.privateKey, publicKey: new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey)) };
+    return generateEd25519KeyPair();
 }
 
 /** Seal and sign one version of a migrated message. */
 export async function sealVersion(historyKey: Uint8Array, signer: Signer, binding: content.MessageBinding, version: SealedContent) {
     const ciphertext = await content.sealMessage(historyKey, binding, encodeSealedContent(version));
     const payload = await content.messageSignaturePayload(binding, ciphertext);
-    const signed = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, signer.privateKey, owned(new Uint8Array([...CONTENT_SIGNATURE_LABEL, ...payload]))));
+    const signed = await signEd25519(signer.privateKey, new Uint8Array([...CONTENT_SIGNATURE_LABEL, ...payload]));
     return {
         e2eeCiphertext: owned(ciphertext),
         e2eeEpoch: LEGACY_EPOCH,

@@ -17,6 +17,7 @@
  * envelope the server swapped never spreads.
  */
 
+import { signEd25519, verifyEd25519 } from "@polaris/chat-crypto/ed25519";
 import * as qr from "@polaris/chat-crypto/qr-approval";
 import { fromText, toText } from "@/lib/chat/e2ee/base64url";
 import type { KeysBody } from "@/lib/chat/e2ee/schemas";
@@ -158,8 +159,7 @@ async function signedSuccessors(state: KeyState, held: { akVersion: number; sign
                   : null;
         if (!row || !next) break;
         const statement = generations.rotationStatement({ userId: state.userId, fromVersion: version, toVersion: version + 1, next });
-        const key = await crypto.subtle.importKey("raw", new Uint8Array(signer), { name: "Ed25519" }, false, ["verify"]);
-        if (!(await crypto.subtle.verify({ name: "Ed25519" }, key, new Uint8Array(fromText(row.handoverSignature)), new Uint8Array(statement)))) break;
+        if (!(await verifyEd25519(signer, fromText(row.handoverSignature), statement))) break;
         proved.set(version + 1, next);
         signer = next.signPublicKey;
     }
@@ -403,7 +403,7 @@ export async function signWithAccountKey(bytes: Uint8Array): Promise<{ userId: s
     if (!state || !held) return null;
     try {
         const { privateKey } = await account.accountSigningKeyPair(held.accountKey);
-        const signature = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, privateKey, new Uint8Array(bytes)));
+        const signature = await signEd25519(privateKey, bytes);
         return { userId: state.userId, akVersion: held.akVersion, signature };
     } finally {
         held.accountKey.fill(0);

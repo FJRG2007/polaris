@@ -27,6 +27,7 @@
  * and every hit is opened and checked before it is shown.
  */
 
+import { verifyEd25519 } from "@polaris/chat-crypto/ed25519";
 import { foldForSearch } from "./sealed-search-index";
 
 /** Messages one segment indexes at most. */
@@ -235,9 +236,8 @@ export async function verifySegmentSignature(
 ): Promise<boolean> {
     if (signaturePublicKey.length !== 32 || signature.length !== 64) return false;
     try {
-        const key = await crypto.subtle.importKey("raw", owned(signaturePublicKey), { name: "Ed25519" }, false, ["verify"]);
         const signed = concat(CONTENT_SIGNATURE_LABEL, await segmentSignaturePayload(binding, nonce, ciphertext));
-        return await crypto.subtle.verify({ name: "Ed25519" }, key, owned(signature), signed);
+        return await verifyEd25519(signaturePublicKey, signature, signed);
     } catch {
         return false;
     }

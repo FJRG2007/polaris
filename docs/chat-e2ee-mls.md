@@ -169,8 +169,18 @@ signature, then opens the content with the epoch's history key; a message that
 fails either comes back with `opened: null`. Each row comes back with
 `sender`, the signing device's `${account}/${device}`: the author's, or for a
 row the server's own member posted (no author), the service account it signs
-as (`signer` on the wire). Verifying needs WebCrypto Ed25519
-(Node 20+, current browsers).
+as (`signer` on the wire).
+
+Every Ed25519 operation goes through `@polaris/chat-crypto/ed25519`. WebCrypto
+has it from Chromium 137, and an Android app runs on the phone's Android System
+WebView, which can be older (BUG-0450). The platform is asked once: with it, keys
+are non-extractable `CryptoKey`s; without it, `@noble/curves` makes the same RFC
+8032 signatures, and verifies no looser than the platform (strict encodings, and
+no key or `R` outside the prime-order group). The trade-off of the second path:
+the signing seed is bytes in the page's memory, so a script running in the page
+could copy it, where it could only have used a `CryptoKey`. It stays in a private
+field, is never logged or stored, and cannot be reliably wiped. X25519 (inside
+X-Wing) and the MLS signatures (WebAssembly) never used WebCrypto.
 
 Editing (`editSealed`, op `edit-sealed`): the server first asks everything a
 plain edit asks (`messages.requireRewritable`: the author's own, a service

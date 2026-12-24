@@ -83,6 +83,8 @@ describe("a plain http page cannot seal, and says so at once (item 1)", () => {
         expect(sealedCryptoAvailable({ crypto: { subtle: undefined, randomUUID: undefined } })).toBe(false);
         // Outside a browser nothing sealed runs: never read as insecure.
         expect(sealedCryptoAvailable(undefined)).toBe(true);
+        // Secure address, but WebAssembly switched off: the message protocol cannot run.
+        expect(sealedCryptoAvailable({ isSecureContext: true, crypto: { subtle, randomUUID: () => "" } }, {})).toBe(false);
     });
 
     it("links to the same screen at the server's https address, and to nothing it cannot name", () => {

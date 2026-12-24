@@ -23,6 +23,7 @@
  * code the same way).
  */
 
+import { signEd25519, verifyEd25519, type Ed25519PrivateKey } from "./ed25519";
 import * as shamir from "./shamir";
 import { canonical, owned } from "./bytes";
 import { XWing } from "@hpke/hybridkem-x-wing";
@@ -262,13 +263,13 @@ export function recoveryKeyStatement(keyId: string, scope: string, publicKey: Ui
 }
 
 export async function signRecoveryKey(
-    signingKey: CryptoKey,
+    signingKey: Ed25519PrivateKey,
     keyId: string,
     scope: string,
     publicKey: Uint8Array,
     threshold: number
 ): Promise<Uint8Array> {
-    return new Uint8Array(await crypto.subtle.sign("Ed25519", signingKey, owned(recoveryKeyStatement(keyId, scope, publicKey, threshold))));
+    return signEd25519(signingKey, recoveryKeyStatement(keyId, scope, publicKey, threshold));
 }
 
 /** Whether `signature` is the statement of this key by the holder of `signPublicKey`; false on anything malformed. */
@@ -281,8 +282,7 @@ export async function verifyRecoveryKey(
     threshold: number
 ): Promise<boolean> {
     try {
-        const key = await crypto.subtle.importKey("raw", owned(signPublicKey), "Ed25519", false, ["verify"]);
-        return await crypto.subtle.verify("Ed25519", key, owned(signature), owned(recoveryKeyStatement(keyId, scope, publicKey, threshold)));
+        return await verifyEd25519(signPublicKey, signature, recoveryKeyStatement(keyId, scope, publicKey, threshold));
     } catch {
         return false;
     }

@@ -42,6 +42,7 @@
  * message already stored still opens.
  */
 
+import { verifyEd25519 } from "./ed25519";
 import { openHybrid, sealHybrid } from "./hybrid-envelope";
 import { canonical, concat, owned, randomBytes } from "./bytes";
 
@@ -236,9 +237,8 @@ export async function verifyMessageSignature(
 ): Promise<boolean> {
     if (signaturePublicKey.length !== 32 || signature.length !== SIGNATURE_BYTES) return false;
     try {
-        const key = await crypto.subtle.importKey("raw", owned(signaturePublicKey), { name: "Ed25519" }, false, ["verify"]);
         const signed = owned(concat(CONTENT_SIGNATURE_LABEL, await messageSignaturePayload(binding, sealed)));
-        return await crypto.subtle.verify({ name: "Ed25519" }, key, owned(signature), signed);
+        return await verifyEd25519(signaturePublicKey, signature, signed);
     } catch {
         return false;
     }
@@ -333,9 +333,8 @@ function parseSigned(envelope: Uint8Array): ParsedSigned | null {
 
 async function signatureHolds(parsed: ParsedSigned, binding: HistoryKeyBinding): Promise<boolean> {
     try {
-        const key = await crypto.subtle.importKey("raw", owned(parsed.signer.signatureKey), { name: "Ed25519" }, false, ["verify"]);
         const signed = owned(concat(CONTENT_SIGNATURE_LABEL, await historySignaturePayload(binding, parsed.signer, parsed.hybrid)));
-        return await crypto.subtle.verify({ name: "Ed25519" }, key, owned(parsed.signature), signed);
+        return await verifyEd25519(parsed.signer.signatureKey, parsed.signature, signed);
     } catch {
         return false;
     }

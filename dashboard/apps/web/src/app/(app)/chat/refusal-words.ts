@@ -6,13 +6,13 @@
  */
 
 import type { useTranslations } from "@/components/i18n/i18n-provider";
-import { INSECURE_ORIGIN_REASON } from "@/lib/chat/e2ee/secure-origin";
+import { INSECURE_ORIGIN_REASON, sealedRuntimeSupported } from "@/lib/chat/e2ee/secure-origin";
 import { EDIT_UNOPENED_REASON } from "@/lib/chat/e2ee/sealed-refusals";
 
 type Translate = ReturnType<typeof useTranslations<"chat">>;
 
 export function refusalWords(reason: string, t: Translate): string {
-    if (reason === INSECURE_ORIGIN_REASON) return t("sealedHere.insecureNotSent");
+    if (reason === INSECURE_ORIGIN_REASON) return t(sealedRuntimeSupported() ? "sealedHere.insecureNotSent" : "sealedHere.unsupportedNotSent");
     if (reason === EDIT_UNOPENED_REASON) return t("sealedHere.editUnopened");
     return reason;
 }

@@ -28,6 +28,7 @@ import { FileDropOverlay, FileDropSinkProvider, useFileDropArea } from "@/compon
 import dynamic from "next/dynamic";
 import { usePolarDrafts } from "./polar-draft";
 import { useAppCommands } from "./use-app-commands";
+import { sealedRuntimeSupported } from "@/lib/chat/e2ee/secure-origin";
 import type { ViewOnceChoice } from "@/lib/chat/view-once-choice";
 import * as actions from "./actions";
 import { sendPoll } from "./send-poll";
@@ -2257,7 +2258,7 @@ export function ChannelView({
                 fields: answering ? { replyToId: answering } : {},
                 notUploaded,
                 notSent: t("errors.notSent"),
-                cannotSeal: t("sealedHere.insecureNotSent")
+                cannotSeal: t(sealedRuntimeSupported() ? "sealedHere.insecureNotSent" : "sealedHere.unsupportedNotSent")
             });
             if (answered !== "sent") return { error: answered.error ?? t("errors.notSent") };
         } else if (files.length > 0) {
@@ -2396,7 +2397,7 @@ export function ChannelView({
                 fields: replyingTo ? { replyToId: replyingTo.id } : {},
                 notUploaded,
                 notSent: t("errors.notSent"),
-                cannotSeal: t("sealedHere.insecureNotSent"),
+                cannotSeal: t(sealedRuntimeSupported() ? "sealedHere.insecureNotSent" : "sealedHere.unsupportedNotSent"),
                 beforePost: () => setReplyingTo(null)
             });
             if (answered !== "sent") return answered;

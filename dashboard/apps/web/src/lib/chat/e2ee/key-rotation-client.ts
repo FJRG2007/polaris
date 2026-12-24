@@ -28,6 +28,7 @@
 import * as drive from "@/lib/drive/e2ee/key-client";
 import type { KeysBody } from "@/lib/chat/e2ee/schemas";
 import * as keys from "@/lib/chat/e2ee/account-key-client";
+import { signEd25519 } from "@polaris/chat-crypto/ed25519";
 import * as account from "@polaris/chat-crypto/account-key";
 import { toText } from "@/lib/chat/e2ee/base64url";
 import * as deviceLock from "@polaris/chat-crypto/device-lock";
@@ -79,7 +80,7 @@ export async function rotationStatus(): Promise<RotationStatus | null> {
 
 async function sign(accountKey: Uint8Array, message: Uint8Array): Promise<Uint8Array> {
     const { privateKey } = await account.accountSigningKeyPair(accountKey);
-    return new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, privateKey, new Uint8Array(message)));
+    return signEd25519(privateKey, message);
 }
 
 /** The next generation this browser kept for `toVersion`, or a brand-new one kept now. */

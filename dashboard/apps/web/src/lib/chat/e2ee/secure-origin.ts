@@ -8,6 +8,11 @@
  * waits for good and every sealed send would wait in the outbox for ever.
  * Nothing retried here brings them; only opening the secure address does, so
  * the screen says that and a send is refused at once with the same words.
+ *
+ * A browser can also be on the secure address and still lack WebAssembly (a
+ * hardened mode switches it off), which the message protocol runs on. That is
+ * refused the same way, with its own words. A missing WebCrypto Ed25519 is not
+ * a reason: `@polaris/chat-crypto/ed25519` makes those signatures itself.
  */
 
 /** The name of the error a sealed operation fails with on such a page. */
@@ -25,13 +30,23 @@ interface CryptoScope {
     readonly crypto?: { readonly subtle?: unknown; readonly randomUUID?: unknown } | undefined;
 }
 
+interface Runtime {
+    readonly WebAssembly?: unknown;
+}
+
+/** Whether this browser can run the message protocol at all, whatever address it is on. */
+export function sealedRuntimeSupported(runtime: Runtime = globalThis as Runtime): boolean {
+    return typeof runtime.WebAssembly === "object";
+}
+
 /**
  * Whether sealed chat can run here: a secure origin with the browser's
- * cryptography present. True outside a browser (a server render, a test with
+ * cryptography and WebAssembly present. True outside a browser (a server render, a test with
  * no window), where nothing sealed runs anyway.
  */
-export function sealedCryptoAvailable(scope: CryptoScope | undefined = typeof window === "undefined" ? undefined : (globalThis as CryptoScope)): boolean {
+export function sealedCryptoAvailable(scope: CryptoScope | undefined = typeof window === "undefined" ? undefined : (globalThis as CryptoScope), runtime?: Runtime): boolean {
     if (!scope) return true;
+    if (!sealedRuntimeSupported(runtime)) return false;
     if (scope.isSecureContext === false) return false;
     return Boolean(scope.crypto?.subtle) && typeof scope.crypto?.randomUUID === "function";
 }

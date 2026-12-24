@@ -26,7 +26,7 @@ import * as kit from "@/lib/chat/e2ee/recovery-kit-client";
 import { KeyRequestLine, useKeyRequest } from "@/components/device-key-handover";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useAppUrl } from "@/components/app-url";
-import { sealedCryptoAvailable, secureAddressOf } from "@/lib/chat/e2ee/secure-origin";
+import { sealedCryptoAvailable, sealedRuntimeSupported, secureAddressOf } from "@/lib/chat/e2ee/secure-origin";
 import type { UnlockResult } from "@/lib/chat/e2ee/account-key-client";
 import { useEffect, useId, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { onSealedKeyHere, onSealedWaiting, sealedKeyMissingHere, sealedWaitingIn } from "@/lib/chat/e2ee/sealed-chat";
@@ -63,6 +63,7 @@ export function ChatKeyNotice({ channelId, sealed }: { channelId: string; sealed
     };
 
     // A plain http page cannot open or send anything sealed: said before anything about keys, which would not help.
+    if (sealed && !sealedRuntimeSupported()) return <NoticeBar text={t("sealedHere.unsupported")} action={null} />;
     if (sealed && !sealedCryptoAvailable()) return <InsecureNotice t={t} />;
     if (!sealed || !status || status.kind === "none") return null;
 

@@ -22,6 +22,7 @@
  * writer's Drive signing key (`signDriveRecord`).
  */
 
+import { signEd25519, verifyEd25519, type Ed25519KeyPair, type Ed25519PrivateKey } from "./ed25519";
 import { XWing } from "@hpke/hybridkem-x-wing";
 import { openHybrid, sealHybrid } from "./hybrid-envelope";
 import { canonical, concat, owned, randomBytes } from "./bytes";
@@ -109,7 +110,7 @@ async function driveSeed(driveKey: Uint8Array, purpose: string): Promise<Uint8Ar
     return hkdf(driveKey, canonical(LABEL, "dk", purpose));
 }
 
-export async function driveSigningKeyPair(driveKey: Uint8Array): Promise<{ privateKey: CryptoKey; publicKey: Uint8Array }> {
+export async function driveSigningKeyPair(driveKey: Uint8Array): Promise<Ed25519KeyPair> {
     const seed = await driveSeed(driveKey, "sign-ed25519");
     try {
         return await accountSigningKeyPair(seed);
@@ -305,8 +306,8 @@ export type DriveRecordPurpose = "folder" | "version" | "share" | "rotation" | "
 const recordBytes = (purpose: DriveRecordPurpose, fields: ReadonlyArray<string | number | Uint8Array>) => owned(canonical(LABEL, "record", purpose, ...fields));
 
 /** Sign a record a server could otherwise inject or swap: a folder, a version, a share, a key rotation. */
-export async function signDriveRecord(signingKey: CryptoKey, purpose: DriveRecordPurpose, fields: ReadonlyArray<string | number | Uint8Array>): Promise<Uint8Array> {
-    return new Uint8Array(await crypto.subtle.sign("Ed25519", signingKey, recordBytes(purpose, fields)));
+export async function signDriveRecord(signingKey: Ed25519PrivateKey, purpose: DriveRecordPurpose, fields: ReadonlyArray<string | number | Uint8Array>): Promise<Uint8Array> {
+    return signEd25519(signingKey, recordBytes(purpose, fields));
 }
 
 /** Whether `signature` is the writer's over this record. Public values only. */
@@ -317,8 +318,7 @@ export async function verifyDriveRecord(
     fields: ReadonlyArray<string | number | Uint8Array>
 ): Promise<boolean> {
     try {
-        const key = await crypto.subtle.importKey("raw", owned(signPublicKey), "Ed25519", false, ["verify"]);
-        return await crypto.subtle.verify("Ed25519", key, owned(signature), recordBytes(purpose, fields));
+        return await verifyEd25519(signPublicKey, signature, recordBytes(purpose, fields));
     } catch {
         return false;
     }
@@ -337,7 +337,7 @@ const rootRecord = (binding: RootEnvelopeBinding, rootEnvelope: Uint8Array) => [
  * signing key. The envelope is sealed to a public key, which anyone can do;
  * the signature is what ties the root key to the holder of DK.
  */
-export function signRootEnvelope(signingKey: CryptoKey, binding: RootEnvelopeBinding, rootEnvelope: Uint8Array): Promise<Uint8Array> {
+export function signRootEnvelope(signingKey: Ed25519PrivateKey, binding: RootEnvelopeBinding, rootEnvelope: Uint8Array): Promise<Uint8Array> {
     return signDriveRecord(signingKey, "root", rootRecord(binding, rootEnvelope));
 }
 

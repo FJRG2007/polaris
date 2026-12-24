@@ -10,6 +10,7 @@
  * the browser and the server, so it imports nothing either side lacks.
  */
 
+import { verifyEd25519 } from "@polaris/chat-crypto/ed25519";
 import { z } from "zod";
 
 /** What a rule does when it matches. */
@@ -158,8 +159,7 @@ function fromBase64Url(text: string): Uint8Array {
 /** Whether `signature` is the account's over `payload`, under its raw Ed25519 key. */
 export async function verifyPolicySignature(signPublicKey: Uint8Array, payload: string, signature: string): Promise<boolean> {
     try {
-        const key = await crypto.subtle.importKey("raw", new Uint8Array(signPublicKey), { name: "Ed25519" }, false, ["verify"]);
-        return await crypto.subtle.verify({ name: "Ed25519" }, key, new Uint8Array(fromBase64Url(signature)), new Uint8Array(signedBytes(payload)));
+        return await verifyEd25519(signPublicKey, fromBase64Url(signature), signedBytes(payload));
     } catch {
         return false;
     }

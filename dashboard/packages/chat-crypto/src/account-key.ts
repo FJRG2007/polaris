@@ -14,16 +14,12 @@
 
 import { XWing } from "@hpke/hybridkem-x-wing";
 import { canonical, owned, randomBytes } from "./bytes";
+import { ed25519KeyPairFromSeed, type Ed25519KeyPair } from "./ed25519";
 
 export const ACCOUNT_KEY_BYTES = 32;
 
 const SIGN_LABEL = "polaris/chat-e2ee/ak/v1/sign-ed25519";
 const HPKE_LABEL = "polaris/chat-e2ee/ak/v1/hpke-xwing";
-
-/** RFC 8410 PKCS#8 prefix for an Ed25519 private key given as its 32-byte seed. */
-const ED25519_PKCS8_PREFIX = new Uint8Array([
-    0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20
-]);
 
 export function generateAccountKey(): Uint8Array {
     return randomBytes(ACCOUNT_KEY_BYTES);
@@ -42,25 +38,14 @@ async function derive(accountKey: Uint8Array, label: string): Promise<Uint8Array
     return new Uint8Array(bits);
 }
 
-/** The account's signing pair. The private half is non-extractable. */
-export async function accountSigningKeyPair(
-    accountKey: Uint8Array
-): Promise<{ privateKey: CryptoKey; publicKey: Uint8Array }> {
+/** The account's signing pair. The private half is a handle, never readable bytes (`ed25519.ts`). */
+export async function accountSigningKeyPair(accountKey: Uint8Array): Promise<Ed25519KeyPair> {
     const seed = await derive(accountKey, SIGN_LABEL);
-    const pkcs8 = new Uint8Array(ED25519_PKCS8_PREFIX.length + seed.length);
-    pkcs8.set(ED25519_PKCS8_PREFIX);
-    pkcs8.set(seed, ED25519_PKCS8_PREFIX.length);
-    seed.fill(0);
-    // Imported extractable once only to read the public half out as a JWK; the
-    // key handed back is a second, non-extractable import of the same seed.
-    const readable = await crypto.subtle.importKey("pkcs8", pkcs8, "Ed25519", true, ["sign"]);
-    const jwk = await crypto.subtle.exportKey("jwk", readable);
-    const privateKey = await crypto.subtle.importKey("pkcs8", pkcs8, "Ed25519", false, ["sign"]);
-    pkcs8.fill(0);
-    const x = (jwk.x ?? "").replace(/-/g, "+").replace(/_/g, "/");
-    const binary = atob(x + "=".repeat((4 - (x.length % 4)) % 4));
-    const publicKey = Uint8Array.from(binary, (char) => char.charCodeAt(0));
-    return { privateKey, publicKey };
+    try {
+        return await ed25519KeyPairFromSeed(seed);
+    } finally {
+        seed.fill(0);
+    }
 }
 
 /** The account's hybrid HPKE pair (X-Wing: X25519 + ML-KEM-768). */

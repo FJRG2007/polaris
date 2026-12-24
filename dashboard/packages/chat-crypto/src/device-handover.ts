@@ -26,6 +26,7 @@
  * has seen (`effectiveTrust`).
  */
 
+import { signEd25519, verifyEd25519 } from "./ed25519";
 import { XWing } from "@hpke/hybridkem-x-wing";
 import type { QrOffer } from "./qr-approval";
 import { accountSigningKeyPair } from "./account-key";
@@ -91,14 +92,13 @@ export function trustStatementBytes(statement: TrustStatement): Uint8Array {
 /** Sign a statement with the account key (on a device that holds it). */
 export async function signTrustStatement(accountKey: Uint8Array, statement: TrustStatement): Promise<Uint8Array> {
     const { privateKey } = await accountSigningKeyPair(accountKey);
-    return new Uint8Array(await crypto.subtle.sign("Ed25519", privateKey, owned(trustStatementBytes(statement))));
+    return signEd25519(privateKey, trustStatementBytes(statement));
 }
 
 /** Whether `signature` is the account signing key's over `statement`. Never throws. */
 export async function verifyTrustStatement(signPublicKey: Uint8Array, statement: TrustStatement, signature: Uint8Array): Promise<boolean> {
     try {
-        const key = await crypto.subtle.importKey("raw", owned(signPublicKey), "Ed25519", false, ["verify"]);
-        return await crypto.subtle.verify("Ed25519", key, owned(signature), owned(trustStatementBytes(statement)));
+        return await verifyEd25519(signPublicKey, signature, trustStatementBytes(statement));
     } catch {
         return false;
     }
