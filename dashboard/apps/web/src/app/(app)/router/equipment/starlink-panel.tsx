@@ -36,7 +36,7 @@ export function StarlinkPanel() {
     const format = useDisplayFormat();
     const read = useVpnRead(
         "router:starlink",
-        reads.readStarlinkAction,
+        () => reads.readStarlinkAction(),
         t("errors.generic")
     );
     const poll = read.poll;
