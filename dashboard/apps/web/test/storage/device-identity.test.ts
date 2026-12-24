@@ -9,13 +9,14 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { parseNeighbourTable } from "@/lib/storage-whereabouts/neighbours";
+import { parseNeighborTable } from "@/lib/storage-whereabouts/neighbors";
 import {
     canConfirm,
     compareIdentity,
     guidIsName,
     mergeIdentity,
-    neighbourhoodOf,
+    neighborhoodOf,
+    searchSpace,
     normalizeMac,
     readRemembered
 } from "@/lib/storage-whereabouts/identity";
@@ -127,7 +128,7 @@ describe("the pieces", () => {
     });
 
     it("looks through the /24 nearest first, never at itself or past it", () => {
-        const order = neighbourhoodOf("10.0.1.129");
+        const order = neighborhoodOf("10.0.1.129");
         expect(order.slice(0, 4)).toEqual(["10.0.1.130", "10.0.1.128", "10.0.1.131", "10.0.1.127"]);
         expect(order).toHaveLength(253);
         expect(order).not.toContain("10.0.1.129");
@@ -135,13 +136,29 @@ describe("the pieces", () => {
         expect(order).not.toContain("10.0.1.255");
     });
 
+    it("looks on the networks the server is on now, the old one last", () => {
+        const order = searchSpace("10.10.0.221", ["10.20.0.142"]);
+        // The same lease number on the new range is the first thing asked.
+        expect(order[0]).toBe("10.20.0.221");
+        expect(order).toContain("10.10.0.220");
+        expect(order).not.toContain("10.10.0.221");
+        expect(order).not.toContain("10.20.0.142");
+        expect(order.filter((ip) => ip.startsWith("10.20.0."))).toHaveLength(253);
+    });
+
+    it("falls back to the old network when the server's addresses are unknown", () => {
+        expect(searchSpace("10.0.1.129", [])).toHaveLength(253);
+        expect(searchSpace("10.0.1.129", []).every((ip) => ip.startsWith("10.0.1."))).toBe(true);
+        expect(searchSpace("8.8.8.8", [])).toEqual([]);
+    });
+
     it("never sweeps a public network", () => {
-        expect(neighbourhoodOf("8.8.8.8")).toEqual([]);
-        expect(neighbourhoodOf("nas.example")).toEqual([]);
+        expect(neighborhoodOf("8.8.8.8")).toEqual([]);
+        expect(neighborhoodOf("nas.example")).toEqual([]);
     });
 
     it("reads complete neighbor entries and skips the incomplete ones", () => {
-        const table = parseNeighbourTable(
+        const table = parseNeighborTable(
             [
                 "10.0.1.1 0x2 aa:bb:cc:dd:ee:01",
                 "10.0.1.129 0x0 00:00:00:00:00:00",
@@ -175,14 +192,18 @@ describe("a GUID that is only the device's name", () => {
 
     it("is recognized as a name, on either the NetBIOS or the DNS name", () => {
         expect(guidIsName(before)).toBe(true);
-        expect(guidIsName({ serverGuid: spelled("unas-pro"), dnsName: "unas-pro.local" })).toBe(true);
+        expect(guidIsName({ serverGuid: spelled("unas-pro"), dnsName: "unas-pro.local" })).toBe(
+            true
+        );
         expect(guidIsName(NAS)).toBe(false);
         expect(guidIsName({ serverGuid: spelled("unas-pro"), netbiosName: "OTHER" })).toBe(false);
     });
 
     it("counts a name cut at 16 bytes", () => {
         const long = "a-very-long-nas-name";
-        expect(guidIsName({ serverGuid: spelled(long.slice(0, 16)), netbiosName: long })).toBe(true);
+        expect(guidIsName({ serverGuid: spelled(long.slice(0, 16)), netbiosName: long })).toBe(
+            true
+        );
     });
 
     it("does not stop a renamed device with the same hardware address being the same", () => {

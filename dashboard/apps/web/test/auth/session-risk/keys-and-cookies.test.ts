@@ -72,12 +72,15 @@ describe("rotor cookie", () => {
         expect(cookies.readRotorValue("session-a", null)).toBeNull();
     });
 
-    it("reads a DBSC cookie as valid, lapsed or forged", () => {
+    it("reads a DBSC cookie as valid, or as missing when lapsed or not this session's", () => {
         const now = Date.now();
         const value = cookies.dbscValue("session-a", "dbsc-1", now + 60_000);
         expect(cookies.readDbscValue("session-a", "dbsc-1", value, now)).toBe("valid");
         expect(cookies.readDbscValue("session-a", "dbsc-1", value, now + 120_000)).toBe("missing");
-        expect(cookies.readDbscValue("session-a", "dbsc-2", value, now)).toBe("invalid");
+        // Another account's cookie on the same browser, after switching accounts.
+        expect(cookies.readDbscValue("session-b", "dbsc-1", value, now)).toBe("missing");
+        expect(cookies.readDbscValue("session-a", "dbsc-2", value, now)).toBe("missing");
+        expect(cookies.readDbscValue("session-a", "dbsc-1", "garbage", now)).toBe("missing");
         expect(cookies.readDbscValue("session-a", "dbsc-1", null, now)).toBe("missing");
     });
 });

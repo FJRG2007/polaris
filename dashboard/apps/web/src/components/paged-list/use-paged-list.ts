@@ -12,9 +12,9 @@
  * they answer a question nobody is asking - and `retry` asks the failed request
  * again rather than the next page of a list no longer on screen.
  *
- * `refresh` reads again everything already on screen, in one request, for the
- * moments a list has to catch up with a change: an action taken on a row, or a
- * poll. Reading the first page again instead would throw away the hundred rows
+ * `refresh` reads again everything already on screen, in as few requests as the
+ * server's ceiling allows and painted at once, for the moments a list has to
+ * catch up with a change: an action taken on a row, or a poll. Reading the first page again instead would throw away the hundred rows
  * somebody had scrolled down to. It runs by itself whenever the server renders
  * the screen again - a `router.refresh()` after an action hands down a new first
  * page - so a screen that already refreshes after every change keeps doing just
@@ -36,7 +36,7 @@ export type LoadPage<T, P> = (
     limit?: number
 ) => Promise<ListPage<T> | { error: string }>;
 
-/** The most a refresh reads back at once - the same ceiling the server keeps. */
+/** The most one request of a refresh reads - the same ceiling the server keeps. */
 const REFRESH_MAX = 200;
 
 export interface PagedList<T> {
@@ -55,6 +55,7 @@ export interface PagedList<T> {
 interface Request {
     readonly cursor: string | null;
     readonly replace: boolean;
+    /** How many rows to read again, over as many requests as that takes. */
     readonly limit?: number;
     /** A new question: what was on screen no longer answers it. */
     readonly restart: boolean;
@@ -102,15 +103,22 @@ export function usePagedList<T, P>({
         setLoading(true);
         setError(null);
         try {
-            const page = await latest.current.load(cursor, latest.current.params, limit);
-            if (asked !== generation.current) return;
-            if ("error" in page) {
-                fail(page.error);
-                return;
-            }
+            const read: T[] = [];
+            let from = cursor;
+            do {
+                const size = limit && Math.min(REFRESH_MAX, limit - read.length);
+                const page = await latest.current.load(from, latest.current.params, size);
+                if (asked !== generation.current) return;
+                if ("error" in page) {
+                    fail(page.error);
+                    return;
+                }
+                read.push(...page.items);
+                from = page.next;
+            } while (limit && from && read.length < limit);
             failed.current = null;
-            setItems((held) => (replace ? page.items : [...held, ...page.items]));
-            setNext(page.next);
+            setItems((held) => (replace ? read : [...held, ...read]));
+            setNext(from);
         } catch {
             if (asked === generation.current) fail("failed");
         } finally {
@@ -140,7 +148,7 @@ export function usePagedList<T, P>({
 
     const refresh = useCallback(async () => {
         generation.current += 1;
-        const shown = Math.min(REFRESH_MAX, Math.max(latest.current.items.length, 1));
+        const shown = Math.max(latest.current.items.length, 1);
         await ask({ cursor: null, replace: true, limit: shown, restart: false });
     }, [ask]);
 

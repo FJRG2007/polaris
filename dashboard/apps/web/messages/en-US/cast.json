@@ -1,0 +1,42 @@
+{
+    "button": {
+        "label": "Play on a TV or speaker",
+        "title": "Play on..."
+    },
+    "devices": {
+        "heading": "Play on",
+        "scanning": "Looking for TVs and speakers on your network...",
+        "empty": "No TV or speaker found. Check that it is on and on the same network as Polaris.",
+        "scanAgain": "Refresh",
+        "castVia": "Chromecast and Google TV",
+        "dlnaVia": "DLNA",
+        "starting": "Starting on {device}...",
+        "asleep": "Off - turns on when you play",
+        "turningOn": "Turning on {device}...",
+        "failed": "Could not load the devices. Try again."
+    },
+    "errors": {
+        "cannotReceive": "This TV cannot receive casts from Polaris.",
+        "cannotTurnOn": "Polaris could not turn this TV on. Switch it on and try again."
+    },
+    "remote": {
+        "heading": "Playing on {device}",
+        "connecting": "Connecting...",
+        "loading": "Loading...",
+        "buffering": "Buffering...",
+        "playing": "Now playing",
+        "paused": "Paused",
+        "ended": "Finished",
+        "failed": "Stopped playing",
+        "play": "Start playing",
+        "pause": "Pause",
+        "stop": "Stop casting",
+        "mute": "Mute sound",
+        "unmute": "Turn sound on",
+        "volume": "Volume",
+        "seek": "Position",
+        "live": "Live",
+        "close": "Close",
+        "another": "Play on another device"
+    }
+}

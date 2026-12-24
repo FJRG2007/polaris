@@ -6,6 +6,7 @@
 import { useState } from "react";
 import * as ui from "@polaris/ui";
 import { Field, VlanField } from "./router-field";
+import { PortSelect, usePortEntries } from "./port-select";
 import { vlanError, vlanTakenBy, type PortLink } from "@/lib/router/assist";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
@@ -24,6 +25,7 @@ export function LineDialog({
     isNew,
     ports,
     links,
+    linkUp,
     onClose,
     onSave
 }: {
@@ -34,6 +36,8 @@ export function LineDialog({
     ports: readonly string[];
     /** Every line and network of the draft, to name a port clash as it happens. */
     links: readonly PortLink[];
+    /** The ports with a cable in, to say so in the port list. */
+    linkUp?: ReadonlySet<string>;
     onClose: () => void;
     onSave: (wan: RouterWan) => void;
 }) {
@@ -41,6 +45,7 @@ export function LineDialog({
     const [port, setPort] = useState(wan.interface);
     const [vlan, setVlan] = useState(wan.vlan);
     const self = { kind: "line" as const, key: String(position) };
+    const portEntries = usePortEntries(ports, links, self, linkUp);
     const [mode, setMode] = useState<WanMode>(modeOf(wan));
     const [address, setAddress] = useState(wan.address ?? "");
     const [gateway, setGateway] = useState(wan.gateway ?? "");
@@ -82,12 +87,12 @@ export function LineDialog({
                 </ui.DialogHeader>
                 <div className="flex min-w-0 flex-col gap-3">
                     <Field id="line-port" label={`${t("port")} *`} hint={t("linePortHint")}>
-                        <ui.Select
+                        <PortSelect
                             id="line-port"
                             aria-label={t("port")}
                             value={port}
                             onValueChange={setPort}
-                            options={ports.map((one) => ({ value: one, label: one }))}
+                            ports={portEntries}
                         />
                     </Field>
                     <VlanField

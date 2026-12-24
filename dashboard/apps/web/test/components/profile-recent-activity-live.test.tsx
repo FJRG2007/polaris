@@ -100,6 +100,20 @@ describe("recent activity beside what they are doing now", () => {
         expect(screen.getByText("Rocket League")).toBeTruthy();
     });
 
+    it("shows hours played beside a finished game, worded for the reader's locale", () => {
+        const { container } = render(
+            <RecentActivityList
+                personId={PERSON}
+                heading="Recent activity"
+                recent={[{ ...RECENT[0]!, playedSeconds: 19_800 }, RECENT[1]!]}
+            />,
+            { wrapper: MessagesWrapper }
+        );
+        expect(screen.getByText("5.5 hr played")).toBeTruthy();
+        // Still nothing for the server visit, which carries no playtime here.
+        expect(container.textContent).not.toMatch(/Minecraft.*played/s);
+    });
+
     it("draws nothing when the only entry is the game being played", () => {
         presence.activity = [live("Rocket League"), live("Minecraft")];
         const { container } = render(

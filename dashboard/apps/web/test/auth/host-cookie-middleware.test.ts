@@ -173,3 +173,14 @@ describe("cookies held as sent", () => {
         ).toBe(ROTOR);
     });
 });
+
+describe("middleware return address", () => {
+    it("sets the query itself, over whatever the browser sent", () => {
+        const ask = (url: string) =>
+            middleware(
+                new NextRequest(url, { headers: { "x-polaris-query": "?forged=1" } })
+            ).headers.get("x-middleware-request-x-polaris-query");
+        expect(ask("https://polaris.example/account/cli?code=BCDFGHJK")).toBe("?code=BCDFGHJK");
+        expect(ask("https://polaris.example/home") ?? "").toBe("");
+    });
+});

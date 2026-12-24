@@ -118,7 +118,7 @@ export function PhoneApproval({
                 <BellRing className="size-4 shrink-0" />
                 {t("twoFactor.phoneApprove")}
             </Button>
-            {message ? <p className="text-sm text-danger">{message}</p> : null}
+            {message ? <p role="alert" className="text-sm text-danger">{message}</p> : null}
         </div>
     );
 }

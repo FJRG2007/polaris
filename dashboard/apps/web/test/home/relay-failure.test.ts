@@ -79,6 +79,17 @@ describe("a failure nothing recognizes", () => {
     });
 });
 
+describe("a Tapo that locked its video after wrong passwords", () => {
+    it("names the lock and what to do, not the relay's words", () => {
+        // go2rtc logs this for the camera's "RTSP/1.0 400 Server is locked".
+        const said = explainRelayFailure(
+            '21:38:20 ERR mjpeg.go:82 > error="streams: wrong response on DESCRIBE"'
+        );
+        expect(said).toContain("30 minutes");
+        expect(said).toContain("password");
+    });
+});
+
 describe("a relay too old to have a log to read", () => {
     it("still names the two causes rather than describing the silence", () => {
         // An installed relay predates the path being allowed and answers 404 for

@@ -32,7 +32,7 @@ import type { ChatMessageView } from "@/lib/chat/messages";
 import { plainExcerpt } from "@/components/rich-text/excerpt";
 import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { PersonCardProvider } from "./person-card";
 import { useOpenedWithin } from "./opened-sealed";
 import type { ChatPinView } from "@/lib/chat/pins";
@@ -47,7 +47,8 @@ import {
     DialogHeader,
     DialogTitle,
     EmptyState,
-    Skeleton
+    Skeleton,
+    RadioGroup
 } from "@polaris/ui";
 
 /** The pins of one conversation, kept current: read when it opens and again
@@ -201,7 +202,6 @@ export function PinLengthDialog({
     onPinned: () => void;
 }) {
     const t = useTranslations("chat");
-    const group = useId();
     const [duration, setDuration] = useState<PinDuration>("week");
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
@@ -237,33 +237,16 @@ export function PinLengthDialog({
                     <DialogTitle>{t("pins.pinFor")}</DialogTitle>
                     <DialogDescription>{t("pins.pinForBody")}</DialogDescription>
                 </DialogHeader>
-                <div
-                    role="radiogroup"
+                <RadioGroup
+                    variant="card"
                     aria-label={t("pins.pinFor")}
-                    className="flex flex-col gap-1.5"
-                >
-                    {PIN_DURATIONS.map((choice) => (
-                        <label
-                            key={choice}
-                            className={cn(
-                                "flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-sm transition-colors",
-                                duration === choice
-                                    ? "border-primary bg-primary/5 text-foreground"
-                                    : "border-border text-muted-foreground hover:bg-muted"
-                            )}
-                        >
-                            <input
-                                type="radio"
-                                name={group}
-                                value={choice}
-                                checked={duration === choice}
-                                onChange={() => setDuration(choice)}
-                                className="shrink-0 accent-primary"
-                            />
-                            {t(`pins.${choice}`)}
-                        </label>
-                    ))}
-                </div>
+                    value={duration}
+                    onValueChange={setDuration}
+                    options={PIN_DURATIONS.map((choice) => ({
+                        value: choice,
+                        label: t(`pins.${choice}`)
+                    }))}
+                />
                 {error && (
                     <p role="alert" className="text-sm text-danger">
                         {error}

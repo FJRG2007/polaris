@@ -25,6 +25,7 @@ import {
     Skeleton
 } from "@polaris/ui";
 import { openTerminalAction } from "./actions";
+import { insertOutcome } from "./insert-outcome";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { TerminalView, type TerminalSink, type TerminalTransport } from "@/app/(app)/apps/deploy/terminal-view";
 
@@ -186,9 +187,9 @@ export function TerminalViewer({
         const value = text.slice(0, TEXT_MAX);
         if (!ws?.request || !pane || !value) return;
         const answer = await ws.request("input.insert", { text: value }, pane);
-        const status = (answer.envelope as { response?: { status?: string } } | undefined)?.response?.status;
-        if (answer.code || status !== "ok") {
-            setSent(words(answer.code ?? "failed"));
+        const outcome = insertOutcome(answer);
+        if (outcome !== "inserted") {
+            setSent(outcome === "controlOff" ? t("terminals.viewer.controlOff") : words(outcome));
             return;
         }
         setText("");

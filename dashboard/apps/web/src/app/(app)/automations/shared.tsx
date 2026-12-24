@@ -409,6 +409,8 @@ export function issueText(
             return t(`issues.${issue.code}`, { reference: issue.reference });
         case "selfTrigger":
             return t("issues.selfTrigger", { trigger: title(issue.trigger) });
+        case "appWarning":
+            return issue.text;
         case "scopeTooDeep":
             return t("issues.scopeTooDeep", { max: core.AUTOMATION_LIMITS.scopeDepth });
         default:

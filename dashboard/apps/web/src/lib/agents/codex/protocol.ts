@@ -23,6 +23,25 @@ export const CODEX_APP_SERVER_ARGV: readonly string[] = ["codex", "app-server"];
  *  JSON-RPC clients give (`native-models.ts`). */
 export const CLIENT_INFO = { name: "polaris", title: "Polaris", version: "1" } as const;
 
+/** What the probe prints when there is no `codex` on the machine at all. */
+export const NOT_INSTALLED = "polaris: codex is not installed";
+
+/**
+ * The probe for an app-server, as a shell line. Its exit status is the
+ * binary's own - a pipeline would report `head`'s and call a missing binary a
+ * success - and a machine with no `codex` says so in words `isNotInstalled`
+ * reads, instead of a shell's "not found".
+ */
+export function helpProbe(quote: (word: string) => string): string {
+    const argv = [...CODEX_APP_SERVER_ARGV, "--help"].map(quote).join(" ");
+    return `command -v codex >/dev/null 2>&1 || { echo ${quote(NOT_INSTALLED)}; exit 0; }\n${argv} 2>&1 | head -c 4000`;
+}
+
+/** Whether the probe found no Codex on the machine (as against an old one). */
+export function isNotInstalled(help: string | null): boolean {
+    return (help ?? "").includes(NOT_INSTALLED);
+}
+
 /**
  * Whether `codex app-server --help` came from a Codex that has the
  * subcommand. One that has it prints its own usage line; an older one reads

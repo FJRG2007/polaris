@@ -88,7 +88,10 @@ export function ViewOnceCard({
           : file.contentType.startsWith("audio/")
             ? t("viewOnce.audio")
             : t("viewOnce.photo");
-    const openable = !mine && !opened && !gone && !outdated && (!file.sealed || ref !== undefined);
+    // Opened only in the phone app, where the window is kept out of screenshots;
+    // the server refuses any other open (`api/chat/attachments/[id]/once`).
+    const elsewhere = !app;
+    const openable = !mine && !opened && !gone && !outdated && !elsewhere && (!file.sealed || ref !== undefined);
     const spent = opened || gone || (mine && openedCount > 0);
 
     // Where it came from, the way Snapchat marks a picture that was not taken there
@@ -112,6 +115,8 @@ export function ViewOnceCard({
             ? t("viewOnce.gone")
             : outdated
               ? t("viewOnce.updateApp")
+              : elsewhere
+                ? t("viewOnce.onPhone")
               : locked
                 ? t("sealedHere.viewOnceLocked")
                 : failure

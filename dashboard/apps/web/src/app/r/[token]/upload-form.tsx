@@ -49,6 +49,7 @@ function explain(t: NamespaceTranslator<"publicPages">, status: number, body: st
     if (status === 403 && body === "outside_hours") return t("dropPoint.reasons.hours");
     if (status === 401) return t("dropPoint.reasons.signIn");
     if (status === 403 && body === "country_not_allowed") return t("dropPoint.reasons.location");
+    if (status === 403 && body === "sharing_blocked") return t("dropPoint.reasons.sharing");
     if (status === 403) return t("dropPoint.reasons.network");
     if (status === 410) return t("dropPoint.reasons.closed");
     return t("dropPoint.reasons.failed");

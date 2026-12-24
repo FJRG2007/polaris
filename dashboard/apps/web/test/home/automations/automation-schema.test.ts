@@ -417,6 +417,61 @@ describe("the templates", () => {
         expect(auto.autoOffDefinition({ id: "temp", kind: "sensor" }, 30, "UTC")).toBeNull();
     });
 
+    it("turns a device off when a temperature goes past a line, as one valid threshold and one step", () => {
+        const definition = auto.temperatureOffDefinition(
+            { id: "heater", kind: "outlet" },
+            { deviceId: "bedroom-thermo" },
+            "above",
+            22.5,
+            "Europe/Madrid"
+        );
+        expect(definition?.triggers).toEqual([
+            expect.objectContaining({ kind: "threshold", deviceId: "bedroom-thermo", direction: "above", value: 22.5 })
+        ]);
+        expect(definition?.actions).toEqual([
+            expect.objectContaining({ kind: "device", deviceId: "heater", do: "turn-off" })
+        ]);
+        expect(auto.definitionSchema.safeParse(definition).success).toBe(true);
+        // A purifier's room temperature is one of its figures.
+        const air = auto.temperatureOffDefinition(
+            { id: "ac", kind: "climate" },
+            { deviceId: "purifier", measure: "temperature" },
+            "below",
+            19,
+            "UTC"
+        );
+        expect(air?.triggers[0]).toMatchObject({ measure: "temperature" });
+        expect(auto.definitionSchema.safeParse(air).success).toBe(true);
+        // A lock is never "turned off", and a number that is not one is no rule.
+        expect(auto.temperatureOffDefinition({ id: "door", kind: "lock" }, { deviceId: "t" }, "above", 20, "UTC")).toBeNull();
+        expect(auto.temperatureOffDefinition({ id: "plug", kind: "outlet" }, { deviceId: "t" }, "above", Number.NaN, "UTC")).toBeNull();
+    });
+
+    it("offers the temperatures in reach, the device's own first, and no sensor that reads something else", () => {
+        const view = (id: string, kind: string, reading: { value: string; unit: string } | null = null) =>
+            ({ id, kind, name: id, reading }) as Pick<DeviceView, "id" | "kind" | "name" | "reading">;
+        const found = auto.temperatureSources(view("ac", "climate"), [
+            view("ac", "climate"),
+            view("thermo", "sensor", { value: "21.5", unit: "°C" }),
+            view("door", "sensor", { value: "Open", unit: "" }),
+            view("humidity", "sensor", { value: "54", unit: "%" }),
+            view("plug", "outlet")
+        ]);
+        expect(found.map((one) => one.deviceId)).toEqual(["ac", "thermo"]);
+        expect(auto.temperatureSources(view("plug", "outlet"), [])).toEqual([]);
+    });
+
+    it("names a temperature rule in both languages", () => {
+        for (const locale of ["en-US", "es-ES"] as const) {
+            const t = placesCatalogs.translator(locale, "places") as unknown as Parameters<
+                typeof words.temperatureOffName
+            >[4];
+            const name = words.temperatureOffName({ name: "Heater" }, { name: "Bedroom" }, "above", 22, t);
+            expect(name).toContain("Heater");
+            expect(name).toContain("22");
+        }
+    });
+
     it("schedules on and off as on, a delay of the gap, and off - across midnight too", () => {
         const definition = auto.scheduleDefinition(
             "plug",

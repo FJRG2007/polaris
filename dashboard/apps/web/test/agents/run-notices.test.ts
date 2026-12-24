@@ -20,7 +20,8 @@ vi.mock("@polaris/db", () => ({
 }));
 vi.mock("@/lib/agents/agent-run-service", () => ({
     finishAgentRun: mocks.finishAgentRun,
-    sweepStaleRuns: vi.fn(async () => 0)
+    sweepStaleRuns: vi.fn(async () => 0),
+    closeDeadServerRuns: vi.fn(async () => 0)
 }));
 vi.mock("@/lib/agents/agent-dispatch", () => ({ dispatchRun: vi.fn() }));
 vi.mock("@/lib/agents/agent-fallback", () => ({ considerFallback: vi.fn(async () => undefined) }));

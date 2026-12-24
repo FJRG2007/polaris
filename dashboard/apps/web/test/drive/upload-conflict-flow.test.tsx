@@ -16,6 +16,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConnectionSummary } from "../../src/app/(app)/drive/types";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { GUARD_ANSWER_HEADER } from "@polaris/core/instance-fallback";
 
 const nameClashesAction = vi.fn();
 const reserveFolderAction = vi.fn();
@@ -43,7 +44,9 @@ vi.mock("@/components/transfers/move-file", () => ({
     sendFile: (...args: unknown[]) => sendFile(...args)
 }));
 // The offline replay is a server action; the explorer only imports it.
-vi.mock("../../src/app/(app)/drive/offline-actions", () => ({ replayDriveChangeAction: async () => ({}) }));
+vi.mock("../../src/app/(app)/drive/offline-actions", () => ({
+    replayDriveChangeAction: async () => ({})
+}));
 vi.mock("../../src/app/(app)/drive/actions", () => ({
     driveJobsAction: async () => [],
     startDriveJobAction: async () => ({}),
@@ -66,12 +69,15 @@ vi.mock("../../src/app/(app)/apps/servers/actions", () => ({
 vi.mock("../../src/app/(app)/drive/files-view", () => ({
     FilesView: ({
         onUpload,
-        onMove
+        onMove,
+        error
     }: {
         onUpload: (items: typeof dropped) => void;
         onMove: (entries: typeof moving, dest: string) => void;
+        error: { reason: string } | null;
     }) => (
         <>
+            {error ? <p role="alert">{error.reason}</p> : null}
             <button type="button" onClick={() => onUpload(dropped)}>
                 drop
             </button>
@@ -296,5 +302,65 @@ describe("moving onto names already taken", () => {
                 .filter(([, from]) => from === "inbox/a.txt")
                 .map((call) => call[3])
         ).toEqual(["fail", "keepBoth"]);
+    });
+});
+
+describe("uploading several files", () => {
+    it("reads the folder again as files land, not only when the last one does", async () => {
+        const user = userEvent.setup();
+        dropped = [file("one.txt"), file("two.txt")];
+        nameClashesAction.mockResolvedValue({ clashes: [] });
+        let release: () => void = () => {};
+        sendFile
+            .mockResolvedValueOnce({ ok: true, status: 200, body: "{}" })
+            .mockImplementationOnce(
+                () =>
+                    new Promise(
+                        (resolve) =>
+                            (release = () => resolve({ ok: true, status: 200, body: "{}" }))
+                    )
+            );
+        explorer();
+        const listings = () =>
+            vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes("/api/drive/list"))
+                .length;
+        await waitFor(() => expect(listings()).toBeGreaterThan(0));
+        const before = listings();
+        await user.click(screen.getByRole("button", { name: "drop" }));
+        await waitFor(() => expect(sendFile).toHaveBeenCalledTimes(2));
+        // The second file is still on its way, and the first is already listed.
+        await waitFor(() => expect(listings()).toBeGreaterThan(before), { timeout: 3000 });
+        release();
+    });
+});
+
+describe("a listing answered by something else", () => {
+    it("names the firewall when the edge's check answered", async () => {
+        vi.mocked(fetch).mockResolvedValue(
+            new Response("<html></html>", {
+                status: 403,
+                headers: { [GUARD_ANSWER_HEADER]: "challenge" }
+            })
+        );
+        explorer();
+        expect(
+            await screen.findByText(
+                "The firewall is checking this browser. Reload the page to continue."
+            )
+        ).toBeTruthy();
+    });
+
+    it("calls a gateway's error page an unreachable dashboard, not a read failure", async () => {
+        vi.mocked(fetch).mockResolvedValue(new Response("Bad Gateway", { status: 502 }));
+        explorer();
+        expect(
+            await screen.findByText("Polaris could not be reached to read this folder.")
+        ).toBeTruthy();
+    });
+
+    it("calls any other unreadable answer a read failure", async () => {
+        vi.mocked(fetch).mockResolvedValue(new Response("oops", { status: 500 }));
+        explorer();
+        expect(await screen.findByText("Polaris could not read this folder.")).toBeTruthy();
     });
 });

@@ -1,14 +1,27 @@
 /**
- * Router (/router): an enrolled Linux machine as the network's router, set up
- * and watched from here. An administrator's: it decides what every device can reach.
+ * Router (/router): what this network runs on - the routers, internet lines,
+ * networks and access points added under Network equipment, and the Linux
+ * machines acting as routers. An administrator's: it decides what every device
+ * can reach.
  */
 
+import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/session";
-import { RouterSection } from "./router-view";
+import { OverviewSection } from "./overview-view";
 
 export const dynamic = "force-dynamic";
 
-export default async function RouterPage() {
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export default async function RouterPage({
+    searchParams
+}: {
+    searchParams: Promise<{ host?: string | string[] }>;
+}) {
     await requireAdmin();
-    return <RouterSection />;
+    // The Linux machine's screen used to be here: a link to one machine (`?host=`) lands on it.
+    const { host } = await searchParams;
+    if (typeof host === "string" && UUID.test(host))
+        redirect(`/router/linux?host=${encodeURIComponent(host)}`);
+    return <OverviewSection />;
 }

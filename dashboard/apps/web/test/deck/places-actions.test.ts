@@ -81,7 +81,7 @@ describe("places doors", () => {
         expect(door.read!.pick(device(true, "locked"), "es-ES")).toEqual({
             tone: "ok",
             on: true,
-            detail: "Cerrada"
+            detail: "Bloqueada"
         });
     });
 });
@@ -188,7 +188,7 @@ describe("a device on its own key", () => {
         ).toEqual({ tone: "ok", on: true, icon: "snowflake", value: "22.5°" });
         expect(
             naturalState(one({ kind: "lock", state: "unlocked", actions: [] }), "es-ES")
-        ).toEqual({ tone: "warn", on: false, icon: "lock-open", detail: "Abierta" });
+        ).toEqual({ tone: "warn", on: false, icon: "lock-open", detail: "Desbloqueada" });
         expect(naturalState(one({ kind: "lock", state: "locked", actions: [] }), "en-US")).toEqual({
             tone: "ok",
             on: true,
@@ -369,5 +369,16 @@ describe("what a press shows before Polaris answers", () => {
         ).toEqual({
             noop: true
         });
+    });
+});
+
+describe("a key press does not wait on the device accounts", () => {
+    it("reads every device key's state from what is held, never a fresh account read", () => {
+        // Reading a cloud account again before and after a press cost seconds
+        // per light; the accounts are read on their own turn and pushed.
+        const reads = placesDeckActions().filter((action) => action.read?.tool === "places_devices");
+        expect(reads.length).toBeGreaterThan(0);
+        for (const action of reads)
+            expect(action.read!.input({ deviceId: "d1" })).toMatchObject({ stored: true });
     });
 });

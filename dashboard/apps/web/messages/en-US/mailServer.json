@@ -150,7 +150,6 @@
         "name": "Name",
         "password": "Password",
         "passwordHint": "At least 12 characters.",
-        "generate": "Generate",
         "quota": "Quota in MB",
         "quotaHint": "0 for no limit.",
         "description": "Description",

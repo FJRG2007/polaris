@@ -90,6 +90,7 @@ export const PERMISSION_CATEGORIES: Readonly<Record<Permission, McpCategory>> = 
     "terminal.control": "development",
     "deploy.read": "development",
     "deploy.manage": "development",
+    "analytics.write": "development",
     "games.read": "games",
     "games.moderate": "games",
     "games.console": "games",

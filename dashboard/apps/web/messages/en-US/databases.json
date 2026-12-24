@@ -396,7 +396,6 @@
         "hitRate": "Hit rate"
     },
     "insights": {
-        "noPgStatStatements": "Postgres only records this with the pg_stat_statements extension installed. Ask whoever runs this database to add it.",
         "noPerformanceSchema": "This server does not have the performance schema turned on, so it is not recording which statements run.",
         "biggest": "Biggest tables",
         "biggestNote": "Table, indexes and out-of-line storage together - what the table actually costs.",
@@ -407,6 +406,133 @@
         "nothingRecorded": "Nothing recorded yet.",
         "calls": "{calls} calls",
         "callsTime": "{calls} calls - {ms}ms total"
+    },
+    "activity": {
+        "title": "Activity over time",
+        "range": "Time range",
+        "ranges": { "1h": "1 hour", "6h": "6 hours", "24h": "24 hours", "7d": "7 days", "30d": "30 days" },
+        "refresh": "Refresh",
+        "collecting": "Collecting history. Polaris takes a reading every minute, so the charts fill in as it goes.",
+        "tiles": {
+            "size": "Database size",
+            "connections": "Connections",
+            "transactions": "Transactions a second",
+            "cacheHit": "Cache hit rate",
+            "rowsRead": "Rows read a second",
+            "rowsWritten": "Rows written a second",
+            "readLatency": "Mean read latency",
+            "writeLatency": "Mean write latency",
+            "needsStatements": "Needs statement statistics"
+        },
+        "charts": {
+            "transactions": "Transactions a second",
+            "rowsWritten": "Rows written a second",
+            "rowsRead": "Rows read a second",
+            "cacheHit": "Cache hit rate",
+            "latency": "Mean latency per statement",
+            "queries": "Statements a second",
+            "size": "Database size",
+            "connections": "Connections",
+            "spilled": "Spilled to disk a second",
+            "deadlocks": "Deadlocks"
+        },
+        "series": {
+            "inserted": "Inserted",
+            "updated": "Updated",
+            "deleted": "Deleted",
+            "read": "Read queries",
+            "write": "Write queries"
+        },
+        "tables": {
+            "title": "Tables",
+            "note": "Size and use of each table, biggest first.",
+            "total": "{size} in total, biggest tables first.",
+            "find": "Find a table",
+            "sortBy": "Sort tables by",
+            "sorts": {
+                "size": "Size",
+                "reads": "Rows read",
+                "writes": "Rows written",
+                "dead": "Dead tuples",
+                "seqScans": "Sequential scans"
+            },
+            "noMatch": "No table matches.",
+            "empty": "There are no tables in this database yet.",
+            "since": "Counts are since the server's statistics were last reset. Row counts are estimates.",
+            "truncated": "Only the biggest 100 tables are listed.",
+            "cols": {
+                "table": "Table",
+                "size": "Total",
+                "heap": "Table",
+                "indexes": "Indexes",
+                "toast": "Large values",
+                "rows": "Rows",
+                "dead": "Dead tuples",
+                "seq": "Sequential scans",
+                "idx": "Index scans",
+                "reads": "Rows read",
+                "inserted": "Inserted",
+                "updated": "Updated",
+                "deleted": "Deleted",
+                "hot": "In-place updates",
+                "hit": "Cache hit",
+                "vacuum": "Last vacuum",
+                "analyze": "Last analyze"
+            },
+            "why": {
+                "indexes": "The indexes take more room than the table itself.",
+                "dead": "A large share of the rows are dead and waiting for a vacuum."
+            },
+            "attention": { "watch": "Look at", "high": "Heavy" }
+        },
+        "indexes": {
+            "title": "Indexes",
+            "note": "How much room each index takes and how often it is used.",
+            "summary": "{unused, plural, =0 {Every index has been used.} one {# index has never been used and takes {size}.} other {# indexes have never been used and take {size}.}}",
+            "unusedOnly": "Never used",
+            "noneUnused": "No index is unused.",
+            "cols": { "index": "Index", "table": "Table", "size": "Size", "scans": "Scans" },
+            "primary": "Primary key",
+            "unique": "Unique",
+            "unused": "Never used",
+            "unusedWhy": "No query has used this index since statistics were last reset, and it does not enforce a constraint."
+        },
+        "statements": {
+            "title": "Latency per query",
+            "note": "The statements the database spends its time on, with the values stripped out.",
+            "kind": "Kind of statement",
+            "kinds": { "all": "All", "read": "Read queries", "write": "Write queries", "other": "Other" },
+            "sorts": { "total": "Total time", "mean": "Mean time", "calls": "Calls" },
+            "empty": "Nothing of this kind has been recorded yet.",
+            "enable": "Turn on",
+            "confirmTitle": "Restart this database?",
+            "confirmBody": "The database restarts with statement statistics loaded. It takes a few seconds and drops open connections. If it does not come back, it is put back as it was.",
+            "cancel": "Cancel",
+            "confirm": "Restart and turn on",
+            "failures": {
+                "privilege": "The database account is not allowed to create extensions, so it could not be turned on.",
+                "unavailable": "This cannot be turned on from here."
+            },
+            "states": {
+                "install": "The server is ready to record statements. Turn it on to see latency per query.",
+                "restart": "Statement statistics need to be loaded when the database starts. Polaris can restart it with them on.",
+                "preload": "This server does not load pg_stat_statements. Its configuration needs shared_preload_libraries = 'pg_stat_statements' and a restart, which is made where the server is configured.",
+                "missing": "This server does not include the pg_stat_statements module, so it cannot record statements.",
+                "readOnly": "This connection is read-only, so the extension cannot be created. Turn read-only off on the connection to turn it on.",
+                "denied": "Statements are being recorded, but this database account cannot read them. It needs the pg_read_all_stats role."
+            },
+            "totals": { "read": "Mean read latency", "write": "Mean write latency", "calls": "{calls} calls" },
+            "cols": {
+                "statement": "Statement",
+                "calls": "Calls",
+                "total": "Total",
+                "mean": "Mean",
+                "p95": "P95 (est.)",
+                "max": "Max",
+                "rows": "Rows",
+                "hit": "Cache hit"
+            }
+        }
     },
     "bench": {
         "schema": "Which schema",

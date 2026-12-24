@@ -25,6 +25,7 @@ import type { SessionUser } from "@/lib/session";
 import { zenCredential } from "@/lib/polar/zen-free";
 import { resolveGlobalStatements } from "@polaris/auth";
 import { getSetting, setSetting } from "@/lib/setting-store";
+import { permissionModeSchema } from "@/lib/polar/permission-mode";
 import { ensurePolarAccessCarried } from "@/lib/polar/access-carry";
 import { actingOrgId } from "@/lib/polar/acting-org";
 import { ZEN_FREE_SLUG, isSubscriptionToken, type KeyOwnerScope } from "@/lib/polar/shared";
@@ -75,7 +76,11 @@ export const polarPolicySchema = z.object({
      *  their own included (`zen-stand-in.ts`). Off unless an administrator
      *  turned it on, so a policy saved before this existed keeps the free
      *  stand-in to the people with no key. */
-    zenStandInEveryone: z.boolean().default(false)
+    zenStandInEveryone: z.boolean().default(false),
+    /** The most anybody's permission mode reaches (`permission-mode.ts`):
+     *  "bypass" lets a person pick any mode; a policy saved before this
+     *  existed reads "bypass", so nothing a person chose is taken away. */
+    maxPermissionMode: permissionModeSchema.default("bypass")
 });
 export type PolarPolicy = z.infer<typeof polarPolicySchema>;
 
@@ -85,7 +90,8 @@ export const DEFAULT_POLAR_POLICY: PolarPolicy = {
     web: true,
     connectors: DEFAULT_CONNECTOR_POLICY,
     freeModels: true,
-    zenStandInEveryone: false
+    zenStandInEveryone: false,
+    maxPermissionMode: "bypass"
 };
 
 /** The stored row as an object, whatever else it holds; null when absent or

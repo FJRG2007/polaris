@@ -12,7 +12,12 @@
  */
 
 import { AUTHOR_SELECT, authorNameOf } from "./author-name";
-import { readComponents, type MessageComponent } from "./message-components";
+import {
+    readComponents,
+    storedComponents as checkedComponents,
+    type MessageComponent,
+    type MessageComponentInput
+} from "./message-components";
 import { viewOnceSpent } from "@/lib/chat/view-once";
 import {
     inviteCards,
@@ -788,9 +793,17 @@ async function sendUnguarded(
      * (`lib/chat/e2ee/sealed-messages`): stored beside an empty body, which
      * is all the server ever sees of it.
      */
-    sealed: SealedColumns | null = null
+    sealed: SealedColumns | null = null,
+    /**
+     * What is drawn under the message (see `message-components`), written in the
+     * same transaction so a reader never gets the message without it. A sealed
+     * conversation takes none: the server would be holding its content in clear.
+     */
+    components: readonly MessageComponentInput[] = []
 ): Promise<string> {
     const access = await requirePostable(actor, input.channelId);
+    const withComponents = checkedComponents(components);
+    if (sealed && withComponents.length) throw new ChatRuleError({ key: "errors.sealedOnly" });
     if (!sealed) await refusePlainIfSealed(input.channelId);
     // A space's emoji only inside that space: anything else the text names is
     // written down as its name - see `confineCustomEmoji`.
@@ -937,6 +950,7 @@ async function sendUnguarded(
                       }
                     : {}),
                 ...(location ? { location: { create: { ...location } } } : {}),
+                ...(withComponents.length ? { components: withComponents } : {}),
                 ...(sealed ?? {})
             },
             select: { id: true, createdAt: true }

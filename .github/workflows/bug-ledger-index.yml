@@ -12,12 +12,14 @@ name: Bug ledger index
 #
 # The commit is pushed with the workflow's own token, which starts no workflow,
 # and the README is not one of this trigger's paths: it cannot start itself.
+# Reports sit in category folders (docs/bugs/<category>/); `**/` also matches one
+# left at the top level. A duplicate number is a warning naming the two files.
 
 on:
   push:
     branches: [main]
     paths:
-      - "docs/bugs/BUG-*.md"
+      - "docs/bugs/**/BUG-*.md"
   workflow_dispatch:
 
 permissions:
@@ -49,14 +51,15 @@ jobs:
           # than rebase over a README somebody else just changed.
           for attempt in 1 2 3; do
             added="$(node .github/scripts/bug-ledger-index.mjs docs/bugs)"
-            if [ -z "$added" ]; then
-              echo "Every report already has a row."
+            # A report moved or renamed changes its row and adds none.
+            if git diff --quiet -- docs/bugs/README.md; then
+              echo "The index is up to date."
               exit 0
             fi
             git add docs/bugs/README.md
-            git commit --quiet -m "📝 docs(bugs): index ${added}"
+            git commit --quiet -m "📝 docs(bugs): index ${added:-reports that moved}"
             if git push --quiet origin HEAD:main; then
-              echo "Indexed ${added}."
+              echo "Indexed ${added:-reports that moved}."
               exit 0
             fi
             git fetch --quiet origin main
@@ -64,4 +67,4 @@ jobs:
           done
           # Housekeeping never turns a commit red: update and deploy checks read
           # a failed check on main as a broken build.
-          echo "::warning::main kept moving; the next report's run will index ${added}."
+          echo "::warning::main kept moving; the next report's run will bring the index up to date."

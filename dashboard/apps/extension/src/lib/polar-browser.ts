@@ -10,18 +10,18 @@
  * value: only what a page shows.
  *
  * What holds every command, whatever it says:
- * - A site is used only once the person allowed it, in that window
- *   (`entrypoints/polar-grant`): once, for that tab, or always. Nothing is ever
- *   allowed by itself, and the server cannot allow anything: the chat's own
- *   card only decides which answer the window opens on.
+ * - A site is used once the person allowed it in Polar (the command then
+ *   carries the answer, once or always) or, for a command that carries none,
+ *   in this worker's own window (`entrypoints/polar-grant`). Polar's approval
+ *   is the one that counts, so the person is never asked twice for a site.
  * - Polar touches only tabs it opened, or the tab in front once the person
  *   allowed its site. Opened ones sit in a "Polar" tab group where the browser
  *   has one, and every tab Polar acts in carries a bar with a Stop button.
  * - Every action names the site it was approved for; if the tab is not on
  *   that site when it runs, it is refused.
- * - A click, a type, a key or a pick the chat did not ask about is judged
- *   from the real element (`riskOf`), and one that sends, buys, deletes or
- *   touches a secret is asked about here, once, before it runs.
+ * - Every click, type, key or pick is judged from the real element
+ *   (`riskOf`), and one that sends, buys, deletes or touches a secret is
+ *   asked about here, once, before it runs, whatever the chat approved.
  * - Stop ends it: what is waiting is refused, the once-grants are forgotten,
  *   and commands are refused for a minute so the turn that was running ends.
  *
@@ -109,6 +109,15 @@ export interface PolarBrowserDeps {
 }
 
 type Grant = "once" | "always" | "deny";
+
+/** The answer Polar already gave for a command's site: its card's, or once
+ *  when its gate let the command through without one. */
+function hintOf(command: {
+    grant?: "once" | "always";
+    approved?: true;
+}): "once" | "always" | undefined {
+    return command.grant ?? (command.approved ? "once" : undefined);
+}
 
 function writes(op: AgentOp | null): op is WriteOp {
     return op !== null && ["click", "type", "key", "select"].includes(op.op);
@@ -230,7 +239,10 @@ export class PolarBrowser {
     ): Promise<boolean> {
         if ((await this.sites()).includes(site)) return true;
         if (tab !== null && this.tabs.get(tab)?.has(site)) return true;
-        const grant = await this.question({ site, ...(hint ? { hint } : {}) });
+        // Polar's own approval is the one that counts: a command the chat sent
+        // with an answer runs without a second window here. What sends, buys,
+        // deletes or touches a secret is still judged and asked about below.
+        const grant = hint ?? (await this.question({ site }));
         if (grant === "deny") return false;
         if (grant === "always") {
             const list = await this.sites();
@@ -345,7 +357,7 @@ export class PolarBrowser {
         if (command.kind === "open") {
             const site = browserSiteOf(command.url);
             if (!site) return { ok: false, refusal: "unscriptable" };
-            if (!(await this.allowed(site, null, command.grant)))
+            if (!(await this.allowed(site, null, hintOf(command))))
                 return { ok: false, refusal: "site-denied" };
             if (this.isStopped()) return { ok: false, refusal: "stopped" };
             const created = await api.tabs
@@ -378,7 +390,7 @@ export class PolarBrowser {
         if (command.site !== undefined && command.site !== site) {
             return { ok: false, refusal: "wrong-site" };
         }
-        if (!(await this.allowed(site, tab, command.grant)))
+        if (!(await this.allowed(site, tab, hintOf(command))))
             return { ok: false, refusal: "site-denied" };
         if (this.isStopped()) return { ok: false, refusal: "stopped" };
         const allowed = this.tabs.get(tab) ?? new Set<string>();
@@ -401,7 +413,9 @@ export class PolarBrowser {
             await this.waitLoaded(tab);
             return this.page(tab, null);
         }
-        return this.page(tab, opOf(command), command.grant === undefined ? site : null);
+        // Every change is judged from the real element, whatever the chat
+        // approved: one that sends, buys, deletes or touches a secret asks here.
+        return this.page(tab, opOf(command), site);
     }
 
     /** The agent in a tab, with its bar, asked one thing (or only where it is). */

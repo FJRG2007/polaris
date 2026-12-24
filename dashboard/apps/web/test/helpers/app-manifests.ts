@@ -4,12 +4,12 @@
  * events, nodes and words from the same source the dashboard does.
  */
 
-import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { HOST_API } from "@polaris/app-host/version";
 import { registerRuntimeApps } from "@/lib/apps/runtime-apps";
 import { PERMISSIONS } from "@polaris/core";
 import { readAppCatalog, runtimeViews } from "@/lib/apps/runtime-catalog-schema";
+import { readAppPackage } from "../../../../scripts/app-package.mjs";
 
 /** The permissions this dashboard knows, as `runtime-catalog.ts` reads them (without its server imports). */
 const KNOWN_PERMISSIONS: ReadonlySet<string> = new Set(PERMISSIONS);
@@ -19,7 +19,7 @@ const bundle = { file: "app.zip", digest: `sha256:${"e".repeat(64)}`, size: 1024
 
 /** An app's catalog entry as the image's bundle index carries it: its package.json manifest. */
 export function manifestEntry(folder: string): Record<string, unknown> {
-    const pkg = JSON.parse(readFileSync(join(APPS, folder, "package.json"), "utf8")) as {
+    const pkg = readAppPackage(join(APPS, folder, "package.json")) as {
         version: string;
         polaris: { id: string; catalog: Record<string, unknown> };
     };

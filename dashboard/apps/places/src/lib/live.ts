@@ -29,6 +29,7 @@
  */
 
 import * as routing from "./route-manager";
+import { wakeForViewing } from "./camera-wake-open";
 import {
     streamName,
     relayEndpoint,
@@ -205,6 +206,7 @@ export async function cameraStream(
     quality: "main" | "sub",
     signal?: AbortSignal
 ): Promise<Response> {
+    await wakeForViewing(installedAppId, await watchable(installedAppId, cameraId));
     const { value: upstream, route } = await onRoute(
         installedAppId,
         cameraId,
@@ -277,6 +279,7 @@ export async function cameraHls(
     // relay that started it; when that relay is gone they answer 404 and the
     // player asks for the master again, which lands on the new route.
     if (file === "stream.m3u8") {
+        await wakeForViewing(installedAppId, await watchable(installedAppId, cameraId));
         const { value } = await onRoute(
             installedAppId,
             cameraId,

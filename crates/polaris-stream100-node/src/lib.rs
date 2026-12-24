@@ -428,6 +428,23 @@ impl Controller {
         Ok(apply_commands(self.mixer()?, commands))
     }
 
+    /// One of the device's own actions (`device:page.next`, a media key, mute
+    /// all) as one step of a control's list, run as a press would run it.
+    /// False for an id that is none of them, or one that lasts while held.
+    #[napi(catch_unwind)]
+    pub fn run_action(&mut self, id: String) -> napi::Result<bool> {
+        let mixer = self.mixer()?;
+        let sessions: Vec<Session> = mixer.sessions().map_err(audio_error)?;
+        let (volume, muted) = mixer.output_volume().map_err(audio_error)?;
+        let output = Output { volume, muted };
+        let Some(commands) = self.engine.run_step(&id, &sessions, output) else {
+            return Ok(false);
+        };
+        screen::post(self.engine.screen(&sessions, output, &commands));
+        apply_commands(self.mixer()?, commands);
+        Ok(true)
+    }
+
     /// Time passing with no report: runs a held button's hold once it is due
     /// (the controller sends nothing while a button stays down). Nothing to do,
     /// and nothing read, while no button with a hold action is down.

@@ -86,7 +86,7 @@ type Installer = { readonly kind: "squirrel"; } | { readonly kind: "appimage"; r
  * while a check or a newer download is in flight it refuses ("AutoUpdater
  * process with arguments ... is already running", thrown inside a promise
  * nobody reads) and quits anyway, so the app closed and never came back
- * (docs/bugs/BUG-0129-desktop-update-restart-does-not-reopen.md).
+ * (docs/bugs/desktop-and-clients/BUG-0129-desktop-update-restart-does-not-reopen.md).
  */
 export function squirrelRestart(
     execPath: string,
@@ -123,7 +123,7 @@ export function keepHiddenOnRestart(hidden: boolean): void {
  * the app itself after an install unless it is `--silent` (`invokePostInstall`
  * in Squirrel.Windows' UpdateManager.ApplyReleases.cs returns before starting
  * it when `silentInstall`), so a silent install over this copy left it closed
- * (docs/bugs/BUG-0130-desktop-installer-fallback-does-not-reopen.md).
+ * (docs/bugs/desktop-and-clients/BUG-0130-desktop-installer-fallback-does-not-reopen.md).
  */
 export const SETUP_ARGS: readonly string[] = [];
 
@@ -185,7 +185,7 @@ export interface FirstCheck {
  * files is the usual cause - with the reason, in place of `found`'s
  * announcement. Squirrel is tried again later (`retryDelay`), so no copy is
  * left on a version by one bad try
- * (docs/bugs/BUG-0042-desktop-windows-update-not-applied.md).
+ * (docs/bugs/desktop-and-clients/BUG-0042-desktop-windows-update-not-applied.md).
  */
 export function watchForUpdates(found: (update: Update) => void, failed?: (update: Update, failure: UpdateFailure) => void): FirstCheck {
     let ready: () => void = () => undefined;
@@ -387,7 +387,13 @@ export function watchForUpdates(found: (update: Update) => void, failed?: (updat
                 cache: "no-store",
                 signal: AbortSignal.timeout(15_000)
             });
-            if (!response.ok) return { kind: "failed", reason: `The list of releases answered with HTTP ${response.status}. Try again later.` };
+            if (!response.ok) {
+                // GitHub answers 403 or 429 once an address spent its sixty asks an hour,
+                // which a shared office or campus address does. Without a line here a copy
+                // that never updated left nothing to say why.
+                trace("check-failed", { status: response.status });
+                return { kind: "failed", reason: `The list of releases answered with HTTP ${response.status}. Try again later.` };
+            }
             const release = newerRelease(await response.json(), app.getVersion());
             if (!release) return waiting ? { kind: "ready", version: waiting } : { kind: "current", version: app.getVersion() };
             if (release.version === waiting) return { kind: "ready", version: waiting };
@@ -422,6 +428,7 @@ export function watchForUpdates(found: (update: Update) => void, failed?: (updat
             return { kind: "downloading", version: release.version };
         } catch (caught) {
             const code = netErrorCode(String(caught));
+            trace("check-failed", { code: code ?? "unknown" });
             return { kind: "failed", reason: code ? describeNetError(code, "github.com") : "The list of releases did not answer. Try again later." };
         }
     };

@@ -33,6 +33,14 @@ import { readPrivateKey, SshKeyError } from "@/lib/data/ssh-key";
 import { databaseChoiceSchema } from "@/lib/data/connection-schema";
 import { engineStats, type DatabaseStats } from "@/lib/data/stats";
 import { databaseInsights, type DatabaseInsights } from "@/lib/data/insights";
+import * as analytics from "@/lib/data/analytics/service";
+import { RANGE_KEYS } from "@/lib/data/analytics/series";
+import type {
+    EnableOutcome,
+    SeriesReport,
+    StatementsReport,
+    TablesReport
+} from "@/lib/data/analytics/types";
 import { rowDeleteSchema, rowInsertSchema, tableDraftSchema } from "@/lib/data/row-edit-schema";
 import type {
     DataColumn,
@@ -500,6 +508,97 @@ export async function insightsAction(
     if (refused) return { error: refused };
     const result = await guard(() => databaseInsights(me.id, String(id)));
     return result.error ? { error: result.error } : { insights: result.value };
+}
+
+/* --------------------------------------------------------------------------
+ * Activity: history, tables, statements.
+ * ----------------------------------------------------------------------- */
+
+const analyticsIdSchema = z.string().min(1).max(200);
+const rangeSchema = z.enum(RANGE_KEYS as [string, ...string[]]);
+
+/** The database the history is kept under: the one Polaris runs when it is
+ *  one, so the Deploy screen and this one read the same readings. */
+async function activityTarget(userId: string, id: string): Promise<analytics.Target> {
+    const connectionId = parsed(analyticsIdSchema, id);
+    const address = await connections.addressOf(userId, connectionId);
+    const managedId = await connections.managedTargetOf(userId, connectionId);
+    return {
+        subject: managedId ? `m:${managedId}` : `c:${connectionId}`,
+        kind: managedId ? "managed" : "connection",
+        userId,
+        ownerId: userId,
+        address,
+        managedId
+    };
+}
+
+type Reply<T> = Promise<T & { error?: string }>;
+
+/** The charts: counters turned into rates over the chosen range, from the
+ *  history Polaris keeps, so it answers without touching the database. */
+export async function activitySeriesAction(id: string, range: string): Reply<{ series?: SeriesReport }> {
+    const me = await actor();
+    const refused = await readAllowed(me.id);
+    if (refused) return { error: refused };
+    const result = await guard(async () =>
+        analytics.readSeries(
+            await activityTarget(me.id, id),
+            parsed(rangeSchema, range) as (typeof RANGE_KEYS)[number]
+        )
+    );
+    return result.error ? { error: result.error } : { series: result.value };
+}
+
+/** Size and use per table and per index. */
+export async function activityTablesAction(id: string): Reply<{ tables?: TablesReport }> {
+    const me = await actor();
+    const refused = await readAllowed(me.id);
+    if (refused) return { error: refused };
+    const result = await guard(async () => analytics.readTablesFor(await activityTarget(me.id, id)));
+    return result.error ? { error: result.error } : { tables: result.value };
+}
+
+/** Latency per statement, and whether the database is recording it. */
+export async function activityStatementsAction(
+    id: string
+): Reply<{ statements?: StatementsReport }> {
+    const me = await actor();
+    const refused = await readAllowed(me.id);
+    if (refused) return { error: refused };
+    const result = await guard(async () =>
+        analytics.readStatementsFor(await activityTarget(me.id, id))
+    );
+    return result.error ? { error: result.error } : { statements: result.value };
+}
+
+/** Turn statement statistics on, where Polaris can. */
+export async function enableStatementsAction(
+    id: string
+): Reply<{ outcome?: EnableOutcome }> {
+    const me = await actor();
+    const refused = await readAllowed(me.id);
+    if (refused) return { error: refused };
+    const result = await guard(async () =>
+        analytics.enableStatements(await activityTarget(me.id, id), async (databaseId) => {
+            // A database Polaris runs is restarted to load the library, which is
+            // what the Deploy screen asks deploy.manage for, so this does too.
+            const user = await requirePermission("deploy.manage");
+            const { requireDatabaseAccess } = await import("@/lib/deploy-project-access");
+            const access = await requireDatabaseAccess(databaseId, user.id, "databases.manage");
+            const admin = await import("@/lib/database-ops/admin");
+            await admin.setStatStatements(databaseId, access.ownerId, user.id, true);
+            const { recordDeployAudit } = await import("@/lib/deploy-audit");
+            await recordDeployAudit({
+                actorId: user.id,
+                action: "deploy.db.extension.install",
+                targetType: "database",
+                targetId: databaseId,
+                metadata: { extension: "pg_stat_statements" }
+            });
+        })
+    );
+    return result.error ? { error: result.error } : { outcome: result.value };
 }
 
 /**

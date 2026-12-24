@@ -6,6 +6,7 @@
 
 import { z } from "zod";
 import { MAX_CLIENTS } from "./plan";
+import { MAX_PORTS } from "./ports";
 
 const linkSchema = z.object({
     ifname: z.string(),
@@ -53,6 +54,8 @@ export interface RouterClient {
 
 export interface RouterReading {
     readonly ports: readonly RouterPort[];
+    /** How many ports the machine has, when `ports` is only part of them. */
+    readonly portTotal?: number;
     readonly activeWan: string | null;
     readonly running: boolean;
     readonly clients: readonly RouterClient[];
@@ -121,23 +124,28 @@ export function readProbe(output: string): RouterReading {
     const routes = jsonList(section("routes"), routeSchema);
     const counters = jsonList(section("counters"), countersSchema);
     const publicSix = jsonList(section("publicsix"), addressSchema);
-    const radios = namesIn(section("radios"));
+    const radios = new Set(namesIn(section("radios")));
+    // Indexed once: a switch stack has thousands of links, and a find per link is a square.
+    const statsOf = new Map(counters.map((one) => [one.ifname, one.stats64]));
+    const addressesOf = new Map(addresses.map((one) => [one.ifname, one.addr_info]));
+    const publicOf = new Map(publicSix.map((one) => [one.ifname, one.addr_info]));
+    const gatewayOn = new Set(routes.flatMap(({ dev, gateway }) => (gateway ? [dev] : [])));
     const ports = links
         .filter(({ ifname }) => !VIRTUAL.test(ifname))
         .map((link): RouterPort => {
-            const stats = counters.find(({ ifname }) => ifname === link.ifname)?.stats64;
+            const stats = statsOf.get(link.ifname);
             return {
                 name: link.ifname.split("@")[0] ?? link.ifname,
                 up: link.operstate === "UP" || link.operstate === "UNKNOWN",
                 mac: link.address ?? null,
-                addresses: (
-                    addresses.find(({ ifname }) => ifname === link.ifname)?.addr_info ?? []
-                ).map(({ local, prefixlen }) => `${local}/${prefixlen}`),
-                publicAddresses: (
-                    publicSix.find(({ ifname }) => ifname === link.ifname)?.addr_info ?? []
-                ).map(({ local, prefixlen }) => `${local}/${prefixlen}`),
-                wireless: radios.includes(link.ifname),
-                hasGateway: routes.some(({ dev, gateway }) => dev === link.ifname && !!gateway),
+                addresses: (addressesOf.get(link.ifname) ?? []).map(
+                    ({ local, prefixlen }) => `${local}/${prefixlen}`
+                ),
+                publicAddresses: (publicOf.get(link.ifname) ?? []).map(
+                    ({ local, prefixlen }) => `${local}/${prefixlen}`
+                ),
+                wireless: radios.has(link.ifname),
+                hasGateway: gatewayOn.has(link.ifname),
                 received: stats?.rx.bytes ?? 0,
                 sent: stats?.tx.bytes ?? 0
             };
@@ -161,5 +169,20 @@ export function readProbe(output: string): RouterReading {
             .flatMap((line) => clientOf(line) ?? [])
             .slice(0, MAX_CLIENTS),
         rolledBack: section("last") === "rolled-back"
+    };
+}
+
+/**
+ * A reading as it is sent to a screen: at most `MAX_PORTS` ports, plus any the
+ * plan uses past those, and how many there are. Checks on the server take the
+ * whole reading.
+ */
+export function boundedReading(reading: RouterReading, used: readonly string[]): RouterReading {
+    if (reading.ports.length <= MAX_PORTS) return reading;
+    const keep = new Set(used);
+    return {
+        ...reading,
+        ports: reading.ports.filter(({ name }, at) => at < MAX_PORTS || keep.has(name)),
+        portTotal: reading.ports.length
     };
 }

@@ -20,7 +20,7 @@ import {
     DriveAccessError,
     DriveLockedError,
     drivePathFilter,
-    drivePathRefusal
+    driveChangeRefusal
 } from "@/lib/drive-authz";
 
 const clashQuerySchema = z.object({
@@ -100,7 +100,11 @@ export async function nameClashesAction(
             driver,
             visible.map((entry) => entry.path)
         );
-        const refusal = await drivePathRefusal(user.id, connectionId, "write");
+        const refusal = await driveChangeRefusal(
+            user.id,
+            connectionId,
+            clashes.map((clash) => clash.existingPath)
+        );
         const views: ClashView[] = [];
         for (const clash of clashes) {
             views.push(

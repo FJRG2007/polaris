@@ -27,6 +27,10 @@ export async function reportStolenAddress(
 ): Promise<void> {
     if (!ip) return;
     try {
+        // Not an address somebody is still using in good standing: a household or
+        // an office shares one, and the operator's own home line is one of them.
+        // The session itself is already ended, which is the part that mattered.
+        if (await sharedInGoodStanding(ip)) return;
         await recordWafBan({
             ip,
             reason: "ban",
@@ -39,6 +43,18 @@ export async function reportStolenAddress(
     } catch (error) {
         console.error("polaris: stolen-session address not handed to the firewall:", error);
     }
+}
+
+/** Whether a live session the risk engine does not score high is on `ip`. */
+async function sharedInGoodStanding(ip: string): Promise<boolean> {
+    const ordinary = await prisma.sessionState.count({
+        where: {
+            ip,
+            session: { expiresAt: { gt: new Date() } },
+            OR: [{ risk: null }, { risk: { level: { not: "high" } } }]
+        }
+    });
+    return ordinary > 0;
 }
 
 /**
