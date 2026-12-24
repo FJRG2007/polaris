@@ -23,7 +23,7 @@ import * as auto from "../../lib/automation-kinds";
 import * as nodes from "../../lib/automation-nodes";
 import type { DeviceView } from "../../lib/device-kinds";
 import type { LabelView, RoomView } from "../../lib/room-kinds";
-import { ConditionGroupCard, StepCard, TriggerCard } from "./automation-editor";
+import { ConditionGroupCard, StepCard, TriggerCard } from "./block-cards";
 
 const { runAction } = hostUi.runAction;
 

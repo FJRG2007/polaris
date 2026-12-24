@@ -21,6 +21,7 @@ import { STICKY_COOKIE } from "@polaris/deploy";
 import { writeDynamicFile } from "@/lib/traefik-dynamic";
 import { encodeGuardRule, signEdgeOrigin } from "@polaris/core/waf";
 import { NO_ROUTES_FILE } from "@polaris/core";
+import * as exposure from "@/lib/deploy/exposure-deny";
 import type { AppEdgeConfig, WafCustomRule, WafFrameRule, WafPrincipalGrant } from "@polaris/core";
 import {
     declaresFraming,
@@ -59,6 +60,13 @@ export interface AppRoute {
     /** Host the edge dials for this app's published port. */
     readonly dialHost: string;
     readonly dialPort: number;
+    /**
+     * Set only on a protected site, whose upstream is a foreign origin rather than a
+     * deployed service: the scheme it is dialed with, whether its certificate is
+     * verified, and the oldest TLS version a visitor may use. `dialHost` and
+     * `dialPort` then name the origin itself.
+     */
+    readonly origin?: SiteOriginRoute;
     /** Every copy's name, when the service runs more than one: each is dialed on
      *  `dialPort` and the edge balances between them. Absent for a single copy. */
     readonly dialHosts?: readonly string[];
@@ -124,6 +132,32 @@ export interface AppRoute {
     /** The oldest a login token for this route may be (see `GuardRule.loginMaxAge`). */
     readonly loginMaxAge?: number;
 }
+
+/** How a protected site's origin is dialed and how its visitors are held to TLS. */
+export interface SiteOriginRoute {
+    readonly scheme: "http" | "https";
+    /** Verify the origin's certificate against the system roots ("strict"). */
+    readonly verify: boolean;
+    readonly minTls: "1.0" | "1.1" | "1.2" | "1.3";
+}
+
+/** The Traefik TLS option that holds visitors to a minimum version. */
+export function siteTlsOptionName(minTls: SiteOriginRoute["minTls"]): string {
+    return `polaris-site-tls${minTls.replace(".", "")}`;
+}
+
+/** The Traefik servers transport an origin is dialed through, or null for plain HTTP. */
+export function siteTransportName(origin: SiteOriginRoute): string | null {
+    if (origin.scheme === "http") return null;
+    return origin.verify ? "polaris-site-strict" : "polaris-site-full";
+}
+
+const TLS_VERSION: Record<SiteOriginRoute["minTls"], string> = {
+    "1.0": "VersionTLS10",
+    "1.1": "VersionTLS11",
+    "1.2": "VersionTLS12",
+    "1.3": "VersionTLS13"
+};
 
 /** An edge that can be told the full set of app routes it should serve. */
 export interface Router {
@@ -338,6 +372,9 @@ const EDGE_COMPRESS = "polaris-edge-compress";
  * route down is not.
  */
 function proxied(route: AppRoute, options: RenderOptions): boolean {
+    // The guard's proxy dials a plain deployed origin; a protected site's origin is
+    // foreign, may be HTTPS and is dialed by the edge with its own transport.
+    if (route.origin) return false;
     return (
         (route.emailObfuscation === true || framedByGuard(route, options)) &&
         // The guard's proxy dials the one origin its header names, so a service with
@@ -399,8 +436,7 @@ function routeMiddlewares(
             // the guard cannot merge for gets the fallback header instead.
             frameAncestors:
                 isProxied && framedByGuard(route, options) ? route.frameAncestors : undefined,
-            frameRules:
-                isProxied && framedByGuard(route, options) ? route.frameRules : undefined,
+            frameRules: isProxied && framedByGuard(route, options) ? route.frameRules : undefined,
             presets: route.presets ?? [],
             rules: route.rules ?? []
         });
@@ -710,7 +746,8 @@ function vacantRouters(
     const ruleOf = (list: readonly string[]): string =>
         list
             .map(
-                (zone) => `HostRegexp(\`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.]${hostPattern(zone)}$\`)`
+                (zone) =>
+                    `HostRegexp(\`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.]${hostPattern(zone)}$\`)`
             )
             .join(" || ");
     // An empty rule: no denylist, no login, no inspection. It exists so the guard runs
@@ -767,6 +804,9 @@ export function renderDynamicConfig(
 ): string {
     const routers: string[] = [];
     const services: string[] = [];
+    // What protected sites need defined once beside the routes that use them.
+    const tlsOptions = new Set<SiteOriginRoute["minTls"]>();
+    const transports = new Set<string>();
     const defs = new Map<string, string>([
         [
             "polaris-redirect-https",
@@ -821,13 +861,17 @@ export function renderDynamicConfig(
             continue;
         const name = `polaris-app-${route.id}`;
         const dial = `${route.dialHost}:${route.dialPort}`;
+        defs.set(exposure.EXPOSURE_HEADERS_MIDDLEWARE, exposure.exposureHeadersDefinition());
+        defs.set(exposure.EXPOSURE_DENY_MIDDLEWARE, exposure.exposureDenyDefinition());
         const edge = edgeChain({ ...route, hostname }, name, defs, options);
         // First in the chain, so it wraps the rest of it and the service behind it. It
         // only ever fires on a status the app never returned, so nothing else in the
         // chain is affected by sitting inside it.
         const appMw = [
             ...(vacant ? [route.asleep === true ? VACANT_ASLEEP_ERRORS : VACANT_ERRORS] : []),
-            ...routeMiddlewares(route, name, defs, options, edge)
+            ...routeMiddlewares(route, name, defs, options, edge),
+            // Last, so it strips the headers whatever an earlier middleware added.
+            exposure.EXPOSURE_HEADERS_MIDDLEWARE
         ];
         const appMwLine = appMw.length > 0 ? `\n      middlewares: [${appMw.join(", ")}]` : "";
         const rule = yamlQuote(routeRule(route, hostname));
@@ -835,13 +879,28 @@ export function renderDynamicConfig(
         // A wildcard has no single name to order a certificate for over HTTP, so it is
         // served with whatever certificate the edge holds for that name - an uploaded
         // one, or the DNS-issued wildcard of the deploy domain.
+        const minTls = route.origin
+            ? `\n        options: ${siteTlsOptionName(route.origin.minTls)}`
+            : "";
         const tls =
             route.certResolver === "le" && !isWildcardHostname(hostname)
-                ? "\n      tls:\n        certResolver: letsencrypt"
-                : "\n      tls: {}";
+                ? `\n      tls:\n        certResolver: letsencrypt${minTls}`
+                : minTls
+                  ? `\n      tls:${minTls}`
+                  : "\n      tls: {}";
+        if (route.origin) {
+            tlsOptions.add(route.origin.minTls);
+            const transport = siteTransportName(route.origin);
+            if (transport) transports.add(transport);
+        }
         const secure = route.certResolver !== "none";
         routers.push(
             `    ${name}:\n      rule: ${rule}\n      entryPoints: [${secure ? "websecure" : "web"}]${rank}\n      service: ${name}${appMwLine}${secure ? tls : ""}`
+        );
+        // The paths no app may answer (repository metadata, env files, source maps,
+        // dumps) are refused by the edge itself, ranked above every router of the app.
+        routers.push(
+            `    ${name}-exposure:\n      rule: ${yamlQuote(exposure.exposureRule(routeRule(route, hostname)))}\n      entryPoints: [${secure ? "websecure" : "web"}]\n      priority: ${rankOf(route, options, exposure.EXPOSURE_RANK_BUMP)}\n      service: ${exposure.EXPOSURE_DENY_SERVICE}\n      middlewares: [${exposure.EXPOSURE_DENY_MIDDLEWARE}]${secure ? tls : ""}`
         );
         // A path-scoped limit is a router of its own over just that path, one rank
         // above the route it narrows, carrying the same chain plus its own limit - so
@@ -862,6 +921,7 @@ export function renderDynamicConfig(
                         m !== "polaris-waf-guard" &&
                         m !== VACANT_ERRORS &&
                         m !== VACANT_ASLEEP_ERRORS &&
+                        m !== exposure.EXPOSURE_HEADERS_MIDDLEWARE &&
                         !m.endsWith("-waf-ctx") &&
                         !edge.late.includes(m)
                 ),
@@ -874,15 +934,34 @@ export function renderDynamicConfig(
         // A proxied route dials the guard instead of the app; the app's own address
         // travels in the signed header above, so the guard is the only thing that
         // learns it.
-        const upstream = proxied(route, options) ? guardProxyUrl() : `http://${dial}`;
+        const upstream = proxied(route, options)
+            ? guardProxyUrl()
+            : `${route.origin?.scheme ?? "http"}://${dial}`;
         if (route.canary) services.push(...canaryBlocks(name, route, route.canary, upstream));
         else services.push(serviceBlock(name, route, upstream));
     }
     // Last, so it loses the length-ranked tie to every app router above it.
-    if (zones.length > 0) routers.push(...vacantRouters(zones, defs, new Set(options.vacantSecureZones ?? [])));
+    if (zones.length > 0)
+        routers.push(...vacantRouters(zones, defs, new Set(options.vacantSecureZones ?? [])));
     if (routers.length === 0) return NO_ROUTES_FILE;
     const middlewares = [...defs.values()].join("\n");
-    return `http:\n  routers:\n${routers.join("\n")}\n  services:\n${services.join("\n")}\n  middlewares:\n${middlewares}\n`;
+    const transportDefs = [...transports].map(
+        (name) =>
+            `    ${name}:\n      insecureSkipVerify: ${name === "polaris-site-full" ? "true" : "false"}`
+    );
+    const transportSection =
+        transportDefs.length > 0 ? `\n  serversTransports:\n${transportDefs.join("\n")}` : "";
+    const tlsSection =
+        tlsOptions.size > 0
+            ? `tls:\n  options:\n${[...tlsOptions]
+                  .sort()
+                  .map(
+                      (min) =>
+                          `    ${siteTlsOptionName(min)}:\n      minVersion: ${TLS_VERSION[min]}`
+                  )
+                  .join("\n")}\n`
+            : "";
+    return `http:\n  routers:\n${routers.join("\n")}\n  services:\n${services.join("\n")}\n  middlewares:\n${middlewares}${transportSection}\n${tlsSection}`;
 }
 
 /**
@@ -893,7 +972,9 @@ export function renderDynamicConfig(
 function serviceBlock(name: string, route: AppRoute, upstream: string): string {
     const copies = route.dialHosts ?? [];
     if (copies.length <= 1) {
-        return `    ${name}:\n      loadBalancer:\n        servers:\n          - url: "${upstream}"`;
+        const transport = route.origin ? siteTransportName(route.origin) : null;
+        const use = transport ? `\n        serversTransport: ${transport}` : "";
+        return `    ${name}:\n      loadBalancer:\n        servers:\n          - url: "${upstream}"${use}`;
     }
     const lines = [
         `    ${name}:`,

@@ -301,10 +301,23 @@ jobs:
           CHAT_PATHS: '^(dashboard/apps/web/src/lib/chat/|dashboard/apps/web/src/app/\(app\)/chat/|dashboard/packages/chat-crypto/|dashboard/packages/core-rs/src/mls-store\.ts$|dashboard/packages/auth/src/|dashboard/apps/web/src/lib/drive/e2ee/|clients/desktop/|mobile/android/|dashboard/apps/web/test/e2e/chat-e2ee/|dashboard/apps/web/src/components/device-key-handover\.tsx$|dashboard/apps/web/src/app/\(app\)/account/security/|\.github/workflows/chat-e2ee-e2e\.yml$)'
         run: |
           selection="$RUNNER_TEMP/affected-tests.json"
+          # A pull request is measured from its own base when the last recorded
+          # pass is older than that: everything merged to the base since was
+          # tested where it landed, and counting it as this branch's ran the
+          # whole suite on every open pull request each time main changed a file
+          # every test loads (this workflow, a root config). A recorded pass newer
+          # than the base - this branch's own last push - is the closer one and
+          # wins. A base this checkout does not hold fails the ancestry check and
+          # keeps the record (or, with none, fails the selection, which runs all);
+          # never fetched lazily, which on this partial clone waits on the network.
+          from=$BASE
+          if [ -n "$PR_BASE" ]; then
+            if [ -z "$from" ] || GIT_NO_LAZY_FETCH=1 git merge-base --is-ancestor "$from" "$PR_BASE" 2>/dev/null; then from=$PR_BASE; fi
+          fi
           if [ "$RUN_WEB" != true ]; then
             echo '{"mode":"none","reason":"","tests":[],"total":0}' > "$selection"
-          elif [ -n "$BASE" ]; then
-            node .github/scripts/affected-tests.mjs select "$BASE" HEAD > "$selection"
+          elif [ -n "$from" ]; then
+            node .github/scripts/affected-tests.mjs select "$from" HEAD > "$selection"
           else
             echo '{"mode":"full","reason":"no commit before this one has a recorded pass of the web suite","tests":[],"total":0}' > "$selection"
           fi
@@ -316,7 +329,13 @@ jobs:
           chat=false
           if [ "$BUILD_SCOPE" = true ] && [ -z "$SCOPE" ] && [ -z "$CHAT_RUN" ]; then
             from=${PR_BASE:-$BASE}
-            if [ -z "$from" ] || ! git diff --name-only "$from" HEAD > "$RUNNER_TEMP/changed.txt" || grep -qE "$CHAT_PATHS" "$RUNNER_TEMP/changed.txt"; then chat=true; fi
+            # Three dots: what this branch changed since it left the base, not
+            # the difference to the base's tip - which counts every chat change
+            # merged to main since as this branch's, and ran the browsers on
+            # pull requests that never touched the chat. A base too far back
+            # for this checkout to find the fork point fails the diff, and that
+            # still runs them.
+            if [ -z "$from" ] || ! git diff --name-only "$from...HEAD" > "$RUNNER_TEMP/changed.txt" || grep -qE "$CHAT_PATHS" "$RUNNER_TEMP/changed.txt"; then chat=true; fi
           fi
           build=false
           if [ "$BUILD_SCOPE" = true ] && { [ -z "$BUILD_RUN" ] || [ "$chat" = true ]; }; then build=true; fi
@@ -358,6 +377,12 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        # History without contents, so the audit below can find where this
+        # branch left its base.
+        with:
+          fetch-depth: 200
+          filter: blob:none
+          persist-credentials: false
 
       - uses: actions/setup-node@v7
         with:
@@ -384,8 +409,12 @@ jobs:
           mode=--warn-only
           if [ -n "$BASE_SHA" ]; then
             # Not knowing what changed is treated as a dependency change.
-            if ! git fetch --no-tags --depth=1 origin "$BASE_SHA" \
-              || git diff --name-only "$BASE_SHA" HEAD -- . | grep -qE '(^|/)package(-lock)?\.json$|^dashboard/scripts/audit-allowlist\.json$'; then
+            # From the fork point (three dots, with history enough to find it):
+            # a manifest merged to main after this branch left it is not this
+            # change's, and diffing against the base's tip counted it as one.
+            if ! git fetch --no-tags --depth=200 origin "$BASE_SHA" \
+              || ! git diff --name-only "$BASE_SHA...HEAD" -- . > "$RUNNER_TEMP/changed-manifests.txt" \
+              || grep -qE '(^|/)package(-lock)?\.json$|^dashboard/scripts/audit-allowlist\.json$' "$RUNNER_TEMP/changed-manifests.txt"; then
               mode=
             fi
           fi
@@ -781,9 +810,12 @@ jobs:
             dashboard/apps/web/public
             !dashboard/apps/web/.next/cache
             !dashboard/apps/web/.next/standalone
+      # tsc runs alone here, after the build has exited, so it can have most of the
+      # runner's 16 GB; 8 GB ran out of heap on two builds in a row once the
+      # analytics screens landed.
       - run: npm run typecheck:web -w @polaris/web
         env:
-          NODE_OPTIONS: --max-old-space-size=8192
+          NODE_OPTIONS: --max-old-space-size=12288
 
   # The chat's two browsers (chat-e2ee-e2e.yml) against the build above, when the
   # change touches the chat. It used to make a Next build of its own - twenty of

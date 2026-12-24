@@ -16,7 +16,11 @@ vi.mock("@/lib/agents/model-keys", () => ({}));
 vi.mock("@polaris/auth", () => ({ resolveGlobalStatements: async () => [] }));
 vi.mock("@/lib/polar/access-carry", () => ({ ensurePolarAccessCarried: async () => {} }));
 
-const allow = (action: string) => ({ effect: "allow" as const, actions: [action], resources: ["*"] });
+const allow = (action: string) => ({
+    effect: "allow" as const,
+    actions: [action],
+    resources: ["*"]
+});
 const deny = (action: string) => ({ effect: "deny" as const, actions: [action], resources: ["*"] });
 
 const withRole = (...grants: string[]): AccessFacts => ({
@@ -29,10 +33,21 @@ const admin: AccessFacts = { isAdmin: true };
 
 describe("Polar access", () => {
     it("is decided by the permission system alone, and an administrator always has it", () => {
-        expect(decidePolarAccess(DEFAULT_POLAR_POLICY, member)).toMatchObject({ use: true, spend: false });
-        expect(decidePolarAccess(DEFAULT_POLAR_POLICY, nobody)).toMatchObject({ use: false, spend: false });
-        expect(decidePolarAccess(DEFAULT_POLAR_POLICY, admin)).toMatchObject({ use: true, spend: true });
-        expect(decidePolarAccess(DEFAULT_POLAR_POLICY, withRole("polar.use", "polar.spend")).spend).toBe(true);
+        expect(decidePolarAccess(DEFAULT_POLAR_POLICY, member)).toMatchObject({
+            use: true,
+            spend: false
+        });
+        expect(decidePolarAccess(DEFAULT_POLAR_POLICY, nobody)).toMatchObject({
+            use: false,
+            spend: false
+        });
+        expect(decidePolarAccess(DEFAULT_POLAR_POLICY, admin)).toMatchObject({
+            use: true,
+            spend: true
+        });
+        expect(
+            decidePolarAccess(DEFAULT_POLAR_POLICY, withRole("polar.use", "polar.spend")).spend
+        ).toBe(true);
     });
 
     it("never spends for somebody without Polar itself", () => {
@@ -41,7 +56,9 @@ describe("Polar access", () => {
             spend: false
         });
         const grants = polarGrantsOf([deny("polar.use"), allow("polar.use"), allow("polar.spend")]);
-        expect(decidePolarAccess(DEFAULT_POLAR_POLICY, { isAdmin: false, grants }).spend).toBe(false);
+        expect(decidePolarAccess(DEFAULT_POLAR_POLICY, { isAdmin: false, grants }).spend).toBe(
+            false
+        );
     });
 
     it("lets a deny anywhere win over an allow", () => {
@@ -52,11 +69,19 @@ describe("Polar access", () => {
 
     it("does not let a wildcard allow use Polar or spend the deployment's keys", () => {
         const everything = polarGrantsOf([allow("*")]);
-        expect(everything).toEqual({ use: "implicit-deny", spend: "implicit-deny", servers: "implicit-deny" });
-        expect(decidePolarAccess(DEFAULT_POLAR_POLICY, { isAdmin: false, grants: everything }).spend).toBe(
-            false
-        );
-        expect(polarGrantsOf([allow("polar.*")])).toEqual({ use: "allow", spend: "allow", servers: "allow" });
+        expect(everything).toEqual({
+            use: "implicit-deny",
+            spend: "implicit-deny",
+            servers: "implicit-deny"
+        });
+        expect(
+            decidePolarAccess(DEFAULT_POLAR_POLICY, { isAdmin: false, grants: everything }).spend
+        ).toBe(false);
+        expect(polarGrantsOf([allow("polar.*")])).toEqual({
+            use: "allow",
+            spend: "allow",
+            servers: "allow"
+        });
         // Something else allowed says nothing about Polar.
         expect(polarGrantsOf([allow("chat.use")]).use).toBe("implicit-deny");
     });
@@ -81,6 +106,7 @@ describe("Polar access", () => {
         expect(Object.keys(parsed).sort()).toEqual([
             "connectors",
             "freeModels",
+            "maxPermissionMode",
             "web",
             "zenStandInEveryone"
         ]);
@@ -124,7 +150,8 @@ describe("Polar access", () => {
             const source = readFileSync(path, "utf8");
             // A stream a tab holds open reads the caller without counting as
             // activity (`backgroundUser`), and asks the Polar policy itself.
-            const background = source.includes("backgroundUser()") && source.includes("polarAccessFor(");
+            const background =
+                source.includes("backgroundUser()") && source.includes("polarAccessFor(");
             if (!background) expect(source, path).toContain("polarCaller()");
             expect(source, path).not.toMatch(/\bapiUser\(/);
         }

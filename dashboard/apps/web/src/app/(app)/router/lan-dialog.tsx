@@ -3,9 +3,12 @@
 /** One network behind the router, added to the draft: nothing reaches the machine
  *  until Apply. A private network from the VPN fills in its own subnet. */
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { usePasswordBreached } from "@/lib/use-password-safety";
 import * as ui from "@polaris/ui";
 import { Field, HelpNote, VlanField } from "./router-field";
+import { PortSelect, usePortEntries } from "./port-select";
+import { NetworkSelect } from "./network-select";
 import {
     hostCount,
     nextFreeVlan,
@@ -69,6 +72,7 @@ export function LanDialog({
     ports,
     radios,
     wired,
+    linkUp,
     privateNetworks,
     onClose,
     onSave
@@ -82,6 +86,8 @@ export function LanDialog({
     radios: readonly string[];
     /** The ports the machine shows that have no radio. */
     wired: readonly string[];
+    /** The ports with a cable in, to say so in the port list. */
+    linkUp?: ReadonlySet<string>;
     privateNetworks: MachinesAnswer["privateNetworks"];
     onClose: () => void;
     onSave: (lan: RouterLan) => void;
@@ -92,6 +98,7 @@ export function LanDialog({
     const suggested = lan?.cidr ?? suggestCidr(others);
     const [name, setName] = useState(lan?.name ?? "");
     const self = { kind: "network" as const, key: id };
+    const portEntries = usePortEntries(ports, links, self, linkUp);
     const [start] = useState(() => lan ?? placeFor(links, ports));
     const [port, setPort] = useState(start.interface);
     const [vlan, setVlan] = useState(start.vlan);
@@ -107,6 +114,15 @@ export function LanDialog({
     const [wifiPassword, setWifiPassword] = useState("");
     const [band, setBand] = useState<"2.4" | "5">(lan?.wifi?.band ?? "5");
     const [country, setCountry] = useState(lan?.wifi?.country ?? defaultCountry());
+    const privateOptions = useMemo(
+        () =>
+            privateNetworks.map((network) => ({
+                value: network.cidr,
+                label: network.name,
+                detail: network.cidr
+            })),
+        [privateNetworks]
+    );
 
     const clean = normalizeCidr(cidr);
     const subnetBad = cidr.trim() !== "" && !isUsableCidr(clean);
@@ -142,8 +158,14 @@ export function LanDialog({
     const pool = isUsableCidr(clean) ? dhcpRange(clean) : null;
     const wifiComplete =
         !airing || (ssid.trim() !== "" && (hasPassword || wifiPassword !== "") && vlan === null);
+    const wifiLeaked = usePasswordBreached(wifiPassword, 8);
     const valid =
-        parsed.success && !subnetTaken && wifiComplete && !clash && vlanError(vlan) === null;
+        parsed.success &&
+        !subnetTaken &&
+        wifiComplete &&
+        !wifiLeaked &&
+        !clash &&
+        vlanError(vlan) === null;
 
     function changeCidr(next: string): void {
         setCidr(next);
@@ -160,14 +182,11 @@ export function LanDialog({
                 </ui.DialogHeader>
                 <div className="flex min-w-0 flex-col gap-3">
                     {privateNetworks.length > 0 && !lan ? (
-                        <ui.Select
+                        <NetworkSelect
                             aria-label={t("usePrivate")}
-                            value=""
+                            value={null}
                             placeholder={t("usePrivate")}
-                            options={privateNetworks.map((network) => ({
-                                value: network.cidr,
-                                label: network.name
-                            }))}
+                            networks={privateOptions}
                             onValueChange={(value) => {
                                 const network = privateNetworks.find((one) => one.cidr === value);
                                 if (!network) return;
@@ -190,12 +209,12 @@ export function LanDialog({
                     <Heading>{t("whereTitle")}</Heading>
                     <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
                         <Field id="lan-port" label={`${t("port")} *`} hint={t("lanPortHint")}>
-                            <ui.Select
+                            <PortSelect
                                 id="lan-port"
                                 aria-label={t("port")}
                                 value={port}
                                 onValueChange={setPort}
-                                options={ports.map((one) => ({ value: one, label: one }))}
+                                ports={portEntries}
                             />
                         </Field>
                         <VlanField
@@ -300,6 +319,7 @@ export function LanDialog({
                                 <ui.Input
                                     id="lan-wifi-password"
                                     type="password"
+                                    generate="wifi"
                                     autoComplete="new-password"
                                     placeholder={hasPassword ? t("keepPassword") : undefined}
                                     value={wifiPassword}
@@ -331,6 +351,11 @@ export function LanDialog({
                                     onChange={(event) => setCountry(event.target.value)}
                                 />
                             </Field>
+                            {wifiLeaked ? (
+                                <p role="alert" className="text-xs text-danger sm:col-span-2">
+                                    {t("problems.wifiBreached")}
+                                </p>
+                            ) : null}
                             {wifiBad && (ssid !== "" || wifiPassword !== "") ? (
                                 <p role="alert" className="text-xs text-danger sm:col-span-2">
                                     {t("problems.badWifi")}

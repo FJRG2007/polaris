@@ -147,7 +147,10 @@
         "openPriceHint": "La caja pide el importe cada vez, como en Varios.",
         "openPriceShort": "Precio libre",
         "route": "Se hace en",
-        "routeCategory": "Como su familia ({route})"
+        "routeCategory": "Como su familia ({route})",
+        "prepMinutes": "Preparación (min)",
+        "prepNone": "Sin tiempo",
+        "prepHint": "Opcional. Se usa al marchar por tiempo de preparación."
     },
     "category": {
         "new": "Nueva familia",
@@ -236,7 +239,15 @@
             "screen": "Pantalla de cocina",
             "print": "Solo imprimir comanda"
         },
-        "prepModeHint": "Por ejemplo, la barra solo imprime y la cocina usa su pantalla."
+        "prepModeHint": "Por ejemplo, la barra solo imprime y la cocina usa su pantalla.",
+        "fire": "Marcha por tiempo",
+        "fireChoices": {
+            "venueOn": "Como el local: sí",
+            "venueOff": "Como el local: no",
+            "on": "Sí",
+            "off": "No"
+        },
+        "fireHint": "Los platos cortos esperan para que el tiempo termine junto."
     },
     "prices": {
         "title": "Cambiar precios",
@@ -633,7 +644,25 @@
         "recall": "Reabrir",
         "paceSummary": "{bumps, plural, one {# plato listo} other {# platos listos}} en la última hora, normalmente en {count} min.",
         "paceQuiet": "No se ha marcado nada en la última hora.",
-        "paceCount": "{count, plural, one {# hecho} other {# hechos}}"
+        "paceCount": "{count, plural, one {# hecho} other {# hechos}}",
+        "partOf": "Parte de {name}",
+        "pinned": "Fijada a {name}",
+        "keys": "Teclas de cocina",
+        "keysTitle": "Teclas de cocina",
+        "keysHint": "Define las teclas de un teclado de cocina en este equipo. Lo que escribes en un campo nunca se toma.",
+        "keyActions": {
+            "next": "Siguiente",
+            "previous": "Anterior",
+            "bump": "Marcar la elegida",
+            "undo": "Deshacer lo último",
+            "scrollDown": "Bajar",
+            "scrollUp": "Subir"
+        },
+        "keyListening": "Pulsa una tecla...",
+        "keyAdd": "Añadir",
+        "keyReset": "Restablecer {action}",
+        "keysDigits": "Las teclas 1-9 y 0 eligen las comandas 1 a 10.",
+        "keysResetAll": "Restablecer todas"
     },
     "till": {
         "zPinTitle": "Cierre con encargado",
@@ -725,7 +754,8 @@
         "pastZ": "Informes Z previos",
         "pastZEmpty": "Aún no hay cierres.",
         "pastZOlder": "Ver previos",
-        "pastZBy": "Cerrada {when} por {name}"
+        "pastZBy": "Cerrada {when} por {name}",
+        "voidedPayments": "{count, plural, one {# pago anulado} other {# pagos anulados}}"
     },
     "pay": {
         "title": "Cobrar {amount}",
@@ -906,6 +936,15 @@
             "discountShort": "Desc. máx. {max}%",
             "openTablesReached": "Este dispositivo ya tiene {max} mesas abiertas. Cierra una o pide a un encargado que suba su límite.",
             "discountOver": "Este dispositivo puede dar como mucho un {max}% de descuento. Pide a un encargado que suba su límite."
+        },
+        "pin": {
+            "title": "Partida de {name}",
+            "station": "Partida",
+            "every": "Todas",
+            "hint": "La pantalla muestra solo esa partida y oculta el selector.",
+            "pinned": "Fijada a una partida",
+            "menu": "Fijar a una partida",
+            "notScreen": "Solo una pantalla de cocina se fija a una partida."
         }
     },
     "link": {
@@ -962,7 +1001,9 @@
         "wrongPin": "Ese PIN no es de un encargado. Prueba otra vez.",
         "locked": "Demasiados PIN erróneos. Espera 10 minutos o avisa a un encargado.",
         "noManagers": "Ningún encargado tiene PIN. Un encargado lo añade en Ajustes > Personal.",
-        "notManager": "Ese PIN no es de un encargado. Pide a uno."
+        "notManager": "Ese PIN no es de un encargado. Pide a uno.",
+        "note": "Nota",
+        "notePlaceholder": "Opcional, se guarda con el motivo"
     },
     "void": {
         "close": "Cerrar mesa",
@@ -1020,6 +1061,26 @@
         "walkoutBadge": "Sin pagar",
         "tipBack": "Devolver también la propina ({amount})",
         "tipOnly": "Solo la propina"
+    },
+    "correction": {
+        "taken": "Ya cobrado",
+        "void": "Anular",
+        "voidTitle": "Anular {amount} pagados con {method}",
+        "voidHint": "El dinero vuelve por donde entró ({method}) y la cuenta lo debe de nuevo. El pago queda en el registro.",
+        "voidConfirm": "Anular pago",
+        "voided": "Anulado {amount}. La cuenta lo debe de nuevo.",
+        "notAllowed": "Necesitas permiso para corregir una cuenta.",
+        "wrongTable": "Mesa errónea",
+        "wrongTableTitle": "Cobrada en la mesa equivocada: {place}, cuenta {ticket}",
+        "wrongTableHint": "{place} vuelve a como estaba antes de cobrarla. Después cobra la mesa correcta.",
+        "wrongTableDone": "{place} vuelve a estar como estaba. Cobra ahora la mesa correcta.",
+        "afterClose": "Esta cuenta se pagó en un turno ya cerrado. La corrección cuenta en el turno de hoy y queda marcada así.",
+        "reopenBill": "Reabrir cuenta",
+        "reopenBillTitle": "Reabrir esta cuenta",
+        "reopenBillHint": "La nota vuelve a ser una cuenta abierta, para añadir o cambiar algo antes de cobrarla.",
+        "billReopened": "Cuenta abierta de nuevo.",
+        "paymentGone": "Ese pago ya no existe.",
+        "checkClosed": "Esta cuenta ya está cerrada. Reabre desde las cuentas pagadas."
     },
     "managerAlert": {
         "refund": {
@@ -1091,6 +1152,14 @@
             "checkNote": "Revisar billete",
             "correction": "Corregir un cambio",
             "count": "Contar el efectivo"
+        },
+        "correction": {
+            "wrongTable": "Mesa errónea",
+            "wrongMethod": "Pago equivocado",
+            "wrongAmount": "Importe erróneo",
+            "twice": "Cobrado dos veces",
+            "complaint": "Queja del cliente",
+            "addMore": "El cliente quiere añadir más"
         }
     },
     "limits": {
@@ -2118,7 +2187,12 @@
         "lineCooking": "Aún en marcha",
         "nothingReady": "Nada listo aún",
         "serveAll": "Servido",
-        "serveReady": "Servir {count} listos"
+        "serveReady": "Servir {count} listos",
+        "firesIn": "Marcha en {count} min",
+        "fireNow": "{count, plural, one {Marchar ya} other {Marchar # ya}}",
+        "lineHeld": "Listo, esperando al resto del plato",
+        "lineWaiting": "En espera de su hora",
+        "dishWaiting": "Falta {stations}"
     },
     "messages": {
         "incoming": "Mensajes",
@@ -2401,6 +2475,8 @@
             "checkVoid": "Cuenta anulada",
             "reopen": "Cobro reabierto",
             "refund": "Devuelto",
+            "paymentVoid": "Cobro anulado",
+            "billReopen": "Cuenta reabierta",
             "comp": "Invitado",
             "discount": "Descuento",
             "walkout": "Sin pagar"
@@ -3326,7 +3402,13 @@
         "printOnlyHint": "Las comandas solo se imprimen en las partidas: aquí no se sigue nada.",
         "printOnlyStation": "Esta partida solo imprime sus comandas, así que no llegan aquí.",
         "change": "Cambiar en Ajustes",
-        "askManager": "Un encargado puede cambiarlo en Ajustes."
+        "askManager": "Un encargado puede cambiarlo en Ajustes.",
+        "fire": {
+            "title": "Marcha por tiempo",
+            "on": "Los platos de un tiempo se retienen para terminar juntos. Las comandas se imprimen al enviar.",
+            "off": "Cada plato va a su partida en cuanto se envía.",
+            "noScreen": "Solo las partidas con pantalla de cocina retienen platos, y ninguna la usa."
+        }
     },
     "barTabs": {
         "new": "Cuenta de barra",

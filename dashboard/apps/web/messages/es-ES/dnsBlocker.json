@@ -419,8 +419,6 @@
         "from": "Desde",
         "to": "Hasta",
         "zone": "Zona horaria",
-        "zoneSearch": "Buscar zona horaria",
-        "zoneEmpty": "Ninguna zona coincide.",
         "everyDay": "Cada día",
         "allDay": "todo el día",
         "notOn": "{name} (sin lista activa)",

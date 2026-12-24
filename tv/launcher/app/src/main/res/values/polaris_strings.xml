@@ -111,4 +111,43 @@
     <string name="catalog_why_unreachable">the download stopped. Try again.</string>
     <!-- The first Language entry on a linked TV: it follows the Polaris account. %1$s: that language. -->
     <string name="language_account">Same as your account (%1$s)</string>
+    <!-- Launcher settings: groups, the season and the screensaver. -->
+    <string name="weather_row">Weather outside</string>
+    <string name="weather_note">On Home and the screensaver, for the home set in your Polaris</string>
+    <string name="sky_clear">Clear</string>
+    <string name="sky_partly">Partly cloudy</string>
+    <string name="sky_cloudy">Cloudy</string>
+    <string name="sky_fog">Fog</string>
+    <string name="sky_drizzle">Drizzle</string>
+    <string name="sky_rain">Rain</string>
+    <string name="sky_snow">Snow</string>
+    <string name="sky_storm">Storm</string>
+    <string name="settings_home">Home screen</string>
+    <string name="settings_look">Appearance</string>
+    <string name="settings_screensaver">Screensaver</string>
+    <string name="settings_people">Account and profiles</string>
+    <string name="settings_system">System</string>
+    <string name="season_row">Seasonal look</string>
+    <string name="season_note">Snow and snowmen for Christmas, pumpkins for Halloween, each on its own dates</string>
+    <string name="festival_lunar_new_year_greeting">Happy Lunar New Year</string>
+    <string name="saver_after">Starts after</string>
+    <string name="saver_never">Never</string>
+    <string name="saver_minutes">%1$d min</string>
+    <string name="saver_after_note">When nobody touches the remote on Home</string>
+    <string name="saver_picture">Background</string>
+    <string name="saver_picture_home">Same as Home</string>
+    <string name="saver_picture_glow">Soft glow</string>
+    <string name="saver_picture_black">Black</string>
+    <string name="saver_try">See it now</string>
+    <string name="saver_system">Use it outside Home too</string>
+    <string name="saver_system_note">Pick Clock as the TV\'s own screensaver</string>
+    <string name="picture_add">Add an image from this TV</string>
+    <string name="picture_added">Image added</string>
+    <string name="picture_failed">That file could not be read as an image.</string>
+    <string name="picture_full">This TV already keeps %1$d of your images. Remove one first.</string>
+    <string name="picture_remove">Remove one of your images</string>
+    <string name="picture_remove_note">It is deleted from Polaris TV for every profile. The original stays where it was.</string>
+    <string name="picture_remove_confirm">Remove</string>
+    <string name="picture_removed">Image removed</string>
+    <string name="picture_remove_failed">The image could not be removed. Try again.</string>
 </resources>

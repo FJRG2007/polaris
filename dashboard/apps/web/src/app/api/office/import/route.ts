@@ -90,7 +90,10 @@ export async function POST(request: Request): Promise<Response> {
             { kind: imported.kind, title: imported.title, orgId: shelf.data.orgId || null }
         );
         await applyUpdate({ id: user.id }, documentId, imported.update);
-        return NextResponse.json({ id: documentId, kind: imported.kind, title: imported.title });
+        const notice = imported.skipped
+            ? (await readerWords("api"))("errors.presentationPartsSkipped", { count: imported.skipped })
+            : undefined;
+        return NextResponse.json({ id: documentId, kind: imported.kind, title: imported.title, notice });
     } catch (caught) {
         if (caught instanceof OfficeImportError) {
             return NextResponse.json({ error: caught.message }, { status: 400 });

@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { answerTerminalSignIn, type PendingTerminal, type TerminalSignInDeps } from "@/main/native-host/terminal-sign-in";
+import { answerTerminalSignIn, type PendingTerminal, type TerminalSignInDeps, abilityLines } from "@/main/native-host/terminal-sign-in";
 
 const SERVER = "https://polaris.example";
 const message = { type: "terminal-sign-in" as const, server: SERVER, userCode: "bcdf-ghjk" };
@@ -66,5 +66,12 @@ describe("a terminal's sign-in through the desktop app", () => {
         expect(await answerTerminalSignIn(message, deps().value)).toEqual({ ok: false, reason: "refused" });
         release(true);
         expect(await first).toEqual({ ok: true });
+    });
+});
+
+describe("what the confirmation says it gets", () => {
+    it("says it is only linked when there is no scope, never an empty list", () => {
+        expect(abilityLines([])).toEqual(["It links this terminal to your account, with no extra access."]);
+        expect(abilityLines(["polar.use"])).toEqual(["It will be able to:", "- Talk to Polar"]);
     });
 });

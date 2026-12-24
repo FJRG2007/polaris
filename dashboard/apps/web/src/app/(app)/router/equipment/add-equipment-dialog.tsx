@@ -13,7 +13,8 @@ import * as ui from "@polaris/ui";
 import * as actions from "./actions";
 import { Field } from "../router-field";
 import { AlreadyListed, listedRowId, useRevealListed } from "@/components/already-listed";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { NetworkDiscovery } from "./network-discovery";
 import { findListed } from "@/lib/list-entry";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { EquipmentSummary } from "@/lib/router/equipment/schema";
@@ -61,20 +62,32 @@ const untouched = (value: string, key: "suggestedName" | "suggestedUsername") =>
 
 export function AddEquipmentDialog({
     existing,
+    siteId = null,
+    initialHost = "",
     onClose,
-    onAdded
+    onAdded,
+    onManageNatively = onClose,
+    onRunController = null
 }: {
     /** What is already on the list, so the same device is named before the server is asked. */
     existing: readonly EquipmentSummary[];
+    /** The site chosen on screen: what is added goes there. Null: the first site. */
+    siteId?: string | null;
+    /** An address offered from elsewhere (a gateway on the sites list). */
+    initialHost?: string;
     onClose: () => void;
     onAdded: (item: EquipmentSummary) => void;
+    /** An access point no controller holds: go to where Polaris manages one itself. */
+    onManageNatively?: (address?: string) => void;
+    /** Start the controller Polaris can run, when it can. */
+    onRunController?: (() => void) | null;
 }) {
     const t = useTranslations("router");
     /** No make until one is picked: the list is the first step. */
     const [kind, setKind] = useState<EquipmentKind | null>(null);
     const [query, setQuery] = useState("");
     const [name, setName] = useState("");
-    const [host, setHost] = useState("");
+    const [host, setHost] = useState(initialHost);
     const [scheme, setScheme] = useState<Scheme>("https");
     const [port, setPort] = useState("");
     const [username, setUsername] = useState("");
@@ -83,6 +96,19 @@ export function AddEquipmentDialog({
     const [fingerprint, setFingerprint] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    /** The router this server goes out through, offered for a router's address. */
+    const [gateway, setGateway] = useState<string | null>(null);
+
+    useEffect(() => {
+        let live = true;
+        void actions
+            .hostGatewayAction()
+            .then((answer) => live && answer.error === undefined && setGateway(answer.gateway))
+            .catch(() => undefined);
+        return () => {
+            live = false;
+        };
+    }, []);
 
     const shown = useMemo(() => {
         const words = ui.foldSearch(query).split(/\s+/).filter(Boolean);
@@ -173,7 +199,7 @@ export function AddEquipmentDialog({
                 else setFingerprint(answer.fingerprint);
                 return;
             }
-            const answer = await actions.addEquipmentAction(input);
+            const answer = await actions.addEquipmentAction({ ...input, siteId });
             if (answer.error !== undefined) setError(answer.error);
             else onAdded(answer.item);
         } catch {
@@ -248,6 +274,43 @@ export function AddEquipmentDialog({
                                 }
                             />
                         </div>
+                        {provider.kind === "unifi" ? (
+                            <div className="min-w-0 sm:col-span-2">
+                                <NetworkDiscovery
+                                    isListed={(address, at) =>
+                                        findListed(
+                                            existing.filter((one) => one.port === at),
+                                            address,
+                                            (one) => one.host,
+                                            normalizeHost
+                                        ) !== null
+                                    }
+                                    onPick={(picked) => {
+                                        edited(setHost)(picked.host);
+                                        setScheme("https");
+                                        setPort(String(picked.port));
+                                    }}
+                                    onManageNatively={onManageNatively}
+                                    onRunController={onRunController}
+                                />
+                            </div>
+                        ) : gateway && normalizeHost(host) !== gateway ? (
+                            <p className="flex min-w-0 flex-wrap items-center gap-2 text-sm text-muted-foreground sm:col-span-2">
+                                {t("equipment.discovery.gatewayHint")}
+                                <span className="font-mono">{gateway}</span>
+                                <ui.Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    aria-label={t("equipment.discovery.useAddress", {
+                                        address: gateway
+                                    })}
+                                    onClick={() => edited(setHost)(gateway)}
+                                >
+                                    {t("equipment.discovery.use")}
+                                </ui.Button>
+                            </p>
+                        ) : null}
                         <Field id="equipment-name" label={`${t("name")} *`} error={issueOf("name")}>
                             <ui.Input
                                 id="equipment-name"
@@ -354,7 +417,11 @@ export function AddEquipmentDialog({
                         </Field>
                         {/* The password a device already has, typed to sign in to it: nothing is
                             created here. enigma:allow-no-breach-check enigma:allow-identity-password */}
-                        <Field id="equipment-password" label={`${t("equipment.password")} *`}>
+                        <Field
+                            id="equipment-password"
+                            label={kind === "routeros" ? t("equipment.password") : `${t("equipment.password")} *`}
+                            hint={kind === "routeros" ? t("equipment.passwordOptionalHint") : undefined}
+                        >
                             <ui.Input
                                 id="equipment-password"
                                 type="password"

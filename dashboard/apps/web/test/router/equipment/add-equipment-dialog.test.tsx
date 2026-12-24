@@ -10,9 +10,14 @@ import { MessagesWrapper } from "../../setup/i18n";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
+vi.mock("@/app/(app)/router/reads", async () => ({
+    ...(await import("@/app/(app)/router/equipment/actions"))
+}));
 vi.mock("@/app/(app)/router/equipment/actions", () => ({
     probeEquipmentAction: vi.fn(),
-    addEquipmentAction: vi.fn()
+    addEquipmentAction: vi.fn(),
+    hostGatewayAction: vi.fn(async () => ({ gateway: null })),
+    discoverNetworkAction: vi.fn(() => new Promise(() => undefined))
 }));
 
 const { AddEquipmentDialog } = await import("@/app/(app)/router/equipment/add-equipment-dialog");

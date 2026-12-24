@@ -24,6 +24,8 @@ let parts: Record<string, unknown>[] = [];
 let sampled: string[][] = [];
 /** What each part's inspect reports as mounted. */
 let mounts: Record<string, { name: string; destination: string; rw: boolean }[]> = {};
+/** The parts whose inspect fails. */
+let unread: string[] = [];
 /** How long a `du` takes, and how many ran at once at the peak. */
 let duDelayMs = 0;
 let duActive = 0;
@@ -40,7 +42,10 @@ const driver = {
         sampled.push(ids);
         return new Map(ids.map((id) => [id, { cpuPercent: 1, memUsage: 100 }]));
     },
-    inspect: async (id: string) => ({ mounts: mounts[id] ?? [], sizeRw: 10, sizeRootFs: 100 }),
+    inspect: async (id: string) => {
+        if (unread.includes(id)) throw new Error("inspect failed");
+        return { mounts: mounts[id] ?? [], sizeRw: 10, sizeRootFs: 100 };
+    },
     dispose: async () => undefined
 };
 
@@ -93,6 +98,7 @@ beforeEach(() => {
     parts = [part("c1", "web")];
     sampled = [];
     mounts = {};
+    unread = [];
     held.clear();
     duDelayMs = 0;
     duActive = 0;
@@ -182,5 +188,15 @@ describe("measuring Polaris without waiting on what is already known", () => {
         expect(duPeak).toBeLessThanOrEqual(4);
         expect(footprint.volumeBytes).toBe(4 * 1024);
         expect(footprint.diskComplete).toBe(true);
+    });
+
+    it("calls the disk figure a floor when a part could not be inspected", async () => {
+        parts = [part("c1", "web"), part("c2", "postgres")];
+        unread = ["c2"];
+        finish();
+        const footprint = await readPolarisFootprint(true);
+
+        expect(footprint.parts.map((one) => one.writableBytes)).toEqual([10, null]);
+        expect(footprint.diskComplete).toBe(false);
     });
 });

@@ -10,11 +10,15 @@
  * - "waiting": the server is not answering yet; the boundary shows the calm
  *   "updating / reconnecting" card.
  * - "reloading": the server is back; drafts are written down and the page reloads.
+ *
+ * The reload itself goes through `reloadWhenSafe`: a tab in a call, recording,
+ * or holding unsaved work stays on "none" until that is released, then reloads
+ * on its own without the person asking again.
  */
 
 import { useEffect, useState } from "react";
 import { fetchCurrentBuild, servedBuild } from "@/lib/new-build";
-import { reloadNow } from "@/lib/reload-safety";
+import { reloadWhenSafe } from "@/lib/reload-when-safe";
 import { claimStaleReload, staleBuildKind } from "@/lib/stale-build";
 import { updateInProgress } from "@/lib/update-in-progress";
 import {
@@ -54,6 +58,7 @@ export function useRestartRecovery(error: (Error & { digest?: string }) | null |
         setUpdating(updatingAtStart);
         let cancelled = false;
         let timer: ReturnType<typeof setTimeout> | undefined;
+        let stopHolding: (() => void) | undefined;
         waitingSince ??= Date.now();
         const started = waitingSince;
         let sawDown = false;
@@ -77,21 +82,26 @@ export function useRestartRecovery(error: (Error & { digest?: string }) | null |
                 return;
             }
             waitingSince = null;
-            if (
-                verdict === "reload" &&
-                claimStaleReload(`restart:${probe ?? "same"}`, RESTART_RELOAD_LIMIT)
-            ) {
-                setState("reloading");
-                reloadNow();
+            if (verdict !== "reload") {
+                setState("none");
                 return;
             }
-            setState("none");
+            // The server is back. A tab that is in a call, recording or holding
+            // unsaved work is not reloaded for it: the card shows its usual
+            // retry, and the reload happens by itself once nothing is held.
+            stopHolding = reloadWhenSafe({
+                claim: () => claimStaleReload(`restart:${probe ?? "same"}`, RESTART_RELOAD_LIMIT),
+                onHeld: () => setState("none"),
+                onReloading: () => setState("reloading"),
+                onRefused: () => setState("none")
+            });
         };
         void look();
 
         return () => {
             cancelled = true;
             if (timer) clearTimeout(timer);
+            stopHolding?.();
         };
     }, [watch, error]);
 

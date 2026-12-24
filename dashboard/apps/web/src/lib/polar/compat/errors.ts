@@ -16,7 +16,7 @@
  * Pure.
  */
 
-import { classifyProviderFailure } from "@/lib/polar/provider-failure";
+import { classifyProviderFailure, PLAN_LIMIT_MESSAGE, usageLimitOf } from "@/lib/polar/provider-failure";
 
 /** The Anthropic error types and the status each is sent with. */
 export const ERROR_STATUS = {
@@ -113,6 +113,15 @@ export interface FailedModel {
 }
 
 function providerErrorOf(error: unknown): CompatError {
+    const limit = usageLimitOf(error);
+    if (limit) {
+        const what = limit.plan ? PLAN_LIMIT_MESSAGE : "The model provider's limit is reached";
+        return compatError(
+            "rate_limit_error",
+            `${what}, resets at ${new Date(limit.resetAt).toISOString()}.`,
+            Math.ceil((limit.resetAt - Date.now()) / 1000)
+        );
+    }
     const failure = classifyProviderFailure(error);
     switch (failure.kind) {
         case "key":

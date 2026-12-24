@@ -9,7 +9,7 @@ import type { LockInfo } from "@/lib/access-lock-service";
 
 /** A principal choosable in the ACL editor. */
 export interface AccessPrincipal {
-    type: "user" | "group";
+    type: "user" | "group" | "org";
     id: string;
     label: string;
     sublabel?: string;

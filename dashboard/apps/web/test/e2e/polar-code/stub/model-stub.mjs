@@ -1,6 +1,6 @@
 /**
  * A deterministic model for the Polar Code browser test: an OpenAI-compatible
- * (`/v1/chat/completions`) and Anthropic-compatible (`/v1/messages`) endpoint
+ * (`/v1/chat/completions` and Codex's `/v1/responses`) and Anthropic-compatible (`/v1/messages`) endpoint
  * that answers by rule instead of by model, and records every request it gets.
  *
  * The agent in the session is pointed at it through its normal provider
@@ -239,6 +239,45 @@ async function anthropicReply(req, res, body, plan) {
     res.end();
 }
 
+/** A Responses API request's `input` items as the chat messages the rest of this stub reads. */
+function responsesMessages(input) {
+    if (!Array.isArray(input)) return [];
+    return input.flatMap((item) => {
+        if (item?.type === "function_call_output") return [{ role: "tool", content: String(item.output ?? "") }];
+        if (item?.type === "message" || typeof item?.role === "string") return [{ role: item.role, content: item.content }];
+        return [];
+    });
+}
+
+/** Stream the reply the Responses way, which is what Codex speaks. */
+async function responsesReply(req, res, body, plan) {
+    const id = `resp_e2e_${Date.now()}`;
+    const itemId = `msg_e2e_${Date.now()}`;
+    const text = plan.words.join("");
+    const usage = { input_tokens: 10, input_tokens_details: { cached_tokens: 0 }, output_tokens: 10, output_tokens_details: { reasoning_tokens: 0 }, total_tokens: 20 };
+    const base = { id, object: "response", model: body.model ?? MODEL };
+    const done = { id: itemId, type: "message", status: "completed", role: "assistant", content: [{ type: "output_text", text, annotations: [] }] };
+    if (body.stream === false) {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ ...base, status: "completed", output: [done], usage }));
+        return;
+    }
+    res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
+    sse(res, { type: "response.created", response: { ...base, status: "in_progress", output: [] } }, "response.created");
+    sse(res, { type: "response.output_item.added", output_index: 0, item: { id: itemId, type: "message", status: "in_progress", role: "assistant", content: [] } }, "response.output_item.added");
+    sse(res, { type: "response.content_part.added", item_id: itemId, output_index: 0, content_index: 0, part: { type: "output_text", text: "", annotations: [] } }, "response.content_part.added");
+    for (const word of plan.words) {
+        if (res.destroyed) return;
+        sse(res, { type: "response.output_text.delta", item_id: itemId, output_index: 0, content_index: 0, delta: word }, "response.output_text.delta");
+        if (plan.delayMs) await new Promise((resolve) => setTimeout(resolve, plan.delayMs));
+    }
+    sse(res, { type: "response.output_text.done", item_id: itemId, output_index: 0, content_index: 0, text }, "response.output_text.done");
+    sse(res, { type: "response.content_part.done", item_id: itemId, output_index: 0, content_index: 0, part: done.content[0] }, "response.content_part.done");
+    sse(res, { type: "response.output_item.done", output_index: 0, item: done }, "response.output_item.done");
+    sse(res, { type: "response.completed", response: { ...base, status: "completed", output: [done], usage } }, "response.completed");
+    res.end();
+}
+
 function planFor(body, messages) {
     const text = lastUserText(messages);
     // Only the agent's own turn offers tools. The side calls an agent makes
@@ -295,6 +334,9 @@ const server = createServer(async (req, res) => {
         }
         const raw = await readBody(req);
         const body = raw ? JSON.parse(raw) : {};
+        // A Responses request carries `input`; the record and the rules below
+        // read it as the chat messages every other request has.
+        if (path.endsWith("/responses") && !Array.isArray(body.messages)) body.messages = responsesMessages(body.input);
         record(path, body);
         const messages = Array.isArray(body.messages) ? body.messages : [];
         const plan = planFor(body, messages);
@@ -308,6 +350,7 @@ const server = createServer(async (req, res) => {
             if (!res.writableEnded) aborts.push({ at: Date.now(), path, tag: plan.tag });
         });
         if (path.endsWith("/chat/completions")) await openaiReply(req, res, body, plan);
+        else if (path.endsWith("/responses")) await responsesReply(req, res, body, plan.tool ? { ...plan, words: [answerFor(lastUserText(messages))] } : plan);
         else if (path.endsWith("/messages") || path.endsWith("/messages/count_tokens")) {
             if (path.endsWith("count_tokens")) {
                 res.writeHead(200, { "content-type": "application/json" });

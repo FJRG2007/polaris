@@ -22,6 +22,7 @@
  * itself is the moment a lock somewhere grows an "On".
  */
 
+import { OnNetwork } from "../on-network";
 import { ruleToneClass } from "@polaris/ui/automation-rules";
 import * as actions from "../actions";
 import * as kinds from "../../lib/device-kinds";
@@ -41,6 +42,8 @@ import { AirControls, FilterChip } from "./air-controls";
 import { ClimateControls } from "./climate-controls";
 import { LightControls } from "./light-controls";
 import { ApplianceControls } from "./appliance-controls";
+import { TvControls } from "./tv-controls";
+import type { RemoteAct } from "./tv-remote";
 import { LitterControls } from "./litter-controls";
 import { SwitchSettings } from "./switch-settings";
 import { ProfileControls } from "./profile-controls";
@@ -75,6 +78,7 @@ import {
     DoorOpen,
     Droplets,
     Gauge,
+    Gamepad2,
     Lightbulb,
     Loader2,
     Lock,
@@ -91,6 +95,7 @@ import {
     Thermometer,
     ToggleRight,
     Refrigerator,
+    Tv,
     WashingMachine,
     Wind
 } from "lucide-react";
@@ -123,7 +128,10 @@ const ACTION_ICONS: Record<DeviceAction, typeof Lock> = {
     pause: Pause,
     resume: Play,
     dump: Trash2,
-    "reset-deodorizer": RotateCcw
+    "reset-deodorizer": RotateCcw,
+    // Drawn by the TV remote, never as buttons of their own.
+    press: Gamepad2,
+    launch: Gamepad2
 };
 
 /** What each sort of device looks like in a list. A row of doors and a row of
@@ -138,11 +146,13 @@ const KIND_ICONS: Record<kinds.DeviceKind, typeof Lock> = {
     switch: ToggleRight,
     outlet: Plug,
     light: Lightbulb,
+    remote: Gamepad2,
     sensor: Gauge,
     appliance: CookingPot,
     litter: Cat,
     machine: WashingMachine,
-    equipment: Refrigerator
+    equipment: Refrigerator,
+    tv: Tv
 };
 
 /** The one button that gets the weight. Locking up is what people came to
@@ -193,7 +203,7 @@ export function DeviceControls({
     device: DeviceView;
     canControl: boolean;
     busy: DeviceAction | null;
-    onAct: (action: DeviceAction, command?: DeviceCommand) => void;
+    onAct: RemoteAct;
     /** The panel's version, where a kind has more than fits on a row. */
     detailed?: boolean;
     className?: string;
@@ -250,6 +260,18 @@ export function DeviceControls({
     if (kinds.deviceKind(device.kind) === "litter") {
         return (
             <LitterControls
+                device={device}
+                canControl={canControl}
+                busy={busy}
+                onAct={onAct}
+                detailed={detailed}
+                className={className}
+            />
+        );
+    }
+    if (kinds.deviceKind(device.kind) === "tv") {
+        return (
+            <TvControls
                 device={device}
                 canControl={canControl}
                 busy={busy}
@@ -441,18 +463,21 @@ export function DevicePanel({
         [used, format.preferences.timeZone]
     );
 
-    const act = async (action: DeviceAction, command?: DeviceCommand) => {
-        if (!device) return;
+    /** Whether it landed; a refusal is shown here. */
+    const act = async (action: DeviceAction, command?: DeviceCommand): Promise<boolean> => {
+        if (!device) return false;
         setBusy(action);
         setError("");
         try {
             await onAct(device, action, command);
             // The account's own log is where the entry comes from, and it arrives
             // a moment behind the press, so the history is asked again rather than
-            // written to here.
-            await load();
+            // written to here. A remote's key leaves no entry.
+            if (action !== "press") await load();
+            return true;
         } catch (caught) {
             setError(caught instanceof Error ? caught.message : t("devicePanel.failed"));
+            return false;
         } finally {
             setBusy(null);
         }
@@ -537,9 +562,7 @@ export function DevicePanel({
                                                     device={device}
                                                     canControl={canControl}
                                                     busy={busy}
-                                                    onAct={(action, command) =>
-                                                        void act(action, command)
-                                                    }
+                                                    onAct={act}
                                                     detailed
                                                 />
                                                 <p className="text-xs text-foreground-subtle">
@@ -583,6 +606,12 @@ export function DevicePanel({
                                                                 }}
                                                             />
                                                         ))}
+                                                        <OnNetwork
+                                                            mac={lan.networks[0]!.details.mac}
+                                                            address={
+                                                                lan.networks[0]!.details.address
+                                                            }
+                                                        />
                                                         {lan.shared && (
                                                             <p className="text-xs text-foreground-subtle">
                                                                 {t("devicesView.sharedAddress", {
@@ -614,6 +643,7 @@ export function DevicePanel({
                                             <AutoOffShortcut
                                                 key={`${section}:${device.id}`}
                                                 device={device}
+                                                devices={devices}
                                                 canManage={canManage}
                                                 canControl={canControl}
                                             />

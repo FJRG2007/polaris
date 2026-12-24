@@ -157,6 +157,12 @@ export interface AppComposeTemplate {
     /** Handed the machine's NVIDIA cards when the server it lands on has any,
      *  and run on the CPU where it has none. */
     gpu?: boolean;
+    /** Runs on the host's own network instead of an isolated one, with nothing
+     *  published and no route: for the Matter bridge alone, whose device
+     *  discovery is multicast and never crosses a container network. Honored
+     *  only where the host daemon says it can (`hostNetwork`), and only for the
+     *  image the daemon recognizes as Polaris's own. */
+    hostNetwork?: boolean;
 }
 
 export interface AppManifest {
@@ -1350,7 +1356,10 @@ export const POLARIS_APP_CATALOG: readonly AppManifest[] = [
             ],
             // The fabric itself: losing it is every Matter camera added again.
             volumes: [{ name: "data", mountPath: "/data", label: "Matter fabric" }], // i18n-ignore
-            ports: [{ container: 5590, protocol: "http", label: "Bridge API" }] // i18n-ignore
+            ports: [{ container: 5590, protocol: "http", label: "Bridge API" }], // i18n-ignore
+            // Matter finds a device by multicast on the network the machine is
+            // on, which a container network never carries.
+            hostNetwork: true
         }
     },
     {

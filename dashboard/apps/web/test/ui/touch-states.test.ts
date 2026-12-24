@@ -54,7 +54,8 @@ describe("touch states", () => {
 
     it("leave the phone composer's + bare at rest and fill it only while pressed", () => {
         const composer = readFileSync(resolve(WEB, "src/app/(app)/chat/composer.tsx"), "utf8");
-        const button = composer.slice(composer.indexOf("aria-label={t(\"attachSheet.title\")}"));
+        const label = `aria-label={t(attaching ? "attachSheet.close" : "attachSheet.title")}`;
+        const button = composer.slice(composer.indexOf(label));
         const className = button.match(/className="([^"]*)"/)?.[1] ?? "";
         expect(className).toContain("rounded-full");
         const classes = className.split(/\s+/);

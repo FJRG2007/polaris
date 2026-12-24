@@ -63,11 +63,15 @@ The following constants can be overwritten:
 
 Windows has its own icon file format that bundles together multiple icon sizes.
 App icons are located in `app/channels/<channel_name>/icon/no-padding`.
-The `.ico` files are generated using imagemagick:
+The `oss` and `stable` icons, including their `.ico` files, and the images in
+`installer-images` are rendered by a script that needs Python 3 and Pillow:
 
 ```shell
-convert 16x16.png 32x32.png 48x48.png 64x64.png 256x256.png icon.ico
+python script/render_app_icon.py
 ```
+
+It also renders the macOS dock icon and the glyph of the stable `AppIcon.icon`.
+The other channels keep their own artwork.
 
 Note that sizes above 256x256 are not supported.
 See the [Inno Setup docs](https://jrsoftware.org/ishelp/index.php?topic=setup_setupiconfile).

@@ -32,6 +32,7 @@ import {
     getUserSecurity,
     securityProfileOwesKey,
     securityProfileRequiresKey,
+    sessionOpenedWithPasskey,
     twoFactorEnabled
 } from "@polaris/auth";
 import {
@@ -205,7 +206,11 @@ export async function owesPhishingResistantSignIn(
             where: { sessionId },
             select: { newDeviceRule: true, signInMethod: true }
         }));
-    if (fromNewDevice?.newDeviceRule === "passkey" && fromNewDevice.signInMethod !== "passkey")
+    if (
+        fromNewDevice?.newDeviceRule === "passkey" &&
+        fromNewDevice.signInMethod !== "passkey" &&
+        !(await sessionOpenedWithPasskey(sessionId))
+    )
         return true;
     // The account's own advanced protection asks the same of new sign-ins,
     // whatever the instance requires.
@@ -220,11 +225,7 @@ export async function owesPhishingResistantSignIn(
         (await prisma.user.findUnique({ where: { id: userId }, select: { isAdmin: true } }))
             ?.isAdmin === true;
     if (!phishingResistantApplies(scope, admin)) return false;
-    const state = await prisma.sessionState.findUnique({
-        where: { sessionId },
-        select: { signInMethod: true }
-    });
-    return state?.signInMethod !== "passkey";
+    return !(await sessionOpenedWithPasskey(sessionId));
 }
 
 /** Whether the policy asks this account for passkey sign-ins at all. */

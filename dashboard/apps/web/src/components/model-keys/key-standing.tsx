@@ -44,7 +44,7 @@ const TONE: Record<KeyState, "success" | "warning" | "danger"> = {
     limit_month: "warning"
 };
 
-const REASONS = ["key", "credit", "paid", "rate", "busy", "down", "model"] as const;
+const REASONS = ["key", "credit", "paid", "rate", "busy", "down", "model", "signin"] as const;
 
 /** The badge, and for a cool-down when it ends and why. */
 export function KeyStanding({
@@ -68,13 +68,18 @@ export function KeyStanding({
             <Badge variant={TONE[status.state]} className="min-w-0 max-w-full" title={label}>
                 <span className="truncate">{label}</span>
             </Badge>
-            {!compact && status.until ? (
+            {!compact && status.until && status.reason !== "signin" ? (
                 <span
                     className="max-w-full truncate text-xs text-muted-foreground"
                     title={reason ?? undefined}
                 >
                     {t("modelKeys.status.until")} <RelativeTime iso={status.until} tense="future" />
                     {reason ? ` - ${reason}` : null}
+                </span>
+            ) : null}
+            {!compact && status.reason === "signin" && reason ? (
+                <span className="max-w-full truncate text-xs text-muted-foreground" title={reason}>
+                    {reason}
                 </span>
             ) : null}
             {status.probe ? <ProbeLine probe={status.probe} compact={compact} /> : null}

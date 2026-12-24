@@ -71,14 +71,22 @@ interface Watch {
 const watches = new Map<string, Watch>();
 let started = false;
 
-/** Everything about a camera that, if changed, means the loop has to restart. */
-function signatureOf(camera: {
+/**
+ * Everything about a camera that, if changed, means the loop has to restart.
+ *
+ * Only what the subscription is made with. Not the row's `updatedAt`: the
+ * availability sweep writes "seen just now" every minute, so every camera was
+ * dropped and subscribed again every minute, losing what it reported in between
+ * and leaving abandoned subscriptions behind on the camera.
+ */
+export function signatureOf(camera: {
     address: string;
     onvifPort: number | null;
     username: string | null;
+    /** New whenever the password is written again. */
+    secretNonce: Uint8Array | null;
     detector: string;
     enabled: boolean;
-    updatedAt: Date;
 }): string {
     return [
         camera.address,
@@ -86,7 +94,7 @@ function signatureOf(camera: {
         camera.username,
         camera.detector,
         camera.enabled,
-        camera.updatedAt.toISOString()
+        camera.secretNonce ? Array.from(camera.secretNonce).join(",") : ""
     ].join("|");
 }
 
@@ -243,7 +251,7 @@ async function reconcile(): Promise<void> {
                   username: true,
                   detector: true,
                   enabled: true,
-                  updatedAt: true,
+                  secretNonce: true,
                   installedAppId: true
               }
           });

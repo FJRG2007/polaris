@@ -14,4 +14,6 @@
     <string name="clock_format_system">System</string>
     <string name="clock_format_12">12-hour</string>
     <string name="clock_format_24">24-hour</string>
+    <string name="festival_christmas_greeting">Feliz Natal</string>
+    <string name="festival_new_year_greeting">Feliz Ano Novo</string>
 </resources>

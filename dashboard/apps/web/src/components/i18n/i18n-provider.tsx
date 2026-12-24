@@ -20,7 +20,15 @@ import type { Namespace, NamespaceTranslator } from "@/lib/i18n/types";
 import { readLocaleCookie, writeLocaleCookie } from "@/lib/i18n/cookie";
 import { DirectionProvider, UiStringsProvider, type UiStrings } from "@polaris/ui";
 import { I18nContext } from "@polaris/ui/i18n";
-import { Fragment, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+    Fragment,
+    useContext,
+    useEffect,
+    useMemo,
+    useState,
+    useSyncExternalStore,
+    type ReactNode
+} from "react";
 import { SHOWS_KEYS, withFallback } from "@/lib/i18n/fallback";
 import { reportMissing, rescuedCatalog, rescueVersion, subscribeRescue } from "./message-rescue";
 import { setActionFailureText } from "@/lib/run-action";
@@ -87,6 +95,8 @@ function UiWords({ children }: { children: ReactNode }) {
             close: t("ui.close"),
             showPassword: t("ui.showPassword"),
             hidePassword: t("ui.hidePassword"),
+            generatePassword: t("ui.generatePassword"),
+            passwordGenerated: t("ui.passwordGenerated"),
             noData: t("ui.noData"),
             noDataInRange: t("ui.noDataInRange"),
             seriesAverage: t("ui.seriesAverage"),

@@ -11,6 +11,11 @@
  *
  * Every row is a link, because the next thing anybody wants after "this one is
  * eating the machine" is that container's logs.
+ *
+ * A service's helpers (`container-groups.ts`) are rolled into its row rather
+ * than listed beside it: their load is added to its own, and a helper that is
+ * down is named under the row instead of hiding behind a healthy-looking main
+ * container.
  */
 
 import Link from "next/link";
@@ -20,6 +25,12 @@ import { Badge, Button, Skeleton, cn } from "@polaris/ui";
 import { useLiveResource } from "@/components/use-live-resource";
 import { formatAge, STALE_AFTER_MS } from "@/app/(app)/apps/containers/freshness";
 import type { ContainerRow, HostSnapshot } from "@/app/(app)/apps/containers/types";
+import {
+    downPart,
+    groupContainers,
+    sumReadings,
+    sumRunning
+} from "@/app/(app)/apps/containers/container-groups";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { containerStateLabel } from "@/app/(app)/apps/containers/container-words";
 
@@ -42,8 +53,27 @@ export function ServerWorkload({ connectionId }: { connectionId: string }) {
         select: (body) => body as HostSnapshot
     });
 
-    const containers = [...(data?.containers ?? [])].sort(byWeight);
-    const running = containers.filter((container) => container.state === "running");
+    // One line per service: its helpers' load is added to it, and they are listed
+    // one by one in the Containers table.
+    const containers = groupContainers(data?.containers ?? [])
+        .map((group) => {
+            const all = [group.main, ...group.helpers];
+            return {
+                ...group.main,
+                cpuPercent: sumRunning(all, (row) => row.cpuPercent),
+                memUsage: sumRunning(all, (row) => row.memUsage),
+                // What is known still places a service with a reading missing.
+                weight: {
+                    ...group.main,
+                    cpuPercent: sumReadings(all.map((row) => row.cpuPercent)),
+                    memUsage: sumReadings(all.map((row) => row.memUsage))
+                },
+                helpers: group.helpers.length,
+                down: downPart(group)
+            };
+        })
+        .sort((a, b) => byWeight(a.weight, b.weight));
+    const running = containers.filter((container) => container.down === null);
     const age = data?.statsAt ? Date.now() - data.statsAt : null;
 
     return (
@@ -53,7 +83,10 @@ export function ServerWorkload({ connectionId }: { connectionId: string }) {
                     {t("workload.title")}
                     {data ? (
                         <span className="ms-1.5 text-muted-foreground">
-                            {t("workload.running", { running: running.length, total: containers.length })}
+                            {t("workload.running", {
+                                running: running.length,
+                                total: containers.length
+                            })}
                         </span>
                     ) : null}
                 </h2>
@@ -126,12 +159,20 @@ function ContainerLine({
     connectionId,
     memTotal
 }: {
-    container: ContainerRow;
+    container: ContainerRow & { helpers: number; down: ContainerRow | null };
     connectionId: string;
     /** What the machine has, so a container's memory reads as a share of it. */
     memTotal: number | null;
 }) {
     const tc = useTranslations("containers");
+    const { down } = container;
+    const helperDown =
+        down && down.id !== container.id
+            ? { name: down.name, state: containerStateLabel(tc, down.state) }
+            : null;
+    const image = container.helpers
+        ? `${container.image} - ${tc("helpers.count", { count: container.helpers })}`
+        : container.image;
     const share = memTotal && container.memUsage !== null ? container.memUsage / memTotal : null;
     return (
         <li>
@@ -144,9 +185,18 @@ function ContainerLine({
                     <span className="truncate font-medium" title={container.name}>
                         {container.name}
                     </span>
-                    <span className="truncate text-muted-foreground" title={container.image}>
-                        {container.image}
+                    <span className="truncate text-muted-foreground" title={image}>
+                        {image}
                     </span>
+                    {helperDown ? (
+                        <span
+                            className="flex min-w-0"
+                            title={`${helperDown.name}: ${helperDown.state}`}
+                        >
+                            <span className="truncate">{helperDown.name}</span>
+                            <span className="shrink-0 whitespace-pre">{`: ${helperDown.state}`}</span>
+                        </span>
+                    ) : null}
                 </span>
                 {container.state === "running" ? null : (
                     <Badge variant="neutral">{containerStateLabel(tc, container.state)}</Badge>
@@ -161,7 +211,12 @@ function ContainerLine({
                     {/* The bar is the only thing here that says "of the machine".
                         Without it a container using 400 MB reads the same on a
                         1 GB box and a 64 GB one. */}
-                    <span className={cn("h-1 w-full overflow-hidden rounded-full bg-border", share === null && "opacity-0")}>
+                    <span
+                        className={cn(
+                            "h-1 w-full overflow-hidden rounded-full bg-border",
+                            share === null && "opacity-0"
+                        )}
+                    >
                         <span
                             className="block h-full rounded-full bg-primary"
                             style={{ width: `${Math.min(100, Math.max(1, (share ?? 0) * 100))}%` }}

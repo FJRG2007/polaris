@@ -26,7 +26,8 @@ import * as core from "@polaris/core";
 import { useMail } from "./mail-shell";
 import type { UnreadHandle } from "@/lib/mailbox/unread-overlay";
 import { ThreadView } from "./thread-view";
-import { PickFace } from "./pick-face";
+import { PickFace } from "@/components/pick-face";
+import { SenderFace } from "./sender-face";
 import { isTouch, useLongPress } from "./use-long-press";
 import { MailSearch } from "./mail-search";
 import { mailOptionLabel } from "./option-label";
@@ -73,6 +74,7 @@ import * as droppedItems from "@/lib/polar/dropped-items";
 import {
     useCallback,
     useEffect,
+    useLayoutEffect,
     useMemo,
     useRef,
     useState,
@@ -1571,6 +1573,28 @@ export function MailView({
      */
     const reading = Boolean(openThreadId) && (opened.loading || openThread !== null);
 
+    // A list that is hidden while a message is read (a phone, or the full
+    // layout) loses its scroll position with its box. Kept when the message
+    // opens and put back before the list is painted again, so Back returns to the
+    // row that was being looked at rather than to the top.
+    const listScroll = useRef(0);
+    const wasReading = useRef(false);
+    useLayoutEffect(() => {
+        if (reading === wasReading.current) return;
+        wasReading.current = reading;
+        if (reading) return;
+        if (pane.current) pane.current.scrollTop = listScroll.current;
+    }, [reading]);
+    useEffect(() => {
+        const box = pane.current;
+        if (!box) return;
+        const keep = () => {
+            listScroll.current = box.scrollTop;
+        };
+        box.addEventListener("scroll", keep, { passive: true });
+        return () => box.removeEventListener("scroll", keep);
+    }, []);
+
     /**
      * The menu a right click opens on a row, opened on the first row picked -
      * for a phone, which has no right click and whose held finger picks.
@@ -2839,8 +2863,7 @@ function ThreadRow({
                     sender and in Sent is who it went to. */}
                 <PickFace
                     className="mt-0.5"
-                    name={faceOf(thread, mine).name}
-                    address={faceOf(thread, mine).address}
+                    face={<SenderFace name={faceOf(thread, mine).name} address={faceOf(thread, mine).address} />}
                     picked={picked}
                     label={
                         thread.subject

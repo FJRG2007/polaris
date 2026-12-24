@@ -37,10 +37,14 @@ import {
 import { useRouter } from "next/navigation";
 import { pollWhileVisible, useToast } from "@polaris/ui";
 import { runAction } from "@/lib/run-action";
-import { ConversationList } from "@/lib/chat/conversation-list";
+import { ConversationList, withWaiting } from "@/lib/chat/conversation-list";
+import { useChatUnread } from "@/components/chat-unread";
 import * as polls from "./chat-reads";
 import * as readMarks from "@/lib/chat/read-marks";
 import { keptList, keptSet } from "./kept-identity";
+
+/** Where an administrator changes the chat's limits for everybody. */
+export const CHAT_SETTINGS_HREF = "/admin/apps/chat/settings";
 
 /**
  * What this account may do in the chat beyond reading and writing in it.
@@ -60,6 +64,9 @@ export interface ChatAllowances {
     readonly attach: boolean;
     /** Be in a call. */
     readonly call: boolean;
+    /** Change the chat's own settings for everybody (an administrator): the
+     *  size limit a refused file names is offered as a link. */
+    readonly settings?: boolean;
     /** Create a meeting anybody holding the link can join. Held by nobody until
      *  an operator grants it - it is the one thing in Chat that reaches outside
      *  Polaris. */
@@ -271,6 +278,12 @@ export function ChatProvider({
     const [activeSpaceId, setActiveSpaceId] = useState<string | null>(null);
 
     const keptLists = useRef<KeptLists | null>(null);
+    // What the badge knows per conversation, read by the first paint below -
+    // see `withWaiting`. A ref: the seed is drawn once, and the server's answer
+    // replaces it however the badge moves meanwhile.
+    const badge = useChatUnread();
+    const badgeWaiting = useRef(badge.waiting);
+    badgeWaiting.current = badge.waiting;
     // Before the outbox flusher's effect, which may send at once.
     useEffect(() => {
         configureSealedChat(sealed ? viewerId : null, { held: sealedHeld });
@@ -403,7 +416,9 @@ export function ChatProvider({
             const current = new AbortController();
             channelsRead.current = current;
             void polls
-                .channelList(AbortSignal.any([current.signal, AbortSignal.timeout(LISTS_TIMEOUT_MS)]))
+                .channelList(
+                    AbortSignal.any([current.signal, AbortSignal.timeout(LISTS_TIMEOUT_MS)])
+                )
                 .then((result) => {
                     if (current.signal.aborted) return;
                     if (!receiveChannels(result.channels, ticket)) return;
@@ -471,7 +486,7 @@ export function ChatProvider({
         keptLists.current = lists;
         chatStore.setOwner(viewerId);
         const draw = (kept: KeptLists) => {
-            list.current!.seed(kept.channels);
+            list.current!.seed(withWaiting(kept.channels, badgeWaiting.current));
             redraw();
             setSpaces(kept.spaces);
             setCategories(kept.categories);

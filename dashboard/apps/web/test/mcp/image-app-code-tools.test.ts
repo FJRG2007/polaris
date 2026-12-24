@@ -5,7 +5,6 @@
  * An owner's Polar connection lists `games_console` under the games category.
  */
 
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
@@ -29,6 +28,7 @@ import { mcpTools } from "@/lib/mcp/catalog";
 import { connectInProcess } from "@/lib/mcp/in-process";
 import { registerRuntimeApps } from "@/lib/apps/runtime-apps";
 import { catalogViews } from "@/lib/apps/runtime-catalog";
+import { readAppPackage } from "../../../../scripts/app-package.mjs";
 
 const ISSUED = "2026-12-01T00:00:00.000Z";
 let entry: Record<string, unknown>;
@@ -38,9 +38,7 @@ beforeAll(async () => {
     const { catalogEntry } = (await import(writer)) as {
         catalogEntry: (...args: unknown[]) => Record<string, unknown>;
     };
-    const pkg = JSON.parse(
-        readFileSync(join(__dirname, "../../../game-servers/package.json"), "utf8")
-    ) as unknown;
+    const pkg = readAppPackage(join(__dirname, "../../../game-servers/package.json")) as unknown;
     entry = catalogEntry(
         pkg,
         { file: "game-servers.zip", digest: `sha256:${"a".repeat(64)}`, size: 4096 },

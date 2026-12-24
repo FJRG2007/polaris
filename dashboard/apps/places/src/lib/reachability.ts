@@ -367,6 +367,7 @@ export async function sweepCameraReachability(): Promise<ReachabilitySweep> {
             activeRoute: true,
             routeChangedAt: true,
             rtspPort: true,
+            onvifPort: true,
             offlineSince: true,
             offlineReportedAt: true,
             address: true,
@@ -397,8 +398,15 @@ export async function sweepCameraReachability(): Promise<ReachabilitySweep> {
             // same reason it would for a camera that had gone dark - and telling
             // somebody a camera they have never seen a picture from has "stopped
             // answering" is both wrong and the thing they can least act on.
-            if (relay.serving && !relay.serving.has(streamName(camera.id, PROBE_QUALITY)))
-                return { camera, reachable: null as boolean | null };
+            if (relay.serving && !relay.serving.has(streamName(camera.id, PROBE_QUALITY))) {
+                // Except a camera that moved: the relay could not start it at
+                // the address it was stored with, so it was never served, and
+                // without looking for it by its hardware address it would never
+                // be served again. Found somewhere new, it is moved and asked.
+                const moved = await relocateCamera(relay.endpoint, camera);
+                if (!moved) return { camera, reachable: null as boolean | null };
+                return { camera, reachable: await withTimeout(answers(relay.endpoint, camera.id)) };
+            }
             const reachable = await withTimeout(answers(relay.endpoint, camera.id));
             if (reachable) return { camera, reachable };
             // Quiet at the address it was stored with. If the network handed it

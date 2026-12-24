@@ -10,11 +10,19 @@ import { readFileSync } from "node:fs";
  * be published after the tag: a server that updated in that window had its pages
  * checked against a build GitHub had no manifest for yet, and the new build's
  * files read as changed - the warning and the locked password fields on a server
- * serving exactly what CI built (docs/bugs/BUG-0330).
+ * serving exactly what CI built (docs/bugs/accounts-and-security/BUG-0330).
  */
 
 const workflow = readFileSync(
-    join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", ".github", "workflows", "dashboard-publish.yml"),
+    join(
+        dirname(fileURLToPath(import.meta.url)),
+        "..",
+        "..",
+        "..",
+        ".github",
+        "workflows",
+        "dashboard-publish.yml"
+    ),
     "utf8"
 );
 
@@ -23,7 +31,9 @@ function job(id) {
     const lines = workflow.split("\n");
     const start = lines.findIndex((line) => line === `  ${id}:`);
     assert.ok(start >= 0, `job ${id} exists`);
-    const end = lines.findIndex((line, index) => index > start && /^ {2}[A-Za-z0-9_-]+:\s*$/.test(line));
+    const end = lines.findIndex(
+        (line, index) => index > start && /^ {2}[A-Za-z0-9_-]+:\s*$/.test(line)
+    );
     return lines.slice(start, end < 0 ? undefined : end).join("\n");
 }
 
@@ -46,5 +56,8 @@ test("the dashboard is tagged only once its manifest is published", () => {
 });
 
 test("a dashboard held back for its manifest turns the run red", () => {
-    assert.match(job("tag"), /- name: Report a dashboard held back for its integrity manifest\n\s+if: \$\{\{[^}]*needs\.integrity\.result != 'success'[^}]*\}\}/);
+    assert.match(
+        job("tag"),
+        /- name: Report a dashboard held back for its integrity manifest\n\s+if: \$\{\{[^}]*needs\.integrity\.result != 'success'[^}]*\}\}/
+    );
 });

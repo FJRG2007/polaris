@@ -19,3 +19,10 @@ export const repoAdvice = (
         { input: JSON.stringify(input) },
         signal
     );
+
+export const repoModels = (signal?: AbortSignal) =>
+    readPoll<Answer<typeof agentsActionsModule.repoModelChoicesAction>>(
+        "/api/agents/repo-models",
+        {},
+        signal
+    );

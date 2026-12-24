@@ -17,11 +17,11 @@
 
 import { Button, newOption, Select } from "@polaris/ui";
 import { hostUi } from "@polaris/app-host/client";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { PlaceDialog } from "./place-dialog";
 import { usePlacesT } from "./use-places-t";
 import { choosePlaceAction } from "./actions";
-import { useState, useTransition } from "react";
+import { useState, useTransition, useEffect } from "react";
 import type { PlaceView } from "../lib/place-kinds";
 import { Building2, Factory, House, MapPin, Share2 } from "lucide-react";
 
@@ -50,6 +50,15 @@ export function PlaceSwitcher({
     const [pending, startTransition] = useTransition();
     const [adding, setAdding] = useState(false);
     const [sharing, setSharing] = useState(false);
+
+    // A link from another screen names the place its camera or device is at.
+    const wanted = useSearchParams().get("place");
+    useEffect(() => {
+        if (!wanted || wanted === current.id || !places.some((place) => place.id === wanted))
+            return;
+        // A full load, so every list already on screen is read for that place.
+        void choosePlaceAction(wanted).then(() => window.location.reload());
+    }, [wanted, current.id, places]);
 
     const choose = (id: string) => {
         if (id === "new") {

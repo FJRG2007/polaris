@@ -17,11 +17,13 @@
  * written somewhere else.
  */
 
+import { createHash } from "node:crypto";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { isInlineImage, isWatchableVideo, mimeForName, typeOfFile } from "@/lib/mime";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import { keepChannelForReports, keepForReports } from "./report-files";
+import * as sharedFiles from "./shared-files";
 import {
     AUTOMATIC_TARGET,
     LOCAL_TARGET,
@@ -197,6 +199,8 @@ export interface StoredAttachment {
     readonly captured?: string | null;
     /** Whether the phone draws the reader's name across it, as the sender had it set. */
     readonly watermark?: boolean;
+    /** SHA-256 of the stored bytes (lowercase hex), measured here; see `reuseUpload` in `lib/chat/uploads`. */
+    readonly sha256?: string | null;
 }
 
 /**
@@ -317,6 +321,7 @@ export async function storeAttachment(
         posterConnectionId: still?.connectionId ?? null,
         borrowed: false,
         spoiler,
+        sha256: createHash("sha256").update(file.bytes).digest("hex"),
         ...soundOf(sound)
     };
 }
@@ -491,7 +496,14 @@ export async function describeAttachment(attachmentId: string): Promise<{
     // reader of a chat file passes, rather than at each of them.
     return prisma.chatAttachment.findUnique({
         where: { id: attachmentId, viewOnce: false },
-        select: { name: true, contentType: true, connectionId: true, path: true, size: true, borrowed: true }
+        select: {
+            name: true,
+            contentType: true,
+            connectionId: true,
+            path: true,
+            size: true,
+            borrowed: true
+        }
     });
 }
 
@@ -609,7 +621,9 @@ export async function readStored(
 export async function holdFile(
     from: { connectionId: string | null; path: string },
     folder: string,
-    name: string
+    name: string,
+    /** What is letting go of the original; see `sharedFiles.pathsInUse`. */
+    except: sharedFiles.LettingGo = {}
 ): Promise<{ connectionId: string | null; path: string } | null> {
     const bytes = await readStored(from.connectionId, from.path, `a reported file at ${from.path}`);
     if (!bytes) return null;
@@ -634,16 +648,27 @@ export async function holdFile(
 
     // Only once the new copy exists. The order is what makes this a move that
     // cannot lose the file rather than a delete that usually copies first.
-    const driver = await driverForTarget(from.connectionId ?? LOCAL_TARGET, LOCAL_FOLDER).catch(
-        () => null
-    );
-    if (driver) {
-        try {
-            await driver.delete(from.path).catch(() => undefined);
-        } finally {
-            await driver.dispose().catch(() => undefined);
-        }
-    }
+    // A file another message was sent from is not this report's to take away:
+    // the evidence is its own copy now, and the original goes with its last reader.
+    await sharedFiles
+        .releaseUnused([from.path], except, async () => {
+            const driver = await driverForTarget(
+                from.connectionId ?? LOCAL_TARGET,
+                LOCAL_FOLDER
+            ).catch(() => null);
+            if (!driver) return;
+            try {
+                await driver.delete(from.path).catch(() => undefined);
+            } finally {
+                await driver.dispose().catch(() => undefined);
+            }
+        })
+        .catch((error: unknown) =>
+            console.error(
+                `chat: the original of a reported file at ${from.path} was not removed:`,
+                error
+            )
+        );
 
     return { connectionId: placed.targetId === LOCAL_TARGET ? null : placed.targetId, path };
 }
@@ -712,14 +737,20 @@ export async function discardAttachments(messageId: string): Promise<void> {
     // indexed lookup that finds nothing.
     await keepForReports(held.map((file) => file.id));
 
-    await removeStoredFiles([
-        ...files,
-        // The still goes with the file it is of. Nothing else points at it, and a
-        // thumbnail left on a NAS is a disk that only fills up.
-        ...files
-            .filter((file) => file.posterPath)
-            .map((file) => ({ connectionId: file.posterConnectionId, path: file.posterPath! }))
-    ]);
+    await removeStoredFiles(
+        [
+            ...files,
+            // The still goes with the file it is of. Nothing else points at it, and a
+            // thumbnail left on a NAS is a disk that only fills up.
+            ...files
+                .filter((file) => file.posterPath)
+                .map((file) => ({ connectionId: file.posterConnectionId, path: file.posterPath! }))
+        ],
+        LOCAL_FOLDER,
+        // The rows are deleted after the bytes, so this message's own would hold
+        // its files up forever.
+        { messageId }
+    );
 }
 
 /**
@@ -778,18 +809,37 @@ export function borrowedAttachment(
 export async function removeStoredFiles(
     files: readonly { readonly connectionId: string | null; readonly path: string }[],
     /** Under POLARIS_DATA_DIR, for the files that stayed on this server. */
-    localFolder: string = LOCAL_FOLDER
+    localFolder: string = LOCAL_FOLDER,
+    /** What the caller is itself letting go of; see `pathsInUse`. */
+    except: sharedFiles.LettingGo = {}
 ): Promise<void> {
-    if (files.length === 0) return;
+    // A view-once file already purged: its row keeps a marker, not a path.
+    const stored = files.filter((file) => file.path !== "view-once-spent");
+    if (stored.length === 0) return;
 
-    const byTarget = new Map<string, string[]>();
-    for (const file of files) {
-        // A view-once file already purged: its row keeps a marker, not a path.
-        if (file.path === "view-once-spent") continue;
-        const target = file.connectionId ?? LOCAL_TARGET;
-        byTarget.set(target, [...(byTarget.get(target) ?? []), file.path]);
-    }
+    // A file carried by another message, a staged upload or a scheduled send is
+    // not this caller's to delete: the last one to let go frees it.
+    await sharedFiles.releaseUnused(
+        stored.map((file) => file.path),
+        except,
+        async (unused) => {
+            const free = new Set(unused);
+            const byTarget = new Map<string, string[]>();
+            for (const file of stored) {
+                if (!free.has(file.path)) continue;
+                free.delete(file.path);
+                const target = file.connectionId ?? LOCAL_TARGET;
+                byTarget.set(target, [...(byTarget.get(target) ?? []), file.path]);
+            }
+            await removeFromTargets(byTarget, localFolder);
+        }
+    );
+}
 
+async function removeFromTargets(
+    byTarget: ReadonlyMap<string, readonly string[]>,
+    localFolder: string
+): Promise<void> {
     await Promise.all(
         [...byTarget].map(async ([target, paths]) => {
             const driver = await driverForTarget(target, localFolder).catch(() => null);
@@ -849,15 +899,54 @@ export async function discardChannelFiles(channelIds: readonly string[]): Promis
     const targets = new Set(stored.map((row) => row.connectionId ?? LOCAL_TARGET));
     targets.add((await chatTarget()).id);
 
+    // A file in these folders may be one another conversation was sent from (the
+    // same person sending the same bytes again stores them once). Those stay,
+    // and the folder with them, until their last reader lets go.
+    const folders = channels.map((channelId) => `${ATTACHMENT_ROOT}/${safe(channelId)}`);
+
+    // And the files these conversations were sent from another one's folder: once
+    // nobody outside them reads one, it goes with them rather than staying for good.
+    await removeStoredFiles(await sharedFiles.referencedOutside(folders, channels), LOCAL_FOLDER, {
+        channelIds: channels
+    });
+
+    await sharedFiles.holdingPaths(folders, async (tx) => {
+        const kept = await sharedFiles.keptOutsideChannels(folders, channels, tx);
+        await removeChannelFolders(targets, channels, kept);
+    });
+}
+
+async function removeChannelFolders(
+    targets: ReadonlySet<string>,
+    channels: readonly string[],
+    kept: ReadonlySet<string>
+): Promise<void> {
     await Promise.all(
         [...targets].map(async (target) => {
             const driver = await driverForTarget(target, LOCAL_FOLDER).catch(() => null);
             if (!driver) return;
             try {
                 for (const channelId of channels) {
-                    await driver
-                        .delete(`${ATTACHMENT_ROOT}/${safe(channelId)}`, { recursive: true })
-                        .catch(() => undefined);
+                    const folder = `${ATTACHMENT_ROOT}/${safe(channelId)}`;
+                    if (![...kept].some((path) => path.startsWith(`${folder}/`))) {
+                        await driver.delete(folder, { recursive: true }).catch(() => undefined);
+                        continue;
+                    }
+                    // Everything but what is kept, one entry at a time.
+                    let cursor: string | undefined;
+                    do {
+                        const page = await driver
+                            .list(folder, cursor ? { cursor } : undefined)
+                            .catch(() => null);
+                        if (!page) break;
+                        cursor = page.nextCursor;
+                        for (const entry of page.entries) {
+                            if (kept.has(entry.path)) continue;
+                            await driver
+                                .delete(entry.path, { recursive: true })
+                                .catch(() => undefined);
+                        }
+                    } while (cursor);
                 }
             } finally {
                 await driver.dispose().catch(() => undefined);
@@ -920,7 +1009,10 @@ export async function tidyChatStorage(): Promise<{ removed: number; failed: numb
                 for (const entry of page.entries) {
                     if (entry.kind !== "dir") continue;
                     if (!live.has(entry.name)) {
-                        // The conversation is gone: so is everything in it.
+                        // The conversation is gone, and so is everything in it that
+                        // no other conversation was sent from: a folder somebody
+                        // still reads a file out of stays until that goes too.
+                        if (await sharedFiles.folderHasReaders(entry.path)) continue;
                         await driver
                             .delete(entry.path, { recursive: true })
                             .then(() => {
