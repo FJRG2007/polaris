@@ -7,6 +7,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.IOException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 
 /**
@@ -20,8 +21,8 @@ final class ShowInbox {
     static final int WAIT_S = 25;
     static final int READ_TIMEOUT_MS = (WAIT_S + 10) * 1000;
     private static final long RETRY_MS = 15_000;
-    /** An instance without the route: asked again much later, in case it was updated. */
-    private static final long OLD_INSTANCE_MS = 30 * 60_000;
+    /** An instance without the route, or one refusing the key: asked again much later. */
+    private static final long OLD_INSTANCE_MS = 5 * 60_000;
     /** The least between two asks, whatever the instance answers. */
     private static final long GAP_MS = 2_000;
 
@@ -57,37 +58,42 @@ final class ShowInbox {
     }
 
     private Thread thread;
+    /** This run's own cancel flag: it stays set after the thread is gone, so a late answer opens nothing. */
+    private AtomicBoolean cancelled;
 
     /** Starts listening; does nothing on a TV with no Polaris, or when already listening. */
     void start(Activity home) {
         if (thread != null || !PolarisLink.connected(home)) return;
-        thread = new Thread(() -> listen(home), "polaris-show");
+        AtomicBoolean run = new AtomicBoolean();
+        cancelled = run;
+        thread = new Thread(() -> listen(home, run), "polaris-show");
         thread.start();
     }
 
     /** Stops listening. An answer already on its way is ignored. */
     void stop() {
+        if (cancelled != null) cancelled.set(true);
         if (thread != null) thread.interrupt();
         thread = null;
     }
 
-    private static void listen(Activity home) {
+    private static void listen(Activity home, AtomicBoolean cancelled) {
         PolarisLink link = PolarisLink.load(home);
         if (link == null) return;
-        Thread self = Thread.currentThread();
-        while (!self.isInterrupted()) {
+        while (!cancelled.get()) {
             long pause = GAP_MS;
             try {
                 PolarisFailover.Reply reply = link.inbox();
-                if (self.isInterrupted() || reply.status == 401) return;
-                if (reply.status == 404) pause = OLD_INSTANCE_MS;
+                if (cancelled.get()) return;
+                // A 401 may pass (a key switched off and on again), so it is asked again, seldom.
+                if (reply.status == 404 || reply.status == 401) pause = OLD_INSTANCE_MS;
                 else if (!reply.ok()) pause = RETRY_MS;
                 else {
                     Show show = parse(reply.body);
                     if (show != null) {
                         String url = link.showOrigin() + show.path;
                         home.runOnUiThread(() -> {
-                            if (self.isInterrupted() || home.isFinishing()) return;
+                            if (cancelled.get() || home.isFinishing()) return;
                             home.startActivity(new Intent(home, ShowActivity.class)
                                     .putExtra(ShowActivity.EXTRA_ID, show.id)
                                     .putExtra(ShowActivity.EXTRA_URL, url));

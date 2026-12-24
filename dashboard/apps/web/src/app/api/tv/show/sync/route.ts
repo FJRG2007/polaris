@@ -3,6 +3,7 @@
  * the sender asked of it, about once a second. `ended` closes the page.
  */
 
+import { smallJson } from "@/lib/tv/show/small-json";
 import { z } from "zod";
 import { tvShows, viewedShow } from "@/lib/tv/show/service";
 
@@ -37,7 +38,7 @@ export async function POST(request: Request): Promise<Response> {
     if (show.tvSeenAt !== show.claimedAt && Date.now() - show.tvSeenAt < MIN_GAP_MS) {
         return new Response(null, { status: 429 });
     }
-    const body = bodySchema.safeParse(await request.json().catch(() => null));
+    const body = bodySchema.safeParse(await smallJson(request));
     if (!body.success) return new Response(null, { status: 400 });
     return Response.json(tvShows.sync(show.id, show.keyId, body.data), { headers });
 }

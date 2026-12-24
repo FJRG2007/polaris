@@ -151,7 +151,12 @@ export function CastPanel({
         if (!source) return;
         setStarting(device.id);
         setError(null);
-        const result = await send<{ session: CastSession }>("/api/cast/sessions", { deviceId: device.id, source, title });
+        const result = await send<{ session: CastSession }>("/api/cast/sessions", {
+            deviceId: device.id,
+            source,
+            // As long as the server takes.
+            title: title.slice(0, 200)
+        });
         setStarting(null);
         if (result.ok) {
             setSession(result.data.session);

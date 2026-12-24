@@ -393,7 +393,8 @@ final class PolarisLink {
     void closeShow(String id, boolean failed) throws IOException {
         try {
             String body = new JSONObject().put("id", id).put("failed", failed).toString();
-            failover.request("POST", "/api/tv/inbox", body, token);
+            PolarisFailover.Reply reply = failover.request("POST", "/api/tv/inbox", body, token);
+            if (!reply.ok()) throw new IOException("Refused: " + reply.status);
         } catch (JSONException impossible) {
             throw new IOException("Could not say the show ended", impossible);
         }

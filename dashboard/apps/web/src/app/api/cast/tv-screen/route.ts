@@ -3,6 +3,7 @@
  * own TVs, and hands back the seat to publish it from.
  */
 
+import { smallJson } from "@/lib/tv/show/small-json";
 import { z } from "zod";
 import { NextResponse } from "next/server";
 import { apiUser } from "@/lib/api-session";
@@ -18,7 +19,7 @@ const bodySchema = z.object({ tv: z.string().uuid(), title: z.string().trim().mi
 export async function POST(request: Request): Promise<Response> {
     const user = await apiUser();
     if (user instanceof Response) return user;
-    const body = bodySchema.safeParse(await request.json().catch(() => null));
+    const body = bodySchema.safeParse(await smallJson(request));
     if (!body.success) return showRefusalResponse("notYourTv");
     const throttle = await rateLimit(`tv-show:${user.id}`, 30, 60_000);
     if (!throttle.ok) return showRefusalResponse("tooMany");

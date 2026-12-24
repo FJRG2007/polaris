@@ -602,7 +602,10 @@ export function FilesView({
     const [moveDest, setMoveDest] = useState("");
     const [activity, setActivity] = useState<ActivityItem[]>([]);
     const [archiveTarget, setArchiveTarget] = useState<DriveEntry | null>(null);
-    const [tvTarget, setTvTarget] = useState<DriveEntry | null>(null);
+    // With the connection it was picked in: moving elsewhere must not repoint it.
+    const [tvTarget, setTvTarget] = useState<{ entry: DriveEntry; connection: string } | null>(
+        null
+    );
     const [activityLoading, setActivityLoading] = useState(false);
 
     // Folder weights and archive locks: measured in the background once the
@@ -1637,7 +1640,7 @@ export function FilesView({
                     </ContextMenuItem>
                 ) : null}
                 {!many && entry.kind !== "dir" && tvMediaOf(entry) ? (
-                    <ContextMenuItem onSelect={() => setTvTarget(entry)}>
+                    <ContextMenuItem onSelect={() => setTvTarget({ entry, connection: connectionId })}>
                         <Tv className="size-4" />
                         {t("filesView.menu.showOnTv")}
                     </ContextMenuItem>
@@ -3966,9 +3969,13 @@ export function FilesView({
 
             {tvTarget ? (
                 <ShowOnTvDialog
-                    title={tvTarget.name}
-                    source={{ kind: "drive", connection: connectionId, path: tvTarget.path }}
-                    media={tvMediaOf(tvTarget) ?? undefined}
+                    title={tvTarget.entry.name}
+                    source={{
+                        kind: "drive",
+                        connection: tvTarget.connection,
+                        path: tvTarget.entry.path
+                    }}
+                    media={tvMediaOf(tvTarget.entry) ?? undefined}
                     onClose={() => setTvTarget(null)}
                 />
             ) : null}

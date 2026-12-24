@@ -30,7 +30,8 @@ interface Opened {
 /** What the thing on screen offers the loop: its state, and what it can be told. */
 interface Player {
     report: () => ShowReport;
-    run: (command: ShowCommand) => void;
+    /** False while it cannot act on it yet: the command is then asked again. */
+    run: (command: ShowCommand) => boolean;
 }
 
 const MEDIA_URL = "/api/tv/show/media";
@@ -39,6 +40,8 @@ const SEEK_S = 10;
 const FAILED_MS = 6_000;
 
 const close = (): void => window.location.assign("polaris-tv://close");
+/** The same, telling the TV (and so the sender) that it could not be shown. */
+const closeFailed = (): void => window.location.assign("polaris-tv://failed");
 
 export function TvShowView({ words }: { words: Words }) {
     const [opened, setOpened] = useState<Opened | null>(null);
@@ -66,7 +69,7 @@ export function TvShowView({ words }: { words: Words }) {
 
     useEffect(() => {
         if (!failed) return;
-        const timer = setTimeout(close, FAILED_MS);
+        const timer = setTimeout(closeFailed, FAILED_MS);
         return () => clearTimeout(timer);
     }, [failed]);
 
@@ -89,8 +92,8 @@ export function TvShowView({ words }: { words: Words }) {
                     };
                     for (const one of answer.commands) {
                         if (one.seq <= ack) continue;
+                        if (!player.current?.run(one.command)) break;
                         ack = one.seq;
-                        player.current?.run(one.command);
                     }
                     if (answer.ended) return close();
                 }
@@ -151,7 +154,7 @@ function Picture({
     useEffect(() => {
         player.current = {
             report: () => ({ phase: loaded.current ? "playing" : "loading" }),
-            run: () => {}
+            run: () => true
         };
     }, [player]);
     return (
@@ -220,13 +223,14 @@ function Playing({ opened, player }: { opened: Opened; player: PlayerRef }) {
             },
             run: (command) => {
                 const media = element.current;
-                if (!media) return;
+                if (!media || media.readyState === 0) return false;
                 setTouched(Date.now());
                 if (command.command === "play") play();
                 else if (command.command === "pause") media.pause();
                 else if (command.command === "seek") seek(command.to);
                 else if (command.command === "volume") media.volume = command.level / 100;
                 else if (command.command === "mute") media.muted = command.muted;
+                return true;
             }
         };
     });
@@ -342,12 +346,12 @@ function Pages({ player, onFail }: { player: PlayerRef; onFail: (failed: boolean
             target.style.height = `${viewport.height / window.devicePixelRatio}px`;
             drawing = sheet.render({ canvas: target, viewport });
             await drawing.promise;
-        })().catch(() => undefined);
+        })().catch(() => live && onFail(true));
         return () => {
             live = false;
             drawing?.cancel();
         };
-    }, [doc, page]);
+    }, [doc, page, onFail]);
 
     const turn = (by: number): void =>
         setPage((now) => Math.max(1, Math.min(now + by, doc?.numPages ?? 1)));
@@ -357,8 +361,10 @@ function Pages({ player, onFail }: { player: PlayerRef; onFail: (failed: boolean
             report: () =>
                 doc ? { phase: "playing", page, pages: doc.numPages } : { phase: "loading" },
             run: (command) => {
+                if (!doc) return false;
                 if (command.command === "next") turn(1);
                 else if (command.command === "previous") turn(-1);
+                return true;
             }
         };
     });
@@ -401,7 +407,7 @@ function Screen({
     useEffect(() => {
         player.current = {
             report: () => ({ phase: playing.current ? "playing" : "loading" }),
-            run: () => {}
+            run: () => true
         };
     }, [player]);
 

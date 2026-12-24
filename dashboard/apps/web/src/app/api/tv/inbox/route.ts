@@ -7,6 +7,7 @@
  * fragment. POST ends a show from the TV: Back was pressed, or it would not open.
  */
 
+import { smallJson } from "@/lib/tv/show/small-json";
 import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { tvCaller } from "@/lib/tv/auth";
@@ -49,7 +50,7 @@ export const GET = withKeyUsage(async (request: Request): Promise<Response> => {
 export const POST = withKeyUsage(async (request: Request): Promise<Response> => {
     const caller = await tvCaller(request);
     if (caller instanceof Response) return caller;
-    const body = closeSchema.safeParse(await request.json().catch(() => null));
+    const body = closeSchema.safeParse(await smallJson(request));
     if (!body.success) return new Response(null, { status: 400 });
     tvShows.close(body.data.id, caller.keyId, body.data.failed);
     return answer({});

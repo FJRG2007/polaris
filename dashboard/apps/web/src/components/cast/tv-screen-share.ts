@@ -65,17 +65,19 @@ export async function startTvShare(
     title: string,
     failed: string
 ): Promise<void> {
-    stopTvShare();
     let stream: MediaStream;
     try {
         stream = await openScreen(SCREEN);
     } catch (caught) {
         const name = (caught as Error)?.name;
         if (name !== "AbortError" && name !== "NotAllowedError") {
+            stopTvShare();
             publish({ device: tv.name, phase: "stopped", error: failed, reason: null });
         }
         return;
     }
+    // Only now: a canceled picker leaves a running share as it was.
+    stopTvShare();
 
     let sessionId: string | null = null;
     let room: { disconnect: () => Promise<void> } | null = null;
@@ -155,6 +157,8 @@ export async function startTvShare(
                         reason?: TvShare["reason"];
                     }[];
                 };
+                // It may have been stopped while the answer was on its way.
+                if (over) return;
                 const mine = sessions.find((one) => one.id === sessionId);
                 if (!mine) return stoppedBy(failed, null);
                 const { phase } = mine.state;

@@ -4,6 +4,7 @@
  * session and no TV key: the ticket names one show on one TV and works once.
  */
 
+import { smallJson } from "@/lib/tv/show/small-json";
 import { z } from "zod";
 import { callServer } from "@/lib/chat/call-server";
 import { openShow, screenTicket } from "@/lib/tv/show/service";
@@ -14,7 +15,7 @@ export const dynamic = "force-dynamic";
 const bodySchema = z.object({ ticket: z.string().min(1).max(600) });
 
 export async function POST(request: Request): Promise<Response> {
-    const body = bodySchema.safeParse(await request.json().catch(() => null));
+    const body = bodySchema.safeParse(await smallJson(request));
     const protocol = request.headers.get("x-forwarded-proto") ?? new URL(request.url).protocol;
     const opened = body.success
         ? await openShow(body.data.ticket, protocol.startsWith("https"))

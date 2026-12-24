@@ -20,6 +20,7 @@ import { tvTakesShows } from "@/lib/tv/version-order";
 import { connectedTvWhere } from "@/lib/tv/preferences";
 import { AccessToken, TrackSource } from "livekit-server-sdk";
 import { showMedia } from "./media";
+import { mimeForName } from "@/lib/mime";
 import { readUpload, removeUpload, sweepTvUploads } from "./uploads";
 import { callServer, type CallServerEndpoint } from "@/lib/chat/call-server";
 import { OPEN_TICKET_MS, signTicket, verifyTicket, type TicketUse } from "./ticket";
@@ -147,7 +148,12 @@ export async function showSource(input: {
     );
     void probe.body?.cancel().catch(() => undefined);
     if (!probe.ok) throw new ShowRefusal("cannotRead");
-    const media = showMedia(probe.headers.get("content-type") ?? "");
+    let type = (probe.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+    // Some storages name no type at all; the file's name still says what it is.
+    if (input.source.kind === "drive" && (!type || type === "application/octet-stream")) {
+        type = mimeForName(input.source.path) ?? type;
+    }
+    const media = showMedia(type);
     // An app's live stream is named by no type a player needs.
     const shown = media ?? (input.source.kind === "app" ? "video" : null);
     if (!shown) throw new ShowRefusal("cannotShow");
@@ -275,8 +281,11 @@ export async function openShow(
     const use: TicketUse = "open";
     const held = verifyTicket(ticket, use, ticketKey());
     if (!held) return null;
+    // Checked before the ticket is spent, so a database hiccup does not waste it.
+    const waiting = tvShows.live(held.show, held.tv);
+    if (!waiting || !(await tvStillConnected(waiting))) return null;
     const show = tvShows.claim(held.show, held.tv);
-    if (!show || !(await tvStillConnected(show))) return null;
+    if (!show) return null;
     const view = signTicket({ show: show.id, tv: show.keyId, until: show.until }, "view", ticketKey());
     const age = Math.ceil((show.until - Date.now()) / 1000);
     const cookie = `${VIEW_COOKIE}=${view}; Path=/api/tv/show; HttpOnly; SameSite=Strict; Max-Age=${age}${secure ? "; Secure" : ""}`;

@@ -254,8 +254,10 @@ export class ShowRegistry {
             if (to === null) return false;
             asked = { command: "seek", to };
         }
+        // Refused rather than dropping one already accepted.
+        if (show.pending.length >= MAX_PENDING) return false;
         show.seq += 1;
-        show.pending = [...show.pending, { seq: show.seq, command: asked }].slice(-MAX_PENDING);
+        show.pending = [...show.pending, { seq: show.seq, command: asked }];
         return true;
     }
 

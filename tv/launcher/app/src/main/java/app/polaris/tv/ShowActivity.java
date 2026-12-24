@@ -11,6 +11,7 @@ import android.view.KeyEvent;
 import android.view.WindowManager;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -28,6 +29,8 @@ public final class ShowActivity extends Activity {
     static final String EXTRA_ID = "id";
     static final String EXTRA_URL = "url";
     private static final String CLOSE_SCHEME = "polaris-tv";
+    private static final int END_TRIES = 3;
+    private static final long END_RETRY_MS = 5_000;
 
     private WebView web;
     private String id;
@@ -68,6 +71,7 @@ public final class ShowActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri to = request.getUrl();
                 if (CLOSE_SCHEME.equals(to.getScheme())) {
+                    if ("failed".equals(to.getHost())) failed = true;
                     finish();
                     return true;
                 }
@@ -77,6 +81,11 @@ public final class ShowActivity extends Activity {
 
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (request.isForMainFrame()) showFailure();
+            }
+
+            @Override
+            public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
                 if (request.isForMainFrame()) showFailure();
             }
         });
@@ -94,6 +103,30 @@ public final class ShowActivity extends Activity {
         text.setTextSize(24);
         text.setGravity(Gravity.CENTER);
         setContentView(text);
+        // Said at once: the sender is waiting, and Back may be a long time coming.
+        tellEnded(true);
+    }
+
+    /** Tells the Polaris the show is over, trying a few times; past that it notices by itself. */
+    private void tellEnded(boolean broken) {
+        Context app = getApplicationContext();
+        String shown = id;
+        new Thread(() -> {
+            PolarisLink link = PolarisLink.load(app);
+            if (link == null) return;
+            for (int attempt = 0; attempt < END_TRIES; attempt++) {
+                try {
+                    link.closeShow(shown, broken);
+                    return;
+                } catch (java.io.IOException unreachable) {
+                    try {
+                        Thread.sleep(END_RETRY_MS);
+                    } catch (InterruptedException stopped) {
+                        return;
+                    }
+                }
+            }
+        }, "polaris-show-end").start();
     }
 
     /** The remote's media keys do not reach a page by themselves: they are passed to it by name. */
@@ -135,18 +168,6 @@ public final class ShowActivity extends Activity {
     protected void onDestroy() {
         super.onDestroy();
         if (web != null) web.destroy();
-        if (id == null || !isFinishing()) return;
-        Context app = getApplicationContext();
-        String shown = id;
-        boolean broken = failed;
-        new Thread(() -> {
-            PolarisLink link = PolarisLink.load(app);
-            if (link == null) return;
-            try {
-                link.closeShow(shown, broken);
-            } catch (java.io.IOException unreachable) {
-                // The Polaris ends it itself once the page stops checking in.
-            }
-        }, "polaris-show-end").start();
+        if (id != null && isFinishing()) tellEnded(failed);
     }
 }
