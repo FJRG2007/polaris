@@ -164,7 +164,8 @@ describe("notes in a browser", () => {
         await page.keyboard.press("ControlOrMeta+End");
         await page.keyboard.press("Enter");
         await page.keyboard.type("See [[Field");
-        await page.getByRole("option", { name: /Field guide, second edition/ }).first().click({ timeout: SETTLED });
+        // The picker's rows are buttons named by the note and its kind; the tree's row ends in its excerpt.
+        await page.getByRole("button", { name: /Field guide, second edition\s*Note$/ }).click({ timeout: SETTLED });
         await settled();
 
         await openNotes();
