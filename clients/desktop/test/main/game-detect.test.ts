@@ -27,6 +27,7 @@ import {
     minecraftFromArgs,
     parsePsMinecraft,
     matchGame,
+    matchGames,
     inMojangRuntime,
     parseCmdline,
     parseProcessList,
@@ -471,7 +472,7 @@ describe("listing programs on Windows", () => {
     // BUG-0398: Windows refused every start for an hour; the shell is started
     // once more with a fresh environment, and a second refusal is said on screen.
     it("starts a refused shell once more with a fresh environment", async () => {
-        const denied = fakeShell({ names: [] });
+        const denied = fakeShell({ silent: true });
         const shell = fakeShell({ names: ["Celeste\tC:\\Games\\Celeste\\Celeste.exe"] });
         const start = vi.fn((fresh: boolean) => {
             if (fresh) return shell.child as unknown as ChildProcessWithoutNullStreams;
@@ -489,7 +490,7 @@ describe("listing programs on Windows", () => {
 
     it("says once that detection is paused when the fresh start is refused too, and not again until it works", async () => {
         const refused = () => {
-            const shell = fakeShell({ names: [] });
+            const shell = fakeShell({ silent: true });
             setImmediate(() => shell.child.emit("error", Object.assign(new Error("spawn EPERM"), { code: "EPERM" })));
             return shell.child as unknown as ChildProcessWithoutNullStreams;
         };
@@ -620,5 +621,54 @@ describe("Minecraft: Java Edition", () => {
     it("compiles every marker into the Windows reader, which must hold no single quote", () => {
         expect(READER_SOURCE).not.toContain("'");
         for (const marker of MINECRAFT_JAVA_MARKERS) expect(READER_SOURCE).toContain(JSON.stringify(marker));
+    });
+});
+
+describe("several things running at once", () => {
+    const stored = storeGameFolders([
+        { name: "Wallpaper Engine", folder: "D:\\SteamLibrary\\steamapps\\common\\wallpaper_engine", store: "steam:431960" },
+        { name: "Data Center Tycoon", folder: "D:\\SteamLibrary\\steamapps\\common\\Data Center Tycoon", store: "steam:2000001" },
+        { name: "Toolbox", folder: "D:\\SteamLibrary\\steamapps\\common\\Toolbox", store: "steam:2000009" }
+    ]);
+    const wallpaper = { name: "wallpaper64.exe", path: "D:\\SteamLibrary\\steamapps\\common\\wallpaper_engine\\wallpaper64.exe", windowed: true };
+    const tycoon = { name: "datacentertycoon.exe", path: "D:\\SteamLibrary\\steamapps\\common\\Data Center Tycoon\\datacentertycoon.exe", windowed: true };
+    const toolbox = { name: "toolbox.exe", path: "D:\\SteamLibrary\\steamapps\\common\\Toolbox\\toolbox.exe", windowed: true };
+
+    it("never counts a live wallpaper or the VR runtime as playable, by program or by folder", () => {
+        expect(playable([wallpaper])).toEqual([]);
+        expect(playable([{ name: "renamed.exe", path: "D:\\SteamLibrary\\steamapps\\common\\SteamVR\\bin\\win64\\renamed.exe", windowed: true }])).toEqual([]);
+        expect(playable([tycoon])).toEqual([tycoon]);
+    });
+
+    it("finds the game beside a wallpaper that was listed first", () => {
+        expect(matchGame(playable([wallpaper, tycoon]), [], KNOWN_GAMES, stored)).toEqual({
+            key: "datacentertycoon.exe",
+            name: "Data Center Tycoon",
+            store: "steam:2000001"
+        });
+    });
+
+    it("lists every game best first, the one in front first among store games", () => {
+        const front = { ...tycoon, foreground: "window" as const };
+        expect(matchGames([toolbox, front], [], KNOWN_GAMES, stored).map((game) => game.name)).toEqual(["Data Center Tycoon", "Toolbox"]);
+        expect(matchGames([toolbox, tycoon], [], KNOWN_GAMES, stored).map((game) => game.name)).toEqual(["Toolbox", "Data Center Tycoon"]);
+        expect(matchGames(["celeste.exe"], [], KNOWN_GAMES, [])).toHaveLength(1);
+    });
+
+    it("reports the others beside the first, and keeps them current while the first keeps running", async () => {
+        const looks = [[toolbox], [toolbox, tycoon], [toolbox, tycoon]];
+        const said: (RunningGame | null)[] = [];
+        let index = 0;
+        const watch = new GameWatcher((game) => said.push(game), async () => looks[index++]!, () => [
+            { name: "Toolbox", folder: "D:\\SteamLibrary\\steamapps\\common\\Toolbox", store: "steam:2000009" },
+            { name: "Data Center Tycoon", folder: "D:\\SteamLibrary\\steamapps\\common\\Data Center Tycoon", store: "steam:2000001" }
+        ]);
+        await watch.check(0);
+        expect(said.at(-1)?.also).toBeUndefined();
+        await watch.check(15_000);
+        expect(watch.running()?.also?.map((game) => game.name)).toEqual(["Data Center Tycoon"]);
+        await watch.check(REPEAT_MS + 1);
+        expect(said.at(-1)?.also?.map((game) => game.name)).toEqual(["Data Center Tycoon"]);
+        expect(said.at(-1)?.name).toBe("Toolbox");
     });
 });

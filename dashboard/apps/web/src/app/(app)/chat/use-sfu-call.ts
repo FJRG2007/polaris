@@ -52,7 +52,16 @@ import * as callKeys from "./call-e2ee-session";
 import { callBinding } from "@/lib/chat/e2ee/sealed-chat";
 import * as callRequests from "./call-requests";
 import { callServerUrl } from "./call-address";
-import { holdSeat, keepSeat, leaveSeat, type VoiceState } from "./call-seat";
+import { followCallStream } from "./call-stream";
+import {
+    holdSeat,
+    keepSeat,
+    leaveSeat,
+    takeSeatBack,
+    type CarriedCall,
+    type SeatStanding,
+    type VoiceState
+} from "./call-seat";
 import { restoreLeft } from "./call-departures";
 import { NEARBY_SLOTS, nearbyEnabled, scanNearby } from "./call-nearby";
 // What somebody says about their own controls, and why muting has to be said
@@ -106,6 +115,7 @@ import * as cues from "@/lib/call-cues";
 import { useWatchedStreams } from "./call-stream-audio";
 import * as arrivals from "./call-arrivals";
 import * as rosterSync from "./call-roster-sync";
+import { knownMeeting } from "./call-known-roster";
 import { shareSound } from "./call-share-sound";
 import { withCameraDevice } from "./camera-device";
 import { callMuted, setCallMuted } from "./call-muted";
@@ -398,7 +408,10 @@ function sameReport(left: CallAudioReport, right: CallAudioReport): boolean {
  *  at all can be turned into the same shape and read the same way. */
 type CallTicket = Awaited<ReturnType<typeof actions.callTokenAction>>;
 
-export function useSfuCall(meetingId: string | null, options?: { video?: boolean }): CallState {
+export function useSfuCall(
+    meetingId: string | null,
+    options?: { video?: boolean; channelId?: string; viewerId?: string }
+): CallState {
     const t = useTranslations("chat");
     const words = useRef(t);
     words.current = t;
@@ -458,6 +471,9 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
      *  with. */
     const voiceRef = useRef<VoiceState>({ muted: false, deafened: false, streaming: false });
     const [ended, setEnded] = useState(false);
+    /** `ended`, for the timers that outlive a render. */
+    const over = useRef(false);
+    over.current = ended;
     /** When the room last said something in its own chat. A moment rather than
      *  the messages themselves: what was said is read from the server by
      *  whatever is drawing it, and this is only the nudge to go and ask. */
@@ -681,6 +697,9 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
      *  encoder kept up with - a game, a film - and is tuned for motion since
      *  (`quality.screenStarved`). Reset with every new pick. */
     const screenMoving = useRef(false);
+    /** Whether the share's largest copy is being starved by the sharer's own
+     *  line right now (`quality.screenLineStarved`), read by the auto walk. */
+    const screenStalled = useRef(false);
     /** Whether auto walks the share on the moving ladder: seen moving, and on
      *  auto - a rung somebody picked stays as picked. */
     const screenMotion = useCallback(
@@ -738,6 +757,18 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
      * browser's to give up; it hangs up and says nothing to the server.
      */
     const displaced = useRef(false);
+    /** The call this tab is carrying right now: set when the seat is taken,
+     *  cleared the moment the call is let go of. What lets a seat that was swept
+     *  under a live tab be taken back without ever putting back somebody who
+     *  hung up - which call it is included, so an answer about the last one is
+     *  never read as being about this one. */
+    const carrying = useRef<CarriedCall | null>(null);
+    const standingIn = useCallback((call: CarriedCall): SeatStanding => {
+        if (carrying.current?.meetingId !== call.meetingId)
+            return call.displaced ? "displaced" : "left";
+        if (displaced.current) return "displaced";
+        return removed.current ? "left" : "carrying";
+    }, []);
     /** Whether this pair of ears is switched off, held beside the state it
      *  mirrors so a connection made after the press still says so. */
     const deafenedRef = useRef(false);
@@ -1014,7 +1045,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
     }, []);
 
     // Reads of the roster overlap - joining alone starts one before the seat is
-    // taken and another once it is - and only the newest may land. An older one
+    // taken and another once it is - and they only land forwards. An older one
     // answered last put back a room with nobody else in it, and the people
     // already in the call stayed off screen until something read it again.
     const rosterReads = useRef(rosterSync.readGate());
@@ -1027,13 +1058,31 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         void callRequests
             .readCall(meetingId)
             .then((result) => {
-                if (!rosterReads.current.current(ticket)) return;
+                if (!rosterReads.current.accept(ticket)) return;
                 // No seat. This browser is not in that call - it ended, the seat was
                 // swept, or another device took it over - and the honest thing is to
                 // let go rather than draw a sentence under a bar for a room nobody
                 // is in.
                 if (result.gone) {
-                    setEnded(true);
+                    // The seat is asked for again before the call is let go of.
+                    // A dashboard that was away for a while (an update, a held-up
+                    // process) may have swept a seat whose tab was never gone,
+                    // and ending the call on that is the drop nobody can explain.
+                    // The server refuses it for a call that ended or a seat a
+                    // moderator closed, and only that refusal ends the call: no
+                    // answer is left to the next beat, which asks again.
+                    const call = carrying.current;
+                    if (call?.meetingId !== meetingId || standingIn(call) !== "carrying") {
+                        setEnded(true);
+                        return;
+                    }
+                    void takeSeatBack(meetingId, voiceRef.current, () => standingIn(call)).then(
+                        (answer) => {
+                            if (carrying.current !== call) return;
+                            if (answer === "held") refresh();
+                            if (answer === "refused") setEnded(true);
+                        }
+                    );
                     return;
                 }
                 if (result.error) {
@@ -1051,7 +1100,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
             // Not answered this time: what is on screen stays, and the next
             // roster change asks again.
             .catch(() => undefined);
-    }, [meetingId]);
+    }, [meetingId, standingIn]);
 
     /**
      * Rebuild who is sending what, from the tracks currently subscribed to.
@@ -1599,6 +1648,8 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
      */
     const forget = useCallback(() => {
         setMeeting(null);
+        rosterReads.current.reset();
+        rosterSeen.current = [];
         setEnded(false);
         // A moderator's decision is about one seat in one call. The next call's
         // roster says whatever is true there.
@@ -1734,7 +1785,8 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         if (!meetingId) return;
         const inCall = meetingId;
         let stopped = false;
-        let source: EventSource | null = null;
+        const call: CarriedCall = { meetingId, displaced: false };
+        let closeStream: (() => void) | null = null;
         // A budget for this room rather than for the session.
         micRepairs.current = 0;
         let beat: ReturnType<typeof setInterval> | null = null;
@@ -2396,8 +2448,8 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         /** Take the seat and follow the call: the roster, the ticket, and what
          *  happens to this browser in it. */
         function follow(): void {
-            source = new EventSource(`/api/chat/meetings/${inCall}/stream`);
-            source.onmessage = (event) => {
+            carrying.current = call;
+            const onFrame = (event: MessageEvent<string>): void => {
                 let raw: unknown;
                 try {
                     raw = JSON.parse(event.data);
@@ -2473,15 +2525,21 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 if (frame.data.kind === "ended") setEnded(true);
             };
 
+            closeStream = followCallStream({
+                meetingId: inCall,
+                onMessage: onFrame,
+                live: () => !over.current && standingIn(call) === "carrying"
+            });
+
+            // A beat nobody answered is not shown to anybody, and the next one
+            // tries again: the call itself is held by the media server, and the
+            // person on it does not need a dialog about a heartbeat. A seat the
+            // server would not give back is the roster's to settle.
             beat = setInterval(() => {
-                void holdSeat(
-                    inCall,
-                    voiceRef.current,
-                    () => !stopped && !removed.current && !displaced.current
-                ).catch(() => {
-                    // Not shown to anybody, and the next beat tries again. The
-                    // call itself is held by the media server, not by this, and
-                    // the person on it does not need a dialog about a heartbeat.
+                if (over.current) return;
+                void holdSeat(inCall, voiceRef.current, () => standingIn(call)).then((answer) => {
+                    if (stopped || over.current) return;
+                    if (answer === "held" || answer === "refused") refresh();
                 });
             }, KEEPALIVE_MS);
             refresh();
@@ -2592,8 +2650,10 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
             if (rejoinTimer) clearTimeout(rejoinTimer);
             for (const check of rosterChecks) clearTimeout(check);
             rosterChecks.clear();
+            call.displaced = displaced.current;
+            carrying.current = null;
             if (beat) clearInterval(beat);
-            source?.close();
+            closeStream?.();
             // A scan plays a tone into the room on a timer of its own. Left
             // running past the call, it would go on doing that for a room
             // nobody is in.
@@ -2652,6 +2712,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         say,
         setVoiceEnabled,
         sound,
+        standingIn,
         startBackground,
         startFilter,
         withVideo
@@ -4261,7 +4322,10 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 }
                 // A frame rate and resolution somebody chose stay as chosen.
                 if (quality.screenQuality() === "auto" && !streamShape()) {
-                    const health = await senderHealth(SCREEN, connection, false, uplink);
+                    const health = {
+                        ...(await senderHealth(SCREEN, connection, false, uplink)),
+                        stalled: screenStalled.current
+                    };
                     // A share seen moving walks the ladder that keeps its
                     // frames and gives up size - see `SCREEN_MOTION_LADDER`.
                     const moving = screenMotion();
@@ -4322,6 +4386,7 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         let watched: MediaStreamTrack | null = null;
         let since = 0;
         let streak = 0;
+        let lineStreak = 0;
         let busy = false;
         const timer = setInterval(() => {
             const track = screen.current;
@@ -4332,10 +4397,15 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                 before = null;
                 since = Date.now();
                 streak = 0;
+                lineStreak = 0;
+                screenStalled.current = false;
             }
             const level = levelNow("screen");
-            if (screenMoving.current || quality.screenRung(level).frameRate < STARVED_RUNG_FPS)
-                return;
+            // The motion check below only applies to a share not yet seen
+            // moving and on a rung that asks for frames; the line check
+            // (`screenLineStarved`) applies to every share, whatever it shows.
+            const judgeMotion =
+                !screenMoving.current && quality.screenRung(level).frameRate >= STARVED_RUNG_FPS;
             const published = current.localParticipant.getTrackPublication(SCREEN)?.track as
                 | (EncodedTrack & { getRTCStatsReport?: () => Promise<RTCStatsReport | undefined> })
                 | undefined;
@@ -4347,9 +4417,14 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
                         report?.values() as Iterable<quality.FrameStatEntry> | undefined,
                         Date.now()
                     );
-                    const starved =
-                        Date.now() - since >= STARVED_AFTER_MS &&
-                        quality.screenStarved(before, after);
+                    const settled = Date.now() - since >= STARVED_AFTER_MS;
+                    const starved = judgeMotion && settled && quality.screenStarved(before, after);
+                    // A share the line cannot carry at its size gets smaller
+                    // (auto reads this as trouble on the line); it is never
+                    // taken for a game, whose answer would keep its frames.
+                    lineStreak =
+                        settled && quality.screenLineStarved(before, after) ? lineStreak + 1 : 0;
+                    screenStalled.current = lineStreak >= STARVED_READINGS;
                     before = after;
                     streak = starved ? streak + 1 : 0;
                     if (streak < STARVED_READINGS || screen.current !== track) return;
@@ -5167,8 +5242,21 @@ export function useSfuCall(meetingId: string | null, options?: { video?: boolean
         rejoin.current?.();
     }, []);
 
+    // Until this call's roster has been read, the people the page was already
+    // drawing in it - in the same render as the reader's own tile. Only what is
+    // handed out: the hook's own bookkeeping waits for the real roster.
+    const channelId = options?.channelId;
+    const viewerId = options?.viewerId;
+    const expected = useMemo(
+        () =>
+            meetingId && channelId && viewerId
+                ? knownMeeting(meetingId, channelId, viewerId)
+                : null,
+        [meetingId, channelId, viewerId]
+    );
+
     return {
-        meeting,
+        meeting: meeting && meeting.id === meetingId ? meeting : (expected ?? meeting),
         participantId,
         lock,
         localStream,

@@ -259,7 +259,7 @@ vi.mock("@polaris-app/places/src/lib/litter-alerts", () => ({
     previousLitter: async () => new Map(),
     tellLitter: async () => undefined
 }));
-vi.mock("@polaris-app/places/src/lib/automation-runtime", () => ({ observeDevices: vi.fn() }));
+vi.mock("@polaris-app/places/src/lib/automation-runtime", () => ({ observePresses: vi.fn(), observeDevices: vi.fn() }));
 vi.mock("@polaris/app-host", () => ({
     host: { accessGrants: { dropGrantsFor: vi.fn(async () => undefined) } }
 }));
@@ -386,6 +386,9 @@ function seedDevice(id: string, accountId: string, externalId: string, extra: Ro
         kind: "outlet",
         externalId,
         name: "Hall lamp",
+        // Named here, over what the source calls it: a row from after the source
+        // name was kept.
+        sourceName: `Smart Plug ${externalId}`,
         state: "off",
         doorState: "none",
         batteryPercent: null,

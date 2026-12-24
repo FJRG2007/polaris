@@ -386,6 +386,51 @@ describe("an interval", () => {
     });
 });
 
+describe("a remote's presses", () => {
+    beforeEach(() => {
+        automation("pressed", {
+            triggers: [
+                {
+                    id: "trigpress",
+                    kind: "change",
+                    deviceId: "remote",
+                    attribute: "reading",
+                    from: "",
+                    to: "button-1-short"
+                }
+            ],
+            actions: [{ id: "stepon", kind: "device", deviceId: "lamp", do: "turn-on" }]
+        });
+        devices.set("lamp", readout("lamp", "light", "off"));
+    });
+
+    const press = (key: string, word = "button-1-short") => ({ key, word, at: now });
+
+    it("fires once per press, the same button pressed twice included", async () => {
+        await reads(readout("remote", "remote", "unknown"));
+        await engine.pressed(INSTALL, "remote", [press("9:1"), press("9:2")]);
+        await reads(readout("remote", "remote", "unknown", { reading: "button-1-short" }));
+        later(MINUTE);
+        await engine.pressed(INSTALL, "remote", [press("9:3")]);
+        expect(store.runsOf("pressed")).toHaveLength(3);
+    });
+
+    it("fires nothing new for a press read again, nor for the reading moving", async () => {
+        await reads(readout("remote", "remote", "unknown", { reading: "button-2-long" }));
+        await engine.pressed(INSTALL, "remote", [press("9:1")]);
+        await boot().pressed(INSTALL, "remote", [press("9:1")]);
+        await reads(readout("remote", "remote", "unknown", { reading: "button-1-short" }));
+        expect(store.runsOf("pressed")).toHaveLength(1);
+        expect(store.observations.get("remote")?.reading).toBe("button-1-short");
+    });
+
+    it("leaves a press of another kind alone", async () => {
+        await reads(readout("remote", "remote", "unknown"));
+        await engine.pressed(INSTALL, "remote", [press("9:1", "button-1-double")]);
+        expect(store.runsOf("pressed")).toHaveLength(0);
+    });
+});
+
 describe("a device changing", () => {
     beforeEach(() => {
         automation("follow", {

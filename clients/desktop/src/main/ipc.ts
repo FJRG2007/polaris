@@ -35,6 +35,7 @@ import {
     placeVoicePanel,
     voiceWidgetAction
 } from "./voice-widget";
+import { followSupportTextSize } from "./support/electron";
 import { launcherBinding, overlayLockBinding, rememberLauncherClipboardKeep, rememberLauncherEngine, rememberTextSize, rememberVoiceWidgetLook, resetVoiceWidgetLayout, textSize, voiceWidgetLook } from "./settings";
 import { readTextSize } from "@/shared/text-size";
 import { lookChangeSchema, voiceActionSchema, voiceStateSchema, withLookChange } from "@/shared/voice-widget";
@@ -436,6 +437,7 @@ export function registerIpc(host: IpcHost): void {
             if (kind && kind !== "polaris" && kind !== "page" && !contents.isDestroyed()) contents.send(CHANNELS.textSizeChanged, size);
         }
         followWidgetTextSize();
+        followSupportTextSize();
         return true;
     });
     // Asked by every page of the app's own as it loads, after the size it was

@@ -396,7 +396,6 @@
         "hitRate": "Aciertos"
     },
     "insights": {
-        "noPgStatStatements": "Postgres solo registra esto con la extensión pg_stat_statements instalada. Pide a quien gestiona esta base de datos que la añada.",
         "noPerformanceSchema": "Este servidor no tiene activado el performance schema, así que no registra qué sentencias se ejecutan.",
         "biggest": "Tablas más grandes",
         "biggestNote": "Tabla, índices y almacenamiento externo juntos: lo que la tabla ocupa de verdad.",
@@ -407,6 +406,133 @@
         "nothingRecorded": "Aún no hay nada registrado.",
         "calls": "{calls} llamadas",
         "callsTime": "{calls} llamadas - {ms} ms en total"
+    },
+    "activity": {
+        "title": "Actividad en el tiempo",
+        "range": "Periodo",
+        "ranges": { "1h": "1 hora", "6h": "6 horas", "24h": "24 horas", "7d": "7 días", "30d": "30 días" },
+        "refresh": "Actualizar",
+        "collecting": "Recogiendo historial. Polaris toma una lectura por minuto, así que las gráficas se llenan poco a poco.",
+        "tiles": {
+            "size": "Tamaño de la base",
+            "connections": "Conexiones",
+            "transactions": "Transacciones/s",
+            "cacheHit": "Aciertos de caché",
+            "rowsRead": "Filas leídas/s",
+            "rowsWritten": "Filas escritas/s",
+            "readLatency": "Latencia de lectura",
+            "writeLatency": "Latencia de escritura",
+            "needsStatements": "Requiere estadísticas de consulta"
+        },
+        "charts": {
+            "transactions": "Transacciones/s",
+            "rowsWritten": "Filas escritas/s",
+            "rowsRead": "Filas leídas/s",
+            "cacheHit": "Aciertos de caché",
+            "latency": "Latencia media por consulta",
+            "queries": "Consultas/s",
+            "size": "Tamaño de la base",
+            "connections": "Conexiones",
+            "spilled": "Volcado a disco/s",
+            "deadlocks": "Deadlocks"
+        },
+        "series": {
+            "inserted": "Insertadas",
+            "updated": "Cambiadas",
+            "deleted": "Borradas",
+            "read": "Lecturas",
+            "write": "Escrituras"
+        },
+        "tables": {
+            "title": "Tablas",
+            "note": "Tamaño y uso de cada tabla, de mayor a menor.",
+            "total": "{size} en total, las tablas más grandes primero.",
+            "find": "Buscar tabla",
+            "sortBy": "Ordenar tablas por",
+            "sorts": {
+                "size": "Tamaño",
+                "reads": "Filas leídas",
+                "writes": "Filas escritas",
+                "dead": "Filas muertas",
+                "seqScans": "Lecturas completas"
+            },
+            "noMatch": "Ninguna tabla coincide.",
+            "empty": "Esta base de datos aún no tiene tablas.",
+            "since": "Los contadores cuentan desde el último reinicio de estadísticas del servidor. El número de filas es una estimación.",
+            "truncated": "Solo se listan las 100 tablas más grandes.",
+            "cols": {
+                "table": "Tabla",
+                "size": "Total",
+                "heap": "Tabla",
+                "indexes": "Índices",
+                "toast": "Valores grandes",
+                "rows": "Filas",
+                "dead": "Filas muertas",
+                "seq": "Lecturas completas",
+                "idx": "Por índice",
+                "reads": "Filas leídas",
+                "inserted": "Insertadas",
+                "updated": "Cambiadas",
+                "deleted": "Borradas",
+                "hot": "Cambios en sitio",
+                "hit": "En caché",
+                "vacuum": "Último vacuum",
+                "analyze": "Último analyze"
+            },
+            "why": {
+                "indexes": "Los índices ocupan más espacio que la propia tabla.",
+                "dead": "Una parte grande de las filas está muerta y espera un vacuum."
+            },
+            "attention": { "watch": "Revisar", "high": "Pesada" }
+        },
+        "indexes": {
+            "title": "Índices",
+            "note": "Cuánto espacio ocupa cada índice y con qué frecuencia se usa.",
+            "summary": "{unused, plural, =0 {Todos los índices se han usado.} one {# índice nunca se ha usado y ocupa {size}.} other {# índices nunca se han usado y ocupan {size}.}}",
+            "unusedOnly": "Nunca usados",
+            "noneUnused": "Ningún índice está sin usar.",
+            "cols": { "index": "Índice", "table": "Tabla", "size": "Tamaño", "scans": "Lecturas" },
+            "primary": "Clave primaria",
+            "unique": "Único",
+            "unused": "Nunca usado",
+            "unusedWhy": "Ninguna consulta ha usado este índice desde el último reinicio de estadísticas, y no impone ninguna restricción."
+        },
+        "statements": {
+            "title": "Latencia por consulta",
+            "note": "Las consultas en las que la base de datos pasa el tiempo, sin los valores.",
+            "kind": "Tipo de consulta",
+            "kinds": { "all": "Todas", "read": "Lecturas", "write": "Escrituras", "other": "Otras" },
+            "sorts": { "total": "Tiempo total", "mean": "Tiempo medio", "calls": "Llamadas" },
+            "empty": "Aún no se ha registrado nada de este tipo.",
+            "enable": "Activar",
+            "confirmTitle": "¿Reiniciar esta base de datos?",
+            "confirmBody": "La base de datos se reinicia con las estadísticas de consultas cargadas. Tarda unos segundos y corta las conexiones abiertas. Si no vuelve, se deja como estaba.",
+            "cancel": "Cancelar",
+            "confirm": "Reiniciar y activar",
+            "failures": {
+                "privilege": "La cuenta de la base de datos no puede crear extensiones, así que no se pudo activar.",
+                "unavailable": "Esto no se puede activar desde aquí."
+            },
+            "states": {
+                "install": "El servidor está listo para registrar consultas. Actívalo para ver la latencia por consulta.",
+                "restart": "Las estadísticas de consultas se cargan al arrancar la base de datos. Polaris puede reiniciarla con ellas activadas.",
+                "preload": "Este servidor no carga pg_stat_statements. Su configuración necesita shared_preload_libraries = 'pg_stat_statements' y un reinicio, que se hace donde se configura el servidor.",
+                "missing": "Este servidor no incluye el módulo pg_stat_statements, así que no puede registrar consultas.",
+                "readOnly": "Esta conexión es de solo lectura, así que no se puede crear la extensión. Desactiva el solo lectura de la conexión para activarlo.",
+                "denied": "Se están registrando consultas, pero esta cuenta de la base de datos no puede leerlas. Necesita el rol pg_read_all_stats."
+            },
+            "totals": { "read": "Latencia de lectura", "write": "Latencia de escritura", "calls": "{calls} llamadas" },
+            "cols": {
+                "statement": "Consulta",
+                "calls": "Llamadas",
+                "total": "Total",
+                "mean": "Media",
+                "p95": "P95 (est.)",
+                "max": "Máx.",
+                "rows": "Filas",
+                "hit": "En caché"
+            }
+        }
     },
     "bench": {
         "schema": "Qué esquema",

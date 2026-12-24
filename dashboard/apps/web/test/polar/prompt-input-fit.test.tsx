@@ -7,7 +7,7 @@
 
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render } from "@testing-library/react";
-import { PromptInputTextarea } from "@/components/polar/elements/prompt-input";
+import { PromptInputFooter, PromptInputTextarea, PromptInputTools } from "@/components/polar/elements/prompt-input";
 
 afterEach(cleanup);
 
@@ -26,5 +26,29 @@ describe("the composer's box", () => {
         view.rerender(box("Hello"));
         const field = view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement;
         expect(field.style.height).not.toBe("0px");
+    });
+});
+
+describe("the composer's toolbar", () => {
+    it("wraps its controls at any width instead of running past the edge", () => {
+        const view = render(
+            <div style={{ width: 280 }}>
+                <PromptInputFooter data-testid="footer">
+                    <PromptInputTools data-testid="tools">
+                        <button type="button">+</button>
+                        <button type="button">Automatic</button>
+                    </PromptInputTools>
+                </PromptInputFooter>
+            </div>
+        );
+        const tools = view.getByTestId("tools").className.split(" ");
+        expect(tools).toEqual(expect.arrayContaining(["flex-wrap", "min-w-0", "flex-1"]));
+        expect(view.getByTestId("footer").className).toContain("min-w-0");
+    });
+
+    it("lets the model picker's label shrink and cut instead of pushing its neighbors out", async () => {
+        const { MODEL_TRIGGER } = await import("@/components/polar/elements/model-selector");
+        expect(MODEL_TRIGGER).toContain("min-w-0");
+        expect(MODEL_TRIGGER).toContain("max-w-[60%]");
     });
 });

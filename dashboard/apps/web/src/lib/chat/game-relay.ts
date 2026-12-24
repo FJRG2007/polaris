@@ -8,10 +8,10 @@
  *
  * Who gets one is exactly who the corner note would have been for - the same
  * mute, a mention getting through it the same way, the same "all / mentions / nothing" level, the same blocks, read through
- * the same functions - and then only the accounts it is on for
- * (`User.inGameMessages`): by default every conversation, channels included; set
- * to direct, only a direct message or a group of up to `SMALL_GROUP_SIZE`, where
- * somebody is writing to you; turned off, nothing. Which game, which player and whether they are on is
+ * the same functions - and then only the accounts whose Minecraft toggle is on
+ * for that kind of message (`in-game-choice.ts`): direct messages and groups of
+ * up to `SMALL_GROUP_SIZE`, or channels and larger groups; both by default.
+ * Which game, which player and whether they are on is
  * the app's business, behind `relayChatMessage`; core knows nothing of any game.
  *
  * A sealed message carries no words the server can read. Where a game shows
@@ -31,7 +31,12 @@ import { channelRelayer, chatRelayAccounts, chatRelayer } from "@/lib/app-extens
 import { conversationName, filesLabel } from "./toasts";
 import { plainExcerpt } from "@/components/rich-text/excerpt";
 import type { RelayedChannelMessage } from "@/lib/app-extensions/types";
-import { SMALL_GROUP_SIZE, inGameChoice } from "./in-game-choice";
+import {
+    SMALL_GROUP_SIZE,
+    STORED_WITH_ROW,
+    messageRowsOf,
+    type MessageRow
+} from "./in-game-choice";
 import { messageable, reachableChannelIds } from "./access";
 import { mentionsReader, muteStates, notifyLevels, readerTeams } from "./notify";
 
@@ -186,14 +191,14 @@ async function openedForGame(
 }
 
 /**
- * The accounts that turned it on and can read this conversation now, as the
+ * The accounts that have it on and can read this conversation now, as the
  * corner note decides that: the same reach, and the same `chat.use`.
  *
  * A direct message or a group is read only by its members, so they are the
- * whole list: each one it is not turned off for, or in a group larger than
- * `SMALL_GROUP_SIZE` each one it is on everything for. A channel in a space is
+ * whole list: each one it is on for, direct messages counting a group of up to
+ * `SMALL_GROUP_SIZE` and channels a larger one. A channel in a space is
  * also read by everybody who reaches the space or was handed the room, with no
- * row of their own on it, so it starts from the accounts it is on everything for
+ * row of their own on it, so it starts from the accounts it is on for channels for
  * - and, since that is everybody who has not chosen, only those an app says are
  * playing right now, so the list is as long as who is on rather than as long as
  * the instance. An older app that cannot say gets the capped scan instead.
@@ -218,7 +223,17 @@ async function readersOf(
     return reading;
 }
 
-/** The accounts it is on everything for, among those playing right now when the
+/** The stored values under which a member or an account has `row` on. */
+function switchedOn(row: MessageRow) {
+    return { OR: [{ inGameMessages: null }, { inGameMessages: { in: [...STORED_WITH_ROW[row]] } }] };
+}
+
+/** The row a direct message or a group of `size` people falls under. */
+function rowOfGroup(size: number): MessageRow {
+    return size <= SMALL_GROUP_SIZE ? "chat.direct" : "chat.rooms";
+}
+
+/** The accounts it is on for channels for, among those playing right now when the
  *  apps can say who that is. */
 async function everythingReaders(authorId: string): Promise<string[]> {
     const playing = await chatRelayAccounts();
@@ -227,7 +242,7 @@ async function everythingReaders(authorId: string): Promise<string[]> {
     const users = await prisma.user.findMany({
         where: {
             id: playing ? { in: [...playing] } : { not: authorId },
-            OR: [{ inGameMessages: null }, { inGameMessages: "all" }]
+            ...switchedOn("chat.rooms")
         },
         select: { id: true },
         orderBy: { id: "asc" },
@@ -240,15 +255,8 @@ async function everythingReaders(authorId: string): Promise<string[]> {
  *  database before the cap so a large group's members it is on for are not cut. */
 async function groupMembers(channelId: string, authorId: string): Promise<string[]> {
     const size = await prisma.chatChannelMember.count({ where: { channelId } });
-    const small = size <= SMALL_GROUP_SIZE;
     const members = await prisma.chatChannelMember.findMany({
-        where: {
-            channelId,
-            userId: { not: authorId },
-            user: small
-                ? { OR: [{ inGameMessages: null }, { inGameMessages: { not: "off" } }] }
-                : { OR: [{ inGameMessages: null }, { inGameMessages: "all" }] }
-        },
+        where: { channelId, userId: { not: authorId }, user: switchedOn(rowOfGroup(size)) },
         select: { userId: true, user: { select: { inGameMessages: true } } },
         orderBy: { userId: "asc" },
         take: MOST_CANDIDATES
@@ -262,13 +270,10 @@ export function groupCandidates(
     authorId: string,
     size: number = members.length
 ): string[] {
-    const small = size <= SMALL_GROUP_SIZE;
+    const row = rowOfGroup(size);
     return members
         .filter((member) => member.userId !== authorId)
-        .filter((member) => {
-            const choice = inGameChoice(member.user.inGameMessages);
-            return choice === "all" || (choice === "auto" && small);
-        })
+        .filter((member) => messageRowsOf(member.user.inGameMessages).includes(row))
         .map((member) => member.userId);
 }
 

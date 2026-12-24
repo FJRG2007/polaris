@@ -72,7 +72,7 @@ vi.mock("@polaris-app/places/src/lib/device-accounts", () => ({
     driverFor: () => ({ act })
 }));
 
-vi.mock("@polaris-app/places/src/lib/automation-runtime", () => ({ observeDevices: vi.fn() }));
+vi.mock("@polaris-app/places/src/lib/automation-runtime", () => ({ observePresses: vi.fn(), observeDevices: vi.fn() }));
 
 const { actOnDevice } = await import("@polaris-app/places/src/lib/devices");
 

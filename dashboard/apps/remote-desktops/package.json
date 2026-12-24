@@ -1,6 +1,6 @@
 {
     "name": "@polaris-app/remote-desktops",
-    "version": "0.1.2",
+    "version": "0.1.4",
     "private": true,
     "type": "module",
     "description": "Remote desktops: the office computers a person may use, opened in the browser over RDP or VNC, or a Polaris server's terminal over SSH. An installable Polaris app.",
@@ -16,7 +16,7 @@
                 }
             ],
             "callControl": {
-                "route": "/api/remote-desktops/call-control"
+                "route": "/api/apps/remote-desktops/call-control"
             }
         },
         "shareSubjects": [
@@ -216,7 +216,7 @@
             "userSettingsAt": null,
             "settingsAt": null,
             "apiRoutes": [
-                "/api/remote-desktops"
+                "/api/apps"
             ],
             "provides": {
                 "overviewCards": [],

@@ -7,7 +7,7 @@
  * and failures are handled identically here.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Copy, Download, Save } from "lucide-react";
 import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Input } from "@polaris/ui";
@@ -60,12 +60,20 @@ export function EditorActions({
     // A format change must never overwrite the original: the copy keeps the source
     // file intact and carries the extension the editor can actually write.
     const canOverwrite = !exportExtension;
+    const local = target.local;
 
     async function overwrite() {
         setBusy("save");
         setError(null);
-        const blob = await exportAs(target.name).catch(() => null);
-        const problem = blob ? await saveFileBytes(target, target.name, blob) : "prepareFailed";
+        // A file on this computer: write access is asked while the press still
+        // counts, before the bytes take their time.
+        const refused = local ? await local.prepare() : null;
+        const blob = refused ? null : await exportAs(target.name).catch(() => null);
+        const problem =
+            refused ??
+            (blob
+                ? await (local ? local.write(blob) : saveFileBytes(target, target.name, blob))
+                : "prepareFailed");
         setBusy(null);
         if (problem) {
             setError(t(`editorActions.problems.${problem}`));
@@ -86,6 +94,23 @@ export function EditorActions({
         downloadBytes(blob, exportName);
     }
 
+    // The screen around a local file guards its unsaved changes and answers
+    // Ctrl+S; both learn of them here, the one place every editor saves from.
+    const saveNow = useRef<() => void>(() => undefined);
+    saveNow.current = () => {
+        if (!dirty || busy !== null) return;
+        void (canOverwrite ? overwrite() : download());
+    };
+    useEffect(() => {
+        if (!local) return;
+        local.setDirty(dirty);
+        local.bindSave(() => saveNow.current());
+        return () => {
+            local.setDirty(false);
+            local.bindSave(null);
+        };
+    }, [local, dirty]);
+
     return (
         <div className="flex items-center gap-2">
             {error ? <span className="text-xs text-danger">{error}</span> : null}
@@ -93,29 +118,33 @@ export function EditorActions({
                 <Download className="size-4" />
                 {busy === "download" ? t("editorActions.preparing") : t("editorActions.download")}
             </Button>
-            <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => setCopyOpen(true)}
-                disabled={busy !== null}
-            >
-                <Copy className="size-4" />
-                {t("editorActions.saveACopy")}
-            </Button>
+            {local ? null : (
+                <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setCopyOpen(true)}
+                    disabled={busy !== null}
+                >
+                    <Copy className="size-4" />
+                    {t("editorActions.saveACopy")}
+                </Button>
+            )}
             {canOverwrite ? (
                 <Button size="sm" onClick={overwrite} disabled={!dirty || busy !== null}>
                     <Save className="size-4" />
                     {busy === "save" ? t("editorActions.saving") : t("editorActions.save")}
                 </Button>
             ) : null}
-            <SaveCopyDialog
-                open={copyOpen}
-                onOpenChange={setCopyOpen}
-                target={target}
-                exportAs={exportAs}
-                defaultName={copyNameFor(target.name, exportExtension)}
-                onSaved={onSaved}
-            />
+            {local ? null : (
+                <SaveCopyDialog
+                    open={copyOpen}
+                    onOpenChange={setCopyOpen}
+                    target={target}
+                    exportAs={exportAs}
+                    defaultName={copyNameFor(target.name, exportExtension)}
+                    onSaved={onSaved}
+                />
+            )}
         </div>
     );
 }

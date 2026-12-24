@@ -13,7 +13,7 @@ import { useDisplayFormat } from "@/components/display-format";
 import { useEffect, useState } from "react";
 import { IntegrationLogo } from "@/components/logos";
 import { RelativeTime } from "@/components/relative-time";
-import { Badge, Skeleton, cn, settingType } from "@polaris/ui";
+import { Badge, Button, Skeleton, cn, settingType } from "@polaris/ui";
 import { modelLabel } from "@/components/polar/routing-editor";
 import { formatTokens, formatUsd } from "@/lib/polar/usage-format";
 import type { RoutingUsage } from "@/lib/polar/routing-screen";
@@ -22,7 +22,12 @@ import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import type { ModelSelectorProvider } from "@/components/polar/elements/model-selector";
 import Link from "next/link";
 import { UsageReportCard } from "./polar-usage-report";
-import { loadCodeUsageAction, loadRoutingUsageAction, type LabelledCodeUsage } from "./routing-actions";
+import {
+    loadCodeUsageAction,
+    loadRoutingUsageAction,
+    retryLimitedSessionAction,
+    type LabelledCodeUsage
+} from "./routing-actions";
 
 export function PolarUsageSettings() {
     const { answer } = useSettingsModels();
@@ -42,6 +47,27 @@ function CodeUsageCard() {
     const locale = useLocale();
     const [usage, setUsage] = useState<LabelledCodeUsage | null>(null);
     const [failed, setFailed] = useState(false);
+    const [trying, setTrying] = useState<string | null>(null);
+    const [retryError, setRetryError] = useState<string | null>(null);
+    const tryNow = (sessionId: string) => {
+        setTrying(sessionId);
+        setRetryError(null);
+        void retryLimitedSessionAction({ sessionId })
+            .then((result) => {
+                if (result.error) setRetryError(result.error);
+                else
+                    setUsage((current) =>
+                        current
+                            ? {
+                                  ...current,
+                                  waiting: current.waiting.filter((id) => id !== sessionId)
+                              }
+                            : current
+                    );
+            })
+            .catch(() => setRetryError(t("codeUsage.tryNowFailed")))
+            .finally(() => setTrying(null));
+    };
     useEffect(() => {
         let live = true;
         void loadCodeUsageAction()
@@ -82,34 +108,76 @@ function CodeUsageCard() {
                         }))}
                     />
                     <div className="flex min-w-0 flex-col gap-2">
-                        <h3 className="text-xs font-medium text-foreground">{t("codeUsage.limits")}</h3>
+                        <h3 className="text-xs font-medium text-foreground">
+                            {t("codeUsage.limits")}
+                        </h3>
                         {usage.limits.length === 0 ? (
-                            <p className={cn(settingType.small, "rounded-md border border-border px-3 py-4 text-center text-muted-foreground")}>
+                            <p
+                                className={cn(
+                                    settingType.small,
+                                    "rounded-md border border-border px-3 py-4 text-center text-muted-foreground"
+                                )}
+                            >
                                 {t("codeUsage.noLimits")}
                             </p>
                         ) : (
                             <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
-                                {usage.limits.map((row) => (
-                                    <li key={row.id} className="flex min-w-0 flex-col gap-0.5 px-3 py-2">
+                                {usage.limits.map((row, index) => (
+                                    <li
+                                        key={row.id}
+                                        className="flex min-w-0 flex-col gap-0.5 px-3 py-2"
+                                    >
                                         <Link
                                             href={`/polar?session=${encodeURIComponent(row.sessionId)}`}
-                                            className={cn(settingType.body, "min-w-0 truncate text-foreground hover:underline")}
+                                            className={cn(
+                                                settingType.body,
+                                                "min-w-0 truncate text-foreground hover:underline"
+                                            )}
                                         >
-                                            {t(`codeUsage.outcome.${row.outcome}`, { agent: label(row.cli) })}
+                                            {t(`codeUsage.outcome.${row.outcome}`, {
+                                                agent: label(row.cli)
+                                            })}
                                         </Link>
-                                        <p className={cn(settingType.hint, "flex flex-wrap gap-x-2")}>
+                                        <p
+                                            className={cn(
+                                                settingType.hint,
+                                                "flex flex-wrap gap-x-2"
+                                            )}
+                                        >
                                             <RelativeTime iso={row.at} />
                                             {row.resetAt ? (
                                                 <span className="inline-flex gap-1">
                                                     {t("codeUsage.resets")}
-                                                    <RelativeTime iso={row.resetAt} tense="future" />
+                                                    <RelativeTime
+                                                        iso={row.resetAt}
+                                                        tense="future"
+                                                    />
                                                 </span>
                                             ) : null}
                                         </p>
+                                        {usage.waiting.includes(row.sessionId) &&
+                                        usage.limits.findIndex(
+                                            (other) => other.sessionId === row.sessionId
+                                        ) === index ? (
+                                            <Button
+                                                size="sm"
+                                                variant="outline"
+                                                className="self-start"
+                                                disabled={trying === row.sessionId}
+                                                onClick={() => tryNow(row.sessionId)}
+                                            >
+                                                {t("codeUsage.tryNow")}
+                                            </Button>
+                                        ) : null}
                                     </li>
                                 ))}
                             </ul>
                         )}
+                        {retryError ? (
+                            <p className={settingType.hint} role="alert">
+                                {retryError}
+                            </p>
+                        ) : null}
                     </div>
                 </>
             ) : failed ? (
@@ -148,7 +216,8 @@ function UsageCard({ providers }: { providers: ModelSelectorProvider[] | null })
             live = false;
         };
     }, []);
-    const cost = (amount: number | null) => (amount === null ? "-" : formatUsd(amount, numberLocale));
+    const cost = (amount: number | null) =>
+        amount === null ? "-" : formatUsd(amount, numberLocale);
     const providerName = (slug: string) =>
         providers?.find((entry) => entry.provider === slug)?.name ?? slug;
     const surface = (name: string) =>
@@ -188,8 +257,7 @@ function UsageCard({ providers }: { providers: ModelSelectorProvider[] | null })
                                   : t("routing.usage.unitemized.own"),
                             hint: row.keyId ? null : t("routing.usage.unitemized.hint"),
                             detail: providerName(row.provider),
-                            badge:
-                                row.source === "instance" ? t("routing.usage.deployment") : null,
+                            badge: row.source === "instance" ? t("routing.usage.deployment") : null,
                             requests: row.requests,
                             tokens: formatTokens(row.tokens, locale, numberLocale),
                             cost: cost(row.costUsd)
@@ -216,7 +284,12 @@ function UsageCard({ providers }: { providers: ModelSelectorProvider[] | null })
                             {t("routing.usage.fallbacks")}
                         </h3>
                         {usage.fallbacks.length === 0 ? (
-                            <p className={cn(settingType.small, "rounded-md border border-border px-3 py-4 text-center text-muted-foreground")}>
+                            <p
+                                className={cn(
+                                    settingType.small,
+                                    "rounded-md border border-border px-3 py-4 text-center text-muted-foreground"
+                                )}
+                            >
                                 {t("routing.usage.noFallbacks")}
                             </p>
                         ) : (
@@ -226,13 +299,23 @@ function UsageCard({ providers }: { providers: ModelSelectorProvider[] | null })
                                         key={`${row.at}:${index}`}
                                         className="flex min-w-0 flex-col gap-0.5 px-3 py-2"
                                     >
-                                        <p className={cn(settingType.body, "min-w-0 truncate text-foreground")}>
+                                        <p
+                                            className={cn(
+                                                settingType.body,
+                                                "min-w-0 truncate text-foreground"
+                                            )}
+                                        >
                                             {t("routing.usage.fellBack", {
                                                 from: modelOf(row.from),
                                                 to: modelOf(`${row.provider}/${row.model}`)
                                             })}
                                         </p>
-                                        <p className={cn(settingType.hint, "flex flex-wrap gap-x-2")}>
+                                        <p
+                                            className={cn(
+                                                settingType.hint,
+                                                "flex flex-wrap gap-x-2"
+                                            )}
+                                        >
                                             <RelativeTime iso={row.at} />
                                             <span>{reason(row.kind)}</span>
                                             <span>{surface(row.surface)}</span>
@@ -308,7 +391,10 @@ function UsageTable({
                     <tbody>
                         {rows.length === 0 ? (
                             <tr>
-                                <td colSpan={4} className={cn(settingType.hint, "px-3 py-4 text-center")}>
+                                <td
+                                    colSpan={4}
+                                    className={cn(settingType.hint, "px-3 py-4 text-center")}
+                                >
                                     {empty}
                                 </td>
                             </tr>
@@ -325,7 +411,11 @@ function UsageTable({
                                             ) : null}
                                             <span
                                                 className="min-w-0 truncate"
-                                                title={row.hint ? `${row.name} - ${row.hint}` : row.name}
+                                                title={
+                                                    row.hint
+                                                        ? `${row.name} - ${row.hint}`
+                                                        : row.name
+                                                }
                                             >
                                                 {row.name}
                                             </span>
@@ -338,10 +428,13 @@ function UsageTable({
                                         {row.detail || row.hint ? (
                                             <span
                                                 className={cn(
-                                                    settingType.hint, "block truncate",
+                                                    settingType.hint,
+                                                    "block truncate",
                                                     row.logo && "ps-6"
                                                 )}
-                                                title={[row.detail, row.hint].filter(Boolean).join(" - ")}
+                                                title={[row.detail, row.hint]
+                                                    .filter(Boolean)
+                                                    .join(" - ")}
                                             >
                                                 {[row.detail, row.hint].filter(Boolean).join(" - ")}
                                             </span>

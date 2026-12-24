@@ -41,6 +41,7 @@ import { trimReceivedHtml, trimReceivedText } from "./trimmed-content";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { usePhone, TOUCH_TARGET } from "@/components/use-phone";
 import { markHtml } from "./search-marks";
 
 const NO_NEEDLES: readonly string[] = [];
@@ -81,6 +82,13 @@ export function MessageBody({
     // takes the reader's theme, which is what it should do.
     const guessed: MessagePaper = useMemo(() => (dressesItself(drawn) ? "own" : "reader"), [drawn]);
     const [paper, setPaper] = useState<MessagePaper | null>(null);
+    // On a phone a fixed-width message is scaled to the screen; the reader can
+    // switch that off and scroll across it at real size. `scale` is what the
+    // frame says it would need, so the control only shows for a message that
+    // actually overflows.
+    const narrow = usePhone();
+    const [fit, setFit] = useState(true);
+    const [scale, setScale] = useState(1);
     const inForce = paper ?? guessed;
     const t = useTranslations("mail");
 
@@ -114,7 +122,19 @@ export function MessageBody({
                         showRemote={remoteAllowed}
                         paper={inForce}
                         highlight={highlight}
+                        narrow={narrow}
+                        fit={fit}
+                        onScale={setScale}
                     />
+                    {narrow && scale < 1 ? (
+                        <button
+                            type="button"
+                            className={`mt-2 me-4 inline-flex min-h-9 items-center text-[13px] text-foreground-subtle underline hover:text-foreground ${TOUCH_TARGET}`}
+                            onClick={() => setFit((on) => !on)}
+                        >
+                            {fit ? t("body.actualSize") : t("body.fitWidth")}
+                        </button>
+                    ) : null}
                     {trimmedHtml !== null ? (
                         <TrimmedPill
                             className="mt-1 flex"
@@ -125,7 +145,7 @@ export function MessageBody({
                     ) : null}
                     <button
                         type="button"
-                        className="mt-2 text-[12px] text-foreground-subtle underline hover:text-foreground"
+                        className={`mt-2 inline-flex min-h-9 items-center text-[12px] text-foreground-subtle underline hover:text-foreground md:min-h-0 ${TOUCH_TARGET}`}
                         onClick={() => setPaper(inForce === "own" ? "reader" : "own")}
                     >
                         {inForce === "own" ? t("body.readerTheme") : t("body.ownPage")}
@@ -249,11 +269,21 @@ export function SandboxedHtml({
     html,
     showRemote,
     paper,
-    highlight = NO_NEEDLES
+    highlight = NO_NEEDLES,
+    narrow = false,
+    fit = true,
+    onScale
 }: {
     html: string;
     showRemote: boolean;
     paper: MessagePaper;
+    /** A phone-width screen: larger text, and a fixed-width message scaled to fit. */
+    narrow?: boolean;
+    /** With `narrow`, whether a message wider than the screen is scaled to it
+     *  (true) or drawn at its real width and scrolled across (false). */
+    fit?: boolean;
+    /** Told how much a message wider than the screen would have to shrink. */
+    onScale?: (scale: number) => void;
     /** Words to mark, on the sanitized tree - see `markHtml`. */
     highlight?: readonly string[];
 }) {
@@ -281,6 +311,13 @@ export function SandboxedHtml({
     // by is only the padding around a screen-tall block, so the frame stops
     // offering a scrollbar for it rather than scroll a few pixels of margin.
     const [settled, setSettled] = useState(false);
+    // The width a message asks for when it is not scaled, only ever heard on a
+    // phone and only used when the reader chose real size.
+    const [naturalWidth, setNaturalWidth] = useState(0);
+    const onScaleRef = useRef(onScale);
+    onScaleRef.current = onScale;
+    const fitRef = useRef(fit);
+    fitRef.current = fit;
     // A message this tab has already cleaned draws in the same render, rather
     // than one render later behind a pulsing box - see `sanitize`.
     const [clean, setClean] = useState<string | null>(() => cleanedAlready(html));
@@ -359,8 +396,19 @@ export function SandboxedHtml({
                 if (link) selectionMenu.openFramedLink(link);
                 return;
             }
-            const claimed = (event.data as { polarisMailHeight?: unknown } | null)
-                ?.polarisMailHeight;
+            const said = event.data as {
+                polarisMailHeight?: unknown;
+                polarisMailScale?: unknown;
+                polarisMailWidth?: unknown;
+            } | null;
+            const claimed = said?.polarisMailHeight;
+            const heardWidth = said?.polarisMailWidth;
+            const fitsDrawn = heardWidth === 0 && !fitRef.current;
+            const heardScale = said?.polarisMailScale;
+            if (!fitsDrawn && typeof heardScale === "number" && heardScale > 0 && heardScale <= 1)
+                onScaleRef.current?.(heardScale);
+            if (!fitsDrawn && typeof heardWidth === "number" && Number.isFinite(heardWidth))
+                setNaturalWidth(Math.min(Math.max(0, Math.ceil(heardWidth)), 4000));
             if (typeof claimed !== "number" || !Number.isFinite(claimed)) return;
             setHeard(true);
             const gap = Math.ceil(claimed) - drawnHeight.current;
@@ -381,7 +429,8 @@ export function SandboxedHtml({
         );
     }
 
-    return (
+    const sideways = narrow && !fit && naturalWidth > 0;
+    const drawnFrame = (
         <iframe
             ref={frame}
             title={t("body.frameTitle")}
@@ -389,15 +438,22 @@ export function SandboxedHtml({
             // granted only so the frame can report its own height; with an
             // opaque origin they reach nothing of this page's.
             sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
-            srcDoc={frameDocument(body, showRemote, paper, origin)}
+            srcDoc={frameDocument(body, showRemote, paper, origin, { narrow, fit })}
             className={cn(
                 "w-full border-0",
                 // A message on its own page gets a card to sit on, so it reads as
                 // a letter rather than as a white hole in the screen.
                 paper === "own" ? "rounded-md bg-white" : "bg-transparent"
             )}
-            style={{ height }}
+            style={sideways ? { height, width: naturalWidth, maxWidth: "none" } : { height }}
             scrolling={settled ? "no" : undefined}
         />
+    );
+    // At real size on a phone the frame is as wide as the message wants and the
+    // page scrolls across it, rather than the message being cut at the edge.
+    return sideways ? (
+        <div className="overflow-x-auto overscroll-x-contain">{drawnFrame}</div>
+    ) : (
+        drawnFrame
     );
 }

@@ -6,7 +6,6 @@
  * every way a code is wrong answers the same sentence.
  */
 
-import { readFileSync } from "node:fs";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     hasPermission,
@@ -23,6 +22,8 @@ const ORG = "0190b9f6-0000-7000-8000-0000000000a0";
 
 type Row = Record<string, unknown>;
 const state = vi.hoisted(() => ({
+    caller: null as unknown,
+    use: true,
     helper: true,
     shelf: null as string | null,
     members: new Map<string, string[]>(),
@@ -39,7 +40,14 @@ const id = (n: number) => `0190b9f6-0000-7000-8000-${String(n).padStart(12, "0")
 
 vi.mock("@polaris/app-host", () => ({
     host: {
-        session: { sessionCan: vi.fn(async () => state.helper) },
+        session: {
+            sessionCan: vi.fn(async (_user: unknown, permission: string) =>
+                permission === "remote-desktops.use" ? state.use : state.helper
+            )
+        },
+        apiSession: {
+            apiUser: vi.fn(async () => state.caller ?? new Response(null, { status: 401 }))
+        },
         settingStore: {
             getSetting: vi.fn(async () => state.switchValue),
             setSetting: vi.fn(
@@ -176,8 +184,10 @@ vi.mock("@polaris/db", () => ({
 }));
 
 import * as support from "@polaris-app/remote-desktops/src/lib/support";
+import { POST } from "@polaris-app/remote-desktops/src/routes/api/apps/remote-desktops/support/route";
 import { RemoteRefusal } from "@polaris-app/remote-desktops/src/lib/outcome";
 import { SUPPORT_LIMITS, SUPPORT_SWITCH_KEY } from "@polaris-app/remote-desktops/src/model/support";
+import { readAppPackage } from "../../../../scripts/app-package.mjs";
 
 type User = Parameters<typeof support.createSupportCode>[0];
 const user = (who: string, extra: Partial<User> = {}): User =>
@@ -201,6 +211,8 @@ async function refusal(work: Promise<unknown>): Promise<string> {
 }
 
 beforeEach(() => {
+    state.caller = null;
+    state.use = true;
     state.helper = true;
     state.shelf = null;
     state.members.clear();
@@ -216,8 +228,8 @@ describe("the new permissions in the manifest", () => {
     interface ManifestDefinition extends Omit<AppPermissionDefinition, "label" | "hint"> {
         readonly label: Record<string, string>;
     }
-    const manifest = JSON.parse(
-        readFileSync(new URL("../../../remote-desktops/package.json", import.meta.url), "utf8")
+    const manifest = readAppPackage(
+        new URL("../../../remote-desktops/package.json", import.meta.url)
     ) as { polaris: { catalog: { permissions: string[]; permissionDefs: ManifestDefinition[] } } };
     const definitions: AppPermissionDefinition[] = manifest.polaris.catalog.permissionDefs.map(
         (definition) => ({
@@ -484,5 +496,86 @@ describe("ending, rejoining and the switch", () => {
         expect(
             state.audits.find((audit) => audit.action === "remote-desktops.support.enabled")
         ).toMatchObject({ targetId: SUPPORT_SWITCH_KEY });
+    });
+});
+
+describe("the desktop app's route", () => {
+    async function ask(
+        who: string | null,
+        body: unknown,
+        headers: Record<string, string> = { "x-polaris-support": "1" }
+    ): Promise<{ status: number; json: Record<string, unknown> | null }> {
+        state.caller = who ? user(who) : null;
+        const response = await POST(
+            new Request("https://polaris.example.test/api/apps/remote-desktops/support", {
+                method: "POST",
+                headers: { "content-type": "application/json", ...headers },
+                body: JSON.stringify(body)
+            })
+        );
+        const json = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+        return { status: response.status, json };
+    }
+
+    it("refuses a web page, a signed-out caller and one without the app", async () => {
+        const code = { op: "code" };
+        expect((await ask(ME, code, {})).status).toBe(403);
+        expect(
+            (await ask(ME, code, { "x-polaris-support": "1", "sec-fetch-site": "cross-site" }))
+                .status
+        ).toBe(403);
+        expect((await ask(null, code)).status).toBe(401);
+        state.use = false;
+        expect((await ask(ME, code)).status).toBe(403);
+        expect(state.sessions.size).toBe(0);
+        state.use = true;
+        expect((await ask(ME, { op: "code", role: "viewer" })).status).toBe(400);
+        expect((await ask(ME, code)).status).toBe(200);
+    });
+
+    it("takes the helped end of a code a helper shows", async () => {
+        const issued = await support.createSupportCode(user(FRIEND), {
+            role: "viewer",
+            mode: "view"
+        });
+        const { status, json } = await ask(ME, { op: "redeem", rendezvous: issued.rendezvous });
+        expect(status).toBe(200);
+        expect(json).toMatchObject({ session: { role: "host", issuerName: "Friend" } });
+    });
+
+    it("leaves a helped person's code alone when it is typed where help is asked for", async () => {
+        const issued = await support.createSupportCode(user(FRIEND), {
+            role: "host",
+            mode: "view"
+        });
+        const wrong = await ask(ME, { op: "redeem", rendezvous: issued.rendezvous });
+        expect(wrong.status).toBe(409);
+        // The same answer as for a code that does not exist.
+        const unknown = issued.rendezvous === "0000" ? "0001" : "0000";
+        expect(await ask(ME, { op: "redeem", rendezvous: unknown })).toEqual(wrong);
+        expect([...state.codes.values()][0]).toMatchObject({ attempts: 0, revokedAt: null });
+        expect(state.sessions.get(issued.sessionId)).toMatchObject({
+            helperId: null,
+            endedAt: null
+        });
+        expect(
+            await support.redeemSupportCode(user(ME), { rendezvous: issued.rendezvous })
+        ).toMatchObject({ role: "viewer" });
+    });
+
+    it("names the helper to the helped end only, and lets no stranger end it", async () => {
+        const issued = await support.createSupportCode(user(ME), { role: "host", mode: "view" });
+        const id = issued.sessionId;
+        expect((await ask(ME, { op: "helper", id })).json).toEqual({ helper: null });
+        await support.redeemSupportCode(user(FRIEND), { rendezvous: issued.rendezvous });
+        expect((await ask(ME, { op: "helper", id })).json).toEqual({
+            helper: { id: FRIEND, name: "Friend" }
+        });
+        for (const who of [FRIEND, STRANGER])
+            expect((await ask(who, { op: "helper", id })).status).toBe(409);
+        expect((await ask(STRANGER, { op: "end", id })).status).toBe(409);
+        expect(state.sessions.get(id)).toMatchObject({ endedAt: null });
+        expect(await ask(ME, { op: "end", id })).toEqual({ status: 200, json: { ended: true } });
+        expect(state.sessions.get(id)).toMatchObject({ outcome: "ended" });
     });
 });

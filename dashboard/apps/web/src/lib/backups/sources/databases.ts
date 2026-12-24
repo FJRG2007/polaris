@@ -17,6 +17,12 @@ import { rm } from "node:fs/promises";
 import { Readable } from "node:stream";
 import { createGzip } from "node:zlib";
 import { buildSelector } from "../schemas";
+import {
+    snapshotChunks,
+    type SnapshotClient,
+    type SnapshotModel,
+    type SnapshotStats
+} from "./polaris-snapshot";
 import { createWriteStream } from "node:fs";
 import { prisma, Prisma } from "@polaris/db";
 import { pipeline } from "node:stream/promises";
@@ -115,7 +121,7 @@ function isEngine(value: unknown): value is Engine {
 /**
  * Polaris' own database.
  *
- * A gzipped JSON snapshot of every table read through Prisma, which needs no
+ * A gzipped JSON snapshot of every table read through Prisma, a page at a time, which needs no
  * external tool and works the same on Postgres and on the SQLite dev database.
  * BigInt columns are tagged so they round-trip; Bytes keep Prisma's Buffer JSON
  * shape.
@@ -145,25 +151,26 @@ export const polarisDatabaseSource: BackupSource = {
         const fileName = `polaris-${stamp(at)}.json.gz`;
         const target = join(dir, fileName);
 
-        const client = prisma as unknown as Record<
-            string,
-            { findMany?: (args?: unknown) => Promise<unknown[]> }
-        >;
-        const tables: Record<string, unknown[]> = {};
-        for (const model of Prisma.dmmf.datamodel.models) {
-            const key = model.name.charAt(0).toLowerCase() + model.name.slice(1);
-            const delegate = client[key];
-            if (delegate?.findMany) tables[model.name] = await delegate.findMany();
-        }
-        const payload = JSON.stringify(
-            { format: "polaris-backup", version: 1, createdAt: at.toISOString(), tables },
-            (_key, value) => (typeof value === "bigint" ? `__bigint__${value.toString()}` : value)
+        const stats: SnapshotStats = { models: 0, rows: 0 };
+        // Written a page at a time through gzip into the file: the database is
+        // far larger than a string can be, and than the process should hold.
+        await pipeline(
+            Readable.from(
+                snapshotChunks(
+                    prisma as unknown as SnapshotClient,
+                    Prisma.dmmf.datamodel.models as unknown as SnapshotModel[],
+                    at,
+                    stats
+                )
+            ),
+            createGzip(),
+            createWriteStream(target)
         );
-        await pipeline(Readable.from([payload]), createGzip(), createWriteStream(target));
         return stagedFrom(dir, target, fileName, {
             format: "polaris-backup",
             version: 1,
-            models: Object.keys(tables).length
+            models: stats.models,
+            rows: stats.rows
         });
     }
 };

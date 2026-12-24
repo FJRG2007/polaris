@@ -10,7 +10,7 @@
 
 import { headers } from "next/headers";
 import { createHash } from "node:crypto";
-import { countryForIp } from "@/lib/analytics-geoip";
+import { countryOf } from "@/lib/ip-location";
 import {
     originHost,
     originIp,
@@ -33,7 +33,7 @@ export async function clientIp(): Promise<string | undefined> {
  */
 export async function requestCountry(): Promise<string | null> {
     const incoming = await headers();
-    return resolveCountry(incoming.get("cf-ipcountry"), null) ?? countryForIp(originIp(incoming));
+    return resolveCountry(incoming.get("cf-ipcountry"), null) ?? countryOf(originIp(incoming));
 }
 
 /** The client user-agent string, or undefined. */

@@ -13,9 +13,8 @@ import { Prisma, prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { loadEnv } from "@polaris/config";
 import { readCappedBody } from "@/lib/request-body";
-import { geoAllowedForIp } from "@/lib/geo-service";
+import { countryOf, geoAllowedForIp } from "@/lib/ip-location";
 import { rateLimit } from "@/lib/rate-limit-service";
-import { countryForIp } from "@/lib/analytics-geoip";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { readFormBody, requestOrigin } from "./website-form";
 
@@ -355,7 +354,7 @@ export async function recordDelivery(entry: {
                 nodeId: entry.nodeId,
                 method: entry.method.slice(0, 10),
                 ip: entry.ip?.slice(0, 64) ?? null,
-                country: countryForIp(entry.ip),
+                country: countryOf(entry.ip),
                 userAgent: entry.userAgent?.slice(0, 200) ?? null,
                 status: entry.status,
                 reason: entry.reason,

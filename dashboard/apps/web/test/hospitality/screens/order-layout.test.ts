@@ -9,9 +9,30 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-const source = fs.readFileSync(path.resolve(__dirname, "../../../../hospitality/src/screens/service-screen.tsx"), "utf8");
-const browse = fs.readFileSync(path.resolve(__dirname, "../../../../hospitality/src/screens/pda-browse.tsx"), "utf8");
-const actionBar = fs.readFileSync(path.resolve(__dirname, "../../../../hospitality/src/screens/order-action-bar.tsx"), "utf8");
+// Compared with line breaks and indentation collapsed, so wrapping a long line to
+// the formatter's printWidth does not read as a layout change.
+const flat = (code: string) =>
+    code
+        .replace(/\s+/g, " ")
+        .replace(/([([]) /g, "$1")
+        .replace(/ ([)\]])/g, "$1")
+        .replace(/(["}]) >/g, "$1>")
+        .replace(/> \{/g, ">{")
+        .replace(/\} </g, "}<");
+const source = flat(
+    fs.readFileSync(
+        path.resolve(__dirname, "../../../../hospitality/src/screens/service-screen.tsx"),
+        "utf8"
+    )
+);
+const browse = fs.readFileSync(
+    path.resolve(__dirname, "../../../../hospitality/src/screens/pda-browse.tsx"),
+    "utf8"
+);
+const actionBar = fs.readFileSync(
+    path.resolve(__dirname, "../../../../hospitality/src/screens/order-action-bar.tsx"),
+    "utf8"
+);
 
 describe("hospitality order screen layout", () => {
     it("hides the floor at every width while a table is open", () => {
@@ -20,13 +41,19 @@ describe("hospitality order screen layout", () => {
     });
 
     it("puts the categories down the left, the menu in the middle, the check on the right and the action bar across the foot from lg", () => {
-        expect(source).toContain("lg:[grid-template-areas:'top_top_top'_'rail_chips_lines'_'rail_menu_lines'_'rail_menu_foot'_'bar_bar_bar']");
-        for (const area of ["chips", "menu", "lines", "foot", "top", "bar"]) expect(source).toContain(`lg:[grid-area:${area}]`);
+        expect(source).toContain(
+            "lg:[grid-template-areas:'top_top_top'_'rail_chips_lines'_'rail_menu_lines'_'rail_menu_foot'_'bar_bar_bar']"
+        );
+        for (const area of ["chips", "menu", "lines", "foot", "top", "bar"])
+            expect(source).toContain(`lg:[grid-area:${area}]`);
         expect(browse).toContain("lg:[grid-area:rail]");
     });
 
     it("never cuts the check total to an ellipsis", () => {
-        const total = source.slice(source.indexOf("<dd", source.indexOf('truncate">{t("order.total")}')), source.indexOf('data-testid="order-total"'));
+        const total = source.slice(
+            source.indexOf("<dd", source.indexOf('title={t("order.total")}>{t("order.total")}')),
+            source.indexOf('data-testid="order-total"')
+        );
         expect(total).toContain("shrink-0");
         expect(total).toContain("whitespace-nowrap");
         expect(total).not.toContain("truncate");
@@ -42,7 +69,9 @@ describe("hospitality order screen layout", () => {
     it("gives a phone the table, the menu or the check at full height, one at a time, under three tabs", () => {
         expect(source).toContain('offMenu && "max-sm:hidden"');
         expect(source).toContain('viewLines ? "max-sm:min-h-0 max-sm:flex-1" : "max-sm:hidden"');
-        expect(source).toContain("<PdaTabs pane={pane} onPane={setPane} count={shown.length + drafts.length + queuedDrafts.length}");
+        expect(source).toContain(
+            "<PdaTabs pane={pane} onPane={setPane} count={shown.length + drafts.length + queuedDrafts.length}"
+        );
         expect(browse).toContain('role="tablist"');
     });
 
@@ -60,9 +89,12 @@ describe("hospitality order screen layout", () => {
     });
 
     it("keeps the total in the header whatever is open below", () => {
-        const head = source.slice(source.indexOf("data-table-badge"), source.indexOf('data-testid="order-total-head"'));
+        const head = source.slice(
+            source.indexOf("data-table-badge"),
+            source.indexOf('data-testid="order-total-head"')
+        );
         expect(head).toContain("whitespace-nowrap");
-        expect(head).not.toContain("truncate\" data-testid");
+        expect(head).not.toContain('truncate" data-testid');
     });
 
     // The bar: secondary actions scroll sideways rather than clip, the main one stays pinned at the thumb.

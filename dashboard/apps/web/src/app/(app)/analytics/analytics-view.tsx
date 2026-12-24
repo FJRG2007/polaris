@@ -886,7 +886,7 @@ function IpRow({ ip }: { ip: string }) {
         <span className="inline-flex min-w-0 items-center gap-1.5">
             <span className="truncate font-mono text-xs">{ip}</span>
             <Link
-                href="/apps/firewall"
+                href="/firewall"
                 title={t("breakdowns.firewall", { ip })}
                 className="shrink-0 text-muted-foreground transition-colors hover:text-foreground"
             >
@@ -1092,7 +1092,9 @@ function TrackerPanel({
                     </span>
                 </label>
 
-                {data.site.trackerEnabled ? (
+                {data.site.trackerEnabled && scope === "polaris" ? (
+                    <p className="text-xs text-muted-foreground">{t("tracker.builtIn")}</p>
+                ) : data.site.trackerEnabled ? (
                     <div className="flex flex-col gap-2">
                         <span className="text-xs font-medium text-muted-foreground">
                             {t("tracker.paste")}

@@ -27,7 +27,7 @@ import { EditorActions } from "./editor-actions";
 import { CopyButton } from "@/components/copy-button";
 import { languageForFile } from "@/lib/code-language";
 import { CodeSurface } from "@/components/code-surface";
-import { readOnlyReason, useTextFile } from "./text-file";
+import { keepLineEndings, readOnlyReason, useTextFile } from "./text-file";
 
 export function CodeView({
     src,
@@ -103,7 +103,7 @@ export function CodeView({
                             <EditorActions
                                 target={target}
                                 dirty={draft !== file.text}
-                                exportAs={async () => new Blob([draft], { type: "text/plain" })}
+                                exportAs={async () => new Blob([keepLineEndings(file.text, draft)], { type: "text/plain" })}
                                 onSaved={afterSave}
                             />
                         </div>

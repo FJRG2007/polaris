@@ -59,7 +59,6 @@ const PREVIOUS: Record<string, string[]> = {
         "/apps/runners",
         "/apps/tunnels",
         "/apps/code",
-        "/apps/firewall",
         "/apps/databases",
         "/apps/containers",
         "/apps/backups"

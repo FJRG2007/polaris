@@ -35,6 +35,7 @@ import * as lists from "@/lib/analytics-lists";
 import * as alerts from "@/lib/analytics-alerts";
 import * as shareLinks from "@/lib/analytics-share";
 import * as lab from "@/lib/analytics-lab";
+import * as recordings from "@/lib/analytics-recordings";
 import * as trackerOptions from "@/lib/analytics-tracker-options";
 import * as annotations from "@/lib/analytics-annotations";
 import * as rejections from "@/lib/analytics-rejections";
@@ -779,6 +780,7 @@ export async function resetSiteDataAction(input: {
     const reached = await reach(input, "edit");
     if ("error" in reached) return reached;
     await reports.resetSiteData(reached.access.site.id);
+    await recordings.resetSiteRecordings(reached.access.site.id);
     await recordAudit({
         actorId: reached.userId,
         action: "analytics.site.reset",
@@ -857,6 +859,12 @@ export async function setTrackerOptionsAction(input: {
     const parsed = trackerOptions.trackerOptionsSchema.safeParse(input.options);
     if (!parsed.success) return { error: await say("trackerOptions.invalid") };
     await trackerOptions.writeTrackerOptions(reached.access.site.id, parsed.data);
+    // Heatmaps and replay on while the site refuses the script's beats could never fill:
+    // switching either on also starts collecting.
+    if ((parsed.data.heatmaps || parsed.data.replay) && !reached.access.site.trackerEnabled) {
+        await setTrackerEnabled(reached.access.site.id, true);
+        revalidatePath(ANALYTICS_PATH);
+    }
     await recordAudit({
         actorId: reached.userId,
         action: "analytics.site.tracker",

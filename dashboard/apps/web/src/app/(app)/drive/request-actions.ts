@@ -23,6 +23,8 @@ import { invalidateFolderSizes } from "@/lib/drive-folder-size";
 import { forgetItemSizes } from "@/lib/drive/limits-service";
 import type { StorageDriver } from "@polaris/storage";
 import { rateLimit, resetRateLimit } from "@/lib/rate-limit-service";
+import { assertLinkAllowed } from "@/lib/external-sharing";
+import { sharingRefusal } from "@/lib/external-sharing-message";
 import { getDriverForConnection, SmbShareRequiredError } from "@/lib/storage-service";
 import { authorizeDrive, DriveAccessError, DriveLockedError } from "@/lib/drive-authz";
 import * as core from "@polaris/core";
@@ -108,6 +110,19 @@ export async function createFileRequestAction(
                 parsed.error.issues[0]?.message ??
                 (await getTranslations("drive"))("errors.invalidRequest")
         };
+
+    // The owning organization's external sharing level comes first, before a
+    // folder is made for a drop point it would then refuse.
+    try {
+        await assertLinkAllowed(parsed.data.destinationConnectionId, {
+            requireLogin: parsed.data.requireLogin,
+            allowedUsers: JSON.stringify(parsed.data.allowedUsers)
+        });
+    } catch (caught) {
+        const refusal = await sharingRefusal(caught);
+        if (refusal) return { error: refusal };
+        throw caught;
+    }
 
     // A blank title gets a generated name; resolve it once so the drop point's
     // folder and its stored title match.
@@ -242,12 +257,18 @@ export async function updateFileRequestAction(
     }
 
     const { expiresAt, startsAt, ...rest } = parsed.data;
-    await dropPoints.updateFileRequest(user.id, requestId, {
-        ...rest,
-        // A date string sets the time, `null` clears it, `undefined` leaves it.
-        startsAt: startsAt === undefined ? undefined : startsAt ? new Date(startsAt) : null,
-        expiresAt: expiresAt === undefined ? undefined : expiresAt ? new Date(expiresAt) : null
-    });
+    try {
+        await dropPoints.updateFileRequest(user.id, requestId, {
+            ...rest,
+            // A date string sets the time, `null` clears it, `undefined` leaves it.
+            startsAt: startsAt === undefined ? undefined : startsAt ? new Date(startsAt) : null,
+            expiresAt: expiresAt === undefined ? undefined : expiresAt ? new Date(expiresAt) : null
+        });
+    } catch (caught) {
+        const refusal = await sharingRefusal(caught);
+        if (refusal) return { error: refusal };
+        throw caught;
+    }
     await recordAudit({
         actorId: user.id,
         action: "request.update",

@@ -15,6 +15,16 @@ import { WIDE, WIDE_ICON } from "@polaris-app/hospitality/src/screens/touch";
 
 const app = path.resolve(__dirname, "../../../../hospitality/src/screens");
 const read = (file: string) => fs.readFileSync(path.join(app, file), "utf8");
+// Compared with line breaks and indentation collapsed, so wrapping a long line to
+// the formatter's printWidth does not read as a layout change.
+const flat = (code: string) =>
+    code
+        .replace(/\s+/g, " ")
+        .replace(/([([]) /g, "$1")
+        .replace(/ ([)\]])/g, "$1")
+        .replace(/(["}]) >/g, "$1>")
+        .replace(/> \{/g, ">{")
+        .replace(/\} </g, "}<");
 
 const kept = new Map<string, string>();
 const storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
@@ -47,7 +57,7 @@ describe("hospitality primary actions", () => {
     });
 
     it("pins the order screen's Send or Charge, filled, in its action bar", () => {
-        const service = read("service-screen.tsx");
+        const service = flat(read("service-screen.tsx"));
         expect(service).toContain("<OrderActionBar");
         expect(service).toContain("filled: nothingToSend");
         expect(service).toMatch(/id: "send", [^\n]*filled: !nothingToSend/);

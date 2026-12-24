@@ -26,6 +26,8 @@
 
 "use strict";
 
+const { heldActions } = require("./steps.cjs");
+
 const PREFIX = "device:stream.";
 const ACTIONS = ["record", "stream", "scene1", "scene2", "nextScene", "previousScene", "muteSource"];
 const PORTS = { obs: 4455, streamlabs: 59650 };
@@ -37,7 +39,7 @@ const MAX_TEXT = 200;
 
 /** Whether any setting holds one of the streaming actions, so the connection is worth keeping. */
 function holdsStreamAction(values) {
-    return Object.values(values ?? {}).some((value) => typeof value === "string" && value.startsWith(PREFIX));
+    return heldActions(values).some((action) => action.startsWith(PREFIX));
 }
 
 /** The app the actions drive, as the settings name it. */

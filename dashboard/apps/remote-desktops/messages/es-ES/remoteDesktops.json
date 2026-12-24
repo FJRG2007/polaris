@@ -470,10 +470,12 @@
         "errors": {
             "off": "La asistencia remota está desactivada en este Polaris. Un administrador puede volver a activarla.",
             "notUser": "Tu cuenta no puede usar escritorios remotos. Pide a un administrador el permiso Usar los equipos que se les dan.",
+            "notAllowed": "No tienes acceso a Escritorios remotos. Pídeselo a un administrador.",
             "notHelper": "Tu cuenta no puede dar asistencia. Pide a un administrador el permiso Ayudar a otros en sus equipos.",
             "slowDown": "Demasiados intentos. Espera unos minutos y vuelve a probar.",
             "busy": "Ya tienes abiertas todas las sesiones de asistencia posibles. Cierra una y vuelve a probar.",
             "codeInvalid": "Ese código no funciona. Revisa los nueve dígitos o pide uno nuevo.",
+            "codeNotForHelp": "Ese código no funciona aquí. Revisa los nueve dígitos o pide uno nuevo. Si eres quien ayuda, no lo escribas en Get help: es para quien necesita la ayuda.",
             "ended": "Esta sesión de asistencia ha terminado.",
             "viewingAs": "La asistencia remota no está disponible mientras ves Polaris como otra persona.",
             "adminOnly": "Solo un administrador puede activar o desactivar la asistencia remota."

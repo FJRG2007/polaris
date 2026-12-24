@@ -49,6 +49,8 @@ export type DesktopTvPhase =
 
 export interface DesktopTvState {
     readonly phase: DesktopTvPhase;
+    /** An address on another network that this computer could not reach at all. Absent on an older app. */
+    readonly blocked?: string | null;
     /** Addresses on the computer's network that answer on the ADB port. */
     readonly found: readonly string[];
     /** TVs plugged into the computer by USB; null until listed. Absent on an app older than that. */
@@ -707,6 +709,12 @@ export interface DesktopGame {
     readonly startedAt: string;
     /** The store's id for the game (`steam:252950`), sent by desktop apps that know it. */
     readonly store?: string;
+    /** The other games running at the same moment, best first; the dashboard picks among them. */
+    readonly also?: readonly {
+        readonly key: string;
+        readonly name: string;
+        readonly store?: string;
+    }[];
 }
 
 /** A song the desktop app read from the Spotify app on this computer. */

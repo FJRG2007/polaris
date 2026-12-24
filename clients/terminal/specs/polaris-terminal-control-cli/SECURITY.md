@@ -24,7 +24,7 @@ Exact-action credentials are safety and intent mechanisms. They let a script or 
 - Preserve deterministic targeting so a request never silently mutates or reads the wrong target.
 ## Honest same-user limitations
 The broker authenticates the connecting process's OS user through kernel peer credentials. It does not prove that the caller is the official `ptermctrl` binary, Polaris Terminal-signed code, or a human-approved invocation. When Scripting is enabled, any process running as the same OS user can:
-- Connect to the broker socket and request credentials for any of the 84 actions.
+- Connect to the broker socket and request credentials for any of the 85 actions (`input.keys` is refused to local callers at execution).
 - Invoke `ptermctrl` as a confused deputy.
 The architecture therefore provides a **meaningful hard boundary** against:
 - Other OS users.
@@ -154,7 +154,7 @@ Rules:
 ## Input staging safety
 The two input commands (`input.insert`, `input.replace`) only stage text in the terminal input buffer. They never submit the buffer, press Enter, or execute a command. No other input actions (`input.get`, `input.clear`, `input.mode.set`, `input.run`) exist in the 84-action catalog. Tests must prove no submission occurs.
 ## Catalog boundary
-The catalog contains exactly 84 actions. The following families and actions are entirely absent:
+The catalog contains exactly 85 actions. The following families and actions are entirely absent:
 - The entire Block family (`block.list`, `block.inspect`, `block.output`).
 - The entire Auth family (`auth.status`, `auth.login`).
 - The entire Drive family (all `drive.*` actions).

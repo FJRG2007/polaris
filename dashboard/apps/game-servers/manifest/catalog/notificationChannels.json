@@ -1,0 +1,19 @@
+[
+    {
+        "id": "messagesInGame",
+        "label": "%catalog.notificationChannels.messagesInGame.label%",
+        "description": "%catalog.notificationChannels.messagesInGame.description%",
+        "rows": [
+            "chat.direct",
+            "chat.rooms"
+        ],
+        "binding": "inGameMessages",
+        "unavailable": {
+            "message": "%catalog.notificationChannels.messagesInGame.unavailable.message%",
+            "action": {
+                "label": "%catalog.notificationChannels.messagesInGame.unavailable.action.label%",
+                "path": "/account/connections"
+            }
+        }
+    }
+]

@@ -21,7 +21,9 @@
 
 import { z } from "zod";
 import { prisma } from "@polaris/db";
+import { AGENT_RUN_MODES } from "@polaris/core";
 import { authenticateRun } from "@/lib/agents/agent-auth";
+import { PLAN_LIMIT_MESSAGE } from "@/lib/polar/provider-failure";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -61,7 +63,14 @@ const patchSchema = z.object({
         .min(1)
         .max(200_000)
         .transform((body) => body.slice(0, FAILURE_MAX))
+        .optional(),
+    mode: z.enum(AGENT_RUN_MODES).optional().catch(undefined),
+    headSha: z
+        .string()
+        .regex(/^[0-9a-f]{40,64}$/)
         .optional()
+        .catch(undefined),
+    headPr: z.number().int().positive().optional().catch(undefined)
 });
 
 export async function PATCH(
@@ -79,7 +88,7 @@ export async function PATCH(
     // the caller's own row, which would let a job report another's numbers.
     const row = await prisma.agentRun.findUnique({
         where: { id: caller.runId },
-        select: { githubRunId: true }
+        select: { githubRunId: true, error: true, mode: true, prNumber: true }
     });
     // i18n-ignore read by a machine, not shown to a person
     if (!row) return Response.json({ error: "not that run" }, { status: 404 });
@@ -97,8 +106,17 @@ export async function PATCH(
         ...(parsed.data.model ? { model: parsed.data.model } : {}),
         ...(parsed.data.inputTokens === undefined ? {} : { tokensIn: parsed.data.inputTokens }),
         ...(parsed.data.outputTokens === undefined ? {} : { tokensOut: parsed.data.outputTokens }),
-        ...(parsed.data.failure ? { error: parsed.data.failure } : {}),
-        ...(parsed.data.failureKind ? { failureKind: parsed.data.failureKind } : {})
+        // The gateway's plan-limit reason says more than the run's own account.
+        ...(parsed.data.failure && !row.error?.startsWith(PLAN_LIMIT_MESSAGE)
+            ? { error: parsed.data.failure }
+            : {}),
+        ...(parsed.data.failureKind ? { failureKind: parsed.data.failureKind } : {}),
+        // Only a run that was left to choose: a mode somebody asked for stands.
+        ...(parsed.data.mode && !row.mode ? { mode: parsed.data.mode } : {}),
+        // The commit actually read, when it was this run's own pull request.
+        ...(parsed.data.headSha && row.prNumber && parsed.data.headPr === row.prNumber
+            ? { headSha: parsed.data.headSha }
+            : {})
     };
     // The caller's own row, never the path's: the path may legitimately carry
     // GitHub's id, which is not what this table is keyed on.

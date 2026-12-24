@@ -144,7 +144,7 @@ describe("with the apps installed", () => {
 
     it("asks for control of a call's shared screen through the app that declares it", () => {
         registerPackageIntegrations();
-        expect(callControlRoute()).toBe("/api/remote-desktops/call-control");
+        expect(callControlRoute()).toBe("/api/apps/remote-desktops/call-control");
     });
 });
 

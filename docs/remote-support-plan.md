@@ -504,3 +504,41 @@ What was decided while building, where it refines the sketch above.
   for the cross-node path the terminal relay uses. Anonymous or cross-instance
   hosts (open question 1) are not built: in P1 both ends are signed in to the
   same instance.
+
+## 12. Implementation notes (P2)
+
+Built in Polaris desktop (`clients/desktop/src/main/support`,
+`src/renderer/support*`), with one server route the desktop asks with its
+window's sign-in: `POST /api/apps/remote-desktops/support` (code, redeem,
+helper, end). A Polaris without it answers 404, which the app says in words.
+
+- **View only.** The prompt shows the view/control choice with control
+  disabled; consent is always sent with mode `view`. The `input` channel is
+  read and dropped; P4 plugs in at `HostWire` (`renderer/support-wire.ts`).
+- **Signed in only.** Get help is in the tray, the menu (macOS) and
+  `polaris://help/<instance>/<code>` links, for the Polaris in use. The
+  first-run entry and links to another Polaris are not built (anonymous and
+  cross-instance hosts do not exist server side); such a link is named, not
+  followed. A link only fills the box: connecting takes a press.
+- **The prompt** appears only after the other end proved it holds the code,
+  names the helper as the server knows them (not as the peer says), and counts
+  60 seconds of silence as Deny.
+- **Ends** on Stop, lock, sleep, sign-out, another Polaris, quit, the peer
+  leaving, a lost socket, or an indicator that cannot be shown or goes away. A
+  lost socket is not rejoined; the person asks again with a new code.
+- **Indicator.** One bar per display, not closable, excluded from capture
+  where the system allows (not Linux, not Windows before build 19041). The
+  tray offers "Stop remote help" and says so in its tooltip; no icon badge.
+  Wayland may ignore the bar's position and always-on-top.
+- **Capture.** A hidden window on its own session, handed a screen only after
+  Allow. H.264 (annex B), VP8 where there is no H.264 encoder; 15 fps,
+  2.5 Mbit/s, at most 1920x1200, a keyframe every 4 seconds and after any
+  skipped frame. A still screen sends its last picture again when one is owed.
+- **Wire additions** (`@polaris/core/support-protocol`), for P3: control
+  messages `video-format` and `paused`; a `video` message is version(1) ||
+  keyframe(1) || timestamp(8, microseconds) || chunk, sent in FIRST..LAST
+  fragments. The viewer switches display with `display` and should ask for a
+  `keyframe` when it loses one.
+- **Origin binding.** The host binds the address the desktop app was set up
+  with. A viewer reaching the same Polaris under another address fails the
+  confirmation; P3 has to settle how both ends agree on it.

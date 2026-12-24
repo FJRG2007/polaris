@@ -44,10 +44,12 @@ import { readsSentFiles, sendsProviderTool, type StandInTarget } from "@/lib/pol
 import {
     classifyProviderFailure,
     refusalLogLine,
+    usageLimitOf,
     type FailureKind,
     type ProviderFailure
 } from "@/lib/polar/provider-failure";
-import { coolingOf, noteAnswered, noteRefusal, retryAfterMs } from "@/lib/polar/router/health";
+import { isPlanProvider } from "@/lib/polar/chatgpt-plan/accounts";
+import { coolingOf, limitedUntil, noteAnswered, noteRefusal, retryAfterMs } from "@/lib/polar/router/health";
 import { reasoningForRoute, type RouteReasoning, type SdkReasoning } from "@/lib/polar/routing";
 import { effortCallOptions, mergeProviderOptions } from "@/lib/polar/effort";
 import { withPairedToolCalls } from "@/lib/polar/tool-pairing";
@@ -80,7 +82,17 @@ export interface RouteStep extends StandInTarget {
      *  whose window cannot hold the call - its messages and its tool list - is
      *  passed over rather than sent a turn it would truncate. */
     contextTokens?: number;
+    /** Set on a stand-in for a model the person picked by hand: it is asked
+     *  only when every earlier step of the call was refused for one of these
+     *  reasons (a rate limit, an overload), never for a refused key or an empty
+     *  account. The picked model is retried first, after the wait its provider
+     *  asked for, because nothing else may answer for it until then. */
+    onlyAfter?: ReadonlySet<FailureKind>;
 }
+
+/** The refusals that say a model is busy rather than wrong for the person: what a
+ *  model picked by hand may be handed on after, once it has been retried. */
+export const TRANSIENT_KINDS: ReadonlySet<FailureKind> = new Set(["rate", "busy"]);
 
 /** The refusals the router moves past. A malformed request, a refusal of the
  *  content and a dropped connection are the call's, not the model's: another
@@ -646,6 +658,8 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
         if (broke?.kind) ruleOut(ruled, steps[broke.index]!, broke.kind);
         let lastError: unknown = null;
         let lastKind: FailureKind | null = null;
+        /** Every reason a step of this call was refused, for `onlyAfter`. */
+        const refusedKinds = new Set<FailureKind>();
 
         // A later step of the turn goes to the step that answered the first.
         // If that one is refused now - a tool loop that ran into a rate limit
@@ -666,9 +680,12 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
                 // The reason this call ends on if nothing else answers.
                 lastError = error;
                 lastKind = kind;
+                refusedKinds.add(kind);
             }
         }
         const cooled: number[] = [];
+        /** When each key left out, or refused, for a named limit comes back. */
+        const limits: Array<{ resetAt: number; plan: boolean }> = [];
         const crowded: Array<{ index: number; retryInMs: number }> = [];
 
         // What each refusal excludes is already in `ruled`; beyond that a step
@@ -682,6 +699,7 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
         const fits = (index: number, ignoreWindow = false): boolean => {
             const step = steps[index]!;
             if (ruledOut(ruled, step)) return false;
+            if (step.onlyAfter && [...refusedKinds].some((kind) => !step.onlyAfter!.has(kind))) return false;
             if (!ignoreWindow && !holds(index)) return false;
             if (index === 0) return true;
             return !step.reads || readsSentFiles(params, step.reads);
@@ -697,11 +715,18 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
                 if (!ignoreWindow && fits(index, true)) tooSmall.push(index);
                 return null;
             }
+            const limited = limitedUntil(subjectOf(step));
+            if (limited !== null) {
+                limits.push({ resetAt: limited, plan: isPlanProvider(step.provider) });
+                return null;
+            }
             if (!ignoreCooling && coolingOf(subjectOf(step), step.free)) {
                 cooled.push(index);
                 return null;
             }
-            const later = steps.some((_, other) => other > index && fits(other, ignoreWindow));
+            // A stand-in for a picked model that waits for it to be busy is not
+            // somewhere else to go: the picked model is retried first.
+            const later = steps.some((candidate, other) => other > index && !candidate.onlyAfter && fits(other, ignoreWindow));
             let waited = 0;
             for (let retry = 0; ; retry++) {
                 try {
@@ -738,17 +763,20 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
                         refused(index, failure, error);
                         return null;
                     }
+                    // A limit with a named reset is not worth waiting out here.
+                    const limit = usageLimitOf(error);
+                    if (limit) limits.push(limit);
                     const retryAfter = retryAfterMs(error);
                     const pause = backoffMs(retry + 1, retryAfter);
                     // A failure nothing explains is asked once more on the same
                     // step before the call moves on: most are a blip.
                     const unexplained = kind === "other" && retry === 0;
-                    const mayRetry = unexplained || (
+                    const mayRetry = !limit && (unexplained || (
                         !later &&
                         RETRYABLE.has(kind) &&
                         retry < RETRY.times &&
                         (retryAfter ?? 0) <= RETRY.mostMs &&
-                        waited + pause <= RETRY.totalMs);
+                        waited + pause <= RETRY.totalMs));
                     if (mayRetry) {
                         waited += pause;
                         await wait(pause, signal);
@@ -757,6 +785,7 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
                     firstRefusal ??= kind;
                     lastError = error;
                     lastKind = kind;
+                    refusedKinds.add(kind);
                     ruleOut(ruled, step, kind);
                     refused(index, failure, error);
                     return null;
@@ -812,6 +841,10 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
             const done = await settle(largest, true, true);
             if (done) return done.value;
         }
+        // Nothing answered and only limits say why: name the first reset.
+        if (limits.length > 0 && (!lastError || usageLimitOf(lastError))) {
+            throw new UsageLimitError(limits.reduce((first, next) => (next.resetAt < first.resetAt ? next : first)));
+        }
         if (lastError) throw lastError;
         // Every step left was settled out by an earlier call of this turn: its
         // refusal is the reason, not a limit nobody hit.
@@ -837,6 +870,23 @@ class Busy extends Error {
     constructor(readonly retryInMs: number) {
         super("the key is at its own limit");
         this.name = "Busy";
+    }
+}
+
+/** Every key left is past a limit whose reset is known. Read back by
+ *  `usageLimitOf` like the provider's own refusal. */
+export class UsageLimitError extends Error {
+    readonly statusCode = 429;
+    readonly responseBody: string;
+    constructor(limit: { resetAt: number; plan: boolean }) {
+        super("every key is past its usage limit");
+        this.name = "UsageLimitError";
+        this.responseBody = JSON.stringify({
+            error: {
+                type: limit.plan ? "usage_limit_reached" : "rate_limit_exceeded",
+                resets_at: Math.ceil(limit.resetAt / 1000)
+            }
+        });
     }
 }
 
