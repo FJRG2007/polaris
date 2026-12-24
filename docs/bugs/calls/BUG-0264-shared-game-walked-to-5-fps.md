@@ -152,3 +152,7 @@ Collect from the sharer: whether the screen quality bar is on Automatic or a
 rung, and `chrome://webrtc-internals` (or the desktop app's equivalent)
 for the screen's outbound-rtp: `frameWidth`, `framesPerSecond`,
 `qualityLimitationReason`, and media-source `framesPerSecond`.
+
+## Related
+
+- [BUG-0446](BUG-0446-screen-share-one-fps-over-relay.md): a relayed share at one frame a second.
