@@ -10,6 +10,7 @@
  * ends in the failure sentence.
  */
 
+import { dropAllSnapshots } from "@/lib/snapshot-cache";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -82,5 +83,16 @@ describe("a VPN read", () => {
         act(() => result.current.set((current) => ({ ...current!, b: 1 })));
         act(() => result.current.set((current) => ({ ...current!, a: 0 })));
         expect(result.current.data).toEqual({ a: 0, b: 1 });
+    });
+});
+
+describe("what the tab kept of a read", () => {
+    it("goes with the account", async () => {
+        const answer = async () => ({ sites: ["a"] });
+        renderHook(() => useVpnRead("router:sites", answer, "failed"));
+        await settle();
+        expect(window.sessionStorage.getItem("polaris.read:router:sites")).not.toBeNull();
+        dropAllSnapshots();
+        expect(window.sessionStorage.getItem("polaris.read:router:sites")).toBeNull();
     });
 });

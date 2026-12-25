@@ -10,6 +10,7 @@
  * Server-only.
  */
 
+import { SCREEN_DEADLINE_MS, within } from "./deadline";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { getSetting, setSetting } from "@/lib/setting-store";
@@ -400,6 +401,19 @@ export function observedReading(
 ): EquipmentReading | null {
     const found = observed.get(id);
     return found && now - found.at < maxAgeMs ? found.reading : null;
+}
+
+/** `readEquipment` for a screen: a device that takes too long reads as unreachable. */
+export function readEquipmentInTime(
+    id: string,
+    ms = SCREEN_DEADLINE_MS,
+    transport?: Transport
+): Promise<EquipmentReading> {
+    return within(readEquipment(id, transport), ms, {
+        ok: false as const,
+        code: "unreachable" as const,
+        detail: ""
+    });
 }
 
 /** One device's live state, or why it could not be read: a status read never throws. */

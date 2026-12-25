@@ -7,6 +7,7 @@
 import { z } from "zod";
 import { NextResponse } from "next/server";
 import { backgroundUser } from "@/lib/session";
+import { routerLockRefusal } from "@/lib/router/app-lock-gate";
 import { recordAudit } from "@/lib/audit-service";
 import { readerWords } from "@/lib/i18n/reader-words";
 import { downloadTicketHeaders } from "@/lib/download-ticket";
@@ -26,6 +27,8 @@ export async function GET(
             { error: (await readerWords("api"))("errors.forbidden") },
             { status: 403 }
         );
+    const locked = await routerLockRefusal();
+    if (locked) return locked;
     const t = await readerWords("router");
     const routerId = (await params).id;
     const name = new URL(request.url).searchParams.get("name");

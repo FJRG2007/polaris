@@ -2,6 +2,7 @@
 
 /** Backups and exports kept on the router, made on demand. */
 
+import { openLockScreen } from "@/lib/router/locked-answer";
 import * as reads from "../reads";
 import * as actions from "./system-actions";
 import { useState } from "react";
@@ -61,6 +62,7 @@ export function SystemBackups({ routerId }: { routerId: string }) {
         ).catch(() => null);
         if (!response?.ok) {
             const body = (await response?.json().catch(() => null)) as { error?: string } | null;
+            openLockScreen(response?.status, body);
             return setNotice({ tone: "danger", text: body?.error ?? t("errors.generic") });
         }
         const url = URL.createObjectURL(await response.blob());
