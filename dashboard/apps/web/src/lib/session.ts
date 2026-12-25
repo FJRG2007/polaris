@@ -177,6 +177,18 @@ export async function backgroundUser(): Promise<SessionUser | null> {
     return guardedUser({ touch: false });
 }
 
+/**
+ * The lock screen's address when this session has the app owning `path` behind
+ * its PIN and not unlocked, else null. For API routes: no `x-polaris-path` is
+ * stamped on them, so requireUser cannot apply the lock itself. Checked against
+ * the real account, and without counting as activity.
+ */
+export async function lockedScreenFor(path: string): Promise<string | null> {
+    const resolved = await resolveSession();
+    if (!resolved) return null;
+    return appLockRedirect(resolved.id, resolved.sessionId, path, Date.now(), false);
+}
+
 /** Which identity a cleared session is acting as. */
 async function identityFor(
     resolved: SessionUser & { sessionCreatedAt: Date },

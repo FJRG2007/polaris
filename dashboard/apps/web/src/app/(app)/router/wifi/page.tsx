@@ -5,10 +5,11 @@
 
 import { WifiSection } from "./wifi-view";
 import { requireAdmin } from "@/lib/session";
+import { firstEquipmentList } from "../first-list";
 
 export const dynamic = "force-dynamic";
 
 export default async function WifiPage() {
     await requireAdmin();
-    return <WifiSection />;
+    return <WifiSection initial={await firstEquipmentList()} />;
 }

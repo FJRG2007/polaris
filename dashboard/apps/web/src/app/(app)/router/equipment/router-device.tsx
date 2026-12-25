@@ -7,6 +7,7 @@
  * between them neither asks the router twice nor blanks what is already shown.
  */
 
+import type { EquipmentList } from "../first-list";
 import * as reads from "../reads";
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
@@ -43,13 +44,20 @@ export function useRouterDevice(): Device {
 
 export function RouterDeviceProvider({
     routerId,
+    initial,
     children
 }: {
     routerId: string;
+    initial?: EquipmentList;
     children: ReactNode;
 }) {
     const t = useTranslations("router");
-    const list = useVpnRead("router:equipment", reads.listEquipmentAction, t("errors.generic"));
+    const list = useVpnRead(
+        "router:equipment",
+        reads.listEquipmentAction,
+        t("errors.generic"),
+        initial
+    );
     const read = useVpnRead<{ reading: EquipmentReading; message: string | null }>(
         readingKey(routerId),
         () => fetchReading(routerId),

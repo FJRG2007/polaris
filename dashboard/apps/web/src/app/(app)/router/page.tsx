@@ -7,6 +7,7 @@
 
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/session";
+import { firstEquipmentList } from "./first-list";
 import { OverviewSection } from "./overview-view";
 
 export const dynamic = "force-dynamic";
@@ -23,5 +24,5 @@ export default async function RouterPage({
     const { host } = await searchParams;
     if (typeof host === "string" && UUID.test(host))
         redirect(`/router/linux?host=${encodeURIComponent(host)}`);
-    return <OverviewSection />;
+    return <OverviewSection initial={await firstEquipmentList()} />;
 }
