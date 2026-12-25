@@ -50,6 +50,6 @@ describe("whoever is ringing", () => {
     it("is drawn before any read of the conversation, and only once", () => {
         noteCaller("ring", "call-9", { userId: "user-ana", name: "Ana" });
         noteCaller("ring", "call-9", { userId: "user-ana", name: "Ana" });
-        expect(shown("call-9", "ring")).toEqual(["ringing:user-ana"]);
+        expect(listed("call-9", "ring")).toEqual(["ringing:user-ana"]);
     });
 });
