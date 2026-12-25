@@ -3211,7 +3211,8 @@
                 "litter": "{count, plural, one {# arenero} other {# areneros}}",
                 "machine": "{count, plural, one {# electrodoméstico del hogar} other {# electrodomésticos del hogar}}",
                 "equipment": "{count, plural, one {# electrodoméstico del hogar} other {# electrodomésticos del hogar}}",
-                "tv": "{count, plural, one {# televisor} other {# televisores}}"
+                "tv": "{count, plural, one {# televisor} other {# televisores}}",
+                "speaker": "{count, plural, one {# altavoz} other {# altavoces}}"
             },
             "key": "Tecla",
             "app": "App"

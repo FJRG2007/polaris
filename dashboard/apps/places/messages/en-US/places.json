@@ -3211,7 +3211,8 @@
                 "litter": "{count, plural, one {# litter box} other {# litter boxes}}",
                 "machine": "{count, plural, one {# home appliance} other {# home appliances}}",
                 "equipment": "{count, plural, one {# home appliance} other {# home appliances}}",
-                "tv": "{count, plural, one {# television} other {# televisions}}"
+                "tv": "{count, plural, one {# television} other {# televisions}}",
+                "speaker": "{count, plural, one {# speaker} other {# speakers}}"
             },
             "key": "Remote key",
             "app": "App"
