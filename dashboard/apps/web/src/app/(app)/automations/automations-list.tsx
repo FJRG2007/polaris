@@ -16,6 +16,8 @@ import * as core from "@polaris/core";
 import { useRouter } from "next/navigation";
 import { findApp } from "@/lib/apps/catalog";
 import { CreateDialog } from "./create-dialog";
+import { exportAction } from "./transfer-actions";
+import { ImportDialog, SaveTemplateDialog, downloadJson } from "./transfer-dialogs";
 import { BulkShareDialog } from "./bulk-share-dialog";
 import { SelectionBar } from "@/components/selection-bar";
 import { FoldersDialog, TagsDialog } from "./list-dialogs";
@@ -28,6 +30,9 @@ import type { VirtualRowProps } from "@/components/paged-list/virtual-table-body
 import { LoadFailed, StatusChip, nodeTitle, useCachedAction, when } from "./shared";
 import {
     Copy,
+    Download,
+    LayoutTemplate,
+    Upload,
     FolderInput,
     Folders,
     History,
@@ -125,6 +130,8 @@ export function AutomationsList({
     const [sharingMany, setSharingMany] = useState<readonly string[] | null>(null);
     const [deleting, setDeleting] = useState<readonly AutomationTableRow[] | null>(null);
 
+    const [importing, setImporting] = useState<{ text?: string } | null>(null);
+    const [templating, setTemplating] = useState<readonly AutomationTableRow[] | null>(null);
     const canEdit = Boolean(shelf.data?.canEdit);
     const folders = shelf.data?.folders ?? [];
     const folderName = new Map(folders.map((entry) => [entry.id, entry.name]));
@@ -224,6 +231,16 @@ export function AutomationsList({
         }));
         toast.show({ title: answer.ok ? t("editor.deleted") : answer.error });
         reload();
+    };
+
+    /** One file holding them all, or one each. */
+    const download = async (rows: readonly AutomationTableRow[], each = false) => {
+        for (const group of each ? rows.map((row) => [row]) : [rows]) {
+            const answer = await exportAction(group.map((row) => row.id)).catch(() => null);
+            if (!answer?.ok)
+                return void toast.show({ title: answer?.error ?? t("errors.generic") });
+            downloadJson(group.length === 1 ? group[0]!.name : "automations", answer.text);
+        }
     };
 
     const open = (row: AutomationTableRow, event: MouseEvent<HTMLTableRowElement>) => {
@@ -445,6 +462,14 @@ export function AutomationsList({
                                     {t("list.runs")}
                                 </Link>
                             </ui.DropdownMenuItem>
+                            <ui.DropdownMenuItem onSelect={() => void download([row])}>
+                                <Download aria-hidden="true" />
+                                {t("transfer.export")}
+                            </ui.DropdownMenuItem>
+                            <ui.DropdownMenuItem onSelect={() => setTemplating([row])}>
+                                <LayoutTemplate aria-hidden="true" />
+                                {t("transfer.saveTemplate")}
+                            </ui.DropdownMenuItem>
                             {editable(row) ? (
                                 <>
                                     <ui.DropdownMenuSeparator />
@@ -556,6 +581,12 @@ export function AutomationsList({
                 <div className="ms-auto flex items-center gap-2">
                     {actions}
                     {mayCreate ? (
+                        <ui.Button variant="outline" onClick={() => setImporting({})}>
+                            <Upload aria-hidden="true" />
+                            {t("transfer.import")}
+                        </ui.Button>
+                    ) : null}
+                    {mayCreate ? (
                         <ui.Button onClick={() => setCreating(true)}>
                             <Plus aria-hidden="true" />
                             {t("newAutomation")}
@@ -612,7 +643,7 @@ export function AutomationsList({
                     ))}
                 </div>
             ) : null}
-            {chosen.length > 0 && canEdit ? (
+            {chosen.length > 0 ? (
                 <SelectionBar
                     count={chosen.length}
                     label={t("bulk.label")}
@@ -620,6 +651,32 @@ export function AutomationsList({
                     onDelete={() => setDeleting(chosen)}
                     onClear={selection.clear}
                 >
+                    <ui.Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={busy || chosen.length > core.TRANSFER_LIMITS.automations}
+                        onClick={() => void download(chosen)}
+                    >
+                        <Download aria-hidden="true" />
+                        {t("transfer.export")}
+                    </ui.Button>
+                    <ui.Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={busy || chosen.length > core.TRANSFER_LIMITS.automations}
+                        onClick={() => void download(chosen, true)}
+                    >
+                        {t("transfer.exportEach")}
+                    </ui.Button>
+                    <ui.Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={busy || chosen.length > core.TRANSFER_LIMITS.automations}
+                        onClick={() => setTemplating(chosen)}
+                    >
+                        <LayoutTemplate aria-hidden="true" />
+                        {t("transfer.saveTemplate")}
+                    </ui.Button>
                     <span className="flex flex-wrap items-center gap-1" title={why}>
                         <ui.Button
                             size="sm"
@@ -744,7 +801,29 @@ export function AutomationsList({
                 </ui.Button>
             ) : null}
             {after}
-            {creating ? <CreateDialog onClose={() => setCreating(false)} /> : null}
+            {creating ? (
+                <CreateDialog
+                    onClose={() => setCreating(false)}
+                    onUseTemplate={(text) => {
+                        setCreating(false);
+                        setImporting({ text });
+                    }}
+                />
+            ) : null}
+            {importing ? (
+                <ImportDialog
+                    initialText={importing.text}
+                    onClose={() => setImporting(null)}
+                    onImported={reload}
+                />
+            ) : null}
+            {templating ? (
+                <SaveTemplateDialog
+                    ids={templating.map((row) => row.id)}
+                    name={templating.length === 1 ? templating[0]!.name : ""}
+                    onClose={() => setTemplating(null)}
+                />
+            ) : null}
             {sharing ? (
                 <ShareDialog
                     open

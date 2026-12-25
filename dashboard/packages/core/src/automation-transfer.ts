@@ -37,8 +37,8 @@ export const transferAutomationSchema = z.object({
     mode: z.enum(AUTOMATION_MODES).default("single"),
     maxRuns: z.number().int().min(1).max(1000).default(10),
     rateLimit: z.number().int().min(1).max(10_000).default(20),
-    tags: z.array(z.string().trim().min(1).max(60)).max(20).default([]),
-    folder: z.string().trim().max(120).nullable().default(null),
+    tags: z.array(z.string().trim().min(1).max(32)).max(10).default([]),
+    folder: z.string().trim().max(60).nullable().default(null),
     /** Read one by one, so one unreadable automation does not refuse the rest. */
     graph: z.unknown(),
     secrets: z.array(secretEntry).max(TRANSFER_LIMITS.secrets).default([])
@@ -52,6 +52,21 @@ export const automationFileSchema = z.object({
     automations: z.array(transferAutomationSchema).min(1).max(TRANSFER_LIMITS.automations)
 });
 export type AutomationFile = z.infer<typeof automationFileSchema>;
+
+export const TEMPLATE_VISIBILITIES = ["private", "org", "link"] as const;
+export type TemplateVisibility = (typeof TEMPLATE_VISIBILITIES)[number];
+/** Where a template shared by link is served, before its token. */
+export const TEMPLATE_LINK_PREFIX = "/api/automations/templates/";
+
+export const exportIdsSchema = z.array(z.string().uuid()).min(1).max(TRANSFER_LIMITS.automations);
+
+export const saveTemplateSchema = z.object({
+    ids: exportIdsSchema,
+    name: z.string().trim().min(1).max(AUTOMATION_LIMITS.nameLength),
+    description: z.string().trim().max(AUTOMATION_LIMITS.descriptionLength).default(""),
+    visibility: z.enum(TEMPLATE_VISIBILITIES).default("private")
+});
+export type SaveTemplate = z.infer<typeof saveTemplateSchema>;
 
 export type FileRefusal = "tooLarge" | "notJson" | "notAutomations" | "newerVersion" | "invalid";
 

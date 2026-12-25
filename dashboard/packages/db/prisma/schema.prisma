@@ -19111,6 +19111,24 @@ model Automation {
 }
 
 // A published graph. Immutable.
+// An automation kept to start others from; `document` is the export file.
+model AutomationSavedTemplate {
+    id          String   @id @default(uuid(7)) @db.Uuid
+    ownerId     String   @db.Uuid
+    orgId       String?  @db.Uuid
+    // private | org | link
+    visibility  String   @default("private")
+    name        String
+    description String   @default("")
+    document    Json
+    linkToken   String?  @unique
+    createdAt   DateTime @default(now())
+    updatedAt   DateTime @updatedAt
+
+    @@index([ownerId, updatedAt])
+    @@index([orgId, visibility, updatedAt])
+}
+
 model AutomationVersion {
     id           String   @id @default(uuid(7)) @db.Uuid
     automationId String   @db.Uuid
