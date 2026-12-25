@@ -173,7 +173,10 @@ function htmlFrom(markdown: string, signature?: OutgoingMessage["signatureHtml"]
 }
 
 function renderMarkdown(markdown: string): string {
-    return markdown.trim() ? marked.parse(markdown, { async: false, gfm: true, breaks: true }) : "";
+    // `async: false` makes it a string; the overload still types it as either.
+    return markdown.trim()
+        ? (marked.parse(markdown, { async: false, gfm: true, breaks: true }) as string)
+        : "";
 }
 
 /**
