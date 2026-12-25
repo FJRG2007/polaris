@@ -229,6 +229,11 @@ export interface AppDeckAction {
             press: {
                 readonly step?: number;
                 readonly push?: boolean;
+                /** For a toggle: on or off, as the key showed the press
+                 *  going. Asked for as it is when given, so a press sent
+                 *  twice lands in the same place; absent from an older
+                 *  plugin, which leaves it to `current`. */
+                readonly on?: boolean;
                 readonly current?: DeckState;
                 /** What the read tool answered, for a press that moves from it. */
                 readonly read?: unknown;

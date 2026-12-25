@@ -237,7 +237,7 @@ The biggest gaps are listed at the end, in the order they should be built.
 | Connection and rate limits per rule | missing | none |
 | IP blocklists from feeds at the router | missing | none |
 | IDS / IPS on the network | missing | none |
-| Application control (App-ID style), URL and DNS category filtering | partial | DNS filtering in Network filter (`web/app/(app)/network-filter/`); no application identification |
+| Application control (App-ID style), URL and DNS category filtering | partial | DNS filtering in Network filter (`web/app/(app)/router/filter/`); no application identification |
 | Live connection viewer, packet capture | partial | connections view per equipment (`web/app/(app)/router/equipment/[id]/connections`); no capture |
 | User-aware policy (rules by signed-in person, not address) | missing | none |
 | High availability pair of firewalls | missing | none |

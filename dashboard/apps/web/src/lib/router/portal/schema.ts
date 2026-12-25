@@ -169,24 +169,6 @@ const extras = {
     dst: z.string().default("").transform(normalizeDestination)
 };
 
-/** A password as typed: never trimmed or cased, only bounded. */
-export const accountPasswordSchema = z.string().min(1, "required").max(256, "tooLong");
-
-/** The code of a second step: an authenticator code or a recovery code, spaces dropped. */
-export function normalizeSecondFactor(value: string): string {
-    return value.replace(/\s+/g, "").toLowerCase();
-}
-
-export const secondFactorSchema = z
-    .string()
-    .transform(normalizeSecondFactor)
-    .refine((value) => value.length >= 6 && value.length <= 24, "badCode");
-
-export const accountEmailSchema = z
-    .string()
-    .transform((value) => value.trim().toLowerCase())
-    .refine((value) => value.length <= 254 && EMAIL.test(value), "badContact");
-
 /** What the portal page posts. A checkbox arrives as "on", or not at all. */
 export const portalSubmitSchema = z.discriminatedUnion("action", [
     refSchema.extend({ action: z.literal("voucher"), code: codeSchema, ...extras }),
@@ -204,26 +186,12 @@ export type PortalSubmit = z.infer<typeof portalSubmitSchema>;
  * What the HTTPS sign-in page posts. The network and the device come from its
  * signed ticket, never from the form.
  */
-const ticket = z.string().min(1).max(3000);
-export const accountSubmitSchema = z.discriminatedUnion("action", [
-    z.object({
-        action: z.literal("account"),
-        ticket,
-        email: accountEmailSchema,
-        password: accountPasswordSchema,
-        accept: z.string().optional()
-    }),
-    z.object({
-        action: z.literal("account-code"),
-        ticket,
-        /** What the first step handed back, proving the password was right. */
-        challenge: z.string().min(1).max(400),
-        code: secondFactorSchema,
-        accept: z.string().optional()
-    }),
-    /** A visitor already signed in to Polaris in this browser, accepting the terms. */
-    z.object({ action: z.literal("session"), ticket, accept: z.string().optional() })
-]);
+/** The signed-in account confirming, and accepting the terms where there are any. */
+export const accountSubmitSchema = z.object({
+    action: z.literal("session"),
+    ticket: z.string().min(1).max(3000),
+    accept: z.string().optional()
+});
 export type AccountSubmit = z.infer<typeof accountSubmitSchema>;
 
 /* -------------------------------------------------------------- vouchers */

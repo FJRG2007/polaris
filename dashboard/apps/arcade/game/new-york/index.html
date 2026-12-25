@@ -207,6 +207,18 @@
     </div>
     <p class="touch-look-hint" data-t="touch.look"></p>
     <div class="touch-actions" role="group" data-t-aria="touch.actions">
+      <button class="touch-action" data-touch-action="weapon" type="button" aria-pressed="false" hidden>
+        <span aria-hidden="true">⇄</span><span data-touch-label="weapon"></span>
+      </button>
+      <button class="touch-action" data-touch-action="reload" type="button" aria-pressed="false" hidden>
+        <span aria-hidden="true">↻</span><span data-touch-label="reload"></span>
+      </button>
+      <button class="touch-action" data-touch-action="aim" type="button" aria-pressed="false" hidden>
+        <span aria-hidden="true">◎</span><span data-touch-label="aim"></span>
+      </button>
+      <button class="touch-action" data-touch-action="fire" type="button" aria-pressed="false" hidden>
+        <span aria-hidden="true">●</span><span data-touch-label="fire"></span>
+      </button>
       <button class="touch-action" data-touch-action="up" type="button" aria-pressed="false" hidden>
         <span aria-hidden="true">↑</span><span data-touch-label="up"></span>
       </button>
@@ -331,6 +343,7 @@
         <button class="menu-item" type="button" data-menu-action="resume"><span class="menu-name" data-t="menu.resume"></span><kbd>Esc</kbd></button>
         <button class="menu-item" type="button" data-menu-open="graphics"><span class="menu-name" data-t="menu.graphics"></span><span class="menu-value" data-menu-value="graphics"></span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
         <button class="menu-item" type="button" data-menu-open="controls"><span class="menu-name" data-t="menu.controls"></span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
+        <button class="menu-item" type="button" data-menu-action="pair"><span class="menu-name" data-t="menu.phone"></span><span class="menu-value" data-menu-value="pads"></span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
         <button class="menu-item" type="button" data-menu-open="sound"><span class="menu-name" data-t="menu.sound"></span><span class="menu-value" data-menu-value="sound"></span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
         <button class="menu-item" type="button" data-menu-open="mode"><span class="menu-name" data-t="menu.mode"></span><span class="menu-value" data-menu-value="mode"></span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
         <button class="menu-item" type="button" data-call-action="mic" hidden><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg><span class="menu-name"></span></button>

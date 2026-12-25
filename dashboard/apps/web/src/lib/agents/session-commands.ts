@@ -299,6 +299,19 @@ const AGENT_ACCOUNT: readonly string[] = [
     '    : > "$POLARIS_HOME/.polaris-home"',
     '    chown "$POLARIS_RUNAS" "$POLARIS_HOME/.polaris-home" 2>/dev/null || true',
     "  fi",
+    // Every session after that, only what is not the agent's already. A tool
+    // run as root once - a sign-in, a probe through the daemon's exec - leaves
+    // folders in its own config that the agent can no longer write, and Codex
+    // then refuses to start a thread at all ("thread-store internal error:
+    // Permission denied") while the session sits on Starting. Each tool's own
+    // folder is walked, never the npm tree or the caches: a find that changes
+    // nothing only reads, and a handful of config folders read in milliseconds.
+    '  if [ -n "$POLARIS_HOME" ]; then',
+    '    for p in "$POLARIS_HOME"/.[!.]*; do',
+    '      case "$(basename "$p")" in .npm-global|.npm|.cache|.bun|.polaris-home) continue ;; esac',
+    '      find "$p" -xdev ! -user "$POLARIS_RUNAS" -exec chown -h "$POLARIS_RUNAS" {} + 2>/dev/null || true',
+    "    done",
+    "  fi",
     "fi"
 ];
 
