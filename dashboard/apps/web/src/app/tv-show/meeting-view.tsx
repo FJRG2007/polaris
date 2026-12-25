@@ -25,6 +25,16 @@ export interface MeetingWords {
     readonly screenOf: string;
 }
 
+interface RoomTicket {
+    readonly url: string;
+    readonly token: string;
+    readonly room: string;
+    readonly encrypted: boolean;
+}
+
+/** Waits between rejoins once the client has given up: about a minute in all. */
+export const REJOIN_WAITS_MS = [1_000, 2_000, 4_000, 8_000, 15_000, 15_000, 15_000] as const;
+
 interface Person {
     readonly identity: string;
     readonly name: string;
@@ -46,7 +56,7 @@ export function MeetingRoom({
     words,
     onFail
 }: {
-    ticket: { url: string; token: string; room: string; encrypted: boolean } | null;
+    ticket: RoomTicket | null;
     player: React.RefObject<Player | null>;
     words: MeetingWords;
     onFail: (failed: boolean) => void;
@@ -87,15 +97,17 @@ export function MeetingRoom({
         if (!ticket) return onFail(true);
         let live = true;
         let leave: (() => void) | null = null;
-        void (async () => {
+        let wake: ReturnType<typeof setTimeout> | undefined;
+
+        const join = async (held: RoomTicket): Promise<void> => {
             const [lk, callKeys] = await Promise.all([
                 import("livekit-client"),
                 import("@/app/(app)/chat/call-e2ee-session")
             ]);
             if (!live) return;
             // Never in the clear: a WebView too old to decrypt does not join.
-            if (ticket.encrypted && !lk.isE2EESupported()) return onFail(true);
-            const provider = ticket.encrypted ? callKeys.makeKeyProvider(lk) : null;
+            if (held.encrypted && !lk.isE2EESupported()) return onFail(true);
+            const provider = held.encrypted ? callKeys.makeKeyProvider(lk) : null;
             const worker = provider
                 ? new Worker(new URL("livekit-client/e2ee-worker", import.meta.url), {
                       type: "module",
@@ -106,11 +118,17 @@ export function MeetingRoom({
                 provider && worker ? { e2ee: { keyProvider: provider, worker } } : {}
             );
             let keys: { stop(): void } | null = null;
-            leave = () => {
+            let released = false;
+            let ready = false;
+            let dropped = false;
+            const release = (): void => {
+                if (released) return;
+                released = true;
                 keys?.stop();
                 void joined.disconnect();
                 worker?.terminate();
             };
+            leave = release;
 
             const person = (one: Participant): Person => {
                 const track = (source: string): MediaStreamTrack | null => {
@@ -133,7 +151,7 @@ export function MeetingRoom({
                 };
             };
             const read = (): void => {
-                if (!live) return;
+                if (!live || released) return;
                 setPeople(
                     [...joined.remoteParticipants.values()]
                         .filter((one) => !room.isTvIdentity(one.identity))
@@ -155,10 +173,15 @@ export function MeetingRoom({
             joined
                 .on(lk.RoomEvent.Reconnecting, () => live && setLink("reconnecting"))
                 .on(lk.RoomEvent.Reconnected, () => live && setLink("live"))
-                .on(lk.RoomEvent.Disconnected, () => live && setLink("reconnecting"));
+                // Only once the client has given up, or when this page leaves.
+                .on(lk.RoomEvent.Disconnected, () => {
+                    if (!live || released) return;
+                    dropped = true;
+                    if (ready) void rejoin();
+                });
 
-            await joined.connect(callServerUrl(ticket.url), ticket.token);
-            if (!live) return leave();
+            await joined.connect(callServerUrl(held.url), held.token);
+            if (!live) return release();
             if (provider) {
                 await joined.setE2EEEnabled(true);
                 // No group to bind to: a TV holds no sealed-chat keys.
@@ -166,16 +189,43 @@ export function MeetingRoom({
                     room: joined,
                     lk,
                     provider,
-                    roomName: ticket.room,
+                    roomName: held.room,
                     binding: () => Promise.resolve(null),
                     onLock: () => undefined
                 });
             }
+            if (dropped) throw new Error("The call server dropped the TV");
+            ready = true;
             setLink("live");
             read();
-        })().catch(() => live && onFail(true));
+        };
+
+        // The client retries a dropped connection itself; this is for after it
+        // gave up (a restarted call server), which only a new ticket gets past.
+        const rejoin = async (): Promise<void> => {
+            setLink("reconnecting");
+            for (const wait of REJOIN_WAITS_MS) {
+                leave?.();
+                setPeople([]);
+                await new Promise((resolve) => (wake = setTimeout(resolve, wait)));
+                if (!live) return;
+                try {
+                    const response = await fetch("/api/tv/show/room", { method: "POST" });
+                    if (!response.ok) continue;
+                    const { room: next } = (await response.json()) as { room: RoomTicket };
+                    await join(next);
+                    return;
+                } catch {
+                    // Still away: the next, longer wait tries again.
+                }
+            }
+            if (live) onFail(true);
+        };
+
+        void join(ticket).catch(() => live && onFail(true));
         return () => {
             live = false;
+            clearTimeout(wake);
             leave?.();
         };
     }, [ticket, onFail]);
@@ -190,7 +240,7 @@ export function MeetingRoom({
             )}
             {link === "joining" ? (
                 <p className="text-2xl">{words.joining}</p>
-            ) : people.length === 0 ? (
+            ) : people.length === 0 && link === "reconnecting" ? null : people.length === 0 ? (
                 <p className="px-12 text-center text-2xl">{words.alone}</p>
             ) : stage === "grid" ? (
                 <div

@@ -76,6 +76,8 @@ export interface Show {
     page: number | null;
     pages: number | null;
     layout: RoomLayout;
+    /** The command that last set the layout; 0 before any. */
+    layoutSeq: number;
     offeredAt: number;
     offers: number;
     /** When the TV's page took it; null while it waits. */
@@ -132,6 +134,7 @@ export class ShowRegistry {
             page: null,
             pages: null,
             layout: "auto",
+            layoutSeq: 0,
             offeredAt: 0,
             offers: 0,
             claimedAt: null,
@@ -220,7 +223,10 @@ export class ShowRegistry {
         if (report) {
             if (report.page !== undefined) show.page = report.page;
             if (report.pages !== undefined) show.pages = report.pages;
-            if (report.layout !== undefined) show.layout = report.layout;
+            // A TV that has not collected the sender's layout still reports the old one.
+            if (report.layout !== undefined && input.ack >= show.layoutSeq) {
+                show.layout = report.layout;
+            }
             if (report.phase === "failed") {
                 show.reason = "failed";
                 show.state = reduceCast(show.state, { type: "failed", message: "" });
@@ -264,8 +270,11 @@ export class ShowRegistry {
         }
         // Refused rather than dropping one already accepted.
         if (show.pending.length >= MAX_PENDING) return false;
-        if (asked.command === "layout") show.layout = asked.layout;
         show.seq += 1;
+        if (asked.command === "layout") {
+            show.layout = asked.layout;
+            show.layoutSeq = show.seq;
+        }
         show.pending = [...show.pending, { seq: show.seq, command: asked }];
         return true;
     }

@@ -292,7 +292,9 @@ export async function meetingTicket(
     const token = new AccessToken(endpoint.apiKey, endpoint.apiSecret, {
         identity: tvIdentity(show.id),
         name: show.tvName,
-        ttl: "10m"
+        // Only long enough to connect: a rejoin asks for another, so a copy of
+        // this one is no way back into the call.
+        ttl: "1m"
     });
     token.addGrant({
         room,

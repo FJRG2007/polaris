@@ -38,8 +38,12 @@ vi.mock("@/lib/tv/show/room-seat", () => ({
         seated && userId === "owner" && meetingId === MEETING ? { title: "Weekly" } : null,
     roomEncrypted: async () => true
 }));
+vi.mock("@/lib/rate-limit-service", () => ({
+    rateLimit: async () => ({ ok: true, retryAfterMs: 0 })
+}));
 
 const service = await import("@/lib/tv/show/service");
+const roomRoute = await import("@/app/api/tv/show/room/route");
 
 const put = (userId = "owner", keyId = TV) =>
     service.showMeeting({ userId, keyId, meetingId: MEETING, fallbackTitle: "Call" });
@@ -90,6 +94,29 @@ describe("the TV's seat", () => {
             canSubscribe: true
         });
         expect(ticket.encrypted).toBe(true);
+        expect(claims.exp! - Math.floor(Date.now() / 1000)).toBeLessThanOrEqual(60);
+    });
+
+    it("gets a new ticket only while the sender is in the call", async () => {
+        const { show, request } = await opened();
+        const again = () => roomRoute.POST(new Request(request.url, { method: "POST", headers: request.headers }));
+        const answer = await again();
+        expect(((await answer.json()) as { room: { room: string } }).room.room).toBe(MEETING);
+        seated = false;
+        expect((await again()).status).toBe(404);
+        expect(service.tvShows.get(show.id)!.state.phase).toBe("ended");
+    });
+
+    it("keeps the sender's layout over a report made before the TV had it", async () => {
+        const { show } = await opened();
+        const report = (ack: number, layout: room.RoomLayout) =>
+            service.tvShows.sync(show.id, TV, { ack, report: { phase: "playing", layout } });
+        service.controlShow("owner", show.id, { command: "layout", layout: "grid" });
+        expect(report(0, "auto").commands).toHaveLength(1);
+        expect(service.showView(show).layout).toBe("grid");
+        report(1, "grid");
+        report(1, "screen");
+        expect(service.showView(show).layout).toBe("screen");
     });
 
     it("ends, and is put out of the room, when the sender leaves the call", async () => {
