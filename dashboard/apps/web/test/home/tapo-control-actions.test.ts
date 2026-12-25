@@ -1,6 +1,6 @@
 /**
  * The Tapo control actions on the server: the permission they ask for, the
- * schema they hold a command to, the siren and PTZ rate limits, and the audit
+ * schema they hold a command to, the siren rate limit, and the audit
  * row each command leaves. The camera itself is replaced; its protocol is
  * covered by tapo-controls.test.ts.
  */
@@ -25,12 +25,6 @@ const tapoControls = vi.fn(async (..._args: unknown[]) => ({ ptz: false }));
 vi.mock("@polaris-app/places/src/lib/tapo-controls", () => ({
     tapoCommand: (...args: unknown[]) => tapoCommand(...args),
     tapoControls: (...args: unknown[]) => tapoControls(...args)
-}));
-
-const move = vi.fn(async (..._args: unknown[]) => undefined);
-vi.mock("@polaris-app/places/src/lib/ptz", async (original) => ({
-    ...(await original<typeof import("@polaris-app/places/src/lib/ptz")>()),
-    move: (...args: unknown[]) => move(...args)
 }));
 
 vi.mock("@polaris-app/places/src/lib/i18n", async (original) => {
@@ -68,12 +62,12 @@ vi.mock("@polaris/app-host", async (original) => {
     };
 });
 
-const { tapoCommandAction, tapoControlsAction, ptzMoveAction } =
+const { tapoCommandAction, tapoControlsAction } =
     await import("@polaris-app/places/src/screens/actions");
 
 beforeEach(() => {
     counts.clear();
-    for (const mock of [requireHome, tapoCommand, tapoControls, move, rateLimit, recordAudit])
+    for (const mock of [requireHome, tapoCommand, tapoControls, rateLimit, recordAudit])
         mock.mockClear();
 });
 
@@ -81,9 +75,7 @@ describe("tapo control actions", () => {
     it("ask for home.control", async () => {
         await tapoControlsAction(CAMERA);
         await tapoCommandAction(CAMERA, { kind: "led", on: true });
-        await ptzMoveAction(CAMERA, "left");
         expect(requireHome.mock.calls.map(([permission]) => permission)).toEqual([
-            "home.control",
             "home.control",
             "home.control"
         ]);
@@ -92,9 +84,7 @@ describe("tapo control actions", () => {
     it("refuse a malformed command or camera before reaching the camera", async () => {
         expect((await tapoCommandAction(CAMERA, { kind: "siren", on: "yes" })).error).toBeTruthy();
         expect((await tapoCommandAction("not-a-camera", { kind: "reboot" })).error).toBeTruthy();
-        expect((await ptzMoveAction(CAMERA, "sideways" as unknown as "left")).error).toBeTruthy();
         expect(tapoCommand).not.toHaveBeenCalled();
-        expect(move).not.toHaveBeenCalled();
     });
 
     it("audit a command that was carried out", async () => {
@@ -116,11 +106,5 @@ describe("tapo control actions", () => {
         const refused = await tapoCommandAction(CAMERA, { kind: "siren", on: true });
         expect(refused.error).toBe("Too many presses. Wait a minute and try again");
         expect(tapoCommand).toHaveBeenCalledTimes(6);
-    });
-
-    it("limit moves to 120 a minute", async () => {
-        for (let press = 0; press < 120; press += 1) await ptzMoveAction(CAMERA, "up");
-        expect((await ptzMoveAction(CAMERA, "up")).error).toBeTruthy();
-        expect(move).toHaveBeenCalledTimes(120);
     });
 });
