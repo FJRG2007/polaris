@@ -1723,6 +1723,15 @@
         "turnOn": "Turn on",
         "removeBody": "Nobody is told about this again. The conversation it wrote into stays - what it holds actually happened."
     },
+    "deviceOutage": {
+        "one": "{device} stopped answering",
+        "many": "{count} devices{hasPlace, select, yes { at {place}} other {}} stopped answering",
+        "every": "Every device at {place} stopped answering",
+        "notAnswering": "Not answering: {names}",
+        "more": "and {count} more",
+        "back": "{device} is answering again",
+        "backMany": "{count} devices{hasPlace, select, yes { at {place}} other {}} are answering again"
+    },
     "outage": {
         "every": "Every camera{hasPlace, select, yes { at {place}} other {}} stopped answering",
         "only": "{camera} stopped answering - the only one of {total}{hasPlace, select, yes { at {place}} other {}}",
@@ -2213,6 +2222,7 @@
         "channelName": "Turn {channel} of {name} on or off"
     },
     "devicesView": {
+        "dismissBanner": "Dismiss the notice about {name}",
         "accounts": "Accounts",
         "noAccountsManage": "Connect a maker's account, a bridge or a hub to bring its devices in.",
         "noAccountsTitle": "No accounts yet",
