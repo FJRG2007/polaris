@@ -105,6 +105,7 @@ export const POLARIS_ROUTE_ROOTS: readonly string[] = [
     "tools",
     "tr",
     "translate",
+    "tv-show",
     "u",
     "vault",
     "vendor",

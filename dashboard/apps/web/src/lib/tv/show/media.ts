@@ -10,3 +10,6 @@ export function showMedia(mime: string): ShowMedia | null {
     const family = essence.split("/")[0];
     return family === "image" || family === "video" || family === "audio" ? family : null;
 }
+
+/** A Polaris TV in the cast list: this prefix and the TV key's id. */
+export const TV_PREFIX = "polaris:";

@@ -19,7 +19,7 @@ import { readSource } from "@/lib/cast/cast-service";
 import { tvTakesShows } from "@/lib/tv/version-order";
 import { connectedTvWhere } from "@/lib/tv/preferences";
 import { AccessToken, TrackSource } from "livekit-server-sdk";
-import { showMedia } from "./media";
+import { showMedia, TV_PREFIX } from "./media";
 import { mimeForName } from "@/lib/mime";
 import { readUpload, removeUpload, sweepTvUploads } from "./uploads";
 import { callServer, type CallServerEndpoint } from "@/lib/chat/call-server";
@@ -62,7 +62,7 @@ export function ticketKey(): Buffer {
     return createHmac("sha256", loadEnv().POLARIS_MASTER_KEY).update("polaris-tv-show-key").digest();
 }
 
-export const TV_PREFIX = "polaris:";
+export { TV_PREFIX };
 
 export interface ShowTv {
     readonly keyId: string;
