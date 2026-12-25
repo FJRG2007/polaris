@@ -4,8 +4,8 @@
  */
 
 import { releaseSource } from "@/main/releases";
-import { describe, expect, it, vi } from "vitest";
-import { apiRetryAt, newerVersions, releaseLookup, TAGS_REQUEST } from "@/main/release-lookup";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { apiGate, githubApi, apiRetryAt, listedDigest, listedFile, publishedByTags, releaseLookup, taggedVersions, tagsRequest } from "@/main/release-lookup";
 
 const source = releaseSource("https://github.com/owner/repo")!;
 const DIGEST = "a".repeat(64);
@@ -25,6 +25,8 @@ function github(published: readonly string[], tags: readonly string[], api: () =
 }
 
 describe("release lookup", () => {
+    beforeEach(() => githubApi.reset());
+
     it("reads the newest published release from the tags when the API answers 403", async () => {
         const fetch = github(["0.1.9", "0.1.10"], ["0.1.9", "0.1.10", "0.1.11", "0.1.1"]);
         expect(await releaseLookup(source, fetch)("0.1.1")).toEqual({
@@ -61,7 +63,7 @@ describe("release lookup", () => {
     it("leaves a refused API alone until the limit resets", async () => {
         let at = 0;
         const fetch = github([], [], () => new Response("", { status: 429, headers: { "retry-after": "600" } }));
-        const lookup = releaseLookup(source, fetch, () => at);
+        const lookup = releaseLookup(source, fetch, apiGate(() => at));
         const asked = () => fetch.mock.calls.filter(([url]) => url === source.api).length;
         await lookup("0.1.1");
         at = 599_000;
@@ -83,8 +85,31 @@ describe("release lookup", () => {
     });
 
     it("asks git for this app's tags only, in pkt-lines", () => {
-        expect(TAGS_REQUEST).toBe("0014command=ls-refs\n00010023ref-prefix refs/tags/desktop-v\n0000");
-        expect(newerVersions(refs("0.1.9", "0.2.0", "0.1.100"), "0.1.9")).toEqual(["0.2.0", "0.1.100"]);
+        expect(tagsRequest("desktop-v")).toBe("0014command=ls-refs\n00010023ref-prefix refs/tags/desktop-v\n0000");
+        expect(taggedVersions(refs("0.1.9", "0.2.0", "0.1.100"), "desktop-v", "0.1.9")).toEqual(["0.2.0", "0.1.100"]);
+    });
+
+    it("finds another product's newest release by its own prefix", async () => {
+        const fetch = vi.fn(async (url: string) => {
+            if (url === source.git) return new Response(`${DIGEST.slice(0, 40)} refs/tags/tv-v3.9\n${DIGEST.slice(0, 40)} refs/tags/tv-v3.10\n0000`);
+            return new Response(`${DIGEST}  polaris-tv.apk\n`);
+        });
+        expect(await publishedByTags(fetch, source, "tv-v", null)).toEqual({ version: "3.10", tag: "tv-v3.10", names: ["polaris-tv.apk"] });
+    });
+
+    it("reads a file's digest from the release's list of files, never a neighbor's", async () => {
+        const link = (name: string) => `<a href="/owner/repo/releases/download/t-v1/${name}">${name}</a>`;
+        const html = `${link("bare.exe")}${link("app.exe")}<span>sha256:${DIGEST}</span>`;
+        expect(listedDigest(html, "/owner/repo/releases/download/t-v1/app.exe")).toBe(DIGEST);
+        expect(listedDigest(html, "/owner/repo/releases/download/t-v1/bare.exe")).toBeNull();
+        expect(listedDigest(html, "/owner/repo/releases/download/t-v1/gone.exe")).toBeNull();
+        const fetch = vi.fn(async (_url: string, init: RequestInit) =>
+            init.method === "HEAD" ? new Response(null, { headers: { "content-length": "7" } }) : new Response(html)
+        );
+        expect(await listedFile(fetch, source.files("t-v1"), "https://github.com/owner/repo/releases/download/t-v1/app.exe")).toEqual({
+            size: 7,
+            sha256: DIGEST
+        });
     });
 
     it("waits for the reset GitHub names, within bounds", () => {

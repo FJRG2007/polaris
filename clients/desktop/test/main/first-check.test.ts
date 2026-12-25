@@ -30,6 +30,7 @@ const setup = vi.hoisted(() => ({ downloadSetup: vi.fn() }));
 vi.mock("../../src/main/setup-install", async (actual) => ({ ...(await actual<object>()), downloadSetup: setup.downloadSetup }));
 
 const { watchForUpdates } = await import("../../src/main/updates");
+const { githubApi } = await import("../../src/main/release-lookup");
 
 const release = (tag: string) => ({ tag_name: tag, draft: false, prerelease: false, assets: [] });
 const answers = (body: unknown) => electron.fetch.mockResolvedValue({ ok: true, json: async () => body });
@@ -38,6 +39,7 @@ const platform = process.platform;
 const argv = process.argv;
 
 beforeEach(() => {
+    githubApi.reset();
     electron.fetch.mockReset();
     electron.listeners.clear();
     vi.clearAllMocks();

@@ -32,11 +32,15 @@ Not used: `releases/latest` points at another product's release, and
 
 The fallback cannot see the pre-release flag; `desktop.yml` publishes none.
 
-## Still on the API
+## The same cause elsewhere
 
-The desktop's TV install (`tv-install.ts`) and device-app install
-(`shared/release-install.ts`) ask the API too, and fail with a visible error when
-it refuses.
+TV install and device-app install asked the API too and failed when it refused.
+Both now go through `release-lookup.ts`: the TV release by its `tv-v` tags, a
+device app by the list of files its release page loads (`expanded_assets`, which
+gives each file's SHA-256, since those releases carry no `SHA256SUMS`). That list
+is a page, not a contract: should GitHub change it, the install fails rather than
+running an unchecked file. They were the only other `api.github.com` asks in the
+desktop app.
 
 A copy already refused needs one successful check (or the installer) to reach
 the version that has this fix.

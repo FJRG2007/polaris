@@ -29,7 +29,7 @@ export function parseVersion(text: string): Version | null {
     return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : null;
 }
 
-export function compareVersions(a: Version, b: Version): number {
+function compare(a: Version, b: Version): number {
     return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
 }
 
@@ -37,7 +37,7 @@ export function compareVersions(a: Version, b: Version): number {
  *  `repository`. Null when that is not a GitHub repository. */
 export function releaseSource(
     repository: string
-): { readonly api: string; readonly git: string; readonly page: (tag: string) => string; readonly download: (tag: string) => string; } | null {
+): { readonly api: string; readonly git: string; readonly files: (tag: string) => string; readonly page: (tag: string) => string; readonly download: (tag: string) => string; } | null {
     const match = /^(?:git\+)?https:\/\/github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(repository);
     if (!match) return null;
     const [, owner, repo] = match;
@@ -45,6 +45,8 @@ export function releaseSource(
         api: `https://api.github.com/repos/${owner}/${repo}/releases?per_page=100`,
         /** The repository's git endpoint, which answers which tags exist without the API. */
         git: `https://github.com/${owner}/${repo}.git/git-upload-pack`,
+        /** A release's files with their SHA-256, as its page loads them, outside the API. */
+        files: (tag) => `https://github.com/${owner}/${repo}/releases/expanded_assets/${encodeURIComponent(tag)}`,
         page: (tag) => `https://github.com/${owner}/${repo}/releases/tag/${encodeURIComponent(tag)}`,
         /** Where a release's files are, as the folder Squirrel reads `RELEASES`
          *  and the package from. */
@@ -75,8 +77,8 @@ export function newerRelease(body: unknown, current: string): Release | null {
         if (release.draft || release.prerelease || !release.tag_name.startsWith(TAG_PREFIX)) continue;
         const text = release.tag_name.slice(TAG_PREFIX.length);
         const version = parseVersion(text);
-        if (!version || compareVersions(version, running) <= 0) continue;
-        if (!newest || compareVersions(version, newest.version) > 0) newest = { release: { version: text, tag: release.tag_name, assets: release.assets }, version };
+        if (!version || compare(version, running) <= 0) continue;
+        if (!newest || compare(version, newest.version) > 0) newest = { release: { version: text, tag: release.tag_name, assets: release.assets }, version };
     }
     return newest?.release ?? null;
 }
