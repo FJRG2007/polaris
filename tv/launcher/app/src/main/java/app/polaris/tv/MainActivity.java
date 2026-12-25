@@ -235,6 +235,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private TextView btnVpn;
     /** Shown only on a TV connected to a Polaris, with what is unread there. */
     private TextView btnPolaris;
+    private TextView btnHouse;
     /** When Home last asked the Polaris, so a TV left on Home is not polling (PolarisLink.STATE_MS). */
     private long polarisAskedAt;
     /** The VpnBadge pill state btnVpn shows, so a refresh that changes nothing does not restyle it. */
@@ -664,6 +665,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         vpnPill = cfg.vpnPill && !cfg.topMenu;
         btnVpn = findViewById(R.id.btnVpn);
         btnPolaris = findViewById(R.id.btnPolaris);
+        btnHouse = findViewById(R.id.btnHouse);
         moduleCards = cfg.moduleCards;
         hiddenApps = new HashSet<>(cfg.hiddenApps);
         libraryExcludedApps = new HashSet<>(cfg.libraryExcludedApps);
@@ -892,6 +894,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         btnWifi.setOnClickListener(v -> openNetworkPill());
         btnVpn.setOnClickListener(v -> openVpnPill());
         btnPolaris.setOnClickListener(v -> startActivity(new Intent(this, PolarisActivity.class)));
+        btnHouse.setOnClickListener(v -> startActivity(new Intent(this, HouseActivity.class)));
         btnWifi.setOnLongClickListener(v -> {
             open(systemIntent(Settings.ACTION_WIFI_SETTINGS));
             return true;
@@ -1010,6 +1013,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         btnWifi.setOnKeyListener(pillKeys);
         btnVpn.setOnKeyListener(pillKeys);
         btnPolaris.setOnKeyListener(pillKeys);
+        btnHouse.setOnKeyListener(pillKeys);
         btnSettings.setOnKeyListener(pillKeys);
         btnReorder.setOnKeyListener(pillKeys);
         btnLibraryTop.setOnKeyListener(pillKeys);
@@ -1196,12 +1200,18 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         tileRefresh.onStart();
     }
 
+    /** The way into the house, only while the linked account has one to show. */
+    private void showHousePill() {
+        btnHouse.setVisibility(PolarisLink.connected(this) && PolarisLink.hasHouse(this) ? View.VISIBLE : View.GONE);
+    }
+
     /**
      * A TV with no Polaris shows the pill as "Link to Polaris", the one way in to linking it; nothing else
      * happens then: no thread, no socket.
      */
     private void refreshPolaris() {
         btnPolaris.setVisibility(View.VISIBLE);
+        showHousePill();
         if (!PolarisLink.connected(this)) {
             btnPolaris.setText(R.string.polaris_link_pill);
             return;
@@ -1222,6 +1232,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     // The account's language changed: rebuild in it (an explicit choice on the TV still wins).
                     if (state.localeChanged && resumed && !isFinishing()) recreate();
                     else greetWith(greetingNameNow());
+                    showHousePill();
                     Weather.show(findViewById(R.id.weather));
                 });
                 // An update asked for from Polaris starts the same flow as Update now, once per request.
