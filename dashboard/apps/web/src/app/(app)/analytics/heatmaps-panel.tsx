@@ -544,7 +544,7 @@ function Stage({
                     {t("heatmaps.noMoves")}
                 </p>
             ) : null}
-            <div ref={box} className="max-h-[70vh] min-w-0 overflow-auto bg-muted/40">
+            <div ref={box} className="max-h-[70vh] min-w-0 overflow-auto overscroll-contain bg-muted/40">
                 <div style={{ width: width * scale, height: height * scale }} className="relative mx-auto overflow-hidden bg-background">
                     <div style={{ width, height, transform: `scale(${scale})`, transformOrigin: "top left" }} className="relative">
                         {src && !blocked ? (
