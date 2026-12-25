@@ -918,6 +918,109 @@ pub fn restore(path: &Path) {
     }
 }
 
+// --- neighbor entries for devices that sleep through broadcasts ---------------
+
+/// Most entries one call takes.
+const MAX_NEIGHBORS: usize = 256;
+
+/// A device's address and the hardware address the router knows it by.
+#[derive(Debug, Deserialize)]
+pub struct Neighbor {
+    pub address: String,
+    pub mac: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct NeighborsRequest {
+    pub neighbors: Vec<Neighbor>,
+}
+
+/// A unicast, non-zero MAC in `aa:bb:cc:dd:ee:ff` form, lowercased.
+fn unicast_mac(text: &str) -> Option<String> {
+    let parts: Vec<&str> = text.split(':').collect();
+    if parts.len() != 6 || parts.iter().any(|p| p.len() != 2) {
+        return None;
+    }
+    let bytes: Vec<u8> = parts
+        .iter()
+        .map(|p| u8::from_str_radix(p, 16))
+        .collect::<Result<_, _>>()
+        .ok()?;
+    if bytes[0] & 1 != 0 || bytes.iter().all(|b| *b == 0) {
+        return None;
+    }
+    Some(text.to_ascii_lowercase())
+}
+
+/// The addresses the kernel already has a good answer for, from `ip neigh show`.
+fn settled(table: &str) -> std::collections::HashSet<Ipv4Addr> {
+    table
+        .lines()
+        .filter(|line| line.contains("REACHABLE") || line.contains("PERMANENT"))
+        .filter_map(|line| line.split_whitespace().next()?.parse().ok())
+        .collect()
+}
+
+/// The `ip neigh` commands for the entries that fall inside a leg. Anything
+/// outside a leg, the leg's own, network and broadcast addresses, and bad
+/// values are dropped: this can never touch the server's own network.
+pub fn neighbor_commands(neighbors: &[Neighbor], legs: &[HostNet]) -> Vec<(Ipv4Addr, Vec<String>)> {
+    neighbors
+        .iter()
+        .filter_map(|entry| {
+            let address: Ipv4Addr = entry.address.parse().ok()?;
+            let mac = unicast_mac(&entry.mac)?;
+            let leg = legs.iter().find(|leg| {
+                let host_bits = u32::from(address) & !mask(leg.prefix);
+                managed_vlan(&leg.iface).is_some()
+                    && network_of(address, leg.prefix) == network_of(leg.address, leg.prefix)
+                    && address != leg.address
+                    && host_bits != 0
+                    && host_bits != !mask(leg.prefix)
+            })?;
+            let command = [
+                "neigh",
+                "replace",
+                &address.to_string(),
+                "lladdr",
+                &mac,
+                "dev",
+                &leg.iface,
+                "nud",
+                "reachable",
+            ]
+            .map(String::from)
+            .to_vec();
+            Some((address, command))
+        })
+        .collect()
+}
+
+/// Give the legs the MAC of devices that do not answer a broadcast ARP, so a
+/// datagram to them leaves at all. The entry ages like a learned one: the
+/// kernel then asks the device directly. An address the kernel already reaches
+/// is left alone. Answers how many were set.
+pub fn set_neighbors(neighbors: &[Neighbor]) -> Result<usize, String> {
+    if neighbors.len() > MAX_NEIGHBORS {
+        return Err("too many neighbors".into());
+    }
+    let _guard = APPLY.lock().unwrap_or_else(|e| e.into_inner());
+    let commands = neighbor_commands(neighbors, &host_nets()?);
+    if commands.is_empty() {
+        return Ok(0);
+    }
+    let known = settled(&ip(&["-4", "neigh", "show"])?);
+    let mut set = 0;
+    for (address, command) in commands {
+        if known.contains(&address) {
+            continue;
+        }
+        run("ip", &command)?;
+        set += 1;
+    }
+    Ok(set)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1202,5 +1305,41 @@ br0\t0002000A\t00000000\t0001\t0\t0\t100\t00FFFFFF\t0\t0\t0
                 "FORWARD -o plg+ -j DROP",
             ]
         );
+    }
+
+    #[test]
+    fn neighbor_entries_stay_inside_a_leg() {
+        let net = |iface: &str, address: Ipv4Addr| HostNet {
+            iface: iface.into(),
+            address,
+            prefix: 24,
+        };
+        let legs = [
+            net("plg10", Ipv4Addr::new(10, 77, 0, 2)),
+            net("eth0", Ipv4Addr::new(192, 168, 1, 10)),
+        ];
+        let entry = |address: &str, mac: &str| Neighbor {
+            address: address.into(),
+            mac: mac.into(),
+        };
+        let commands = neighbor_commands(
+            &[
+                entry("10.77.0.112", "C0:39:37:AA:BB:CC"),
+                entry("192.168.1.1", "c0:39:37:aa:bb:cc"),
+                entry("10.77.0.2", "c0:39:37:aa:bb:cc"),
+                entry("10.77.0.255", "c0:39:37:aa:bb:cc"),
+                entry("10.77.0.9", "ff:ff:ff:ff:ff:ff"),
+                entry("10.77.0.9", "00:00:00:00:00:00"),
+                entry("10.77.0.9", "-h"),
+            ],
+            &legs,
+        );
+        assert_eq!(commands.len(), 1);
+        assert_eq!(
+            commands[0].1.join(" "),
+            "neigh replace 10.77.0.112 lladdr c0:39:37:aa:bb:cc dev plg10 nud reachable"
+        );
+        let table = "10.77.0.112 dev plg10 lladdr aa REACHABLE\n10.77.0.3 dev plg10 FAILED";
+        assert_eq!(settled(table).len(), 1);
     }
 }

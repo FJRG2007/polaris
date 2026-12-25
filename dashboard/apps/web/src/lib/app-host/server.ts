@@ -618,7 +618,8 @@ export const serverHost = {
     // Discovery probes sent out of the isolated networks Polaris holds a leg on.
     networkLegs: {
         probeLegs: later(load.networkLegs, "probeLegs"),
-        legNetworks: later(load.networkLegs, "legNetworks")
+        legNetworks: later(load.networkLegs, "legNetworks"),
+        keepLegNeighbors: later(load.networkLegs, "keepLegNeighbors")
     },
     hostService: {
         getHostConnection: later(load.hostService, "getHostConnection"),

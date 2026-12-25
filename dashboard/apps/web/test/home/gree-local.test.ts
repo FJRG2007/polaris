@@ -250,6 +250,31 @@ vi.mock("@polaris-app/places/src/lib/integrations/gree-udp", async (original) =>
     };
 });
 
+// The Gree+ cloud: a list of units with their keys, and each request answered
+// by the unit it names. Nothing leaves this machine.
+let cloudUnits: { mac: string; key: string; name: string }[] = [];
+const cloudSent: { t?: unknown; opt?: unknown; p?: unknown }[] = [];
+
+vi.mock("@polaris-app/places/src/lib/integrations/gree-cloud", async (original) => {
+    const actual =
+        await original<typeof import("@polaris-app/places/src/lib/integrations/gree-cloud")>();
+    return {
+        ...actual,
+        greeSession: async () => ({ uid: 7, token: "fixture-token", units: cloudUnits }),
+        greeCloudRequest: async (
+            _account: unknown,
+            _session: unknown,
+            _unit: unknown,
+            inner: { t: string; cols?: string[]; opt?: string[]; p?: number[] }
+        ) => {
+            cloudSent.push(inner);
+            if (inner.t === "cmd") return { t: "res", r: 200 };
+            const cols = inner.cols ?? [];
+            return { t: "dat", cols, dat: cols.map((col) => (col === "Pow" ? 1 : 0)) };
+        }
+    };
+});
+
 const gree = await import("@polaris-app/places/src/lib/drivers/gree-local");
 const api = await import("@polaris-app/places/src/lib/integrations/gree-api");
 
@@ -282,6 +307,8 @@ function fakeUnit(overrides: Partial<FakeUnit> = {}): FakeUnit {
 beforeEach(() => {
     units = [];
     sent.length = 0;
+    cloudUnits = [];
+    cloudSent.length = 0;
 });
 
 describe("the messages", () => {
@@ -446,6 +473,45 @@ describe("a unit reset since it was paired", () => {
         expect(row).toMatchObject({ externalId: "aabbcc778899", online: true, state: "on" });
         const renewed = (await gree.greeLocalDriver.renew!(credentials)) as Record<string, string>;
         expect(JSON.parse(renewed.units!)[0]).toMatchObject({ key: "FixtureKey000002" });
+    });
+});
+
+describe("the Gree+ account as the fallback", () => {
+    const account = { cloudEmail: "someone@example.com", cloudPassword: "fixture-password" };
+
+    it("reads and commands a unit that is silent on the network", async () => {
+        const unit = fakeUnit({ mac: "aabbcc000001" });
+        const credentials = { ...(await connected(unit)), ...account };
+        unit.answers = false;
+        cloudUnits = [{ mac: unit.mac, key: unit.key, name: unit.name }];
+        const [row] = await gree.greeLocalDriver.list(credentials);
+        expect(row).toMatchObject({ online: true, state: "on" });
+        await gree.greeLocalDriver.act(credentials, { externalId: unit.mac } as never, "turn-off");
+        expect(cloudSent.at(-1)).toMatchObject({ t: "cmd", opt: ["Pow"], p: [0] });
+    });
+
+    it("stays not answering without an account", async () => {
+        const unit = fakeUnit({ mac: "aabbcc000002" });
+        const credentials = await connected(unit);
+        unit.answers = false;
+        cloudUnits = [{ mac: unit.mac, key: unit.key, name: unit.name }];
+        const [row] = await gree.greeLocalDriver.list(credentials);
+        expect(row).toMatchObject({ online: false });
+        expect(cloudSent).toHaveLength(0);
+    });
+
+    it("pairs a unit the network does not show, with the account's key", async () => {
+        cloudUnits = [{ mac: "aabbcc000003", key: "FixtureKey000003", name: "Studio" }];
+        const stored = (await gree.greeLocalDriver.verify({
+            host: "",
+            ...account
+        })) as Record<string, string>;
+        expect(JSON.parse(stored.units!)[0]).toMatchObject({
+            mac: "aabbcc000003",
+            address: "",
+            key: "FixtureKey000003"
+        });
+        expect(stored.cloudRegion).toBe("europe");
     });
 });
 

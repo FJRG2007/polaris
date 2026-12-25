@@ -407,6 +407,24 @@ export class HostdClient {
             : [];
     }
 
+    /**
+     * Give the legs the hardware address of devices that sleep through
+     * broadcast ARP, as a router knows it. Null from a daemon that predates it.
+     */
+    public async setLegNeighbors(
+        neighbors: ReadonlyArray<{ address: string; mac: string }>
+    ): Promise<{ set: number } | null> {
+        const response = await this.call(
+            "POST",
+            "/v1/host/legs/neighbors",
+            JSON.stringify({ neighbors })
+        );
+        if (response.status === 404 || response.status === 501) return null;
+        if (response.status !== 200)
+            throw new Error(`hostd leg neighbors failed (${response.status})`);
+        return JSON.parse(response.body) as { set: number };
+    }
+
     /** The legs the host holds, its LAN interface and that interface's MAC. Null from an older daemon. */
     public async networkLegs(): Promise<HostdLegsReport | null> {
         const response = await this.call("GET", "/v1/host/legs");

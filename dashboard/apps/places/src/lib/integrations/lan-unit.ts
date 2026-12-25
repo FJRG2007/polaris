@@ -50,6 +50,16 @@ async function legNetworks(): Promise<Leg[]> {
     }
 }
 
+/** Before a device on a leg is dialed: the host learns the MACs a router knows,
+ *  for devices that sleep through broadcast ARP. Nothing on an older dashboard. */
+export async function keepNeighbors(): Promise<void> {
+    try {
+        await host.networkLegs.keepLegNeighbors?.();
+    } catch {
+        // Dialing goes on; a device that is awake answers either way.
+    }
+}
+
 /** The part of a leg a scan looks through: the whole network when it is a /24
  *  or narrower, else the /24 around the host's own address on it, so a leg
  *  costs a scan no more than this server's own network does. */
@@ -63,6 +73,7 @@ function scannedPart(leg: Pick<Leg, "network" | "address">): string | null {
  *  LAN is - a datagram to one address goes out through the host - so a unit on
  *  another Wi-Fi or VLAN is found by the scan that finds one on this network. */
 export async function subnetTargets(): Promise<string[]> {
+    await keepNeighbors();
     const [own, legs] = await Promise.all([
         host.hostAddress.getHostLanIp().catch(() => null),
         legNetworks()

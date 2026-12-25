@@ -1273,6 +1273,16 @@
                     "label": "Dirección",
                     "hint": "Opcional. Vacía empareja todos los que encuentre. La app Gree+ muestra la MAC de cada uno.",
                     "placeholder": "192.168.1.40"
+                },
+                "cloudEmail": {
+                    "label": "Correo de Gree+ (respaldo)",
+                    "hint": "Opcional. Solo se usa si un equipo no responde en tu red."
+                },
+                "cloudPassword": {
+                    "label": "Contraseña de Gree+"
+                },
+                "cloudRegion": {
+                    "label": "Región de Gree+"
                 }
             }
         },

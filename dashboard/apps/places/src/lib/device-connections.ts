@@ -61,6 +61,7 @@ import { emailField } from "@polaris/core";
 import type { PlacesTranslator } from "./i18n";
 import type { DeviceKind } from "./device-kinds";
 import { macIssue, parseMac } from "@polaris/core";
+import { GREE_REGIONS } from "./integrations/gree-regions";
 import { TUYA_REGIONS } from "./integrations/tuya-regions";
 import * as philipsRegions from "./integrations/philips-regions";
 import { matterCodeIssue, normalizeMatterCode } from "./matter-code";
@@ -752,6 +753,31 @@ export const DEVICE_CONNECTIONS: readonly DeviceConnection[] = [
                 placeholder: en("connections.gree-local.fields.host.placeholder"),
                 optional: true,
                 maxLength: 200
+            },
+            {
+                key: "cloudEmail",
+                label: en("connections.gree-local.fields.cloudEmail.label"),
+                hint: en("connections.gree-local.fields.cloudEmail.hint"),
+                format: "email",
+                optional: true,
+                maxLength: 200
+            },
+            {
+                key: "cloudPassword",
+                label: en("connections.gree-local.fields.cloudPassword.label"),
+                secret: true,
+                optional: true,
+                maxLength: 200
+            },
+            {
+                key: "cloudRegion",
+                label: en("connections.gree-local.fields.cloudRegion.label"),
+                choices: Object.entries(GREE_REGIONS).map(([value, region]) => ({
+                    value,
+                    label: region.label
+                })),
+                defaultValue: "europe",
+                optional: true
             }
         ],
         kinds: ["climate"],

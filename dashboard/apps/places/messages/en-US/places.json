@@ -1273,6 +1273,16 @@
                     "label": "Unit address",
                     "hint": "Optional. Empty pairs every unit found. The Gree+ app shows each unit's MAC.",
                     "placeholder": "192.168.1.40"
+                },
+                "cloudEmail": {
+                    "label": "Gree+ email (backup)",
+                    "hint": "Optional. Used only when a unit does not answer on your network."
+                },
+                "cloudPassword": {
+                    "label": "Gree+ password"
+                },
+                "cloudRegion": {
+                    "label": "Gree+ region"
                 }
             }
         },
