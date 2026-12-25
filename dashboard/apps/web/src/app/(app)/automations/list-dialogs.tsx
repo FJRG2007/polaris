@@ -4,7 +4,7 @@
 
 import * as core from "@polaris/core";
 import { useState, useTransition } from "react";
-import { FolderPlus, Pencil, Trash2 } from "lucide-react";
+import { FolderPlus, Pencil, Trash2, X } from "lucide-react";
 import type { FolderRow } from "@/lib/automations/organize";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { createFolderAction, deleteFolderAction, renameFolderAction } from "./actions";
