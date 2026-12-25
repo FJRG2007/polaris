@@ -442,6 +442,7 @@ A new folder is for a subject with several reports, never for one. A report left
 | [BUG-0451](dashboard/BUG-0451-copy-button-silent-on-iphone.md) | A copy button on an iPhone showed no check and copied nothing | dashboard | Dashboard, shared UI | Open, hardened | dashboard/packages/ui/src/lib/clipboard.ts, dashboard/packages/ui/src/components/copy-button.tsx | 2026-12-24 |
 | [BUG-0445](accounts-and-security/BUG-0445-view-as-banner-stays-in-other-tabs.md) | Leaving "Using Polaris as" in one tab left the other tabs still showing it | accounts-and-security | Accounts | Fixed, watching | dashboard/apps/web/src/components/view-as-sync.tsx | 2026-12-24 |
 | [BUG-0448](polar/BUG-0448-polar-approved-tool-never-runs.md) | A tool Polar was allowed to run never ran | polar | Polar | Fixed, watching | dashboard/apps/web/src/lib/polar/tool-pairing.ts | 2026-12-24 |
+| [BUG-0452](dashboard/BUG-0452-phone-offers-local-address-instead-of-moving.md) | The phone offered the local address instead of going to it | dashboard | Connection | Fixed, watching | dashboard/apps/web/public/offline.html | 2026-12-24 |
 | ID | Title | Category | Area | Status | Location | Reported |
 | -- | ----- | -------- | ---- | ------ | -------- | -------- |
 | [BUG-0433](desktop-and-clients/BUG-0433-comet-opens-off-center-on-a-wide-display.md) | Comet sometimes opened far to the right of the screen, over another app | desktop-and-clients | Desktop app | Fixed, watching | clients/desktop/src/main/launcher.ts, clients/desktop/src/main/launcher-placement.ts | 2026-12-20 |
