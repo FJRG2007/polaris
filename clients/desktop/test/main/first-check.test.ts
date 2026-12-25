@@ -72,6 +72,18 @@ describe("the first check of a start", () => {
         expect(await watchForUpdates(vi.fn()).installing).toBeNull();
     });
 
+    it("still installs an update when the API refuses with a spent quota", async () => {
+        const digest = "a".repeat(64);
+        electron.fetch.mockImplementation(async (url: string, init: RequestInit) => {
+            if (url.startsWith("https://api.github.com/")) return new Response("", { status: 403 });
+            if (url.endsWith("/git-upload-pack")) return new Response(`${digest.slice(0, 40)} refs/tags/desktop-v0.1.3\n0000`);
+            if (init.method === "HEAD") return new Response(null, { headers: { "content-length": "9" } });
+            return new Response(`${digest}  RELEASES\n`);
+        });
+        expect(await watchForUpdates(vi.fn()).installing).toBe("0.1.3");
+        expect(electron.setFeedURL).toHaveBeenCalledWith({ url: expect.stringMatching(/releases\/download\/desktop-v0\.1\.3$/) });
+    });
+
     it("waits out Squirrel's lock on the first launch after an install", async () => {
         vi.useFakeTimers();
         process.argv = [...argv, "--squirrel-firstrun"];
