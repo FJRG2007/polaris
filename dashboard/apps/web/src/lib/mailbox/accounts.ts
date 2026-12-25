@@ -24,6 +24,7 @@ import { MailAuthError } from "./credentials";
 import { REFUSAL_ENDED } from "./refusals";
 import { settleRefusalNotices } from "./refused";
 import { removeAccountUploads } from "./uploads";
+import { accountSignatureText, sanitizeSignatureHtml } from "./signature-html";
 import { recordAudit } from "@/lib/audit-service";
 import { ownedAccount, ownedAccounts } from "./access";
 import { grantsMailAccess, sealMailSecret } from "./credentials";
@@ -70,6 +71,11 @@ export interface MailAccountView {
     readonly answerReceipts: boolean;
     readonly cleanLinks: boolean;
     readonly signatureAuto: string;
+    /** "text": `signature`, written in the editor; "html": `signatureHtml`, pasted. */
+    readonly signatureFormat: "text" | "html";
+    readonly signatureHtml: string;
+    /** The signature the composer puts in, as text, whichever way it is written. */
+    readonly signatureText: string;
     readonly securityKeepMinutes: number;
     /** Whether Polaris judges this mailbox's arriving mail for itself. */
     readonly spamFilter: boolean;
@@ -123,6 +129,9 @@ export function accountView(row: AccountRow): MailAccountView {
         answerReceipts: row.answerReceipts,
         cleanLinks: row.cleanLinks,
         signatureAuto: row.signatureAuto,
+        signatureFormat: row.signatureFormat === "html" ? "html" : "text",
+        signatureHtml: row.signatureHtml,
+        signatureText: accountSignatureText(row),
         securityKeepMinutes: row.securityKeepMinutes,
         spamFilter: row.spamFilter,
         trashKeepDays: row.trashKeepDays,
@@ -453,6 +462,8 @@ export async function editAccount(
     const data = Object.fromEntries(
         Object.entries(edit).filter(([, value]) => value !== undefined)
     ) as core.MailAccountPatch;
+    // What is stored is what is sent: the screen's preview cleaned it the same way.
+    if (data.signatureHtml !== undefined) data.signatureHtml = sanitizeSignatureHtml(data.signatureHtml);
     await prisma.mailAccount.update({ where: { id: accountId }, data });
     return accountView(await ownedAccount(userId, accountId));
 }

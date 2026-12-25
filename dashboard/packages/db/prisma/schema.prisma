@@ -16034,6 +16034,12 @@ model MailAccount {
     // signature nobody ever sees because it has to be inserted by hand is not a
     // signature, which is what this was.
     signatureAuto       String  @default("new")
+    // "text" signs with `signature`, written in the composer's editor; "html" with
+    // `signatureHtml`, pasted markup kept to what a signature may carry
+    // (lib/mailbox/signature-html.ts) and sent as the HTML part, its plain-text
+    // rendition in the plain part. Switching back keeps both.
+    signatureFormat     String  @default("text")
+    signatureHtml       String  @default("")
 
     // Privacy, per account rather than per person: a work mailbox and a personal
     // one are not the same decision.
