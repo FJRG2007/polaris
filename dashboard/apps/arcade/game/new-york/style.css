@@ -1414,6 +1414,11 @@ body[data-mode='helicopter'] .gauge-alt {
 
 .touch-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-content: flex-end;
+  max-width: 212px;
+  margin-left: auto;
   gap: 10px;
   padding-bottom: 22px;
 }
@@ -1437,6 +1442,7 @@ body[data-mode='helicopter'] .gauge-alt {
 .touch-action > [aria-hidden] { font-size: 23px; line-height: 1; }
 .touch-action.is-pressed { color: var(--taxi-ink); background: var(--taxi); border-color: var(--taxi); }
 
+body.touch-enabled [data-x="hint"],
 body.touch-enabled .controls-hint,
 body.touch-enabled .radar,
 body.touch-enabled .gauge,

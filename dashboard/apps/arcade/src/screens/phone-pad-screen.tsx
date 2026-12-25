@@ -20,6 +20,7 @@ import {
     tiltAxis,
     type PadControls
 } from "./phone-pad-input";
+import { offerLink } from "./phone-pad-link";
 import {
     useCallback,
     useEffect,
@@ -42,14 +43,21 @@ const FACE = [
     { index: 3, key: "camera", area: "col-start-2 row-start-1" },
     { index: 2, key: "horn", area: "col-start-1 row-start-2" },
     { index: 1, key: "back", area: "col-start-3 row-start-2" },
-    { index: 0, key: "jump", area: "col-start-2 row-start-3" }
+    { index: 0, key: "jump", area: "col-start-2 row-start-3" },
+    // Held in (the left stick's click) to run; the d-pad's right changes weapon on foot
+    { index: 10, key: "sprint", area: "col-start-1 row-start-1" },
+    { index: 15, key: "weapon", area: "col-start-3 row-start-1" }
 ] as const;
 
 /** How far the knob travels from where the thumb landed, in CSS pixels. */
 const STICK_RADIUS = 56;
 
-/** Frames sent at most this often; a frame waits for the one before it. */
+/** Frames through the server sent at most this often; a frame waits for the one before it. */
 const FRAME_GAP_MS = 33;
+/** Frames on the direct link sent at most this often (60 a second). */
+const DIRECT_GAP_MS = 16;
+/** The state is sent again this often, so the game can tell a quiet phone from a gone one. */
+export const HEARTBEAT_MS = 500;
 
 export function PhonePadScreen() {
     const t = useArcadeT();
@@ -215,6 +223,7 @@ function PadController({ pad, onEnd }: { pad: Claimed; onEnd: (why: Problem) => 
     const t = useArcadeT();
     const controls = useRef<PadControls>({
         stick: { x: 0, y: 0 },
+        look: { x: 0, y: 0 },
         tilt: null,
         buttons: new Array(17).fill(0)
     });
@@ -231,8 +240,24 @@ function PadController({ pad, onEnd }: { pad: Claimed; onEnd: (why: Problem) => 
         let inFlight = false;
         let dirty = false;
         let timer: number | undefined;
+        let link: Awaited<ReturnType<typeof offerLink>> = null;
+        let offered = false;
+        let sentAt = 0;
         const pump = () => {
-            if (inFlight || !dirty || ended.current) return;
+            if (!dirty || ended.current) return;
+            if (link?.channel.readyState === "open") {
+                const wait = sentAt + DIRECT_GAP_MS - performance.now();
+                window.clearTimeout(timer);
+                if (wait > 0) {
+                    timer = window.setTimeout(pump, wait);
+                    return;
+                }
+                dirty = false;
+                sentAt = performance.now();
+                link.channel.send(JSON.stringify(padFrame(controls.current)));
+                return;
+            }
+            if (inFlight) return;
             dirty = false;
             inFlight = true;
             fetch(`/api/arcade/pad/${pad.id}/phone`, {
@@ -258,7 +283,11 @@ function PadController({ pad, onEnd }: { pad: Claimed; onEnd: (why: Problem) => 
         };
         const events = new EventSource(`/api/arcade/pad/${pad.id}/phone?token=${pad.token}`);
         events.onmessage = (message) => {
-            let data: { kind?: string; rumble?: { strong: number; duration: number } } = {};
+            let data: {
+                kind?: string;
+                sdp?: string;
+                rumble?: { strong: number; duration: number };
+            } = {};
             try {
                 data = JSON.parse(message.data);
             } catch {
@@ -266,10 +295,28 @@ function PadController({ pad, onEnd }: { pad: Claimed; onEnd: (why: Problem) => 
             }
             if (data.kind === "rumble" && data.rumble && typeof navigator.vibrate === "function")
                 navigator.vibrate(Math.round(Math.min(2000, data.rumble.duration)));
+            else if (data.kind === "answer" && typeof data.sdp === "string")
+                void link?.accept(data.sdp).catch(() => {});
             else if (data.kind === "closed" && !ended.current) {
                 ended.current = true;
                 end.current("closed");
             }
+        };
+        // Offered once the stream is open, so the answer has somewhere to arrive
+        events.onopen = () => {
+            if (offered) return;
+            offered = true;
+            void offerLink()
+                .then((made) => {
+                    if (!made || ended.current) return made?.close();
+                    link = made;
+                    return fetch(`/api/arcade/pad/${pad.id}/phone`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ token: pad.token, offer: made.offer })
+                    });
+                })
+                .catch(() => {});
         };
         events.onerror = () => {
             if (events.readyState === EventSource.CLOSED && !ended.current) {
@@ -285,8 +332,23 @@ function PadController({ pad, onEnd }: { pad: Claimed; onEnd: (why: Problem) => 
                 body: JSON.stringify({ token: pad.token, release: true })
             }).catch(() => {});
         window.addEventListener("pagehide", release);
+        const beat = window.setInterval(() => {
+            if (!document.hidden) send.current();
+        }, HEARTBEAT_MS);
+        // Put away, nothing stays held down
+        const hidden = () => {
+            if (!document.hidden) return;
+            controls.current.stick = { x: 0, y: 0 };
+            controls.current.look = { x: 0, y: 0 };
+            controls.current.buttons.fill(0);
+            send.current();
+        };
+        document.addEventListener("visibilitychange", hidden);
         return () => {
             window.clearTimeout(timer);
+            window.clearInterval(beat);
+            document.removeEventListener("visibilitychange", hidden);
+            link?.close();
             window.removeEventListener("pagehide", release);
             events.close();
             ended.current = true;
@@ -399,7 +461,7 @@ function PadController({ pad, onEnd }: { pad: Claimed; onEnd: (why: Problem) => 
                 {key(5, t("pad.next"), "")}
                 {key(7, t("pad.gas"), "", true)}
             </div>
-            <div className="grid min-h-0 flex-1 grid-cols-2 gap-2 portrait:grid-cols-1 portrait:grid-rows-[minmax(0,1fr)_auto]">
+            <div className="grid min-h-0 flex-1 grid-cols-[1fr_auto_1fr] gap-2 portrait:grid-cols-2 portrait:grid-rows-[minmax(0,1fr)_auto]">
                 <Stick
                     label={t("pad.stick")}
                     onMove={(stick) => {
@@ -407,7 +469,7 @@ function PadController({ pad, onEnd }: { pad: Claimed; onEnd: (why: Problem) => 
                         send.current();
                     }}
                 />
-                <div className="flex min-h-0 min-w-0 items-center justify-center">
+                <div className="flex min-h-0 min-w-0 items-center justify-center portrait:order-last portrait:col-span-2">
                     <div className="grid aspect-square h-full max-h-60 max-w-full grid-cols-3 grid-rows-3 gap-1.5 portrait:h-auto portrait:w-[min(100%,14rem)]">
                         {FACE.map((button) =>
                             key(
@@ -419,6 +481,13 @@ function PadController({ pad, onEnd }: { pad: Claimed; onEnd: (why: Problem) => 
                         )}
                     </div>
                 </div>
+                <Stick
+                    label={t("pad.look")}
+                    onMove={(look) => {
+                        controls.current.look = look;
+                        send.current();
+                    }}
+                />
             </div>
         </div>
     );

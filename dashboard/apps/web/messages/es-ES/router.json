@@ -1465,6 +1465,7 @@
             "guests": "Invitados"
         },
         "count": "Cuántos",
+        "several": "Varios códigos a la vez",
         "timeLimit": "Tiempo de uso",
         "dataLimit": "Datos",
         "devices": "Equipos",
@@ -1476,7 +1477,8 @@
         "label": "Nota",
         "labelHint": "Para ti, como un grupo o un evento. No se muestra a los invitados.",
         "issue": "Crear códigos",
-        "issued": "{count} códigos creados.",
+        "issueOne": "Crear código",
+        "issued": "{count, plural, one {# código creado.} other {# códigos creados.}}",
         "print": "Imprimir",
         "popup": "Se bloqueó la ventana de impresión. Permite las ventanas emergentes e inténtalo de nuevo.",
         "noVouchers": "Aún no hay códigos.",
@@ -1510,6 +1512,7 @@
             "invalid": "Revisa los campos marcados.",
             "gone": "Esa red ya no tiene portal. Recarga para ver la lista actual.",
             "badDevices": "Usa un número entero de 1 a {max}.",
+            "badCount": "Entre 1 y {max} códigos.",
             "badLength": "Usa una duración de al menos 1 minuto.",
             "sourceUnread": "No se pudo leer esa fuente. Inténtalo de nuevo en un momento.",
             "badStart": "Elige un inicio válido.",
@@ -1603,6 +1606,8 @@
             "invalid": "Revisa los campos marcados.",
             "noCertificates": "Este router no tiene autoridades de certificación de confianza y no puede comprobar el certificado de un servidor DNS sobre HTTPS. Instálalas antes desde los ajustes de DNS.",
             "noNetworks": "No se encontró ninguna red con dirección de router por la que enviar el DNS.",
+            "filterNeedsUpdate": "Este router necesita RouterOS 7.16 o posterior. Actualízalo en Sistema > Versiones.",
+            "filterOff": "Activa antes el Filtro de red.",
             "forcedNeedsRemote": "El DNS está forzado a través de este router, así que tiene que responder a los dispositivos. Deja de forzar el DNS antes de desactivar las consultas remotas.",
             "listed": "El router ya tiene esa entrada.",
             "noServers": "DNS sobre HTTPS necesita al menos un servidor de salida para encontrar el resolutor por nombre.",
@@ -1658,6 +1663,17 @@
             "cacheIntro": "Lo que el router recuerda para responder al instante las consultas repetidas.",
             "accessTitle": "Quién consulta",
             "forceTitle": "Dispositivos con su propio DNS"
+        },
+        "forceFilter": {
+            "title": "Forzar el filtro de Polaris",
+            "hint": "El DNS va al Filtro de red y se bloquea el DNS cifrado que lo evita.",
+            "needsUpdate": "Actualiza RouterOS a 7.16 o posterior en Sistema > Versiones.",
+            "paused": "En pausa por el router: el filtro no responde.",
+            "off": "Activa el Filtro de red para usar esto.",
+            "open": "Abrir el filtro",
+            "confirmTitle": "¿Forzar el filtro de Polaris?",
+            "confirmBody": "Los equipos reciben las respuestas del filtro. Un equipo con un DNS privado fijado por nombre no podrá buscar nombres hasta quitarlo. Si el filtro deja de responder, el router quita estas reglas hasta que vuelva.",
+            "confirm": "Forzar el filtro"
         },
         "force": {
             "title": "Enviar el DNS de todos los dispositivos por el router",

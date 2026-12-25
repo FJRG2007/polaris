@@ -93,24 +93,15 @@ describe("what RouterOS is told", () => {
 });
 
 describe("what the sign-in page posts", () => {
-    it("normalizes the email of an account sign-in and keeps the password as typed", () => {
-        const parsed = accountSubmitSchema.parse({
+    it("takes only the signed-in account's confirmation, never a password", () => {
+        expect(accountSubmitSchema.parse({ ticket: "t", action: "session", accept: "on" })).toEqual({
             ticket: "t",
-            action: "account",
-            email: "  Ana@Example.COM ",
-            password: "  Pass Word  "
+            action: "session",
+            accept: "on"
         });
-        expect(parsed).toMatchObject({ email: "ana@example.com", password: "  Pass Word  " });
-    });
-
-    it("refuses an empty password, a bad email and a bad second code", () => {
-        const account = { ticket: "t", action: "account", email: "ana@example.com", password: "x" };
-        expect(accountSubmitSchema.safeParse({ ...account, password: "" }).success).toBe(false);
-        expect(accountSubmitSchema.safeParse({ ...account, email: "ana" }).success).toBe(false);
-        const step = { ticket: "t", action: "account-code", challenge: "u.1.m", code: "123 456" };
-        expect(accountSubmitSchema.parse(step)).toMatchObject({ code: "123456" });
-        expect(accountSubmitSchema.safeParse({ ...step, code: "12" }).success).toBe(false);
-        expect(accountSubmitSchema.safeParse({ ...step, challenge: "" }).success).toBe(false);
+        const typed = { ticket: "t", action: "account", email: "ana@example.com", password: "x" };
+        expect(accountSubmitSchema.safeParse(typed).success).toBe(false);
+        expect(accountSubmitSchema.safeParse({ action: "session", ticket: "" }).success).toBe(false);
     });
 });
 

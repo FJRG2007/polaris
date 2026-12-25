@@ -30,6 +30,7 @@ const signIn = (config: object, extra: Partial<SignInPageInput> = {}) =>
         config: portalSchema.parse({ mode: "both", ...config }),
         ticket: "ticket.signed",
         problem: null,
+        signedIn: "Ana",
         ...extra
     });
 const link = "https://polaris.example.com/api/router/portal/account?t=ticket.signed";
@@ -99,28 +100,13 @@ describe("the guest network page", () => {
 });
 
 describe("the HTTPS sign-in page", () => {
-    const html = signIn({ access: "accounts" });
-
-    it("offers no registration, since accounts of a Polaris are invite only", () => {
-        expect(html).toContain("No account yet? Ask whoever runs this network.");
-        expect(names(html)).not.toContain("name");
-        expect(names(html)).not.toContain("contact");
-    });
-
-    it("asks for email and password and carries the ticket, not the device", () => {
-        expect(html).toContain('name="action" value="account"');
-        expect(html).toContain('name="ticket" value="ticket.signed"');
-        expect(html).toContain('type="password"');
-        expect(names(html)).not.toContain("mac");
-        expect(html).toMatch(/Use a passkey or another way to sign in/);
-        expect(html).not.toMatch(/<script|http:\/\/(?!www\.w3\.org)/);
-    });
-
-    it("gives back the email typed, escaped, and never the password", () => {
-        const again = signIn({}, { problem: "account", email: '"><b>x</b>' });
-        expect(again).toContain("&quot;&gt;&lt;b&gt;x&lt;/b&gt;");
-        expect(again).toContain("Those details did not work. Check them and try again.");
-        expect(again).not.toMatch(/name="password"[^>]*value=/);
+    it("only confirms the account already signed in: no password, no email, no second step", () => {
+        const known = signIn({ terms: "Be kind" }, { signedIn: "Ana <Lopez>" });
+        expect(known).toContain('name="action" value="session"');
+        expect(known).toContain('name="ticket" value="ticket.signed"');
+        expect(known).toContain("Ana &lt;Lopez&gt;");
+        expect(known).not.toMatch(/type="password"|type="email"|account-code|name="mac"/);
+        expect(known).not.toMatch(/<script|http:\/\/(?!www\.w3\.org)/);
     });
 
     it("shows the terms with the accept box", () => {
@@ -129,27 +115,27 @@ describe("the HTTPS sign-in page", () => {
         expect(withTerms).toContain("Be kind");
     });
 
-    it("is the second step alone once a challenge is held", () => {
-        const step = signIn({ terms: "Be kind" }, { challenge: "u1.123.abc_-", problem: "code" });
-        expect(step).toContain('name="action" value="account-code"');
-        expect(step).toContain('name="challenge" value="u1.123.abc_-"');
-        expect(step).toContain("That code did not work. Try again.");
-        expect(step).not.toContain('type="password"');
-        expect(step).toContain('name="accept" value="on"');
-    });
-
-    it("asks no password of somebody already signed in", () => {
-        const known = signIn({ terms: "Be kind" }, { signedIn: "Ana <Lopez>" });
-        expect(known).toContain('name="action" value="session"');
-        expect(known).toContain("Ana &lt;Lopez&gt;");
-        expect(known).not.toContain('type="password"');
-    });
-
     it("reads in Spanish", () => {
         const es = signIn({}, { language: "es-ES" });
-        expect(es).toContain("Entra con tu cuenta de Polaris");
-        expect(es).toContain("Contraseña");
+        expect(es).toContain("Has iniciado sesión como Ana.");
         expect(es).toContain('lang="es"');
+    });
+});
+
+describe("the guest page's order", () => {
+    it("puts the account first, then the code, then registering", () => {
+        const html = renderPortalPage(
+            base({ access: "anyone", mode: "both" }, { signInUrl: link })
+        );
+        const at = (text: string) => html.indexOf(text);
+        expect(at("Sign in with Polaris")).toBeGreaterThan(-1);
+        expect(at("Sign in with Polaris")).toBeLessThan(at('value="voucher"'));
+        expect(at('value="voucher"')).toBeLessThan(at('value="register"'));
+    });
+
+    it("names the field that was wrong", () => {
+        expect(renderPortalPage(base({}, { problem: "name" }))).toContain("Enter your full name");
+        expect(renderPortalPage(base({}, { problem: "contact" }))).toContain("Enter a valid email");
     });
 });
 

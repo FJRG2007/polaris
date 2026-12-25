@@ -81,6 +81,8 @@ export interface LinkPreviewView {
     /** Whether there is a picture to ask Polaris for. The address itself never
      *  leaves the server. */
     readonly hasImage: boolean;
+    /** A sealed card's own picture, a `data:` address read from the seal; never sent by the server. */
+    readonly image?: string;
     /** What a Steam store link adds to the card - the price, the release, the
      *  systems - or null for every other link. */
     readonly steam: SteamDetails | null;

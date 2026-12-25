@@ -68,7 +68,9 @@ class Shooter {
     this.heardShotAt = null;
     this.pickups = [];
     this.time = 0;
-    this.input = { fire: false, aim: false, padFire: false, padAim: false };
+    this.input = { fire: false, aim: false, padFire: false, padAim: false, touchFire: false, touchAim: false };
+    this.pad = null; // () => the pad in use, the paired phone's included (main.js)
+    this.padWas = { reload: false, weapon: false };
     this.audio = null;
 
     this.materials = {
@@ -199,12 +201,28 @@ class Shooter {
   }
 
   readPad() {
-    const pads = typeof navigator.getGamepads === 'function' ? navigator.getGamepads() : [];
-    const pad = [...pads].find((p) => p && p.connected);
+    const pad = this.pad?.();
     // Triggers drive the car, so the pad fires on foot only
     const onFoot = this.controllerManager.activeMode === 'person';
-    this.input.padAim = !!pad && onFoot && (pad.buttons[6]?.value ?? 0) > 0.4;
-    this.input.padFire = !!pad && onFoot && (pad.buttons[7]?.value ?? 0) > 0.4;
+    const value = (i) => (onFoot ? (pad?.buttons[i]?.value ?? 0) : 0);
+    this.input.padAim = value(6) > 0.4;
+    this.input.padFire = value(7) > 0.4;
+    // X reloads and the d-pad's sides change weapon, once a press
+    const reload = value(2) > 0.5;
+    const step = value(15) > 0.5 ? 1 : value(14) > 0.5 ? -1 : 0;
+    if (reload && !this.padWas.reload) startReload(this.inventory[this.current], this.time);
+    if (step && !this.padWas.weapon) this.cycle(step);
+    this.padWas = { reload, weapon: Boolean(step) };
+  }
+
+  /** A shooting button on the screen pressed or let go (touch-controls.js). */
+  touch(action, down) {
+    if (action === 'fire') this.input.touchFire = down;
+    else if (action === 'aim') this.input.touchAim = down;
+    else if (down && this.enabled()) {
+      if (action === 'reload') startReload(this.inventory[this.current], this.time);
+      else if (action === 'weapon') this.cycle(1);
+    }
   }
 
   cycle(step) {
@@ -218,7 +236,7 @@ class Shooter {
   }
 
   isAiming() {
-    return this.input.aim || this.input.padAim;
+    return this.input.aim || this.input.padAim || this.input.touchAim;
   }
 
   // Sound: a noise crack through a band-pass plus a falling low thump
@@ -335,7 +353,7 @@ class Shooter {
     const state = this.inventory[this.current];
     const moving = Math.abs(this.controllerManager.getActiveEntity().speed ?? 0) > 0.5;
     const shot = pullTrigger(state, this.time, {
-      down: (this.input.fire || this.input.padFire) && this.deadUntil <= this.time,
+      down: (this.input.fire || this.input.padFire || this.input.touchFire) && this.deadUntil <= this.time,
       aiming: this.isAiming(),
       moving
     });

@@ -158,8 +158,7 @@ export function attemptLimits(
     source: string,
     ref: { r: string; n: string }
 ): PortalLimit[] {
-    // Typing a password takes more tries than a form of a name and a contact; each
-    // account has its own count too (`account-sign-in.ts`).
+    // The account half only confirms a session the sign-in screen already counted.
     const perAddress = action === "voucher" ? 8 : action === "account" ? 10 : 6;
     const perNetwork = action === "voucher" ? 120 : 300;
     return [
