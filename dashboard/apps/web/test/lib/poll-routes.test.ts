@@ -231,7 +231,7 @@ vi.mock("@/components/agents/sessions/actions", () => ({
     sessionChoicesAction: actions.sessionChoicesAction,
     sessionChangesAction: actions.sessionChangesAction
 }));
-vi.mock("@/app/(app)/network-filter/actions", () => ({
+vi.mock("@/app/(app)/router/filter/actions", () => ({
     dnsInsightsAction: actions.dnsInsightsAction,
     dnsTailAction: actions.dnsTailAction
 }));
@@ -688,8 +688,8 @@ const servers = () =>
         "@/app/(app)/apps/servers/servers-polls"
     );
 const dns = () =>
-    actual<typeof import("@/app/(app)/network-filter/dns-blocker-polls")>(
-        "@/app/(app)/network-filter/dns-blocker-polls"
+    actual<typeof import("@/app/(app)/router/filter/dns-blocker-polls")>(
+        "@/app/(app)/router/filter/dns-blocker-polls"
     );
 const domains = () =>
     actual<typeof import("@/app/(app)/account/domains/domains-polls")>(

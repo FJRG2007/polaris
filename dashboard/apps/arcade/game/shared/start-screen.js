@@ -42,7 +42,8 @@ class StartScreen {
    * @param {{state: () => 'on' | 'denied' | 'off', open: () => void, onChange?: (l: () => void) => void}} [options.rooms]
    * @param {(choice: string) => void} options.onChoose  'device', 'gamepad' or 'phone'
    */
-  constructor({ t, onLocaleChange = null, storageKey = DEFAULT_KEY, gamepad, phone = null, rooms = null, onOpenChange, onChoose }) {
+  constructor({ t, onLocaleChange = null, storageKey = DEFAULT_KEY, gamepad, phone = null, rooms = null, onOpenChange, onChoose, firstView = null }) {
+    this.firstView = firstView;
     this.t = t;
     this.storageKey = storageKey;
     this.gamepad = gamepad;
@@ -113,7 +114,8 @@ class StartScreen {
     this.isOpen = true;
     this.show('main');
     this.dialog.showModal();
-    this.focusFirst();
+    if (this.firstView?.() === 'phone' && this.phoneOpen) this.show('phone');
+    else this.focusFirst();
     this.onOpenChange(true);
   }
 

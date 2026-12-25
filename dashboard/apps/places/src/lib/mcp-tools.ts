@@ -408,7 +408,13 @@ const controlInput = z.object({
         .optional()
         .describe("For set-color-temp: the color temperature in kelvin."),
     hue: z.number().finite().optional().describe("For set-color: the hue, 0 to 360."),
-    saturation: z.number().finite().optional().describe("For set-color: the saturation, 0 to 100.")
+    saturation: z.number().finite().optional().describe("For set-color: the saturation, 0 to 100."),
+    wait: z
+        .boolean()
+        .default(true)
+        .describe(
+            "Wait a few seconds for the device to confirm it. False answers as soon as the command is sent, with the state it was told to take - for a key or a switch that shows the result itself."
+        )
 });
 
 const controlTool = () =>
@@ -471,7 +477,9 @@ const controlTool = () =>
             // What the device reports once it has done it, when its account says
             // so within a few seconds; otherwise the command was sent and that is
             // all that is known.
-            const settled = await confirmed(install.id, device, actedAt).catch(() => null);
+            const settled = input.wait
+                ? await confirmed(install.id, device, actedAt).catch(() => null)
+                : null;
             const row = deviceRow(settled ?? device, new Map());
             return {
                 text: settled

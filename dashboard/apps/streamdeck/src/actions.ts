@@ -34,7 +34,7 @@ import { wordsFor } from "./words";
 import { folderTarget, type FolderSettings } from "./folder";
 import { DIAL_UUID, FOLDER_UUID, KEY_UUID, TIMER_UUID, surfaceOf, type Surface } from "./surfaces";
 import { CONFIRM_MS, Confirmations, DOUBLE_MS, PressTimer, type Gesture } from "./presses";
-import { beginAlso, DialBurst, predict } from "./optimistic";
+import { beginAlso, DialBurst, predict, pressedTo } from "./optimistic";
 import {
     alternates,
     bindingFor,
@@ -58,6 +58,8 @@ export class PolarisKey extends SingletonAction<KeySettings> {
     readonly #confirm = new Confirmations();
     /** Each key's settings as last heard, for the gesture that fires later. */
     readonly #settings = new Map<string, KeySettings>();
+    /** Each key's presses still going out, so the next waits for them. */
+    readonly #sending = new Map<string, Promise<unknown>>();
 
     /** `manifestId` is the action of the manifest it stands for: the general
      *  key, or one offering only the call, the soundboard or Places. */
@@ -139,7 +141,11 @@ export class PolarisKey extends SingletonAction<KeySettings> {
                   )
                 : [];
         for (const { key, state } of linked) hub.setState(key, state);
-        const result = await hub.run(id, undefined, binding);
+        // A toggle sends where its key showed it going. A press made while the
+        // key's last one is still out goes after it, so the device ends where
+        // the key was last pressed to, not wherever the two crossed.
+        const on = guess ? pressedTo(entry, guess) : undefined;
+        const result = await this.#inTurn(id, () => hub.run(id, undefined, binding, false, on));
         const settled = hub.inFlight.settle(
             id,
             result?.ok === true,
@@ -160,6 +166,18 @@ export class PolarisKey extends SingletonAction<KeySettings> {
             return;
         }
         await action.showAlert();
+    }
+
+    /** Run `send` once the key's earlier presses are out. */
+    async #inTurn<T>(id: string, send: () => Promise<T>): Promise<T> {
+        const sent = (this.#sending.get(id) ?? Promise.resolve()).then(send);
+        const done = sent.catch(() => undefined);
+        this.#sending.set(id, done);
+        try {
+            return await sent;
+        } finally {
+            if (this.#sending.get(id) === done) this.#sending.delete(id);
+        }
     }
 
     /** True on the press that confirms; the first one arms the key, which

@@ -141,6 +141,8 @@ export interface ChatMessageView {
     /** A sealed row whose seal says it was passed on from another message (a sealed forward):
      *  set by the reader's page from the opened content, never by the server. */
     readonly sealedForwarded?: boolean;
+    /** A sealed row whose link may be drawn: previews are on for its conversation and author. */
+    readonly sealedPreviews?: boolean;
     /** Drawn with a change this device has not sent yet (an edit, a reaction,
      *  a delete): set on the device only (`withChanges`), never by the server. */
     readonly changeWaiting?: boolean;
@@ -2837,10 +2839,10 @@ export async function decorateMessages(
     }
     // Where previews are off, the link is not one: no card, no player, nothing
     // asked of the site. The address stays in the text (`link-preview-policy.ts`).
-    if (links.size > 0) {
-        const withheld = await previewsWithheld(rows.filter((row) => links.has(row.id)));
-        for (const id of withheld) links.delete(id);
-    }
+    // A sealed row's link is inside its seal, so the reader's page is told whether it may draw one.
+    const linked = rows.filter((row) => links.has(row.id) || (row.e2eeEpoch != null && !row.deletedAt));
+    const withheld = linked.length > 0 ? await previewsWithheld(linked) : new Set<string>();
+    for (const id of withheld) links.delete(id);
 
     // The polls on this page, with their answers and their tallies. Only the
     // rows that are one and are still there: a deleted poll is a tombstone like
@@ -3188,6 +3190,7 @@ export async function decorateMessages(
                     components: storedComponents(row.components)
                 }) === null,
             link: links.get(row.id) ?? null,
+            ...(row.e2eeEpoch != null && !row.deletedAt && !withheld.has(row.id) ? { sealedPreviews: true } : {}),
             preview: previewOf(row, links, previews),
             previewPending: pendingOf(row, links, previews),
             flaggedLinks: flags.get(row.id) ?? [],

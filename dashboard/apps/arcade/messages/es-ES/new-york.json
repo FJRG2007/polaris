@@ -131,7 +131,11 @@
         "actions": "Mantén pulsado para actuar",
         "jump": "Saltar",
         "ascend": "Subir",
-        "descend": "Bajar"
+        "descend": "Bajar",
+        "fire": "Tiro",
+        "aim": "Mira",
+        "reload": "Recargar",
+        "weapon": "Arma"
     },
     "map": {
         "label": "Callejero",
@@ -212,7 +216,11 @@
         "gamepadNamed": "Mando: {name}",
         "padConnected": "{name} conectado",
         "padDisconnected": "{name} desconectado",
-        "padUnmapped": "Este mando no tiene el diseño estándar; algunos botones pueden variar"
+        "padUnmapped": "Este mando no tiene el diseño estándar; algunos botones pueden variar",
+        "padAim": "Mira",
+        "padFire": "Tiro",
+        "padReload": "Recargar",
+        "padWeapon": "Cambiar de arma"
     },
     "menu": {
         "title": "En pausa",
@@ -232,7 +240,9 @@
         "callMute": "Silenciar micrófono",
         "callUnmute": "Activar micrófono",
         "callBack": "Volver a la llamada",
-        "callLeave": "Colgar la llamada"
+        "callLeave": "Colgar la llamada",
+        "phone": "Mando en el móvil",
+        "none": "Ninguno"
     },
     "start": {
         "title": "¿Cómo quieres jugar?",

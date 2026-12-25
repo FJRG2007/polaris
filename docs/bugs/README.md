@@ -13,7 +13,7 @@ Security findings are not kept here; they live in
 To file a report, add one file and nothing else:
 
 1. Pick the folder it belongs to: `accounts-and-security`, `calls`, `chat`, `ci-and-releases`, `dashboard`, `desktop-and-clients`, `device-plugins`, `game-servers`, `hospitality`, `infrastructure`, `mail`, `polar`, `terminal-and-remote-desktops`. A report goes where its subject is, not where it was seen; with two areas, the first is the subject.
-2. Name it `docs/bugs/<folder>/BUG-NNNN-<slug>.md` with the next free number, which is **BUG-0453** on main. A pull request open at the same time may have taken it: look at the open ones first, and take the next if it did. A number is used once: a second report with the same one gets no row until it is renumbered.
+2. Name it `docs/bugs/<folder>/BUG-NNNN-<slug>.md` with the next free number, which is **BUG-0464** on main. A pull request open at the same time may have taken it: look at the open ones first, and take the next if it did. A number is used once: a second report with the same one gets no row until it is renumbered.
 3. Start it with the header the row is written from: `# BUG-NNNN: <title>`, then `- Area:`, `- Status:`, `- Reported:` and `- Where:` lines. A field left out is shown as `-`.
 
 The row is written once, on main. When a report's status changes, change its row by hand too.
@@ -445,6 +445,14 @@ A new folder is for a subject with several reports, never for one. A report left
 | [BUG-0448](polar/BUG-0448-polar-approved-tool-never-runs.md) | A tool Polar was allowed to run never ran | polar | Polar | Fixed, watching | dashboard/apps/web/src/lib/polar/tool-pairing.ts | 2026-12-24 |
 | [BUG-0452](dashboard/BUG-0452-phone-offers-local-address-instead-of-moving.md) | The phone offered the local address instead of going to it | dashboard | Connection | Fixed, watching | dashboard/apps/web/public/offline.html | 2026-12-24 |
 | [BUG-0447](dashboard/BUG-0447-router-pages-wait-on-live-probes.md) | Router shows a skeleton for seconds before the stored equipment | dashboard | Router | Fixed, watching | dashboard/apps/web/src/app/(app)/router | 2026-12-24 |
+| [BUG-0453](dashboard/BUG-0453-phone-stuck-not-reachable-private-window-works.md) | The phone kept saying Polaris was not reachable while a private window got in | dashboard | Connection | Open, hardened | dashboard/apps/web/public/offline.html | 2026-12-25 |
+| [BUG-0463](infrastructure/BUG-0463-iot-devices-dropped-unnoticed.md) | Most IoT devices left the network and Polaris neither noticed nor said why | infrastructure | Places, Router | Open | dashboard/apps/places/src/lib/reachability.ts | 2026-12-25 |
+| [BUG-0456](dashboard/BUG-0456-guest-portal-code-and-sign-in-refused.md) | The guest portal refused every code, and its account sign-in was not Polaris's | dashboard | Router (guest portal) | Fixed, watching | dashboard/apps/web/src/lib/router/portal/service.ts | 2026-12-25 |
+| [BUG-0459](chat/BUG-0459-sealed-link-cards-no-cover.md) | link previews stop showing in end-to-end encrypted conversations | chat | Chat; link cards | Fixed, not exercised in a browser | dashboard/apps/web/src/lib/chat/e2ee/sealed-chat.ts | 2026-12-25 |
+| [BUG-0460](polar/BUG-0460-codex-session-stuck-on-starting.md) | A Codex session in Polar stayed on "Starting" | polar | Polar (Code) | Fixed, watching | dashboard/packages/core/src/agent-clis.ts | 2026-12-25 |
+| [BUG-0454](device-plugins/BUG-0454-light-key-press-runs-twice.md) | A light pressed from the Stream Deck turned off and on again by itself, and the key showed the wrong state | device-plugins | Stream Deck, Places (devices) | Fixed, watching | dashboard/apps/streamdeck/src/actions.ts, dashboard/apps/streamdeck/src/polaris.ts | 2026-12-25 |
+| [BUG-0457](polar/BUG-0457-add-connection-search-result-renamed.md) | A found connection turned into another one while searching | polar | Polar, AI providers, Add connection | Fixed, watching | dashboard/apps/web/src/components/model-keys/add-connection.tsx | 2026-12-25 |
+| [BUG-0458](polar/BUG-0458-renamed-provider-key-kept-old-name.md) | A renamed provider key kept its old name | polar | Polar, AI providers, Edit provider key | Open, mitigated (cause not reproduced) | dashboard/apps/web/src/components/model-keys/model-keys-view.tsx | 2026-12-25 |
 | ID | Title | Category | Area | Status | Location | Reported |
 | -- | ----- | -------- | ---- | ------ | -------- | -------- |
 | [BUG-0433](desktop-and-clients/BUG-0433-comet-opens-off-center-on-a-wide-display.md) | Comet sometimes opened far to the right of the screen, over another app | desktop-and-clients | Desktop app | Fixed, watching | clients/desktop/src/main/launcher.ts, clients/desktop/src/main/launcher-placement.ts | 2026-12-20 |

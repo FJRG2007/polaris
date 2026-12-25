@@ -17,6 +17,7 @@
 
 import { prisma } from "@polaris/db";
 import { loadEnv } from "@polaris/config";
+import { forgetDismissals } from "./account-dismissals";
 import { HomeError } from "./home-error";
 import { ATTENTION_STATUSES, tellConnectionFailed } from "./account-alerts";
 import * as registry from "./device-connections";
@@ -138,6 +139,8 @@ export interface DeviceAccountView {
     /** Set when this connection has nothing left because its devices moved to
      *  another: removing it then takes nothing with it. */
     readonly movedOut?: { readonly to: string; readonly count: number } | null;
+    /** Its devices go silent when switched off, so not answering is no fault. */
+    readonly quietWhenOff?: boolean;
 }
 
 type AccountRow = {
@@ -181,7 +184,8 @@ function toView(row: AccountRow): DeviceAccountView {
         lastSyncedAt: row.lastSyncedAt?.toISOString() ?? null,
         settings,
         options,
-        deviceCount: row._count?.devices ?? 0
+        deviceCount: row._count?.devices ?? 0,
+        ...(silentWhenOff(row.connection) ? { quietWhenOff: true } : {})
     };
 }
 
@@ -502,6 +506,7 @@ async function joinSameAccount(
         },
         select: { ...ACCOUNT_FIELDS, _count: { select: { devices: true } } }
     });
+    await forgetDismissals(existing.id);
     if (previous && !(previous.terminalId && previous.terminalId === fields.terminalId)) {
         await signOut(connection, existing.secret);
     }
@@ -571,6 +576,7 @@ export async function reconnectAccount(
             })
         )
     ]);
+    await forgetDismissals(existing.id);
     if (previous && !(previous.terminalId && previous.terminalId === next.terminalId)) {
         await signOut(existing.connection, existing.secret);
     }
@@ -647,6 +653,7 @@ export async function setAccountOption(
         cleared
     );
     if (!written) throw new HomeError(`${row.label} has to be connected again`);
+    if ("status" in cleared) await forgetDismissals(row.id);
     const updated = await prisma.placeDeviceAccount.findFirst({
         where: { id: row.id, installedAppId },
         select: { ...ACCOUNT_FIELDS, _count: { select: { devices: true } } }
@@ -773,6 +780,11 @@ export async function accountFailed(
 }
 
 export async function markSynced(id: string): Promise<void> {
+    const recovered = await prisma.placeDeviceAccount.updateMany({
+        where: { id, status: { notIn: ["ok", handover.REPLACED] } },
+        data: { status: "ok", statusNote: null }
+    });
+    if (recovered.count > 0) await forgetDismissals(id);
     await prisma.placeDeviceAccount.updateMany({
         where: { id },
         data: { status: "ok", statusNote: null, lastSyncedAt: new Date() }
@@ -1168,4 +1180,9 @@ function readLegacyToken(raw: string): string | null {
     } catch {
         return null;
     }
+}
+
+/** Whether a connection's devices stop answering when they are switched off. */
+export function silentWhenOff(connection: string): boolean {
+    return isConnectable(connection) && driverFor(connection).silentWhenOff === true;
 }

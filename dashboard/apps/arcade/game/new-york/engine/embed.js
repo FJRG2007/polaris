@@ -13,7 +13,7 @@
 //      polaris-game:call-action { action: 'mic' | 'leave-game' | 'leave-call' }   (a call control in the menu)
 //      polaris-game:rooms                                      (the reader chose Play with others on the start screen)
 // In:  polaris-game:setup { locale, messages, exit, rooms? }    (the reader's words; whether Exit game is offered;
-//                                                              rooms: 'on' | 'denied' | 'off', Play with others)
+//                                                              rooms: 'on' | 'denied' | 'off', Play with others; screen: 'tv' on a TV)
 //      polaris-game:join { self: { id, name } }
 //      polaris-game:players { players: [{ id, name, x, y, z, heading, mode, lamps? }] }   (everyone else, replaces the last list)
 //      polaris-game:leave
@@ -37,6 +37,7 @@ const progressListeners = new Set();
 const exitListeners = new Set();
 const ROOM_STATES = new Set(['on', 'denied', 'off']);
 let rooms = 'off';
+let tv = false;
 const roomListeners = new Set();
 let call = null;
 const callListeners = new Set();
@@ -92,6 +93,11 @@ export function roomsState() {
 /** Called whenever the host says again whether Play with others is offered. */
 export function onRoomsChange(listener) {
   roomListeners.add(listener);
+}
+
+/** Whether the page was opened for a TV (`?screen=tv`). */
+export function onTv() {
+  return tv;
 }
 
 /** Ask the host to show its rooms for this game over the page. */
@@ -171,6 +177,7 @@ window.addEventListener('message', (event) => {
     if (catalog && typeof data.locale === 'string' && /^[a-z]{2}(-[A-Z]{2})?$/.test(data.locale)) applyCatalog(data.locale, catalog);
     else keepFallback();
     canExit = data.exit === true;
+    tv = data.screen === 'tv';
     for (const listener of exitListeners) listener(canExit);
     rooms = ROOM_STATES.has(data.rooms) ? data.rooms : 'off';
     for (const listener of roomListeners) listener(rooms);
