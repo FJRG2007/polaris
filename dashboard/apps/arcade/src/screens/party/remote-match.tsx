@@ -7,10 +7,10 @@ import { useArcadeT } from "../i18n";
 import type { Failure } from "./api";
 import { Button, Skeleton } from "@polaris/ui";
 import { MatchBoard } from "./match-view";
+import { followMatch } from "./match-stream";
 import { useEffect, useState } from "react";
 import type { Action } from "../../lib/party/schema";
 import type { MatchView } from "../../lib/party/engine";
-import type { PartyEvent } from "../../lib/party/match-store";
 
 type Link = "live" | "reconnecting" | "closed";
 
@@ -30,31 +30,29 @@ export function RemoteMatch({
     const [error, setError] = useState<Failure | null>(null);
 
     useEffect(() => {
-        const source = new EventSource(`/api/arcade/party/${code}/stream?token=${token}`);
-        const gone = () => {
-            source.close();
-            setLink("closed");
-            onClosed?.();
-        };
-        source.onmessage = (message) => {
-            const event = JSON.parse(message.data) as PartyEvent;
-            if (event.type === "closed") return gone();
-            setLink("live");
-            setView(event.view);
-        };
-        source.onerror = () => {
-            // A refused stream is not retried by the browser; a dropped one is
-            if (source.readyState === EventSource.CLOSED) gone();
-            else setLink("reconnecting");
-        };
-        return () => source.close();
+        return followMatch(
+            { code, token },
+            {
+                view: (next) => {
+                    setLink("live");
+                    setView(next);
+                },
+                lost: () => setLink("reconnecting"),
+                closed: () => {
+                    setLink("closed");
+                    onClosed?.();
+                }
+            }
+        );
     }, [code, token, onClosed]);
 
-    const send = (action: Action) => {
+    const send = async (action: Action) => {
         setError(null);
-        void call(`party/${code}/act`, "POST", { token, action }).then((answer) => {
-            if (!answer.ok) setError(answer.error);
-        });
+        const answer = await call(`party/${code}/act`, "POST", { token, action });
+        // A refused `next` only means the match had already moved on
+        if (!answer.ok && !(action.type === "next" && answer.error === "refused"))
+            setError(answer.error);
+        return answer.ok;
     };
 
     if (link === "closed")
@@ -69,7 +67,7 @@ export function RemoteMatch({
                 )}
             </div>
         );
-    if (!view) return <Skeleton className="mx-auto h-64 w-full max-w-md" />;
+    if (!view) return <Skeleton aria-busy="true" className="mx-auto h-64 w-full max-w-md" />;
     return (
         <div className="flex w-full min-w-0 flex-col gap-3">
             <div role="status" className="text-center text-sm text-muted-foreground">

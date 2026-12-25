@@ -82,6 +82,8 @@ const ALLOWED: Readonly<Record<string, string>> = {
     "apps/web/src/lib/arcade/pad-route.ts": "arcade phone pads, served by core routes until arcade-in-chat moves",
     "apps/web/src/lib/arcade/phone-pads.ts": "arcade phone pads (see pad-route.ts)",
     "apps/web/src/lib/arcade/room-code.ts": "arcade room codes for the lobby, with arcade in chat",
+    "apps/web/src/app/api/arcade/[...path]/route.ts":
+        "the route bridge the image keeps for the app's own routes, which only hands the request to its bundle",
     "apps/web/src/app/api/arcade/pad/route.ts": "arcade phone pads (see pad-route.ts)",
     "apps/web/src/app/api/arcade/pad/claim/route.ts": "arcade phone pads (see pad-route.ts)",
     "apps/web/src/app/api/arcade/pad/[id]/route.ts": "arcade phone pads (see pad-route.ts)",

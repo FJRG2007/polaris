@@ -7,13 +7,14 @@ import { matchImage } from "../../../../../../../lib/party/match-store";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export async function GET(
-    _request: Request,
+    request: Request,
     { params }: { params: Promise<{ code: string; index: string }> }
 ): Promise<Response> {
     const { code: raw, index } = await params;
     const code = codeSchema.safeParse(raw);
-    if (!code.success || !/^\d{1,2}$/.test(index)) return http.refuse("invalid");
-    const image = matchImage(code.data, Number(index));
+    const token = http.tokenSchema.safeParse(new URL(request.url).searchParams.get("token"));
+    if (!code.success || !token.success || !/^\d{1,2}$/.test(index)) return http.refuse("invalid");
+    const image = matchImage(code.data, token.data, Number(index));
     // The stored form is checked when the quiz is saved: png, jpeg or webp only
     const parts = image ? /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/.exec(image) : null;
     if (!parts) return http.refuse("missing");

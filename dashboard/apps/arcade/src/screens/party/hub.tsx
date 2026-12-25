@@ -47,6 +47,9 @@ export function PartyHub({
     const [level, setLevel] = useState<Level>("hard");
     const [error, setError] = useState<Failure | null>(null);
     const [busy, setBusy] = useState(false);
+    /** The quiz editor or the player names are open: leaving goes through their
+     *  own Cancel, which asks before unsaved work is lost. */
+    const [inside, setInside] = useState(false);
     const game = GAME_IDS[kind];
 
     const address = useCallback(
@@ -126,17 +129,19 @@ export function PartyHub({
                         {remote ? t("party.end") : t("party.back")}
                     </Button>
                 ) : (
-                    <Button asChild variant="ghost">
-                        <Link href="/games" data-back>
-                            <ArrowLeft className="h-4 w-4" aria-hidden />
-                            {t("party.allGames")}
-                        </Link>
-                    </Button>
+                    !inside && (
+                        <Button asChild variant="ghost">
+                            <Link href="/games" data-back>
+                                <ArrowLeft className="h-4 w-4" aria-hidden />
+                                {t("party.allGames")}
+                            </Link>
+                        </Button>
+                    )
                 )}
                 <h1 className="min-w-0 flex-[1_1_12rem] truncate text-xl font-semibold">
                     {t(`games.${game}.name`)}
                 </h1>
-                {!playing && (
+                {!playing && !inside && (
                     <Button asChild variant="outline">
                         <Link href="/play">{t("party.joinWithCode")}</Link>
                     </Button>
@@ -167,6 +172,7 @@ export function PartyHub({
                             busy={busy}
                             onOpen={(play, quizId) => void open(play, quizId)}
                             onLocal={(quiz, names) => startLocal("local", quiz, names)}
+                            onInside={setInside}
                         />
                     ) : (
                         <ul className="grid gap-4 sm:grid-cols-2">

@@ -17,6 +17,24 @@ const REPEAT_MS = 150;
 const PRESSABLE =
     'button:not([disabled]), a[href], input:not([disabled]), select, textarea, [role="switch"]';
 
+/** Focuses a control and outlines it. `:focus-visible` does not match focus moved
+ *  by script after a mouse click, which would hide where a gamepad is. */
+function mark(item: HTMLElement) {
+    item.focus();
+    item.style.outline = "3px solid hsl(var(--ring))";
+    item.style.outlineOffset = "2px";
+    const clear = () => {
+        item.style.outline = "";
+        item.style.outlineOffset = "";
+        item.removeEventListener("blur", clear);
+        item.removeEventListener("pointerdown", clear);
+    };
+    item.addEventListener("blur", clear);
+    item.addEventListener("pointerdown", clear);
+}
+
+const shown = (item: HTMLElement) => item.getClientRects().length > 0;
+
 function run(root: HTMLElement, action: input.InputAction) {
     const dialog = document.querySelector<HTMLElement>('[role="dialog"], [role="alertdialog"]');
     const scope = dialog ?? root;
@@ -28,19 +46,19 @@ function run(root: HTMLElement, action: input.InputAction) {
     if (action === "back") {
         if (dialog)
             focused?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-        else root.querySelector<HTMLElement>("[data-back]")?.click();
+        // The last one belongs to the innermost screen
+        else [...root.querySelectorAll<HTMLElement>("[data-back]")].filter(shown).at(-1)?.click();
         return;
     }
-    const items = [...scope.querySelectorAll<HTMLElement>(PRESSABLE)].filter(
-        (item) => item.getClientRects().length > 0
-    );
+    const items = [...scope.querySelectorAll<HTMLElement>(PRESSABLE)].filter(shown);
     const from = focused ? items.indexOf(focused) : -1;
     const boxes = items.map((item) => {
         const box = item.getBoundingClientRect();
         return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
     });
     const to = from < 0 ? 0 : input.nextBox(boxes, from, action);
-    if (to !== null) items[to]?.focus();
+    const next = to === null ? undefined : items[to];
+    if (next) mark(next);
 }
 
 export function useGameInput(

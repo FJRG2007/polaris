@@ -111,6 +111,7 @@ export const CORE_MENTIONS: Readonly<Record<string, Readonly<Record<string, read
     "apps/web/src/app/hospitality-link/[[...path]]/page.tsx": { "id:hospitality": [1, BRIDGE], "route:/hospitality-link": [2, BRIDGE] },
     "apps/web/src/app/hospitality-link/manifest.webmanifest/route.ts": { "route:/hospitality-link": [3, BRIDGE] },
     "apps/web/src/app/k/[[...path]]/page.tsx": { "id:home": [2, BRIDGE], "route:/k": [3, BRIDGE] },
+    "apps/web/src/app/play/[[...path]]/page.tsx": { "id:arcade": [1, BRIDGE], "route:/play": [1, BRIDGE] },
     "apps/web/src/app/status/[[...path]]/page.tsx": { "id:status-pages": [2, BRIDGE], "route:/status": [1, BRIDGE] },
     "apps/web/src/app/wall/[[...path]]/page.tsx": { "id:home": [1, BRIDGE], "route:/wall": [1, BRIDGE] },
     "apps/web/src/components/app-mark.tsx": { "id:arcade": [1, LOGOS], "id:calendar": [1, LOGOS], "id:cloud-servers": [1, LOGOS], "id:crm": [1, LOGOS], "id:game-servers": [1, LOGOS], "id:home": [1, HOME], "id:hospitality": [1, LOGOS], "id:security-scans": [1, LOGOS], "id:status-pages": [1, LOGOS], "id:translate": [1, LOGOS], "id:finance": [1, LOGOS], "id:remote-desktops": [1, LOGOS] },

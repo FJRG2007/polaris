@@ -9,14 +9,7 @@ import { createHash } from "node:crypto";
 import { host } from "@polaris/app-host";
 
 export type Refusal =
-    | "invalid"
-    | "signin"
-    | "denied"
-    | "missing"
-    | "full"
-    | "taken"
-    | "limited"
-    | "refused";
+    "invalid" | "signin" | "denied" | "missing" | "full" | "taken" | "limited" | "refused";
 
 const STATUS: Record<Refusal, number> = {
     invalid: 400,
@@ -43,10 +36,31 @@ export function answer(body: unknown): Response {
  *  the refusal. */
 export async function player(together: boolean) {
     // Refusing redirects, which a route answers as a status instead
+    if (!(await host.session.requireUser().catch(() => null))) return refuse("signin");
     const user = await host.session.requirePermission("arcade.open").catch(() => null);
-    if (!user) return refuse("signin");
+    if (!user) return refuse("denied");
     if (together && !(await host.session.sessionCan(user, "arcade.calls"))) return refuse("denied");
     return user;
+}
+
+/** The body as text, or null once it passes `maxBytes`: a declared length is
+ *  optional, so what arrives is counted and the rest is never read. */
+async function readText(request: Request, maxBytes: number): Promise<string | null> {
+    if (Number(request.headers.get("content-length") ?? 0) > maxBytes) return null;
+    if (!request.body) return null;
+    const reader = request.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    for (;;) {
+        const { done, value } = await reader.read();
+        if (done) return Buffer.concat(chunks).toString("utf8");
+        size += value.byteLength;
+        if (size > maxBytes) {
+            await reader.cancel().catch(() => undefined);
+            return null;
+        }
+        chunks.push(value);
+    }
 }
 
 /** A JSON body in this shape, or null. A JSON content type is required, which a
@@ -57,9 +71,8 @@ export async function readBody<T extends z.ZodTypeAny>(
     maxBytes = 4_000
 ): Promise<z.output<T> | null> {
     if (!request.headers.get("content-type")?.startsWith("application/json")) return null;
-    if (Number(request.headers.get("content-length") ?? 0) > maxBytes) return null;
-    const text = await request.text().catch(() => "");
-    if (!text || text.length > maxBytes) return null;
+    const text = await readText(request, maxBytes).catch(() => null);
+    if (!text) return null;
     try {
         const parsed = schema.safeParse(JSON.parse(text));
         return parsed.success ? parsed.data : null;

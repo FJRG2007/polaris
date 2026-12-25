@@ -23,6 +23,22 @@ afterEach(() => {
 });
 
 describe("playing on one device", () => {
+    it("closes a question whose timer fired before the clock said so", () => {
+        const quiz = {
+            title: "T",
+            questions: [
+                { text: "Q?", options: ["yes", "no"], correct: [0], seconds: 10, image: null }
+            ]
+        };
+        render(<LocalMatch kind="quiz" names={["Ana"]} quiz={quiz} />);
+        press("party.ready");
+        vi.setSystemTime(Date.now() - 2_000);
+        wait(10_500);
+        expect(screen.queryByText("party.leaderboard")).toBeNull();
+        wait(2_000);
+        expect(screen.getByText("party.leaderboard")).toBeTruthy();
+    });
+
     it("has the computer answer a move in three and four in a row", () => {
         for (const kind of ["three", "four"] as const) {
             render(<LocalMatch kind={kind} names={["Ana", "Box"]} level="easy" />);

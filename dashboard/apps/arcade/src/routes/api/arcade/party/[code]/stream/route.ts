@@ -49,7 +49,7 @@ export async function GET(
         (event) => write(`data: ${JSON.stringify(event)}\n\n`),
         end
     );
-    // A 404 makes EventSource give up instead of retrying a match that is gone
+    // EventSource gives up on it, and the screen then asks whether the seat is gone
     if (!unwatch) return http.refuse("missing");
     const stream = new ReadableStream<Uint8Array>({
         start(opened) {

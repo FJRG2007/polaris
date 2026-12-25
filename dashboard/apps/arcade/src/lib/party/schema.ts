@@ -85,9 +85,21 @@ const shipSchema = z
 
 export const actionSchema = z.discriminatedUnion("type", [
     z.object({ type: z.literal("start") }).strict(),
-    z.object({ type: z.literal("next") }).strict(),
+    z
+        .object({
+            type: z.literal("next"),
+            /** The step the host was looking at: one that has moved on is refused. */
+            phase: z.enum(["question", "reveal"]),
+            index: z
+                .number()
+                .int()
+                .min(0)
+                .max(MAX_QUESTIONS - 1)
+        })
+        .strict(),
     z.object({ type: z.literal("rematch") }).strict(),
     z.object({ type: z.literal("ready") }).strict(),
+    z.object({ type: z.literal("leave") }).strict(),
     z.object({ type: z.literal("kick"), playerId: z.string().min(1).max(64) }).strict(),
     z.object({ type: z.literal("answer"), choice: z.number().int().min(0).max(3) }).strict(),
     z.object({ type: z.literal("move"), move: z.number().int().min(0).max(8) }).strict(),

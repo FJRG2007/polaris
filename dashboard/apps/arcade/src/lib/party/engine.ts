@@ -10,6 +10,12 @@ import { quizPoints } from "./rules/quiz";
 import type { Action, PartyKind, Quiz } from "./schema";
 import { MAX_LOCAL_PLAYERS, MAX_QUIZ_PLAYERS } from "./schema";
 
+/** A question stays open, and its answer shown, at least this long: a second
+ *  press of the same button never skips the step it just opened. */
+export const MIN_STEP_MS = 600;
+/** The best players everyone is shown; the host is sent all of them. */
+export const STANDINGS = 10;
+
 export type Phase = "lobby" | "placing" | "question" | "reveal" | "playing" | "over";
 
 export interface Player {
@@ -33,6 +39,8 @@ export interface Match {
     index: number;
     askedAt: number;
     deadline: number | null;
+    /** When the question last opened or closed. */
+    steppedAt: number;
     /** In turns mode, whose turn it is to answer. */
     answering: number;
     // Board games: seats are the first two players
@@ -76,6 +84,7 @@ export function createMatch(
         index: 0,
         askedAt: 0,
         deadline: null,
+        steppedAt: 0,
         answering: 0,
         board: grid.emptyBoard(shapeOf(kind)),
         fleets: [null, null],
@@ -142,27 +151,29 @@ function ask(match: Match, index: number, now: number) {
     }
     // In turns mode the clock starts when the player says they are ready
     match.askedAt = now;
+    match.steppedAt = now;
     match.deadline = match.turns ? null : now + (match.quiz?.questions[index]?.seconds ?? 0) * 1000;
 }
 
-function reveal(match: Match) {
+function reveal(match: Match, now: number) {
     match.phase = "reveal";
+    match.steppedAt = now;
     match.deadline = null;
 }
 
 /** Ends the turn of whoever is answering on a shared device. */
-function passTurn(match: Match) {
+function passTurn(match: Match, now: number) {
     match.deadline = null;
     match.answering += 1;
-    if (match.answering >= match.players.length) reveal(match);
+    if (match.answering >= match.players.length) reveal(match, now);
 }
 
 /** Closes a question whose time ran out; null where nothing is due. */
 export function tick(match: Match, now: number): Match | null {
     if (match.phase !== "question" || match.deadline === null || now < match.deadline) return null;
     const next = copy(match);
-    if (next.turns) passTurn(next);
-    else reveal(next);
+    if (next.turns) passTurn(next, now);
+    else reveal(next, now);
     return next;
 }
 
@@ -181,8 +192,8 @@ function answer(match: Match, playerId: string, choice: number, now: number): Ma
         question.seconds * 1000
     );
     player.score += player.gain;
-    if (next.turns) passTurn(next);
-    else if (next.players.every((each) => each.choice !== null)) reveal(next);
+    if (next.turns) passTurn(next, now);
+    else if (next.players.every((each) => each.choice !== null)) reveal(next, now);
     return next;
 }
 
@@ -232,6 +243,19 @@ function shoot(match: Match, seat: grid.Seat, cell: number): Match | null {
     return next;
 }
 
+/** Frees a player's seat. A board game goes back to waiting for its second. */
+function unseat(match: Match, playerId: string, now: number): Match | null {
+    const next = copy(match);
+    next.players = next.players.filter((player) => player.id !== playerId);
+    if (next.players.length === match.players.length) return null;
+    if (next.kind !== "quiz") {
+        next.phase = "lobby";
+        next.winner = null;
+    } else if (next.phase === "question" && next.players.every((each) => each.choice !== null))
+        reveal(next, now);
+    return next;
+}
+
 /** The match after `actor` does `action`, or null where they may not. */
 export function act(match: Match, actor: Actor, action: Action, now: number): Match | null {
     const index = match.players.findIndex((player) => player.id === actor.playerId);
@@ -246,10 +270,11 @@ export function act(match: Match, actor: Actor, action: Action, now: number): Ma
         }
         case "next": {
             if (!actor.host || !match.quiz) return null;
+            if (match.phase !== action.phase || match.index !== action.index) return null;
+            if (now - match.steppedAt < MIN_STEP_MS) return null;
             const next = copy(match);
             // During a question the host skips the rest of its time
-            if (match.phase === "question") reveal(next);
-            else if (match.phase !== "reveal") return null;
+            if (match.phase === "question") reveal(next, now);
             else if (match.index + 1 < match.quiz.questions.length) ask(next, match.index + 1, now);
             else next.phase = "over";
             return next;
@@ -275,18 +300,12 @@ export function act(match: Match, actor: Actor, action: Action, now: number): Ma
             } else return null;
             return next;
         }
-        case "kick": {
+        case "kick":
             if (!actor.host || action.playerId === actor.playerId) return null;
-            const next = copy(match);
-            next.players = next.players.filter((player) => player.id !== action.playerId);
-            if (next.players.length === match.players.length) return null;
-            if (next.kind !== "quiz") {
-                next.phase = "lobby";
-                next.winner = null;
-            } else if (next.phase === "question" && next.players.every((p) => p.choice !== null))
-                reveal(next);
-            return next;
-        }
+            return unseat(match, action.playerId, now);
+        case "leave":
+            // The host ends the match instead
+            return actor.host || !actor.playerId ? null : unseat(match, actor.playerId, now);
         case "answer":
             return actor.playerId ? answer(match, actor.playerId, action.choice, now) : null;
         case "move":
@@ -333,13 +352,19 @@ export interface MatchView {
     readonly phase: Phase;
     readonly turns: boolean;
     readonly title: string | null;
+    /** Everyone, to the host and in a board game. In a quiz the others are sent
+     *  the first few and themselves: a full list to every phone on every change
+     *  grows with the square of the room. */
     readonly players: readonly PublicPlayer[];
+    readonly playerCount: number;
     readonly you: {
         readonly host: boolean;
         readonly playerId: string | null;
         readonly seat: grid.Seat | null;
         readonly choice: number | null;
         readonly gain: number;
+        /** Its place once a question closes, from 1. */
+        readonly place: number | null;
     };
     readonly question: QuestionView | null;
     readonly answering: number;
@@ -386,6 +411,17 @@ function seaSide(match: Match, seat: grid.Seat, viewer: grid.Seat | null): SeaSi
     };
 }
 
+const ranked = (players: readonly Player[]) => [...players].sort((a, b) => b.score - a.score);
+
+/** The players `actor` is sent, see `MatchView.players`. */
+function listed(match: Match, actor: Actor, me: Player | undefined): readonly Player[] {
+    if (match.kind !== "quiz" || actor.host) return match.players;
+    if (match.phase === "question") return me ? [me] : [];
+    const all = match.phase === "lobby" ? match.players : ranked(match.players);
+    const first = all.slice(0, STANDINGS);
+    return !me || first.includes(me) ? first : [...first, me];
+}
+
 /** What `actor` may see: no right answer before a question closes, and no ship
  *  but their own before the game ends. */
 export function viewFor(match: Match, actor: Actor, now: number): MatchView {
@@ -395,23 +431,26 @@ export function viewFor(match: Match, actor: Actor, now: number): MatchView {
         match.kind !== "quiz" && (index === 0 || index === 1) ? (index as grid.Seat) : null;
     // A question's points are not known until it closes
     const open = match.phase === "question";
+    const placed = me && (match.phase === "reveal" || match.phase === "over");
     return {
         kind: match.kind,
         phase: match.phase,
         turns: match.turns,
         title: match.quiz?.title ?? null,
-        players: match.players.map(({ id, name, score, gain, computer }) => ({
+        players: listed(match, actor, me).map(({ id, name, score, gain, computer }) => ({
             id,
             name,
             score: open ? score - gain : score,
             computer
         })),
+        playerCount: match.players.length,
         you: {
             host: actor.host,
             playerId: me?.id ?? null,
             seat,
             choice: me?.choice ?? null,
-            gain: open ? 0 : (me?.gain ?? 0)
+            gain: open ? 0 : (me?.gain ?? 0),
+            place: placed ? ranked(match.players).indexOf(me) + 1 : null
         },
         question: questionView(match, now),
         answering: match.answering,

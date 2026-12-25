@@ -16,12 +16,19 @@ import { CODE_ALPHABET, CODE_LENGTH, type Action, type PartyKind, type Quiz } fr
 export const IDLE_MS = 2 * 60 * 60_000;
 const PER_OWNER = 4;
 const TOTAL = 500;
+/** The question images all matches together may keep in memory. */
+export const MAX_HELD_CHARS = 256 * 1024 * 1024;
+/** A match nobody watches makes way for a new one after this long. */
+export const ABANDONED_MS = 5 * 60_000;
 /** Actions one player may send in a second. */
 const ACTIONS_PER_SECOND = 10;
 /** Streams one seat may hold: a duplicated tab shares its token. */
 const STREAMS_PER_SEAT = 4;
 /** Changes closer together than this reach the screens as one. */
 const BROADCAST_MS = 60;
+/** The same while only the count of players or answers moves, which in a full
+ *  room is many times a second. */
+const QUIET_BROADCAST_MS = 400;
 
 export type PartyEvent = { type: "view"; view: engine.MatchView } | { type: "closed" };
 
@@ -37,13 +44,17 @@ interface Entry {
     readonly hostToken: string;
     /** Whether somebody without an account may take a seat. */
     readonly guests: boolean;
+    /** How much its quiz weighs in memory. */
+    readonly held: number;
     match: engine.Match;
     /** Each player's token, and which player it is. */
     readonly players: Map<string, string>;
     readonly listeners: Set<Listener>;
     readonly recent: Map<string, number[]>;
     clock: ReturnType<typeof setTimeout> | null;
-    pending: ReturnType<typeof setTimeout> | null;
+    pending: { timer: ReturnType<typeof setTimeout>; at: number } | null;
+    /** Drops the match once nobody has done anything in it for long. */
+    idle: ReturnType<typeof setTimeout> | null;
     touchedAt: number;
 }
 
@@ -59,11 +70,12 @@ function actorFor(entry: Entry, held: string): engine.Actor | null {
     return host || playerId ? { host, playerId } : null;
 }
 
-/** The view as it goes over the wire: an image as an address, not its bytes. */
-function viewOf(entry: Entry, actor: engine.Actor): engine.MatchView {
+/** The view as it goes over the wire: an image as an address, not its bytes,
+ *  which answers only a seat of this match. */
+function viewOf(entry: Entry, actor: engine.Actor, held: string): engine.MatchView {
     const view = engine.viewFor(entry.match, actor, Date.now());
     if (!view.question?.image) return view;
-    const image = `/api/arcade/party/${entry.code}/image/${view.question.index}`;
+    const image = `/api/arcade/party/${entry.code}/image/${view.question.index}?token=${held}`;
     return { ...view, question: { ...view.question, image } };
 }
 
@@ -75,15 +87,21 @@ function deliver(listener: Listener, event: PartyEvent) {
     }
 }
 
-function broadcast(entry: Entry) {
-    if (entry.pending) return;
-    entry.pending = setTimeout(() => {
+function broadcast(entry: Entry, wait = BROADCAST_MS) {
+    const at = Date.now() + wait;
+    if (entry.pending) {
+        if (entry.pending.at <= at) return;
+        clearTimeout(entry.pending.timer);
+    }
+    const timer = setTimeout(() => {
         entry.pending = null;
         for (const listener of entry.listeners) {
             const actor = actorFor(entry, listener.token);
-            if (actor) deliver(listener, { type: "view", view: viewOf(entry, actor) });
+            if (actor)
+                deliver(listener, { type: "view", view: viewOf(entry, actor, listener.token) });
         }
-    }, BROADCAST_MS);
+    }, wait);
+    entry.pending = { timer, at };
 }
 
 /** Sets the alarm that closes the question now open, if one is. */
@@ -103,11 +121,29 @@ function wind(entry: Entry) {
     );
 }
 
-function update(entry: Entry, match: engine.Match) {
-    entry.match = match;
+/** Whether all that changed is how many are in the room or have answered. */
+function onlyCounts(before: engine.Match, after: engine.Match): boolean {
+    return (
+        after.kind === "quiz" &&
+        (after.phase === "lobby" || after.phase === "question") &&
+        after.phase === before.phase &&
+        after.index === before.index
+    );
+}
+
+function touch(entry: Entry) {
     entry.touchedAt = Date.now();
+    if (entry.idle) clearTimeout(entry.idle);
+    entry.idle = setTimeout(() => drop(entry.code), IDLE_MS);
+    entry.idle.unref?.();
+}
+
+function update(entry: Entry, match: engine.Match) {
+    const wait = onlyCounts(entry.match, match) ? QUIET_BROADCAST_MS : BROADCAST_MS;
+    entry.match = match;
+    touch(entry);
     wind(entry);
-    broadcast(entry);
+    broadcast(entry, wait);
 }
 
 function drop(code: string) {
@@ -115,7 +151,8 @@ function drop(code: string) {
     if (!entry) return;
     matches.delete(code);
     if (entry.clock) clearTimeout(entry.clock);
-    if (entry.pending) clearTimeout(entry.pending);
+    if (entry.pending) clearTimeout(entry.pending.timer);
+    if (entry.idle) clearTimeout(entry.idle);
     for (const listener of entry.listeners) {
         deliver(listener, { type: "closed" });
         listener.end();
@@ -123,8 +160,25 @@ function drop(code: string) {
     entry.listeners.clear();
 }
 
-function sweep(now = Date.now()) {
-    for (const entry of matches.values()) if (now - entry.touchedAt > IDLE_MS) drop(entry.code);
+function weigh(quiz: Quiz | null): number {
+    return quiz?.questions.reduce((sum, each) => sum + (each.image?.length ?? 0), 0) ?? 0;
+}
+
+/** Whether a match this heavy fits, dropping abandoned ones, oldest first, until
+ *  it does. */
+function makeRoom(held: number): boolean {
+    const fits = () =>
+        matches.size < TOTAL &&
+        [...matches.values()].reduce((sum, each) => sum + each.held, held) <= MAX_HELD_CHARS;
+    const abandoned = [...matches.values()]
+        .filter((each) => !each.listeners.size && Date.now() - each.touchedAt > ABANDONED_MS)
+        .sort((a, b) => a.touchedAt - b.touchedAt);
+    while (!fits()) {
+        const oldest = abandoned.shift();
+        if (!oldest) return false;
+        drop(oldest.code);
+    }
+    return true;
 }
 
 function freshCode(): string {
@@ -146,22 +200,24 @@ export function openMatch(options: {
     guests: boolean;
     playAs: string | null;
 }): { code: string; token: string } | null {
-    sweep();
     const owned = [...matches.values()].filter((each) => each.ownerId === options.ownerId);
     // The owner's oldest makes way: an abandoned tab leaves one behind
     if (owned.length >= PER_OWNER && owned[0]) drop(owned[0].code);
-    if (matches.size >= TOTAL) return null;
+    const held = weigh(options.quiz);
+    if (!makeRoom(held)) return null;
     const entry: Entry = {
         code: freshCode(),
         ownerId: options.ownerId,
         hostToken: token(),
         guests: options.guests,
+        held,
         match: engine.createMatch(options.kind, { quiz: options.quiz }),
         players: new Map(),
         listeners: new Set(),
         recent: new Map(),
         clock: null,
         pending: null,
+        idle: null,
         touchedAt: Date.now()
     };
     if (options.playAs) {
@@ -173,11 +229,11 @@ export function openMatch(options: {
         }
     }
     matches.set(entry.code, entry);
+    touch(entry);
     return { code: entry.code, token: entry.hostToken };
 }
 
 export function matchInfo(code: string): { kind: PartyKind; guests: boolean } | null {
-    sweep();
     const entry = matches.get(code);
     return entry ? { kind: entry.match.kind, guests: entry.guests } : null;
 }
@@ -217,9 +273,11 @@ export function actInMatch(
     const next = engine.act(entry.match, actor, action, now);
     if (!next) return "refused";
     update(entry, next);
-    if (action.type === "kick") {
+    const freed =
+        action.type === "kick" ? action.playerId : action.type === "leave" ? actor.playerId : null;
+    if (freed) {
         for (const [other, playerId] of entry.players) {
-            if (playerId !== action.playerId) continue;
+            if (playerId !== freed) continue;
             entry.players.delete(other);
             for (const listener of entry.listeners) {
                 if (listener.token !== other) continue;
@@ -255,14 +313,22 @@ export function watchMatch(
     }
     const listener: Listener = { token: held, send, end };
     entry.listeners.add(listener);
-    send({ type: "view", view: viewOf(entry, actor) });
+    send({ type: "view", view: viewOf(entry, actor, held) });
     return () => void entry.listeners.delete(listener);
 }
 
-/** A question's image, only once that question has been asked. */
-export function matchImage(code: string, index: number): string | null {
-    const match = matches.get(code)?.match;
-    if (!match || match.phase === "lobby" || index > match.index) return null;
+/** Whether this token still holds a seat, or the host's place, in the match. */
+export function holdsSeat(code: string, held: string): boolean {
+    const entry = matches.get(code);
+    return Boolean(entry && actorFor(entry, held));
+}
+
+/** A question's image, to a seat of its match, only once it has been asked. */
+export function matchImage(code: string, held: string, index: number): string | null {
+    const entry = matches.get(code);
+    if (!entry || !actorFor(entry, held)) return null;
+    const { match } = entry;
+    if (match.phase === "lobby" || index > match.index) return null;
     return match.quiz?.questions[index]?.image ?? null;
 }
 

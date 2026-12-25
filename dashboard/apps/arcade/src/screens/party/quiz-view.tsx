@@ -6,6 +6,7 @@ import { useArcadeT } from "../i18n";
 import { Button, cn } from "@polaris/ui";
 import { useEffect, useState } from "react";
 import type { MatchProps } from "./match-view";
+import { QuestionImage } from "./question-image";
 import { Check, Hexagon, Moon, Star, Zap } from "lucide-react";
 
 /** Each answer has a color, a shape and a letter, so none is told by color alone. */
@@ -38,7 +39,8 @@ function Countdown({ remainingMs }: { remainingMs: number }) {
 function Standings({ view, final }: { view: MatchProps["view"]; final: boolean }) {
     const t = useArcadeT();
     const ranked = [...view.players].sort((a, b) => b.score - a.score);
-    const place = ranked.findIndex((player) => player.id === view.you.playerId);
+    const { place, playerId } = view.you;
+    const own = view.players.find((player) => player.id === playerId);
     return (
         <div className="flex w-full max-w-md flex-col gap-2">
             <h2 className="text-center text-lg font-semibold">
@@ -51,7 +53,7 @@ function Standings({ view, final }: { view: MatchProps["view"]; final: boolean }
                         className={cn(
                             "flex min-w-0 items-center gap-3 rounded-md border border-border px-3 py-2",
                             index === 0 && final && "border-primary text-lg font-semibold",
-                            player.id === view.you.playerId && "bg-muted"
+                            player.id === playerId && "bg-muted"
                         )}
                     >
                         <span className="w-6 shrink-0 tabular-nums">{index + 1}</span>
@@ -62,9 +64,9 @@ function Standings({ view, final }: { view: MatchProps["view"]; final: boolean }
                     </li>
                 ))}
             </ol>
-            {place >= 0 && (
+            {place !== null && own && (
                 <p className="text-center text-sm text-muted-foreground">
-                    {t("party.yourPlace", { place: place + 1, points: ranked[place]!.score })}
+                    {t("party.yourPlace", { place, points: own.score })}
                 </p>
             )}
         </div>
@@ -75,6 +77,10 @@ export function QuizView({ view, send }: MatchProps) {
     const t = useArcadeT();
     const { question, you } = view;
     const [picked, setPicked] = useState<{ index: number; choice: number } | null>(null);
+    // A choice belongs to the question it was made in, never to the next game
+    useEffect(() => {
+        if (view.phase !== "question") setPicked(null);
+    }, [view.phase]);
     if (view.phase === "over" || !question) {
         return (
             <div className="flex flex-col items-center gap-4">
@@ -89,6 +95,12 @@ export function QuizView({ view, send }: MatchProps) {
     // A tap shows as chosen at once, before the server says so
     const choice = you.choice ?? (picked?.index === question.index ? picked.choice : null);
     const canAnswer = open && you.playerId !== null && choice === null;
+    const answer = async (index: number) => {
+        const mine = { index: question.index, choice: index };
+        setPicked(mine);
+        const sent = await send({ type: "answer", choice: index });
+        if (sent === false) setPicked((current) => (current === mine ? null : current));
+    };
     return (
         <div className="flex w-full min-w-0 flex-col items-center gap-4">
             <p className="text-sm text-muted-foreground">
@@ -97,13 +109,7 @@ export function QuizView({ view, send }: MatchProps) {
             <h2 className="max-w-full break-words text-center text-2xl font-semibold">
                 {question.text}
             </h2>
-            {question.image && (
-                <img
-                    src={question.image}
-                    alt=""
-                    className="max-h-64 max-w-full rounded-md border border-border object-contain"
-                />
-            )}
+            {question.image && <QuestionImage key={question.image} src={question.image} />}
             {open && question.remainingMs !== null && (
                 <Countdown key={question.index} remainingMs={question.remainingMs} />
             )}
@@ -117,11 +123,7 @@ export function QuizView({ view, send }: MatchProps) {
                             type="button"
                             aria-disabled={!canAnswer}
                             aria-pressed={choice === index}
-                            onClick={() => {
-                                if (!canAnswer) return;
-                                setPicked({ index: question.index, choice: index });
-                                send({ type: "answer", choice: index });
-                            }}
+                            onClick={() => canAnswer && void answer(index)}
                             className={cn(
                                 "flex min-h-20 min-w-0 items-center gap-3 rounded-lg border-4 border-transparent p-4 text-left focus-visible:border-foreground focus-visible:outline-none",
                                 style.tone,
@@ -165,7 +167,7 @@ export function QuizView({ view, send }: MatchProps) {
                 <p className="text-sm text-muted-foreground">
                     {t("party.answered", {
                         count: question.answered,
-                        total: view.players.length
+                        total: view.playerCount
                     })}
                 </p>
             )}
@@ -173,7 +175,13 @@ export function QuizView({ view, send }: MatchProps) {
             {you.host && (
                 <Button
                     variant={open ? "outline" : "primary"}
-                    onClick={() => send({ type: "next" })}
+                    onClick={() =>
+                        send({
+                            type: "next",
+                            phase: open ? "question" : "reveal",
+                            index: question.index
+                        })
+                    }
                 >
                     {open ? t("party.skip") : t("party.next")}
                 </Button>

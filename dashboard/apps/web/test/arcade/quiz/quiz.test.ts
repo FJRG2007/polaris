@@ -11,6 +11,11 @@ const quiz: Quiz = {
     ]
 };
 const host = { host: true, playerId: null };
+const next = (phase: "question" | "reveal", index: number) => ({
+    type: "next" as const,
+    phase,
+    index
+});
 const player = (id: string) => ({ host: false, playerId: id });
 
 function started(turns = false) {
@@ -54,19 +59,62 @@ describe("a quiz match", () => {
         expect(engine.act(match, player("a"), { type: "answer", choice: 0 }, 12_000)).toBeNull();
         match = engine.tick(match, 11_000)!;
         expect(match.phase).toBe("reveal");
-        match = engine.act(match, host, { type: "next" }, 20_000)!;
+        match = engine.act(match, host, next("reveal", 0), 20_000)!;
         match = engine.act(match, player("a"), { type: "answer", choice: 2 }, 20_000)!;
-        match = engine.act(match, host, { type: "next" }, 21_000)!;
-        match = engine.act(match, host, { type: "next" }, 22_000)!;
+        match = engine.act(match, host, next("question", 1), 21_000)!;
+        match = engine.act(match, host, next("reveal", 1), 22_000)!;
         expect(match.phase).toBe("over");
         expect(match.players[0]!.score).toBe(1000);
     });
 
     it("lets only the host run it", () => {
         const match = started();
-        expect(engine.act(match, player("a"), { type: "next" }, 2_000)).toBeNull();
+        expect(engine.act(match, player("a"), next("question", 0), 2_000)).toBeNull();
         expect(engine.act(match, player("a"), { type: "kick", playerId: "b" }, 2_000)).toBeNull();
         expect(engine.act(match, host, { type: "answer", choice: 0 }, 2_000)).toBeNull();
+    });
+
+    it("moves on only from the step the host was looking at, and not twice at once", () => {
+        const open = started();
+        const closed = engine.tick(open, 11_000)!;
+        // "Close answers", pressed as the clock closed them
+        expect(engine.act(closed, host, next("question", 0), 12_000)).toBeNull();
+        expect(engine.act(closed, host, next("reveal", 0), 11_100)).toBeNull();
+        const second = engine.act(closed, host, next("reveal", 0), 12_000)!;
+        expect(second.phase).toBe("question");
+        expect(engine.act(second, host, next("question", 1), 12_100)).toBeNull();
+        expect(engine.act(second, host, next("question", 1), 13_000)!.phase).toBe("reveal");
+    });
+
+    it("closes the question when the one still to answer leaves or is removed", () => {
+        const waiting = engine.act(started(), player("a"), { type: "answer", choice: 0 }, 2_000)!;
+        const left = engine.act(waiting, player("b"), { type: "leave" }, 3_000)!;
+        const removed = engine.act(waiting, host, { type: "kick", playerId: "b" }, 3_000)!;
+        for (const match of [left, removed]) {
+            expect(match.phase).toBe("reveal");
+            expect(match.players).toHaveLength(1);
+        }
+        expect(engine.act(waiting, host, { type: "leave" }, 3_000)).toBeNull();
+    });
+
+    it("sends a phone the first few and itself, however full the room", () => {
+        let match = engine.createMatch("quiz", { quiz });
+        for (let index = 0; index < 60; index++)
+            match = engine.joinMatch(match, { id: `p${index}`, name: `P${index}` })!;
+        const last = player("p59");
+        const names = () => engine.viewFor(match, last, 2_000).players.map((each) => each.id);
+        expect(names()).toHaveLength(engine.STANDINGS + 1);
+        match = engine.act(match, host, { type: "start" }, 1_000)!;
+        expect(names()).toEqual(["p59"]);
+        match = engine.act(match, player("p30"), { type: "answer", choice: 0 }, 1_000)!;
+        match = engine.tick(match, 20_000)!;
+        const seen = engine.viewFor(match, last, 20_000);
+        expect(seen.players[0]!.id).toBe("p30");
+        expect(seen.players.at(-1)!.id).toBe("p59");
+        expect(seen.players).toHaveLength(engine.STANDINGS + 1);
+        expect(seen.you.place).toBe(60);
+        expect(seen.playerCount).toBe(60);
+        expect(engine.viewFor(match, host, 20_000).players).toHaveLength(60);
     });
 
     it("on one device asks one player at a time, hiding the question until ready", () => {

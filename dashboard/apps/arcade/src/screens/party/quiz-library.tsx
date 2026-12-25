@@ -17,12 +17,15 @@ export function QuizLibrary({
     together,
     busy,
     onOpen,
-    onLocal
+    onLocal,
+    onInside
 }: {
     together: boolean;
     busy: boolean;
     onOpen: (play: boolean, quizId: string) => void;
     onLocal: (quiz: Quiz, names: string[]) => void;
+    /** Whether a screen with its own way back is open in place of the list. */
+    onInside: (inside: boolean) => void;
 }) {
     const t = useArcadeT();
     const [confirm, confirmNode] = hostUi.confirmDialog.useConfirm();
@@ -39,6 +42,12 @@ export function QuizLibrary({
     }, []);
 
     useEffect(() => void load(), [load]);
+
+    const inside = editing !== null || seating !== null;
+    useEffect(() => {
+        onInside(inside);
+        return () => onInside(false);
+    }, [inside, onInside]);
 
     const fetchQuiz = async (id: string) => {
         setError(null);
@@ -97,7 +106,7 @@ export function QuizLibrary({
             <p role="alert" className="text-sm text-danger">
                 {error && t(`party.errors.${error}`)}
             </p>
-            {quizzes === null && !error && <Skeleton className="h-24 w-full" />}
+            {quizzes === null && !error && <Skeleton aria-busy="true" className="h-24 w-full" />}
             {quizzes?.length === 0 && (
                 <p className="text-sm text-muted-foreground">{t("party.noQuizzes")}</p>
             )}

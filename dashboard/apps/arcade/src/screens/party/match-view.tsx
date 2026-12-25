@@ -6,18 +6,20 @@
  */
 
 import { useArcadeT } from "../i18n";
+import { useState } from "react";
 import { SeaView } from "./sea-view";
 import { Button } from "@polaris/ui";
 import { GridView } from "./grid-view";
 import { QuizView } from "./quiz-view";
-import { UserMinus } from "lucide-react";
+import { UserMinus, Users } from "lucide-react";
 import { hostUi } from "@polaris/app-host/client";
 import type { Action } from "../../lib/party/schema";
 import type { MatchView } from "../../lib/party/engine";
 
 export interface MatchProps {
     readonly view: MatchView;
-    readonly send: (action: Action) => void;
+    /** Where the answer comes from a server, whether it took the action. */
+    readonly send: (action: Action) => void | Promise<boolean>;
     /** Two people on one device: the board names players instead of saying "you". */
     readonly shared?: boolean;
 }
@@ -42,43 +44,72 @@ function Invite({ code }: { code: string }) {
     );
 }
 
-function Lobby({ view, send, code }: MatchProps & { code?: string }) {
+/** Who is in the match, each with the way out the host may show them. */
+function Roster({ view, send }: MatchProps) {
     const t = useArcadeT();
     const { host, playerId } = view.you;
+    return (
+        <ul className="flex max-w-full flex-wrap justify-center gap-2">
+            {view.players.map((player) => (
+                <li
+                    key={player.id}
+                    className="flex min-w-0 max-w-full items-center gap-1 rounded-md border border-border bg-muted px-3 py-1"
+                >
+                    <span className="truncate" title={player.name}>
+                        {player.name}
+                    </span>
+                    {host && player.id !== playerId && (
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            aria-label={t("party.remove", { name: player.name })}
+                            title={t("party.remove", { name: player.name })}
+                            onClick={() => void send({ type: "kick", playerId: player.id })}
+                        >
+                            <UserMinus className="h-4 w-4" aria-hidden />
+                        </Button>
+                    )}
+                </li>
+            ))}
+        </ul>
+    );
+}
+
+/** The host's list of players while a game is on, to free an abandoned seat. */
+function Seats({ view, send }: MatchProps) {
+    const t = useArcadeT();
+    const [open, setOpen] = useState(false);
+    return (
+        <div className="mt-4 flex min-w-0 flex-col items-center gap-3">
+            <Button
+                variant="ghost"
+                size="sm"
+                aria-expanded={open}
+                onClick={() => setOpen((shown) => !shown)}
+            >
+                <Users className="h-4 w-4" aria-hidden />
+                {t("party.players", { count: view.playerCount })}
+            </Button>
+            {open && <Roster view={view} send={send} />}
+        </div>
+    );
+}
+
+function Lobby({ view, send, code }: MatchProps & { code?: string }) {
+    const t = useArcadeT();
+    const { host } = view.you;
     return (
         <div className="flex min-w-0 flex-col items-center gap-6">
             {code && host && <Invite code={code} />}
             <p className="text-sm text-muted-foreground" aria-live="polite">
                 {!host && view.kind === "quiz" ? t("party.waitingHost") : t("party.waitingPlayers")}
             </p>
-            <p className="font-medium">{t("party.players", { count: view.players.length })}</p>
-            <ul className="flex max-w-full flex-wrap justify-center gap-2">
-                {view.players.map((player) => (
-                    <li
-                        key={player.id}
-                        className="flex min-w-0 max-w-full items-center gap-1 rounded-md border border-border bg-muted px-3 py-1"
-                    >
-                        <span className="truncate" title={player.name}>
-                            {player.name}
-                        </span>
-                        {host && player.id !== playerId && (
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                aria-label={t("party.remove", { name: player.name })}
-                                title={t("party.remove", { name: player.name })}
-                                onClick={() => send({ type: "kick", playerId: player.id })}
-                            >
-                                <UserMinus className="h-4 w-4" aria-hidden />
-                            </Button>
-                        )}
-                    </li>
-                ))}
-            </ul>
+            <p className="font-medium">{t("party.players", { count: view.playerCount })}</p>
+            <Roster view={view} send={send} />
             {host && view.kind === "quiz" && (
                 <Button
                     size="lg"
-                    disabled={view.players.length === 0}
+                    disabled={view.playerCount === 0}
                     onClick={() => send({ type: "start" })}
                 >
                     {t("party.start")}
@@ -90,7 +121,11 @@ function Lobby({ view, send, code }: MatchProps & { code?: string }) {
 
 export function MatchBoard({ view, send, shared, code }: MatchProps & { code?: string }) {
     if (view.phase === "lobby") return <Lobby view={view} send={send} code={code} />;
-    if (view.kind === "quiz") return <QuizView view={view} send={send} />;
-    if (view.kind === "sea") return <SeaView view={view} send={send} shared={shared} />;
-    return <GridView view={view} send={send} shared={shared} />;
+    const Game = view.kind === "quiz" ? QuizView : view.kind === "sea" ? SeaView : GridView;
+    return (
+        <>
+            <Game view={view} send={send} shared={shared} />
+            {code && view.you.host && <Seats view={view} send={send} />}
+        </>
+    );
 }

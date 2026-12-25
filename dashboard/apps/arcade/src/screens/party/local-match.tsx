@@ -110,11 +110,21 @@ export function LocalMatch(options: LocalOptions) {
     }, [match, options.level]);
 
     useEffect(() => {
-        if (match.deadline === null) return;
-        const timer = setTimeout(
-            () => setMatch((current) => engine.tick(current, Date.now()) ?? current),
-            Math.max(0, match.deadline - Date.now())
-        );
+        const { deadline } = match;
+        if (deadline === null) return;
+        let timer: ReturnType<typeof setTimeout>;
+        const arm = () => {
+            timer = setTimeout(
+                () => {
+                    const now = Date.now();
+                    // Fired early, or the clock was set back: the time is not up yet
+                    if (now < deadline) return arm();
+                    setMatch((current) => engine.tick(current, now) ?? current);
+                },
+                Math.max(0, deadline - Date.now())
+            );
+        };
+        arm();
         return () => clearTimeout(timer);
     }, [match.deadline]);
 
