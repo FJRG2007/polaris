@@ -98,6 +98,7 @@ async function runTurn(turnId, text) {
     send({ method: "turn/completed", params: { threadId: THREAD, turn: { id: turnId, items: [], status: "completed" } } });
 }
 
+let resumes = 0;
 const lines = createInterface({ input: process.stdin });
 lines.on("line", (line) => {
     if (!line.trim()) return;
@@ -111,6 +112,8 @@ lines.on("line", (line) => {
     }
     const reply = (result) => send({ id: frame.id, result });
     const fail = (code, message) => send({ id: frame.id, error: { code, message } });
+    // FAKE_SILENT: methods read and never answered, as a wedged server would.
+    if ((process.env.FAKE_SILENT ?? "").split(",").includes(frame.method)) return;
     switch (frame.method) {
         case "initialize":
             if (initialized) return fail(-32600, "Already initialized");
@@ -123,13 +126,18 @@ lines.on("line", (line) => {
             reply({ thread: { id: THREAD, sessionId: THREAD, preview: "", ephemeral: false, modelProvider: "openai", createdAt: 1730910000 } });
             return send({ method: "thread/started", params: { thread: { id: THREAD } } });
         case "thread/resume":
+            // FAKE_RESUME_FAILS: this many resumes fail for a passing reason.
+            if (resumes++ < Number(process.env.FAKE_RESUME_FAILS ?? 0)) return fail(-32603, "failed to read thread: busy");
             if (frame.params?.threadId !== THREAD) return fail(-32600, "thread not found");
             return reply({ thread: { id: THREAD, name: "Bug bash notes", ephemeral: false } });
         case "turn/start": {
             const turnId = `turn_${++turns}`;
-            reply({ turn: { id: turnId, status: "inProgress", items: [], error: null } });
             const text = frame.params?.input?.[0]?.text ?? "";
-            void runTurn(turnId, text);
+            // FAKE_TURN_DELAY_MS: how long the turn takes to be given its id.
+            setTimeout(() => {
+                reply({ turn: { id: turnId, status: "inProgress", items: [], error: null } });
+                void runTurn(turnId, text);
+            }, Number(process.env.FAKE_TURN_DELAY_MS ?? 0));
             return;
         }
         case "turn/interrupt":

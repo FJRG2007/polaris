@@ -65,6 +65,25 @@ export class CodexRpcError extends Error {
     }
 }
 
+/** The server stayed connected and did not answer in time. */
+export class CodexRpcTimeout extends Error {
+    constructor(readonly method: string) {
+        super(`Codex did not answer ${method} in time.`);
+        this.name = "CodexRpcTimeout";
+    }
+}
+
+/** The connection ended, so nothing asked over it will be answered. */
+export class CodexConnectionClosed extends Error {
+    constructor(message = "The connection to the agent has ended.") {
+        super(message);
+        this.name = "CodexConnectionClosed";
+    }
+}
+
+/** How long a request may go unanswered when the caller names no limit. */
+export const REQUEST_TIMEOUT_MS = 120_000;
+
 /** The JSON-RPC code for a method this client does not answer. */
 export const METHOD_NOT_FOUND = -32601;
 
@@ -104,20 +123,22 @@ export class CodexRpc {
         void this.readLoop(streams.input);
     }
 
-    /** Ask the server something; resolves to its result. */
-    request(method: string, params: unknown): Promise<unknown> {
-        if (this.ended) return Promise.reject(new Error("The connection to the agent has ended."));
+    /** Ask the server something; resolves to its result, or rejects with
+     *  `CodexRpcTimeout` once `timeoutMs` passes without one. */
+    request(method: string, params: unknown, timeoutMs: number = REQUEST_TIMEOUT_MS): Promise<unknown> {
+        if (this.ended) return Promise.reject(new CodexConnectionClosed());
         const id = this.nextId++;
         const answer = new Promise<unknown>((resolve, reject) => {
             this.pending.set(String(id), { resolve, reject });
         });
+        const timer = setTimeout(() => this.settle(String(id), undefined, new CodexRpcTimeout(method)), timeoutMs);
         this.send({ id, method, params }).catch((error: unknown) => this.settle(String(id), undefined, error));
-        return answer;
+        return answer.finally(() => clearTimeout(timer));
     }
 
     /** Tell the server something that wants no answer. */
     notify(method: string, params: unknown): Promise<void> {
-        if (this.ended) return Promise.reject(new Error("The connection to the agent has ended."));
+        if (this.ended) return Promise.reject(new CodexConnectionClosed());
         return this.send(params === undefined ? { method } : { method, params });
     }
 
@@ -126,7 +147,7 @@ export class CodexRpc {
         if (this.ended) return;
         this.ended = true;
         this.aborter.abort();
-        const error = reason ?? new Error("The connection to the agent was closed.");
+        const error = reason ?? new CodexConnectionClosed("The connection to the agent was closed.");
         for (const [id, entry] of this.pending) {
             this.pending.delete(id);
             entry.reject(error);

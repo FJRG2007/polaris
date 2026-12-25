@@ -2283,11 +2283,7 @@ async function remoteTurn(
         // No Codex on the machine: the terminal has nothing to run either.
         if (error instanceof CodexNotInstalled) return refuseUninstalled(sessionId, placement);
         // A turn still running in Chat is the person's to wait for or stop.
-        if (
-            route === "chat" &&
-            error instanceof AcpRefusal &&
-            acpDrivers.acpDriver(sessionId, placement.cli).busy
-        )
+        if (error instanceof AcpRefusal && acpDrivers.acpDriver(sessionId, placement.cli).busy)
             throw new SessionRefusal(error.message);
         // A key in the terminal between the check and the launch: nothing is
         // wrong with Chat, the terminal simply has the session.
