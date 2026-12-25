@@ -15,6 +15,7 @@ import { cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 let onFrame: ((frame: unknown) => void) | null = null;
+let onOpen: (() => void) | undefined;
 let full = 0;
 let channelsOnly = 0;
 let rows: unknown[] = [];
@@ -31,8 +32,13 @@ vi.mock("@/app/(app)/chat/lock-dialogs", () => ({
     ChatLockProvider: ({ children }: { children: unknown }) => children
 }));
 vi.mock("@/app/(app)/chat/use-chat-stream", () => ({
-    useChatStream: (handler: (frame: unknown) => void) => {
+    useChatStream: (
+        handler: (frame: unknown) => void,
+        _onReopen?: () => void,
+        opened?: () => void
+    ) => {
         onFrame = handler;
+        onOpen = opened;
     }
 }));
 vi.mock("@/app/(app)/chat/use-chat-pane", () => ({
@@ -107,6 +113,12 @@ describe("a frame arriving", () => {
         onFrame?.({ kind: "read", channelId: "c2", userId: "grace" });
         onFrame?.({ kind: "read", channelId: "c3", userId: "grace" });
         expect(channelsOnly + full).toBe(0);
+    });
+
+    it("reads the conversations again once the stream opens, for what was said before it", () => {
+        onOpen?.();
+        expect(channelsOnly).toBe(1);
+        expect(full).toBe(0);
     });
 
     it("asks for everything when who is in what changed", () => {

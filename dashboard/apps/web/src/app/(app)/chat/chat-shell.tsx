@@ -236,7 +236,12 @@ function ChatColumns({ children }: { children: ReactNode }) {
         // The connection dropped and came back - a phone waking up, a network
         // that blinked. Every frame in between is gone, so the list is read
         // again rather than left in the order it had before the gap.
-        refresh
+        refresh,
+        // The stream opened, the first time too: the server sends nothing from
+        // before it, and the list may have been read earlier. A sealed message
+        // posted in between is opened from that list alone, which is what says
+        // it was delivered - so its sender stayed at one tick until the next one.
+        refreshChannels
     );
 
     return (
