@@ -15298,6 +15298,25 @@ model PlaceSceneActivation {
     @@index([installedAppId])
 }
 
+// A scene turned on and off by what a TV is playing.
+model PlaceSceneTv {
+    id             String   @id @default(uuid(7)) @db.Uuid
+    installedAppId String   @db.Uuid
+    /// The central automation. No FK: it may be removed alone.
+    automationId   String   @unique @db.Uuid
+    deviceId       String   @db.Uuid
+    /// The apps that count, as typed or as the TV names them.
+    apps           String[]
+    /// Who set it: it runs as them, checked every time.
+    userId         String   @db.Uuid
+    /// Whether it was playing when last looked; null before the first look.
+    playing        Boolean?
+    /// Whether the TV turned the scene on, so only then does it turn it off.
+    started        Boolean  @default(false)
+
+    @@index([installedAppId])
+}
+
 // One time an automation fired, and how far it got.
 //
 // Also the queue: a run waiting out a delay, or for a door to close, is a row

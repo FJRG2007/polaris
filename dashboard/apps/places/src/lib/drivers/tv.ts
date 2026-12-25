@@ -74,6 +74,7 @@ function snapshotOf(read: Awaited<ReturnType<typeof host.tvControl.tvRead>>): De
         apps: read.apps,
         app: read.app,
         playing: read.playing,
+        playback: read.playback,
         keys: read.keys,
         text: read.text
     };

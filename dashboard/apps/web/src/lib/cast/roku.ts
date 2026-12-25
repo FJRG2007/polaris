@@ -85,6 +85,21 @@ export function parseActiveApp(xml: string): string | null {
     }
 }
 
+export type RokuPlayback = "playing" | "paused" | "stopped";
+
+/** What the media player says it is doing, or null when the answer has none. */
+export function parseMediaPlayer(xml: string): RokuPlayback | null {
+    try {
+        const player = (parser.parse(xml) as { player?: Record<string, unknown> }).player;
+        const state = player ? text(player["@state"]) : "";
+        if (state === "play") return "playing";
+        if (state === "pause") return "paused";
+        return state === "close" || state === "stop" || state === "none" ? "stopped" : null;
+    } catch {
+        return null;
+    }
+}
+
 /** What ECP calls each of Polaris's remote keys. */
 export const ROKU_KEYS: Readonly<Record<string, string>> = {
     home: "Home",
@@ -169,6 +184,9 @@ export const roku = {
     },
     async active(address: string): Promise<string | null> {
         return parseActiveApp(await get(address, "/query/active-app"));
+    },
+    async playback(address: string): Promise<RokuPlayback | null> {
+        return parseMediaPlayer(await get(address, "/query/media-player"));
     },
     async key(address: string, key: string): Promise<void> {
         const named = ROKU_KEYS[key];

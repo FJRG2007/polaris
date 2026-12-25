@@ -4024,6 +4024,21 @@
             "unknownState": "How {name} was before is not known.",
             "leftLocked": "{name} stays locked. Unlock it yourself if you want.",
             "refused": "{name} did not accept the change."
+        },
+        "tv": {
+            "title": "Turn on with a TV",
+            "hint": "Playing turns the scene on. Pausing or stopping puts everything back.",
+            "device": "TV",
+            "never": "Never",
+            "apps": "Apps that count",
+            "add": "Add an app",
+            "addButton": "Add",
+            "openNow": "Open now: {app}",
+            "playState": "This TV reports play and pause.",
+            "foreground": "This TV does not report play or pause: opening one of these apps counts as playing, leaving it as stopped.",
+            "none": "No TV here can be read. Android TV, Google TV and Roku work; LG webOS does not yet.",
+            "save": "Save",
+            "cancel": "Cancel"
         }
     }
 }
