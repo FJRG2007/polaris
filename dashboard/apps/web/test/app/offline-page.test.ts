@@ -72,9 +72,14 @@ function run() {
     new Function("location", SCRIPT)(page);
 }
 
-/** Lets signatures verify, which fake timers do not drive. */
+/** Lets signatures verify, which fake timers do not drive. WebCrypto finishes on
+ *  real time, which a loaded CI runner stretches past any fixed number of turns,
+ *  so this also waits out a short stretch of the clock fake timers leave alone. */
 async function settle() {
-    for (let turn = 0; turn < 20; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+    const until = process.hrtime.bigint() + 30_000_000n;
+    for (let turn = 0; turn < 20 || process.hrtime.bigint() < until; turn += 1) {
+        await new Promise((resolve) => setImmediate(resolve));
+    }
 }
 
 async function pass(ms: number) {
