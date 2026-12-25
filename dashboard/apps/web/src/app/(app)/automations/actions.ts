@@ -10,6 +10,8 @@ import type { AddressView } from "@/lib/alerts/addresses";
 import { appAutomationNodeSlots } from "@/lib/app-extensions/registry";
 import { z } from "zod";
 import * as core from "@polaris/core";
+import { runBulk } from "@/lib/automations/bulk";
+import * as list from "@/lib/automations/list";
 import { revalidatePath } from "next/cache";
 import { requirePermission, requirePermissionAny, sessionCan } from "@/lib/session";
 import * as access from "@/lib/automations/access";
@@ -89,21 +91,64 @@ const originFilter = z
     })
     .strict();
 
-export async function listAutomationsAction(
+/** The folders and what the table's filters offer, read once per visit. */
+export async function automationShelfAction(
     from?: unknown
-): Promise<
-    Result<{ rows: service.AutomationRow[]; canEdit: boolean; folders: organize.FolderRow[] }>
-> {
+): Promise<Result<list.AutomationFacets & { folders: organize.FolderRow[] }>> {
     const filter = originFilter.optional().safeParse(from ?? undefined);
     if (!filter.success) return invalid();
     try {
         const who = await actor();
         const shelf = await openShelf(who);
-        const [list, folders] = await Promise.all([
-            service.listAutomations(who, shelf, filter.data),
+        const [facets, folders] = await Promise.all([
+            list.automationFacets(who, shelf, filter.data),
             organize.listFolders(who, shelf)
         ]);
-        return { ok: true, ...list, folders };
+        return { ok: true, ...facets, folders };
+    } catch (caught) {
+        return failure(caught);
+    }
+}
+
+/** One page of the table. */
+export async function automationPageAction(
+    query: unknown,
+    from?: unknown
+): Promise<Result<list.AutomationPage>> {
+    const asked = core.automationPageQuerySchema.safeParse(query);
+    const filter = originFilter.optional().safeParse(from ?? undefined);
+    if (!asked.success || !filter.success) return invalid();
+    try {
+        const who = await actor();
+        const shelf = await openShelf(who);
+        return { ok: true, ...(await list.automationPage(who, shelf, asked.data, filter.data)) };
+    } catch (caught) {
+        return failure(caught);
+    }
+}
+
+/** One action over the chosen rows; says which were refused and why. */
+export async function bulkAutomationsAction(
+    input: unknown
+): Promise<Result<{ done: readonly string[]; failed: number; reason: string | null }>> {
+    const parsed = core.automationBulkSchema.safeParse(input);
+    if (!parsed.success) return invalid();
+    try {
+        const who = await actor();
+        const t = await getTranslations("automations");
+        const outcome = await runBulk(who, parsed.data, (name) => t("list.copyName", { name }));
+        const code = outcome.failed[0]?.code;
+        refresh();
+        return {
+            ok: true,
+            done: outcome.done,
+            failed: outcome.failed.length,
+            reason: outcome.failed.length
+                ? code
+                    ? t(`errors.${code}`)
+                    : t("errors.generic")
+                : null
+        };
     } catch (caught) {
         return failure(caught);
     }

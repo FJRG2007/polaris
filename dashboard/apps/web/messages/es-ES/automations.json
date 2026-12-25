@@ -1530,5 +1530,44 @@
         "pickerHint": "El botón de llaves ofrece los valores de la última prueba.",
         "fromRun": "De la última prueba",
         "select": "Abrir los detalles de este paso"
+    },
+    "table": {
+        "search": "Buscar automatizaciones",
+        "selectAll": "Elegir todas",
+        "selectNamed": "Elegir {name}",
+        "name": "Nombre",
+        "status": "Estado",
+        "trigger": "Activador",
+        "anyTrigger": "Cualquiera",
+        "lastRun": "Última vez",
+        "owner": "Autor",
+        "updated": "Cambiada",
+        "actions": "Acciones",
+        "state": {
+            "all": "Todo estado",
+            "live": "Activa",
+            "off": "Apagada",
+            "draft": "Borrador"
+        },
+        "result": {
+            "all": "Todo resultado",
+            "succeeded": "Correcta",
+            "failed": "Fallida",
+            "never": "Sin ejecutar"
+        }
+    },
+    "bulk": {
+        "label": "Automatizaciones elegidas",
+        "enable": "Activar",
+        "disable": "Apagar",
+        "readOnly": "Algunas solo puedes verlas.",
+        "done": "{count, plural, one {# automatización cambiada} other {# automatizaciones cambiadas}}",
+        "partly": "{done} hechas, {failed} rechazadas: {reason}",
+        "count": "{count, plural, one {# automatización} other {# automatizaciones}}",
+        "shareTitle": "Compartir {count, plural, one {# automatización} other {# automatizaciones}}",
+        "shareHint": "Quien añadas podrá verlas, no cambiarlas.",
+        "findPeople": "Buscar personas o equipos",
+        "removePerson": "Quitar a {name}",
+        "shared": "{count, plural, one {# automatización compartida} other {# automatizaciones compartidas}}"
     }
 }

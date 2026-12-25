@@ -362,6 +362,7 @@ export async function createAutomation(
         data: {
             orgId: shelf.orgId,
             userId: shelf.userId,
+            createdById: actor.id,
             name: input.name,
             description: input.description,
             draft: graph as object,
@@ -594,6 +595,7 @@ export async function duplicateAutomation(
         data: {
             orgId: shelf.orgId,
             userId: shelf.userId,
+            createdById: actor.id,
             name: nameFor(row.name).slice(0, core.AUTOMATION_LIMITS.nameLength),
             description: row.description,
             folderId: extra?.folderId ?? null,
