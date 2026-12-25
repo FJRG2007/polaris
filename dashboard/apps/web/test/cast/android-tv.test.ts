@@ -130,7 +130,7 @@ describe("remote messages", () => {
             decode(firstBytes(decode(body(remoteMessage.configure(0xffff))), 1)!),
             1
         )!;
-        expect(features & ~(1 | 2 | 4 | 32 | 64 | 512)).toBe(0);
+        expect(features & ~(1 | 2 | 4 | 8 | 32 | 64 | 512)).toBe(0);
     });
 });
 

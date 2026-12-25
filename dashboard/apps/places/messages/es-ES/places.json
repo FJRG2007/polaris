@@ -2549,7 +2549,8 @@
                 "num_6": "6",
                 "num_7": "7",
                 "num_8": "8",
-                "num_9": "9"
+                "num_9": "9",
+                "assistant": "Asistente"
             },
             "openRemote": "Abrir mando",
             "back": "Ir a dispositivos",
@@ -2563,11 +2564,19 @@
             "colors": "Colores",
             "apps": "Apps",
             "textLabel": "Texto para escribir en la TV",
-            "textHint": "Elige un campo de texto en la TV y escribe aquí.",
+            "textHint": "Lo que escribes aparece en la TV mientras escribes. Intro lo envía.",
             "send": "Enviar",
             "volume": "Volumen",
             "channel": "Canal",
-            "shortcuts": "Teclado: flechas, Intro, Retroceso vuelve atrás, Espacio reproduce o pausa, M silencia, + y - cambian el volumen."
+            "shortcuts": "Teclado: flechas, Intro, Retroceso vuelve atrás, Espacio reproduce o pausa, M silencia, + y - cambian el volumen.",
+            "textPlaceholder": "Escribe en la TV",
+            "voice": "Hablar a la TV",
+            "voiceStop": "Dejar de escuchar",
+            "voiceStarting": "Abriendo la búsqueda por voz de la TV...",
+            "voiceListening": "Escuchando. Habla ahora y suelta o vuelve a tocar.",
+            "voiceDenied": "No se permitió el micrófono. Permítelo para este sitio en el navegador y vuelve a intentarlo.",
+            "voiceInsecure": "El micrófono solo funciona si Polaris se abre desde su dirección segura.",
+            "voiceUnsupported": "Este navegador no puede usar el micrófono."
         }
     },
     "roomsDialog": {
