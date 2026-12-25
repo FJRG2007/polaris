@@ -26,7 +26,11 @@
  * (`account-switch`), so it never shows one account's page to another.
  */
 
-const CACHE = "polaris-offline-v4";
+/* Named after the offline page's contents (a test holds the two together): the
+ * page is cached when the worker installs, and a browser installs a worker again
+ * only when this file's own bytes change, so an offline page changed alone would
+ * never reach a device that already has the old one. */
+const CACHE = "polaris-offline-498c889b";
 const OFFLINE = "/offline.html";
 /* Read by `account-switch`, which deletes it on sign-out and account changes. */
 const SHELL = "polaris-shell-v1";
