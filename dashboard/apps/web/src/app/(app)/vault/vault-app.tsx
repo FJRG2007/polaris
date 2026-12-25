@@ -38,7 +38,7 @@ import {
     MastercardMark,
     VisaMark
 } from "@/components/brand-icons";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useDisplayFormat } from "@/components/display-format";
 import type { ItemUseEntry } from "@/lib/vault/item-uses";
 import type { SymmetricKey } from "@/lib/vault/crypto";
@@ -57,6 +57,7 @@ import {
     Input,
     Select,
     ShortcutHint,
+    shellScroller,
     shortcutPressed
 } from "@polaris/ui";
 import {
@@ -106,6 +107,9 @@ import {
     UserCheck
 } from "lucide-react";
 import * as polls from "./vault-polls";
+import { PhoneField } from "./vault-field";
+import { usePhone } from "@/components/use-phone";
+import { PhoneItemScreen, PhoneVaultList, type VaultAction } from "./vault-phone";
 import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** The icon each kind of item is drawn with. */
@@ -262,7 +266,45 @@ export function VaultApp() {
         });
     }, [items, query, filter]);
 
-    const current = visible.find((item) => item.id === selected) ?? null;
+    const phone = usePhone();
+    // On a phone the item is a screen of its own, so it stays open while it
+    // exists, whatever the list behind it is filtered to.
+    const current = (phone ? items : visible).find((item) => item.id === selected) ?? null;
+
+    /** The phone's list keeps its place while an item is open. */
+    const root = useRef<HTMLDivElement>(null);
+    const listScroll = useRef(0);
+    const itemOpen = phone && current !== null;
+
+    function openItem(item: VaultItem): void {
+        if (root.current) listScroll.current = shellScroller(root.current)?.scrollTop ?? 0;
+        setSelected(item.id);
+        setRevealed(false);
+    }
+
+    /** Back to the list, through history when the item screen pushed an entry. */
+    function closeItem(): void {
+        if ((window.history.state as { vaultItem?: boolean } | null)?.vaultItem)
+            window.history.back();
+        else setSelected(null);
+    }
+
+    // The system's back gesture closes the item rather than leaving the vault.
+    // The address does not change: which item is open is nobody's to read.
+    useEffect(() => {
+        if (!itemOpen) return;
+        const state = window.history.state as Record<string, unknown> | null;
+        if (!state?.vaultItem) window.history.pushState({ ...state, vaultItem: true }, "");
+        const back = () => setSelected(null);
+        window.addEventListener("popstate", back);
+        return () => window.removeEventListener("popstate", back);
+    }, [itemOpen]);
+
+    useLayoutEffect(() => {
+        if (!phone || itemOpen || !root.current) return;
+        const scroller = shellScroller(root.current);
+        if (scroller) scroller.scrollTop = listScroll.current;
+    }, [phone, itemOpen]);
 
     useEffect(() => {
         if (!selected) {
@@ -309,7 +351,7 @@ export function VaultApp() {
         (vault) => vault.vaultId !== null && vaultKeys.has(vault.vaultId)
     );
 
-    async function copy(label: string, value: string): Promise<void> {
+    async function copy(label: string, value: string | Promise<string>): Promise<void> {
         if (!(await writeClipboardText(value).then(() => true, () => false))) return;
         setCopied(label);
         window.setTimeout(() => setCopied(null), 2000);
@@ -341,11 +383,13 @@ export function VaultApp() {
      *  for taking a code away with you, and one that had to be read off the
      *  screen would be a code typed by hand. */
     async function copyTotp(item: VaultItem): Promise<void> {
-        const code = await totpCode(item.login.totp);
-        if (code) {
-            await copy("totp", code);
-            noteUse(item, "totp");
-        }
+        // Handed over as a promise: iOS refuses a clipboard write that starts after
+        // an await, and the code takes one to work out.
+        const code = totpCode(item.login.totp).then(
+            (value) => value ?? Promise.reject(new Error("unreadable"))
+        );
+        await copy("totp", code);
+        if (await code.catch(() => null)) noteUse(item, "totp");
     }
 
     async function onSave(item: VaultItem, collectionIds: string[]): Promise<string | null> {
@@ -403,7 +447,7 @@ export function VaultApp() {
             });
             return;
         }
-        setSelected(null);
+        closeItem();
         await load(key);
     }
 
@@ -483,6 +527,723 @@ export function VaultApp() {
         await load(key);
     }
 
+    /** Everything that can be done with an item, for the right-click menu and the phone. */
+    function actionsFor(item: VaultItem): VaultAction[] {
+        const list: VaultAction[] = [];
+        if (item.type === core.CIPHER_LOGIN) {
+            const username = item.login.username || loginEmail(item);
+            const isEmail = loginEmail(item)
+                ? !item.login.username
+                : core.looksLikeEmail(item.login.username);
+            list.push({
+                id: "username",
+                group: "login",
+                label: isEmail ? t("app.menu.copyEmail") : t("app.menu.copyUsername"),
+                icon: Copy,
+                disabled: !username,
+                shortcut: "vault.copyUsername",
+                run: () => void copy("username", username)
+            });
+            if (item.login.username && loginEmail(item)) {
+                list.push({
+                    id: "email",
+                    group: "login",
+                    label: t("app.menu.copyEmail"),
+                    icon: Copy,
+                    run: () => void copy("email", loginEmail(item))
+                });
+            }
+            list.push({
+                id: "password",
+                group: "login",
+                label: t("app.menu.copyPassword"),
+                icon: Copy,
+                disabled: !item.login.password,
+                shortcut: "vault.copyPassword",
+                run: () => {
+                    void copy("password", item.login.password);
+                    noteUse(item, "copy");
+                }
+            });
+            if (item.login.totp) {
+                list.push({
+                    id: "totp",
+                    group: "login",
+                    label: t("app.menu.copyTotp"),
+                    icon: Copy,
+                    run: () => void copyTotp(item)
+                });
+            }
+            const site = openableUri(item.login.uris[0]?.uri ?? "");
+            if (site) {
+                list.push({
+                    id: "open",
+                    group: "login",
+                    label: t("app.menu.openWebsite"),
+                    icon: ExternalLink,
+                    href: site
+                });
+            }
+        }
+        if (itemKind(item) === ITEM_API_KEY) {
+            const parts = core.readApiKey(item.fields);
+            list.push(
+                {
+                    id: "apiKey",
+                    group: "apiKey",
+                    label: t("app.menu.copyApiKey"),
+                    icon: Copy,
+                    disabled: !parts.key,
+                    run: () => void copy("apiKey", parts.key)
+                },
+                {
+                    id: "apiSecret",
+                    group: "apiKey",
+                    label: t("app.menu.copySecret"),
+                    icon: Copy,
+                    disabled: !parts.secret,
+                    run: () => {
+                        void copy("apiSecret", parts.secret);
+                        noteUse(item, "copy");
+                    }
+                }
+            );
+        }
+        list.push(
+            {
+                id: "edit",
+                group: "item",
+                label: t("app.menu.edit"),
+                icon: Pencil,
+                shortcut: "vault.edit",
+                run: () => setEditing(item)
+            },
+            {
+                id: "favorite",
+                group: "item",
+                label: item.favorite ? t("app.menu.unfavourite") : t("app.menu.favourite"),
+                icon: Star,
+                run: () => void onSave({ ...item, favorite: !item.favorite }, [])
+            }
+        );
+        if (item.type === core.CIPHER_IDENTITY && !item.deleted) {
+            list.push({
+                id: "default",
+                group: "item",
+                label: item.defaultIdentity
+                    ? t("app.menu.notDefaultIdentity")
+                    : t("app.menu.defaultIdentity"),
+                icon: UserCheck,
+                run: () => void onToggleDefault(item)
+            });
+        }
+        list.push(
+            {
+                id: "move",
+                group: "item",
+                label: t("app.menu.move"),
+                icon: FolderInput,
+                run: () => setMoving(item)
+            },
+            {
+                id: "share",
+                group: "item",
+                label: t("app.menu.share"),
+                icon: Share2,
+                run: () => setSharing(item)
+            },
+            {
+                id: "delete",
+                group: "delete",
+                label: item.deleted ? t("app.menu.deleteForGood") : t("app.menu.trash"),
+                icon: Trash2,
+                danger: true,
+                shortcut: "vault.delete",
+                run: () => void onDelete(item)
+            }
+        );
+        return list;
+    }
+    const sections = current ? (
+        <>
+            {current.type === core.CIPHER_LOGIN ? (
+                <>
+                    <Section
+                        title={t("app.sections.signIn")}
+                        when={Boolean(
+                            current.login.username ||
+                            loginEmail(current) ||
+                            current.login.password
+                        )}
+                    >
+                        <Row
+                            label={
+                                // An older login kept the address in
+                                // the username; one with an email of
+                                // its own has a username that is one.
+                                !loginEmail(current) &&
+                                core.looksLikeEmail(current.login.username)
+                                    ? t("app.fields.email")
+                                    : t("app.fields.username")
+                            }
+                            value={current.login.username}
+                            copied={copied === "username"}
+                            onCopy={() => copy("username", current.login.username)}
+                        />
+                        <Row
+                            label={t("app.fields.email")}
+                            value={loginEmail(current)}
+                            copied={copied === "email"}
+                            onCopy={() => copy("email", loginEmail(current))}
+                        />
+                        <Row
+                            label={t("app.fields.password")}
+                            value={current.login.password}
+                            secret={!revealed}
+                            copied={copied === "password"}
+                            onShown={() => noteUse(current, "reveal")}
+                            onCopy={() => {
+                                void copy("password", current.login.password);
+                                noteUse(current, "copy");
+                            }}
+                            onReveal={() => {
+                                // Only on the way to showing it.
+                                // Putting it back is not a use.
+                                if (!revealed) noteUse(current, "reveal");
+                                setRevealed((prev) => !prev);
+                            }}
+                            revealed={revealed}
+                            /* Said every time the item is opened,
+                               which is the moment somebody is
+                               about to use this password
+                               somewhere. A password that was fine
+                               when it was chosen is in a breach
+                               corpus a year later, and nothing
+                               would ever have told them. The
+                               answer is kept for a month rather
+                               than asked for on every visit. */
+                            note={
+                                current.login.password ? (
+                                    <PasswordState
+                                        password={current.login.password}
+                                        scope={current.id}
+                                    />
+                                ) : null
+                            }
+                        />
+                    </Section>
+
+                    <Section
+                        title={t("app.sections.twoFactor")}
+                        when={Boolean(current.login.totp || recoveryCodes)}
+                    >
+                        {current.login.totp ? (
+                            <div className="px-3 py-2">
+                                <TotpCode
+                                    value={current.login.totp}
+                                    issuer={current.name}
+                                    account={current.login.username}
+                                />
+                            </div>
+                        ) : null}
+                        {recoveryCodes ? (
+                            <div className="flex flex-col gap-2 px-3 py-2">
+                                <span className="text-xs text-muted-foreground">
+                                    {t("app.fields.recoveryCodes")}
+                                </span>
+                                <RecoveryCodes
+                                    value={recoveryCodes}
+                                    onChange={(next) =>
+                                        void onSave(
+                                            {
+                                                ...current,
+                                                fields: core.withField(
+                                                    current.fields,
+                                                    core.RECOVERY_CODES_FIELD,
+                                                    next,
+                                                    core.FIELD_HIDDEN
+                                                )
+                                            },
+                                            []
+                                        )
+                                    }
+                                />
+                            </div>
+                        ) : null}
+                    </Section>
+
+                    <Section
+                        title={t("app.sections.websites")}
+                        when={current.login.uris.length > 0}
+                    >
+                        {current.login.uris.map((entry) => (
+                            <Row
+                                key={entry.uri}
+                                label={uriMatchLabel(
+                                    t,
+                                    entry.match ?? core.DEFAULT_URI_MATCH
+                                )}
+                                value={entry.uri}
+                                link
+                            />
+                        ))}
+                    </Section>
+                </>
+            ) : null}
+
+            {current.type === core.CIPHER_CARD ? (
+                <Section title={t("app.sections.card")} when>
+                    {/* The network's own mark, read from the
+                        number, beside who issued it. Two cards
+                        from one network look identical in a list
+                        without the bank. */}
+                    {current.card.brand ||
+                    core.fieldValue(current.fields, core.BANK_FIELD) ? (
+                        <div className="flex items-center gap-2 px-3 py-2 text-sm">
+                            <CardMark number={current.card.number} />
+                            <span>
+                                {[
+                                    current.card.brand,
+                                    core.fieldValue(current.fields, core.BANK_FIELD)
+                                ]
+                                    .filter(Boolean)
+                                    .join(" - ")}
+                            </span>
+                        </div>
+                    ) : null}
+                    <Row
+                        label={t("app.fields.name")}
+                        value={current.card.cardholderName}
+                    />
+                    <Row
+                        label={t("app.fields.number")}
+                        // Grouped the way the card prints it, so
+                        // it can be read back against the card in
+                        // hand.
+                        value={core.groupCardNumber(current.card.number)}
+                        secret={!revealed}
+                        revealed={revealed}
+                        copied={copied === "number"}
+                        onCopy={() => copy("number", current.card.number)}
+                        onReveal={() => setRevealed((prev) => !prev)}
+                    />
+                    <Row
+                        label={t("app.fields.expires")}
+                        value={core.writeCardExpiry({
+                            month: current.card.expMonth,
+                            year: current.card.expYear
+                        })}
+                        /* Said where the card is read rather than
+                           only where it is edited: the moment
+                           somebody opens this is the moment they
+                           are about to use it. */
+                        note={
+                            core.cardExpired(
+                                {
+                                    month: current.card.expMonth,
+                                    year: current.card.expYear
+                                },
+                                new Date()
+                            ) ? (
+                                <span className="text-xs text-danger">
+                                    {t("app.cardExpired")}
+                                </span>
+                            ) : core.cardExpiringSoon(
+                                  {
+                                      month: current.card.expMonth,
+                                      year: current.card.expYear
+                                  },
+                                  new Date()
+                              ) ? (
+                                <span className="text-xs text-warning">
+                                    {t("app.cardExpiring")}
+                                </span>
+                            ) : null
+                        }
+                    />
+                    <Row
+                        label={t("app.fields.securityCode")}
+                        value={current.card.code}
+                        secret={!revealed}
+                        revealed={revealed}
+                        onReveal={() => setRevealed((prev) => !prev)}
+                    />
+                </Section>
+            ) : null}
+
+            {current.type === core.CIPHER_IDENTITY
+                ? IDENTITY_GROUPS.map((group) => {
+                      // The address is one thing, read the way an
+                      // address is read; the rest are rows.
+                      const lines =
+                          group.id === "address"
+                              ? addressLines(current.identity, (stored) =>
+                                    countryText(stored, locale)
+                                )
+                              : [];
+                      const rows = group.fields.filter(
+                          ({ field }) => current.identity[field]
+                      );
+                      return (
+                          <Section
+                              key={group.id}
+                              title={t(`identity.groups.${group.id}`)}
+                              when={
+                                  group.id === "address"
+                                      ? lines.length > 0
+                                      : rows.length > 0
+                              }
+                          >
+                              {group.id === "address" && phone ? (
+                                  <Row
+                                      label={t(`identity.groups.${group.id}`)}
+                                      value={lines.join("\n")}
+                                      multiline
+                                      copied={copied === "address"}
+                                      onCopy={() => copy("address", lines.join("\n"))}
+                                  />
+                              ) : group.id === "address" ? (
+                                  <div className="flex items-center gap-2 px-3 py-2">
+                                      <p className="min-w-0 flex-1 whitespace-pre-line text-sm">
+                                          {lines.join("\n")}
+                                      </p>
+                                      <Button
+                                          size="icon"
+                                          variant="ghost"
+                                          title={t("app.copy")}
+                                          aria-label={t("app.copyAddress")}
+                                          onClick={() =>
+                                              copy("address", lines.join("\n"))
+                                          }
+                                      >
+                                          {copied === "address" ? (
+                                              <Check className="size-4 text-success" />
+                                          ) : (
+                                              <Copy className="size-4" />
+                                          )}
+                                      </Button>
+                                  </div>
+                              ) : (
+                                  rows.flatMap(({ field }) => {
+                                      // The other emails and phones follow the main one,
+                                      // numbered the way they are stored.
+                                      const extras =
+                                          field === "email" || field === "phone"
+                                              ? core.readContacts(current.fields)[
+                                                    field === "email" ? "emails" : "phones"
+                                                ]
+                                              : [];
+                                      return [current.identity[field] ?? "", ...extras].map(
+                                          (value, at) => {
+                                              const id = at === 0 ? `id-${field}` : `id-${field}-${at + 1}`;
+                                              const label = t(identityLabelKey(field));
+                                              return (
+                                                  <Row
+                                                      key={id}
+                                                      label={at === 0 ? label : `${label} ${at + 1}`}
+                                                      value={value}
+                                                      copied={copied === id}
+                                                      onCopy={() => copy(id, value)}
+                                                  />
+                                              );
+                                          }
+                                      );
+                                  })
+                              )}
+                          </Section>
+                      );
+                  })
+                : null}
+
+            {current.type === core.CIPHER_IDENTITY
+                ? (() => {
+                      const person = core.readPerson(current.fields);
+                      const shown: Array<[core.PersonKey, string]> = core.PERSON_KEYS.map(
+                          (key): [core.PersonKey, string] => [key, personText(key, person[key], locale, t)]
+                      ).filter(([, text]) => text !== "");
+                      return (
+                          <Section title={t("identity.groups.person")} when={shown.length > 0}>
+                              {shown.map(([key, text]) => (
+                                  <Row
+                                      key={key}
+                                      label={t(`identity.person.${key}`)}
+                                      value={text}
+                                      copied={copied === `person-${key}`}
+                                      onCopy={() => copy(`person-${key}`, text)}
+                                  />
+                              ))}
+                          </Section>
+                      );
+                  })()
+                : null}
+
+            {current.type === core.CIPHER_SSH_KEY ? (
+                <Section title={t("app.sections.key")} when>
+                    <Row
+                        label={t("app.fields.publicKey")}
+                        value={current.sshKey.publicKey}
+                        copied={copied === "public"}
+                        onCopy={() => copy("public", current.sshKey.publicKey)}
+                    />
+                    <Row
+                        label={t("app.fields.privateKey")}
+                        value={current.sshKey.privateKey}
+                        secret={!revealed}
+                        revealed={revealed}
+                        copied={copied === "private"}
+                        onCopy={() => copy("private", current.sshKey.privateKey)}
+                        onReveal={() => setRevealed((prev) => !prev)}
+                    />
+                </Section>
+            ) : null}
+
+            {itemKind(current) === ITEM_API_KEY
+                ? (() => {
+                      const parts = core.readApiKey(current.fields);
+                      return (
+                          <Section title={t("app.sections.apiKey")} when>
+                              <Row
+                                  label={t("app.fields.apiKey")}
+                                  value={parts.key}
+                                  copied={copied === "apiKey"}
+                                  onCopy={() => copy("apiKey", parts.key)}
+                              />
+                              <Row
+                                  label={t("app.fields.apiSecret")}
+                                  value={parts.secret}
+                                  secret={!revealed}
+                                  revealed={revealed}
+                                  copied={copied === "apiSecret"}
+                                  onShown={() => noteUse(current, "reveal")}
+                                  onCopy={() => {
+                                      void copy("apiSecret", parts.secret);
+                                      noteUse(current, "copy");
+                                  }}
+                                  onReveal={() => {
+                                      if (!revealed) noteUse(current, "reveal");
+                                      setRevealed((prev) => !prev);
+                                  }}
+                              />
+                              <Row
+                                  label={t("app.fields.endpoint")}
+                                  value={parts.endpoint}
+                                  link
+                                  copied={copied === "endpoint"}
+                                  onCopy={() => copy("endpoint", parts.endpoint)}
+                              />
+                          </Section>
+                      );
+                  })()
+                : null}
+
+            {/* Only the fields nothing else on this screen has
+                already drawn. The recovery codes, the bank and
+                the chosen icon are stored as custom fields so
+                other clients can read them, and listing them
+                again here printed the codes twice - the second
+                time as an unreadable row of dots. */}
+            <Section title={t("app.sections.more")} when={extraFields.length > 0}>
+                {extraFields.map(({ field, index }) => (
+                    <Row
+                        key={index}
+                        label={field.name}
+                        value={field.value}
+                        secret={field.type === core.FIELD_HIDDEN && !revealed}
+                        revealed={revealed}
+                        copied={copied === `field-${index}`}
+                        onCopy={() => copy(`field-${index}`, field.value)}
+                        onReveal={
+                            field.type === core.FIELD_HIDDEN
+                                ? () => setRevealed((prev) => !prev)
+                                : undefined
+                        }
+                    />
+                ))}
+            </Section>
+
+            <Section title={t("app.sections.notes")} when={Boolean(current.notes)}>
+{phone ? (
+    <Row label={t("app.sections.notes")} value={current.notes} multiline />
+) : (
+    <p className="whitespace-pre-wrap px-3 py-2 text-sm">{current.notes}</p>
+)}
+            </Section>
+
+            {/* Who has actually reached for this, which is the
+                question a shared vault raises and nothing else
+                answers. What it can and cannot promise is
+                written down in `vault/access-log`; the sentence
+                under the list is the short version, and it is
+                there so nobody reads an empty history as proof
+                of anything. */}
+            <Section title={t("app.sections.uses")} when={uses.length > 0}>
+                {uses.map((entry) => (
+                    <div
+                        key={entry.id}
+                        className="flex items-center justify-between gap-2 px-3 py-2 text-sm"
+                    >
+                        <span className="min-w-0 truncate">
+                            {t.rich<ReactNode>("app.use", {
+                                self: entry.isSelf ? "yes" : "no",
+                                actor: entry.actor,
+                                use: entry.use,
+                                who: (chunks) => (
+                                    <span key="who" className="font-medium">
+                                        {chunks}
+                                    </span>
+                                ),
+                                what: (chunks) => (
+                                    <span
+                                        key="what"
+                                        className="text-muted-foreground"
+                                    >
+                                        {chunks}
+                                    </span>
+                                )
+                            })}
+                        </span>
+                        <span className="shrink-0 text-xs text-muted-foreground">
+                            {format.dateTime(entry.at)}
+                        </span>
+                    </div>
+                ))}
+                <p className="px-3 py-2 text-xs text-muted-foreground">
+                    {t("app.usesNote")}
+                </p>
+            </Section>
+        </>
+    ) : null;
+
+    const filterOptions = [
+        { value: "all", label: t("app.filters.all") },
+        { value: "favorites", label: t("app.filters.favorites") },
+        // Only worth offering once there is more than
+        // one vault to tell apart.
+        ...(readable.length > 0
+            ? [
+                  { value: "vault:mine", label: t("app.filters.mine") },
+                  ...readable.map((vault) => ({
+                      value: `vault:${vault.vaultId}`,
+                      label: vault.name
+                  }))
+              ]
+            : []),
+        ...ITEM_KINDS.map((type) => ({
+            value: `type:${type}`,
+            label: cipherTypeLabel(t, type)
+        })),
+        ...folders.map((folder) => ({
+            value: `folder:${folder.id}`,
+            label: folder.name || t("app.filters.untitledFolder")
+        })),
+        { value: "trash", label: t("app.filters.trash") }
+    ];
+
+    const dialogs = (
+        <>
+            <ItemDialog
+                item={editing}
+                folders={folders}
+                onClose={() => setEditing(null)}
+                onSave={onSave}
+                onCreateFolder={onCreateFolder}
+            />
+            {key ? (
+                <FolderDialog
+                    open={managingFolders}
+                    folders={folders}
+                    vaultKey={key}
+                    onClose={() => setManagingFolders(false)}
+                    onChanged={() => load(key)}
+                />
+            ) : null}
+            <MoveDialog
+                item={moving}
+                onClose={() => setMoving(null)}
+                onMoved={() => (key ? load(key) : Promise.resolve())}
+            />
+            <ShareItemDialog
+                item={sharing}
+                onShared={(item) => noteUse(item, "share")}
+                onClose={() => setSharing(null)}
+            />
+            {confirmDialog}
+        </>
+    );
+
+    function lockVault(): void {
+        setItems([]);
+        setSelected(null);
+        lock();
+    }
+
+    async function onStar(item: VaultItem): Promise<void> {
+        await setItemFavoriteAction(item.id, !item.favorite);
+        if (key) await load(key);
+    }
+
+    if (phone) {
+        const restore: VaultAction[] = current?.deleted
+            ? [
+                  {
+                      id: "restore",
+                      group: "item",
+                      label: t("app.restore"),
+                      icon: RotateCcw,
+                      run: () => void onRestore(current)
+                  }
+              ]
+            : [];
+        return (
+            <div ref={root} className="min-w-0">
+                {current ? (
+                    <PhoneItemScreen
+                        item={current}
+                        logos={logos}
+                        detail={itemDetail(current)}
+                        onBack={closeItem}
+                        onEdit={() => setEditing(current)}
+                        onFavorite={() => void onStar(current)}
+                        actions={[...restore, ...actionsFor(current)]}
+                        badges={
+                            <>
+                                {current.deleted ? (
+                                    <Badge variant="neutral">{t("app.inTrash")}</Badge>
+                                ) : null}
+                                {current.defaultIdentity && !current.deleted ? (
+                                    <Badge variant="neutral">{t("app.defaultIdentity")}</Badge>
+                                ) : null}
+                                {current.organizationId ? (
+                                    <Badge variant="neutral">{ownerName(current.organizationId)}</Badge>
+                                ) : null}
+                            </>
+                        }
+                    >
+                        {sections}
+                    </PhoneItemScreen>
+                ) : (
+                    <PhoneVaultList
+                        visible={visible}
+                        total={items.length}
+                        loading={loading}
+                        query={query}
+                        onQuery={setQuery}
+                        filter={filter}
+                        filters={filterOptions}
+                        onFilter={(value) => setFilter(value as Filter)}
+                        logos={logos}
+                        detailOf={(item) => itemDetail(item) || cipherTypeLabel(t, itemKind(item))}
+                        onOpen={openItem}
+                        actionsOf={actionsFor}
+                        onNew={(type) => setEditing(emptyItem(type))}
+                        onLock={lockVault}
+                        onFolders={() => setManagingFolders(true)}
+                    />
+                )}
+                {dialogs}
+            </div>
+        );
+    }
     return (
         <div className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -501,11 +1262,7 @@ export function VaultApp() {
                     <Button
                         size="sm"
                         variant="secondary"
-                        onClick={() => {
-                            setItems([]);
-                            setSelected(null);
-                            lock();
-                        }}
+                        onClick={lockVault}
                     >
                         <Lock className="size-4" />
                         {t("app.lock")}
@@ -540,30 +1297,7 @@ export function VaultApp() {
                                 onValueChange={(value) => setFilter(value as Filter)}
                                 aria-label={t("app.show")}
                                 className="min-w-0 flex-1"
-                                options={[
-                                    { value: "all", label: t("app.filters.all") },
-                                    { value: "favorites", label: t("app.filters.favorites") },
-                                    // Only worth offering once there is more than
-                                    // one vault to tell apart.
-                                    ...(readable.length > 0
-                                        ? [
-                                              { value: "vault:mine", label: t("app.filters.mine") },
-                                              ...readable.map((vault) => ({
-                                                  value: `vault:${vault.vaultId}`,
-                                                  label: vault.name
-                                              }))
-                                          ]
-                                        : []),
-                                    ...ITEM_KINDS.map((type) => ({
-                                        value: `type:${type}`,
-                                        label: cipherTypeLabel(t, type)
-                                    })),
-                                    ...folders.map((folder) => ({
-                                        value: `folder:${folder.id}`,
-                                        label: folder.name || t("app.filters.untitledFolder")
-                                    })),
-                                    { value: "trash", label: t("app.filters.trash") }
-                                ]}
+                                options={filterOptions}
                             />
                             <Button
                                 size="icon"
@@ -633,7 +1367,7 @@ export function VaultApp() {
                                                             </p>
                                                         </div>
                                                         {item.favorite ? (
-                                                            <Star className="size-3 shrink-0 fill-amber-400 text-amber-400" />
+                                                            <Star className="size-3 shrink-0 fill-warning text-warning" />
                                                         ) : null}
                                                     </button>
                                                 </ContextMenuTrigger>
@@ -643,190 +1377,33 @@ export function VaultApp() {
                                                     >
                                                         {item.name || t("labels.untitled")}
                                                     </ContextMenuLabel>
-                                                    {item.type === core.CIPHER_LOGIN ? (
-                                                        <>
-                                                            <ContextMenuItem
-                                                                disabled={
-                                                                    !item.login.username &&
-                                                                    !loginEmail(item)
-                                                                }
-                                                                onSelect={() =>
-                                                                    void copy(
-                                                                        "username",
-                                                                        item.login.username ||
-                                                                            loginEmail(item)
-                                                                    )
-                                                                }
-                                                            >
-                                                                <Copy className="size-4" />
-                                                                {(
-                                                                    loginEmail(item)
-                                                                        ? !item.login.username
-                                                                        : core.looksLikeEmail(
-                                                                              item.login.username
-                                                                          )
-                                                                )
-                                                                    ? t("app.menu.copyEmail")
-                                                                    : t("app.menu.copyUsername")}
-                                                                <ShortcutHint id="vault.copyUsername" />
-                                                            </ContextMenuItem>
-                                                            {item.login.username &&
-                                                            loginEmail(item) ? (
-                                                                <ContextMenuItem
-                                                                    onSelect={() =>
-                                                                        void copy(
-                                                                            "email",
-                                                                            loginEmail(item)
-                                                                        )
-                                                                    }
-                                                                >
-                                                                    <Copy className="size-4" />
-                                                                    {t("app.menu.copyEmail")}
-                                                                </ContextMenuItem>
+                                                    {actionsFor(item).map((action, at, all) => (
+                                                        <Fragment key={action.id}>
+                                                            {at > 0 && all[at - 1]!.group !== action.group ? (
+                                                                <ContextMenuSeparator />
                                                             ) : null}
-                                                            <ContextMenuItem
-                                                                disabled={!item.login.password}
-                                                                onSelect={() => {
-                                                                    void copy(
-                                                                        "password",
-                                                                        item.login.password
-                                                                    );
-                                                                    noteUse(item, "copy");
-                                                                }}
-                                                            >
-                                                                <Copy className="size-4" />
-                                                                {t("app.menu.copyPassword")}
-                                                                <ShortcutHint id="vault.copyPassword" />
-                                                            </ContextMenuItem>
-                                                            {item.login.totp ? (
-                                                                <ContextMenuItem
-                                                                    onSelect={() =>
-                                                                        void copyTotp(item)
-                                                                    }
-                                                                >
-                                                                    <Copy className="size-4" />
-                                                                    {t("app.menu.copyTotp")}
-                                                                </ContextMenuItem>
-                                                            ) : null}
-                                                            {openableUri(
-                                                                item.login.uris[0]?.uri ?? ""
-                                                            ) ? (
+                                                            {action.href ? (
                                                                 <ContextMenuItem asChild>
-                                                                    <a
-                                                                        href={
-                                                                            openableUri(
-                                                                                item.login.uris[0]
-                                                                                    ?.uri ?? ""
-                                                                            ) ?? "#"
-                                                                        }
-                                                                        target="_blank"
-                                                                        rel="noreferrer noopener"
-                                                                    >
-                                                                        <ExternalLink className="size-4" />
-                                                                        {t("app.menu.openWebsite")}
+                                                                    <a href={action.href} target="_blank" rel="noreferrer noopener">
+                                                                        <action.icon className="size-4" />
+                                                                        {action.label}
                                                                     </a>
                                                                 </ContextMenuItem>
-                                                            ) : null}
-                                                            <ContextMenuSeparator />
-                                                        </>
-                                                    ) : null}
-                                                    {itemKind(item) === ITEM_API_KEY ? (
-                                                        <>
-                                                            <ContextMenuItem
-                                                                disabled={
-                                                                    !core.readApiKey(item.fields)
-                                                                        .key
-                                                                }
-                                                                onSelect={() =>
-                                                                    void copy(
-                                                                        "apiKey",
-                                                                        core.readApiKey(item.fields)
-                                                                            .key
-                                                                    )
-                                                                }
-                                                            >
-                                                                <Copy className="size-4" />
-                                                                {t("app.menu.copyApiKey")}
-                                                            </ContextMenuItem>
-                                                            <ContextMenuItem
-                                                                disabled={
-                                                                    !core.readApiKey(item.fields)
-                                                                        .secret
-                                                                }
-                                                                onSelect={() => {
-                                                                    void copy(
-                                                                        "apiSecret",
-                                                                        core.readApiKey(item.fields)
-                                                                            .secret
-                                                                    );
-                                                                    noteUse(item, "copy");
-                                                                }}
-                                                            >
-                                                                <Copy className="size-4" />
-                                                                {t("app.menu.copySecret")}
-                                                            </ContextMenuItem>
-                                                            <ContextMenuSeparator />
-                                                        </>
-                                                    ) : null}
-                                                    <ContextMenuItem
-                                                        onSelect={() => setEditing(item)}
-                                                    >
-                                                        <Pencil className="size-4" />
-                                                        {t("app.menu.edit")}
-                                                        <ShortcutHint id="vault.edit" />
-                                                    </ContextMenuItem>
-                                                    <ContextMenuItem
-                                                        onSelect={() =>
-                                                            void onSave(
-                                                                {
-                                                                    ...item,
-                                                                    favorite: !item.favorite
-                                                                },
-                                                                []
-                                                            )
-                                                        }
-                                                    >
-                                                        <Star className="size-4" />
-                                                        {item.favorite
-                                                            ? t("app.menu.unfavourite")
-                                                            : t("app.menu.favourite")}
-                                                    </ContextMenuItem>
-                                                    {item.type === core.CIPHER_IDENTITY &&
-                                                    !item.deleted ? (
-                                                        <ContextMenuItem
-                                                            onSelect={() =>
-                                                                void onToggleDefault(item)
-                                                            }
-                                                        >
-                                                            <UserCheck className="size-4" />
-                                                            {item.defaultIdentity
-                                                                ? t("app.menu.notDefaultIdentity")
-                                                                : t("app.menu.defaultIdentity")}
-                                                        </ContextMenuItem>
-                                                    ) : null}
-                                                    <ContextMenuItem
-                                                        onSelect={() => setMoving(item)}
-                                                    >
-                                                        <FolderInput className="size-4" />
-                                                        {t("app.menu.move")}
-                                                    </ContextMenuItem>
-                                                    <ContextMenuItem
-                                                        onSelect={() => setSharing(item)}
-                                                    >
-                                                        <Share2 className="size-4" />
-                                                        {t("app.menu.share")}
-                                                    </ContextMenuItem>
-                                                    <ContextMenuSeparator />
-                                                    <ContextMenuItem
-                                                        variant="danger"
-                                                        onSelect={() => void onDelete(item)}
-                                                    >
-                                                        <Trash2 className="size-4" />
-                                                        {item.deleted
-                                                            ? t("app.menu.deleteForGood")
-                                                            : t("app.menu.trash")}
-                                                        <ShortcutHint id="vault.delete" />
-                                                    </ContextMenuItem>
+                                                            ) : (
+                                                                <ContextMenuItem
+                                                                    variant={action.danger ? "danger" : undefined}
+                                                                    disabled={action.disabled}
+                                                                    onSelect={action.run}
+                                                                >
+                                                                    <action.icon className="size-4" />
+                                                                    {action.label}
+                                                                    {action.shortcut ? (
+                                                                        <ShortcutHint id={action.shortcut} />
+                                                                    ) : null}
+                                                                </ContextMenuItem>
+                                                            )}
+                                                        </Fragment>
+                                                    ))}
                                                 </ContextMenuContent>
                                             </ContextMenu>
                                         </li>
@@ -878,16 +1455,10 @@ export function VaultApp() {
                                                 ? t("app.unstarNamed", { name: current.name })
                                                 : t("app.starNamed", { name: current.name })
                                         }
-                                        onClick={async () => {
-                                            await setItemFavoriteAction(
-                                                current.id,
-                                                !current.favorite
-                                            );
-                                            if (key) await load(key);
-                                        }}
+                                        onClick={() => void onStar(current)}
                                     >
                                         <Star
-                                            className={`size-4 ${current.favorite ? "fill-amber-400 text-amber-400" : ""}`}
+                                            className={`size-4 ${current.favorite ? "fill-warning text-warning" : ""}`}
                                         />
                                     </Button>
                                     {current.type === core.CIPHER_IDENTITY && !current.deleted ? (
@@ -983,439 +1554,7 @@ export function VaultApp() {
                                 </div>
                             </div>
 
-                            {current.type === core.CIPHER_LOGIN ? (
-                                <>
-                                    <Section
-                                        title={t("app.sections.signIn")}
-                                        when={Boolean(
-                                            current.login.username ||
-                                            loginEmail(current) ||
-                                            current.login.password
-                                        )}
-                                    >
-                                        <Row
-                                            label={
-                                                // An older login kept the address in
-                                                // the username; one with an email of
-                                                // its own has a username that is one.
-                                                !loginEmail(current) &&
-                                                core.looksLikeEmail(current.login.username)
-                                                    ? t("app.fields.email")
-                                                    : t("app.fields.username")
-                                            }
-                                            value={current.login.username}
-                                            copied={copied === "username"}
-                                            onCopy={() => copy("username", current.login.username)}
-                                        />
-                                        <Row
-                                            label={t("app.fields.email")}
-                                            value={loginEmail(current)}
-                                            copied={copied === "email"}
-                                            onCopy={() => copy("email", loginEmail(current))}
-                                        />
-                                        <Row
-                                            label={t("app.fields.password")}
-                                            value={current.login.password}
-                                            secret={!revealed}
-                                            copied={copied === "password"}
-                                            onCopy={() => {
-                                                void copy("password", current.login.password);
-                                                noteUse(current, "copy");
-                                            }}
-                                            onReveal={() => {
-                                                // Only on the way to showing it.
-                                                // Putting it back is not a use.
-                                                if (!revealed) noteUse(current, "reveal");
-                                                setRevealed((prev) => !prev);
-                                            }}
-                                            revealed={revealed}
-                                            /* Said every time the item is opened,
-                                               which is the moment somebody is
-                                               about to use this password
-                                               somewhere. A password that was fine
-                                               when it was chosen is in a breach
-                                               corpus a year later, and nothing
-                                               would ever have told them. The
-                                               answer is kept for a month rather
-                                               than asked for on every visit. */
-                                            note={
-                                                current.login.password ? (
-                                                    <PasswordState
-                                                        password={current.login.password}
-                                                        scope={current.id}
-                                                    />
-                                                ) : null
-                                            }
-                                        />
-                                    </Section>
-
-                                    <Section
-                                        title={t("app.sections.twoFactor")}
-                                        when={Boolean(current.login.totp || recoveryCodes)}
-                                    >
-                                        {current.login.totp ? (
-                                            <div className="px-3 py-2">
-                                                <TotpCode
-                                                    value={current.login.totp}
-                                                    issuer={current.name}
-                                                    account={current.login.username}
-                                                />
-                                            </div>
-                                        ) : null}
-                                        {recoveryCodes ? (
-                                            <div className="flex flex-col gap-2 px-3 py-2">
-                                                <span className="text-xs text-muted-foreground">
-                                                    {t("app.fields.recoveryCodes")}
-                                                </span>
-                                                <RecoveryCodes
-                                                    value={recoveryCodes}
-                                                    onChange={(next) =>
-                                                        void onSave(
-                                                            {
-                                                                ...current,
-                                                                fields: core.withField(
-                                                                    current.fields,
-                                                                    core.RECOVERY_CODES_FIELD,
-                                                                    next,
-                                                                    core.FIELD_HIDDEN
-                                                                )
-                                                            },
-                                                            []
-                                                        )
-                                                    }
-                                                />
-                                            </div>
-                                        ) : null}
-                                    </Section>
-
-                                    <Section
-                                        title={t("app.sections.websites")}
-                                        when={current.login.uris.length > 0}
-                                    >
-                                        {current.login.uris.map((entry) => (
-                                            <Row
-                                                key={entry.uri}
-                                                label={uriMatchLabel(
-                                                    t,
-                                                    entry.match ?? core.DEFAULT_URI_MATCH
-                                                )}
-                                                value={entry.uri}
-                                                link
-                                            />
-                                        ))}
-                                    </Section>
-                                </>
-                            ) : null}
-
-                            {current.type === core.CIPHER_CARD ? (
-                                <Section title={t("app.sections.card")} when>
-                                    {/* The network's own mark, read from the
-                                        number, beside who issued it. Two cards
-                                        from one network look identical in a list
-                                        without the bank. */}
-                                    {current.card.brand ||
-                                    core.fieldValue(current.fields, core.BANK_FIELD) ? (
-                                        <div className="flex items-center gap-2 px-3 py-2 text-sm">
-                                            <CardMark number={current.card.number} />
-                                            <span>
-                                                {[
-                                                    current.card.brand,
-                                                    core.fieldValue(current.fields, core.BANK_FIELD)
-                                                ]
-                                                    .filter(Boolean)
-                                                    .join(" - ")}
-                                            </span>
-                                        </div>
-                                    ) : null}
-                                    <Row
-                                        label={t("app.fields.name")}
-                                        value={current.card.cardholderName}
-                                    />
-                                    <Row
-                                        label={t("app.fields.number")}
-                                        // Grouped the way the card prints it, so
-                                        // it can be read back against the card in
-                                        // hand.
-                                        value={core.groupCardNumber(current.card.number)}
-                                        secret={!revealed}
-                                        revealed={revealed}
-                                        copied={copied === "number"}
-                                        onCopy={() => copy("number", current.card.number)}
-                                        onReveal={() => setRevealed((prev) => !prev)}
-                                    />
-                                    <Row
-                                        label={t("app.fields.expires")}
-                                        value={core.writeCardExpiry({
-                                            month: current.card.expMonth,
-                                            year: current.card.expYear
-                                        })}
-                                        /* Said where the card is read rather than
-                                           only where it is edited: the moment
-                                           somebody opens this is the moment they
-                                           are about to use it. */
-                                        note={
-                                            core.cardExpired(
-                                                {
-                                                    month: current.card.expMonth,
-                                                    year: current.card.expYear
-                                                },
-                                                new Date()
-                                            ) ? (
-                                                <span className="text-xs text-danger">
-                                                    {t("app.cardExpired")}
-                                                </span>
-                                            ) : core.cardExpiringSoon(
-                                                  {
-                                                      month: current.card.expMonth,
-                                                      year: current.card.expYear
-                                                  },
-                                                  new Date()
-                                              ) ? (
-                                                <span className="text-xs text-warning">
-                                                    {t("app.cardExpiring")}
-                                                </span>
-                                            ) : null
-                                        }
-                                    />
-                                    <Row
-                                        label={t("app.fields.securityCode")}
-                                        value={current.card.code}
-                                        secret={!revealed}
-                                        revealed={revealed}
-                                        onReveal={() => setRevealed((prev) => !prev)}
-                                    />
-                                </Section>
-                            ) : null}
-
-                            {current.type === core.CIPHER_IDENTITY
-                                ? IDENTITY_GROUPS.map((group) => {
-                                      // The address is one thing, read the way an
-                                      // address is read; the rest are rows.
-                                      const lines =
-                                          group.id === "address"
-                                              ? addressLines(current.identity, (stored) =>
-                                                    countryText(stored, locale)
-                                                )
-                                              : [];
-                                      const rows = group.fields.filter(
-                                          ({ field }) => current.identity[field]
-                                      );
-                                      return (
-                                          <Section
-                                              key={group.id}
-                                              title={t(`identity.groups.${group.id}`)}
-                                              when={
-                                                  group.id === "address"
-                                                      ? lines.length > 0
-                                                      : rows.length > 0
-                                              }
-                                          >
-                                              {group.id === "address" ? (
-                                                  <div className="flex items-center gap-2 px-3 py-2">
-                                                      <p className="min-w-0 flex-1 whitespace-pre-line text-sm">
-                                                          {lines.join("\n")}
-                                                      </p>
-                                                      <Button
-                                                          size="icon"
-                                                          variant="ghost"
-                                                          title={t("app.copy")}
-                                                          aria-label={t("app.copyAddress")}
-                                                          onClick={() =>
-                                                              copy("address", lines.join("\n"))
-                                                          }
-                                                      >
-                                                          {copied === "address" ? (
-                                                              <Check className="size-4 text-success" />
-                                                          ) : (
-                                                              <Copy className="size-4" />
-                                                          )}
-                                                      </Button>
-                                                  </div>
-                                              ) : (
-                                                  rows.flatMap(({ field }) => {
-                                                      // The other emails and phones follow the main one,
-                                                      // numbered the way they are stored.
-                                                      const extras =
-                                                          field === "email" || field === "phone"
-                                                              ? core.readContacts(current.fields)[
-                                                                    field === "email" ? "emails" : "phones"
-                                                                ]
-                                                              : [];
-                                                      return [current.identity[field] ?? "", ...extras].map(
-                                                          (value, at) => {
-                                                              const id = at === 0 ? `id-${field}` : `id-${field}-${at + 1}`;
-                                                              const label = t(identityLabelKey(field));
-                                                              return (
-                                                                  <Row
-                                                                      key={id}
-                                                                      label={at === 0 ? label : `${label} ${at + 1}`}
-                                                                      value={value}
-                                                                      copied={copied === id}
-                                                                      onCopy={() => copy(id, value)}
-                                                                  />
-                                                              );
-                                                          }
-                                                      );
-                                                  })
-                                              )}
-                                          </Section>
-                                      );
-                                  })
-                                : null}
-
-                            {current.type === core.CIPHER_IDENTITY
-                                ? (() => {
-                                      const person = core.readPerson(current.fields);
-                                      const shown: Array<[core.PersonKey, string]> = core.PERSON_KEYS.map(
-                                          (key): [core.PersonKey, string] => [key, personText(key, person[key], locale, t)]
-                                      ).filter(([, text]) => text !== "");
-                                      return (
-                                          <Section title={t("identity.groups.person")} when={shown.length > 0}>
-                                              {shown.map(([key, text]) => (
-                                                  <Row
-                                                      key={key}
-                                                      label={t(`identity.person.${key}`)}
-                                                      value={text}
-                                                      copied={copied === `person-${key}`}
-                                                      onCopy={() => copy(`person-${key}`, text)}
-                                                  />
-                                              ))}
-                                          </Section>
-                                      );
-                                  })()
-                                : null}
-
-                            {current.type === core.CIPHER_SSH_KEY ? (
-                                <Section title={t("app.sections.key")} when>
-                                    <Row
-                                        label={t("app.fields.publicKey")}
-                                        value={current.sshKey.publicKey}
-                                        copied={copied === "public"}
-                                        onCopy={() => copy("public", current.sshKey.publicKey)}
-                                    />
-                                    <Row
-                                        label={t("app.fields.privateKey")}
-                                        value={current.sshKey.privateKey}
-                                        secret={!revealed}
-                                        revealed={revealed}
-                                        copied={copied === "private"}
-                                        onCopy={() => copy("private", current.sshKey.privateKey)}
-                                        onReveal={() => setRevealed((prev) => !prev)}
-                                    />
-                                </Section>
-                            ) : null}
-
-                            {itemKind(current) === ITEM_API_KEY
-                                ? (() => {
-                                      const parts = core.readApiKey(current.fields);
-                                      return (
-                                          <Section title={t("app.sections.apiKey")} when>
-                                              <Row
-                                                  label={t("app.fields.apiKey")}
-                                                  value={parts.key}
-                                                  copied={copied === "apiKey"}
-                                                  onCopy={() => copy("apiKey", parts.key)}
-                                              />
-                                              <Row
-                                                  label={t("app.fields.apiSecret")}
-                                                  value={parts.secret}
-                                                  secret={!revealed}
-                                                  revealed={revealed}
-                                                  copied={copied === "apiSecret"}
-                                                  onCopy={() => {
-                                                      void copy("apiSecret", parts.secret);
-                                                      noteUse(current, "copy");
-                                                  }}
-                                                  onReveal={() => {
-                                                      if (!revealed) noteUse(current, "reveal");
-                                                      setRevealed((prev) => !prev);
-                                                  }}
-                                              />
-                                              <Row
-                                                  label={t("app.fields.endpoint")}
-                                                  value={parts.endpoint}
-                                                  link
-                                                  copied={copied === "endpoint"}
-                                                  onCopy={() => copy("endpoint", parts.endpoint)}
-                                              />
-                                          </Section>
-                                      );
-                                  })()
-                                : null}
-
-                            {/* Only the fields nothing else on this screen has
-                                already drawn. The recovery codes, the bank and
-                                the chosen icon are stored as custom fields so
-                                other clients can read them, and listing them
-                                again here printed the codes twice - the second
-                                time as an unreadable row of dots. */}
-                            <Section title={t("app.sections.more")} when={extraFields.length > 0}>
-                                {extraFields.map(({ field, index }) => (
-                                    <Row
-                                        key={index}
-                                        label={field.name}
-                                        value={field.value}
-                                        secret={field.type === core.FIELD_HIDDEN && !revealed}
-                                        revealed={revealed}
-                                        copied={copied === `field-${index}`}
-                                        onCopy={() => copy(`field-${index}`, field.value)}
-                                        onReveal={
-                                            field.type === core.FIELD_HIDDEN
-                                                ? () => setRevealed((prev) => !prev)
-                                                : undefined
-                                        }
-                                    />
-                                ))}
-                            </Section>
-
-                            <Section title={t("app.sections.notes")} when={Boolean(current.notes)}>
-                                <p className="whitespace-pre-wrap px-3 py-2 text-sm">
-                                    {current.notes}
-                                </p>
-                            </Section>
-
-                            {/* Who has actually reached for this, which is the
-                                question a shared vault raises and nothing else
-                                answers. What it can and cannot promise is
-                                written down in `vault/access-log`; the sentence
-                                under the list is the short version, and it is
-                                there so nobody reads an empty history as proof
-                                of anything. */}
-                            <Section title={t("app.sections.uses")} when={uses.length > 0}>
-                                {uses.map((entry) => (
-                                    <div
-                                        key={entry.id}
-                                        className="flex items-center justify-between gap-2 px-3 py-2 text-sm"
-                                    >
-                                        <span className="min-w-0 truncate">
-                                            {t.rich<ReactNode>("app.use", {
-                                                self: entry.isSelf ? "yes" : "no",
-                                                actor: entry.actor,
-                                                use: entry.use,
-                                                who: (chunks) => (
-                                                    <span key="who" className="font-medium">
-                                                        {chunks}
-                                                    </span>
-                                                ),
-                                                what: (chunks) => (
-                                                    <span
-                                                        key="what"
-                                                        className="text-muted-foreground"
-                                                    >
-                                                        {chunks}
-                                                    </span>
-                                                )
-                                            })}
-                                        </span>
-                                        <span className="shrink-0 text-xs text-muted-foreground">
-                                            {format.dateTime(entry.at)}
-                                        </span>
-                                    </div>
-                                ))}
-                                <p className="px-3 py-2 text-xs text-muted-foreground">
-                                    {t("app.usesNote")}
-                                </p>
-                            </Section>
+                            {sections}
                         </CardBody>
                     </Card>
                 ) : (
@@ -1427,33 +1566,7 @@ export function VaultApp() {
                 )}
             </div>
 
-            <ItemDialog
-                item={editing}
-                folders={folders}
-                onClose={() => setEditing(null)}
-                onSave={onSave}
-                onCreateFolder={onCreateFolder}
-            />
-            {key ? (
-                <FolderDialog
-                    open={managingFolders}
-                    folders={folders}
-                    vaultKey={key}
-                    onClose={() => setManagingFolders(false)}
-                    onChanged={() => load(key)}
-                />
-            ) : null}
-            <MoveDialog
-                item={moving}
-                onClose={() => setMoving(null)}
-                onMoved={() => (key ? load(key) : Promise.resolve())}
-            />
-            <ShareItemDialog
-                item={sharing}
-                onShared={(item) => noteUse(item, "share")}
-                onClose={() => setSharing(null)}
-            />
-            {confirmDialog}
+            {dialogs}
         </div>
     );
 }
@@ -1507,7 +1620,7 @@ function Section({
             <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 {title}
             </h3>
-            <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+            <div className="divide-y divide-border overflow-hidden rounded-lg border border-border max-sm:rounded-xl max-sm:border-0 max-sm:bg-surface">
                 {children}
             </div>
         </section>
@@ -1550,7 +1663,9 @@ function Row({
     copied = false,
     note,
     onCopy,
-    onReveal
+    onReveal,
+    onShown,
+    multiline = false
 }: {
     label: string;
     value: string;
@@ -1563,10 +1678,32 @@ function Row({
     note?: ReactNode;
     onCopy?: () => void;
     onReveal?: () => void;
+    /** A hidden value was read in large type, which only a phone offers. */
+    onShown?: () => void;
+    /** A value that runs over several lines, drawn whole on a phone. */
+    multiline?: boolean;
 }) {
     const t = useTranslations("vault");
+    const phone = usePhone();
     if (!value) return null;
     const href = link ? webLink(value) : null;
+    if (phone) {
+        return (
+            <PhoneField
+                label={label}
+                value={value}
+                secret={secret}
+                revealed={revealed}
+                href={href}
+                multiline={multiline}
+                copied={copied}
+                note={note}
+                onCopy={onCopy}
+                onReveal={onReveal}
+                onShown={onShown}
+            />
+        );
+    }
     return (
         <div className="flex items-center gap-2 px-3 py-2">
             <div className="min-w-0 flex-1">

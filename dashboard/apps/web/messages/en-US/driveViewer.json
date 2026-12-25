@@ -33,7 +33,8 @@
         "thisPresentationHasNoSlides": "This presentation has no slides.",
         "previousSlide": "Previous slide",
         "nextSlide": "Next slide",
-        "slideN": "Slide {n}"
+        "slideN": "Slide {n}",
+        "slideOf": "Slide {n} of {total}"
     },
     "pdfSidebar": {
         "pages": "Pages",

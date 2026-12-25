@@ -35,7 +35,11 @@
         "delete": "Delete",
         "templates": "Templates",
         "waiting": "Waiting to send",
-        "notSent": "Not sent"
+        "notSent": "Not sent",
+        "addPageInside": "Add a page inside {name}",
+        "more": "More",
+        "moreFor": "More for {name}",
+        "label": "Notes"
     },
     "notebook": {
         "roles": {
@@ -111,14 +115,19 @@
         "saving": "Saving",
         "unsaved": "Unsaved changes",
         "saved": "Saved <time></time>",
-        "editorPlaceholder": "Type / for a block, @ for somebody, # for a task.",
+        "editorPlaceholder": "Type / for a block, @ for somebody, [[ for a note, # for a task.",
         "deleteTitle": "Delete note",
         "deleteQuestion": "Delete <strong>{name}</strong>?",
         "deleteChildren": "{count, plural, one {One note sits} other {# notes sit}} under this one. They are kept, and move up to where this note was.",
-        "deleteAlone": "Nothing else links to it.",
+        "deleteAlone": "It goes to the trash, where you can restore it for 30 days.",
         "backlinksTitle": "{count, plural, =0 {Linked from} one {Linked from # note} other {Linked from # notes}}",
         "backlinksEmpty": "No note links here yet. Mention this note in another one to connect them.",
-        "needsPolaris": "Available once this note reaches Polaris"
+        "needsPolaris": "Available once this note reaches Polaris",
+        "missingTitle": "This note is not here",
+        "missingDescription": "It was deleted or archived, or it is not shared with you. Pick another one on the left.",
+        "openFailed": "This note could not be opened. Check the connection and try again.",
+        "loadingNote": "Opening the note",
+        "bodyLabel": "Note text"
     },
     "errors": {
         "linkUnavailable": "This link is not available.",
@@ -188,7 +197,7 @@
         "archivedAt": "Archived <time></time>",
         "restore": "Put back",
         "deleteNamed": "Delete {name}",
-        "deleteBody": "This one is gone for good. Anything that sat under it stays.",
+        "deleteBody": "It goes to the trash, where you can restore it for 30 days. Anything that sat under it stays.",
         "title": "Archive",
         "description": "Notes you have put away. Nothing here is deleted. Putting one back returns it where it sat, or to the top level if that note is still archived.",
         "notesTitle": "Notes",
@@ -214,5 +223,46 @@
         "delete": "Delete template",
         "confirmDelete": "Delete",
         "done": "Done"
+    },
+    "trash": {
+        "title": "Trash",
+        "description": "Deleted notes wait here for {days} days, then they are gone for good.",
+        "emptyTitle": "The trash is empty.",
+        "emptyDescription": "Deleted notes show up here, and can be restored for 30 days.",
+        "count": "{count, plural, one {# note} other {# notes}}",
+        "trashedAt": "Deleted <time></time>",
+        "restore": "Restore",
+        "restoreNamed": "Restore {name}",
+        "deleteNamed": "Delete {name} for good",
+        "deleteForever": "Delete for good",
+        "deleteForeverBody": "This cannot be undone. Notes that sat under it stay where they are.",
+        "empty": "Empty trash",
+        "emptyConfirmTitle": "Empty the trash?",
+        "emptyConfirmQuestion": "{count, plural, one {# note is} other {# notes are}} deleted for good.",
+        "emptyConfirmBody": "This cannot be undone. Notes on a notebook you can only read stay for its members."
+    },
+    "header": {
+        "addIcon": "Add icon",
+        "changeIcon": "Change icon",
+        "removeIcon": "Remove",
+        "typeIcon": "Or type an emoji",
+        "addCover": "Add cover",
+        "changeCover": "Change cover",
+        "removeCover": "Remove cover",
+        "covers": {
+            "dawn": "Dawn",
+            "ocean": "Ocean",
+            "forest": "Forest",
+            "ember": "Ember",
+            "slate": "Slate",
+            "violet": "Violet"
+        }
+    },
+    "switcher": {
+        "title": "Jump to a note",
+        "search": "Search notes by title",
+        "open": "Jump to a note",
+        "create": "New note \"{title}\"",
+        "empty": "No notes yet."
     }
 }

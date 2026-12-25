@@ -11,11 +11,12 @@
  * reports a value and the caller decides what to write.
  */
 
+import { SheetMenu, SheetMenuContent, SheetMenuItem, SheetMenuTrigger } from "@/components/polar/elements/sheet-menu";
 import Link from "next/link";
 import * as core from "@polaris/core";
 import { PriorityMark } from "@/components/priority-mark";
 import { Avatar, preloadAvatars } from "@/components/avatar";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { PersonName, PersonRow } from "@/components/person-name";
 import { PolarBadge, PolarFace, POLAR_NAME } from "@/components/polar/polar-bot";
 import { optionLabel } from "./option-label";
@@ -95,9 +96,9 @@ export function AssigneePicker({
     return (
         // The faces are asked for as the menu opens rather than as it draws, so
         // the list is readable the moment it appears instead of filling in.
-        <DropdownMenu onOpenChange={(open) => (open ? preloadAvatars(people) : undefined)}>
-            <DropdownMenuTrigger asChild disabled={disabled}>
-                {trigger ?? (
+        <SheetMenu onOpenChange={(open) => (open ? preloadAvatars(people) : undefined)}>
+            <SheetMenuTrigger disabled={disabled}>
+                {(trigger as ReactElement | undefined) ?? (
                     <button
                         type="button"
                         aria-label={t("pickers.assignees")}
@@ -108,10 +109,9 @@ export function AssigneePicker({
                         className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                     >
                         <UserPlus className="size-3.5" />
-                    </button>
-                )}
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-56 pt-2">
+                    </button>)}
+            </SheetMenuTrigger>
+            <SheetMenuContent title={t("pickers.assignees")} align="start" className="w-56 pt-2">
                 {people.length > 0 && (
                     <MenuSearch
                         value={query}
@@ -121,7 +121,7 @@ export function AssigneePicker({
                 )}
                 {polar && (
                     <>
-                        <DropdownMenuItem
+                        <SheetMenuItem
                             disabled={!polar.usable}
                             title={polar.reason ?? undefined}
                             onSelect={polar.onPick}
@@ -137,8 +137,8 @@ export function AssigneePicker({
                                 )}
                             </span>
                             <PolarBadge />
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
+                        </SheetMenuItem>
+                        <div role="separator" className="my-1 h-px bg-border" />
                     </>
                 )}
                 <div className="max-h-64 overflow-y-auto overscroll-contain">
@@ -151,7 +151,7 @@ export function AssigneePicker({
                     )}
                     {matches.map((person) => (
                         <PersonRow
-                            as={DropdownMenuItem}
+                            as={SheetMenuItem}
                             key={person.id}
                             personId={person.id}
                             onSelect={(event: Event) => {
@@ -170,8 +170,8 @@ export function AssigneePicker({
                         </PersonRow>
                     ))}
                 </div>
-            </DropdownMenuContent>
-        </DropdownMenu>
+            </SheetMenuContent>
+        </SheetMenu>
     );
 }
 
@@ -272,9 +272,9 @@ export function StatusPicker({
     const matches = statuses.filter((status) => menuSearchMatches(status.name, query));
 
     return (
-        <DropdownMenu>
-            <DropdownMenuTrigger asChild disabled={disabled}>
-                {trigger ?? (
+        <SheetMenu>
+            <SheetMenuTrigger disabled={disabled}>
+                {(trigger as ReactElement | undefined) ?? (
                     <button
                         type="button"
                         aria-label={t("pickers.status")}
@@ -292,10 +292,9 @@ export function StatusPicker({
                         />
                         <span className="truncate">{current?.name ?? t("groups.noStatus")}</span>
                         {!compact && <ChevronDown className="size-3 opacity-60" />}
-                    </button>
-                )}
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-56 pt-2">
+                    </button>)}
+            </SheetMenuTrigger>
+            <SheetMenuContent title={t("pickers.status")} align="start" className="w-56 pt-2">
                 <MenuSearch
                     value={query}
                     onChange={setQuery}
@@ -308,7 +307,7 @@ export function StatusPicker({
                         </p>
                     )}
                     {matches.map((status) => (
-                        <DropdownMenuItem
+                        <SheetMenuItem
                             key={status.id}
                             onSelect={() => onChange(status.id)}
                             className="gap-2"
@@ -327,22 +326,22 @@ export function StatusPicker({
                                     {optionLabel(t, "statusType", status.type)}
                                 </span>
                             )}
-                        </DropdownMenuItem>
+                        </SheetMenuItem>
                     ))}
                 </div>
                 {spaceId && (
                     <>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem asChild className="gap-2 text-muted-foreground">
+                        <div role="separator" className="my-1 h-px bg-border" />
+                        <SheetMenuItem asChild className="gap-2 text-muted-foreground">
                             <Link href={`/tasks/s/${spaceId}?tab=Statuses`}>
                                 <Settings2 className="size-3.5" />
                                 {t("pickers.editStatuses")}
                             </Link>
-                        </DropdownMenuItem>
+                        </SheetMenuItem>
                     </>
                 )}
-            </DropdownMenuContent>
-        </DropdownMenu>
+            </SheetMenuContent>
+        </SheetMenu>
     );
 }
 
@@ -420,9 +419,9 @@ export function PriorityPicker({
 }) {
     const t = useTranslations("tasks");
     return (
-        <DropdownMenu>
-            <DropdownMenuTrigger asChild disabled={disabled}>
-                {trigger ?? (
+        <SheetMenu>
+            <SheetMenuTrigger disabled={disabled}>
+                {(trigger as ReactElement | undefined) ?? (
                     <button
                         type="button"
                         aria-label={t("pickers.priority")}
@@ -430,10 +429,9 @@ export function PriorityPicker({
                         className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-xs text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground data-[state=open]:bg-muted"
                     >
                         <PriorityMark priority={value ?? "none"} />
-                    </button>
-                )}
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-44">
+                    </button>)}
+            </SheetMenuTrigger>
+            <SheetMenuContent title={t("pickers.priority")} align="start" className="w-44">
                 <p className="px-2 pb-1 text-[0.625rem] uppercase tracking-wide text-muted-foreground">
                     {t("pickers.priority")}
                 </p>
@@ -443,7 +441,7 @@ export function PriorityPicker({
                     than as the answer it is - and left the menu unable to show
                     that no priority is what this task currently has. */}
                 {core.TASK_PRIORITIES.map((priority) => (
-                    <DropdownMenuItem
+                    <SheetMenuItem
                         key={priority}
                         onSelect={() => onChange(priority)}
                         className="gap-2"
@@ -451,10 +449,10 @@ export function PriorityPicker({
                         <PriorityMark priority={priority} />
                         <span className="flex-1">{optionLabel(t, "priority", priority)}</span>
                         {value === priority && <Check className="size-3.5 text-primary" />}
-                    </DropdownMenuItem>
+                    </SheetMenuItem>
                 ))}
-            </DropdownMenuContent>
-        </DropdownMenu>
+            </SheetMenuContent>
+        </SheetMenu>
     );
 }
 
@@ -947,9 +945,9 @@ export function DuePicker({
 }) {
     const t = useTranslations("tasks");
     return (
-        <DropdownMenu>
-            <DropdownMenuTrigger asChild disabled={disabled}>
-                {trigger ?? (
+        <SheetMenu>
+            <SheetMenuTrigger disabled={disabled}>
+                {(trigger as ReactElement | undefined) ?? (
                     <button
                         type="button"
                         aria-label={t("pickers.dueDate")}
@@ -957,10 +955,9 @@ export function DuePicker({
                         className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                     >
                         <CalendarPlus className="size-3.5" />
-                    </button>
-                )}
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-auto p-2">
+                    </button>)}
+            </SheetMenuTrigger>
+            <SheetMenuContent title={t("pickers.dueDate")} align="end" className="w-auto p-2">
                 <div className="flex items-center gap-2">
                     <DateInput
                         mode={timed ? "datetime" : "date"}
@@ -981,7 +978,7 @@ export function DuePicker({
                         </button>
                     )}
                 </div>
-            </DropdownMenuContent>
-        </DropdownMenu>
+            </SheetMenuContent>
+        </SheetMenu>
     );
 }

@@ -14,12 +14,14 @@
  * from here. Local models manages what is already installed.
  */
 
-import { Download, RefreshCw, X } from "lucide-react";
+import { RefreshCw, X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { runAction } from "@/lib/run-action";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { LocalSpeed, ModelCard } from "@/components/polar/model-market-card";
+import { ModelCard } from "@/components/polar/model-market-card";
+import { RowActionButtons, SpeedCell, useRowInstalls } from "@/components/polar/model-market-row";
+import { rowActions } from "@/lib/marketplace/row-action";
 import { LocalPicks } from "@/components/polar/model-market-picks";
 import { ModelTable } from "@/components/polar/model-market-table";
 import { ModelDrawer } from "@/components/polar/model-market-drawer";
@@ -30,7 +32,7 @@ import { filtersFromAddress } from "@/lib/marketplace/address";
 import { HubResults } from "@/components/polar/model-market-hub";
 import { DownloadDialog } from "@/components/polar/model-market-download";
 import { FactsTargetPicker, useMarketFacts } from "@/components/polar/model-market-facts";
-import { downloadable, repoKey } from "@/components/polar/model-market-card";
+import { downloadable, localRepoOf, repoKey } from "@/components/polar/model-market-card";
 import {
     Badge,
     Button,
@@ -254,6 +256,9 @@ export function MarketSection({
     );
     const local = useMarketFacts(items, isLocal);
 
+    const installError = useCallback((message: string) => setError(message), []);
+    const installs = useRowInstalls(readInstalled, installError);
+
     // The counts in the filter menus; the page works without them.
     useEffect(() => {
         void marketFacetsAction().then(setFacets, () => undefined);
@@ -379,7 +384,7 @@ export function MarketSection({
         }
     };
 
-    const openInChat = async (model: MarketItem) => {
+    const openInChat = async (model: Pick<MarketItem, "id">) => {
         setBusy(true);
         const result = await runAction(
             () => openInChatAction({ entryId: model.id }),
@@ -451,7 +456,10 @@ export function MarketSection({
                 canDownload
                     ? (model) => {
                           setOpened(null);
-                          setDownloading({ repo: model.modelId, name: model.name });
+                          setDownloading({
+                              repo: localRepoOf(model) ?? model.modelId,
+                              name: model.name
+                          });
                       }
                     : undefined
             }
@@ -573,38 +581,66 @@ export function MarketSection({
                     onOpen={setOpened}
                     renderSpeed={(model) =>
                         isLocal(model) ? (
-                            <LocalSpeed model={model} local={local.factsFor(model)} />
+                            <SpeedCell model={model} local={local.factsFor(model)} />
                         ) : null
                     }
                     renderActions={(model) => {
-                        const download = t(
-                            installed.has(repoKey(model)) ? "table.downloaded" : "table.download",
-                            { name: model.name }
-                        );
+                        const repo = localRepoOf(model);
+                        const facts = isLocal(model) ? local.factsFor(model) : undefined;
+                        const target = facts?.target;
+                        const started = installs.stateOf(repo);
+                        const actions = rowActions({
+                            localRepo: repo,
+                            kind: model.kind,
+                            canDownload,
+                            installed: installed.has(repoKey(model)) || started?.phase === "done",
+                            installing:
+                                started &&
+                                (started.phase === "starting" || started.phase === "running")
+                                    ? { percent: started.percent }
+                                    : null,
+                            target:
+                                target?.kind && target.id
+                                    ? {
+                                          kind: target.kind,
+                                          id: target.id,
+                                          reason: target.reason ?? null
+                                      }
+                                    : null,
+                            pending: !facts || (!facts.facts && !facts.refusal),
+                            fit: facts?.fit ?? null,
+                            online: model.online
+                        });
+                        const openDialog = () =>
+                            repo ? setDownloading({ repo, name: model.name }) : undefined;
                         return (
                             <>
-                                {isLocal(model) && model.kind === "text" ? (
-                                    <Button
-                                        size="xs"
-                                        variant="secondary"
-                                        aria-label={download}
-                                        title={download}
-                                        onClick={() =>
-                                            setDownloading({
-                                                repo: model.modelId,
-                                                name: model.name
-                                            })
-                                        }
-                                    >
-                                        <Download className="size-3.5 shrink-0" aria-hidden />
-                                    </Button>
-                                ) : null}
+                                <RowActionButtons
+                                    model={model}
+                                    actions={actions}
+                                    busy={busy}
+                                    onInstall={() => {
+                                        if (repo && actions.local?.kind === "install")
+                                            void installs.install(
+                                                repo,
+                                                actions.local.target,
+                                                actions.local.quant
+                                            );
+                                    }}
+                                    onOpenInstalled={() =>
+                                        repo
+                                            ? void installs.openInstalled(repo, openDialog)
+                                            : undefined
+                                    }
+                                    onUse={(entryId) => void openInChat({ id: entryId })}
+                                />
                                 {model.use ? (
                                     <Button
                                         size="xs"
-                                        variant={model.added ? "secondary" : "primary"}
+                                        variant="ghost"
                                         aria-pressed={model.added}
                                         disabled={busy}
+                                        title={t(model.added ? "row.removeTitle" : "row.addTitle")}
                                         onClick={() => void toggle(model)}
                                     >
                                         {model.added ? t("card.remove") : t("card.add")}
