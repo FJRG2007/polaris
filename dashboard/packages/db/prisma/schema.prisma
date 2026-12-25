@@ -19110,7 +19110,6 @@ model Automation {
     @@index([origin, originRef])
 }
 
-// A published graph. Immutable.
 // An automation kept to start others from; `document` is the export file.
 model AutomationSavedTemplate {
     id          String   @id @default(uuid(7)) @db.Uuid
@@ -19129,6 +19128,7 @@ model AutomationSavedTemplate {
     @@index([orgId, visibility, updatedAt])
 }
 
+// A published graph. Immutable.
 model AutomationVersion {
     id           String   @id @default(uuid(7)) @db.Uuid
     automationId String   @db.Uuid
