@@ -386,9 +386,18 @@ export function ClipsView({ canManage }: { canManage: boolean }) {
                                             <div className="flex items-center justify-between gap-3">
                                                 <div className="min-w-0 flex-1">
                                                     <p className="truncate text-[0.8125rem] text-foreground">
-                                                        {clip.cameraName} - {when}
+                                                        {clip.cameraName}
+                                                        <span className="hidden sm:inline">
+                                                            {" "}
+                                                            - {when}
+                                                        </span>
                                                     </p>
-                                                    <p className="truncate text-[0.6875rem] text-foreground-subtle">
+                                                    <p className="text-[0.6875rem] text-foreground-subtle sm:truncate">
+                                                        {/* On a phone the time moves here, or the
+                                                            name would cut it off. */}
+                                                        <span className="block sm:hidden">
+                                                            {when}
+                                                        </span>
                                                         {REASONS.has(clip.reason)
                                                             ? t(
                                                                   `clips.reasons.${clip.reason}` as PlacesKey

@@ -1132,6 +1132,7 @@
         "title": "Clients",
         "intro": "Every device on the router's networks, live: who it is, where it is plugged in or which Wi-Fi it is on, and when it was last here.",
         "router": "Router",
+        "filters": "Filters",
         "search": "Search by name, address, MAC or maker",
         "networkAll": "All networks",
         "status": {

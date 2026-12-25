@@ -100,7 +100,9 @@ export function RuleRow({
             <span className="truncate text-[0.6875rem] text-foreground-subtle">{summary}</span>
         </>
     );
-    const bodyClass = "flex min-w-0 flex-1 flex-col gap-0.5 text-start";
+    // The basis keeps the name readable: on a phone the outcome and the actions
+    // wrap under it instead of squeezing it away.
+    const bodyClass = "flex min-w-0 flex-1 basis-48 flex-col gap-0.5 text-start";
     return (
         <li className="flex flex-col gap-1 rounded-lg border border-border bg-card px-4 py-3">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">

@@ -392,11 +392,12 @@ export function EventsView({
 
     return (
         <div className="flex flex-col gap-4">
-            <div className="flex flex-wrap gap-2">
+            {/* Two columns of filters on a phone, so they do not fill it. */}
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
                 <Select
                     value={cameraId}
                     onValueChange={setCameraId}
-                    className="w-52"
+                    className="w-full sm:w-52"
                     aria-label={t("cameras.columns.camera")}
                     options={[
                         { value: "", label: t("clips.everyCamera") },
@@ -406,7 +407,7 @@ export function EventsView({
                 <Select
                     value={kind}
                     onValueChange={setKind}
-                    className="w-44"
+                    className="w-full sm:w-44"
                     aria-label={t("events.what")}
                     options={KINDS.map((value) => ({
                         value,
@@ -417,7 +418,7 @@ export function EventsView({
                     <Select
                         value={label}
                         onValueChange={setLabel}
-                        className="w-44"
+                        className="w-full sm:w-44"
                         aria-label={t("events.who")}
                         options={[
                             { value: "", label: t("events.anybody") },
@@ -436,7 +437,7 @@ export function EventsView({
                     <Select
                         value={zone}
                         onValueChange={setZone}
-                        className="w-44"
+                        className="w-full sm:w-44"
                         aria-label={t("events.where")}
                         options={[
                             { value: "", label: t("events.anywhere") },
@@ -449,14 +450,14 @@ export function EventsView({
                     value={from}
                     onChange={(event) => setFrom(event.target.value)}
                     aria-label={t("events.from")}
-                    className="w-56"
+                    className="col-span-2 w-full sm:w-56"
                 />
                 <DateInput
                     mode="datetime"
                     value={to}
                     onChange={(event) => setTo(event.target.value)}
                     aria-label={t("events.to")}
-                    className="w-56"
+                    className="col-span-2 w-full sm:w-56"
                 />
                 <Button
                     variant={favoritesOnly ? "secondary" : "ghost"}

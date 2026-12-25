@@ -25,10 +25,11 @@ import { PoliciesDialog } from "./policy-dialog";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { RelativeTime } from "@/components/relative-time";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
+import { usePhone } from "@/components/use-phone";
 import { DeviceIcon, deviceKindText } from "./device-icon";
 import { useClientRun } from "./use-client-run";
 import { RowActionsMenu, type RowAction } from "@/components/row-menu";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isAway } from "@/lib/router/equipment/clients/away";
 import { networkLabel } from "@/lib/router/equipment/clients/network-label";
 import { useDisplayFormat } from "@/components/display-format";
@@ -52,7 +53,7 @@ import {
     ShieldCheck,
     Undo2,
     Unplug,
-    Users,
+    Users, SlidersHorizontal,
     Wifi
 } from "lucide-react";
 
@@ -69,7 +70,7 @@ const END_SLACK = 12;
 const BAND_NAMES = { "2.4": "2.4 GHz", "5": "5 GHz", "6": "6 GHz" } as const; // i18n-ignore
 
 const ROW =
-    "grid w-full min-w-0 grid-cols-1 gap-x-4 gap-y-1 px-3 py-2.5 text-start md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.3fr)_7rem] md:items-center";
+    "grid w-full min-w-0 grid-cols-1 gap-x-4 gap-y-1 max-sm:gap-y-0.5 max-sm:[&>span:not(:first-child)]:ps-12 px-3 py-2.5 text-start md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.3fr)_7rem] md:items-center";
 
 function remembered(): string {
     try {
@@ -170,6 +171,8 @@ function Devices({
     const [opened, setOpened] = useState<string | null>(client || null);
     const [focus, setFocus] = useState<"name" | "access" | null>(null);
     const [policiesOpen, setPoliciesOpen] = useState(false);
+    const [sheetOpen, setSheetOpen] = useState(false);
+    const phone = usePhone();
     const read = useClientPages(routerId, filters);
     const state = read.state;
     // One set of answers for every row's menu: a confirm survives its row scrolling away.
@@ -225,112 +228,172 @@ function Devices({
         setFilters(NO_FILTERS);
     }
 
+    // One set of filter controls: in the bar on a desktop, in a sheet on a phone,
+    // where the bar would take the screen the list is for.
+    const routerControl =
+        routers.length > 1 && routerId ? (
+            <ui.Select
+                aria-label={t("devices.router")}
+                value={routerId}
+                onValueChange={onRouter}
+                options={[...routers]}
+                className="w-full sm:w-44"
+            />
+        ) : null;
+    const searchControl = (
+        <div className="relative min-w-0 flex-1 sm:min-w-48">
+            <Search
+                className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                aria-hidden
+            />
+            <ui.Input
+                type="search"
+                value={text}
+                onChange={(event) => setText(event.target.value)}
+                placeholder={t("devices.search")}
+                aria-label={t("devices.search")}
+                maxLength={64}
+                className="ps-8"
+            />
+        </div>
+    );
+    const networkControl = (
+        <NetworkSelect
+            aria-label={t("devices.detail.network")}
+            value={filters.network === "" ? ALL : filters.network}
+            onValueChange={(value) =>
+                setFilters({ ...filters, network: value === ALL ? "" : value })
+            }
+            fixed={[{ value: ALL, label: t("devices.networkAll") }]}
+            networks={networkOptions}
+            className="w-full sm:w-44"
+        />
+    );
+    const policiesControl = (
+        <ui.Button
+            size="sm"
+            variant="outline"
+            onClick={() => setPoliciesOpen(true)}
+            disabled={routerId === null}
+        >
+            <Users className="size-4" aria-hidden />
+            {t("devices.policies.open")}
+        </ui.Button>
+    );
+    const toggleControls = (
+        <>
+            <ui.SegmentedControl
+                size="sm"
+                aria-label={t("devices.online")}
+                value={filters.online}
+                onValueChange={(online) => setFilters({ ...filters, online })}
+                options={[
+                    { value: "all", label: t("devices.status.all") },
+                    { value: "online", label: t("devices.status.online") },
+                    { value: "offline", label: t("devices.status.offline") }
+                ]}
+            />
+            <ui.SegmentedControl
+                size="sm"
+                aria-label={t("devices.detail.connection")}
+                value={filters.via}
+                onValueChange={(via) => setFilters({ ...filters, via })}
+                options={[
+                    { value: "all", label: t("devices.via.all") },
+                    { value: "wired", label: t("devices.via.wired") },
+                    { value: "wifi", label: t("devices.via.wifi") }
+                ]}
+            />
+            <label className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                <ui.Switch
+                    checked={filters.internet}
+                    onChange={(internet) => setFilters({ ...filters, internet })}
+                    aria-label={t("devices.internetSide.show")}
+                />
+                <span className="min-w-0 truncate" title={t("devices.internetSide.hint")}>
+                    {t("devices.internetSide.show")}
+                </span>
+            </label>
+        </>
+    );
+    const refreshWords = read.refreshing ? t("devices.refreshing") : t("devices.refresh");
+    const refreshControl = (
+        <ui.Button
+            size="sm"
+            variant="outline"
+            aria-label={refreshWords}
+            title={refreshWords}
+            onClick={read.reload}
+            disabled={read.refreshing || routerId === null}
+        >
+            {read.refreshing ? (
+                <Loader2 className="size-4 animate-spin" aria-hidden />
+            ) : (
+                <RefreshCw className="size-4" aria-hidden />
+            )}
+            <span className="hidden sm:inline">{refreshWords}</span>
+        </ui.Button>
+    );
+    const countsLine = state ? (
+        <p className="min-w-0 text-xs text-muted-foreground">
+            {t("devices.counts", {
+                matching: state.meta.matching,
+                total: state.meta.total,
+                online: state.meta.online
+            })}
+            {" - "}
+            {t("devices.updated")} <RelativeTime iso={state.meta.readAt} />
+        </p>
+    ) : null;
+
     return (
         <div className="flex min-w-0 flex-col gap-4">
             <p className="min-w-0 text-sm text-muted-foreground">{t("devices.intro")}</p>
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-                {routers.length > 1 && routerId ? (
-                    <ui.Select
-                        aria-label={t("devices.router")}
-                        value={routerId}
-                        onValueChange={onRouter}
-                        options={[...routers]}
-                        className="w-44"
-                    />
-                ) : null}
-                <div className="relative min-w-48 flex-1">
-                    <Search
-                        className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-                        aria-hidden
-                    />
-                    <ui.Input
-                        type="search"
-                        value={text}
-                        onChange={(event) => setText(event.target.value)}
-                        placeholder={t("devices.search")}
-                        aria-label={t("devices.search")}
-                        maxLength={64}
-                        className="ps-8"
-                    />
-                </div>
-                <NetworkSelect
-                    aria-label={t("devices.detail.network")}
-                    value={filters.network === "" ? ALL : filters.network}
-                    onValueChange={(value) =>
-                        setFilters({ ...filters, network: value === ALL ? "" : value })
-                    }
-                    fixed={[{ value: ALL, label: t("devices.networkAll") }]}
-                    networks={networkOptions}
-                    className="w-44"
-                />
-                <ui.Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setPoliciesOpen(true)}
-                    disabled={routerId === null}
-                >
-                    <Users className="size-4" aria-hidden />
-                    {t("devices.policies.open")}
-                </ui.Button>
-                <ui.Button
-                    size="sm"
-                    variant="outline"
-                    onClick={read.reload}
-                    disabled={read.refreshing || routerId === null}
-                >
-                    {read.refreshing ? (
-                        <Loader2 className="size-4 animate-spin" aria-hidden />
-                    ) : (
-                        <RefreshCw className="size-4" aria-hidden />
-                    )}
-                    {read.refreshing ? t("devices.refreshing") : t("devices.refresh")}
-                </ui.Button>
-            </div>
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <ui.SegmentedControl
-                    size="sm"
-                    aria-label={t("devices.online")}
-                    value={filters.online}
-                    onValueChange={(online) => setFilters({ ...filters, online })}
-                    options={[
-                        { value: "all", label: t("devices.status.all") },
-                        { value: "online", label: t("devices.status.online") },
-                        { value: "offline", label: t("devices.status.offline") }
-                    ]}
-                />
-                <ui.SegmentedControl
-                    size="sm"
-                    aria-label={t("devices.detail.connection")}
-                    value={filters.via}
-                    onValueChange={(via) => setFilters({ ...filters, via })}
-                    options={[
-                        { value: "all", label: t("devices.via.all") },
-                        { value: "wired", label: t("devices.via.wired") },
-                        { value: "wifi", label: t("devices.via.wifi") }
-                    ]}
-                />
-                <label className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-                    <ui.Switch
-                        checked={filters.internet}
-                        onChange={(internet) => setFilters({ ...filters, internet })}
-                        aria-label={t("devices.internetSide.show")}
-                    />
-                    <span className="min-w-0 truncate" title={t("devices.internetSide.hint")}>
-                        {t("devices.internetSide.show")}
-                    </span>
-                </label>
-                {state ? (
-                    <p className="min-w-0 text-xs text-muted-foreground">
-                        {t("devices.counts", {
-                            matching: state.meta.matching,
-                            total: state.meta.total,
-                            online: state.meta.online
-                        })}
-                        {" - "}
-                        {t("devices.updated")} <RelativeTime iso={state.meta.readAt} />
-                    </p>
-                ) : null}
-            </div>
+            {phone ? (
+                <>
+                    <div className="flex min-w-0 items-center gap-2">
+                        {searchControl}
+                        <ui.Button
+                            size="sm"
+                            variant={filtered ? "secondary" : "outline"}
+                            aria-label={t("devices.filters")}
+                            title={t("devices.filters")}
+                            onClick={() => setSheetOpen(true)}
+                        >
+                            <SlidersHorizontal className="size-4" aria-hidden />
+                        </ui.Button>
+                        {refreshControl}
+                    </div>
+                    {countsLine}
+                    <ui.Dialog open={sheetOpen} onOpenChange={setSheetOpen}>
+                        <ui.DialogContent className="max-w-sm">
+                            <ui.DialogHeader>
+                                <ui.DialogTitle>{t("devices.filters")}</ui.DialogTitle>
+                            </ui.DialogHeader>
+                            <div className="flex min-w-0 flex-col items-start gap-3">
+                                {routerControl}
+                                {networkControl}
+                                {toggleControls}
+                                {policiesControl}
+                            </div>
+                        </ui.DialogContent>
+                    </ui.Dialog>
+                </>
+            ) : (
+                <>
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        {routerControl}
+                        {searchControl}
+                        {networkControl}
+                        {policiesControl}
+                        {refreshControl}
+                    </div>
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        {toggleControls}
+                        {countsLine}
+                    </div>
+                </>
+            )}
             {state?.meta.limited ? (
                 <p className="min-w-0 text-xs text-muted-foreground">{t("devices.limited")}</p>
             ) : null}
@@ -424,9 +487,25 @@ function DeviceList({
     onCopy: (value: string, label: string) => void;
 }) {
     const scroller = useRef<HTMLDivElement>(null);
+    // On a phone the list is as tall as its rows and the page scrolls it: a box
+    // scrolling inside a scrolling page traps the finger.
+    const phone = usePhone();
+    const [above, setAbove] = useState(0);
+    useLayoutEffect(() => {
+        const list = scroller.current;
+        const page = list?.closest("[data-shell-scroll]");
+        if (!phone || !list || !page) return setAbove(0);
+        setAbove(
+            list.getBoundingClientRect().top - page.getBoundingClientRect().top + page.scrollTop
+        );
+    });
     const rows = useVirtualizer({
         count: items.length,
-        getScrollElement: () => scroller.current,
+        getScrollElement: () =>
+            phone
+                ? (scroller.current?.closest<HTMLElement>("[data-shell-scroll]") ?? null)
+                : scroller.current,
+        scrollMargin: above,
         estimateSize: () => ROW_GUESS,
         // Until the box is measured: enough rows to fill it, so a first paint is never empty.
         initialRect: { width: 960, height: 640 },
@@ -441,7 +520,9 @@ function DeviceList({
     return (
         <div
             ref={scroller}
-            className="max-h-[min(70vh,48rem)] min-w-0 overflow-y-auto overscroll-contain"
+            className={
+                phone ? "min-w-0" : "max-h-[min(70vh,48rem)] min-w-0 overflow-y-auto overscroll-contain"
+            }
         >
             <ul className="relative min-w-0" style={{ height: rows.getTotalSize() }}>
                 {rows.getVirtualItems().map((row) => {
@@ -452,7 +533,7 @@ function DeviceList({
                             data-index={row.index}
                             ref={rows.measureElement}
                             className="absolute inset-x-0 top-0 min-w-0 border-b border-border last:border-b-0"
-                            style={{ transform: `translateY(${row.start}px)` }}
+                            style={{ transform: `translateY(${row.start - above}px)` }}
                         >
                             <DeviceRow
                                 client={run.shown(client)}
@@ -501,12 +582,12 @@ function DeviceRow({
                 <span className="flex min-w-0 items-center gap-3">
                     <DeviceIcon guess={client.device} listed={client.listed?.type} title={kind} />
                     <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="flex min-w-0 items-center gap-2">
+                        <span className="flex min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap">
                             <span
                                 className={`size-2 shrink-0 rounded-full ${client.online ? "bg-success" : "bg-muted-foreground/40"}`}
                                 aria-hidden
                             />
-                            <span className="min-w-0 truncate text-sm font-medium">
+                            <span className="min-w-0 max-w-[calc(100%_-_1rem)] truncate text-sm font-medium">
                                 {client.name || t("devices.unnamed")}
                             </span>
                             {client.self ? (
@@ -554,7 +635,10 @@ function DeviceRow({
                             {t("devices.noAddress")}
                         </span>
                     )}
-                    <span className="block truncate text-muted-foreground" title={client.mac}>
+                    <span
+                        className="block truncate text-muted-foreground max-sm:hidden"
+                        title={client.mac}
+                    >
                         {client.mac}
                     </span>
                 </span>
@@ -609,7 +693,9 @@ function DeviceRow({
                         </span>
                     )}
                 </span>
-                <span className="min-w-0 text-xs md:text-end">
+                <span
+                    className={`min-w-0 text-xs md:text-end ${client.online ? "max-sm:hidden" : ""}`}
+                >
                     {client.online ? (
                         <ui.Badge variant="success">{t("devices.online")}</ui.Badge>
                     ) : (
