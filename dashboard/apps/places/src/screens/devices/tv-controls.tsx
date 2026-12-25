@@ -15,10 +15,10 @@ import { usePlacesT } from "../use-places-t";
 import * as kinds from "../../lib/device-kinds";
 import { buttonVariants, cn } from "@polaris/ui";
 import { hostUi } from "@polaris/app-host/client";
-import { DeviceSwitch } from "./device-switch";
+import { DeviceSwitch, controlReason } from "./device-switch";
 import type { DeviceAction, DeviceView } from "../../lib/device-kinds";
 
-const { PlaceTvShow } = hostUi.tvShow;
+const { PlaceTvShow, PlaceTvOpen } = hostUi.tvShow;
 
 export function TvControls({
     device,
@@ -56,7 +56,18 @@ export function TvControls({
                 <Smartphone className="size-4" />
                 {t("devicePanel.tv.openRemote")}
             </a>
-            <TvRemote device={device} canControl={canControl} onAct={onAct} />
+            <TvRemote
+                device={device}
+                canControl={canControl}
+                onAct={onAct}
+                polaris={
+                    <PlaceTvOpen
+                        deviceId={device.id}
+                        disabled={controlReason(device, canControl, t) !== ""}
+                        onOpen={() => void onAct("launch", { action: "launch", app: "Polaris TV" })}
+                    />
+                }
+            />
             {/* This screen or a file, on the Polaris TV this television runs. */}
             <div className="flex justify-center">
                 <PlaceTvShow deviceId={device.id} />

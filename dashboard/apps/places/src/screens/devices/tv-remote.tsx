@@ -114,11 +114,14 @@ export function TvRemote({
     onAct,
     shortcuts = false,
     large = false,
+    polaris,
     className
 }: {
     device: DeviceView;
     canControl: boolean;
     onAct: RemoteAct;
+    /** The Polaris key, beside Home, which the host draws only where Polaris TV runs. */
+    polaris?: ReactNode;
     /** Read the computer keyboard: only where the remote is the whole page. */
     shortcuts?: boolean;
     /** Bigger touch targets, and two columns in landscape. */
@@ -409,6 +412,7 @@ export function TvRemote({
                 <div className={row}>
                     {button("back", <CornerUpLeft className={icon} />)}
                     {button("home", <House className={icon} />)}
+                    {polaris}
                     {button("menu", <Menu className={icon} />)}
                 </div>
             </div>

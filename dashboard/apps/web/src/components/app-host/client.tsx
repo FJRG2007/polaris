@@ -327,6 +327,12 @@ const PlaceTvShow = dynamic(
     { ssr: false }
 );
 
+/** The Polaris key on the remote of one TV of an app, drawn only where Polaris TV runs. */
+const PlaceTvOpen = dynamic(
+    () => import("@/components/cast/place-tv-open").then((module) => module.PlaceTvOpen),
+    { ssr: false }
+);
+
 /** Server actions, loaded when first called rather than bundled with every page. */
 type AccessActions = typeof import("@/app/(app)/apps/installed/[id]/access-actions");
 const accessActions = () => import("@/app/(app)/apps/installed/[id]/access-actions");
@@ -403,7 +409,7 @@ export const clientHost = {
     snapshotCache: { dropSnapshots, readSnapshot, writeSnapshot },
     structuralMerge: { mergeUnchanged },
     toolbarSwitch: { ToolbarSwitch },
-    tvShow: { PlaceTvShow }
+    tvShow: { PlaceTvShow, PlaceTvOpen }
 };
 
 type ClientHost = typeof clientHost;

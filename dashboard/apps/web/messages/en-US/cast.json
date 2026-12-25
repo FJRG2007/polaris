@@ -90,7 +90,8 @@
         },
         "place": {
             "none": "This TV is not running Polaris TV on your account.",
-            "install": "Get Polaris TV"
+            "install": "Get Polaris TV",
+            "open": "Open Polaris TV"
         }
     }
 }

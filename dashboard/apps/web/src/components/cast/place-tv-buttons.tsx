@@ -14,8 +14,11 @@ import { placeTvAction } from "./place-tv-actions";
 /** A TV keeps its address for days; a minute-old answer is drawn at once and checked. */
 const KEPT_MS = 60_000;
 
-export function PlaceTvButtons({ deviceId }: { deviceId: string }) {
-    const t = useTranslations("cast");
+/**
+ * The account's Polaris TV on this Places TV, or null when it is not on it;
+ * undefined until known. A minute-old answer is drawn at once and checked.
+ */
+export function usePlaceTv(deviceId: string): PlaceTv | null | undefined {
     const key = `place-tv:${deviceId}`;
     // Undefined while nothing is known yet: the first paint and the server agree.
     const [tv, setTv] = useState<PlaceTv | null | undefined>(undefined);
@@ -36,6 +39,12 @@ export function PlaceTvButtons({ deviceId }: { deviceId: string }) {
             live = false;
         };
     }, [deviceId, key]);
+    return tv;
+}
+
+export function PlaceTvButtons({ deviceId }: { deviceId: string }) {
+    const t = useTranslations("cast");
+    const tv = usePlaceTv(deviceId);
 
     if (tv === undefined) return <Skeleton className="h-8 w-56" aria-busy="true" />;
     if (tv) return <TvShowButtons keyId={tv.keyId} name={tv.name} />;
