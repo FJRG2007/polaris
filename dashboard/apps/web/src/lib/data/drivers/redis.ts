@@ -54,7 +54,11 @@ export class RedisDriver implements data.DataDriver {
             maxRetriesPerRequest: 1,
             retryStrategy: () => null,
             lazyConnect: true,
-            connectionName: "polaris-data-browser"
+            connectionName: "polaris-data-browser",
+            // RESP2, as before ioredis 6 made RESP3 the default: the browser reads
+            // reply shapes as RESP2 and also opens servers older than Redis 6,
+            // which have no HELLO to negotiate RESP3.
+            protocol: 2
         });
         client.on("error", () => undefined);
         client.on("end", () => {
@@ -227,7 +231,7 @@ export class RedisDriver implements data.DataDriver {
                 };
             }
             case "zset": {
-                const range = await client.zrange(key, 0, VALUE_ELEMENTS - 1, "WITHSCORES");
+                const range = await client.zrange(key, 0, String(VALUE_ELEMENTS - 1), "WITHSCORES");
                 const size = await client.zcard(key);
                 const entries: RedisEntry[] = [];
                 for (let index = 0; index < range.length; index += 2) {

@@ -9,10 +9,10 @@
  * line still settling does not bounce the window between two addresses.
  *
  * - Away: only once the domain has stayed silent for a few probes (a blip is not
- *   an outage), only to an address that proved it is this Polaris and that this
- *   tab holds a ticket for (so the reader arrives signed in), never while an update
- *   rolls over (the local address is the same server, going down with it), and only
- *   when nothing on the page would be lost by leaving it.
+ *   an outage), only to an address that proved it is this Polaris (signed in when
+ *   the tab holds a ticket for it, as a plain visit otherwise), never while an
+ *   update rolls over (the local address is the same server, going down with it),
+ *   and only when nothing on the page would be lost by leaving it.
  * - Back: only a tab a move brought here, once the domain has answered as this
  *   Polaris several times in a row, and again only when nothing would be lost.
  *
@@ -39,8 +39,6 @@ export interface AwayInput {
     readonly desktop: boolean;
     /** The address found for this Polaris, if any. */
     readonly offer: { readonly proven: boolean } | null;
-    /** Whether this tab holds a ticket in date for that address. */
-    readonly ticket: boolean;
     /** Whether leaving the page now would lose nothing (`safeToReload`). */
     readonly safe: boolean;
 }
@@ -55,7 +53,7 @@ export type FailoverStep = "none" | "wait" | "hold" | "move";
 
 export function awayStep(input: AwayInput): FailoverStep {
     if (input.reachable || input.updating || input.desktop) return "none";
-    if (!input.offer?.proven || !input.ticket) return "none";
+    if (!input.offer?.proven) return "none";
     const downFor = input.downSince === null ? 0 : input.now - input.downSince;
     if (input.failures < FAILURES_BEFORE_MOVE || downFor < DOWN_BEFORE_MOVE_MS) return "wait";
     return input.safe ? "move" : "hold";

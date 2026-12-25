@@ -54,3 +54,5 @@ export const readQueuesAction: Ask<typeof queues.readQueuesAction> = (input?: un
     read("readQueuesAction", input);
 export const readWireguardAction: Ask<typeof wireguard.readWireguardAction> = (input?: unknown) =>
     read("readWireguardAction", input);
+export const readStarlinkAction: Ask<typeof equipment.readStarlinkAction> = () =>
+    read("readStarlinkAction");

@@ -55,6 +55,8 @@ export interface DispatchInput {
     /** The pull request's head commit, kept so a screen can say what was reviewed. */
     headSha?: string | null;
     startedById?: string | null;
+    /** Names the request, so it opens one run however often it arrives. */
+    dispatchKey?: string;
     /** Which try this is on the fallback chain, and the run it followed. Absent
      *  on a first attempt, which is every run somebody asks for directly. */
     attempt?: number;
@@ -86,6 +88,7 @@ export async function dispatchRun(input: DispatchInput): Promise<DispatchResult>
     // A paused account starts nothing on its own (`agent-pause.ts`); like a
     // ceiling, it is a run correctly prevented rather than one that failed.
     if (pauseStops(input.trigger) && (await readAgentPause(input.repo.ownerId))) {
+        void reportRefusal(execution, input, { kind: "paused" });
         // i18n-ignore stored with the run and said in the reader's words by lib/agents/words.ts
         return { error: "Automatic runs are paused." };
     }
@@ -98,8 +101,11 @@ export async function dispatchRun(input: DispatchInput): Promise<DispatchResult>
         ownerId: input.repo.ownerId,
         repoFullName: input.repo.repoFullName
     });
-    // i18n-ignore stored with the run and said in the reader's words by lib/agents/words.ts
-    if (!verdict.allowed) return { error: verdict.reason ?? "A usage limit stopped this run." };
+    if (!verdict.allowed) {
+        void reportRefusal(execution, input, { kind: "usage-limit", resetsAt: verdict.resetsAt });
+        // i18n-ignore stored with the run and said in the reader's words by lib/agents/words.ts
+        return { error: verdict.reason ?? "A usage limit stopped this run." };
+    }
 
     // Automatic is settled now, so the run row, the context and the fallback
     // chain all name the model that actually runs.
@@ -115,6 +121,7 @@ export async function dispatchRun(input: DispatchInput): Promise<DispatchResult>
             "This model runs through Polaris, and GitHub's runners cannot reach this Polaris from the internet. Pick a model from an API key, or run this repository on your own runners.";
         return { error };
     }
+    let duplicate = false;
     const created = await createAgentRun({
         repoId: input.repo.id,
         trigger: input.trigger,
@@ -129,12 +136,18 @@ export async function dispatchRun(input: DispatchInput): Promise<DispatchResult>
         prNumber: input.prNumber ?? null,
         headSha: input.headSha ?? null,
         startedById: input.startedById ?? null,
+        dispatchKey: input.dispatchKey ?? null,
         onePerPull: input.onePerPull
     }).catch((caught: unknown) => {
         if (input.onePerPull && caught instanceof RunOpenError) return null;
+        if (input.dispatchKey && (caught as { code?: string }).code === "P2002") {
+            duplicate = true;
+            return null;
+        }
         throw caught;
     });
-    if (!created) return { busy: true };
+    // A duplicate request: somebody else already opened the run for it.
+    if (!created) return duplicate ? {} : { busy: true };
     const runId = created.id;
 
     try {
@@ -169,6 +182,22 @@ export async function dispatchRun(input: DispatchInput): Promise<DispatchResult>
             .update({ where: { id: input.repo.id }, data: { error: message } })
             .catch(() => undefined);
         return { runId, error: message };
+    }
+}
+
+/** Say a refused server review on its pull request. Loaded when needed, as the
+ *  status of a run is. Never throws. */
+async function reportRefusal(
+    execution: AgentExecution,
+    input: DispatchInput,
+    refusal: import("./run-status-comment").RunRefusal
+): Promise<void> {
+    if (execution !== "server" || !input.prNumber) return;
+    try {
+        const { reportRunRefused } = await import("./run-status-comment");
+        await reportRunRefused(input.repo.repoFullName, input.prNumber, refusal);
+    } catch (error) {
+        console.error(`[agent-runs] could not report a refused run:`, error);
     }
 }
 

@@ -157,6 +157,16 @@ describe("listing", () => {
         expect(rows.map((row) => row.kind).sort()).toEqual([...DEVICE_KINDS].sort());
     });
 
+    it("reads the system of a sign-in that recorded none from what it last sent", async () => {
+        const agent = "polaris-terminal/v0.2026.11.29.20.57.oss_00 (windows; x86_64)";
+        keys.push(
+            cliKey({ kind: "terminal", clientOs: "Unknown OS", lastUsedUserAgent: agent }),
+            cliKey({ kind: "terminal", clientOs: null, lastUsedUserAgent: null })
+        );
+        const rows = await listDeviceSessions(ADA, NOW);
+        expect(rows.map((row) => row.os)).toEqual(["Windows", "Unknown OS"]);
+    });
+
     it("names Companion for the deck sign-in it made, and a Stream Deck for every other", async () => {
         keys.push(
             cliKey({

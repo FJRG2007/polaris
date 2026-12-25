@@ -55,6 +55,19 @@ vi.mock("@/lib/polar/local-models/targets", async (actual) => ({
 vi.mock("@polaris/db", () => ({
     prisma: {
         modelMarketEntry: {
+            // The rows holding a repository's weights: its own Hub row.
+            findMany: vi.fn(async (args: { where: { weightsRepo: string } }) => [
+                {
+                    id: `huggingface:${args.where.weightsRepo}`,
+                    source: "huggingface",
+                    paramsB: null,
+                    contextTokens: null
+                }
+            ]),
+            update: vi.fn(async (args: unknown) => {
+                state.updates.push(args);
+                return {};
+            }),
             updateMany: vi.fn(async (args: unknown) => {
                 state.updates.push(args);
                 return { count: 1 };
@@ -233,12 +246,13 @@ describe("GET /api/polar/marketplace/local?facts=", () => {
         expect(body.models["example/Missing"]).toEqual({
             facts: null,
             refusal: "not-found",
-            fits: {}
+            fits: {},
+            measured: {}
         });
         expect(state.updates).toContainEqual(
             expect.objectContaining({
-                where: expect.objectContaining({ id: "huggingface:example/Tiny-8B-GGUF" }),
-                data: { contextTokens: 131_072 }
+                where: { id: "huggingface:example/Tiny-8B-GGUF" },
+                data: expect.objectContaining({ contextTokens: 131_072 })
             })
         );
     });

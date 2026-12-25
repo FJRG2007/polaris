@@ -35,7 +35,8 @@ const READS: Readonly<Record<string, (input: unknown) => Promise<unknown>>> = {
     listBackupsAction: system.listBackupsAction,
     readSitesAction: sites.readSitesAction,
     readQueuesAction: queues.readQueuesAction,
-    readWireguardAction: wireguard.readWireguardAction
+    readWireguardAction: wireguard.readWireguardAction,
+    readStarlinkAction: equipment.readStarlinkAction
 };
 
 export async function GET(

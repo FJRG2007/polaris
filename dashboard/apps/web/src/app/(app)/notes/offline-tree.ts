@@ -42,6 +42,8 @@ export interface NoteUpdatePayload {
     readonly title?: string;
     readonly pinned?: boolean;
     readonly archived?: boolean;
+    readonly icon?: string | null;
+    readonly cover?: string | null;
 }
 
 /** A row of the tree, with what this device still holds for it. */
@@ -190,11 +192,18 @@ export function localNote(
     };
 }
 
-/** The title and pin of an update, as a row takes them. */
-function changed(change: NoteUpdatePayload): { title?: string; pinned?: boolean } {
+/** The title, pin, icon and cover of an update, as a row (and the open note) takes them. */
+function changed(change: NoteUpdatePayload): {
+    title?: string;
+    pinned?: boolean;
+    icon?: string | null;
+    cover?: string | null;
+} {
     return {
         ...(change.title !== undefined ? { title: change.title } : {}),
-        ...(change.pinned !== undefined ? { pinned: change.pinned } : {})
+        ...(change.pinned !== undefined ? { pinned: change.pinned } : {}),
+        ...(change.icon !== undefined ? { icon: change.icon } : {}),
+        ...(change.cover !== undefined ? { cover: change.cover } : {})
     };
 }
 
@@ -245,4 +254,34 @@ export function failedPlacement(entries: readonly AppWrite[], noteId: string | n
             (entry) => entry.target === noteId && entry.kind !== NOTE_TEXT && entry.state === "failed"
         ) ?? null
     );
+}
+
+/**
+ * The shelves as the screen draws them: the server's page, the writes kept on
+ * this device (`kept`, from `withNoteWrites`), and the writes this page sent
+ * itself (`sent`) - on their way, or taken and not in the page yet.
+ *
+ * What this page sent is drawn as done, with no waiting mark: the screen does
+ * not wait on it. Refused, the write is taken out of `sent` and the row goes
+ * back to what it was.
+ */
+export function shelvesAsShown(
+    served: readonly ShelfData[],
+    kept: readonly AppWrite[],
+    sent: readonly AppWrite[]
+): ShelfData[] {
+    if (sent.length === 0) return withNoteWrites(served, kept);
+    const all = [...sent, ...kept].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    const waiting = new Set(kept.map((entry) => entry.target));
+    const mine = new Set(sent.map((entry) => entry.target));
+    return withNoteWrites(served, all).map((shelf) => ({
+        ...shelf,
+        notes: shelf.notes.map((note) => {
+            if (!mine.has(note.id) || waiting.has(note.id)) return note;
+            const done: { -readonly [K in keyof TreeNote]: TreeNote[K] } = { ...(note as TreeNote) };
+            delete done.offline;
+            delete done.unsent;
+            return done;
+        })
+    }));
 }

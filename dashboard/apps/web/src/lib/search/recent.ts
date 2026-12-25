@@ -16,6 +16,23 @@ import * as core from "@polaris/core";
 
 export const STORE_KEY = "polaris.search.recent";
 
+/** Pages that changed address. A remembered search still holding the old one
+ *  is pointed at the new one, so it never opens a page that is gone. */
+const MOVED: ReadonlyArray<readonly [RegExp, string]> = [
+    [
+        /^\/polar\/settings\/code-review\/([0-9a-f-]{36})(?=$|[/?#])/i,
+        "/polar/code-review/repositories/$1"
+    ],
+    [/^\/polar\/settings\/code-review(?=\?repo=)/, "/polar/code-review/repositories"],
+    [/^\/polar\/settings\/code-review(?=$|[/?#])/, "/polar/code-review"]
+];
+
+function current<T extends { href: string | null }>(entry: T): T {
+    const { href } = entry;
+    const moved = href ? MOVED.find(([old]) => old.test(href)) : undefined;
+    return href && moved ? { ...entry, href: href.replace(moved[0], moved[1]) } : entry;
+}
+
 function readStore(): core.RecentSearch[] {
     if (typeof window === "undefined") return [];
     let raw: string | null = null;
@@ -36,7 +53,7 @@ function readStore(): core.RecentSearch[] {
             const entry = core.recentSearchSchema.safeParse(item);
             const usedAt = (item as { usedAt?: unknown })?.usedAt;
             if (!entry.success || typeof usedAt !== "string") continue;
-            entries.push({ ...entry.data, usedAt });
+            entries.push(current({ ...entry.data, usedAt }));
         }
         return core.mergeRecentSearches(entries);
     } catch {
@@ -77,7 +94,7 @@ export function clearRecentSearches(): void {
 
 /** What to draw: this browser's list and the account's, newest wins. */
 export function mergeIntoStore(remote: readonly core.RecentSearch[]): core.RecentSearch[] {
-    const merged = core.mergeRecentSearches(readStore(), remote);
+    const merged = core.mergeRecentSearches(readStore(), remote.map(current));
     writeStore(merged);
     return merged;
 }

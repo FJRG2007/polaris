@@ -195,10 +195,73 @@ sourced mark instead of a redrawn icon - see `docs/notes/brand-pickers.md`.
 
 ## An add dialog refuses a repeat, not just its own save
 
-Every "add" screen that keeps a list - hosts, servers, router equipment and
-queues, VPN servers, webhooks, Drive limit overrides, and more - shares one
-comparison (`listEntryKey`/`findListed`) instead of each writing its own, with
-a server-side recheck on save; see `docs/notes/add-dialog-repeats.md`.
+Every "add" screen that keeps a list - hosts, servers, router equipment,
+router sites, router queues, WireGuard
+interfaces and peers, VPN servers, email senders, mail-server domains, NAS shares,
+network-filter devices, external analytics sites, notification destinations,
+task statuses, project and signed webhooks, and Drive limit overrides -
+shares one comparison instead of each writing its own:
+`listEntryKey`/`emailEntryKey`/`findListed` in `apps/web/src/lib/list-entry.ts`.
+An address compares with its scheme, host case, a trailing dot or slash and the
+scheme's default port ignored (`https://x/`, `x` and `http://x:80` are one
+entry); its path and query keep their case, since a webhook's token lives
+there. An email compares trimmed and lowercased.
+
+- **The dialog checks the list it already holds, as the value is typed**, and
+  keeps Add disabled on a match; `AlreadyListed`
+  (`apps/web/src/components/already-listed.tsx`) names the existing entry with
+  a "Show it" link that closes the dialog with focus on that entry's own row
+  (`listedRowId` plus `useRevealListed`), never back on the Add button. The
+  router's queue and WireGuard dialogs compare against the page's own list.
+- **A list whose values the page never holds asks the server instead, while
+  typing.** Notification destinations and both kinds of webhooks store their
+  target encrypted, so the dialog has nothing local to compare against;
+  `useServerListed` (same file) asks once typing pauses (350 ms), keyed by the
+  typed value, and drops an answer that arrives for a value already changed.
+  A failed ask reads as "not listed", since the save checks again regardless.
+  A passkey's name asks the same way for a different reason: the passkeys
+  table reads a page at a time from the server, so the dialog never holds
+  every name to compare against either - `passkeyNameTakenAction`
+  (`passkey-actions.ts`) answers it with `findPasskeyNamed`
+  (`lib/passkey-directory.ts`), which narrows by the name's longest word
+  before comparing whole (`passkeyNameKey`), bounded by the same
+  `LISTED_SCAN_LIMIT`, rather than going through `listEntryKey`/`findListed`.
+  A Drive limit override asks the server for the same reason - the admin
+  table reads a page at a time, filtered by a search, so the dialog never
+  holds the full list either - but its scope and subject already form a
+  unique key, so `driveOverrideListedAction` (`drive/settings/limits-actions.ts`)
+  answers with a direct lookup (`findOverride`, `lib/drive/limits-service.ts`)
+  instead of a scan.
+- **The server checks again on save**, because the dialog's list can be stale,
+  and for notification destinations and both kinds of webhooks it is the only
+  place a repeat can be caught at all - their URL is stored encrypted, so the
+  page never holds it. A check the database cannot do itself (the value is
+  encrypted, or the comparison is loose) reads the newest `LISTED_SCAN_LIMIT`
+  (500) rows instead of every one. A passkey's name is checked again by the
+  registration ceremony itself (`assertPasskeyNameFree`, `packages/auth/src/auth.ts`).
+  A Drive limit override's add path (`saveOverride`'s `adding` option,
+  `lib/drive/limits-service.ts`) inserts instead of upserting, and leans on
+  the scope/subject unique index itself - a clash raises
+  `DriveLimitRefused("listed")` from the constraint (Prisma code `P2002`),
+  never a scan. Router queues and WireGuard are re-read from the router itself
+  (`queue-service.ts`, `wireguard-service.ts`), the source of truth there.
+- **Adding or renaming an external analytics site runs inside a transaction
+  under a per-owner `pg_advisory_xact_lock`** (`analytics-service.ts`), with
+  the hostname check inside that lock, so two requests racing at once cannot
+  both pass.
+- **A task status's name is checked the same way, for the same loose-comparison
+  reason.** `refuseTakenStatusName` (`lib/tasks/space-service.ts`) takes a
+  per-space `pg_advisory_xact_lock` inside the create/update transaction, then
+  reads every status in the space - never `LISTED_SCAN_LIMIT`, since a space
+  holds only a handful - and compares by `statusNameKey`
+  (`lib/tasks/status-name.ts`: trimmed, case-folded), the same key the dialog's
+  `findListed` call uses. Renaming a status to the name it already has is not a
+  clash with itself, and an existing pair of statuses that already shared a
+  name from before this check existed is left alone until one of them is
+  renamed.
+- A new add dialog with a list of its own reuses this pair instead of writing
+  another comparison; `findListed` takes the entry's own `keyOf`, so a list of
+  objects - not bare strings - still compares through the same key.
 
 ## A password field fills itself in, one way
 
@@ -381,6 +444,15 @@ coming and makes the region jump once it does. `RowSkeletons`
 list of rows waiting on data; reach for it, or compose `Skeleton` from
 `@polaris/ui` directly, instead of a bare spinner - the chrome around the
 region still renders at once, only the data-shaped area gets the placeholder.
+A single picture's own equivalent is `ReservedImage`
+(`apps/web/src/components/reserved-image.tsx`): it reserves the picture's own
+aspect ratio once a size is known (the caller's box otherwise), pulses while it
+loads, and leaves the frame in place with its exported `ImageFailedMark`
+instead of the browser's broken-image icon when it cannot be fetched - used by
+chat's link cards and meeting attachments. `KeepableImage`
+(`chat/message-list.tsx`) keeps its own `<img>`, since it also drives a
+pending-send overlay and a local-copy swap, but imports the same
+`ImageFailedMark` so a sent picture that failed to load reads the same way.
 
 - A spinner next to a label (a button, a status line) is unaffected - this
   only refuses a loading branch that is a box holding a spinner and nothing
@@ -638,6 +710,54 @@ holds a session to them in `apps/web/src/lib/session-limits.ts` and
   (`apps/web/src/lib/session-seat-gate.ts`); both screens re-ask the guard
   itself before rendering, so a session the guard would hold for any other
   reason (a lock, a pending approval) is never shown one of these instead.
+
+## A passkey or key sign-in only proves itself once
+
+"Signed in with a passkey" is noted on the account (`UserSecurity`), not the
+session, because the note is written before the session exists. Anything that
+reads it has to make sure it is read by the one session it was meant for, or an
+unrelated sign-in racing at the same moment could inherit somebody else's proof.
+
+- **`takeSignInRecord`** (`packages/auth/src/sign-in-record.ts`) only honors a
+  noted `"passkey"` for the session whose request proved it
+  (`pendingSignInSessionId`), or a replacement session collecting it during
+  session rotation, and only when that replacement asks from the same address
+  the record was carried to (`carrySignInRecord`'s `pendingCarriedIp`). Every
+  other session reading the note gets `null`, never the passkey it did not earn.
+- **The instance-wide "requires a passkey" policy accepts more than a literal
+  passkey sign-in.** `sessionMeetsKeyRequirement` (`packages/auth/src/security.ts`)
+  also passes a session that a key-signed session vouched for - approving a new
+  device from the short sign-in code is a `"qr-code"` sign-in, and
+  `keyVouchedBy` (`apps/web/src/lib/session-guard.ts`) looks up whether the
+  approving session itself opened with a key, read once right after approval
+  and then kept on the new session's own row so it survives the approving
+  device signing out later. **Advanced protection never calls this** - it keeps
+  calling the stricter `sessionOpenedWithPasskey` through
+  `advancedProtectionOwesKey`, because it asks for the key again on every
+  device, vouched or not.
+- **A spent backup code does not sign anything in.** `spendBackupCodeForKeyAction`
+  (`apps/web/src/app/oauth/security-key/actions.ts`) only opens a
+  `KEY_RECOVERY_WINDOW_MS` (15-minute) window on the session's own row
+  (`keyRecoveryAt`), during which `refuseProtectedEndpoint` lets that session
+  register a new passkey despite still owing one. Registering one closes the
+  window for every session of the account (`closeKeyRecovery` in `auth.ts`),
+  not only the one that opened it. Rate-limited per account and per address, and
+  refused outright for an account enrolled in advanced protection, which treats
+  a backup code the same as a phished password: not proof of the key.
+- **Polaris Desktop finishes a sign-in in the system browser**, not its own
+  window, because a passkey the browser's password manager holds and the
+  address a passkey was registered for are both out of the app's reach. It
+  follows RFC 8252 (native-app OAuth) with PKCE (RFC 7636):
+  `clients/desktop/src/main/browser-sign-in.ts` keeps a verifier and sends only
+  its SHA-256 challenge and a random state to `/oauth/desktop`; the browser
+  mints a one-time code bound to the approving session
+  (`apps/web/src/lib/desktop-sign-in.ts`, a `DesktopSignInGrant` row, 2-minute
+  TTL, spent on the first attempt whether or not the verifier matches); the
+  app's own window trades it at `/api/desktop/sign-in`. That route only answers
+  a request carrying the app's own header with no browser `Origin` - a page
+  cannot add either - so it cannot be used to sign a visitor's browser into
+  somebody else's account. The new session is given the approving session's own
+  sign-in method, so a passkey proved in the browser still counts as one here.
 
 ## This machine
 

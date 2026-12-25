@@ -33,7 +33,7 @@ import { useStepUpGate } from "@/components/use-step-up-gate";
 import type { PasskeySummary, PasskeyView } from "@/lib/passkey-directory";
 import { useServerListed } from "@/components/already-listed";
 import { Feedback, type SettingLock } from "./setting-card";
-import { Plus } from "lucide-react";
+import { ExternalLink, Plus, ShieldCheck } from "lucide-react";
 import type { Page } from "@/lib/pagination/cursor";
 import { PasskeysTable } from "./passkeys-table";
 import { PasskeyToggleDialog } from "./passkey-toggle-dialog";
@@ -87,6 +87,9 @@ function nameProblem(t: NamespaceTranslator<"accountSecurity">, name: string): s
         return t("passkeys.nameTooLong", { max: PASSKEY_NAME_MAX });
     return null;
 }
+
+/** The key maker's own store, checked to be on its own domain. */
+const SECURITY_KEY_STORE = "https://www.yubico.com/store/";
 
 export function PasskeysCard({
     summary,
@@ -271,6 +274,31 @@ export function PasskeysCard({
                     <p className={settingType.hint}>
                         {t("passkeys.noneHere", { host: here?.host ?? "" })}
                     </p>
+                )}
+
+                {summary.hasSecurityKey === false && (
+                    <div className="flex items-start gap-3 rounded-lg bg-muted/40 p-3">
+                        <ShieldCheck
+                            className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+                            aria-hidden
+                        />
+                        <div className="min-w-0">
+                            <p className={settingType.body}>{t("passkeys.hardware.title")}</p>
+                            <p className={settingType.hint}>{t("passkeys.hardware.body")}</p>
+                            <a
+                                className={cn(
+                                    settingType.hint,
+                                    "mt-1 inline-flex items-center gap-1 underline underline-offset-2 hover:text-foreground"
+                                )}
+                                href={SECURITY_KEY_STORE}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                            >
+                                {t("passkeys.hardware.buy")}
+                                <ExternalLink className="size-3 shrink-0" aria-hidden />
+                            </a>
+                        </div>
+                    </div>
                 )}
                 <PasskeyElsewhere host={place} />
 
