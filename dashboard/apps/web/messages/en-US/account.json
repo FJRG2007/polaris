@@ -2632,7 +2632,8 @@
                 "noRelease": "There is no TV update to install yet.",
                 "notATv": "That TV is not connected to your account.",
                 "tooMany": "Too many update requests. Wait a minute."
-            }
+            },
+            "updateToShow": "Update this TV to show your screen or files on it."
         },
         "catalog": {
             "title": "Themes and add-ons",

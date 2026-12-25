@@ -15,13 +15,15 @@ export interface TvCaller {
     readonly keyId: string;
 }
 
-export async function tvCaller(request: Request): Promise<TvCaller | Response> {
+/** `bucket` gives a route that is asked on its own rhythm a throttle of its own,
+ *  so it cannot use up the one the TV's other calls share. */
+export async function tvCaller(request: Request, bucket = ""): Promise<TvCaller | Response> {
     const principal = await authenticateApiKey(request, { tv: true });
     if (!principal || principal.kind !== "tv") {
         const t = translatorFor("en-US", "api");
         return Response.json({ error: t("errors.unauthorized") }, { status: 401 });
     }
-    const throttle = await rateLimit(`tv:${principal.keyId}`, LIMIT, WINDOW_MS);
+    const throttle = await rateLimit(`tv${bucket}:${principal.keyId}`, LIMIT, WINDOW_MS);
     if (!throttle.ok) {
         return new Response(null, {
             status: 429,
