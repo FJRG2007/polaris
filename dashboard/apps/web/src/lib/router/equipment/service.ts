@@ -47,6 +47,8 @@ export const EQUIPMENT_KEY = "router.equipment";
 
 export const planKey = (routerId: string) => `router.equipment.networks.${routerId}`;
 export const wanKey = (routerId: string) => `router.equipment.wan.${routerId}`;
+/** The sealed PPPoE passwords of one router's lines. */
+export const pppoeKey = (routerId: string) => `router.equipment.pppoe.${routerId}`;
 /** Who made a router's saved internet lines: a person, or Polaris on its own. */
 export const wanMakerKey = (routerId: string) => `router.equipment.wan-maker.${routerId}`;
 export const wifiKey = (routerId: string) => `router.equipment.wifi.${routerId}`;
@@ -75,6 +77,7 @@ export type EquipmentRefusalCode =
     | "wifiPassword"
     | "wifiBreached"
     | "wanNoGateway"
+    | "pppoePassword"
     | "wanProbeIsDns"
     | "wifiNeedsTrunk"
     | "noBridge"
@@ -369,6 +372,7 @@ export async function removeEquipment(id: string): Promise<StoredEquipment> {
                 ? [
                       planKey(id),
                       wanKey(id),
+                      pppoeKey(id),
                       wifiKey(id),
                       clientsKey(id),
                       policiesKey(id),
