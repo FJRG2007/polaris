@@ -1,4 +1,4 @@
 -- AlterTable
-ALTER TABLE "PlaceDevice" ADD COLUMN "offlineSince" TIMESTAMP(3),
-ADD COLUMN "offlineReportedAt" TIMESTAMP(3),
-ADD COLUMN "backSince" TIMESTAMP(3);
+ALTER TABLE "PlaceDevice" ADD COLUMN IF NOT EXISTS "offlineSince" TIMESTAMP(3),
+ADD COLUMN IF NOT EXISTS "offlineReportedAt" TIMESTAMP(3),
+ADD COLUMN IF NOT EXISTS "backSince" TIMESTAMP(3);
