@@ -235,6 +235,7 @@
         "off": "No",
         "volume": "Volumen",
         "lookSensitivity": "Sensibilidad",
+        "invertY": "Invertir eje vertical",
         "soundOn": "Con sonido",
         "noAudio": "{surface, select, app {El sonido no está disponible en esta app.} other {El sonido no está disponible en este navegador.}}",
         "callMute": "Silenciar micrófono",
@@ -270,6 +271,7 @@
     "shooter": {
         "hint": "Clic derecho para apuntar, izquierdo para disparar, R recarga, rueda o G cambia de arma",
         "reloading": "Recargando",
+        "lookHint": "Haz clic para mirar alrededor",
         "wasted": "Has caído",
         "picked": "{weapon} recogida",
         "wanted": "Nivel de búsqueda {level} de 5",
