@@ -67,8 +67,7 @@ export type PortalRefusalCode =
     | "router"
     | "mode"
     | "account"
-    | "limited"
-    | "code";
+    | "limited";
 
 export class PortalRefusal extends Error {
     constructor(readonly code: PortalRefusalCode) {
