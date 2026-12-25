@@ -7,6 +7,7 @@
  * elsewhere, a wrong link) says so with the way back instead of an empty page.
  */
 
+import type { EquipmentList } from "../first-list";
 import Link from "next/link";
 import { useEffect, type ReactNode } from "react";
 import * as ui from "@polaris/ui";
@@ -17,9 +18,17 @@ import { providerOf } from "@/lib/router/equipment/providers";
 import { RouterDeviceProvider, useRouterDevice } from "./router-device";
 import { ROUTER_SECTIONS, routerPath } from "./sections";
 
-export function RouterShell({ routerId, children }: { routerId: string; children: ReactNode }) {
+export function RouterShell({
+    routerId,
+    initial,
+    children
+}: {
+    routerId: string;
+    initial?: EquipmentList;
+    children: ReactNode;
+}) {
     return (
-        <RouterDeviceProvider routerId={routerId}>
+        <RouterDeviceProvider routerId={routerId} initial={initial}>
             <Frame>{children}</Frame>
         </RouterDeviceProvider>
     );

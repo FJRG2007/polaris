@@ -20,7 +20,7 @@
         "zod": "4.6.7"
     },
     "devDependencies": {
-        "@types/react": "19.3.3",
+        "@types/react": "19.3.4",
         "@types/react-dom": "19.3.0",
         "autoprefixer": "10.6.1",
         "marked": "12.0.2",

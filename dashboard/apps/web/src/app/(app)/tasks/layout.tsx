@@ -18,6 +18,7 @@ import { TasksLiveRefresh } from "./live-refresh";
 import { Messages } from "@/components/i18n/messages";
 import { PlainNames } from "@/components/person-name";
 import { PlaceRecorder } from "@/components/place-recorder";
+import { TasksPhoneShell } from "./phone/phone-shell";
 
 export default function TasksLayout({ children }: { children: ReactNode }) {
     return (
@@ -29,7 +30,7 @@ export default function TasksLayout({ children }: { children: ReactNode }) {
                     front door is opening on a task somebody deleted. The list it
                     lives in is what comes back. */}
                 <PlaceRecorder appId="tasks" root="/tasks" skip={["/tasks/t/"]} />
-                {children}
+                <TasksPhoneShell>{children}</TasksPhoneShell>
             </PlainNames>
         </Messages>
     );

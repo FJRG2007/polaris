@@ -19,6 +19,7 @@
  * dropdown close is what makes a task manager feel slow.
  */
 
+import { usePhone } from "@/components/use-phone";
 import * as actions from "./actions";
 import { tagColorFor } from "./pickers";
 import { useAutosave } from "./autosave";
@@ -41,9 +42,10 @@ import { ImprovableRichText } from "@/components/polar/improvable-rich-text";
 import { settleTagIds, useTagCreation, withCreatedTags } from "./tag-creation";
 import { taskOverlay, useLatest, wouldChange, type TaskOverlay } from "./optimistic";
 import { ChecklistSection, DependencySection, SubtaskSection } from "./task-subwork";
-import { Bell, BellOff, Loader2, MoreHorizontal, Repeat, Share2 } from "lucide-react";
+import { Bell, BellOff, Loader2, MoreHorizontal, Repeat, Share2, ArrowLeft
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import {
+import { SegmentedControl, DialogClose, cn,
     Button,
     ConfirmDeleteDialog,
     Dialog,
@@ -130,6 +132,8 @@ export function TaskPanel({
     const t = useTranslations("tasksDetail");
     const tt = useTranslations("tasks");
     const auto = useAutosave();
+    const phone = usePhone();
+    const [pane, setPane] = useState<"details" | "comments">("details");
     const [detail, setDetail] = useState<TaskDetail | null>(null);
     usePolarContext(
         detail
@@ -190,6 +194,8 @@ export function TaskPanel({
     shownDetail.current = detail;
 
     useEffect(() => setOpenId(taskId), [taskId]);
+    // Another task opens on its details.
+    useEffect(() => setPane("details"), [openId]);
 
     const load = useCallback((id: string) => {
         startLoading(async () => {
@@ -446,6 +452,8 @@ export function TaskPanel({
                 its two columns were laid out for. The header keeps clear of the
                 dialog's close button rather than sliding under it. */}
             <DialogContent
+                // A phone closes it with the arrow at its top start instead.
+                showClose={!phone || !task}
                 className="flex max-h-[92vh] w-[min(72rem,96vw)] max-w-[min(72rem,96vw)] flex-col gap-0 overflow-hidden p-0"
                 // A field being renamed in place takes its own Escape - it puts the
                 // old name back - and the dialog hears the key before the field
@@ -476,7 +484,17 @@ export function TaskPanel({
 
                 {task && (
                     <>
-                        <header className="flex flex-wrap items-center gap-2 border-b border-border py-3 ps-5 pe-14">
+                        <header className="flex flex-wrap items-center gap-2 border-b border-border py-3 pe-14 ps-5 max-sm:pe-3 max-sm:ps-2 max-sm:pt-0">
+                            {phone && (
+                                <DialogClose
+                                    data-swipe-back=""
+                                    aria-label={tt("phone.close")}
+                                    title={tt("phone.close")}
+                                    className="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground active:bg-muted"
+                                >
+                                    <ArrowLeft className="size-5 rtl:rotate-180" aria-hidden="true" />
+                                </DialogClose>
+                            )}
                             <span className="font-mono text-xs text-muted-foreground">
                                 {task.reference}
                             </span>
@@ -639,8 +657,28 @@ export function TaskPanel({
 
                         {/* Each column scrolls on its own so a long thread cannot
                             carry the properties off the screen. */}
-                        <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto overscroll-contain md:grid-cols-[minmax(0,1fr)_24rem] md:overflow-hidden">
-                            <div className="flex flex-col gap-6 p-5 md:overflow-y-auto overscroll-contain">
+                        {phone && (
+                            <div className="flex shrink-0 justify-center border-b border-border py-2">
+                                <SegmentedControl
+                                    value={pane}
+                                    onValueChange={setPane}
+                                    aria-label={tt("phone.panes")}
+                                    options={[
+                                        { value: "details", label: tt("phone.details") },
+                                        { value: "comments", label: tt("phone.comments") }
+                                    ]}
+                                />
+                            </div>
+                        )}
+                        <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto overscroll-contain md:grid-cols-[minmax(0,1fr)_24rem] md:overflow-hidden max-sm:flex max-sm:flex-col max-sm:overflow-hidden">
+                            {/* Both panes stay mounted, so a half-written comment
+                                survives a look at the details. */}
+                            <div
+                                className={cn(
+                                    "flex flex-col gap-6 p-5 md:overflow-y-auto overscroll-contain max-sm:min-h-0 max-sm:flex-1 max-sm:overflow-y-auto",
+                                    phone && pane !== "details" && "hidden"
+                                )}
+                            >
                                 <DialogTitle asChild>
                                     <TaskNameField
                                         defaultValue={task.name}
@@ -809,7 +847,12 @@ export function TaskPanel({
                                 />
                             </div>
 
-                            <aside className="flex min-h-0 flex-col border-t border-border md:border-s md:border-t-0">
+                            <aside
+                                className={cn(
+                                    "flex min-h-0 flex-col border-t border-border md:border-s md:border-t-0 max-sm:flex-1 max-sm:border-t-0",
+                                    phone && pane !== "comments" && "hidden"
+                                )}
+                            >
                                 <ActivityStream
                                     taskId={task.id}
                                     comments={view?.comments ?? []}

@@ -7,6 +7,7 @@
  * approved devices" is the one a renamed device cannot get past.
  */
 
+import * as reads from "../../reads";
 import { useState } from "react";
 import * as ui from "@polaris/ui";
 import { ChevronDown, Download } from "lucide-react";
@@ -71,7 +72,7 @@ export function NetworkAccess({
     const [confirm, confirmElement] = useConfirm();
     const read = useVpnRead(
         `router:access:${routerId}:${networkId}`,
-        () => actions.readNetworkAccessAction({ routerId, networkId }),
+        () => reads.readNetworkAccessAction({ routerId, networkId }),
         t("errors.generic")
     );
     const view = read.data;
