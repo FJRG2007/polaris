@@ -449,6 +449,7 @@ A new folder is for a subject with several reports, never for one. A report left
 | [BUG-0463](infrastructure/BUG-0463-iot-devices-dropped-unnoticed.md) | Most IoT devices left the network and Polaris neither noticed nor said why | infrastructure | Places, Router | Open | dashboard/apps/places/src/lib/reachability.ts | 2026-12-25 |
 | [BUG-0456](dashboard/BUG-0456-guest-portal-code-and-sign-in-refused.md) | The guest portal refused every code, and its account sign-in was not Polaris's | dashboard | Router (guest portal) | Fixed, watching | dashboard/apps/web/src/lib/router/portal/service.ts | 2026-12-25 |
 | [BUG-0459](chat/BUG-0459-sealed-link-cards-no-cover.md) | link previews stop showing in end-to-end encrypted conversations | chat | Chat; link cards | Fixed, not exercised in a browser | dashboard/apps/web/src/lib/chat/e2ee/sealed-chat.ts | 2026-12-25 |
+| [BUG-0460](polar/BUG-0460-codex-session-stuck-on-starting.md) | A Codex session in Polar stayed on "Starting" | polar | Polar (Code) | Fixed, watching | dashboard/packages/core/src/agent-clis.ts | 2026-12-25 |
 | ID | Title | Category | Area | Status | Location | Reported |
 | -- | ----- | -------- | ---- | ------ | -------- | -------- |
 | [BUG-0433](desktop-and-clients/BUG-0433-comet-opens-off-center-on-a-wide-display.md) | Comet sometimes opened far to the right of the screen, over another app | desktop-and-clients | Desktop app | Fixed, watching | clients/desktop/src/main/launcher.ts, clients/desktop/src/main/launcher-placement.ts | 2026-12-20 |
