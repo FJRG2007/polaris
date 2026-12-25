@@ -109,6 +109,12 @@ export interface ShowView {
     readonly reason: Show["reason"];
     readonly page: number | null;
     readonly pages: number | null;
+    readonly media: ShowMedia | null;
+    readonly step: number | null;
+    /** Controls the TV has not collected and applied yet. */
+    readonly pending: number;
+    /** Since it was sent, for the presenter's clock whatever this device's says. */
+    readonly elapsedMs: number;
 }
 
 /** A show in the shape the cast remote already draws. */
@@ -124,7 +130,11 @@ export function showView(show: Show): ShowView {
         kind: show.content.kind,
         reason: show.reason,
         page: show.page,
-        pages: show.pages
+        pages: show.pages,
+        media: show.content.kind === "file" ? show.content.media : null,
+        step: show.step,
+        pending: show.pending.length,
+        elapsedMs: Math.max(0, Date.now() - show.createdAt)
     };
 }
 
@@ -161,6 +171,24 @@ export async function showSource(input: {
         kind: "file",
         media: shown,
         source: input.source
+    });
+}
+
+/** Sends a presentation made in Polaris that the person can open. */
+export async function showOffice(input: {
+    readonly userId: string;
+    readonly keyId: string;
+    readonly documentId: string;
+}): Promise<ShowView> {
+    const tv = await ownTv(input.userId, input.keyId);
+    // Loaded on use: it brings the whole session and office layers with it.
+    const { readOfficeDeck } = await import("./office-deck");
+    const found = await readOfficeDeck(input.userId, input.documentId);
+    if (!found) throw new ShowRefusal("cannotRead");
+    return put(input.userId, tv, found.title.slice(0, 200), {
+        kind: "file",
+        media: "slides",
+        source: { kind: "office", documentId: input.documentId }
     });
 }
 
@@ -298,6 +326,10 @@ export function showMediaResponse(show: Show, request: Request): Promise<Respons
         return Promise.resolve(new Response("Not found", { status: 404 }));
     }
     const source = show.content.source;
+    // A Polaris presentation has no file: its slides are built by `./deck`.
+    if (source.kind === "office") {
+        return Promise.resolve(new Response("Not found", { status: 404 }));
+    }
     return source.kind === "upload"
         ? readUpload(source.id, request)
         : readSource(show.userId, source, request);

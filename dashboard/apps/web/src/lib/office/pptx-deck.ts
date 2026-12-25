@@ -27,7 +27,7 @@
  * same deck in PowerPoint, and far smaller than the difference this replaces.
  */
 
-import { openPptx, makeMediaResolvers } from "@polaris/pptx";
+import { openPptx, makeMediaResolvers, getSlideNotes } from "@polaris/pptx";
 import { buildRenderSlide, type RenderSlide } from "@polaris/pptx-render";
 
 /** What a deck comes back as: one entry per page, in order. */
@@ -50,6 +50,8 @@ export interface RenderedDeck {
      * to it.
      */
     readonly places: readonly Readonly<Record<string, number>>[];
+    /** Each page's speaker notes, "" where there are none. */
+    readonly notes: readonly string[];
 }
 
 /** The width the slides are built for. Geometry is resolved against it, so a
@@ -96,5 +98,6 @@ export async function renderPptxDeck(
             })
         );
     }
-    return { slides, places };
+    const notes = opened.deck.slides.map((slide) => getSlideNotes(opened.archive, slide.path));
+    return { slides, places, notes };
 }

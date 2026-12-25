@@ -13,12 +13,15 @@
 import { useEffect, useRef, useState } from "react";
 import { clearWindowControls } from "@polaris/ui";
 import { callServerUrl } from "@/app/(app)/chat/call-address";
-import type { ShowCommand, ShowKind, ShowMedia, ShowReport } from "@/lib/tv/show/shows";
+import type { Player } from "./player";
+import { TvSlides } from "./tv-slides";
+import type { ShowCommand, ShowKind, ShowMedia } from "@/lib/tv/show/shows";
 
 interface Words {
     readonly opening: string;
     readonly waiting: string;
     readonly failed: string;
+    readonly end: string;
 }
 
 interface Opened {
@@ -28,15 +31,10 @@ interface Opened {
     readonly call: { url: string; token: string } | null;
 }
 
-/** What the thing on screen offers the loop: its state, and what it can be told. */
-interface Player {
-    report: () => ShowReport;
-    /** False while it cannot act on it yet: the command is then asked again. */
-    run: (command: ShowCommand) => boolean;
-}
-
 const MEDIA_URL = "/api/tv/show/media";
 const SYNC_MS = 1_000;
+/** A presenter pressing next expects the room to see it at once. */
+const SLIDES_SYNC_MS = 400;
 const SEEK_S = 10;
 const FAILED_MS = 6_000;
 
@@ -101,7 +99,12 @@ export function TvShowView({ words }: { words: Words }) {
             } catch {
                 // A dropped packet: the next check-in says the same again.
             }
-            if (live) timer = setTimeout(() => void tick(), SYNC_MS);
+            if (live) {
+                timer = setTimeout(
+                    () => void tick(),
+                    opened.media === "slides" ? SLIDES_SYNC_MS : SYNC_MS
+                );
+            }
         };
         void tick();
         return () => {
@@ -126,6 +129,8 @@ export function TvShowView({ words }: { words: Words }) {
                 <Picture title={opened.title} player={player} onFail={setFailed} />
             ) : opened.media === "pdf" ? (
                 <Pages player={player} onFail={setFailed} />
+            ) : opened.media === "slides" ? (
+                <TvSlides player={player} end={words.end} onFail={setFailed} />
             ) : (
                 <Playing opened={opened} player={player} />
             )}
