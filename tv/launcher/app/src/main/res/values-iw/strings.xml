@@ -154,4 +154,8 @@
     <string name="clock_format_system">מערכת</string>
     <string name="clock_format_12">12 שעות</string>
     <string name="clock_format_24">24 שעות</string>
+    <string name="now_playing_row">מתנגן עכשיו</string>
+    <string name="now_playing_about">צפייה ושליטה מ-Polaris במה שמתנגן</string>
+    <string name="now_playing_needs_access">לחצו כדי לאשר ל-Polaris TV גישה להתראות</string>
+    <string name="now_playing_no_screen">בטלוויזיה הזו אין מסך לגישה להתראות. ב-Polaris Desktop, התקינו שוב את Polaris TV בטלוויזיה הזו והגדירו אותו כמערכת הטלוויזיה.</string>
 </resources>

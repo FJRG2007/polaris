@@ -2554,17 +2554,18 @@
             "nowPlaying": {
                 "title": "Reproduciendo",
                 "untitled": "Sin título",
-                "playing": "Reproduciendo",
+                "playing": "En curso",
                 "paused": "En pausa",
                 "buffering": "Cargando",
-                "play": "Reproducir",
+                "play": "Iniciar",
                 "pause": "Pausar",
-                "back": "Retroceder 10 segundos",
+                "back": "Atrás 10 segundos",
                 "forward": "Avanzar 10 segundos",
                 "stop": "Detener",
                 "position": "Posición",
                 "gone": "Eso ya no se está reproduciendo en la tele.",
-                "failed": "No se pudo contactar con la tele. Vuelve a intentarlo."
+                "failed": "No se pudo contactar con la tele. Vuelve a intentarlo.",
+                "lost": "Sin conexión. Reintentando."
             },
             "openRemote": "Abrir mando",
             "back": "Ir a dispositivos",

@@ -10,6 +10,7 @@
  */
 
 import { prisma } from "@polaris/db";
+import type * as core from "@polaris/core";
 import { host } from "@polaris/app-host";
 import { requireNearby } from "./nearby";
 import { ANDROID_TV } from "./drivers/tv";
@@ -73,16 +74,17 @@ export async function commandNowPlaying(
     viewer: SessionUser,
     installedAppId: string,
     deviceId: string,
-    command: NowPlayingCommand
+    command: NowPlayingCommand,
+    /** Where the browser says it is, for a grant fenced to the place. */
+    where: core.ReportedLocation | null = null
 ): Promise<boolean> {
     const lent = await requireDeviceControl(viewer, deviceId, "press");
-    // A grant fenced to the place needs a location, which this press does not carry.
     if (lent?.nearbyMeters) {
         const device = await prisma.placeDevice.findFirst({
             where: { id: deviceId, installedAppId },
             select: { placeId: true }
         });
-        await requireNearby(lent.nearbyMeters, device?.placeId ?? null, null);
+        await requireNearby(lent.nearbyMeters, device?.placeId ?? null, where);
     }
     for (const key of await tvKeys(viewer, installedAppId, deviceId)) {
         if (!(await host.tvPlayback.sendPlaybackCommand(key, command))) continue;

@@ -21,7 +21,8 @@ vi.mock("@polaris/app-host", async () => ({
 }));
 vi.mock("../../../places/src/lib/drivers/tv", () => ({ ANDROID_TV: "androidtv" }));
 vi.mock("../../../places/src/lib/sharing", () => sharing);
-vi.mock("../../../places/src/lib/nearby", () => ({ requireNearby: vi.fn() }));
+const requireNearby = vi.hoisted(() => vi.fn());
+vi.mock("../../../places/src/lib/nearby", () => ({ requireNearby }));
 vi.mock("../../../places/src/lib/device-accounts", () => ({
     listAccountAddresses: async () => [{ id: "acc", addresses: [{ value: "192.168.1.20" }] }]
 }));
@@ -84,6 +85,21 @@ describe("now playing on a television of Places", () => {
             commandNowPlaying(viewer, "install", "tv1", { name: "play", app: session.app })
         ).resolves.toBe(true);
         await expect(tvPlaying.collect("key", 0)).resolves.toHaveLength(1);
+    });
+
+    it("checks a fenced press against where the browser says it is", async () => {
+        sharing.requireDeviceControl.mockResolvedValue({
+            id: "grant",
+            subjectType: "place.device",
+            subjectId: "tv1",
+            nearbyMeters: 100
+        });
+        requireNearby.mockRejectedValue(new Error("not there"));
+        const where = { latitude: 1, longitude: 2, accuracy: 10 };
+        const press = { name: "play" as const, app: session.app };
+        await expect(commandNowPlaying(viewer, "install", "tv1", press, where)).rejects.toThrow();
+        expect(requireNearby.mock.calls[0]![2]).toEqual(where);
+        await expect(tvPlaying.collect("key", 0)).resolves.toEqual([]);
     });
 
     it("finds nothing on a TV that is not an Android TV", async () => {

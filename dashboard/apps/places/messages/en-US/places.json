@@ -2564,7 +2564,8 @@
                 "stop": "Stop",
                 "position": "Position",
                 "gone": "That is no longer playing on the TV.",
-                "failed": "The TV could not be reached. Try again."
+                "failed": "The TV could not be reached. Try again.",
+                "lost": "Connection lost. Retrying."
             },
             "openRemote": "Open remote",
             "back": "Back to devices",

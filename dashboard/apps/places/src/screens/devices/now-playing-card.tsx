@@ -11,6 +11,7 @@
 
 import { usePlacesT } from "../use-places-t";
 import { Button, Slider } from "@polaris/ui";
+import { whereNow } from "@polaris/core";
 import * as actions from "./now-playing-actions";
 import * as kinds from "../../lib/now-playing-kinds";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -18,8 +19,14 @@ import { Pause, Play, RotateCcw, RotateCw, Square, Tv } from "lucide-react";
 
 const REFRESH_MS = 5_000;
 const TICK_MS = 500;
-/** How soon after a press the television is asked what it did. */
-const SETTLE_MS = 1_200;
+/** How long after an accepted press the television is asked what it did. It
+ *  reports at most every 2.5 s, so an earlier answer still says the old state. */
+const SETTLE_MS = 3_500;
+/** Reads that may go unanswered before the card stops looking live. */
+const FAILURES_MAX = 2;
+
+const itemOf = (playing: kinds.NowPlaying) =>
+    [playing.app, playing.title, playing.subtitle].join("\n");
 
 interface Held {
     readonly playing: kinds.NowPlaying;
@@ -32,27 +39,47 @@ export function NowPlayingCard({ deviceId }: { deviceId: string }) {
     const [now, setNow] = useState(() => Date.now());
     const [drag, setDrag] = useState<number | null>(null);
     const [error, setError] = useState("");
+    /** The television stopped answering: what is drawn is old. */
+    const [lost, setLost] = useState(false);
     const artwork = useRef<{ id: string; src: string } | null>(null);
-    /** Counts presses, so an answer asked before one does not undo what it shows. */
+    /** Counts presses, so only the last one decides when to listen again. */
     const presses = useRef(0);
+    /** An answer asked before this does not know about the last press. */
+    const listenAt = useRef(0);
+    const failures = useRef(0);
+    const item = useRef<string | null>(null);
 
     const read = useCallback(async () => {
-        const asked = presses.current;
+        const asked = Date.now();
+        /** `atOnce` for a refusal; a request that got lost is given one more try. */
+        const fail = (atOnce: boolean) => {
+            failures.current += 1;
+            if (!atOnce && failures.current < FAILURES_MAX) return;
+            setNow(Date.now());
+            setDrag(null);
+            setLost(true);
+        };
         try {
             const answer = await actions.nowPlayingAction({
                 deviceId,
                 artworkId: artwork.current?.id ?? null
             });
-            if (asked !== presses.current || answer.playing === undefined) return;
+            if (answer.playing === undefined) return fail(true);
+            failures.current = 0;
+            if (asked < listenAt.current) return;
             const playing = answer.playing;
             if (playing?.artwork && playing.artworkId) {
                 artwork.current = { id: playing.artworkId, src: playing.artwork };
             }
+            const next = playing ? itemOf(playing) : null;
+            if (next !== item.current) setError("");
+            item.current = next;
             const at = Date.now();
             setNow(at);
+            setLost(false);
             setHeld(playing ? { playing, at } : null);
         } catch {
-            // The dashboard did not answer: what was drawn stays until it does.
+            fail(false);
         }
     }, [deviceId]);
 
@@ -70,7 +97,7 @@ export function NowPlayingCard({ deviceId }: { deviceId: string }) {
         };
     }, [read]);
 
-    const moving = held?.playing.state === "playing";
+    const moving = !lost && held?.playing.state === "playing";
     useEffect(() => {
         if (!moving) return;
         const timer = setInterval(() => setNow(Date.now()), TICK_MS);
@@ -87,8 +114,9 @@ export function NowPlayingCard({ deviceId }: { deviceId: string }) {
 
     /** Draws what the press should do at once, and puts it back if it was refused. */
     const send = async (command: kinds.NowPlayingCommand, next: Partial<kinds.NowPlaying>) => {
-        presses.current += 1;
+        const press = ++presses.current;
         const at = Date.now();
+        listenAt.current = Number.POSITIVE_INFINITY;
         setError("");
         setNow(at);
         if (command.name !== "stop") {
@@ -96,7 +124,16 @@ export function NowPlayingCard({ deviceId }: { deviceId: string }) {
         }
         let refused: string;
         try {
-            refused = (await actions.nowPlayingCommandAction(deviceId, command)).error ?? "";
+            let answer = await actions.nowPlayingCommandAction(deviceId, command);
+            // As with any press on a grant fenced to the place: the location is
+            // asked for only once the server says it needs it.
+            if (answer.nearby === "unasked") {
+                const where = await whereNow();
+                if (where) {
+                    answer = await actions.nowPlayingCommandAction(deviceId, command, where);
+                }
+            }
+            refused = answer.error ?? "";
         } catch {
             refused = t("devicePanel.tv.nowPlaying.failed");
         }
@@ -104,7 +141,10 @@ export function NowPlayingCard({ deviceId }: { deviceId: string }) {
             setError(refused);
             setHeld(held);
         }
-        setTimeout(() => void read(), SETTLE_MS);
+        if (press !== presses.current) return;
+        const wait = refused ? 0 : SETTLE_MS;
+        listenAt.current = Date.now() + wait;
+        setTimeout(() => void read(), wait);
     };
 
     const seek = () => {
@@ -165,7 +205,7 @@ export function NowPlayingCard({ deviceId }: { deviceId: string }) {
                         min={0}
                         max={duration}
                         step={1000}
-                        disabled={!can("seek")}
+                        disabled={lost || !can("seek")}
                         onValueChange={setDrag}
                         format={(value) =>
                             `${kinds.clockText(value)} / ${kinds.clockText(duration)}`
@@ -178,6 +218,7 @@ export function NowPlayingCard({ deviceId }: { deviceId: string }) {
                 {can("seek") && position !== null && (
                     <Button
                         type="button"
+                        disabled={lost}
                         variant="ghost"
                         onClick={() => skip(-kinds.SKIP_MS)}
                         aria-label={t("devicePanel.tv.nowPlaying.back")}
@@ -189,6 +230,7 @@ export function NowPlayingCard({ deviceId }: { deviceId: string }) {
                 {can(toggle) && (
                     <Button
                         type="button"
+                        disabled={lost}
                         onClick={() =>
                             void send(
                                 { name: toggle, app: playing.app },
@@ -204,6 +246,7 @@ export function NowPlayingCard({ deviceId }: { deviceId: string }) {
                 {can("seek") && position !== null && (
                     <Button
                         type="button"
+                        disabled={lost}
                         variant="ghost"
                         onClick={() => skip(kinds.SKIP_MS)}
                         aria-label={t("devicePanel.tv.nowPlaying.forward")}
@@ -215,6 +258,7 @@ export function NowPlayingCard({ deviceId }: { deviceId: string }) {
                 {can("stop") && (
                     <Button
                         type="button"
+                        disabled={lost}
                         variant="ghost"
                         onClick={() => void send({ name: "stop", app: playing.app }, {})}
                         aria-label={t("devicePanel.tv.nowPlaying.stop")}
@@ -224,9 +268,9 @@ export function NowPlayingCard({ deviceId }: { deviceId: string }) {
                     </Button>
                 )}
             </div>
-            {error && (
+            {(lost || error) && (
                 <p role="alert" className="text-sm text-danger">
-                    {error}
+                    {lost ? t("devicePanel.tv.nowPlaying.lost") : error}
                 </p>
             )}
         </section>
