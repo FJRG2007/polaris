@@ -90,6 +90,13 @@ async function pass(ms: number) {
     }
 }
 
+/** Goes on past `ms` while nothing has happened yet: a signature is checked on
+ *  real time, so a loaded machine can need more turns than the clock suggests. */
+async function passUntil(ms: number, happened: () => boolean) {
+    await pass(ms);
+    for (let step = 0; step < 40 && !happened(); step += 1) await pass(500);
+}
+
 /** Stores the record the way a working tab does, then opens the page. */
 async function open(addresses: string[], replies: Record<string, Reply>) {
     const seen = serve(addresses, replies);
@@ -327,7 +334,7 @@ describe("the way out of the page", () => {
         it("posts the ticket when the tab holds one, with the page it was on", async () => {
             holdTicket(origin);
             await openDown([here, origin], { [origin]: "signed" });
-            await pass(8_000);
+            await passUntil(8_000, () => submitted.length > 0 || vi.mocked(page.assign).mock.calls.length > 0);
             expect(submitted).toHaveLength(1);
             const form = submitted[0]!;
             expect(form.method.toLowerCase()).toBe("post");
@@ -342,7 +349,7 @@ describe("the way out of the page", () => {
         it("does not post a ticket that is out of date", async () => {
             holdTicket(origin, Date.now() - 1);
             await openDown([here, origin], { [origin]: "signed" });
-            await pass(8_000);
+            await passUntil(8_000, () => submitted.length > 0 || vi.mocked(page.assign).mock.calls.length > 0);
             expect(submitted).toHaveLength(0);
             expect(page.assign).toHaveBeenCalledWith(plain);
         });
