@@ -13,7 +13,10 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { useGameInput } from "../../../../arcade/src/screens/party/use-game-input";
 
 vi.mock("@polaris/app-host/client", () => ({
-    hostUi: { confirmDialog: { useConfirm: () => [async () => true, null] } }
+    hostUi: {
+        confirmDialog: { useConfirm: () => [async () => true, null] },
+        filePicker: { useChooseFiles: () => [async () => [], null] }
+    }
 }));
 vi.mock("../../../../arcade/src/screens/i18n", () => ({
     useArcadeT: () => (key: string, values?: Record<string, unknown>) =>

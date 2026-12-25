@@ -1,5 +1,5 @@
 -- CreateTable
-CREATE TABLE "ArcadeQuiz" (
+CREATE TABLE IF NOT EXISTS "ArcadeQuiz" (
     "id" UUID NOT NULL,
     "ownerId" UUID NOT NULL,
     "title" TEXT NOT NULL,
@@ -11,8 +11,9 @@ CREATE TABLE "ArcadeQuiz" (
 );
 
 -- CreateIndex
-CREATE INDEX "ArcadeQuiz_ownerId_updatedAt_idx" ON "ArcadeQuiz"("ownerId", "updatedAt");
+CREATE INDEX IF NOT EXISTS "ArcadeQuiz_ownerId_updatedAt_idx" ON "ArcadeQuiz"("ownerId", "updatedAt");
 
 -- AddForeignKey
+ALTER TABLE "ArcadeQuiz" DROP CONSTRAINT IF EXISTS "ArcadeQuiz_ownerId_fkey";
 ALTER TABLE "ArcadeQuiz" ADD CONSTRAINT "ArcadeQuiz_ownerId_fkey" FOREIGN KEY ("ownerId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 

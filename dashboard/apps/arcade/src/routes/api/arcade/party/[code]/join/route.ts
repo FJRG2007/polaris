@@ -6,6 +6,7 @@
 
 import { z } from "zod";
 import * as http from "../../../../../../lib/party/http";
+import { player } from "../../../../../../lib/party/player";
 import { codeSchema, nicknameSchema } from "../../../../../../lib/party/schema";
 import { joinByCode, matchInfo } from "../../../../../../lib/party/match-store";
 
@@ -31,7 +32,7 @@ export async function POST(
         return http.refuse(allowed ? "missing" : "limited");
     }
     if (!info.guests) {
-        const user = await http.player(true);
+        const user = await player(true);
         if (user instanceof Response) return user;
     }
     const joined = joinByCode(code.data, body.name);

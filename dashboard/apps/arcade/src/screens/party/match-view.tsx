@@ -28,7 +28,9 @@ export interface MatchProps {
 function Invite({ code }: { code: string }) {
     const t = useArcadeT();
     const QRCodeSVG = hostUi.qrCode?.QRCodeSVG;
-    const link = `${window.location.origin}/play/${code}`;
+    // The phone scanning this may not resolve the name this screen was opened by
+    const appUrl = hostUi.appUrl?.useAppUrl() ?? "";
+    const link = `${appUrl}/play/${code}`;
     return (
         <div className="flex min-w-0 flex-col items-center gap-3 text-center">
             <p className="text-5xl font-bold tracking-widest">{code}</p>

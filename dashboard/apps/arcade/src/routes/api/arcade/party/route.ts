@@ -4,6 +4,7 @@
 import { z } from "zod";
 import { host } from "@polaris/app-host";
 import * as http from "../../../../lib/party/http";
+import { player } from "../../../../lib/party/player";
 import { ownedQuiz } from "../../../../lib/party/quiz-store";
 import { openMatch } from "../../../../lib/party/match-store";
 import { nicknameSchema, PARTY_KINDS, type Quiz } from "../../../../lib/party/schema";
@@ -21,7 +22,7 @@ const bodySchema = z
     .strict();
 
 export async function POST(request: Request): Promise<Response> {
-    const user = await http.player(true);
+    const user = await player(true);
     if (user instanceof Response) return user;
     const body = await http.readBody(request, bodySchema);
     if (!body) return http.refuse("invalid");

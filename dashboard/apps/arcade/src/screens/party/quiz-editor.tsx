@@ -64,6 +64,7 @@ export function QuizEditor({
 }) {
     const t = useArcadeT();
     const [confirm, confirmNode] = hostUi.confirmDialog.useConfirm();
+    const [choose, picker] = hostUi.filePicker.useChooseFiles();
     const [title, setTitle] = useState(quiz?.title ?? "");
     const [drafts, setDrafts] = useState(() => quiz?.questions.map(draft) ?? [draft()]);
     const [initial] = useState(() => JSON.stringify(toQuiz(title, drafts)));
@@ -121,6 +122,7 @@ export function QuizEditor({
     return (
         <section className="flex min-w-0 flex-col gap-4">
             {confirmNode}
+            {picker}
             <label className="flex flex-col gap-1 text-sm">
                 {t("party.quizTitle")} *
                 <Input value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} />
@@ -222,16 +224,21 @@ export function QuizEditor({
                                 </Button>
                             </div>
                         ) : (
-                            <label className="inline-flex cursor-pointer items-center gap-2 self-start rounded-md border border-border px-3 py-1.5 text-sm focus-within:border-primary">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="self-start"
+                                onClick={() =>
+                                    void choose({
+                                        accept: "image/png,image/jpeg,image/webp,image/gif",
+                                        title: t("party.image")
+                                    }).then((files) => addImage(each.key, files[0]))
+                                }
+                            >
                                 <ImagePlus className="h-4 w-4" aria-hidden />
                                 {t("party.image")}
-                                <input
-                                    type="file"
-                                    accept="image/png,image/jpeg,image/webp,image/gif"
-                                    className="sr-only"
-                                    onChange={(e) => void addImage(each.key, e.target.files?.[0])}
-                                />
-                            </label>
+                            </Button>
                         )}
                     </CardBody>
                 </Card>

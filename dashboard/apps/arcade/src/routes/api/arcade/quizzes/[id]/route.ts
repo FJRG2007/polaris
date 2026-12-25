@@ -3,6 +3,7 @@
 
 import { z } from "zod";
 import * as http from "../../../../../lib/party/http";
+import { player } from "../../../../../lib/party/player";
 import { quizSchema } from "../../../../../lib/party/schema";
 import * as quizzes from "../../../../../lib/party/quiz-store";
 
@@ -11,7 +12,7 @@ export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ id: string }> };
 
 async function asked(context: Context) {
-    const user = await http.player(false);
+    const user = await player(false);
     if (user instanceof Response) return user;
     const id = z
         .string()
