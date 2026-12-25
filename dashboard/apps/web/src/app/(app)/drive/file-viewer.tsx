@@ -307,13 +307,17 @@ export function FileViewer({
         <Dialog open={target !== null} onOpenChange={changeOpen}>
             <DialogContent
                 ref={content}
+                // Named, so a wider frame below is still a screen of its own on a phone.
+                phone="full"
                 className={cn(
                     "flex max-w-6xl flex-col gap-0 overflow-hidden p-0",
                     // A fixed frame wherever the content would otherwise resize
                     // it from one file to the next: pictures and clips, and any
                     // set being stepped through. A lone sound or short text keeps
                     // a dialog its own size.
-                    stepping || fixedFrame(target?.name) ? "h-[90vh]" : "max-h-[90vh]"
+                    stepping || fixedFrame(target?.name) ? "h-[90vh]" : "max-h-[90vh]",
+                    // A slide is read at the size it is drawn, so a deck takes the window.
+                    target && viewerKind(target.name) === "slides" && "h-[92vh] max-w-[96vw]"
                 )}
                 onKeyDown={(event) => {
                     if (!stepping) return;

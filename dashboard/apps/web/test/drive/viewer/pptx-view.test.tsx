@@ -100,3 +100,36 @@ describe("the presentation viewer on a phone", () => {
         expect((await screen.findAllByTestId("drawn"))[0]!.parentElement!.style.width).toBe("266px");
     });
 });
+
+describe("presenting a .pptx", () => {
+    const counter = () => document.querySelector('[role="dialog"] [aria-live="polite"]')?.textContent;
+
+    it("starts from the slide in view, takes a remote's keys, and leaves the viewer on the slide it ended on", async () => {
+        await open();
+        fireEvent.click(screen.getByLabelText("pptx.nextSlide"));
+        fireEvent.click(screen.getByText("pptx.present"));
+        const show = await screen.findByRole("dialog");
+        expect(counter()).toBe("2 / 6");
+        fireEvent.keyDown(show, { key: "PageDown" });
+        expect(counter()).toBe("3 / 6");
+        fireEvent.keyDown(show, { key: "l" });
+        expect(document.querySelector("[data-laser]")).toBeTruthy();
+        fireEvent.keyDown(show, { key: "b" });
+        expect(screen.getByLabelText("pptx.blackScreen")).toBeTruthy();
+        fireEvent.keyDown(show, { key: "Escape" });
+        expect(screen.queryByRole("dialog")).toBeNull();
+        expect(screen.getByText("3 / 6")).toBeTruthy();
+    });
+
+    it("starts on F5 from the first slide and on Shift+F5 from the current one", async () => {
+        await open();
+        fireEvent.click(screen.getByLabelText('pptx.slideN {"n":4}'));
+        fireEvent.keyDown(window, { key: "F5", shiftKey: true });
+        await screen.findByRole("dialog");
+        expect(counter()).toBe("4 / 6");
+        fireEvent.click(screen.getByLabelText("pptx.endShow"));
+        fireEvent.keyDown(window, { key: "F5" });
+        await screen.findByRole("dialog");
+        expect(counter()).toBe("1 / 6");
+    });
+});

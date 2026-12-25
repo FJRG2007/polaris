@@ -14,10 +14,12 @@ import * as core from "@polaris/core";
 import * as deck from "@/lib/office/deck";
 import * as motion from "@/lib/office/slide-motion";
 import { ShowStage, STILL, useShowPlan, type SlideMotion } from "./show-stage";
-import { Button, clearWindowControls, cn, matchShortcut, windowControlsBand } from "@polaris/ui";
+import { ShowButton } from "@/components/slides-show/show-button";
+import { clearWindowControls, cn, matchShortcut, windowControlsBand } from "@polaris/ui";
+import { useShowSurface, useSwipeTurn } from "@/components/slides-show/use-show-surface";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ChevronLeft, ChevronRight, Maximize, Minimize, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useCallback, useRef, useState } from "react";
 
 const KEYS = [
     "viewer.nextSlide",
@@ -25,12 +27,6 @@ const KEYS = [
     "viewer.firstSlide",
     "viewer.lastSlide"
 ] as const;
-
-/** How long the controls and the pointer stay after the mouse stops. */
-const CONTROLS_FOR_MS = 2500;
-
-/** How far a finger has to travel sideways for a swipe to turn the slide. */
-const SWIPE_PX = 50;
 
 /** Where a show goes next, as the presenter view and the audience window
  *  tell each other. */
@@ -56,7 +52,7 @@ export function Present({
     driven?: { at: motion.ShowAt; go: (step: ShowStep) => void };
 }) {
     const t = useTranslations("office");
-    const surface = useRef<HTMLDivElement | null>(null);
+    const [surface, setSurface] = useState<HTMLDivElement | null>(null);
     const plan = useShowPlan(slides, motionOf);
     // One past the last slide is the end screen.
     const [own, setOwn] = useState<motion.ShowAt>(() =>
@@ -75,17 +71,6 @@ export function Present({
         },
         [slides.length, plan]
     );
-    const [controls, setControls] = useState(true);
-    const [full, setFull] = useState(false);
-    /** Whether this browser lets a page go full screen at all - an iPhone does
-     *  not - read after mount. Where it cannot, the show fills the window and
-     *  no button offers what would do nothing. */
-    const [canFull, setCanFull] = useState(false);
-    const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const close = useRef(onClose);
-    close.current = onClose;
-    const windowed = useRef(false);
-
     const ended = at >= slides.length;
     const slide = slides[at];
 
@@ -95,71 +80,12 @@ export function Present({
     }, [at, slides.length, step]);
     const previous = useCallback(() => step("previous"), [step]);
 
-    const wake = useCallback(() => {
-        setControls(true);
-        if (hideTimer.current) clearTimeout(hideTimer.current);
-        hideTimer.current = setTimeout(() => setControls(false), CONTROLS_FOR_MS);
-    }, []);
-
-    // The whole screen when the browser allows it. A refusal (an iframe, an
-    // old browser) leaves the show filling the window, which still works.
-    useEffect(() => {
-        const one = surface.current;
-        if (!one) return;
-        one.focus();
-        let entered = false;
-        const changed = (): void => {
-            const now = document.fullscreenElement === one;
-            setFull(now);
-            if (now) entered = true;
-            // Leaving full screen - Escape, which the browser keeps for itself
-            // while it is full screen - is leaving the show.
-            else if (entered && !windowed.current) close.current();
-            if (!now) windowed.current = false;
-        };
-        document.addEventListener("fullscreenchange", changed);
-        setCanFull(
-            document.fullscreenEnabled === true && typeof one.requestFullscreen === "function"
-        );
-        one.requestFullscreen?.().catch(() => undefined);
-        wake();
-        return () => {
-            document.removeEventListener("fullscreenchange", changed);
-            if (hideTimer.current) clearTimeout(hideTimer.current);
-            if (document.fullscreenElement === one)
-                void document.exitFullscreen().catch(() => undefined);
-        };
-    }, [wake]);
-
-    const swipe = useRef<{ x: number; y: number } | null>(null);
-    const onPointerDown = (event: PointerEvent<HTMLDivElement>): void => {
-        if (event.pointerType === "touch") swipe.current = { x: event.clientX, y: event.clientY };
-    };
-    const onPointerUp = (event: PointerEvent<HTMLDivElement>): void => {
-        const start = swipe.current;
-        swipe.current = null;
-        if (!start) return;
-        const dx = event.clientX - start.x;
-        if (Math.abs(dx) >= SWIPE_PX && Math.abs(dx) > Math.abs(event.clientY - start.y)) {
-            if (dx < 0) next();
-            else previous();
-        }
-    };
-
-    const toggleFull = (): void => {
-        const one = surface.current;
-        if (!one) return;
-        if (document.fullscreenElement) {
-            windowed.current = true;
-            void document.exitFullscreen().catch(() => {
-                windowed.current = false;
-            });
-        } else void one.requestFullscreen?.().catch(() => undefined);
-    };
+    const { controls, wake, full, canFull, toggleFull } = useShowSurface(surface, onClose);
+    const swipe = useSwipeTurn(next, previous);
 
     return (
         <div
-            ref={surface}
+            ref={setSurface}
             role="dialog"
             aria-modal="true"
             aria-label={t("slides.presenting")}
@@ -202,10 +128,10 @@ export function Present({
                 event.preventDefault();
             }}
             onPointerMove={wake}
-            onPointerDown={onPointerDown}
-            onPointerUp={onPointerUp}
+            onPointerDown={swipe.onPointerDown}
+            onPointerUp={swipe.onPointerUp}
             onClick={(event) => {
-                if (event.button === 0) next();
+                if (event.button === 0 && !swipe.swiped.current) next();
             }}
             className={cn(
                 clearWindowControls("fixed inset-0 z-50"),
@@ -246,13 +172,13 @@ export function Present({
                     controls ? "opacity-100" : "pointer-events-none opacity-0"
                 )}
             >
-                <PresentButton
+                <ShowButton
                     label={t("slides.previous")}
                     disabled={at === 0 && place.played <= motion.arrived(plan(0))}
                     onClick={previous}
                 >
                     <ChevronLeft className="size-4 shrink-0" aria-hidden />
-                </PresentButton>
+                </ShowButton>
                 <span
                     className="min-w-14 px-1 text-center text-[12px] tabular-nums text-white/80"
                     aria-live="polite"
@@ -262,11 +188,11 @@ export function Present({
                         total: slides.length
                     })}
                 </span>
-                <PresentButton label={t("slides.next")} onClick={next}>
+                <ShowButton label={t("slides.next")} onClick={next}>
                     <ChevronRight className="size-4 shrink-0" aria-hidden />
-                </PresentButton>
+                </ShowButton>
                 {canFull ? (
-                    <PresentButton
+                    <ShowButton
                         label={full ? t("slides.exitFullScreen") : t("slides.fullScreen")}
                         onClick={toggleFull}
                     >
@@ -275,11 +201,11 @@ export function Present({
                         ) : (
                             <Maximize className="size-4 shrink-0" aria-hidden />
                         )}
-                    </PresentButton>
+                    </ShowButton>
                 ) : null}
-                <PresentButton label={t("slides.stopPresenting")} onClick={onClose}>
+                <ShowButton label={t("slides.stopPresenting")} onClick={onClose}>
                     <X className="size-4 shrink-0" aria-hidden />
-                </PresentButton>
+                </ShowButton>
             </div>
         </div>
     );
@@ -287,30 +213,4 @@ export function Present({
 
 function stillMotion(): SlideMotion {
     return STILL;
-}
-
-function PresentButton({
-    label,
-    disabled,
-    onClick,
-    children
-}: {
-    label: string;
-    disabled?: boolean;
-    onClick: () => void;
-    children: ReactNode;
-}) {
-    return (
-        <Button
-            variant="ghost"
-            size="icon"
-            aria-label={label}
-            title={label}
-            disabled={disabled}
-            onClick={onClick}
-            className="size-8 text-white hover:bg-white/15 hover:text-white"
-        >
-            {children}
-        </Button>
-    );
 }
