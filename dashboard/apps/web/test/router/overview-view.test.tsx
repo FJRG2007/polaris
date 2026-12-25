@@ -16,6 +16,7 @@ const listEquipmentAction = vi.fn();
 const readCardAction = vi.fn();
 vi.mock("@/app/(app)/router/reads", async () => ({
     ...(await import("@/app/(app)/router/equipment/actions")),
+    ...(await import("@/app/(app)/router/overview-actions")),
     ...(await import("@/app/(app)/router/sites/actions"))
 }));
 vi.mock("@/app/(app)/router/equipment/actions", () => ({ listEquipmentAction }));

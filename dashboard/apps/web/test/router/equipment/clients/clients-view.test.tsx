@@ -26,7 +26,8 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("@/app/(app)/router/reads", async () => ({
-    ...(await import("@/app/(app)/router/equipment/actions"))
+    ...(await import("@/app/(app)/router/equipment/actions")),
+    ...(await import("@/app/(app)/router/clients/actions"))
 }));
 vi.mock("@/app/(app)/router/equipment/actions", () => ({
     listEquipmentAction: vi.fn(async () => ({ items: [router()] }))

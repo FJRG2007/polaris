@@ -4,11 +4,12 @@
  */
 
 import { requireAdmin } from "@/lib/session";
+import { firstEquipmentList } from "../first-list";
 import { EquipmentSection } from "./equipment-view";
 
 export const dynamic = "force-dynamic";
 
 export default async function EquipmentPage() {
     await requireAdmin();
-    return <EquipmentSection />;
+    return <EquipmentSection initial={await firstEquipmentList()} />;
 }
