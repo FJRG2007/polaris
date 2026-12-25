@@ -3,7 +3,14 @@ import * as rules from "@/lib/router/alerts/rules";
 import { loopGuardPorts } from "@/lib/router/equipment/loop-guard";
 import { readStatus, RouterOs } from "@/lib/router/equipment/routeros";
 import { preApplyBeyondKept, preApplyStem, isBackupName } from "@/lib/router/equipment/system";
-import { downScript, sharedSubnets, upScript, wanDesiredState, type WanPlan } from "@/lib/router/equipment/wan";
+import {
+    downScript,
+    sharedSubnets,
+    upScript,
+    wanDesiredState,
+    wanPlanSchema,
+    type WanPlan
+} from "@/lib/router/equipment/wan";
 
 const line = (id: string, port: string, probe: string) => ({
     id,
@@ -17,10 +24,10 @@ const line = (id: string, port: string, probe: string) => ({
     clampMss: false,
     peerDns: null
 });
-const PLAN: WanPlan = {
+const PLAN: WanPlan = wanPlanSchema.parse({
     mode: "failover",
     lines: [line("a", "ether1", "208.67.222.222"), line("b", "ether2", "208.67.220.220")]
-};
+});
 
 describe("line checks", () => {
     it("tests several pings at a time, through each line's own port", () => {
