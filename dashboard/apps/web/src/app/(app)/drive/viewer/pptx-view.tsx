@@ -331,7 +331,7 @@ export function PptxView({
             ref={rootRef}
             className={cn(
                 "flex min-h-full flex-col justify-center gap-3 p-3 sm:p-4",
-                full && "overflow-auto bg-background text-foreground"
+                full && "overflow-auto overscroll-contain bg-background text-foreground"
             )}
         >
             <div className="flex flex-wrap items-center gap-2">
