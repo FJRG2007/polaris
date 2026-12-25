@@ -26,6 +26,7 @@ export type IpRefusalCode =
     | "noServers"
     | "forcedNeedsRemote"
     | "filterOff"
+    | "filterNeedsUpdate"
     | "unknownNetwork"
     | "unknownInterface"
     | "notEditable"
@@ -95,6 +96,8 @@ export interface ForceView {
     readonly networks: (dns.LanNetwork & { forced: boolean; filtered: boolean })[];
     /** The Polaris filter answers and blocks, so a network can be sent to it. */
     readonly filterReady: boolean;
+    /** The router can watch the filter, so forcing it may be turned on. */
+    readonly filterSupported: boolean;
     /** The router switched the filter rules off: the filter stopped answering. */
     readonly filterPaused: boolean;
 }
@@ -141,16 +144,26 @@ export async function readDns(
     filter: FilterProbe = answeringFilter
 ): Promise<DnsView> {
     const router = await open(routerId, transport);
-    const [settings, entries, networks, nat, certificates, address] = await Promise.all([
+    const [settings, entries, networks, nat, certificates, address, supported] = await Promise.all([
         router.one("/ip/dns"),
         router.list("/ip/dns/static"),
         lanOf(router, routerId),
         router.list("/ip/firewall/nat", NAT_FIELDS, { chain: "dstnat" }),
         optional(router.list("/certificate", ["trusted", "private-key"]), []),
-        filter()
+        filter(),
+        watchesFilter(router)
     ]);
     const forced = new Set(dns.forcedNetworkIds(nat));
-    const sent = dns.filteredNetworks(nat);
+    let sent = dns.filteredNetworks(nat);
+    // Rules a router cannot watch (an older install, a downgrade) come off as soon
+    // as they are seen. A failed removal leaves them shown, to be turned off.
+    if (!supported && sent.ids.length > 0) {
+        const off = { routerId, target: "filter" as const, enabled: false, networkIds: [] };
+        await setForceFilter(router, off, filter).then(
+            () => (sent = { ids: [], paused: false }),
+            () => undefined
+        );
+    }
     return {
         settings: dns.readDnsSettings(settings),
         entries: dns.readStaticEntries(entries),
@@ -161,6 +174,7 @@ export async function readDns(
                 filtered: sent.ids.includes(one.id)
             })),
             filterReady: address !== null,
+            filterSupported: supported,
             filterPaused: sent.paused
         },
         authorities: dns.hasTrustedAuthorities(certificates)
@@ -324,6 +338,11 @@ async function answerDevices(router: RouterOs): Promise<void> {
         await router.command("/ip/dns/set", { "allow-remote-requests": "yes" });
 }
 
+async function watchesFilter(router: RouterOs): Promise<boolean> {
+    const { version = "" } = await router.one("/system/resource");
+    return dns.filterWatchSupported(version);
+}
+
 /** Replaces one menu's filter rules, ahead of everything else there. */
 async function writeFilterRules(
     router: RouterOs,
@@ -372,7 +391,8 @@ async function replaceWatch(
 /**
  * Sends the chosen networks to the Polaris filter, or stops. The router's watch on
  * the filter goes in first and comes out last, so a change cut halfway never
- * leaves rules that nothing would switch off.
+ * leaves rules that nothing would switch off. A router that cannot watch the filter
+ * is never turned on, and loses the rules it already has.
  */
 async function setForceFilter(
     router: RouterOs,
@@ -382,6 +402,10 @@ async function setForceFilter(
     let wanted: dns.FilterForce = { nat: [], filter: [], watch: [] };
     // The filter did not answer: what is written waits, off, for the watch.
     let waiting = false;
+    if (input.enabled && !(await watchesFilter(router))) {
+        await setForceFilter(router, { ...input, enabled: false }, filter);
+        throw new IpRefusal("filterNeedsUpdate");
+    }
     if (input.enabled) {
         const networks = await chosenNetworks(router, input);
         let address = await filter();
@@ -391,8 +415,7 @@ async function setForceFilter(
             waiting = true;
         }
         if (!address) throw new IpRefusal("filterOff");
-        const { version = "" } = await router.one("/system/resource");
-        wanted = dns.filterRules(networks, address, version);
+        wanted = dns.filterRules(networks, address);
         await answerDevices(router);
     }
     const [nat, rules, watches] = await Promise.all([

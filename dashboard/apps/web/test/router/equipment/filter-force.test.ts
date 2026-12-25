@@ -27,7 +27,7 @@ describe("forcing the Polaris filter", () => {
     });
 
     it("has the router lift the rules itself while the filter does not answer", () => {
-        const [watch] = dns.filterRules([guest], FILTER, "7.16.2 (stable)").watch;
+        const [watch] = dns.filterRules([guest], FILTER).watch;
         expect(watch).toMatchObject({
             type: "dns",
             host: dns.FILTER_WATCH_NAME,
@@ -40,18 +40,20 @@ describe("forcing the Polaris filter", () => {
         expect(dns.filterRules([], FILTER).watch).toEqual([]);
     });
 
-    it("uses only what an older release knows", () => {
-        const [older] = dns.filterRules([guest], FILTER, "7.12.1 (stable)").watch;
-        expect(older).toMatchObject({ host: FILTER, type: "tcp-conn", port: "53" });
-        expect(older).toHaveProperty("startup-delay", "10s");
-        const [oldest] = dns.filterRules([guest], FILTER, "7.8").watch;
-        expect(oldest).not.toHaveProperty("startup-delay");
+    it("forces only where the router can ask the filter a DNS question", () => {
+        for (const version of ["7.16", "7.20.1 (stable)", "8.0"])
+            expect(dns.filterWatchSupported(version)).toBe(true);
+        for (const version of ["7.15.3 (stable)", "7.8", "6.49.10", ""])
+            expect(dns.filterWatchSupported(version)).toBe(false);
     });
 
     it("keeps rules in step after every check and forgets translated connections", () => {
-        const [watch] = dns.filterRules([guest], FILTER, "7.20").watch;
+        const [watch] = dns.filterRules([guest], FILTER).watch;
         expect(watch!["test-script"]).toContain('$status = "down"');
         expect(watch!["test-script"]).toContain("/ip firewall nat enable");
+        const [down, up] = watch!["test-script"]!.split(':if ($status = "up")');
+        expect(down).toContain("/ip firewall connection remove");
+        expect(up).not.toContain("connection remove");
         expect(watch!["down-script"]).toContain("/ip firewall connection remove");
         expect(watch!["up-script"]).not.toContain("connection remove");
     });

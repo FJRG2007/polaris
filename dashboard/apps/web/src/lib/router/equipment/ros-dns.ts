@@ -447,12 +447,16 @@ function inSubnet(cidr: string, address: string): boolean {
 /** The name the router's watch asks the filter for (RFC 2606: always has an address). */
 export const FILTER_WATCH_NAME = "example.net";
 
-/** Whether this RouterOS release is at least 7.`minor`; an unreadable version is not. */
-function since(version: string, minor: number): boolean {
+/**
+ * Whether this router can watch the filter with a DNS question (RouterOS 7.16 or
+ * later). An older release only sees TCP, so a filter that stopped answering over
+ * UDP would leave the network without DNS; an unreadable version counts as older.
+ */
+export function filterWatchSupported(version: string): boolean {
     const match = /^(\d+)\.(\d+)/.exec(version);
     if (!match) return false;
     const major = Number(match[1]);
-    return major > 7 || (major === 7 && Number(match[2]) >= minor);
+    return major > 7 || (major === 7 && Number(match[2]) >= 16);
 }
 
 /**
@@ -461,14 +465,10 @@ function since(version: string, minor: number): boolean {
  * watches the filter itself and switches every one of these rules off while it
  * does not answer, so the network keeps resolving with Polaris stopped.
  *
- * From RouterOS 7.16 the watch asks the filter a real DNS question; an older
- * release can only tell whether TCP port 53 takes a connection.
+ * The watch asks the filter a real DNS question, so these rules are only for a
+ * router `filterWatchSupported` accepts.
  */
-export function filterRules(
-    networks: readonly LanNetwork[],
-    address: string,
-    version = ""
-): FilterForce {
+export function filterRules(networks: readonly LanNetwork[], address: string): FilterForce {
     const nat: Record<string, string>[] = [];
     const filter: Record<string, string>[] = [];
     const protocols = ["udp", "tcp"] as const;
@@ -548,24 +548,24 @@ export function filterRules(
     // Disabling a rule leaves what it already translated: those devices would
     // keep reaching the stopped filter until their connections timed out.
     const forget = `/ip firewall connection remove [find dstnat=yes reply-src-address~"^${address.replaceAll(".", "[.]")}:53"]`;
-    const probe: Record<string, string> = since(version, 16)
-        ? { host: FILTER_WATCH_NAME, type: "dns", "dns-server": address, "record-type": "A" }
-        : { host: address, type: "tcp-conn", port: "53" };
     return {
         nat,
         filter,
         watch: networks.length
             ? [
                   {
-                      ...probe,
+                      host: FILTER_WATCH_NAME,
+                      type: "dns",
+                      "dns-server": address,
+                      "record-type": "A",
                       interval: "10s",
                       // The default waits five minutes after a reboot.
-                      ...(since(version, 9) ? { "startup-delay": "10s" } : {}),
+                      "startup-delay": "10s",
                       "down-script": `${toggle("disable")};${forget}`,
                       "up-script": toggle("enable"),
                       // The scripts above run on a change only. This one brings
                       // rules written since the last change in line with it.
-                      "test-script": `:if ($status = "down") do={${toggle("disable")}};:if ($status = "up") do={${toggle("enable")}}`,
+                      "test-script": `:if ($status = "down") do={${toggle("disable")};${forget}};:if ($status = "up") do={${toggle("enable")}}`,
                       comment: `${FILTER_PREFIX}watch`
                   }
               ]

@@ -152,18 +152,20 @@ export function DnsPanel({ routerId }: { routerId: string }) {
                         <ForceSwitch
                             label={t("ipServices.forceFilter.title")}
                             hint={t(
-                                view.force.filterPaused
-                                    ? "ipServices.forceFilter.paused"
-                                    : view.force.filterReady
-                                      ? "ipServices.forceFilter.hint"
-                                      : "ipServices.forceFilter.off"
+                                !view.force.filterSupported
+                                    ? "ipServices.forceFilter.needsUpdate"
+                                    : view.force.filterPaused
+                                      ? "ipServices.forceFilter.paused"
+                                      : view.force.filterReady
+                                        ? "ipServices.forceFilter.hint"
+                                        : "ipServices.forceFilter.off"
                             )}
                             networks={view.force.networks}
                             on={(one) => one.filtered}
                             busy={busy === "force-filter"}
-                            // Turning it off stays possible with the filter down.
+                            // Turning it off stays possible whatever stops turning it on.
                             locked={
-                                !view.force.filterReady &&
+                                !(view.force.filterReady && view.force.filterSupported) &&
                                 !view.force.networks.some((one) => one.filtered)
                             }
                             onChange={(next, all) => void forceNetworks("filter", next, all)}

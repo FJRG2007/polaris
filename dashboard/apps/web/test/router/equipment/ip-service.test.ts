@@ -194,9 +194,15 @@ describe("forcing the filter", () => {
         rules.map((rule, at) => ({ ...rule, ".id": `*${at + 1}` }));
 
     /** A router already filtering `networks` through 192.0.2.9. */
-    function router(networks = [office, guests], failWatch = false) {
-        const held = dns.filterRules(networks, "192.0.2.9", "7.16");
+    function router(
+        networks = [office, guests],
+        failWatch = false,
+        version = "7.16.2 (stable)",
+        ...extra: Parameters<typeof fx.replay>
+    ) {
+        const held = dns.filterRules(networks, "192.0.2.9");
         return fx.replay(
+            ...extra,
             fx.on("GET", "/rest/ip/dhcp-server/network", {
                 body: [office, guests].map((one, at) => ({
                     ".id": `*${at + 1}`,
@@ -204,7 +210,7 @@ describe("forcing the filter", () => {
                     gateway: one.gateway
                 }))
             }),
-            fx.on("GET", "/rest/system/resource", { body: { version: "7.16.2 (stable)" } }),
+            fx.on("GET", "/rest/system/resource", { body: { version } }),
             fx.on("GET", "/rest/ip/dns", { body: { "allow-remote-requests": "true" } }),
             fx.on("GET", "/rest/ip/firewall/nat", { body: marked(held.nat) }),
             fx.on("GET", "/rest/ip/firewall/filter", { body: marked(held.filter) }),
@@ -253,6 +259,36 @@ describe("forcing the filter", () => {
         );
         expect(added.length).toBeGreaterThan(0);
         for (const one of added) expect(JSON.parse(one.body!).disabled).toBe("yes");
+    });
+
+    it("refuses a router too old to watch the filter, and takes its rules off", async () => {
+        const transport = router([office], false, "7.15.3 (stable)");
+        await expect(
+            ip.setForceDns(force([office.id, guests.id]), transport, answers("192.0.2.9"))
+        ).rejects.toMatchObject({ code: "filterNeedsUpdate" });
+        const sent = writes(transport.sent);
+        expect(sent.length).toBeGreaterThan(0);
+        expect(sent.every((one) => one.startsWith("DELETE"))).toBe(true);
+        expect(sent.at(-1)).toContain("/tool/netwatch");
+    });
+
+    it("turns it off on a router too old to watch the filter", async () => {
+        const transport = router([office], false, "7.15.3 (stable)");
+        await ip.setForceDns({ ...force([]), enabled: false }, transport, answers(null));
+        expect(writes(transport.sent).some((one) => one.startsWith("DELETE /tool"))).toBe(true);
+    });
+
+    it("withdraws rules an older router already has when its DNS is read", async () => {
+        const transport = router(
+            [office],
+            false,
+            "7.12.1 (stable)",
+            fx.on("GET", "/rest/ip/dns/static", { body: [] })
+        );
+        const view = await ip.readDns(ROUTER_ID, transport, answers("192.0.2.9"));
+        expect(view.force.filterSupported).toBe(false);
+        expect(view.force.networks.some((one) => one.filtered)).toBe(false);
+        expect(writes(transport.sent).some((one) => one.startsWith("DELETE /tool"))).toBe(true);
     });
 
     it("still refuses to add a network while the filter is silent", async () => {

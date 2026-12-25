@@ -1376,6 +1376,7 @@
             "invalid": "Revisa los campos marcados.",
             "noCertificates": "Este router no tiene autoridades de certificación de confianza y no puede comprobar el certificado de un servidor DNS sobre HTTPS. Instálalas antes desde los ajustes de DNS.",
             "noNetworks": "No se encontró ninguna red con dirección de router por la que enviar el DNS.",
+            "filterNeedsUpdate": "Este router necesita RouterOS 7.16 o posterior. Actualízalo en Sistema > Versiones.",
             "filterOff": "Activa antes el Filtro de red.",
             "forcedNeedsRemote": "El DNS está forzado a través de este router, así que tiene que responder a los dispositivos. Deja de forzar el DNS antes de desactivar las consultas remotas.",
             "listed": "El router ya tiene esa entrada.",
@@ -1436,6 +1437,7 @@
         "forceFilter": {
             "title": "Forzar el filtro de Polaris",
             "hint": "El DNS va al Filtro de red y se bloquea el DNS cifrado que lo evita.",
+            "needsUpdate": "Actualiza RouterOS a 7.16 o posterior en Sistema > Versiones.",
             "paused": "En pausa por el router: el filtro no responde.",
             "off": "Activa el Filtro de red para usar esto.",
             "open": "Abrir el filtro",
