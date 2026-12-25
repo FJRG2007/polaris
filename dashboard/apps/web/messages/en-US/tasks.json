@@ -360,6 +360,7 @@
         "spotMovedShort": "That spot has moved. Try again",
         "pickOtherStatus": "Pick a different status to move the tasks to",
         "spaceNeedsStatus": "A space needs at least one status",
+        "statusNameTaken": "This space already has a status called {name}",
         "checklistGone": "That checklist no longer exists",
         "linkGone": "That link no longer exists",
         "stepGone": "That step no longer exists",
@@ -852,5 +853,27 @@
         "notSaved": "{count, plural, one {# task change was not saved.} other {# task changes were not saved.}}",
         "retry": "Try again",
         "discard": "Discard"
+    },
+    "phone": {
+        "sections": "Tasks sections",
+        "mine": "My tasks",
+        "inbox": "Inbox",
+        "search": "Search",
+        "spaces": "Spaces",
+        "actions": "Task actions",
+        "open": "Open",
+        "back": "Back",
+        "today": "Today",
+        "tomorrow": "Tomorrow",
+        "nextWeek": "Next week",
+        "complete": "Complete {name}",
+        "reopen": "Reopen {name}",
+        "more": "Show {count} more",
+        "view": "View and filters",
+        "newIn": "Add a task to",
+        "details": "Details",
+        "comments": "Comments",
+        "panes": "Task sections",
+        "close": "Back to the list"
     }
 }

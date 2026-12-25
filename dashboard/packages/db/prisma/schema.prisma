@@ -688,6 +688,14 @@ model Note {
     // Kept at the top of the list, for the few that are read every day.
     pinned    Boolean  @default(false)
     archived  Boolean  @default(false)
+    // One emoji drawn beside the title, in the tree and over the page, or none.
+    icon      String?
+    // A cover band over the page: one of `NOTE_COVERS` in core, or none.
+    cover     String?
+    // When it was put in the trash, or null. A trashed note is also archived,
+    // so every read that leaves archived notes out leaves it out with no change;
+    // the trash lists these, restores them, and empties itself after 30 days.
+    trashedAt DateTime?
     createdAt DateTime @default(now())
     updatedAt DateTime @updatedAt
 
@@ -711,6 +719,8 @@ model Note {
     @@index([userId, parentId])
     @@index([spaceId, archived, updatedAt])
     @@index([folderId])
+    @@index([userId, trashedAt])
+    @@index([spaceId, trashedAt])
 }
 
 // One note's body linking to another, which is what a backlink is read from.
@@ -1671,6 +1681,18 @@ model UserSecurity {
     pendingSignInMethod  String?
     pendingSignInFactor  String?
     pendingSignInAt      DateTime?
+    // The session the sign-in issued, when the request that proved it knew it.
+    // A passkey note is only collected by that session: an instance that
+    // requires a passkey lets a session in on this label, so it must never pass
+    // to another sign-in that happened to collect the note first.
+    pendingSignInSessionId String?
+    // Set when the note was carried from a session being replaced (arming or
+    // dropping an authenticator) rather than written by a sign-in: the address
+    // that replacement was asked for from. A carried passkey, and whether the
+    // session being replaced was let in by a key-signed one, are only collected
+    // by a session on that same address.
+    pendingCarriedIp       String?
+    pendingKeyVouched      Boolean  @default(false)
     // The device that let that sign-in through, when one did: the session that
     // scanned its code. Travels with the note above and is collected by the same
     // session, because the scan happens on one device and the session it opens is
@@ -2287,6 +2309,15 @@ model SessionState {
     // become "nothing let this in" the moment that laptop goes.
     authorizedBySessionId String?  @db.Uuid
     authorizedByDevice    String?
+    // Whether the session that let this one in had itself signed in with a
+    // passkey or a security key (or was let in by one that had). Settled when
+    // this row is written, so an instance that requires a key accepts a device
+    // approved from a key-signed session even after that session signs out.
+    keyVouched            Boolean   @default(false)
+    // When a backup code was spent here because the account's key was not to
+    // hand. Opens one thing for a short while: registering a new key from this
+    // session. Cleared once that key is added.
+    keyRecoveryAt         DateTime?
     // When the account was told that this session's browser holds its end-to-end
     // key: by an alert on the bell, or by "It's mine" on the notice. Read when the
     // same session asks for the key again (its storage cleared, a rotation it
@@ -7507,6 +7538,24 @@ model PublicIpChange {
 
     @@index([at])
 }
+// What the Starlink dish itself says happened: an outage it recorded (cause,
+// start, length) or a reboot Polaris saw as its uptime starting over. Read back
+// to say which of them a public-address change belongs to. `dishKey` is the
+// dish's own start stamp, so listing the same outage on every pass updates one
+// row instead of adding another. Bounded by the same retention as the address history.
+model StarlinkEvent {
+    id         String   @id @default(uuid(7)) @db.Uuid
+    // outage | reboot
+    kind       String
+    // The dish's name for why: noSats, obstructed, booting... null for a reboot.
+    cause      String?
+    startedAt  DateTime
+    durationMs Int      @default(0)
+    didSwitch  Boolean  @default(false)
+    dishKey    String   @unique
+
+    @@index([startedAt])
+}
 // ---------------------------------------------------------------------------
 // Organizations and teams
 // ---------------------------------------------------------------------------
@@ -10440,10 +10489,18 @@ model ModelMarketEntry {
     // The model id after its last "/", lower-cased: what the same model offered
     // by several providers has in common (lib/marketplace/providers.ts).
     modelKey     String    @default("")
+    // The Hugging Face repository holding the weights ("owner/name"): the row's own
+    // id for a Hub row, the source's link (OpenRouter's hugging_face_id) or the Hub
+    // row of the same model otherwise; "" when none is known.
+    weightsRepo  String    @default("")
+    // When the background job last read the weights' published facts; null when never.
+    enrichedAt   DateTime?
     seenAt       DateTime  @default(now())
     updatedAt    DateTime  @updatedAt
 
     @@index([modelKey])
+    @@index([weightsRepo])
+    @@index([enrichedAt])
     @@index([name, id])
     @@index([contextTokens, id])
     @@index([maxOutputTokens, id])
@@ -10632,6 +10689,12 @@ model AgentRun {
     // on the run rather than in the log so the screen can show the pipeline
     // without reading a container's output.
     gateSteps   String?
+    // What a server run reported for its pull request's status comment: its
+    // checklist and its review's findings, as stringified JSON.
+    report      String?
+    // The request this run answers, for one that may arrive twice (a webhook
+    // delivery), so only one run is opened for it.
+    dispatchKey String?  @unique
     createdAt   DateTime @default(now())
     updatedAt   DateTime @updatedAt
 
@@ -11554,6 +11617,10 @@ model BackupJob {
     finishedAt  DateTime?
     bytes       BigInt    @default(0)
     error       String?
+    // What a run in progress reports about itself, as JSON text: bytes done and
+    // expected, and the steps taken (lib/backups/progress.ts). Null for a run that
+    // never reported, which is every row from before it existed.
+    progress    String?
 
     owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
 
@@ -24074,6 +24141,26 @@ model TransferRequest {
     @@index([expiresAt])
 }
 
+// One sign-in Polaris Desktop finished in the system browser, waiting for the
+// app to collect it (`lib/desktop-sign-in`).
+//
+// Short-lived and single-use: only the code's hash is kept, it is bound to the
+// SHA-256 of a secret the app holds (PKCE), and the first attempt to use it
+// deletes the row, right secret or not. Expired rows are cleared whenever a new
+// one is written.
+model DesktopSignInGrant {
+    id                  String   @id @default(uuid(7)) @db.Uuid
+    codeHash            String   @unique
+    challenge           String
+    userId              String   @db.Uuid
+    // The browser session that approved it, which must still be signed in.
+    approvedBySessionId String   @db.Uuid
+    expiresAt           DateTime
+    createdAt           DateTime @default(now())
+
+    @@index([expiresAt])
+}
+
 // A Drive limit set for one user, group, role or organization, overriding the
 // instance defaults (`drive.limits` in Setting). `limits` is JSON: a key that
 // is absent inherits, null is unlimited, a number is the cap in bytes.
@@ -24113,9 +24200,19 @@ model RouterPortalVoucher {
     networkId      String
     code           String    @unique
     label          String    @default("")
+    // Who the code was handed to, as staff wrote it down. Deleted with the code.
+    assignedName    String?
+    assignedContact String?
+    // What the router last counted for the code, kept after its user is gone.
+    usedSeconds    Int?
+    usedBytes      BigInt?
+    // When a time or data limit was first seen reached.
+    spentAt        DateTime?
     // Online time and data the code allows; null is no limit.
     limitMinutes   Int?
     limitMegabytes Int?
+    // Devices that may be online with the code at once.
+    devices        Int       @default(1)
     // A code made for a future time cannot be entered before this; null can be entered at once.
     startsAt       DateTime?
     expiresAt      DateTime

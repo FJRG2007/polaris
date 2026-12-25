@@ -238,3 +238,31 @@ describe("merging the account's copy", () => {
         expect(readRecentSearches().map((entry) => entry.label)).toContain("node-0");
     });
 });
+
+describe("a page that moved", () => {
+    const old = (href: string) => ({
+        kind: "result" as const,
+        scope: null,
+        term: "review",
+        label: href,
+        href,
+        usedAt: new Date().toISOString()
+    });
+
+    it("points a remembered old address at the new one, from either copy", () => {
+        const id = "019283f0-0000-7000-8000-000000000001";
+        const merged = mergeIntoStore([
+            old(`/polar/settings/code-review/${id}/model`),
+            old("/polar/settings/code-review?repo=acme%2Fapi"),
+            old("/polar/settings/code-reviews")
+        ]);
+        expect(merged.map((entry) => entry.href).sort()).toEqual([
+            `/polar/code-review/repositories/${id}/model`,
+            "/polar/code-review/repositories?repo=acme%2Fapi",
+            "/polar/settings/code-reviews"
+        ]);
+        expect(readRecentSearches().map((entry) => entry.href)).not.toContain(
+            "/polar/settings/code-review?repo=acme%2Fapi"
+        );
+    });
+});

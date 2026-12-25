@@ -28,6 +28,8 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { avatarUrl } from "@/lib/avatar-url";
 import { Avatar, OrgAvatar } from "@/components/avatar";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePhone } from "@/components/use-phone";
+import { useSpacesScreen } from "./phone/phone-shell";
 import { AccessDialog, type AccessTarget } from "./access-dialog";
 import { dropEdge, neighbours, type DropEdge } from "./drop-edge";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -46,7 +48,7 @@ import {
     Trash2,
     Users
 } from "lucide-react";
-import {
+import { DialogScreen, Dialog,
     Button,
     ConfirmDeleteDialog,
     ContextMenu,
@@ -620,19 +622,28 @@ export function SpaceTree({
 
     // "Do it myself" on the first-visit screen points here: the form it means is
     // this one, so the address opens it rather than a page of its own.
+    const screen = useSpacesScreen();
     const searchParams = useSearchParams();
     const router = useRouter();
     const asked = searchParams.get("new") === "space";
     useEffect(() => {
         if (!asked || !canManage || !canCreate) return;
+        // On a phone the form is inside the Spaces screen.
+        screen.setOpen(true);
         openNewSpace();
         router.replace(pathname, { scroll: false });
-    }, [asked, canManage, canCreate, openNewSpace, router, pathname]);
+    }, [asked, canManage, canCreate, openNewSpace, router, pathname, screen.setOpen]);
 
-    return (
+    const phone = usePhone();
+    const { register } = screen;
+    useEffect(() => register(), [register]);
+
+    const tree = (
         <nav
             aria-label={t("tree.spaces")}
-            className="flex w-full flex-col gap-3 md:w-60 md:shrink-0"
+            // Hidden below `sm` until the script knows it is a phone, so the
+            // tree never flashes above the list it moved out of.
+            className={cn("flex w-full flex-col gap-3 md:w-60 md:shrink-0", !phone && "max-sm:hidden")}
         >
             <div className="flex items-center justify-between">
                 <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
@@ -812,6 +823,15 @@ export function SpaceTree({
                 }}
             />
         </nav>
+    );
+
+    if (!phone) return tree;
+    return (
+        <Dialog open={screen.open} onOpenChange={screen.setOpen}>
+            <DialogScreen title={t("tree.spaces")} aria-describedby={undefined}>
+                {tree}
+            </DialogScreen>
+        </Dialog>
     );
 }
 

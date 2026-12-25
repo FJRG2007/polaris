@@ -10,6 +10,7 @@
  * While the page is in view the pages already loaded are read again on a timer.
  */
 
+import { openLockScreen } from "@/lib/router/locked-answer";
 import { pollWhileVisible } from "@polaris/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Client } from "@/lib/router/equipment/clients/merge";
@@ -77,6 +78,7 @@ async function fetchPage(
     });
     const body = (await response.json().catch(() => null)) as
         (ClientList & { error?: undefined }) | { error?: string } | null;
+    openLockScreen(response.status, body);
     if (!response.ok || !body || "error" in body) throw new Error(body?.error ?? "");
     return body as ClientList;
 }

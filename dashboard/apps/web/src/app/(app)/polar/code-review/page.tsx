@@ -9,7 +9,7 @@ import { HealthSection } from "./health-section";
 import { polarShelfOrg } from "@/lib/polar/shelf";
 import { getTranslations } from "@/lib/i18n/request";
 import { providersFor } from "@/lib/agents/model-keys";
-import { reviewUsage } from "@/lib/code-review/usage";
+import { reviewedGitlabProjects, reviewUsage } from "@/lib/code-review/usage";
 import { reviewRepoNames } from "@/lib/code-review/pull-requests";
 import { Card, CardBody, Skeleton, cn, settingType } from "@polaris/ui";
 import { SetupNotice } from "@/app/(app)/automations/code-review/setup-notice";
@@ -40,16 +40,18 @@ export default async function Page() {
 
 async function Summary({ userId, isAdmin }: { userId: string; isAdmin: boolean }) {
     const org = await polarShelfOrg({ id: userId, isAdmin });
-    const [t, providers, repos, usage] = await Promise.all([
+    const [t, providers, github, gitlab, usage] = await Promise.all([
         getTranslations("polar"),
         providersFor(userId),
         reviewRepoNames(userId, org),
+        reviewedGitlabProjects(userId),
         reviewUsage(userId, org)
     ]);
+    const connected = github.length + gitlab;
     const total = (key: "runs" | "posted" | "failed") =>
         usage.reduce((sum, row) => sum + row[key], 0);
     const stats = [
-        { label: t("codeReview.overview.repos"), value: repos.length },
+        { label: t("codeReview.overview.repos"), value: connected },
         { label: t("codeReview.overview.runs"), value: total("runs") },
         { label: t("codeReview.overview.posted"), value: total("posted") },
         { label: t("codeReview.overview.failed"), value: total("failed") }
@@ -70,7 +72,7 @@ async function Summary({ userId, isAdmin }: { userId: string; isAdmin: boolean }
                     })}
                 </p>
             ) : null}
-            {repos.length === 0 ? (
+            {connected === 0 ? (
                 <p className={cn(settingType.body, "text-muted-foreground")}>
                     {t.rich("codeReview.overview.noRepos", {
                         link: (chunks) => (
@@ -91,7 +93,7 @@ async function Summary({ userId, isAdmin }: { userId: string; isAdmin: boolean }
                             <dt className={cn(settingType.small, "text-muted-foreground")}>
                                 {stat.label}
                             </dt>
-                            <dd className="text-xl font-semibold tabular-nums">{stat.value}</dd>
+                            <dd className="text-[1.0625rem] font-semibold tabular-nums">{stat.value}</dd>
                         </CardBody>
                     </Card>
                 ))}

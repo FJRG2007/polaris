@@ -99,6 +99,8 @@ export interface Client {
     readonly fixed: boolean;
     /** Polaris has a rule on the router dropping everything it sends. */
     readonly blocked: boolean;
+    /** Sent away for a while: when it is let back in, as an ISO time. Null when it is not. */
+    readonly timeoutUntil: string | null;
     /** Polaris has a queue on the router capping it, in megabits a second. */
     readonly limit: { readonly up: number; readonly down: number } | null;
     /** What Polaris restricts it to (internet, destinations, hours), read back from the router. */
@@ -165,6 +167,8 @@ export interface MergeInput {
     readonly known: Readonly<Record<string, KnownClient>>;
     /** The block rules and caps Polaris holds on the router. */
     readonly rules?: ClientRules;
+    /** MAC -> when a device sent away for a while is let back in, as an ISO time. */
+    readonly timeouts?: Readonly<Record<string, string>>;
     /** MAC -> the policy a device was given. */
     readonly policies?: Readonly<Record<string, ClientPolicy>>;
     /** Ports facing the provider (lines, the WAN list, DHCP clients): what is behind them is not a client. */
@@ -345,6 +349,7 @@ export function mergeClients(input: MergeInput): Client[] {
     // A device only a rule names is still listed, so the rule can be taken off it.
     for (const mac of [
         ...(input.rules?.blocked ?? []),
+        ...Object.keys(input.timeouts ?? {}),
         ...(input.rules?.limits.keys() ?? []),
         ...(input.rules?.restrictions.keys() ?? [])
     ])
@@ -411,6 +416,7 @@ export function mergeClients(input: MergeInput): Client[] {
             bytes: draft.station?.bytes ?? limit?.bytes ?? null,
             fixed: draft.fixed,
             blocked: input.rules?.blocked.has(draft.mac) ?? false,
+            timeoutUntil: input.timeouts?.[draft.mac] ?? null,
             limit: limit ? { up: limit.up, down: limit.down } : null,
             restriction: input.rules?.restrictions.get(draft.mac) ?? null,
             policy: input.policies?.[draft.mac] ?? null,

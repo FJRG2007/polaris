@@ -1025,6 +1025,35 @@ export class MlsDevice {
         return this.sealHeld(channelId, plaintext, clientKey);
     }
 
+    /**
+     * Make a conversation's first send take the quick path (`sendSealed`'s
+     * `settled`): on opening it, catch the group up and ask the roster, and when
+     * nothing is left for a send to add or remove, note it as settled - so the
+     * first message sealed here is stored in one round trip, not after the
+     * catch-up and the roster. Read only: it never commits anything, and the
+     * server still checks the roster each send names against its own. A group
+     * with something to do is left for the send's long way, as before.
+     */
+    async warm(channelId: string): Promise<void> {
+        const before = this.groupOf(channelId);
+        if (!before || this.settled.has(channelId)) return;
+        const epochBefore = this.member.epoch(before);
+        const ahead = this.askRoster(channelId, before);
+        ahead.catch(() => undefined);
+        await this.pull(channelId);
+        const caughtUp = this.groupOf(channelId);
+        if (!caughtUp || toText(caughtUp) !== toText(before) || this.member.epoch(caughtUp) !== epochBefore) return;
+        const found = await ahead;
+        if (!found) return;
+        const { departed, joinable, retired, rekey } = found;
+        departed.delete(this.options.userId);
+        retired.delete(this.address);
+        if (departed.size || retired.size || rekey) return;
+        const present = new Set(this.rosterAccounts(caughtUp));
+        if ([...joinable].some((id) => !present.has(id))) return;
+        this.settled.add(channelId);
+    }
+
     /** `plaintext` sealed over the group as this copy holds it, with no catch-up first. */
     private async sealHeld(channelId: string, plaintext: Uint8Array | PromiseLike<Uint8Array>, clientKey: string): Promise<Seal> {
         // Passed on beside the message, never ahead of it: best effort, and it touches no group state.

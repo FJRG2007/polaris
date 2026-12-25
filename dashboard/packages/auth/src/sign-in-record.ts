@@ -54,6 +54,9 @@ const SENT_CODES: ReadonlySet<SecondFactor> = new Set([
  *  exists. */
 const SCANNED_CODE: SignInMethod = "qr-code";
 
+/** The one way in an instance that requires a passkey accepts. */
+const PASSKEY: SignInMethod = "passkey";
+
 /** A session carried over from another address of this Polaris. */
 const MOVED: SignInMethod = "address-handoff";
 
@@ -76,8 +79,15 @@ function swallow(what: string): (error: unknown) => void {
  * this, and if the sign-in is abandoned the note expires uncollected. The only
  * way this survives to a session is the way it describes.
  */
-export async function noteSignIn(userId: string, record: SignInRecord): Promise<void> {
-    await upsertSecurity(userId, proved(record)).catch(swallow("sign-in not recorded"));
+export async function noteSignIn(
+    userId: string,
+    record: SignInRecord,
+    /** The session the sign-in issued, when the request that proved it knows it. */
+    sessionId: string | null = null
+): Promise<void> {
+    await upsertSecurity(userId, { ...proved(record), pendingSignInSessionId: sessionId }).catch(
+        swallow("sign-in not recorded")
+    );
 }
 
 /** The half of a note that says what was proved, freshly stamped. Deliberately
@@ -85,6 +95,12 @@ export async function noteSignIn(userId: string, record: SignInRecord): Promise<
  *  sign-in it allows, so this must leave that half alone rather than erase it. */
 function proved(record: SignInRecord) {
     return {
+        // Whoever writes a note without naming the session clears the last
+        // one's name, so a passkey note is never left pointing at a session
+        // another sign-in's note has since replaced.
+        pendingSignInSessionId: null,
+        pendingCarriedIp: null,
+        pendingKeyVouched: false,
         pendingSignInMethod: record.method,
         pendingSignInFactor: record.secondFactor,
         pendingSignInAt: new Date()
@@ -140,6 +156,9 @@ export async function noteSentCodeAnswered(userId: string): Promise<void> {
  *  device that let it through when one had to. */
 export interface CollectedSignIn extends SignInRecord {
     readonly authorizedBy: { sessionId: string; device: string } | null;
+    /** Carried from the session this one replaced, which a key-signed session
+     *  had let in. */
+    readonly keyVouched?: boolean;
 }
 
 const NOTHING_COLLECTED: CollectedSignIn = { method: null, secondFactor: null, authorizedBy: null };
@@ -161,7 +180,12 @@ const NOTHING_COLLECTED: CollectedSignIn = { method: null, secondFactor: null, a
  * because a missing label costs a line on a screen and a wrong one sends somebody
  * hunting a device that did nothing.
  */
-export async function takeSignInRecord(userId: string): Promise<CollectedSignIn> {
+export async function takeSignInRecord(
+    userId: string,
+    sessionId: string,
+    /** The address the session is collecting from. */
+    ip: string | null = null
+): Promise<CollectedSignIn> {
     const row = await prisma.userSecurity
         .findUnique({
             where: { userId },
@@ -169,6 +193,9 @@ export async function takeSignInRecord(userId: string): Promise<CollectedSignIn>
                 pendingSignInMethod: true,
                 pendingSignInFactor: true,
                 pendingSignInAt: true,
+                pendingSignInSessionId: true,
+                pendingCarriedIp: true,
+                pendingKeyVouched: true,
                 pendingAuthorizerId: true,
                 pendingAuthorizerDevice: true
             }
@@ -183,6 +210,9 @@ export async function takeSignInRecord(userId: string): Promise<CollectedSignIn>
                 pendingSignInMethod: null,
                 pendingSignInFactor: null,
                 pendingSignInAt: null,
+                pendingSignInSessionId: null,
+                pendingCarriedIp: null,
+                pendingKeyVouched: false,
                 pendingAuthorizerId: null,
                 pendingAuthorizerDevice: null
             }
@@ -190,10 +220,20 @@ export async function takeSignInRecord(userId: string): Promise<CollectedSignIn>
         .catch(swallow("sign-in note not cleared"));
 
     if (Date.now() - row.pendingSignInAt.getTime() > NOTE_TTL_MS) return NOTHING_COLLECTED;
-    const method = parseSignInMethod(row.pendingSignInMethod);
+    const noted = parseSignInMethod(row.pendingSignInMethod);
+    // A passkey is what an instance that requires one lets in, so that label is
+    // only believed by the session the passkey's own request issued. The note
+    // is per account, and any other session that collects it first - a password
+    // sign-in somewhere else at the same moment - must not inherit the passkey.
+    // A replacement session is the other one that may: the record was carried
+    // to it, and it is believed on the address the replacement was asked from.
+    const carried = row.pendingCarriedIp !== null && row.pendingCarriedIp === ip;
+    const method =
+        noted === PASSKEY && row.pendingSignInSessionId !== sessionId && !carried ? null : noted;
     const authorizerId = method && AUTHORIZED_METHODS.has(method) ? row.pendingAuthorizerId : null;
     return {
         method,
+        ...(carried && row.pendingKeyVouched ? { keyVouched: true } : {}),
         secondFactor: parseSecondFactor(row.pendingSignInFactor),
         authorizedBy: authorizerId
             ? { sessionId: authorizerId, device: row.pendingAuthorizerDevice ?? "Unknown device" }
@@ -217,11 +257,23 @@ export async function takeSignInRecord(userId: string): Promise<CollectedSignIn>
  * method says "qr-code" and the replacement session would name a device that
  * answered for a sign-in which never happened. Cleared here rather than in
  * noteSignIn because the real scanned-code sign-in is noted after its answer.
+ *
+ * What lets a session past an instance that requires a key - a passkey, or
+ * having been let in by a key-signed session - is bound to the address the
+ * rotation was asked from, the same way the rotation's approval pass is, so only
+ * the replacement on that device collects it. Without an address it is not
+ * carried, and the replacement is asked for its key again.
  */
-export async function carrySignInRecord(userId: string, record: SignInRecord): Promise<void> {
+export async function carrySignInRecord(
+    userId: string,
+    record: SignInRecord & { keyVouched?: boolean },
+    ip: string | null = null
+): Promise<void> {
     if (!record.method && !record.secondFactor) return;
     await upsertSecurity(userId, {
-        ...proved(record),
+        ...proved({ method: record.method, secondFactor: record.secondFactor }),
+        pendingCarriedIp: ip,
+        pendingKeyVouched: ip !== null && record.keyVouched === true,
         pendingAuthorizerId: null,
         pendingAuthorizerDevice: null
     }).catch(swallow("carried sign-in not recorded"));

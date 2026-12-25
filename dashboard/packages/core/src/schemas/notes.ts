@@ -52,6 +52,14 @@ export const NOTE_FOLDER_MAX_DEPTH = FOLDER_DEPTH_LIMIT;
  *  points with a joiner between them, short enough that it is not a label. */
 export const noteIcon = z.string().trim().min(1).max(8).nullable().optional();
 
+/** The covers a note can have: named bands the screen draws from the design
+ *  tokens, so a cover is never an upload and always reads in both themes. */
+export const NOTE_COVERS = ["dawn", "ocean", "forest", "ember", "slate", "violet"] as const;
+
+export type NoteCover = (typeof NOTE_COVERS)[number];
+
+export const noteCover = z.enum(NOTE_COVERS).nullable().optional();
+
 const uuid = z.string().uuid();
 
 /** Where something is filed: which shelf, and which folder on it. Null on both
@@ -105,7 +113,10 @@ export const noteUpdateSchema = z.object({
     title: noteTitle.optional(),
     body: noteBody.optional(),
     pinned: z.boolean().optional(),
-    archived: z.boolean().optional()
+    archived: z.boolean().optional(),
+    /** One emoji beside the title, or null for none. */
+    icon: noteIcon,
+    cover: noteCover
 });
 
 export type NoteUpdateInput = z.infer<typeof noteUpdateSchema>;

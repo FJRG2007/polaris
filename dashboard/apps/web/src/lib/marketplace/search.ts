@@ -187,6 +187,7 @@ export const MARKET_SELECT = {
     scoreSource: true,
     hosts: true,
     paramsB: true,
+    weightsRepo: true,
     releasedAt: true
 } satisfies Prisma.ModelMarketEntrySelect;
 

@@ -87,12 +87,13 @@ describe("who is offered them", () => {
 describe("the Router app's rail", () => {
     const visible = (APP_SECTIONS.router ?? []).filter((section) => !section.hidden);
 
-    it("lists the overview, the network equipment, the clients, the sites and the Linux machine as its screens", () => {
+    it("lists the overview, the network equipment, the clients, the tools, the sites and the Linux machine as its screens", () => {
         expect(visible.map((section) => section.href)).toEqual([
             "/router",
             "/router/equipment",
             "/router/wifi",
             "/router/clients",
+            "/router/tools",
             "/router/sites",
             "/router/linux"
         ]);

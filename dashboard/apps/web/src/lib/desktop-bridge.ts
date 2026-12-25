@@ -255,6 +255,10 @@ export interface PolarisDesktop {
     /** Keep this window out of screenshots and recordings while `on`, where the
      *  system allows it. Absent from an app older than the feature. */
     protectFromCapture?(on: boolean): Promise<void>;
+    /** Finish signing this app in in the system browser, where a passkey this
+     *  window cannot reach answers. False when the browser could not be opened.
+     *  Absent from an app older than the feature. */
+    signInInBrowser?(): Promise<boolean>;
     pickFolder(): Promise<DesktopFolder>;
     pushLocal(input: {
         readonly serviceId: string;
@@ -419,6 +423,15 @@ export interface PolarisDesktop {
     /** Whether the share going out now is one `drawOnShare` can draw on.
      *  Absent from an app older than it. */
     canDrawOnShare?(): Promise<boolean>;
+    /** Control of this computer from a call, once its owner allowed it
+     *  (the app's `remote-control`). Absent from an app older than it. */
+    readonly remoteControl?: {
+        available(): Promise<boolean>;
+        start(text: { title: string; stop: string; hotkey: string }): Promise<boolean>;
+        input(events: readonly unknown[]): Promise<boolean>;
+        stop(): Promise<boolean>;
+        onStopped(listener: (reason: string) => void): () => void;
+    };
     /** Take the drawing off the display: the share ended. */
     stopDrawing?(): Promise<void>;
     /** The update of the app that is installed and waits for a restart, or
