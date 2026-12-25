@@ -34,7 +34,10 @@ that cannot take it.
   when Home finds names no longer resolving. It needs `WRITE_SECURE_SETTINGS`, which the desktop installer
   grants only when its "block ads and trackers" box is ticked; the installer's backup keeps the DNS from before.
 - **Updates.** A Launcher settings row shows the installed version and the newest on the instance
-  (`/api/tv/update`), with Update now; Home checks once a day and only shows a notice. An "Update" on
+  (`/api/tv/update`), with Update now. The TV also updates itself (`AutoUpdate`): it checks every 4 hours (Home's minute tick and a
+  `JobScheduler` job), and on Android 12+ installs while idle (screen off, screensaver, or Home untouched for
+  10 minutes, never while sound plays). Where Android would ask, or an automatic install failed in the last day,
+  Home shows an "Install update" button instead. An "Update" on
   `/account/tv` reaches the TV as `updateRequest` on its next `/api/tv/state` poll, which carries the TV's
   `versionName`/`versionCode`, and runs the same flow. `SelfUpdate` downloads the APK from the instance
   (resumed with `Range`, waiting out `Retry-After`), checks its SHA-256 and version code, never installs an
