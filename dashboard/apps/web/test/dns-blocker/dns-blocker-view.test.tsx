@@ -15,7 +15,7 @@ let answer: { error: string } | { status: DnsBlockerStatus };
 const turnOnDnsBlockerAction = vi.fn(async () => ({}));
 const dnsInsightsAction = vi.fn(async (..._args: unknown[]): Promise<unknown> => insights());
 
-vi.mock("../../src/app/(app)/network-filter/actions", () => ({
+vi.mock("../../src/app/(app)/router/filter/actions", () => ({
     dnsBlockerStatusAction: async () => answer,
     saveDnsSettingsAction: async () => ({}),
     turnOffDnsBlockerAction: async () => ({}),
@@ -98,16 +98,16 @@ const push = vi.fn();
 let search = "";
 vi.mock("next/navigation", () => ({
     useRouter: () => ({ replace, push }),
-    usePathname: () => "/network-filter/log",
+    usePathname: () => "/router/filter/log",
     useSearchParams: () => new URLSearchParams(search)
 }));
 
 const { DnsBlockerProvider } =
-    await import("../../src/app/(app)/network-filter/dns-blocker-context");
-const { DnsOverviewSection } = await import("../../src/app/(app)/network-filter/overview-section");
-const { DnsLogSection } = await import("../../src/app/(app)/network-filter/log-section");
-const { DnsListsSection } = await import("../../src/app/(app)/network-filter/lists-section");
-const { DnsDevicesSection } = await import("../../src/app/(app)/network-filter/devices-section");
+    await import("../../src/app/(app)/router/filter/dns-blocker-context");
+const { DnsOverviewSection } = await import("../../src/app/(app)/router/filter/overview-section");
+const { DnsLogSection } = await import("../../src/app/(app)/router/filter/log-section");
+const { DnsListsSection } = await import("../../src/app/(app)/router/filter/lists-section");
+const { DnsDevicesSection } = await import("../../src/app/(app)/router/filter/devices-section");
 
 /** One section of the screen, inside the provider its layout gives it. */
 function mount(
@@ -291,7 +291,7 @@ describe("DnsBlockerView query log", () => {
 
 describe("rowTime", () => {
     it("drops the date for today's rows and keeps it otherwise", async () => {
-        const { rowTime } = await import("../../src/app/(app)/network-filter/dns-insights");
+        const { rowTime } = await import("../../src/app/(app)/router/filter/dns-insights");
         const now = new Date(2026, 9, 20, 15, 0, 0);
         const today = new Date(2026, 9, 20, 9, 5, 7).getTime();
         const yesterday = new Date(2026, 9, 19, 9, 5, 7).getTime();
@@ -442,7 +442,7 @@ describe("Network filter sections", () => {
         await shown();
         const device = await screen.findAllByRole("button", { name: /10\.0\.0\.2/ });
         fireEvent.click(device[0]!);
-        expect(push).toHaveBeenCalledWith("/network-filter/log?client=10.0.0.2");
+        expect(push).toHaveBeenCalledWith("/router/filter/log?client=10.0.0.2");
     });
 
     it("reads the log's filter from a link and keeps it in the address", async () => {
@@ -458,7 +458,7 @@ describe("Network filter sections", () => {
         });
         await waitFor(() =>
             expect(replace).toHaveBeenCalledWith(
-                "/network-filter/log?client=10.0.0.2&domain=example.com&outcome=blocked",
+                "/router/filter/log?client=10.0.0.2&domain=example.com&outcome=blocked",
                 { scroll: false }
             )
         );
@@ -477,23 +477,5 @@ describe("Network filter sections", () => {
         const saves = screen.getAllByRole("button", { name: "Save" });
         expect(saves).toHaveLength(2);
         for (const save of saves) expect(save.hasAttribute("disabled")).toBe(false);
-    });
-});
-
-describe("Network filter rail", () => {
-    it("gives every section its own screen in the rail", async () => {
-        const nav = await import("@/lib/apps");
-        const sections = nav.APP_SECTIONS["dns-blocker"] ?? [];
-        expect(nav.resolveActiveApp("/network-filter/lists").id).toBe("dns-blocker");
-        expect(nav.resolveSubapp("/network-filter/lists")).toBeNull();
-        expect(sections.map((section) => section.href)).toEqual([
-            "/network-filter",
-            "/network-filter/log",
-            "/network-filter/lists",
-            "/network-filter/devices",
-            "/network-filter/local-dns",
-            "/network-filter/settings"
-        ]);
-        expect(sections.every((section) => section.requiresApp === "dns-blocker")).toBe(true);
     });
 });

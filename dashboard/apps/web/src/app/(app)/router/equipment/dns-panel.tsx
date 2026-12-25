@@ -8,6 +8,7 @@
  * answer at once and are read again in the background.
  */
 
+import Link from "next/link";
 import * as reads from "../reads";
 import * as ui from "@polaris/ui";
 import { Loader2 } from "lucide-react";
@@ -39,6 +40,8 @@ import {
 
 type Translate = ReturnType<typeof useTranslations>;
 
+type ForceTarget = "router" | "filter";
+
 const PROVIDERS = ["off", "cloudflare", "google", "quad9", "custom"] as const;
 type Provider = (typeof PROVIDERS)[number];
 
@@ -63,19 +66,22 @@ export function DnsPanel({ routerId }: { routerId: string }) {
         return answer.error === undefined;
     }
 
-    async function forceNetworks(next: Set<string>, all: boolean) {
-        const adding = view?.force.networks.some((one) => next.has(one.id) && !one.forced);
+    async function forceNetworks(target: ForceTarget, next: Set<string>, all: boolean) {
+        const flag = target === "filter" ? "filtered" : "forced";
+        const words = target === "filter" ? "ipServices.forceFilter" : "ipServices.force";
+        const adding = view?.force.networks.some((one) => next.has(one.id) && !one[flag]);
         if (adding) {
             const yes = await confirm({
-                title: t("ipServices.force.confirmTitle"),
-                description: t("ipServices.force.confirmBody"),
-                confirmLabel: t("ipServices.force.confirm")
+                title: t(`${words}.confirmTitle`),
+                description: t(`${words}.confirmBody`),
+                confirmLabel: t(`${words}.confirm`)
             });
             if (!yes) return;
         }
-        await run("force", () =>
+        await run(`force-${target}`, () =>
             actions.forceDnsAction({
                 routerId,
+                target,
                 enabled: next.size > 0,
                 networkIds: all ? [] : [...next]
             })
@@ -122,7 +128,7 @@ export function DnsPanel({ routerId }: { routerId: string }) {
                         saved={view.settings}
                         busy={busy === "settings"}
                         authorities={view.authorities}
-                        forcing={view.force.networks.some((one) => one.forced)}
+                        forcing={view.force.networks.some((one) => one.forced || one.filtered)}
                         installing={busy === "authorities"}
                         onInstall={() => void install()}
                         onSave={(input) =>
@@ -130,12 +136,46 @@ export function DnsPanel({ routerId }: { routerId: string }) {
                         }
                         t={t}
                     />
-                    <ForceCard
-                        networks={view.force.networks}
-                        busy={busy === "force"}
-                        onChange={(next, all) => void forceNetworks(next, all)}
-                        t={t}
-                    />
+                    <Part title={t("ipServices.dns.forceTitle")}>
+                        <ForceSwitch
+                            label={t("ipServices.force.title")}
+                            hint={
+                                view.force.networks.length
+                                    ? t("ipServices.force.hint")
+                                    : t("ipServices.force.noNetworks")
+                            }
+                            networks={view.force.networks}
+                            on={(one) => one.forced}
+                            busy={busy === "force-router"}
+                            onChange={(next, all) => void forceNetworks("router", next, all)}
+                        />
+                        <ForceSwitch
+                            label={t("ipServices.forceFilter.title")}
+                            hint={t(
+                                !view.force.filterSupported
+                                    ? "ipServices.forceFilter.needsUpdate"
+                                    : view.force.filterPaused
+                                      ? "ipServices.forceFilter.paused"
+                                      : view.force.filterReady
+                                        ? "ipServices.forceFilter.hint"
+                                        : "ipServices.forceFilter.off"
+                            )}
+                            networks={view.force.networks}
+                            on={(one) => one.filtered}
+                            busy={busy === "force-filter"}
+                            // Turning it off stays possible whatever stops turning it on.
+                            locked={
+                                !(view.force.filterReady && view.force.filterSupported) &&
+                                !view.force.networks.some((one) => one.filtered)
+                            }
+                            onChange={(next, all) => void forceNetworks("filter", next, all)}
+                        />
+                        {view.force.filterReady ? null : (
+                            <Link className="text-sm underline" href="/router/filter">
+                                {t("ipServices.forceFilter.open")}
+                            </Link>
+                        )}
+                    </Part>
                     <EntriesCard
                         entries={view.entries}
                         busy={busy}
@@ -406,41 +446,54 @@ function SettingsForm({
     );
 }
 
-function ForceCard({
+type ForceNetwork = {
+    id: string;
+    name: string;
+    cidr: string;
+    forced: boolean;
+    filtered: boolean;
+};
+
+/** One switch over every network, with a box per network once it is on. */
+function ForceSwitch({
+    label,
+    hint,
     networks,
+    on,
     busy,
-    onChange,
-    t
+    locked = false,
+    onChange
 }: {
-    networks: { id: string; name: string; cidr: string; forced: boolean }[];
+    label: string;
+    hint: string;
+    networks: ForceNetwork[];
+    on: (network: ForceNetwork) => boolean;
     busy: boolean;
+    locked?: boolean;
     onChange: (next: Set<string>, all: boolean) => void;
-    t: Translate;
 }) {
-    const forced = new Set(networks.filter((one) => one.forced).map((one) => one.id));
+    const chosen = new Set(networks.filter(on).map((one) => one.id));
     return (
-        <Part title={t("ipServices.dns.forceTitle")}>
+        <div className="flex min-w-0 flex-col gap-2">
             <SwitchRow
-                label={t("ipServices.force.title")}
-                hint={
-                    networks.length ? t("ipServices.force.hint") : t("ipServices.force.noNetworks")
-                }
-                value={forced.size > 0}
-                disabled={busy || networks.length === 0}
-                onChange={(on) =>
-                    onChange(on ? new Set(networks.map((one) => one.id)) : new Set(), true)
+                label={label}
+                hint={hint}
+                value={chosen.size > 0}
+                disabled={busy || locked || networks.length === 0}
+                onChange={(value) =>
+                    onChange(value ? new Set(networks.map((one) => one.id)) : new Set(), true)
                 }
             />
-            {networks.length > 1 && forced.size > 0 ? (
+            {networks.length > 1 && chosen.size > 0 ? (
                 <ul className="flex min-w-0 flex-col gap-1 ps-1">
                     {networks.map((one) => (
                         <li key={one.id}>
                             <label className="flex min-w-0 items-center gap-2 text-sm">
                                 <ui.Checkbox
-                                    checked={one.forced}
+                                    checked={chosen.has(one.id)}
                                     disabled={busy}
                                     onChange={(event) => {
-                                        const next = new Set(forced);
+                                        const next = new Set(chosen);
                                         if (event.target.checked) next.add(one.id);
                                         else next.delete(one.id);
                                         onChange(next, next.size === networks.length);
@@ -457,6 +510,6 @@ function ForceCard({
                     ))}
                 </ul>
             ) : null}
-        </Part>
+        </div>
     );
 }

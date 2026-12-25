@@ -69,6 +69,10 @@ function table(rows: () => Row[], set: (next: Row[]) => void) {
             return row;
         },
         updateMany: async ({ where, data }: { where: Record<string, unknown>; data: object }) => {
+            // Like Postgres: an id column refuses a value that is not an id at all.
+            const id = where.id as { not?: unknown } | string | undefined;
+            if (id === "" || (typeof id === "object" && id?.not === ""))
+                throw new Error("Inconsistent column data: Error creating UUID");
             for (const row of rows().filter((one) => matches(one, where))) Object.assign(row, data);
             return {};
         },
@@ -502,13 +506,8 @@ describe("registering with no end", () => {
 describe("accounts only", () => {
     const account = { id: "u1", name: "Ana Lopez", email: "ana@example.com" };
     const deps = (extra: object = {}) => ({
-        byEmail: async () => ({ ...account, bannedAt: null, twoFactorEnabled: false }),
-        byId: async () => ({ ...account, bannedAt: null, twoFactorEnabled: false }),
-        password: async () => true,
-        burn: async () => undefined,
+        byId: async () => ({ ...account, bannedAt: null }),
         closed: async () => false,
-        totp: async () => true,
-        recovery: async () => true,
         allow: async () => true,
         secret: () => "test-secret",
         now: () => NOW.getTime(),
@@ -524,19 +523,9 @@ describe("accounts only", () => {
         const token = new URL(url!).searchParams.get("t")!;
         return (await service.readTicket(token, via))!;
     };
-    const submit = (ticket: object, extra: object = {}, via = deps()) =>
-        service.enterWithAccount(
-            {
-                action: "account",
-                ticket: "-",
-                email: "ana@example.com",
-                password: "right horse",
-                accept: "on",
-                ...extra
-            } as never,
-            ticket as never,
-            via
-        );
+    /** The HTTPS half: the dashboard's sign-in proved the account, which confirms. */
+    const submit = async (ticket: object, _extra: object = {}, via = deps()) =>
+        ({ kind: "redirect", to: await service.grantReturn(ticket as never, account.id, via) }) as const;
     const grantOf = (to: string) => new URL(to).searchParams.get("g")!;
     /** Both halves: the HTTPS sign-in, then the grant presented on the guest network. */
     const enter = async (extra: object = {}, via = deps()) => {
@@ -753,7 +742,7 @@ describe("accounts only", () => {
         });
 
         it("is asked again when the account is gone, banned or shut down", async () => {
-            const banned = async () => ({ ...account, bannedAt: NOW, twoFactorEnabled: false });
+            const banned = async () => ({ ...account, bannedAt: NOW });
             expect(await remembered(deps({ byId: async () => null }))).toBeNull();
             expect(await remembered(deps({ byId: banned }))).toBeNull();
             expect(await remembered(deps({ closed: async () => true }))).toBeNull();
@@ -780,17 +769,6 @@ describe("accounts only", () => {
             });
             expect(await remembered()).toBeNull();
         });
-    });
-
-    it("refuses with one answer and makes nothing on the router", async () => {
-        await expect(enter({}, deps({ password: async () => false }))).rejects.toMatchObject({
-            code: "account"
-        });
-        await expect(enter({}, deps({ byEmail: async () => null }))).rejects.toMatchObject({
-            code: "account"
-        });
-        expect(hotspot.users).toHaveLength(0);
-        expect(db.guests).toHaveLength(0);
     });
 
     it("shows the account's name among who is online", async () => {
@@ -821,24 +799,5 @@ describe("accounts only", () => {
         await service.revokeGuest(db.guests[0]!.id as string, false, NOW);
         expect(hotspot.users).toHaveLength(0);
         expect(db.guests[0]!.revokedAt).toEqual(NOW);
-    });
-
-    it("asks a second step of an account with a second factor, and lets it in after", async () => {
-        const via = deps({
-            byEmail: async () => ({ ...account, bannedAt: null, twoFactorEnabled: true })
-        });
-        const ticket = await ticketFor(address, via);
-        const first = await submit(ticket, {}, via);
-        expect(first.kind).toBe("code");
-        expect(hotspot.users).toHaveLength(0);
-        if (first.kind !== "code") return;
-        const second = await submit(
-            ticket,
-            { action: "account-code", challenge: first.challenge, code: "123456" },
-            via
-        );
-        if (second.kind !== "redirect") throw new Error("no grant");
-        await service.admitGrant(ref, grantOf(second.to), address, via, NOW);
-        expect(db.guests[0]).toMatchObject({ userId: "u1" });
     });
 });

@@ -279,8 +279,8 @@ vi.mock("@/components/agents/sessions/sessions-polls", () => ({
     )
 }));
 
-vi.mock("@/app/(app)/network-filter/dns-blocker-polls", () => {
-    const actions = () => import("@/app/(app)/network-filter/actions");
+vi.mock("@/app/(app)/router/filter/dns-blocker-polls", () => {
+    const actions = () => import("@/app/(app)/router/filter/actions");
     return {
         dnsInsights: forward(actions, "dnsInsightsAction", 2),
         dnsTail: forward(actions, "dnsTailAction", 1),

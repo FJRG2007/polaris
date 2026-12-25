@@ -135,7 +135,8 @@
             "shareFolder": "Compartir esta carpeta con personas",
             "linkFolder": "Obtener enlace a esta carpeta",
             "paste": "Pegar",
-            "pasteCount": "Pegar ({count})"
+            "pasteCount": "Pegar ({count})",
+            "showOnTv": "Ver en la TV"
         },
         "viewer": {
             "back": "Volver",

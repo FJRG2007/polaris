@@ -53,9 +53,19 @@ function subscribe(listener: () => void): () => void {
     return () => listeners.delete(listener);
 }
 
+/** Written by `public/offline.html` when Polaris answered its probe. */
+export const OFFLINE_ANSWERED_KEY = "polaris.offline.answeredAt";
+
 /** Registers the service worker once per page load. Mounted in the app chrome. */
 export function ServiceWorkerRegistration() {
     useEffect(() => {
+        // The offline page's note that Polaris answered it (`public/offline.html`):
+        // the reload it started got here, so the worker is not standing in the way.
+        try {
+            sessionStorage.removeItem(OFFLINE_ANSWERED_KEY);
+        } catch {
+            // Storage refused: the note simply expires on its own.
+        }
         if (!("serviceWorker" in navigator) || !window.isSecureContext) return;
         listenToWorker();
         void navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => undefined);

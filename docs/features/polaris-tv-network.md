@@ -7,7 +7,7 @@ look up every ad and tracker by name, so the Network filter can refuse those nam
 
 ## Make the Network filter your router's DNS
 
-Open **Network filter** in Polaris. Its router guide gives the address to type and where the setting
+Open **Router > Filter** in Polaris. Its router guide gives the address to type and where the setting
 usually is on your router. Once the router hands that address out, every device on the network uses the
 filter, TVs included.
 

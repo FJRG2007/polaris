@@ -318,6 +318,65 @@
                 // Nothing remembered: the page stands as it is.
                 offer().catch(function () {});
 
+                // A phone browser can leave the service worker unable to fetch a page
+                // while the page itself still reaches Polaris: every reload then lands
+                // here again, and only a private window (which has no worker) gets in.
+                // So when Polaris answered this page's own request and the reload that
+                // followed was drawn here anyway, the worker is what fails: it is let
+                // go and the next load goes straight to the network. The app registers
+                // it again on its next load (components/installed-app.tsx).
+                var ANSWERED_KEY = "polaris.offline.answeredAt";
+                var DROPPED_KEY = "polaris.offline.workerDroppedAt";
+                var ANSWERED_WITHIN_MS = 30000;
+                var DROP_AGAIN_AFTER_MS = 10 * 60 * 1000;
+
+                function stamp(key) {
+                    try {
+                        return Number(sessionStorage.getItem(key)) || 0;
+                    } catch (error) {
+                        return 0;
+                    }
+                }
+
+                function setStamp(key, at) {
+                    try {
+                        if (at) sessionStorage.setItem(key, String(at));
+                        else sessionStorage.removeItem(key);
+                    } catch (error) {}
+                }
+
+                var answeredBefore = Date.now() - stamp(ANSWERED_KEY) < ANSWERED_WITHIN_MS;
+                setStamp(ANSWERED_KEY, 0);
+
+                function dropWorker() {
+                    var workers = navigator.serviceWorker;
+                    if (!workers || typeof workers.getRegistrations !== "function") return false;
+                    if (Date.now() - stamp(DROPPED_KEY) < DROP_AGAIN_AFTER_MS) return false;
+                    setStamp(DROPPED_KEY, Date.now());
+                    workers
+                        .getRegistrations()
+                        .then(function (all) {
+                            return Promise.all(
+                                all.map(function (one) {
+                                    return one.unregister();
+                                })
+                            );
+                        })
+                        .catch(function () {})
+                        .then(function () {
+                            location.reload();
+                        });
+                    return true;
+                }
+
+                // Polaris answered: load the page again, past the worker if it is the
+                // one standing in the way.
+                function reachedPolaris() {
+                    if (answeredBefore && dropWorker()) return;
+                    setStamp(ANSWERED_KEY, Date.now());
+                    location.reload();
+                }
+
                 // Back by itself once Polaris answers again - an update is a minute
                 // or two of this page - in every client alike: a browser, the phone
                 // app and the desktop app all show this page. A reload, so a call
@@ -337,7 +396,7 @@
                             .then(function (response) {
                                 clearTimeout(timer);
                                 if (isGatewayFailure(response)) return silent();
-                                location.reload();
+                                reachedPolaris();
                             })
                             .catch(function () {
                                 clearTimeout(timer);
