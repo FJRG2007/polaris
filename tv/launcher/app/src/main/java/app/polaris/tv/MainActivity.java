@@ -1219,7 +1219,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (notice == AutoUpdate.Notice.NONE) {
             boolean focused = btnUpdate.hasFocus();
             btnUpdate.setVisibility(View.GONE);
-            if (focused) btnSettings.requestFocus();
+            if (focused) findViewById(R.id.btnSettings).requestFocus();
             return;
         }
         btnUpdate.setText(notice == AutoUpdate.Notice.UPDATING ? R.string.update_pill_updating
