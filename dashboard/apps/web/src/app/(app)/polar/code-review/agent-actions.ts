@@ -98,7 +98,7 @@ import {
     type ExecutionAdvice
 } from "@polaris/core";
 
-const AGENTS_PATH = "/automations/code-review";
+const AGENTS_PATH = "/polar/code-review";
 
 /**
  * Every model a connected provider serves, for the picker.

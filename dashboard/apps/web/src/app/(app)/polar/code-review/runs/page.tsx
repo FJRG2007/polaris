@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { PageHeader } from "@polaris/ui";
+import { settingType } from "@polaris/ui";
 import { RunsView } from "./runs-view";
 import { readAgentPause } from "@/lib/agents/agent-pause";
 import { requirePermission, sessionCan } from "@/lib/session";
@@ -33,7 +33,7 @@ export default async function AgentRunsPage({
 
     return (
         <>
-            <PageHeader title={t("pages.runsTitle")} description={t("pages.runs")} />
+            <p className={settingType.hint}>{t("pages.runs")}</p>
             <RunsView
                 runs={older ? [...runs, older] : runs}
                 selectedId={runId}

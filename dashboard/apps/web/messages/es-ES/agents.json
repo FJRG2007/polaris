@@ -975,14 +975,11 @@
         }
     },
     "pages": {
-        "orchestrationTitle": "Orquestación",
         "orchestration": "Reparte un objetivo entre varios agentes, aprueba lo que haga falta y quédate con la mejor versión.",
         "compare": "Lo que cambió cada agente para la misma tarea. Quédate con una; las demás se detienen.",
         "repos": "En qué repositorios trabaja el agente y dónde ocurren las ejecuciones de cada uno. Polaris recomienda la opción más barata que encaje; la elección es tuya.",
-        "runsTitle": "Ejecuciones",
         "runs": "Cada vez que se ejecutó un agente, qué lo inició y cómo terminó.",
         "sessions": "Agentes en marcha ahora mismo, cada uno en su propia rama. Mira uno, respóndele o envíale lo siguiente.",
-        "settingsTitle": "Ajustes",
         "settings": "Lo que heredan tus repositorios. Defínelo una vez aquí, acótalo por cuenta y sobrescríbelo en los repositorios que necesiten algo distinto."
     },
     "setup": {
@@ -1214,6 +1211,11 @@
         "missing": {
             "title": "Este repositorio no está conectado",
             "body": "Puede que se haya quitado o que sea de otra cuenta. Los repositorios conectados están en la página Revisión."
+        },
+        "eventRules": {
+            "title": "Por evento",
+            "intro": "Qué más inicia trabajo en este repositorio.",
+            "edit": "Editar"
         }
     },
     "repoModel": {

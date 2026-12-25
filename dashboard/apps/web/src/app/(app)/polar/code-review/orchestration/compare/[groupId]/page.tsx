@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { notFound } from "next/navigation";
-import { PageHeader } from "@polaris/ui";
+import { cn, settingType } from "@polaris/ui";
 import { CompareView } from "./compare-view";
 import { requirePermission } from "@/lib/session";
 import { getSession } from "@/lib/agents/session-service";
@@ -29,7 +29,8 @@ export default async function CompareVariantsPage({
 
     return (
         <>
-            <PageHeader title={t("orchestration.compareTitle", { title })} description={t("pages.compare")} />
+            <h2 className={cn(settingType.title, "font-semibold")}>{t("orchestration.compareTitle", { title })}</h2>
+            <p className={settingType.hint}>{t("pages.compare")}</p>
             <CompareView
                 variants={variants.map((variant, index) => ({ ...variant, session: sessions[index] ?? null }))}
             />
