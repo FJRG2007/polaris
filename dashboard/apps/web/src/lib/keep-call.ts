@@ -79,6 +79,7 @@ export const OUTSIDE_APP_PREFIXES: readonly string[] = [
     "/status",
     "/t",
     "/tr",
+    "/tv-show",
     "/vs",
     "/w",
     "/wall"

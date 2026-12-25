@@ -4,7 +4,7 @@
     "private": true,
     "type": "module",
     "description": "The dashboard as an installable app sees it: the services an app may call, provided at runtime.",
-    "hostApi": "1.25",
+    "hostApi": "1.26",
     "exports": {
         ".": {
             "types": "./src/index.ts",
@@ -27,7 +27,7 @@
         "react": "^19"
     },
     "devDependencies": {
-        "@types/react": "19.3.3",
+        "@types/react": "19.3.4",
         "esbuild": "0.28.1",
         "jszip": "3.10.2",
         "react": "19.3.1"

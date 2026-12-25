@@ -138,6 +138,7 @@ import {
 import { TOOL_GROUPS } from "@/lib/tools/catalog";
 import {
     bundledNavEntries,
+    bundledRailSections,
     bundledSections,
     bundledSubapps,
     placeNavEntries
@@ -374,16 +375,6 @@ const CORE_APPS: AppEntry[] = [
         requiresApp: "telemetry"
     },
     {
-        id: "dns-blocker",
-        category: "infrastructure",
-        label: "Network filter", // i18n-ignore
-        description: "Block ads, trackers and unwanted sites across your network", // i18n-ignore
-        icon: ShieldBan,
-        href: "/network-filter",
-        adminOnly: true,
-        requiresApp: "dns-blocker"
-    },
-    {
         id: "tasks",
         notificationGroups: ["tasks"],
         category: "work",
@@ -538,6 +529,8 @@ export const POLARIS_APPS: AppEntry[] = placeNavEntries(
 
 export interface AppSection {
     label: string;
+    /** Its label per locale, for a screen another app files into this rail (`railSectionWord`); the rest are in `nav.labels`. */
+    words?: Readonly<Record<string, string>>;
     href: string;
     icon: LucideIcon;
     /** Extra terms the global search matches on, for sections whose label is not
@@ -2622,56 +2615,6 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
         },
         ...ADMIN_AREAS.map(areaEntry)
     ],
-    "dns-blocker": [
-        {
-            label: "Overview", // i18n-ignore
-            href: "/network-filter",
-            adminOnly: true,
-            requiresApp: "dns-blocker",
-            icon: LayoutDashboard,
-            keywords: [...DNS_BLOCKER_KEYWORDS, "dashboard", "pause", "status", "router"]
-        },
-        {
-            label: "Query log", // i18n-ignore
-            href: "/network-filter/log",
-            adminOnly: true,
-            requiresApp: "dns-blocker",
-            icon: ScrollText,
-            keywords: ["queries", "lookups", "live", "tail", "blocked domains"]
-        },
-        {
-            label: "Lists", // i18n-ignore
-            href: "/network-filter/lists",
-            adminOnly: true,
-            requiresApp: "dns-blocker",
-            icon: ShieldBan,
-            keywords: ["blocklists", "adlists", "allowlist", "denylist", "services", "schedules"]
-        },
-        {
-            label: "Devices", // i18n-ignore
-            href: "/network-filter/devices",
-            adminOnly: true,
-            requiresApp: "dns-blocker",
-            icon: MonitorSmartphone,
-            keywords: ["clients", "network", "groups", "names"]
-        },
-        {
-            label: "Local DNS", // i18n-ignore
-            href: "/network-filter/local-dns",
-            adminOnly: true,
-            requiresApp: "dns-blocker",
-            icon: Network,
-            keywords: ["records", "cname", "aliases", "conditional forwarding"]
-        },
-        {
-            label: "Settings", // i18n-ignore
-            href: "/network-filter/settings",
-            adminOnly: true,
-            requiresApp: "dns-blocker",
-            icon: SlidersHorizontal,
-            keywords: ["upstream", "safe search", "cache", "export", "import", "backup"]
-        }
-    ],
     "mail-server": [
         {
             // Out of the rail: the app is this one screen. Kept so search finds
@@ -2971,6 +2914,61 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
                 "starlink",
                 "port forward"
             ]
+        },
+        {
+            label: "Filter overview", // i18n-ignore
+            href: "/router/filter",
+            group: "Filter",
+            adminOnly: true,
+            // Offered before the filter is enabled: that is where it is enabled.
+            reachedBy: "dns.filter",
+            icon: LayoutDashboard,
+            keywords: [...DNS_BLOCKER_KEYWORDS, "dashboard", "pause", "status", "router"]
+        },
+        {
+            label: "Query log", // i18n-ignore
+            href: "/router/filter/log",
+            group: "Filter",
+            adminOnly: true,
+            requiresApp: "dns-blocker",
+            icon: ScrollText,
+            keywords: ["queries", "lookups", "live", "tail", "blocked domains"]
+        },
+        {
+            label: "Lists", // i18n-ignore
+            href: "/router/filter/lists",
+            group: "Filter",
+            adminOnly: true,
+            requiresApp: "dns-blocker",
+            icon: ShieldBan,
+            keywords: ["blocklists", "adlists", "allowlist", "denylist", "services", "schedules"]
+        },
+        {
+            label: "Devices", // i18n-ignore
+            href: "/router/filter/devices",
+            group: "Filter",
+            adminOnly: true,
+            requiresApp: "dns-blocker",
+            icon: MonitorSmartphone,
+            keywords: ["clients", "network", "groups", "names"]
+        },
+        {
+            label: "Local DNS", // i18n-ignore
+            href: "/router/filter/local-dns",
+            group: "Filter",
+            adminOnly: true,
+            requiresApp: "dns-blocker",
+            icon: Network,
+            keywords: ["records", "cname", "aliases", "conditional forwarding"]
+        },
+        {
+            label: "Settings", // i18n-ignore
+            href: "/router/filter/settings",
+            group: "Filter",
+            adminOnly: true,
+            requiresApp: "dns-blocker",
+            icon: SlidersHorizontal,
+            keywords: ["upstream", "safe search", "cache", "export", "import", "backup"]
         }
     ],
     // Every tool that is built, beside the front page that lists them all; one
@@ -3025,6 +3023,9 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
     // Each bundled app's screens, from its manifest.
     ...bundledSections()
 };
+
+// The screens a bundled app files into another app's rail (a section of Servers), after that rail's own.
+for (const [rail, sections] of Object.entries(bundledRailSections())) APP_SECTIONS[rail] = [...(APP_SECTIONS[rail] ?? []), ...sections];
 
 /**
  * A section that grew into an app of its own.

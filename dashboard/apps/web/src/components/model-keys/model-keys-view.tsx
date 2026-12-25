@@ -1278,7 +1278,15 @@ export function ModelKeysView({
                         setEditing(null);
                         setSignInAgain(false);
                     }}
-                    onSaved={(warning) => {
+                    onSaved={(warning, name) => {
+                        // The new name shows as soon as the server took it, not
+                        // when the whole screen has been read again.
+                        if (name)
+                            setRows((current) =>
+                                current.map((row) =>
+                                    row.id === editing.id ? { ...row, name } : row
+                                )
+                            );
                         setEditing(null);
                         setSignInAgain(false);
                         setNotice(warning ?? null);
@@ -1851,7 +1859,8 @@ function KeyDialog({
      *  while typing rather than after pasting a key and pressing Save. */
     takenNames: Set<string>;
     onClose: () => void;
-    onSaved: (warning?: string) => void;
+    /** `name` is what an edit stored. */
+    onSaved: (warning?: string, name?: string) => void;
 }) {
     const t = useTranslations("components");
     const tcommon = useTranslations("common");
@@ -1993,7 +2002,7 @@ function KeyDialog({
             if (!saved) return;
             if (saved.reason) setError(cloud.failureText(saved.reason));
             else if (saved.error) setError(saved.error);
-            else onSaved(saved.warning);
+            else onSaved(saved.warning, name.trim());
             return;
         }
         const result = await runAction(
@@ -2036,7 +2045,7 @@ function KeyDialog({
             if (result.needsWorkspace) setAskedForWorkspace(true);
             return;
         }
-        onSaved(result.warning);
+        onSaved(result.warning, name.trim());
     };
 
     const signin = assist?.signins.find((one) => one.slug === provider) ?? null;
@@ -2256,7 +2265,9 @@ function KeyDialog({
                                 <Input
                                     type="password"
                                     value={secret}
-                                    autoComplete="off"
+                                    // "off" is ignored on a password field: a browser
+                                    // would fill the account's own password in here.
+                                    autoComplete="new-password"
                                     placeholder={
                                         existing
                                             ? t("modelKeys.keepStored")

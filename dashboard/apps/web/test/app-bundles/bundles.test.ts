@@ -107,7 +107,8 @@ describe("app bundles", () => {
             "remote-desktops",
             "security-scans",
             "status-pages",
-            "translate"
+            "translate",
+            "virtual-machines"
         ]);
     });
 

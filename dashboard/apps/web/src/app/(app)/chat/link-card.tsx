@@ -79,7 +79,7 @@ type Preview = NonNullable<ChatMessageView["preview"]>;
 
 /** Where Polaris serves a card's picture from. */
 function imageOf(preview: Preview): string {
-    return `/api/chat/links/${preview.id}/image`;
+    return preview.image ?? `/api/chat/links/${preview.id}/image`;
 }
 
 /** What the viewer calls the picture: the page's own name for itself. */

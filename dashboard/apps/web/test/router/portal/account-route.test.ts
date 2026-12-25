@@ -1,7 +1,7 @@
 /**
  * The HTTPS sign-in page: it answers only on the dashboard's public hostname over
- * HTTPS, asks no password of somebody already signed in, and takes its post only
- * from its own origin. Service and session are replaced; route and page are real.
+ * HTTPS, sends a visitor with no session to the real sign-in, asks no password at
+ * all, and takes its post only from its own origin. Service and session are replaced; route and page are real.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,7 +12,6 @@ const BACK = "http://10.99.20.2/guest-portal?r=a&n=guest1&g=a.b";
 const state = vi.hoisted(() => ({
     user: null as null | { id: string; name: string },
     terms: "",
-    submitted: [] as unknown[],
     granted: [] as string[]
 }));
 
@@ -39,10 +38,6 @@ vi.mock("@/lib/router/portal/service", () => ({
         state.granted.push(userId);
         return BACK;
     },
-    enterWithAccount: async (input: unknown) => {
-        state.submitted.push(input);
-        return { kind: "redirect", to: BACK };
-    }
 }));
 
 const route = await import("@/app/api/router/portal/account/route");
@@ -62,12 +57,10 @@ const post = (fields: Record<string, string>, origin = `https://${HOST}`) =>
             body: new URLSearchParams({ ticket: "good", ...fields })
         })
     );
-const signIn = { action: "account", email: "Ana@Example.com", password: "right horse" };
 
 beforeEach(() => {
     state.user = null;
     state.terms = "";
-    state.submitted.length = 0;
     state.granted.length = 0;
 });
 
@@ -80,9 +73,12 @@ describe("the HTTPS sign-in page", () => {
             expect((await get("good", sent)).status).toBe(404);
     });
 
-    it("asks a visitor with no session to sign in", async () => {
+    it("sends a visitor with no session to the dashboard's own sign-in, coming back here", async () => {
         const answer = await get();
-        expect(await answer.text()).toContain('type="password"');
+        expect(answer.status).toBe(303);
+        expect(answer.headers.get("location")).toBe(
+            "/oauth/login?redirect=%2Fapi%2Frouter%2Fportal%2Faccount%3Ft%3Dgood"
+        );
         expect(state.granted).toHaveLength(0);
     });
 
@@ -99,12 +95,6 @@ describe("the HTTPS sign-in page", () => {
         expect(state.granted).toEqual(["u1"]);
     });
 
-    it("links to the dashboard's own sign-in, coming back here", async () => {
-        expect(await (await get()).text()).toContain(
-            'href="/oauth/login?redirect=%2Fapi%2Frouter%2Fportal%2Faccount%3Ft%3Dgood"'
-        );
-    });
-
     it("asks a signed-in visitor to accept the terms first", async () => {
         state.user = { id: "u1", name: "Ana" };
         state.terms = "Be kind";
@@ -115,12 +105,27 @@ describe("the HTTPS sign-in page", () => {
         expect(state.granted).toEqual(["u1"]);
     });
 
-    it("takes a password from its own origin only", async () => {
-        expect((await post(signIn, "http://10.99.20.2")).status).toBe(404);
-        expect(state.submitted).toHaveLength(0);
-        const answer = await post(signIn);
-        expect(state.submitted[0]).toMatchObject({ email: "ana@example.com" });
-        expect(await answer.text()).toContain('http-equiv="refresh"');
+    it("takes the confirmation from its own origin only", async () => {
+        state.user = { id: "u1", name: "Ana" };
+        expect((await post({ action: "session" }, "http://10.99.20.2")).status).toBe(404);
+        expect(state.granted).toHaveLength(0);
+    });
+
+    it("never takes a password, and lets nobody in without a session", async () => {
+        const typed = { action: "account", email: "ana@example.com", password: "right horse" };
+        expect((await post(typed)).status).toBe(400);
+        state.user = { id: "u1", name: "Ana" };
+        expect((await post(typed)).status).toBe(400);
+        state.user = null;
+        expect((await post({ action: "session" })).status).toBe(400);
+        expect(state.granted).toHaveLength(0);
+    });
+
+    it("lets nobody in while viewing as somebody else", async () => {
+        state.user = { id: "u1", name: "Ana", viewingAs: { id: "u2" } } as never;
+        expect((await get()).status).toBe(303);
+        expect((await post({ action: "session" })).status).toBe(400);
+        expect(state.granted).toHaveLength(0);
     });
 
     it("says an old link has expired", async () => {

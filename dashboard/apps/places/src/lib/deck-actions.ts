@@ -595,7 +595,58 @@ function switchPress(
         ? { face: { tone: "ok", on: true, ...icon } }
         : { face: { tone: "idle", on: false, ...icon } };
 }
+
+/**
+ * What a press asks a device for. `on` is where the key showed it going, sent
+ * by the plugin, and wins: the same press sent twice then lands in the same
+ * place, where flipping what is stored would put it back. Without it (an
+ * older plugin) the press goes from what is stored, as it always did.
+ */
+export function switchTo(
+    on: boolean | undefined,
+    fromStored: "turn-on" | "turn-off" | null
+): "turn-on" | "turn-off" | null {
+    if (typeof on === "boolean") return on ? "turn-on" : "turn-off";
+    return fromStored;
+}
+
+/** A device's own key: on or off, or for a lock locked or not, as the key
+ *  showed it going; anything else (an opener) as the device has it. */
+export function naturalTo(
+    device: { readonly state?: string | null; readonly actions: readonly string[] },
+    on: boolean | undefined
+): string | null {
+    const natural = naturalAction(device);
+    if (typeof on !== "boolean") return natural;
+    if (natural === "turn-on" || natural === "turn-off") return on ? "turn-on" : "turn-off";
+    if (natural === "lock" || natural === "unlock") return on ? "lock" : "unlock";
+    return natural;
+}
+
+/** A key answers as soon as its command is sent - it draws the result
+ *  itself, and the state stream brings what the device confirms. Waiting
+ *  for that here kept a press open for up to eight seconds more, long enough
+ *  for the plugin to give up on its address and send the press again. */
+function answeringAtOnce(action: AppDeckAction): AppDeckAction {
+    if (action.run.tool !== "places_device_control") return action;
+    const input = action.run.input;
+    return {
+        ...action,
+        run: {
+            ...action.run,
+            input: (options, press) => {
+                const sent = input(options, press);
+                return sent && typeof sent === "object" ? { ...sent, wait: false } : sent;
+            }
+        }
+    };
+}
+
 export function placesDeckActions(): readonly AppDeckAction[] {
+    return everyPlacesAction().map(answeringAtOnce);
+}
+
+function everyPlacesAction(): AppDeckAction[] {
     return [
         {
             id: "places.device",
@@ -622,7 +673,7 @@ export function placesDeckActions(): readonly AppDeckAction[] {
                 input: (options, press) => {
                     const parsed = naturalRows.safeParse(press.read);
                     const device = parsed.success ? parsed.data.devices[0] : undefined;
-                    const action = device ? naturalAction(device) : null;
+                    const action = device ? naturalTo(device, press.on) : null;
                     return action ? { deviceId: options.deviceId, action } : null;
                 }
             },
@@ -847,7 +898,7 @@ export function placesDeckActions(): readonly AppDeckAction[] {
                 tool: "places_device_control",
                 input: (options, press) => ({
                     deviceId: options.deviceId,
-                    action: press.current?.on ? "turn-off" : "turn-on"
+                    action: switchTo(press.on, press.current?.on ? "turn-off" : "turn-on")
                 })
             },
             read: {
@@ -885,7 +936,7 @@ export function placesDeckActions(): readonly AppDeckAction[] {
             run: {
                 tool: "places_light_group_control",
                 input: (options, press) => {
-                    const action = groupNext(press.read, options.group);
+                    const action = switchTo(press.on, groupNext(press.read, options.group));
                     return action ? { group: options.group, action } : null;
                 }
             },
@@ -935,7 +986,12 @@ export function placesDeckActions(): readonly AppDeckAction[] {
                 tool: "places_devices_switch",
                 input: (options, press) => {
                     const ids = options.deviceIds as string[];
-                    const action = devicesNext(options.command, press.read, ids);
+                    // A key set to one command always sends it; a toggle goes
+                    // where the key showed it going.
+                    const action =
+                        options.command === "toggle"
+                            ? switchTo(press.on, devicesNext(options.command, press.read, ids))
+                            : devicesNext(options.command, press.read, ids);
                     return action ? { deviceIds: ids, action } : null;
                 }
             },
@@ -1143,7 +1199,7 @@ export function placesDeckActions(): readonly AppDeckAction[] {
                 tool: "places_camera_privacy_set",
                 input: (options, press) => ({
                     target: options.target,
-                    private: !press.current?.on
+                    private: press.on ?? !press.current?.on
                 })
             },
             read: {

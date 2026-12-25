@@ -8,6 +8,7 @@
  * local network and has no internet.
  */
 
+import * as reads from "../../reads";
 import { useState } from "react";
 import * as ui from "@polaris/ui";
 import { Clock, Plus, Trash2 } from "lucide-react";
@@ -38,12 +39,12 @@ export function TimedAccess({ routerId, networkId }: { routerId: string; network
     const [confirm, confirmElement] = useConfirm();
     const grants = useVpnRead(
         `router:grants:${routerId}`,
-        () => actions.listGrantsAction(routerId),
+        () => reads.listGrantsAction(routerId),
         t("errors.generic")
     );
     const known = useVpnRead(
         `router:access:${routerId}:${networkId}`,
-        () => actions.readNetworkAccessAction({ routerId, networkId }),
+        () => reads.readNetworkAccessAction({ routerId, networkId }),
         t("errors.generic")
     );
     const [adding, setAdding] = useState(false);

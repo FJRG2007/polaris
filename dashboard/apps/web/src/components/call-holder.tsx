@@ -16,6 +16,7 @@ import { useEffect, type ReactNode } from "react";
 import { desktopBridge } from "@/lib/desktop-bridge";
 import { onPhoneNavigate } from "@/lib/mobile-bridge";
 import { bindRouter, navigateInApp } from "@/lib/keep-call";
+import { TvShareBar } from "@/components/cast/tv-share-bar";
 import { CallBar, CallProvider } from "@/app/(app)/chat/call-session";
 import { DesktopSharePickerHost } from "@/app/(app)/chat/desktop-share-picker";
 
@@ -38,7 +39,16 @@ export function CallHolder({
     useEffect(() => desktopBridge()?.onNavigate?.((path) => navigateInApp(path)), []);
     // The phone app's notices and answered calls, the same way.
     useEffect(() => onPhoneNavigate((path) => navigateInApp(path)), []);
-    if (!hasChat) return <>{children}</>;
+    // Sharing a screen with a TV needs no chat, only the desktop app's picker.
+    if (!hasChat) {
+        return (
+            <>
+                <DesktopSharePickerHost />
+                <TvShareBar />
+                {children}
+            </>
+        );
+    }
 
     // The room being looked at, in either of the two shapes one has: a
     // conversation at `/chat/c/<id>` (with or without a message after it), and a
@@ -51,6 +61,7 @@ export function CallHolder({
             <CallBar onScreen={onScreen} />
             {/* The desktop app's share picker, drawn wherever the call is. */}
             <DesktopSharePickerHost />
+            <TvShareBar />
             {children}
         </CallProvider>
     );
