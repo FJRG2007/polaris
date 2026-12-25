@@ -12,6 +12,9 @@
  * state (`polaris.state`) and its "Now playing" page the system's media
  * session (`nowPlaying()`), each read every WATCH_MS while that page is chosen.
  *
+ * A knob set to "A Polaris device" changes a value in Polaris (a TV's volume, a
+ * thermostat) through `polaris.dial` and shows it in its place (`dials.cjs`).
+ *
  * A knob set to "Games" follows the games the app's game detection finds
  * running (`games` in the `polaris.state` answer, program keys), read every
  * GAMES_EVERY_MS while a knob is on games. An app that does not send them
@@ -34,6 +37,7 @@
 const { createStreamControl, PREFIX: STREAM_PREFIX } = require("./stream-control.cjs");
 const { createDiscord, PREFIX: DISCORD_PREFIX } = require("./discord.cjs");
 const steps = require("./steps.cjs");
+const { createDials } = require("./dials.cjs");
 
 /** Deck ids the engine emits that an app knows by another name. */
 const RENAMED = { "call.hangup": "call.leave" };
@@ -434,6 +438,29 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
     /** Discord's buttons: its local RPC through the app, the keybind keys as the fallback (`discord.cjs`). */
     const discord = createDiscord({ call, pressKeys: typeof native.pressDiscordKeys === "function" ? (which) => native.pressDiscordKeys(which) : null, log, now });
 
+    /** The page the controller shows, 0 the first. */
+    function pageNow() {
+        if (typeof native.latestScreenJson !== "function") return 0;
+        try {
+            return JSON.parse(native.latestScreenJson())?.page?.index ?? 0;
+        } catch {
+            return 0;
+        }
+    }
+
+    /** Knobs set to a Polaris device (`dials.cjs`). */
+    const dials = createDials({
+        call,
+        values: () => values,
+        page: pageNow,
+        show: (faces) => {
+            if (running && typeof controller?.setDials === "function") controller.setDials(JSON.stringify(faces));
+        },
+        locale: () => locale,
+        now,
+        onNote: () => pushLive()
+    });
+
     /** Runs one action; true when it went through. */
     async function runOne(id) {
         if (id.startsWith(STREAM_PREFIX)) return (await stream.run(id))?.ok === true;
@@ -479,6 +506,7 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
      * a mute in Discord that cannot reach Discord must not stop the mute in Polaris.
      */
     async function act(id) {
+        if (dials.handle(id)) return;
         const key = steps.stackKeyOf(id);
         if (key === null) {
             await runOne(id);
@@ -711,6 +739,7 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
             watcher = every(() => {
                 void watch();
                 idleTick(loopConnected);
+                if (loopConnected && !idle && !locked) dials.refresh();
                 keepLevels();
             }, WATCH_MS);
             watcher?.unref?.();
@@ -738,7 +767,8 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
                     // An app older than `notes` drops the field; the knobs still go.
                     const discordLine = discord.note(values, locale);
                     const stepLine = stepNote && now() - stepNoteAt < STEP_NOTE_MS ? { group: "buttons", ...stepNote } : null;
-                    const notes = [...(streamNote ? [{ group: "stream", ...streamNote }] : []), ...(discordLine ? [discordLine] : []), ...(stepLine ? [stepLine] : [])];
+                    const dialLine = dials.note();
+                    const notes = [...(dialLine ? [dialLine] : []), ...(streamNote ? [{ group: "stream", ...streamNote }] : []), ...(discordLine ? [discordLine] : []), ...(stepLine ? [stepLine] : [])];
                     // The running programs for the settings page; an app older than `programs` drops the field.
                     if (now() - programsAt >= PROGRAMS_EVERY_MS) {
                         programsAt = now();
@@ -797,6 +827,7 @@ function run({ port, native, now = Date.now, sleep = (ms) => new Promise((done) 
             sendNames();
             stream.configure(values, locale);
             syncLevels();
+            dials.refresh();
             // A button just given one of the app's actions shows its name now, not in ten seconds.
             namesAt = -Infinity;
             // A changed setting is somebody at the page: the chosen page comes back, and the wait starts again.

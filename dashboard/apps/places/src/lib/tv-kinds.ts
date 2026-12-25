@@ -83,6 +83,9 @@ export const TV_BASE_KEYS: readonly TvKey[] = TV_KEYS.slice(0, TV_KEYS.indexOf("
 /** The longest text typed into a TV at once. */
 export const TV_TEXT_MAX = 200;
 
+/** The most times one command presses a key, as a volume turned by a knob does. */
+export const TV_PRESS_MAX = 10;
+
 /** The inputs a TV can be put on, as keys. */
 export const TV_INPUT_KEYS = [
     "input_tv",
@@ -93,7 +96,7 @@ export const TV_INPUT_KEYS = [
 ] as const;
 
 export const tvCommandSchema = z.union([
-    z.object({ action: z.literal("press"), key: z.enum(TV_KEYS) }),
+    z.object({ action: z.literal("press"), key: z.enum(TV_KEYS), times: z.number().int().min(1).max(TV_PRESS_MAX).optional() }),
     // Typed into the field the TV has focused. Never trimmed: a space is a
     // character somebody meant.
     z.object({ action: z.literal("press"), text: z.string().min(1).max(TV_TEXT_MAX) }),
@@ -289,4 +292,18 @@ export function tvVolumePercent(view: ProfileView | null | undefined): number | 
     const volume = view?.properties.find((entry) => entry.id === TV_PROPERTY.volume);
     if (!volume || typeof volume.value !== "number" || !volume.range) return null;
     return Math.round((volume.value / volume.range.max) * 100);
+}
+
+/** The profile after volume keys were pressed, or null when nothing it holds
+ *  moved: the TV's own next reading is what settles it. */
+export function afterTvPress(view: ProfileView | null | undefined, command: unknown): ProfileView | null {
+    const parsed = tvCommandSchema.safeParse(command);
+    if (!view || !parsed.success || !("key" in parsed.data)) return null;
+    const { key, times = 1 } = parsed.data;
+    const change = key === "volume_up" ? times : key === "volume_down" ? -times : 0;
+    const volume = view.properties.find((entry) => entry.id === TV_PROPERTY.volume);
+    if (!change || !volume?.range || typeof volume.value !== "number") return null;
+    const value = Math.min(volume.range.max, Math.max(volume.range.min, volume.value + change));
+    if (value === volume.value) return null;
+    return { ...view, properties: view.properties.map((entry) => (entry === volume ? { ...entry, value } : entry)) };
 }

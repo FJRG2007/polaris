@@ -32,6 +32,8 @@ export interface AutomationChoice {
 
 export interface PolarisStepChoices {
     readonly actions: readonly DeckActionView[];
+    /** What a device's knob can control; absent from an older Polaris. */
+    readonly dials?: readonly DeckActionView[];
     readonly automations: { readonly items: readonly AutomationChoice[]; readonly next: number | null };
     readonly canRunAutomations: boolean;
 }

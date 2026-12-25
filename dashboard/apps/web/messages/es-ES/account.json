@@ -2835,6 +2835,14 @@
         }
     },
     "plugins": {
+        "dial": {
+            "placeholder": "Elige un aparato",
+            "search": "Buscar aparatos",
+            "empty": "Ningún aparato con un valor que puedas cambiar.",
+            "gone": "Un aparato que ya no está disponible",
+            "failed": "No se han podido leer los aparatos.",
+            "retry": "Reintentar"
+        },
         "page": {
             "title": "Plugins de equipos",
             "intro": "Soporte para el hardware que conectas a este equipo. Solo se instala aquí y va con cualquier servidor.",

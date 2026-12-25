@@ -12,9 +12,10 @@
  * Everything that touches the network is passed in, so it is tested with fakes.
  */
 
-import type { PolarisStep } from "@polaris/core/device-plugins";
+import { readDialTarget, type PolarisStep } from "@polaris/core/device-plugins";
 
 export const STEP_ROUTE = "/api/plugins/steps/run";
+export const DIAL_ROUTE = "/api/plugins/steps/turn";
 const STEP_TIMEOUT_MS = 15_000;
 /** The longest sentence from Polaris shown as it is. */
 const MESSAGE_MAX = 300;
@@ -24,6 +25,7 @@ export const STEP_WORDS = {
     unreachable: "Polaris could not be reached, so this step did not run.",
     signedOut: "Sign in to Polaris in this app to run this step.",
     refused: "Polaris refused this step.",
+    noDevice: "Choose the device this knob controls.",
     outdated: "This Polaris cannot run this step yet. Update it from Settings, then try again.",
     status: (status: number) => `Polaris answered with HTTP ${status}, so this step did not run.`
 } as const;
@@ -41,16 +43,18 @@ function plain(text: string): string {
     return line.length > MESSAGE_MAX ? `${line.slice(0, MESSAGE_MAX - 3)}...` : line;
 }
 
-/** Send one step: true when Polaris did it, else the sentence to show. Never throws. */
-export async function sendPolarisStep(step: PolarisStep, deps: PolarisStepDeps): Promise<true | string> {
+type Posted = { readonly response: Response; readonly body: Record<string, unknown> | null; };
+
+/** POST `body` on the window's own session, or the sentence that says why not. */
+async function post(route: string, body: unknown, deps: PolarisStepDeps): Promise<Posted | string> {
     const origin = deps.server();
     if (!origin) return STEP_WORDS.noServer;
     let response: Response;
     try {
-        response = await deps.fetch(`${origin}${STEP_ROUTE}`, {
+        response = await deps.fetch(`${origin}${route}`, {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ step }),
+            body: JSON.stringify(body),
             credentials: "include",
             cache: "no-store",
             redirect: "manual",
@@ -59,8 +63,11 @@ export async function sendPolarisStep(step: PolarisStep, deps: PolarisStepDeps):
     } catch {
         return STEP_WORDS.unreachable;
     }
-    const body = (await response.json().catch(() => null)) as { ok?: unknown; message?: unknown; } | null;
-    if (response.ok && body?.ok === true) return true;
+    return { response, body: (await response.json().catch(() => null)) as Record<string, unknown> | null };
+}
+
+/** Why an answer that is not a success failed, in one sentence. */
+function refusal({ response, body }: Posted): string {
     if (typeof body?.message === "string" && body.message.trim()) return plain(body.message);
     if (response.status === 401) return STEP_WORDS.signedOut;
     if (response.status === 403) return STEP_WORDS.refused;
@@ -68,4 +75,23 @@ export async function sendPolarisStep(step: PolarisStep, deps: PolarisStepDeps):
     if (response.status === 404 || response.status === 405) return STEP_WORDS.outdated;
     if (response.status >= 300 && response.status < 400) return STEP_WORDS.signedOut;
     return STEP_WORDS.status(response.status);
+}
+
+/** Send one step: true when Polaris did it, else the sentence to show. Never throws. */
+export async function sendPolarisStep(step: PolarisStep, deps: PolarisStepDeps): Promise<true | string> {
+    const posted = await post(STEP_ROUTE, { step }, deps);
+    if (typeof posted === "string") return posted;
+    return posted.response.ok && posted.body?.ok === true ? true : refusal(posted);
+}
+
+/**
+ * Turn or push the knob whose saved setting is `target`. Answers Polaris'
+ * reading of the device after it, or `{ ok: false, message }`. Never throws.
+ */
+export async function sendPolarisDial(target: unknown, ticks: number, push: boolean, deps: PolarisStepDeps): Promise<Record<string, unknown>> {
+    const dial = readDialTarget(target);
+    if (!dial) return { ok: false, message: STEP_WORDS.noDevice };
+    const posted = await post(DIAL_ROUTE, { ...dial, ticks, ...(push ? { push: true } : {}) }, deps);
+    if (typeof posted === "string") return { ok: false, message: posted };
+    return posted.response.ok && posted.body?.ok === true ? posted.body : { ok: false, message: refusal(posted) };
 }

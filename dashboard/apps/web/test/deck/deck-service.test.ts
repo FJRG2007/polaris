@@ -832,3 +832,60 @@ describe("a light key's press that reaches Polaris twice (BUG-0454)", () => {
         expect(heard).toEqual([{ actions: [lamp.id], pressed: true }]);
     });
 });
+
+describe("a device's knob on a Polaris value", () => {
+    const DEVICE = "22222222-2222-4222-8222-222222222222";
+    const load = async (id: string) =>
+        (await import("../../../places/src/lib/deck-actions")).placesDeckActions().filter((action) => action.id === id);
+    const control = () => calls.filter((call) => call.name === "places_device_control").map((call) => call.input);
+    const holder = () => caller(["home.read", "home.control"]);
+
+    beforeEach(async () => {
+        calls.length = 0;
+        controlRefusal = null;
+        appActions = [...(await load("places.climate")), ...(await load("places.volume"))];
+        deviceNow = {
+            ...DEFAULT_DEVICE,
+            id: DEVICE,
+            name: "Room",
+            climate: { target: 22, min: 16, max: 30, step: 0.5 },
+            volume: { level: 20, max: 100, muted: false }
+        };
+    });
+
+    const turn = (action: string, ticks: number, push?: boolean) =>
+        service.turnDial(holder(), { action, options: { deviceId: DEVICE }, ticks, push }, words);
+
+    it("steps from where the device is, held inside its range", async () => {
+        expect(await turn("places.climate", 3)).toMatchObject({ ok: true, level: { value: 23.5 } });
+        expect(await turn("places.climate", 40)).toMatchObject({ ok: true, level: { value: 30 } });
+        expect(control()).toEqual([
+            { deviceId: DEVICE, action: "set-temperature", target: 23.5, wait: false },
+            { deviceId: DEVICE, action: "set-temperature", target: 30, wait: false }
+        ]);
+    });
+
+    it("only reads with no ticks", async () => {
+        expect(await turn("places.volume", 0)).toMatchObject({ ok: true, level: { value: 20, max: 100 } });
+        expect(control()).toEqual([]);
+    });
+
+    it("turns a TV's volume by pressing its keys, and mutes on a push", async () => {
+        await turn("places.volume", -3);
+        await turn("places.volume", 0, true);
+        expect(control()).toEqual([
+            { deviceId: DEVICE, action: "press", key: "volume_down", times: 3, wait: false },
+            { deviceId: DEVICE, action: "press", key: "mute", wait: false }
+        ]);
+    });
+
+    it("refuses a caller without the permission to operate devices", async () => {
+        const result = await service.turnDial(
+            caller(["home.read"]),
+            { action: "places.climate", options: { deviceId: DEVICE }, ticks: 1 },
+            words
+        );
+        expect(result.ok).toBe(false);
+        expect(control()).toEqual([]);
+    });
+});

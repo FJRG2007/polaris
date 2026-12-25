@@ -50,6 +50,7 @@ import {
     type DeviceAction,
     type DeviceView
 } from "./device-kinds";
+import { TV_PRESS_MAX, TV_PROPERTY } from "./tv-kinds";
 
 type McpTool = AppHostTypes["McpTool"];
 type McpCaller = AppHostTypes["McpCaller"];
@@ -124,11 +125,21 @@ function deviceRow(
         reading: device.reading,
         climate: device.climate ?? null,
         air: device.air ?? null,
+        light: device.light ?? null,
+        volume: tvVolume(device.profile),
         stateAt: device.stateAt,
         ageSeconds: device.stateAt
             ? Math.max(0, Math.round((now - Date.parse(device.stateAt)) / 1000))
             : null
     };
+}
+
+/** A TV's volume and whether it is muted, or null for anything else. */
+function tvVolume(profile: DeviceView["profile"]) {
+    const property = (id: string) => profile?.properties.find((entry) => entry.id === id);
+    const volume = property(TV_PROPERTY.volume);
+    if (!volume?.range || typeof volume.value !== "number") return null;
+    return { level: volume.value, max: volume.range.max, muted: property(TV_PROPERTY.muted)?.value === true };
 }
 
 /** What a device is doing, said so that a lock's bolt and its door cannot be
@@ -400,6 +411,7 @@ const controlInput = z.object({
     option: z.string().trim().max(40).optional().describe("For set-option: which option."),
     on: z.boolean().optional().describe("For set-option: on or off."),
     key: z.string().trim().max(40).optional().describe("For press: the remote key."),
+    times: z.number().int().min(1).max(TV_PRESS_MAX).optional().describe("For press: how many times the key is pressed."),
     app: z.string().trim().max(60).optional().describe("For launch: the app's name."),
     level: z.number().finite().optional().describe("For set-brightness: the brightness, 1 to 100."),
     kelvin: z
@@ -456,7 +468,7 @@ const controlTool = () =>
                     ...(input.action === "set-option"
                         ? { option: input.option, on: input.on }
                         : {}),
-                    ...(input.action === "press" ? { key: input.key } : {}),
+                    ...(input.action === "press" ? { key: input.key, ...(input.times ? { times: input.times } : {}) } : {}),
                     ...(input.action === "launch" ? { app: input.app } : {}),
                     ...(input.action === "set-brightness" ? { level: input.level } : {}),
                     ...(input.action === "set-color-temp" ? { kelvin: input.kelvin } : {}),
@@ -537,6 +549,7 @@ const lightGroupsTool = () =>
                         name: group.name,
                         keepsInSync: group.keepInSync,
                         state: reading.state,
+                        light: reading.light,
                         lights: members.map((member) => ({
                             id: member.id,
                             name: member.name,

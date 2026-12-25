@@ -150,7 +150,10 @@ async function act(
                 throw new DriverError("Say which key to press or which app to open.", "refused");
             if (parsed.data.action === "launch")
                 await host.tvControl.tvLaunch(target, parsed.data.app);
-            else if ("key" in parsed.data) await host.tvControl.tvPress(target, parsed.data.key);
+            else if ("key" in parsed.data) {
+                for (let press = 0; press < (parsed.data.times ?? 1); press += 1)
+                    await host.tvControl.tvPress(target, parsed.data.key);
+            }
             else if (host.tvControl.tvText) await host.tvControl.tvText(target, parsed.data.text);
             else throw new DriverError("Update Polaris to type on a TV.", "refused");
             return;
