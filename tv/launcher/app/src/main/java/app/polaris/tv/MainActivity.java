@@ -236,6 +236,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /** Shown only on a TV connected to a Polaris, with what is unread there. */
     private TextView btnPolaris;
     private TextView btnHouse;
+    /** Shown only while a newer build waits or goes in ({@link AutoUpdate.Notice}). */
+    private TextView btnUpdate;
     /** When Home last asked the Polaris, so a TV left on Home is not polling (PolarisLink.STATE_MS). */
     private long polarisAskedAt;
     /** The VpnBadge pill state btnVpn shows, so a refresh that changes nothing does not restyle it. */
@@ -325,8 +327,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         @Override
         public void onReceive(Context context, Intent intent) {
             long now = SystemClock.elapsedRealtime();
+            boolean dreamStarted = Intent.ACTION_DREAMING_STARTED.equals(intent.getAction());
+            if (dreamStarted || Intent.ACTION_DREAMING_STOPPED.equals(intent.getAction())) {
+                AutoUpdate.dreaming(dreamStarted);
+                AutoUpdate.tick(context, null);
+                return;
+            }
             if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) ProfileSession.screenOff(now);
             else ProfileSession.screenOn(now);
+            // Screen off is the best moment there is to put a waiting update in.
+            if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) AutoUpdate.tick(context, null);
             if (resumed) showProfilePickerIfDue();
         }
     };
@@ -483,6 +493,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if (festive) updateWifiLabel();
             sky.update();
             wallpaperPlayer.update();
+            AutoUpdate.tick(MainActivity.this, null);
             handler.postDelayed(this, MINUTE_MS);
         }
     };
@@ -666,6 +677,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         btnVpn = findViewById(R.id.btnVpn);
         btnPolaris = findViewById(R.id.btnPolaris);
         btnHouse = findViewById(R.id.btnHouse);
+        btnUpdate = findViewById(R.id.btnUpdate);
+        AutoUpdate.schedule(this);
         moduleCards = cfg.moduleCards;
         hiddenApps = new HashSet<>(cfg.hiddenApps);
         libraryExcludedApps = new HashSet<>(cfg.libraryExcludedApps);
@@ -895,6 +908,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         btnVpn.setOnClickListener(v -> openVpnPill());
         btnPolaris.setOnClickListener(v -> startActivity(new Intent(this, PolarisActivity.class)));
         btnHouse.setOnClickListener(v -> startActivity(new Intent(this, HouseActivity.class)));
+        btnUpdate.setOnClickListener(v -> {
+            SelfUpdateRun.start(this, null, result -> AutoUpdate.changed());
+            showUpdateNotice();
+        });
         btnWifi.setOnLongClickListener(v -> {
             open(systemIntent(Settings.ACTION_WIFI_SETTINGS));
             return true;
@@ -1014,12 +1031,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         btnVpn.setOnKeyListener(pillKeys);
         btnPolaris.setOnKeyListener(pillKeys);
         btnHouse.setOnKeyListener(pillKeys);
+        btnUpdate.setOnKeyListener(pillKeys);
         btnSettings.setOnKeyListener(pillKeys);
         btnReorder.setOnKeyListener(pillKeys);
         btnLibraryTop.setOnKeyListener(pillKeys);
         for (View button : topAppButtons) button.setOnKeyListener(pillKeys);
         if (advancedEffects) {
-            List<View> pills = new ArrayList<>(Arrays.asList(btnInputs, btnWifi, btnVpn, btnReorder, btnLibraryTop, btnSettings));
+            List<View> pills = new ArrayList<>(Arrays.asList(btnInputs, btnWifi, btnVpn, btnUpdate, btnReorder, btnLibraryTop, btnSettings));
             pills.addAll(topAppButtons);
             for (View button : pills) {
                 button.setOnFocusChangeListener((view, focused) -> view.animate()
@@ -1047,6 +1065,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         IntentFilter screenFilter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
         screenFilter.addAction(Intent.ACTION_SCREEN_ON);
+        screenFilter.addAction(Intent.ACTION_DREAMING_STARTED);
+        screenFilter.addAction(Intent.ACTION_DREAMING_STOPPED);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(screenReceiver, screenFilter, Context.RECEIVER_NOT_EXPORTED);
         } else {
@@ -1205,6 +1225,32 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         btnHouse.setVisibility(PolarisLink.connected(this) && PolarisLink.hasHouse(this) ? View.VISIBLE : View.GONE);
     }
 
+    private void showUpdateNotice() {
+        AutoUpdate.Notice notice = AutoUpdate.notice(this);
+        if (notice == AutoUpdate.Notice.NONE) {
+            boolean focused = btnUpdate.hasFocus();
+            btnUpdate.setVisibility(View.GONE);
+            if (focused) findViewById(R.id.btnSettings).requestFocus();
+            return;
+        }
+        btnUpdate.setText(notice == AutoUpdate.Notice.UPDATING ? R.string.update_pill_updating
+                : notice == AutoUpdate.Notice.INSTALL ? R.string.update_pill_install : R.string.update_pill_available);
+        btnUpdate.setVisibility(View.VISIBLE);
+    }
+
+    /** Once, on the first Home after a newer build went in, however it got there. */
+    private void sayIfUpdated() {
+        android.content.SharedPreferences prefs = SelfUpdateRun.prefs(this);
+        String before = prefs.getString("ran_version", null);
+        if (BuildConfig.VERSION_NAME.equals(before)) return;
+        prefs.edit().putString("ran_version", BuildConfig.VERSION_NAME).apply();
+        // A build from before this one kept no "ran_version"; a remembered newest is how it shows it updated.
+        if (before != null && SelfUpdate.compare(BuildConfig.VERSION_NAME, before) > 0
+                || before == null && BuildConfig.VERSION_NAME.equals(SelfUpdateRun.newest(this))) {
+            Toast.makeText(this, getString(R.string.update_done, BuildConfig.VERSION_NAME), Toast.LENGTH_LONG).show();
+        }
+    }
+
     /**
      * A TV with no Polaris shows the pill as "Link to Polaris", the one way in to linking it; nothing else
      * happens then: no thread, no socket.
@@ -1288,8 +1334,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         inFront = true;
         refreshPolaris();
+        AutoUpdate.homeInFront(true);
+        AutoUpdate.onNotice(this::showUpdateNotice);
+        AutoUpdate.tick(this, null);
+        showUpdateNotice();
+        sayIfUpdated();
         showInbox.start(this);
-        SelfUpdateRun.dailyCheck(this);
         watchPrivateDns();
         // A festival that started or ended while Home was in the background: rebuild with or without it.
         if (festive != festival.active(LocalDate.now()) || !festival.name.equals(Config.load(this).festival.name)) {
@@ -1515,6 +1565,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     public void onUserInteraction() {
         super.onUserInteraction();
+        AutoUpdate.touched();
         restartIdleClock();
     }
 
@@ -1528,6 +1579,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         super.onPause();
         inFront = false;
         resumed = false;
+        AutoUpdate.homeInFront(false);
         showInbox.stop();
         // No UP reaches a paused Home, so a vendor-key hold it saw go down would still open its app later.
         // Only Home's own share is dropped: a key service that saw the same DOWN keeps its hold.
@@ -1615,6 +1667,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        AutoUpdate.onNotice(null);
         ViewTreeObserver tree = getWindow().getDecorView().getViewTreeObserver();
         if (tree.isAlive()) tree.removeOnGlobalFocusChangeListener(glassFocusListener);
         RemoteKeys.release(this);

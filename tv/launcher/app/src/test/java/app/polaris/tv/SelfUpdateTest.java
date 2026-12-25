@@ -169,6 +169,19 @@ public class SelfUpdateTest {
     }
 
     @Test
+    public void aBuildThatMayNotGoInYetStaysDownloadedAndInstallsLater() throws Exception {
+        net.gets.add(new SelfUpdate.Reply(200, release("3.5", APK), -1));
+        net.gets.add(new SelfUpdate.Reply(200, release("3.5", APK), -1));
+        net.downloads.add(answer(200, APK));
+        SelfUpdate.Result waiting = update("3.4", 13).installWhen(() -> false).update(null, file);
+        assertEquals(SelfUpdate.Outcome.READY, waiting.outcome);
+        assertEquals(0, installer.installs);
+        assertEquals(SelfUpdate.Outcome.INSTALLING, update("3.4", 13).update(null, file).outcome);
+        assertEquals(1, installer.installs);
+        assertEquals(1, net.ranges.size());
+    }
+
+    @Test
     public void installsAVerifiedNewerBuildAndReportsEachStep() throws Exception {
         net.gets.add(new SelfUpdate.Reply(200, release("3.5", APK), -1));
         net.downloads.add(answer(200, APK));

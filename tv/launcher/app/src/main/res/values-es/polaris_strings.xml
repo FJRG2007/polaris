@@ -56,7 +56,10 @@
     <string name="update_mismatch">La descarga no coincidía con su suma de control, así que no se instaló nada.</string>
     <string name="update_refused">Esa versión no es más nueva que esta, así que no se instaló nada.</string>
     <string name="update_failed">La actualización no terminó: %1$s</string>
-    <string name="update_notice">Polaris TV %1$s está lista. Instálala desde Ajustes del lanzador, Actualizaciones.</string>
+    <string name="update_pill_available">Actualización disponible</string>
+    <string name="update_pill_install">Instalar actualización</string>
+    <string name="update_pill_updating">Actualizando...</string>
+    <string name="update_done">Polaris TV se actualizó a la %1$s.</string>
     <string name="update_not_connected">Polaris TV %1$s. Conecta esta TV a tu Polaris en Cuenta de Polaris para actualizarla desde allí.</string>
     <string name="update_why_release_mismatch">la versión de tu Polaris no coincidía con su suma de control.</string>
     <string name="update_why_release_too_large">la versión es más grande de lo que acepta tu Polaris.</string>
