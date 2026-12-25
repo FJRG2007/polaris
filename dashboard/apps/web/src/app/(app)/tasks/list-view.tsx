@@ -19,7 +19,10 @@ import * as core from "@polaris/core";
 import { FilterBar } from "./filter-bar";
 import { TaskPanel } from "./task-panel";
 import { BoardView } from "./views/board";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { usePhone } from "@/components/use-phone";
+import { commandsFor } from "./views/task-actions";
+import { PhoneAddButton, PhoneTaskList } from "./phone/phone-list";
 import { runAction } from "@/lib/run-action";
 import { useTaskWrites, writeTask, TASK_CREATE, TASK_MOVE, TASK_UPDATE } from "./offline-writes";
 import { withQueuedWrites } from "./offline-rows";
@@ -52,7 +55,7 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import { toFacts, type SpaceContext, type TaskRow } from "@/lib/tasks/facts";
 import { searchItems, type SearchField } from "@polaris/core/search-text";
 import { settleTagIds, useTagCreation, withCreatedTags } from "./tag-creation";
-import {
+import { DialogTitle, DialogHeader, DialogDescription, DialogContent, Dialog,
     Button,
     Checkbox,
     ConfirmDeleteDialog,
@@ -82,7 +85,8 @@ import {
     Trash2,
     Undo2,
     UserPlus,
-    X
+    X,
+    SlidersHorizontal
 } from "lucide-react";
 import type {
     BulkVerb,
@@ -185,6 +189,12 @@ export function ListScreen({
     // reason anybody could see.
     const [search, setSearch] = useState("");
     const [openTaskId, setOpenTaskId] = useState<string | null>(initialTaskId);
+    const phone = usePhone();
+    const [viewSheet, setViewSheet] = useState(false);
+    // The phone's Search tab lands here with the box already asked for.
+    const params = useSearchParams();
+    const findAsked = params.get("find") === "1";
+    const addAsked = params.get("add") === "1";
     // The create dialog, and what was already known when it was asked for.
     const [creating, setCreating] = useState<{ name: string; dueDate: string | null } | null>(null);
     const [deleting, setDeleting] = useState<readonly TaskRow[]>([]);
@@ -979,6 +989,10 @@ export function ListScreen({
         [subtaskMode, nested.children, openParents.isOpen, openParents.toggle]
     );
 
+    useEffect(() => {
+        if (addAsked && space.canEdit) setCreating({ name: "", dueDate: null });
+    }, [addAsked, space.canEdit]);
+
     const viewProps: ViewProps = {
         rows: visible,
         groups,
@@ -1064,43 +1078,8 @@ export function ListScreen({
             : undefined
     };
 
-    return (
-        // Room under the last row while the selection bar is up, so the bar never
-        // sits over the task somebody is trying to reach.
-        // flex-1, as on every other Tasks screen: the page lays this out in a row
-        // beside the space tree, where without it the screen shrinks to its
-        // content and the list stops halfway across.
-        <TaskWritesContext.Provider value={taskWrites.states}>
-            <div
-                className={cn("flex min-w-0 flex-1 flex-col gap-4", selected.length > 0 && "pb-16")}
-            >
-                <header className="flex flex-wrap items-center gap-3">
-                    <div className="min-w-0">
-                        <h1
-                            title={title}
-                            className="truncate text-[1.0625rem] font-semibold tracking-tight"
-                        >
-                            {title}
-                        </h1>
-                        {subtitle && (
-                            <p title={subtitle} className="truncate text-sm text-muted-foreground">
-                                {subtitle}
-                            </p>
-                        )}
-                    </div>
-                    <span className="flex-1" />
-                    {context.canEdit && createTarget && (
-                        <Button
-                            size="sm"
-                            title={t("toolbar.newTaskKey")}
-                            onClick={() => setCreating({ name: "", dueDate: null })}
-                        >
-                            <Plus className="size-4" /> {t("toolbar.newTask")}
-                        </Button>
-                    )}
-                </header>
-
-                <div className="flex flex-wrap items-center gap-2">
+    const viewControls = (
+        <>
                     {/* The design system's own segmented control, which brings the
                     arrow keys with it. Icons alone on a phone, each still named
                     by its title for a screen reader and on hover. */}
@@ -1208,11 +1187,67 @@ export function ListScreen({
                             {t("toolbar.showClosed")}
                         </label>
                     )}
+        </>
+    );
+    const filterControls = (
+                    <FilterBar
+                        filter={filter}
+                        onChange={setFilter}
+                        context={{
+                            statuses: context.statuses,
+                            tags: context.tags,
+                            people: context.people,
+                            fields: context.fields,
+                            lists
+                        }}
+                    />
+    );
 
-                    <div className="relative">
+    return (
+        // Room under the last row while the selection bar is up, so the bar never
+        // sits over the task somebody is trying to reach.
+        // flex-1, as on every other Tasks screen: the page lays this out in a row
+        // beside the space tree, where without it the screen shrinks to its
+        // content and the list stops halfway across.
+        <TaskWritesContext.Provider value={taskWrites.states}>
+            <div
+                className={cn("flex min-w-0 flex-1 flex-col gap-4", selected.length > 0 && "pb-16")}
+            >
+                <header className="flex flex-wrap items-center gap-3">
+                    <div className="min-w-0">
+                        <h1
+                            title={title}
+                            className="truncate text-[1.0625rem] font-semibold tracking-tight"
+                        >
+                            {title}
+                        </h1>
+                        {subtitle && (
+                            <p title={subtitle} className="truncate text-sm text-muted-foreground">
+                                {subtitle}
+                            </p>
+                        )}
+                    </div>
+                    <span className="flex-1" />
+                    {context.canEdit && createTarget && (
+                        <Button
+                            size="sm"
+                            className="max-sm:hidden"
+                            title={t("toolbar.newTaskKey")}
+                            onClick={() => setCreating({ name: "", dueDate: null })}
+                        >
+                            <Plus className="size-4" /> {t("toolbar.newTask")}
+                        </Button>
+                    )}
+                </header>
+
+                <div className="flex flex-wrap items-center gap-2">
+                    {phone ? null : viewControls}
+
+                    <div className="relative max-sm:min-w-0 max-sm:flex-1">
                         <Search className="pointer-events-none absolute start-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                         <input
                             value={search}
+                            autoFocus={findAsked}
                             onChange={(event) => setSearch(event.target.value)}
                             onKeyDown={(event) => {
                                 // Escape empties the box before it does anything else,
@@ -1225,7 +1260,7 @@ export function ListScreen({
                             }}
                             placeholder={t("toolbar.search")}
                             aria-label={t("toolbar.search")}
-                            className="h-8 w-44 rounded-md border border-border bg-field ps-7 pe-7 text-xs transition-colors duration-fast hover:border-border-strong focus:border-border-strong"
+                            className="h-8 w-44 max-sm:h-11 max-sm:w-full max-sm:text-base rounded-md border border-border bg-field ps-7 pe-7 text-xs transition-colors duration-fast hover:border-border-strong focus:border-border-strong"
                         />
                         {search && (
                             <button
@@ -1240,22 +1275,40 @@ export function ListScreen({
                         )}
                     </div>
 
-                    <FilterBar
-                        filter={filter}
-                        onChange={setFilter}
-                        context={{
-                            statuses: context.statuses,
-                            tags: context.tags,
-                            people: context.people,
-                            fields: context.fields,
-                            lists
-                        }}
-                    />
+                    {phone ? (
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            className="size-11 shrink-0 p-0"
+                            aria-label={tt("phone.view")}
+                            title={tt("phone.view")}
+                            onClick={() => setViewSheet(true)}
+                        >
+                            <SlidersHorizontal className="size-5" />
+                        </Button>
+                    ) : (
+                        filterControls
+                    )}
 
                     <span className="text-xs tabular-nums text-muted-foreground">
                         {t("toolbar.count", { shown: topLevel.length, total: totalCount })}
                     </span>
                 </div>
+
+                {phone && (
+                    <Dialog open={viewSheet} onOpenChange={setViewSheet}>
+                        <DialogContent className="flex max-w-sm flex-col gap-3">
+                            <DialogHeader>
+                                <DialogTitle>{tt("phone.view")}</DialogTitle>
+                                <DialogDescription className="sr-only">{tt("phone.view")}</DialogDescription>
+                            </DialogHeader>
+                            <div className="flex min-w-0 flex-wrap items-center gap-2">
+                                {viewControls}
+                                {filterControls}
+                            </div>
+                        </DialogContent>
+                    </Dialog>
+                )}
 
                 {error && (
                     <p
@@ -1344,10 +1397,24 @@ export function ListScreen({
                     {viewType === "board" && (
                         <BoardView {...viewProps} groups={nested.groups} subtasks={subtaskView} />
                     )}
-                    {viewType === "list" && (
-                        <ListView {...viewProps} groups={nested.groups} subtasks={subtaskView} />
+                    {phone && (viewType === "list" || viewType === "table") ? (
+                        <PhoneTaskList
+                            // A table has no groups of its own; a phone reads it
+                            // as the list it is, grouped the same way.
+                            groups={(viewType === "list" ? nested.groups : groups).filter(
+                                (group) => group.tasks.length > 0
+                            )}
+                            commandsFor={(task) => commandsFor(viewProps, task)}
+                            showLocation={listId === null}
+                        />
+                    ) : (
+                        <>
+                            {viewType === "list" && (
+                                <ListView {...viewProps} groups={nested.groups} subtasks={subtaskView} />
+                            )}
+                            {viewType === "table" && <TableView {...viewProps} />}
+                        </>
                     )}
-                    {viewType === "table" && <TableView {...viewProps} />}
                     {viewType === "calendar" && <CalendarView {...viewProps} />}
                     {viewType === "gantt" && <GanttView {...viewProps} />}
                 </div>
@@ -1397,7 +1464,14 @@ export function ListScreen({
                     />
                 )}
 
-                <p className="text-[0.6875rem] text-muted-foreground">{t("hint")}</p>
+                <p className="text-[0.6875rem] text-muted-foreground max-sm:hidden">{t("hint")}</p>
+
+                {phone && context.canEdit && createTarget && (
+                    <PhoneAddButton
+                        label={t("toolbar.newTask")}
+                        onClick={() => setCreating({ name: "", dueDate: null })}
+                    />
+                )}
 
                 {createTarget && (
                     <TaskCreateDialog

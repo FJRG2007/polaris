@@ -14,6 +14,8 @@ import * as actions from "./actions";
 import * as core from "@polaris/core";
 import { TaskPanel } from "./task-panel";
 import { useRouter } from "next/navigation";
+import { usePhone } from "@/components/use-phone";
+import { PhoneAddButton, PhoneTaskList } from "./phone/phone-list";
 import { runAction } from "@/lib/run-action";
 import { writeTask, TASK_UPDATE } from "./offline-writes";
 import { useStableOrder } from "./stable-order";
@@ -23,7 +25,19 @@ import { useDisplayFormat } from "@/components/display-format";
 import { optionLabel } from "./option-label";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { TaskMenu, type TaskCommands } from "./views/task-actions";
-import { Button, Card, CardBody, ConfirmDeleteDialog, EmptyState, cn } from "@polaris/ui";
+import {
+    Button,
+    Card,
+    CardBody,
+    cn,
+    ConfirmDeleteDialog,
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+    EmptyState
+} from "@polaris/ui";
 import { bulkOverlay, taskOverlay, type TaskOverlay } from "./optimistic";
 import type { TaskBulkEdit, TaskEdit, TaskListRef } from "./views/shared";
 import { CircleAlert, Clock, ListChecks, Loader2, Play, Plus, Square } from "lucide-react";
@@ -101,6 +115,8 @@ export function HomeView({
     const [starting, startTransition] = useTransition();
     const [deleting, setDeleting] = useState<TaskRow | null>(null);
     const [error, setError] = useState("");
+    const phone = usePhone();
+    const [adding, setAdding] = useState(false);
     /** Make the first space and go straight into it. Landing back on this screen
      *  with a space that now exists somewhere off to the left would be the same
      *  empty page again, one press later. */
@@ -252,7 +268,7 @@ export function HomeView({
                 <p className="text-sm text-muted-foreground">{t("home.subtitle")}</p>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 max-sm:hidden">
                 <Stat label={t("home.assigned")} value={counts.assigned} icon={ListChecks} />
                 <Stat
                     label={t("home.dueToday")}
@@ -342,8 +358,43 @@ export function HomeView({
                     />
                 ))}
 
-            {groups.map((group) => (
-                <section key={group.bucket} className="flex flex-col gap-1">
+            {phone && (
+                <PhoneTaskList
+                    groups={groups.map((group) => ({
+                        key: group.bucket,
+                        label: optionLabel(t, "dueBucket", group.bucket),
+                        tasks: group.tasks
+                    }))}
+                    commandsFor={commandsFor}
+                    showLocation
+                />
+            )}
+            {phone && lists.length > 0 && <PhoneAddButton label={t("phone.newIn")} onClick={() => setAdding(true)} />}
+            {phone && (
+                <Dialog open={adding} onOpenChange={setAdding}>
+                    <DialogContent className="flex max-w-sm flex-col gap-1">
+                        <DialogHeader>
+                            <DialogTitle>{t("phone.newIn")}</DialogTitle>
+                            <DialogDescription className="sr-only">{t("phone.newIn")}</DialogDescription>
+                        </DialogHeader>
+                        {lists.map((list) => (
+                            <Link
+                                key={list.id}
+                                href={`/tasks/l/${list.id}?add=1`}
+                                className="flex min-h-12 min-w-0 flex-col justify-center rounded-md px-2 py-1 text-sm active:bg-muted"
+                            >
+                                <span className="truncate">{list.name}</span>
+                                {list.where && (
+                                    <span className="truncate text-xs text-muted-foreground">{list.where}</span>
+                                )}
+                            </Link>
+                        ))}
+                    </DialogContent>
+                </Dialog>
+            )}
+
+            {!phone && groups.map((group) => (
+                <section key={group.bucket} className="flex flex-col gap-1 max-sm:hidden">
                     <h2
                         className={cn(
                             "text-sm font-medium",
