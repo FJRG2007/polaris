@@ -5,28 +5,41 @@
  *
  * The call screen is loaded apart (BUG-0238), and on a slow link or a first
  * join that fetch is seconds - seconds in which pressing Join drew nothing at
- * all. This draws the faces already known from the line over the conversation,
- * yours first, each saying it is connecting, until the call screen replaces it.
- * Small on purpose: it ships with the conversation.
+ * all. This draws the call's roster - what the call itself has read, which keeps
+ * arriving while the screen loads, or until then the faces known from the line
+ * over the conversation - yours first, each saying it is connecting, until the
+ * call screen replaces it. Small on purpose: it ships with the conversation.
  */
 
 import { Avatar } from "@/components/avatar";
+import type { CallState } from "./call-state";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { knownMeeting } from "./call-known-roster";
 
 const FACE = 56;
 
 export function CallRoomFallback({
+    call,
     meetingId,
     channelId,
     viewerId
 }: {
+    call: Pick<CallState, "meeting" | "departed">;
     meetingId: string;
     channelId: string;
     viewerId: string;
 }) {
     const t = useTranslations("chat");
-    const others = knownMeeting(meetingId, channelId, viewerId)?.participants ?? [];
+    const roster =
+        call.meeting?.id === meetingId
+            ? call.meeting
+            : knownMeeting(meetingId, channelId, viewerId);
+    const others = (roster?.participants ?? []).filter(
+        (person) =>
+            person.admission === "admitted" &&
+            person.userId !== viewerId &&
+            !call.departed.has(person.id)
+    );
     const faces = [
         { id: "self", userId: viewerId as string | null, name: t("callRoom.you") },
         ...others

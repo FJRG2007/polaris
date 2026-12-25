@@ -81,8 +81,13 @@ The owner still saw only their own tile on joining.
   person does not take calls from you" and no call. Found by the two-browser
   test.
 
+- While the call screen loaded, its stand-in drew only what the conversation had
+  listed, not the roster the call had already read, so a caller on a slow load
+  did not see the person who answered until the screen arrived.
+
 ### What was changed
 
+- `CallRoomFallback` draws the call's own roster as it arrives.
 - `startCallAction` no longer asks `mayRing` when the other person holds a seat
   in the call running there (`onLiveCall`): answering rings nobody.
 - What the live call and voice presence reads answer is kept by conversation
@@ -102,8 +107,9 @@ The owner still saw only their own tile on joining.
 
 ### Verified
 
-- `test/chat/call-known-roster.test.ts`, `test/chat/call-roster-sync.test.ts` and
-  `test/chat/call-answer-allowed.test.ts`.
+- `test/chat/call-known-roster.test.ts`, `test/chat/call-roster-sync.test.ts`,
+  `test/chat/call-answer-allowed.test.ts` and
+  `test/chat/call-room-fallback.test.tsx`.
 - `test/e2e/chat-e2ee/calls.e2e.ts`, in the two-browser chat workflow against a
   real call server: answering from the card and joining a running group call.
 

@@ -3919,6 +3919,7 @@ export function ChannelView({
                         <Suspense
                             fallback={
                                 <CallRoomFallback
+                                    call={call}
                                     meetingId={inCall}
                                     channelId={channelId}
                                     viewerId={viewerId}
