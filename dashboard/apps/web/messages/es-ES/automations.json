@@ -1546,18 +1546,18 @@
         "state": {
             "all": "Todo estado",
             "live": "Activa",
-            "off": "Apagada",
+            "off": "Pausa",
             "draft": "Borrador"
         },
         "result": {
-            "all": "Todo resultado",
+            "all": "Cualquiera",
             "succeeded": "Correcta",
             "failed": "Fallida",
             "never": "Sin ejecutar"
         }
     },
     "bulk": {
-        "label": "Automatizaciones elegidas",
+        "label": "Selección",
         "enable": "Activar",
         "disable": "Apagar",
         "readOnly": "Algunas solo puedes verlas.",
