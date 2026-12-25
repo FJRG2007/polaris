@@ -138,6 +138,7 @@ import {
 import { TOOL_GROUPS } from "@/lib/tools/catalog";
 import {
     bundledNavEntries,
+    bundledRailSections,
     bundledSections,
     bundledSubapps,
     placeNavEntries
@@ -528,6 +529,8 @@ export const POLARIS_APPS: AppEntry[] = placeNavEntries(
 
 export interface AppSection {
     label: string;
+    /** Its label per locale, for a screen another app files into this rail (`railSectionWord`); the rest are in `nav.labels`. */
+    words?: Readonly<Record<string, string>>;
     href: string;
     icon: LucideIcon;
     /** Extra terms the global search matches on, for sections whose label is not
@@ -3020,6 +3023,9 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
     // Each bundled app's screens, from its manifest.
     ...bundledSections()
 };
+
+// The screens a bundled app files into another app's rail (a section of Servers), after that rail's own.
+for (const [rail, sections] of Object.entries(bundledRailSections())) APP_SECTIONS[rail] = [...(APP_SECTIONS[rail] ?? []), ...sections];
 
 /**
  * A section that grew into an app of its own.
