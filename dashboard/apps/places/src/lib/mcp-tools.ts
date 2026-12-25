@@ -410,6 +410,17 @@ const controlInput = z.object({
         .describe("For set-temperature and set-humidity: the value to reach."),
     option: z.string().trim().max(40).optional().describe("For set-option: which option."),
     on: z.boolean().optional().describe("For set-option: on or off."),
+    property: z
+        .string()
+        .trim()
+        .min(1)
+        .max(60)
+        .optional()
+        .describe("For set-option on a speaker or soundbar: the setting, as places_devices names it (volume, muted, source...)."),
+    value: z
+        .union([z.string().max(200), z.number().finite(), z.boolean()])
+        .optional()
+        .describe("For set-option with property: the value to set."),
     key: z.string().trim().max(40).optional().describe("For press: the remote key."),
     times: z.number().int().min(1).max(TV_PRESS_MAX).optional().describe("For press: how many times the key is pressed."),
     app: z.string().trim().max(60).optional().describe("For launch: the app's name."),
@@ -466,7 +477,9 @@ const controlTool = () =>
                         ? { target: input.target }
                         : {}),
                     ...(input.action === "set-option"
-                        ? { option: input.option, on: input.on }
+                        ? input.property !== undefined
+                            ? { setting: "profile", property: input.property, value: input.value }
+                            : { option: input.option, on: input.on }
                         : {}),
                     ...(input.action === "press" ? { key: input.key, ...(input.times ? { times: input.times } : {}) } : {}),
                     ...(input.action === "launch" ? { app: input.app } : {}),

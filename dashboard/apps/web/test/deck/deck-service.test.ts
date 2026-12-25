@@ -843,7 +843,11 @@ describe("a device's knob on a Polaris value", () => {
     beforeEach(async () => {
         calls.length = 0;
         controlRefusal = null;
-        appActions = [...(await load("places.climate")), ...(await load("places.volume"))];
+        appActions = [
+            ...(await load("places.climate")),
+            ...(await load("places.volume")),
+            ...(await load("places.speaker-volume"))
+        ];
         deviceNow = {
             ...DEFAULT_DEVICE,
             id: DEVICE,
@@ -876,6 +880,16 @@ describe("a device's knob on a Polaris value", () => {
         expect(control()).toEqual([
             { deviceId: DEVICE, action: "press", key: "volume_down", times: 3, wait: false },
             { deviceId: DEVICE, action: "press", key: "mute", wait: false }
+        ]);
+    });
+
+    it("sets a speaker's volume as a number, held inside its range, and mutes on a push", async () => {
+        deviceNow = { ...deviceNow, kind: "speaker", volume: { level: 98, max: 100, muted: false } };
+        expect(await turn("places.speaker-volume", 5)).toMatchObject({ ok: true, level: { value: 100 } });
+        await turn("places.speaker-volume", 0, true);
+        expect(control()).toEqual([
+            { deviceId: DEVICE, action: "set-option", property: "volume", value: 100, wait: false },
+            { deviceId: DEVICE, action: "set-option", property: "muted", value: true, wait: false }
         ]);
     });
 

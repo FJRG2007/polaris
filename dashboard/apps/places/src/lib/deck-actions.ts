@@ -174,6 +174,7 @@ const dialRows = z.object({
                 state: z.string().nullish(),
                 online: z.boolean(),
                 gone: z.enum(["away", "back"]).nullish(),
+                kind: z.string().nullish(),
                 volume: z.object({ level: z.number(), max: z.number().positive(), muted: z.boolean() }).nullish(),
                 light: z
                     .object({
@@ -297,7 +298,7 @@ function levelDials(): AppDeckAction[] {
             scope: "home.control",
             dial: { min: 0, max: 100, step: 1 },
             options: dialOptions,
-            fields: [dialField((device) => device.volume)],
+            fields: [dialField((device) => device.volume && device.kind !== "speaker")],
             // A TV takes no volume number, only its remote's keys: the target
             // is reached by pressing up or down that many times.
             run: {
@@ -314,6 +315,37 @@ function levelDials(): AppDeckAction[] {
                         key: change > 0 ? "volume_up" : "volume_down",
                         times: Math.min(TV_PRESS_MAX, Math.abs(change))
                     };
+                }
+            },
+            read: {
+                ...readStored,
+                pick: (structured, locale) =>
+                    dialState(structured, locale, (device) =>
+                        device.volume ? { value: device.volume.level, min: 0, max: device.volume.max, step: 1, unit: "" } : null
+                    )
+            }
+        },
+        {
+            id: "places.speaker-volume",
+            kind: "dial",
+            area: "places",
+            icon: "volume-2",
+            label: { "en-US": "Speaker volume", "es-ES": "Volumen del altavoz" },
+            scope: "home.control",
+            dial: { min: 0, max: 100, step: 1 },
+            options: dialOptions,
+            fields: [dialField((device) => device.volume && device.kind === "speaker")],
+            // A speaker or soundbar takes the number itself; a press mutes it or brings the sound back.
+            run: {
+                tool: "places_device_control",
+                input: (options, press) => {
+                    const level = press.current?.level;
+                    if (press.push)
+                        return { deviceId: options.deviceId, action: "set-option", property: "muted", value: level?.off !== true };
+                    const max = typeof level?.max === "number" ? level.max : 100;
+                    const value = Math.min(max, Math.max(0, Math.round(Number(options.level))));
+                    if (value === level?.value) return null;
+                    return { deviceId: options.deviceId, action: "set-option", property: "volume", value };
                 }
             },
             read: {
