@@ -2674,7 +2674,7 @@
                 },
                 "path": "/apps/servers/virtual-machines",
                 "icon": "Boxes",
-                "group": "Machines",
+                "group": "Data & services",
                 "permission": "virtual-machines.use",
                 "rail": "apps",
                 "keywords": [
