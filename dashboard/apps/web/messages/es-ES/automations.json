@@ -1568,7 +1568,8 @@
         "shareHint": "Quien añadas podrá verlas, no cambiarlas.",
         "findPeople": "Buscar personas o equipos",
         "removePerson": "Quitar a {name}",
-        "shared": "{count, plural, one {# automatización compartida} other {# automatizaciones compartidas}}"
+        "shared": "{count, plural, one {# automatización compartida} other {# automatizaciones compartidas}}",
+        "needsRole": "Tu rol no lo permite."
     },
     "transfer": {
         "import": "Importar",

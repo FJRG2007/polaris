@@ -153,7 +153,7 @@ export async function requireMayShare(
                       select: { orgId: true, userId: true }
                   })
                 : null;
-            if (!row || !(await mayEditAutomationShelf(user, row))) {
+            if (!row || !(await mayEditAutomationShelf(user, row, "manage"))) {
                 throw new GrantError("You cannot share that");
             }
             return;
