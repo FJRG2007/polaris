@@ -57,6 +57,7 @@ describe("the service worker", () => {
     /** The worker run in a sandbox, with caches that can be looked into. */
     function boot(network: (url: string) => Promise<Answer>) {
         const listeners = new Map<string, (event: unknown) => void>();
+        const waits: number[] = [];
         const offline = new Response("offline");
         const stores = new Map<string, Map<string, unknown>>();
         const keyOf = (key: string | { url: string }) =>
@@ -82,6 +83,11 @@ describe("the service worker", () => {
             caches: { match: async () => offline, open: async (name: string) => store(name) },
             fetch: (request: string | { url: string }) =>
                 network(typeof request === "string" ? request : request.url),
+            // The wait before a navigation is asked again is noted, not sat out.
+            setTimeout: (run: () => void, ms: number) => {
+                waits.push(ms);
+                return setTimeout(run, 0);
+            },
             Response,
             URL
         });
@@ -107,8 +113,31 @@ describe("the service worker", () => {
             });
             await work;
         };
-        return { request, kept, offline, seed, message };
+        return { request, kept, offline, seed, message, waits };
     }
+
+    it("asks a navigation once more after a blip before showing the offline page", async () => {
+        for (const path of ["/login", "/notes"]) {
+            const page = answer(200);
+            let asked = 0;
+            const blip = boot(async () => {
+                asked += 1;
+                if (asked === 1) throw new TypeError("network changed");
+                return page;
+            });
+            expect(await blip.request(path), path).toBe(page);
+            expect(asked, path).toBe(2);
+            expect(blip.waits, path).toEqual([1200]);
+
+            let tried = 0;
+            const down = boot(async () => {
+                tried += 1;
+                throw new TypeError("offline");
+            });
+            expect(await down.request(path), path).toBe(down.offline);
+            expect(tried, path).toBe(2);
+        }
+    });
 
     it("answers with the offline page exactly when a gateway speaks for a dead Polaris", async () => {
         for (const status of [200, 401, 404, 500, 501, 502, 503, 504, 505, 519, 520, 530, 531]) {

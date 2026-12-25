@@ -51,6 +51,8 @@ export interface QuantEstimate {
     /** Estimated output tokens a second; 0 when it does not fit. */
     readonly tokensPerSecond: number;
     readonly placement: core.FitEstimate["placement"];
+    /** Whether it fits in memory at all; false is "too big", true with verdict "no" is "too slow". */
+    readonly memoryFits: boolean;
     /** Memory the load takes in all, and the share of it on the graphics card(s). */
     readonly memoryBytes: number;
     readonly vramBytes: number;
@@ -125,6 +127,8 @@ export function estimateQuant(
         verdict,
         tokensPerSecond: load.fit === "no" ? 0 : load.tokensPerSecond,
         placement: load.placement,
+        // `estimateLoad` answers 0 tokens a second only when the load finds no room.
+        memoryFits: load.tokensPerSecond > 0,
         memoryBytes: total,
         vramBytes: vram,
         ramBytes: ram,

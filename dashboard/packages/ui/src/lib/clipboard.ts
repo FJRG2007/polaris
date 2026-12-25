@@ -145,6 +145,12 @@ export interface CopyTextOptions {
     readonly silent?: boolean;
 }
 
+/** How long a clipboard write may stay unanswered before it counts as refused. */
+export const WRITE_TIMEOUT_MS = 1500;
+
+/** Set once a write went unanswered: the next tap copies before asking again. */
+let writeUnanswered = false;
+
 type ManualCopyListener = (text: string) => void;
 const manualCopyListeners = new Set<ManualCopyListener>();
 
@@ -209,6 +215,33 @@ export function copyWithSelection(text: string): boolean {
     }
 }
 
+/**
+ * `written`, or a refusal once `WRITE_TIMEOUT_MS` passes after `ready` settles:
+ * a write the browser never answers would otherwise leave the tap with no check
+ * mark and no copy-by-hand dialog.
+ */
+function answered(written: Promise<void>, ready: PromiseLike<unknown> = Promise.resolve()): Promise<void> {
+    return new Promise((resolve, reject) => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        let settled = false;
+        const start = () => {
+            if (!settled) timer = setTimeout(() => {
+                    writeUnanswered = true;
+                    reject(new Error("The clipboard did not answer."));
+                }, WRITE_TIMEOUT_MS);
+        };
+        ready.then(start, start);
+        const done = () => {
+            settled = true;
+            clearTimeout(timer);
+        };
+        written.then(
+            () => (done(), resolve()),
+            (error: unknown) => (done(), reject(error))
+        );
+    });
+}
+
 async function lastResorts(text: string, options: CopyTextOptions | undefined): Promise<boolean> {
     if (copyWithSelection(text)) return true;
     try {
@@ -242,7 +275,7 @@ export function copyText(value: string | PromiseLike<string>, options?: CopyText
             } catch (error) {
                 written = Promise.reject(error);
             }
-            return written.then(
+            return answered(written, text).then(
                 () => true,
                 () =>
                     text.then(
@@ -262,13 +295,16 @@ export function copyText(value: string | PromiseLike<string>, options?: CopyText
 function copyResolved(text: string, options: CopyTextOptions | undefined): Promise<boolean> {
     const clipboard = clipboardApi();
     if (typeof clipboard?.writeText !== "function") return lastResorts(text, options);
+    // By the time a timeout fires the tap is over and the selection copy is
+    // refused, so where writes go unanswered it has to run first.
+    if (writeUnanswered && copyWithSelection(text)) return Promise.resolve(true);
     let written: Promise<void>;
     try {
         written = clipboard.writeText(text);
     } catch (error) {
         written = Promise.reject(error);
     }
-    return written.then(
+    return answered(written).then(
         () => true,
         () => lastResorts(text, options)
     );

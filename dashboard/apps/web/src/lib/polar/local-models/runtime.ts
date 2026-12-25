@@ -20,13 +20,18 @@ import { prisma, type Prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import * as rows from "@/lib/polar/server-models/rows";
 import { engineFetch } from "@/lib/polar/server-models/transport";
-import { engineOn, listEngines, serverHardwareOf, type EngineRow } from "@/lib/polar/server-models/service";
+import {
+    engineOn,
+    listEngines,
+    serverHardwareOf,
+    type EngineRow
+} from "@/lib/polar/server-models/service";
 import * as fit from "./fit";
 import * as params from "./params";
 import { profileFor } from "./profile";
 import { keepAlivePlan, readExpiry } from "./ttl";
 import { meterStream, SAMPLES_KEPT, summarize, type AnswerSample } from "./stats";
-import { isHfRef } from "./hf";
+import { isHfRef, readHfRef } from "./hf";
 import * as la from "./llama-args";
 import type * as llamaTypes from "./llama";
 
@@ -38,7 +43,16 @@ const PS_FRESH_MS = 5_000;
 const SETTINGS_FRESH_MS = 15_000;
 const SWEEP_EVERY_MS = 15_000;
 
-export type RuntimeRefusal = "absent" | "unreachable" | "unknown-model" | "too-large" | "invalid" | "not-gguf" | "unverified" | "draft" | "ports";
+export type RuntimeRefusal =
+    | "absent"
+    | "unreachable"
+    | "unknown-model"
+    | "too-large"
+    | "invalid"
+    | "not-gguf"
+    | "unverified"
+    | "draft"
+    | "ports";
 
 /** The llama.cpp half, loaded only where a step needs it: it reaches the deploy ports. */
 const llama = (): Promise<typeof llamaTypes> => import("./llama");
@@ -102,7 +116,11 @@ export function resetRuntimeState(): void {
 
 // ---- reading the model server ----------------------------------------------------
 
-async function engineJson(engineId: string, path: string, init: RequestInit & { timeoutMs?: number } = {}): Promise<unknown> {
+async function engineJson(
+    engineId: string,
+    path: string,
+    init: RequestInit & { timeoutMs?: number } = {}
+): Promise<unknown> {
     const { timeoutMs = READ_TIMEOUT_MS, ...rest } = init;
     const response = await engineFetch(engineId)(`http://engine${path}`, {
         ...rest,
@@ -123,8 +141,10 @@ export interface InstalledModel {
     readonly parameterSize: string | null;
 }
 
-const num = (value: unknown): number => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0);
-const text = (value: unknown, max = 60): string | null => (typeof value === "string" && value ? value.slice(0, max) : null);
+const num = (value: unknown): number =>
+    typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0;
+const text = (value: unknown, max = 60): string | null =>
+    typeof value === "string" && value ? value.slice(0, max) : null;
 
 /** `GET /api/tags` with each model's size and details; profiles apart. Pure. */
 export function readInstalled(body: unknown): { models: InstalledModel[]; profiles: string[] } {
@@ -133,13 +153,22 @@ export function readInstalled(body: unknown): { models: InstalledModel[]; profil
     const models: InstalledModel[] = [];
     const profiles: string[] = [];
     for (const raw of list.slice(0, 1000)) {
-        const entry = (raw ?? {}) as { name?: unknown; size?: unknown; modified_at?: unknown; details?: unknown };
+        const entry = (raw ?? {}) as {
+            name?: unknown;
+            size?: unknown;
+            modified_at?: unknown;
+            details?: unknown;
+        };
         if (!rows.isModelTag(entry.name)) continue;
         if (rows.isProfileTag(entry.name)) {
             profiles.push(entry.name);
             continue;
         }
-        const details = (entry.details ?? {}) as { quantization_level?: unknown; family?: unknown; parameter_size?: unknown };
+        const details = (entry.details ?? {}) as {
+            quantization_level?: unknown;
+            family?: unknown;
+            parameter_size?: unknown;
+        };
         models.push({
             tag: entry.name,
             sizeBytes: num(entry.size),
@@ -157,8 +186,20 @@ export function readLoaded(body: unknown, now: number): PsEntry[] {
     const list = (body as { models?: unknown } | null)?.models;
     if (!Array.isArray(list)) return [];
     return list.slice(0, 64).flatMap((raw) => {
-        const entry = (raw ?? {}) as { name?: unknown; model?: unknown; size?: unknown; size_vram?: unknown; expires_at?: unknown; context_length?: unknown };
-        const name = typeof entry.name === "string" ? entry.name : typeof entry.model === "string" ? entry.model : null;
+        const entry = (raw ?? {}) as {
+            name?: unknown;
+            model?: unknown;
+            size?: unknown;
+            size_vram?: unknown;
+            expires_at?: unknown;
+            context_length?: unknown;
+        };
+        const name =
+            typeof entry.name === "string"
+                ? entry.name
+                : typeof entry.model === "string"
+                  ? entry.model
+                  : null;
         if (!rows.isModelTag(name)) return [];
         return [
             {
@@ -188,12 +229,19 @@ async function showOf(engineId: string, tag: string): Promise<ShowInfo | null> {
     const held = state.show.get(key(engineId, tag));
     if (held) return held;
     try {
-        const body = (await engineJson(engineId, "/api/show", { method: "POST", body: JSON.stringify({ model: tag }) })) as {
+        const body = (await engineJson(engineId, "/api/show", {
+            method: "POST",
+            body: JSON.stringify({ model: tag })
+        })) as {
             capabilities?: unknown;
             model_info?: unknown;
             modelfile?: unknown;
         };
-        const capabilities = Array.isArray(body.capabilities) ? body.capabilities.filter((entry): entry is string => typeof entry === "string").slice(0, 20) : [];
+        const capabilities = Array.isArray(body.capabilities)
+            ? body.capabilities
+                  .filter((entry): entry is string => typeof entry === "string")
+                  .slice(0, 20)
+            : [];
         const info: ShowInfo = {
             capabilities,
             ...fit.shapeFromModelInfo(body.model_info),
@@ -242,7 +290,11 @@ export async function settingsOf(engineId: string, fresh = false): Promise<Setti
     const state = registry();
     const held = state.settings.get(engineId);
     if (!fresh && held && Date.now() - held.at < SETTINGS_FRESH_MS) return held.rows;
-    const found = await prisma.polarServerModelSetting.findMany({ where: { engineId }, select: SETTING_SELECT, take: 1000 });
+    const found = await prisma.polarServerModelSetting.findMany({
+        where: { engineId },
+        select: SETTING_SELECT,
+        take: 1000
+    });
     const list = found.map((row) => ({
         tag: row.tag,
         offered: row.offered,
@@ -284,7 +336,12 @@ async function deleteProfile(engineId: string, tag: string): Promise<void> {
  * row names it, and the profile they replace deleted. A server that does not
  * answer saves nothing, so a row never names a profile that does not exist.
  */
-export async function saveModelSetting(actorId: string, serverId: string, tag: string, input: SettingInput): Promise<SaveResult | RuntimeRefusal> {
+export async function saveModelSetting(
+    actorId: string,
+    serverId: string,
+    tag: string,
+    input: SettingInput
+): Promise<SaveResult | RuntimeRefusal> {
     const engine = await engineOn(serverId);
     if (!engine || engine.status !== "running") return "absent";
     if (!rows.isModelTag(tag) || rows.isProfileTag(tag)) return "unknown-model";
@@ -299,7 +356,10 @@ export async function saveModelSetting(actorId: string, serverId: string, tag: s
     const [hardware, show, existing] = await Promise.all([
         serverHardwareOf(serverId),
         showOf(engine.id, tag),
-        prisma.polarServerModelSetting.findUnique({ where: { engineId_tag: { engineId: engine.id, tag } }, select: { profileTag: true } })
+        prisma.polarServerModelSetting.findUnique({
+            where: { engineId_tag: { engineId: engine.id, tag } },
+            select: { profileTag: true }
+        })
     ]);
     const server = await engineSettings(engine);
     const engineKind: params.Engine = input.engine ?? "ollama";
@@ -311,20 +371,34 @@ export async function saveModelSetting(actorId: string, serverId: string, tag: s
         if (refusal) return refusal;
         if (input.load.draftModel) {
             const options = await draftOptions(engine.id, tag, installed);
-            if (!options.some((option) => option.tag === input.load.draftModel && option.verdict.ok)) return "draft";
+            if (
+                !options.some((option) => option.tag === input.load.draftModel && option.verdict.ok)
+            )
+                return "draft";
         }
     }
-    const kvCacheType = engineKind === "llamacpp" ? (input.load.kvCacheType ?? server.kvCacheType) : server.kvCacheType;
+    const kvCacheType =
+        engineKind === "llamacpp"
+            ? (input.load.kvCacheType ?? server.kvCacheType)
+            : server.kvCacheType;
     const clamped = fit.clampLoadParams(input.load, {
         hardware,
         trainedContext: show?.trainedContext ?? null,
         layers: show?.layers ?? null,
-        fit: { weightsBytes: model.sizeBytes, paramsB: show?.paramsB ?? null, shape: show?.shape ?? null, kvCacheType },
+        fit: {
+            weightsBytes: model.sizeBytes,
+            paramsB: show?.paramsB ?? null,
+            shape: show?.shape ?? null,
+            kvCacheType
+        },
         engine: engineKind
     });
     // llama.cpp reads every setting as a flag and each answer's samplers per
     // request: no Ollama profile is made for a model it runs.
-    const plan = engineKind === "ollama" ? profileFor(engine.id, tag, clamped.params, input.inference) : { tag: null, body: null };
+    const plan =
+        engineKind === "ollama"
+            ? profileFor(engine.id, tag, clamped.params, input.inference)
+            : { tag: null, body: null };
     if (plan.body) {
         try {
             await engineJson(engine.id, "/api/create", {
@@ -355,7 +429,8 @@ export async function saveModelSetting(actorId: string, serverId: string, tag: s
     });
     forgetSettings(engine.id);
     const previous = existing?.profileTag;
-    if (previous && previous !== plan.tag && rows.isProfileTag(previous)) await deleteProfile(engine.id, previous);
+    if (previous && previous !== plan.tag && rows.isProfileTag(previous))
+        await deleteProfile(engine.id, previous);
     // A running llama-server keeps the flags it started with: it is started
     // again on the new ones, or let go when the model moves back to Ollama.
     const runners = await llama()
@@ -384,14 +459,22 @@ export async function saveModelSetting(actorId: string, serverId: string, tag: s
 export async function forgetModelSettings(engineId: string, tag: string): Promise<void> {
     // A llama-server reading its file, as the model or as a draft, is taken down first.
     const owner = (await listEngines().catch(() => [])).find((engine) => engine.id === engineId);
-    if (owner) await llama().then((module) => module.stopRunnersReading(owner, tag)).catch(() => undefined);
+    if (owner)
+        await llama()
+            .then((module) => module.stopRunnersReading(owner, tag))
+            .catch(() => undefined);
     const row = await prisma.polarServerModelSetting
         .findUnique({ where: { engineId_tag: { engineId, tag } }, select: { profileTag: true } })
         .catch(() => null);
-    if (row?.profileTag && rows.isProfileTag(row.profileTag)) await deleteProfile(engineId, row.profileTag);
-    await prisma.polarServerModelSetting.deleteMany({ where: { engineId, tag } }).catch(() => undefined);
+    if (row?.profileTag && rows.isProfileTag(row.profileTag))
+        await deleteProfile(engineId, row.profileTag);
+    await prisma.polarServerModelSetting
+        .deleteMany({ where: { engineId, tag } })
+        .catch(() => undefined);
     // A finished download of it would otherwise still be listed as there.
-    await prisma.polarModelDownload.deleteMany({ where: { engineId, ref: tag, phase: "done" } }).catch(() => undefined);
+    await prisma.polarModelDownload
+        .deleteMany({ where: { engineId, ref: tag, phase: "done" } })
+        .catch(() => undefined);
     forgetSettings(engineId);
     forgetShow(engineId, tag);
     registry().stats.delete(key(engineId, tag));
@@ -400,7 +483,10 @@ export async function forgetModelSettings(engineId: string, tag: string): Promis
 // ---- the server's own settings ------------------------------------------------------
 
 async function engineApplication(engine: EngineRow): Promise<string | null> {
-    const install = await prisma.installedApp.findUnique({ where: { id: engine.id }, select: { applicationId: true } });
+    const install = await prisma.installedApp.findUnique({
+        where: { id: engine.id },
+        select: { applicationId: true }
+    });
     return install?.applicationId ?? null;
 }
 
@@ -414,12 +500,17 @@ export async function engineSettings(engine: EngineRow): Promise<params.EngineSe
         take: 40
     });
     const env: Record<string, string> = {};
-    for (const row of stored) if (!row.isSecret && typeof row.value === "string") env[row.key] = row.value;
+    for (const row of stored)
+        if (!row.isSecret && typeof row.value === "string") env[row.key] = row.value;
     return params.readOllamaEnvironment(env);
 }
 
 /** Write the server's settings and redeploy it, which unloads every model. */
-export async function saveEngineSettings(actorId: string, serverId: string, input: params.EngineSettings): Promise<RuntimeRefusal | null> {
+export async function saveEngineSettings(
+    actorId: string,
+    serverId: string,
+    input: params.EngineSettings
+): Promise<RuntimeRefusal | null> {
     const engine = await engineOn(serverId);
     if (!engine) return "absent";
     const applicationId = await engineApplication(engine);
@@ -429,7 +520,13 @@ export async function saveEngineSettings(actorId: string, serverId: string, inpu
     const env = params.ollamaEnvironment(input);
     let first = true;
     for (const [name, value] of Object.entries(env)) {
-        await setEnvVar("application", applicationId, engine.ownerId, { key: name, value, isSecret: false }, first);
+        await setEnvVar(
+            "application",
+            applicationId,
+            engine.ownerId,
+            { key: name, value, isSecret: false },
+            first
+        );
         first = false;
     }
     await deployApplication(applicationId, engine.ownerId, actorId);
@@ -446,7 +543,10 @@ export async function answerName(engineId: string, tag: string): Promise<string>
 }
 
 /** The base model a loaded name stands for. Pure. */
-export function baseOf(name: string, settings: readonly Pick<SettingRow, "tag" | "profileTag">[]): string {
+export function baseOf(
+    name: string,
+    settings: readonly Pick<SettingRow, "tag" | "profileTag">[]
+): string {
     return settings.find((row) => row.profileTag === name)?.tag ?? name;
 }
 
@@ -481,7 +581,9 @@ export async function loadModel(serverId: string, tag: string): Promise<RuntimeR
                 paramsB: show?.paramsB ?? null,
                 shape: show?.shape ?? null,
                 context: setting?.load.contextLength ?? core.PLANNED_CONTEXT_TOKENS,
-                kvCacheType: onLlama ? (setting?.load.kvCacheType ?? engineConfig.kvCacheType) : engineConfig.kvCacheType
+                kvCacheType: onLlama
+                    ? (setting?.load.kvCacheType ?? engineConfig.kvCacheType)
+                    : engineConfig.kvCacheType
             },
             hardware,
             onLlama ? "llamacpp" : "ollama"
@@ -492,7 +594,16 @@ export async function loadModel(serverId: string, tag: string): Promise<RuntimeR
         // The same weights twice would hold twice the memory: Ollama's copy goes.
         await unloadFromOllama(engine.id, tag).catch(() => undefined);
         const { startRunner } = await llama();
-        return startRunner({ actorId: null, engine, tag, load: setting.load, server: engineConfig, hardware, installed, onDemand: false });
+        return startRunner({
+            actorId: null,
+            engine,
+            tag,
+            load: setting.load,
+            server: engineConfig,
+            hardware,
+            installed,
+            onDemand: false
+        });
     }
     const name = setting?.profileTag ?? tag;
     const idle = setting?.idleMinutes ?? 0;
@@ -500,10 +611,20 @@ export async function loadModel(serverId: string, tag: string): Promise<RuntimeR
     state.loading.set(key(engine.id, tag), Date.now());
     void engineJson(engine.id, "/api/generate", {
         method: "POST",
-        body: JSON.stringify({ model: name, prompt: "", stream: false, ...(idle > 0 ? { keep_alive: `${idle}m` } : {}) }),
+        body: JSON.stringify({
+            model: name,
+            prompt: "",
+            stream: false,
+            ...(idle > 0 ? { keep_alive: `${idle}m` } : {})
+        }),
         timeoutMs: LOAD_TIMEOUT_MS
     })
-        .catch((error: unknown) => console.warn("polar: a model did not load:", error instanceof Error ? error.message : error))
+        .catch((error: unknown) =>
+            console.warn(
+                "polar: a model did not load:",
+                error instanceof Error ? error.message : error
+            )
+        )
         .finally(() => {
             state.loading.delete(key(engine.id, tag));
             state.ps.delete(engine.id);
@@ -511,7 +632,11 @@ export async function loadModel(serverId: string, tag: string): Promise<RuntimeR
     return null;
 }
 
-async function setKeepAlive(engineId: string, name: string, keepAlive: number | string): Promise<void> {
+async function setKeepAlive(
+    engineId: string,
+    name: string,
+    keepAlive: number | string
+): Promise<void> {
     await engineJson(engineId, "/api/generate", {
         method: "POST",
         body: JSON.stringify({ model: name, prompt: "", stream: false, keep_alive: keepAlive }),
@@ -522,7 +647,9 @@ async function setKeepAlive(engineId: string, name: string, keepAlive: number | 
 async function unloadFromOllama(engineId: string, tag: string): Promise<void> {
     const loaded = await loadedOn(engineId, true);
     const settings = await settingsOf(engineId);
-    const names = loaded.filter((entry) => baseOf(entry.name, settings) === tag).map((entry) => entry.name);
+    const names = loaded
+        .filter((entry) => baseOf(entry.name, settings) === tag)
+        .map((entry) => entry.name);
     await Promise.all(names.map((name) => setKeepAlive(engineId, name, 0)));
     registry().ps.delete(engineId);
 }
@@ -556,14 +683,24 @@ export async function sweepKeepAlive(engineId: string, now = Date.now()): Promis
         const byTag = new Map(settings.map((row) => [row.tag, row]));
         const used = state.used.get(engineId) ?? new Map<string, number>();
         const plan = keepAlivePlan(
-            loaded.map((entry) => ({ tag: baseOf(entry.name, settings), expiresAt: entry.expiresAt })),
+            loaded.map((entry) => ({
+                tag: baseOf(entry.name, settings),
+                expiresAt: entry.expiresAt
+            })),
             byTag,
             used,
             now
         );
         for (const action of plan) {
-            const names = loaded.filter((entry) => baseOf(entry.name, settings) === action.tag).map((entry) => entry.name);
-            for (const name of names) await setKeepAlive(engineId, name, action.action === "unload" ? 0 : `${action.seconds}s`);
+            const names = loaded
+                .filter((entry) => baseOf(entry.name, settings) === action.tag)
+                .map((entry) => entry.name);
+            for (const name of names)
+                await setKeepAlive(
+                    engineId,
+                    name,
+                    action.action === "unload" ? 0 : `${action.seconds}s`
+                );
         }
         if (plan.length) state.ps.delete(engineId);
     } catch {
@@ -573,8 +710,19 @@ export async function sweepKeepAlive(engineId: string, now = Date.now()): Promis
         try {
             const engine = (await listEngines()).find((entry) => entry.id === engineId);
             if (engine) {
-                const [settings, server] = await Promise.all([settingsOf(engineId), engineSettings(engine)]);
-                await (await llama()).sweepRunners(engine, settings, state.used.get(engineId) ?? new Map(), server.keepAliveMinutes, now);
+                const [settings, server] = await Promise.all([
+                    settingsOf(engineId),
+                    engineSettings(engine)
+                ]);
+                await (
+                    await llama()
+                ).sweepRunners(
+                    engine,
+                    settings,
+                    state.used.get(engineId) ?? new Map(),
+                    server.keepAliveMinutes,
+                    now
+                );
             }
         } catch {
             // Swept the next time.
@@ -599,6 +747,35 @@ function recordSample(engineId: string, tag: string, sample: AnswerSample): void
     const state = registry();
     const list = [...(state.stats.get(key(engineId, tag)) ?? []), sample].slice(-SAMPLES_KEPT);
     state.stats.set(key(engineId, tag), list);
+}
+
+/**
+ * What each Hub repository on one engine measured, its answers' median tokens a
+ * second, keyed by the repository lower-cased: every quantization of it pooled,
+ * since the marketplace rates the repository. Only repositories with a speed.
+ */
+export function repoSpeeds(
+    engineId: string
+): Map<string, { tokensPerSecond: number; answers: number }> {
+    const prefix = `${engineId}\n`;
+    const pooled = new Map<string, AnswerSample[]>();
+    for (const [held, samples] of registry().stats) {
+        if (!held.startsWith(prefix)) continue;
+        const ref = readHfRef(held.slice(prefix.length));
+        if (!ref) continue;
+        const repo = ref.repo.toLowerCase();
+        pooled.set(repo, [...(pooled.get(repo) ?? []), ...samples]);
+    }
+    const speeds = new Map<string, { tokensPerSecond: number; answers: number }>();
+    for (const [repo, samples] of pooled) {
+        const summary = summarize(samples);
+        if (summary.tokensPerSecond !== null)
+            speeds.set(repo, {
+                tokensPerSecond: summary.tokensPerSecond,
+                answers: summary.answers
+            });
+    }
+    return speeds;
 }
 
 // ---- the screen ---------------------------------------------------------------------------
@@ -634,7 +811,12 @@ export interface ModelRow {
     readonly capabilities: readonly string[];
     readonly trainedContext: number | null;
     readonly setting: SettingRow | null;
-    readonly loaded: { readonly sizeBytes: number; readonly vramBytes: number; readonly expiresAt: number | null; readonly contextLength: number | null } | null;
+    readonly loaded: {
+        readonly sizeBytes: number;
+        readonly vramBytes: number;
+        readonly expiresAt: number | null;
+        readonly contextLength: number | null;
+    } | null;
     readonly loading: boolean;
     readonly stats: ReturnType<typeof summarize>;
     readonly estimate: core.FitEstimate | null;
@@ -645,7 +827,7 @@ export interface ModelRow {
     readonly llamaReady: boolean;
     readonly runner: RunnerView | null;
     /** For an administrator: every other model as its draft, with what the rule says. */
-    readonly drafts: readonly DraftChoice[];    /** Its size and shape, for how many of its layers fit on the cards (`fit.layerFit`). */
+    readonly drafts: readonly DraftChoice[]; /** Its size and shape, for how many of its layers fit on the cards (`fit.layerFit`). */
     readonly fitFacts?: fit.FitFacts | null;
 }
 
@@ -666,12 +848,25 @@ export interface ServerRuntimeView {
 export function draftChoices(
     model: { tag: string; sizeBytes: number },
     show: Pick<ShowInfo, "architecture" | "vocab" | "gguf"> | null,
-    others: readonly { tag: string; sizeBytes: number; show: Pick<ShowInfo, "architecture" | "vocab" | "gguf"> | null }[]
+    others: readonly {
+        tag: string;
+        sizeBytes: number;
+        show: Pick<ShowInfo, "architecture" | "vocab" | "gguf"> | null;
+    }[]
 ): DraftChoice[] {
     if (!show?.gguf) return [];
-    const main: la.DraftFacts = { tag: model.tag, architecture: show.architecture, sizeBytes: model.sizeBytes, vocab: show.vocab, runnable: true };
+    const main: la.DraftFacts = {
+        tag: model.tag,
+        architecture: show.architecture,
+        sizeBytes: model.sizeBytes,
+        vocab: show.vocab,
+        runnable: true
+    };
     return others
-        .filter((other) => other.tag !== model.tag && other.sizeBytes < model.sizeBytes && isHfRef(other.tag))
+        .filter(
+            (other) =>
+                other.tag !== model.tag && other.sizeBytes < model.sizeBytes && isHfRef(other.tag)
+        )
         .slice(0, 40)
         .map((other) => ({
             tag: other.tag,
@@ -697,8 +892,13 @@ async function runnerViews(engine: EngineRow, admin: boolean): Promise<Map<strin
     }
     await Promise.all(
         runners.map(async (runner) => {
-            const status = await module.runnerStatus(engine, runner).catch(() => ({ state: "loading" as const }));
-            const metrics = status.state === "ready" ? await module.runnerMetrics(engine.id, runner).catch(() => null) : null;
+            const status = await module
+                .runnerStatus(engine, runner)
+                .catch(() => ({ state: "loading" as const }));
+            const metrics =
+                status.state === "ready"
+                    ? await module.runnerMetrics(engine.id, runner).catch(() => null)
+                    : null;
             out.set(runner.tag, {
                 state: status.state,
                 code: status.state === "failed" ? status.code : null,
@@ -724,13 +924,22 @@ export function runnerContext(args: readonly string[]): number | null {
 }
 
 /** Whether a card on this server is left unused by llama.cpp: NVIDIA's, AMD's or Intel's. */
-async function cardUnused(engine: EngineRow, hardware: core.LocalHardware | null): Promise<{ unused: boolean; reason: la.CardUnusedReason | null }> {
+async function cardUnused(
+    engine: EngineRow,
+    hardware: core.LocalHardware | null
+): Promise<{ unused: boolean; reason: la.CardUnusedReason | null }> {
     const none = { unused: false, reason: null } as const;
     if (!hardware?.gpus.length) return none;
     try {
-        const install = await prisma.installedApp.findUnique({ where: { id: engine.id }, select: { targetId: true } });
+        const install = await prisma.installedApp.findUnique({
+            where: { id: engine.id },
+            select: { targetId: true }
+        });
         const target = install?.targetId
-            ? await prisma.deployTarget.findUnique({ where: { id: install.targetId }, select: { kind: true, hostId: true, runtime: true } })
+            ? await prisma.deployTarget.findUnique({
+                  where: { id: install.targetId },
+                  select: { kind: true, hostId: true, runtime: true }
+              })
             : null;
         if (!target) return none;
         const placement = await (await llama()).llamaPlacement(target, hardware);
@@ -741,16 +950,32 @@ async function cardUnused(engine: EngineRow, hardware: core.LocalHardware | null
 }
 
 /** One server's models with what each is doing. `admin` adds the hidden ones and the settings. */
-export async function runtimeView(serverId: string, admin: boolean): Promise<ServerRuntimeView | null> {
+export async function runtimeView(
+    serverId: string,
+    admin: boolean
+): Promise<ServerRuntimeView | null> {
     const engine = await engineOn(serverId);
     if (!engine) return null;
-    const [hardware, settings, engineConfig] = await Promise.all([serverHardwareOf(serverId), settingsOf(engine.id), engineSettings(engine)]);
-    const base = { engineId: engine.id, hardware, engine: engineConfig, llamaCardUnused: false, llamaCardReason: null };
+    const [hardware, settings, engineConfig] = await Promise.all([
+        serverHardwareOf(serverId),
+        settingsOf(engine.id),
+        engineSettings(engine)
+    ]);
+    const base = {
+        engineId: engine.id,
+        hardware,
+        engine: engineConfig,
+        llamaCardUnused: false,
+        llamaCardReason: null
+    };
     if (engine.status !== "running") return { ...base, running: false, models: [], modelsBytes: 0 };
     let installed: InstalledModel[];
     let loaded: PsEntry[];
     try {
-        [installed, loaded] = await Promise.all([engineJson(engine.id, "/api/tags").then((body) => readInstalled(body).models), loadedOn(engine.id, true)]);
+        [installed, loaded] = await Promise.all([
+            engineJson(engine.id, "/api/tags").then((body) => readInstalled(body).models),
+            loadedOn(engine.id, true)
+        ]);
     } catch {
         return { ...base, running: false, models: [], modelsBytes: 0 };
     }
@@ -763,7 +988,11 @@ export async function runtimeView(serverId: string, admin: boolean): Promise<Ser
         runnerViews(engine, admin),
         admin ? cardUnused(engine, hardware) : Promise.resolve({ unused: false, reason: null })
     ]);
-    const others = listed.map((model, index) => ({ tag: model.tag, sizeBytes: model.sizeBytes, show: shows[index] ?? null }));
+    const others = listed.map((model, index) => ({
+        tag: model.tag,
+        sizeBytes: model.sizeBytes,
+        show: shows[index] ?? null
+    }));
     const models = listed.flatMap((model, index): ModelRow[] => {
         const setting = byTag.get(model.tag) ?? null;
         if (!admin && setting && !setting.offered) return [];
@@ -779,7 +1008,10 @@ export async function runtimeView(serverId: string, admin: boolean): Promise<Ser
                       paramsB: show?.paramsB ?? null,
                       shape: show?.shape ?? null,
                       context: setting?.load.contextLength ?? core.PLANNED_CONTEXT_TOKENS,
-                      kvCacheType: engineKind === "llamacpp" ? (setting?.load.kvCacheType ?? engineConfig.kvCacheType) : engineConfig.kvCacheType
+                      kvCacheType:
+                          engineKind === "llamacpp"
+                              ? (setting?.load.kvCacheType ?? engineConfig.kvCacheType)
+                              : engineConfig.kvCacheType
                   },
                   hardware,
                   engineKind
@@ -789,13 +1021,26 @@ export async function runtimeView(serverId: string, admin: boolean): Promise<Ser
             ? {
                   sizeBytes: running.reduce((sum, entry) => sum + entry.sizeBytes, 0),
                   vramBytes: running.reduce((sum, entry) => sum + entry.vramBytes, 0),
-                  expiresAt: running.reduce<number | null>((latest, entry) => (entry.expiresAt === null || latest === null ? null : Math.max(latest, entry.expiresAt)), running[0]!.expiresAt),
+                  expiresAt: running.reduce<number | null>(
+                      (latest, entry) =>
+                          entry.expiresAt === null || latest === null
+                              ? null
+                              : Math.max(latest, entry.expiresAt),
+                      running[0]!.expiresAt
+                  ),
                   contextLength: running[0]!.contextLength
               }
             : null;
         // A ready llama-server holds the file; how much of it sits on a card it does not report.
         const runnerLoaded =
-            runner?.state === "ready" ? { sizeBytes: model.sizeBytes, vramBytes: 0, expiresAt: null, contextLength: runnerContext(runner.args) } : null;
+            runner?.state === "ready"
+                ? {
+                      sizeBytes: model.sizeBytes,
+                      vramBytes: 0,
+                      expiresAt: null,
+                      contextLength: runnerContext(runner.args)
+                  }
+                : null;
         return [
             {
                 ...model,
@@ -803,7 +1048,10 @@ export async function runtimeView(serverId: string, admin: boolean): Promise<Ser
                 trainedContext: show?.trainedContext ?? null,
                 setting: admin ? setting : null,
                 loaded: runnerLoaded ?? ollamaLoaded,
-                loading: state.loading.has(key(engine.id, model.tag)) || runner?.state === "starting" || runner?.state === "loading",
+                loading:
+                    state.loading.has(key(engine.id, model.tag)) ||
+                    runner?.state === "starting" ||
+                    runner?.state === "loading",
                 stats: summarize(state.stats.get(key(engine.id, model.tag)) ?? []),
                 estimate,
                 ignored: setting ? params.ignoredLoad(engineKind, setting.load) : [],
@@ -811,7 +1059,12 @@ export async function runtimeView(serverId: string, admin: boolean): Promise<Ser
                 llamaReady: show?.gguf ?? false,
                 runner,
                 drafts: admin ? draftChoices(model, show, others) : [],
-                fitFacts: { weightsBytes: model.sizeBytes, paramsB: show?.paramsB ?? null, shape: show?.shape ?? null, layers: show?.layers ?? null }
+                fitFacts: {
+                    weightsBytes: model.sizeBytes,
+                    paramsB: show?.paramsB ?? null,
+                    shape: show?.shape ?? null,
+                    layers: show?.layers ?? null
+                }
             }
         ];
     });
@@ -828,7 +1081,10 @@ export async function runtimeView(serverId: string, admin: boolean): Promise<Ser
 // ---- the picker and the answers ---------------------------------------------------------
 
 /** What the picker shows of one engine's models: their capabilities and context, which to hide. */
-export async function pickerInfo(engineId: string, tags: readonly string[]): Promise<Record<string, rows.TagInfo>> {
+export async function pickerInfo(
+    engineId: string,
+    tags: readonly string[]
+): Promise<Record<string, rows.TagInfo>> {
     const settings = await settingsOf(engineId).catch(() => []);
     const byTag = new Map(settings.map((row) => [row.tag, row]));
     const needsLoaded = settings.some((row) => !row.loadOnDemand);
@@ -839,7 +1095,9 @@ export async function pickerInfo(engineId: string, tags: readonly string[]): Pro
         ? new Set(
               await llama()
                   .then((module) => module.runnersOn(engineId))
-                  .then((list) => list.filter((runner) => runner.status === "ready").map((runner) => runner.tag))
+                  .then((list) =>
+                      list.filter((runner) => runner.status === "ready").map((runner) => runner.tag)
+                  )
                   .catch(() => [] as string[])
           )
         : new Set<string>();
@@ -850,11 +1108,26 @@ export async function pickerInfo(engineId: string, tags: readonly string[]): Pro
         // Never waits on `/api/show`: the picker answers from what is known and reads the rest behind.
         const show = state.show.get(key(engineId, tag));
         if (!show) void showOf(engineId, tag);
-        const loadedNow = setting?.engine === "llamacpp" ? readyRunners.has(tag) : loaded.some((entry) => baseOf(entry.name, settings) === tag);
+        const loadedNow =
+            setting?.engine === "llamacpp"
+                ? readyRunners.has(tag)
+                : loaded.some((entry) => baseOf(entry.name, settings) === tag);
         out[tag] = {
-            ...(setting?.load.contextLength ? { contextTokens: setting.load.contextLength } : show?.trainedContext ? { contextTokens: Math.min(show.trainedContext, 131_072) } : {}),
-            ...(show ? { vision: show.capabilities.includes("vision"), thinking: show.capabilities.includes("thinking"), embedding: show.capabilities.includes("embedding") } : {}),
-            ...(setting && (!setting.offered || (!setting.loadOnDemand && !loadedNow)) ? { hidden: true } : {}),
+            ...(setting?.load.contextLength
+                ? { contextTokens: setting.load.contextLength }
+                : show?.trainedContext
+                  ? { contextTokens: Math.min(show.trainedContext, 131_072) }
+                  : {}),
+            ...(show
+                ? {
+                      vision: show.capabilities.includes("vision"),
+                      thinking: show.capabilities.includes("thinking"),
+                      embedding: show.capabilities.includes("embedding")
+                  }
+                : {}),
+            ...(setting && (!setting.offered || (!setting.loadOnDemand && !loadedNow))
+                ? { hidden: true }
+                : {}),
             ...(setting?.engine === "llamacpp" ? { engine: "llamacpp" as const } : {})
         };
     }
@@ -862,10 +1135,17 @@ export async function pickerInfo(engineId: string, tags: readonly string[]): Pro
 }
 
 /** Every model on a running model server, for the picker, with what is known of each. */
-export async function pickerEntries(): Promise<{ engine: EngineRow; tags: string[]; info: Record<string, rows.TagInfo> }[]> {
+export async function pickerEntries(): Promise<
+    { engine: EngineRow; tags: string[]; info: Record<string, rows.TagInfo> }[]
+> {
     const { serverModelEntries } = await import("@/lib/polar/server-models/service");
     const entries = await serverModelEntries();
-    return Promise.all(entries.map(async (entry) => ({ ...entry, info: await pickerInfo(entry.engine.id, entry.tags).catch(() => ({})) })));
+    return Promise.all(
+        entries.map(async (entry) => ({
+            ...entry,
+            info: await pickerInfo(entry.engine.id, entry.tags).catch(() => ({}))
+        }))
+    );
 }
 
 /**
@@ -881,17 +1161,26 @@ export function answerFetch(
 ): typeof fetch {
     const send = engineFetch(engineId);
     const wrapped = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-        const path = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, "http://engine").pathname;
-        if (!path.endsWith("/chat/completions") || typeof init?.body !== "string") return send(input, init);
+        const path = new URL(
+            typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+            "http://engine"
+        ).pathname;
+        if (!path.endsWith("/chat/completions") || typeof init?.body !== "string")
+            return send(input, init);
         let body: Record<string, unknown>;
         try {
             body = JSON.parse(init.body) as Record<string, unknown>;
         } catch {
             return send(input, init);
         }
-        const [settings, preset] = await Promise.all([settingsOf(engineId).catch(() => []), presetFor().catch(() => null)]);
+        const [settings, preset] = await Promise.all([
+            settingsOf(engineId).catch(() => []),
+            presetFor().catch(() => null)
+        ]);
         const setting = settings.find((row) => row.tag === tag);
-        const system = [setting?.systemPrompt.trim() ?? "", preset?.systemPrompt.trim() ?? ""].filter(Boolean).join("\n\n");
+        const system = [setting?.systemPrompt.trim() ?? "", preset?.systemPrompt.trim() ?? ""]
+            .filter(Boolean)
+            .join("\n\n");
         const startedAt = Date.now();
         let next: Record<string, unknown>;
         let response: Response;
@@ -899,12 +1188,23 @@ export function answerFetch(
             // No profile holds a llama.cpp model's defaults: they ride the
             // request under the person's preset, which rides under the request.
             const inference = { ...setting.inference, ...(preset?.inference ?? {}) };
-            next = params.overlayRequest(body, { inference, systemPrompt: system }, tag, "llamacpp");
+            next = params.overlayRequest(
+                body,
+                { inference, systemPrompt: system },
+                tag,
+                "llamacpp"
+            );
             const runner = await llamaRunnerFor(engineId, setting, init?.signal ?? null);
             if (!runner) return runnerUnavailable();
-            response = await (await llama()).runnerFetch(engineId, runner.port)(input, { ...init, body: JSON.stringify(next) });
+            response = await (await llama()).runnerFetch(engineId, runner.port)(input, {
+                ...init,
+                body: JSON.stringify(next)
+            });
         } else {
-            const overlay = preset || system ? { inference: preset?.inference ?? {}, systemPrompt: system } : null;
+            const overlay =
+                preset || system
+                    ? { inference: preset?.inference ?? {}, systemPrompt: system }
+                    : null;
             next = params.overlayRequest(body, overlay, setting?.profileTag ?? tag);
             response = await send(input, { ...init, body: JSON.stringify(next) });
         }
@@ -920,16 +1220,28 @@ export function answerFetch(
             const raw = await response.text();
             let tokens: number | null = null;
             try {
-                const usage = (JSON.parse(raw) as { usage?: { completion_tokens?: unknown } }).usage?.completion_tokens;
+                const usage = (JSON.parse(raw) as { usage?: { completion_tokens?: unknown } }).usage
+                    ?.completion_tokens;
                 tokens = typeof usage === "number" ? usage : null;
             } catch {
                 tokens = null;
             }
             const endedAt = Date.now();
-            finish({ at: endedAt, ttftMs: null, outputTokens: tokens, tokensPerSecond: tokens && endedAt > startedAt ? Math.round((tokens / ((endedAt - startedAt) / 1000)) * 10) / 10 : null });
+            finish({
+                at: endedAt,
+                ttftMs: null,
+                outputTokens: tokens,
+                tokensPerSecond:
+                    tokens && endedAt > startedAt
+                        ? Math.round((tokens / ((endedAt - startedAt) / 1000)) * 10) / 10
+                        : null
+            });
             return new Response(raw, { status: response.status, headers: response.headers });
         }
-        return new Response(meterStream(response.body, startedAt, finish), { status: response.status, headers: response.headers });
+        return new Response(meterStream(response.body, startedAt, finish), {
+            status: response.status,
+            headers: response.headers
+        });
     };
     return wrapped as typeof fetch;
 }
@@ -939,8 +1251,14 @@ export function answerFetch(
  * started for this answer when the model is loaded on demand, waited for
  * while it reads the model.
  */
-async function llamaRunnerFor(engineId: string, setting: SettingRow, signal: AbortSignal | null): Promise<llamaTypes.RunnerRow | null> {
-    const engine = (await listEngines()).find((entry) => entry.id === engineId && entry.status === "running");
+async function llamaRunnerFor(
+    engineId: string,
+    setting: SettingRow,
+    signal: AbortSignal | null
+): Promise<llamaTypes.RunnerRow | null> {
+    const engine = (await listEngines()).find(
+        (entry) => entry.id === engineId && entry.status === "running"
+    );
     if (!engine) return null;
     const module = await llama();
     const start = setting.loadOnDemand
@@ -950,7 +1268,16 @@ async function llamaRunnerFor(engineId: string, setting: SettingRow, signal: Abo
                   engineSettings(engine),
                   engineJson(engineId, "/api/tags").then((body) => readInstalled(body).models)
               ]);
-              return module.startRunner({ actorId: null, engine, tag: setting.tag, load: setting.load, server, hardware, installed: tags, onDemand: true });
+              return module.startRunner({
+                  actorId: null,
+                  engine,
+                  tag: setting.tag,
+                  load: setting.load,
+                  server,
+                  hardware,
+                  installed: tags,
+                  onDemand: true
+              });
           }
         : null;
     return module.readyRunner(engine, setting.tag, start, signal);
@@ -960,7 +1287,13 @@ async function llamaRunnerFor(engineId: string, setting: SettingRow, signal: Abo
 function runnerUnavailable(): Response {
     return Response.json(
         // An API error body, read by the program that called; the chat words it from the status.
-        { error: { message: "The model is not loaded on its server and could not be loaded now.", type: "unavailable_error", code: 503 } }, // i18n-ignore
+        {
+            error: {
+                message: "The model is not loaded on its server and could not be loaded now.",
+                type: "unavailable_error",
+                code: 503
+            }
+        }, // i18n-ignore
         { status: 503 }
     );
 }

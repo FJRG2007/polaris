@@ -28,7 +28,6 @@ function away(change: Partial<AwayInput> = {}): AwayInput {
         updating: false,
         desktop: false,
         offer: { proven: true },
-        ticket: true,
         safe: true,
         ...change
     };
@@ -67,9 +66,8 @@ describe("leaving the domain for the local network", () => {
         expect(awayStep(away({ updating: true }))).toBe("none");
     });
 
-    it("leaves an unproven address, or one this tab has no ticket for, to the reader's click", () => {
+    it("leaves an unproven address to the reader's click", () => {
         expect(awayStep(away({ offer: { proven: false } }))).toBe("none");
-        expect(awayStep(away({ ticket: false }))).toBe("none");
         expect(awayStep(away({ offer: null }))).toBe("none");
     });
 

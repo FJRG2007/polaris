@@ -1,8 +1,11 @@
 # Remote support in Polaris - research and phased plan
 
 Status: P0 (wire format and end-to-end encryption) and P1 (server side) are
-built; see "Implementation notes" at the end. Written 2026-12-13 against
-`main` (7ed7094b7b75). Every path below is on main.
+built. A slice of P2 and P4 (consent, always-visible indicator and Stop,
+control) shipped through a different entry point than planned below: Chat,
+controlling a screen shared in a call, rather than the app's own "Get help"
+code-entry screen - see "Implementation notes" at the end. Written 2026-12-13
+against `main` (7ed7094b7b75). Every path below is on main.
 
 Projects studied are referred to by label (G1, R1, M1...). Repo rule: no
 third-party names here.
@@ -237,9 +240,9 @@ H = have, Pa = partial, M = missing. "Plan" names the phase that delivers it.
 | LAN direct / discovery                                      | -               | Y                                | P                 | Y              | Y        | -               | Y       | -           | Pa (mDNS for TV)                      | P5                                                        |
 | E2E encryption                                              | -               | Y (classic)                      | P (TLS to server) | Y              | Y (DTLS) | -               | Y       | TLS         | M                                     | P0                                                        |
 | PQ key exchange                                             | -               | -                                | -                 | -              | -        | -               | -       | -           | M (crypto exists)                     | P0                                                        |
-| Attended one-time code                                      | -               | Y                                | Y (assistant)     | Y              | Y        | -               | Y (PIN) | -           | M                                     | P2                                                        |
-| Accept prompt with helper identity                          | -               | Y                                | Y                 | Y              | Y        | -               | Y       | -           | M                                     | P2                                                        |
-| Always-visible indicator, end button                        | -               | Y                                | Y (privacy bar)   | Y              | ?        | -               | ?       | -           | M                                     | P2                                                        |
+| Attended one-time code                                      | -               | Y                                | Y (assistant)     | Y              | Y        | -               | Y (PIN) | -           | Pa (sealed in a call, never shown)    | P2                                                        |
+| Accept prompt with helper identity                          | -               | Y                                | Y                 | Y              | Y        | -               | Y       | -           | Pa (call tile only)                   | P2                                                        |
+| Always-visible indicator, end button                        | -               | Y                                | Y (privacy bar)   | Y              | ?        | -               | ?       | -           | Pa (call control, Windows only)       | P2                                                        |
 | View-only vs control                                        | Y               | Y                                | Y                 | Y              | ?        | Y               | -       | -           | Pa                                    | P2/P4                                                     |
 | Granular permissions (keyboard, clipboard, files, audio...) | P               | Y                                | Y                 | Y              | ?        | P               | -       | -           | M                                     | P4/P7                                                     |
 | Unattended                                                  | Y               | Y                                | Y                 | Y              | Y        | Y               | Y       | Y           | Pa (RDP/VNC only)                     | P8                                                        |
@@ -479,6 +482,24 @@ What was decided while building, where it refines the sketch above.
   10 s, the second end within 10 minutes, an end that dropped within 30 s, 2
   minutes of silence ends a session. Nothing but handshake frames crosses
   before the host's Allow, and a reconnecting end has to be allowed again.
+- **Control of a screen shared in a call.** A different entry point than the
+  phased plan above: a viewer of a call's screen share can ask the sharer to
+  control it, instead of a code read aloud or typed. The sharer is warned
+  (whoever takes control can do anything they can, including reading
+  passwords and installing software) and allows or declines in the call;
+  allowing opens an ordinary remote-support session for them to host
+  (`createSupportCode` with `origin: "call"`, audited the same way as a
+  code), and its nine digits travel end-to-end encrypted inside the call
+  (ECDH P-256 + HKDF + AES-GCM between two one-off key pairs, bound to the
+  call, both seats and the request - `dashboard/apps/web/src/lib/chat/call-control.ts`),
+  never shown to either person. Input (`dashboard/packages/core/src/support-protocol.ts`'s
+  `input` channel) is typed by a Windows `SendInput` helper
+  (`clients/desktop/src/main/remote-control.ts`) by scan code, onto the
+  shared screen only; an always-on-top indicator with a Stop button and
+  Ctrl+Alt+End covers every phase-P2 requirement for this path, but only on
+  Windows and only while a call is the way in - the app's own "Get help"
+  code-entry screen, macOS/Linux hosting, and P3's standalone viewer screen
+  are still not built.
 - **Known limit.** Both ends must reach the same node: the stream is too heavy
   for the cross-node path the terminal relay uses. Anonymous or cross-instance
   hosts (open question 1) are not built: in P1 both ends are signed in to the
