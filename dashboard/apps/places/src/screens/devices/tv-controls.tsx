@@ -2,7 +2,8 @@
 
 /**
  * A television in a list and in its panel: power, the remote (`tv-remote`), the
- * way to the full-screen one, and what it says it is doing.
+ * way to the full-screen one, this screen or a file shown on it through Polaris
+ * TV, and what it says it is doing.
  *
  * Every button is a key press (`tv-kinds`) sent the way an automation's would be,
  * so what works here works from a rule or a deck button.
@@ -13,8 +14,11 @@ import { TvRemote, type RemoteAct } from "./tv-remote";
 import { usePlacesT } from "../use-places-t";
 import * as kinds from "../../lib/device-kinds";
 import { buttonVariants, cn } from "@polaris/ui";
+import { hostUi } from "@polaris/app-host/client";
 import { DeviceSwitch } from "./device-switch";
 import type { DeviceAction, DeviceView } from "../../lib/device-kinds";
+
+const { PlaceTvShow } = hostUi.tvShow;
 
 export function TvControls({
     device,
@@ -53,6 +57,10 @@ export function TvControls({
                 {t("devicePanel.tv.openRemote")}
             </a>
             <TvRemote device={device} canControl={canControl} onAct={onAct} />
+            {/* This screen or a file, on the Polaris TV this television runs. */}
+            <div className="flex justify-center">
+                <PlaceTvShow deviceId={device.id} />
+            </div>
             {readings.length > 0 && (
                 <dl className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 text-sm">
                     {readings.map((property) => {

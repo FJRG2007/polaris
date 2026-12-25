@@ -15,7 +15,7 @@ import type { SeenDevice } from "@/lib/dns-blocker/query-log";
 export type TvFilterReach = "reaching" | "notReaching" | "filterOff" | "unknown";
 
 /** "::ffff:192.168.1.20" and "192.168.1.20" are the same caller. */
-function plain(address: string): string {
+export function plainAddress(address: string): string {
     return address
         .trim()
         .toLowerCase()
@@ -28,8 +28,8 @@ export function reachOf(
 ): TvFilterReach {
     if (!seen) return "filterOff";
     if (!address || seen.logOff) return "unknown";
-    const wanted = plain(address);
-    return seen.devices.some((device) => plain(device.address) === wanted && device.queries > 0)
+    const wanted = plainAddress(address);
+    return seen.devices.some((device) => plainAddress(device.address) === wanted && device.queries > 0)
         ? "reaching"
         : "notReaching";
 }

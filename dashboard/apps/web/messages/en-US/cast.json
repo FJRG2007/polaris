@@ -87,6 +87,10 @@
             "gone": "That is no longer on the TV.",
             "tooLarge": "This file is over 2 GB.",
             "failed": "Could not send it. Try again."
+        },
+        "place": {
+            "none": "This TV is not running Polaris TV on your account.",
+            "install": "Get Polaris TV"
         }
     }
 }
