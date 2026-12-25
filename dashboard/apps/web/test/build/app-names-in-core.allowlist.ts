@@ -146,7 +146,7 @@ export const CORE_MENTIONS: Readonly<Record<string, Readonly<Record<string, read
     "apps/web/src/lib/documents/reader.ts": { "id:translate": [1, TRANSLATE_WORD] },
     "apps/web/src/lib/google-calendar/service.ts": { "id:calendar": [2, CALENDAR_WORD] },
     "apps/web/src/lib/invite-service.ts": { "perm:games.manage": [1, PERMISSION] },
-    "apps/web/src/lib/keep-call.ts": { "route:/cal": [1, ROUTE_TREE], "route:/hospitality-link": [1, ROUTE_TREE], "route:/k": [1, ROUTE_TREE], "route:/status": [1, ROUTE_TREE], "route:/wall": [1, ROUTE_TREE] },
+    "apps/web/src/lib/keep-call.ts": { "route:/cal": [1, ROUTE_TREE], "route:/hospitality-link": [1, ROUTE_TREE], "route:/k": [1, ROUTE_TREE], "route:/play": [1, ROUTE_TREE], "route:/status": [1, ROUTE_TREE], "route:/wall": [1, ROUTE_TREE] },
     "apps/web/src/lib/machines/machine-links.ts": { "route:/places": [1, PLACES_CORE] },
     "apps/web/src/lib/mail/ses.ts": { "id:calendar": [1, CALENDAR_WORD] },
     "apps/web/src/lib/mail/types.ts": { "id:calendar": [1, CALENDAR_WORD] },
