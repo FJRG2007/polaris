@@ -23,7 +23,7 @@ import { askTapo } from "./tapo-controls";
 import { cameraTarget } from "./cameras";
 import { endCameraTalk } from "./talk";
 import type { CameraPrivacy, PrivacyFailure, PrivacyTarget } from "./privacy-kinds";
-import { lensMaskOn, type TapoTransport } from "./integrations/tapo-camera";
+import { lensPrivacy, type TapoTransport } from "./integrations/tapo-camera";
 
 const FIELDS = {
     id: true,
@@ -36,6 +36,7 @@ const FIELDS = {
     enabled: true,
     privacy: true,
     privacyPreset: true,
+    publicPreset: true,
     controlPin: true
 } as const;
 
@@ -46,6 +47,7 @@ type Row = { id: string; name: string; vendor: string; address: string } & {
     enabled: boolean;
     privacy: boolean;
     privacyPreset: string | null;
+    publicPreset: string | null;
     controlPin: string | null;
 };
 
@@ -96,9 +98,17 @@ async function askCamera(
     row: Row,
     wanted: boolean | null,
     send?: TapoTransport
-): Promise<{ private: boolean } | { failure: PrivacyFailure; waitSeconds?: number }> {
-    const asked = await askTapo(installedAppId, row, (link) => lensMaskOn(link, wanted), send);
-    return "failure" in asked ? asked : { private: asked.value };
+): Promise<
+    { private: boolean; moved?: false } | { failure: PrivacyFailure; waitSeconds?: number }
+> {
+    const presets = { on: row.privacyPreset, off: row.publicPreset };
+    const asked = await askTapo(
+        installedAppId,
+        row,
+        (link) => lensPrivacy(link, wanted, presets),
+        send
+    );
+    return "failure" in asked ? asked : asked.value;
 }
 
 /** The relay stops holding a private camera and picks a public one up again.
@@ -159,19 +169,21 @@ export async function cameraPrivacy(
         if ("failure" in answer) return { ...base, private: row.privacy, ...answer };
         await store(row, answer.private);
         if (answer.private !== row.privacy) await followRelay(installedAppId, row, answer.private);
-        return { ...base, private: answer.private };
+        return { ...base, ...answer };
     }
 
     if (wanted === null || wanted === row.privacy) return { ...base, private: row.privacy };
     await store(row, wanted);
     await followRelay(installedAppId, row, wanted);
-    // Pointed away, where its owner chose a preset. Polaris has already stopped
-    // reading it, so a camera that does not turn is still private here.
-    if (wanted && row.privacyPreset) {
+    // Turned where its owner chose, for going private and for coming back.
+    // Polaris has already stopped reading a private one, so a camera that does
+    // not turn is still private here.
+    const preset = wanted ? row.privacyPreset : row.publicPreset;
+    if (preset) {
         try {
-            await ptz.goTo(installedAppId, row.id, row.privacyPreset);
+            await ptz.goTo(installedAppId, row.id, preset);
         } catch {
-            return { ...base, private: true, failure: "unreachable" };
+            return { ...base, private: wanted, moved: false };
         }
     }
     return { ...base, private: wanted };
