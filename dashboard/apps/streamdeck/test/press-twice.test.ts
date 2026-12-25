@@ -1,6 +1,6 @@
 /**
  * A light key pressed twice, or a press that reaches Polaris twice, ends where
- * the key was last shown going (BUG-0453).
+ * the key was last shown going (BUG-0454).
  *
  * The press used to say only "toggle", and Polaris flipped what it had stored.
  * A press the address failover sent again - the usual address slow to answer,

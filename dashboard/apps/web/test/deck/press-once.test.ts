@@ -1,6 +1,6 @@
 /**
  * A deck press that arrives twice - the plugin's failover sending it again on
- * another address while the first is still running - runs once (BUG-0453).
+ * another address while the first is still running - runs once (BUG-0454).
  */
 
 import { beforeEach, describe, expect, it } from "vitest";

@@ -222,7 +222,7 @@ describe("places_device_control", () => {
 
     it("answers at once, without waiting for a read, for a key that asks not to wait", async () => {
         // A Stream Deck press waited here up to eight seconds more, long
-        // enough for the plugin to send the press again (BUG-0453).
+        // enough for the plugin to send the press again (BUG-0454).
         mocks.operateDevice.mockResolvedValue(device(DOOR, "lock", { state: "locked" }));
         const result = await call(
             "places_device_control",

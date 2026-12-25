@@ -1,4 +1,4 @@
-# BUG-0453: A light pressed from the Stream Deck turned off and on again by itself, and the key showed the wrong state
+# BUG-0454: A light pressed from the Stream Deck turned off and on again by itself, and the key showed the wrong state
 
 - Area: Stream Deck, Places (devices)
 - Status: Fixed, watching

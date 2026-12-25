@@ -217,7 +217,7 @@ describe("a device that left its connections", () => {
     });
 });
 
-describe("a press sent twice lands where its key showed it going (BUG-0453)", () => {
+describe("a press sent twice lands where its key showed it going (BUG-0454)", () => {
     // The first arrival already did it; the second reads that. As a bare
     // toggle it flipped the lights back; with `on` it asks for the same again.
     it("a light group asks for what the key showed, whatever the group reads now", () => {

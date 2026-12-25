@@ -1,7 +1,7 @@
 # BUG-0440: A light switched from a key flipped back a few seconds later
 
 - Area: Places (devices), Stream Deck
-- Status: Fixed, watching (returned with another cause, fixed in BUG-0453)
+- Status: Fixed, watching (returned with another cause, fixed in BUG-0454)
 - Reported: 2026-12-22 (owner, two Tuya switches pressed almost together)
 - Where: `dashboard/apps/places/src/lib/devices.ts` (`syncAccount`),
   `dashboard/apps/places/src/lib/deck-actions.ts`
@@ -42,4 +42,4 @@ began with when the row was last set by a command.
 2026-12-25: the lights flipped back again. Not this cause: a press reached
 Polaris twice (the plugin's address failover resent it after 8 s) and each
 arrival flipped what was stored. See
-[BUG-0453](BUG-0453-light-key-press-runs-twice.md).
+[BUG-0454](BUG-0454-light-key-press-runs-twice.md).

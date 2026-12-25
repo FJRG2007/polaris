@@ -743,7 +743,7 @@ describe("a key pressed on a device that left its connections", () => {
     });
 });
 
-describe("a light key's press that reaches Polaris twice (BUG-0453)", () => {
+describe("a light key's press that reaches Polaris twice (BUG-0454)", () => {
     // The real key, as Places offers it.
     const real = async () =>
         (await import("@polaris-app/places/src/lib/deck-actions"))

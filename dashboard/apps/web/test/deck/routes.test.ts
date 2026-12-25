@@ -158,7 +158,7 @@ describe("deck routes", () => {
         expect(runs).toEqual([{ action: "chat.send", options: { a: 1 } }]);
     });
 
-    it("run a press that arrives twice once, and a new press again (BUG-0453)", async () => {
+    it("run a press that arrives twice once, and a new press again (BUG-0454)", async () => {
         const press = (id: string) => {
             const request = post("/api/deck/run", {
                 action: "places.device-toggle",
