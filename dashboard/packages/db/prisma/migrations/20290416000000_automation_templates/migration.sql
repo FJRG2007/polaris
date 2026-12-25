@@ -1,5 +1,5 @@
 -- Automations kept as templates; the document is the export file.
-CREATE TABLE "AutomationSavedTemplate" (
+CREATE TABLE IF NOT EXISTS "AutomationSavedTemplate" (
     "id" UUID NOT NULL,
     "ownerId" UUID NOT NULL,
     "orgId" UUID,
@@ -14,6 +14,6 @@ CREATE TABLE "AutomationSavedTemplate" (
     CONSTRAINT "AutomationSavedTemplate_pkey" PRIMARY KEY ("id")
 );
 
-CREATE UNIQUE INDEX "AutomationSavedTemplate_linkToken_key" ON "AutomationSavedTemplate"("linkToken");
-CREATE INDEX "AutomationSavedTemplate_ownerId_updatedAt_idx" ON "AutomationSavedTemplate"("ownerId", "updatedAt");
-CREATE INDEX "AutomationSavedTemplate_orgId_visibility_updatedAt_idx" ON "AutomationSavedTemplate"("orgId", "visibility", "updatedAt");
+CREATE UNIQUE INDEX IF NOT EXISTS "AutomationSavedTemplate_linkToken_key" ON "AutomationSavedTemplate"("linkToken");
+CREATE INDEX IF NOT EXISTS "AutomationSavedTemplate_ownerId_updatedAt_idx" ON "AutomationSavedTemplate"("ownerId", "updatedAt");
+CREATE INDEX IF NOT EXISTS "AutomationSavedTemplate_orgId_visibility_updatedAt_idx" ON "AutomationSavedTemplate"("orgId", "visibility", "updatedAt");

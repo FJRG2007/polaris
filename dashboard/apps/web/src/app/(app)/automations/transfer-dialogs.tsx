@@ -5,6 +5,7 @@
 import * as ui from "@polaris/ui";
 import * as core from "@polaris/core";
 import { useCachedAction } from "./shared";
+import { useAppUrl } from "@/components/app-url";
 import { useState, useTransition } from "react";
 import { writeClipboardText } from "@polaris/ui/clipboard";
 import type { ImportPreview } from "@/lib/automations/transfer";
@@ -91,7 +92,7 @@ export function ImportDialog({
 
     return (
         <ui.Dialog open onOpenChange={(open) => (!open && !pending ? onClose() : undefined)}>
-            <ui.DialogContent className="max-h-[90dvh] max-w-lg space-y-4 overflow-y-auto">
+            <ui.DialogContent className="max-h-[90dvh] max-w-lg space-y-4 overflow-y-auto overscroll-contain">
                 <ui.DialogHeader>
                     <ui.DialogTitle>{t("transfer.importTitle")}</ui.DialogTitle>
                     <ui.DialogDescription>{t("transfer.importHint")}</ui.DialogDescription>
@@ -229,6 +230,7 @@ export function SaveTemplateDialog({
 }) {
     const t = useTranslations("automations");
     const toast = ui.useToast();
+    const appUrl = useAppUrl();
     const known = useCachedAction("polaris.automations.templates", listTemplatesAction);
     const [name, setName] = useState(suggested);
     const [description, setDescription] = useState("");
@@ -245,12 +247,12 @@ export function SaveTemplateDialog({
             if (!answer?.ok) return setError(answer?.error ?? t("errors.generic"));
             toast.show({ title: t("transfer.templateSaved") });
             if (!answer.linkPath) return onClose();
-            setLink(new URL(answer.linkPath, window.location.origin).toString());
+            setLink(`${appUrl}${answer.linkPath}`);
         });
 
     return (
         <ui.Dialog open onOpenChange={(open) => (!open && !pending ? onClose() : undefined)}>
-            <ui.DialogContent className="max-h-[90dvh] max-w-md space-y-4 overflow-y-auto">
+            <ui.DialogContent className="max-h-[90dvh] max-w-md space-y-4 overflow-y-auto overscroll-contain">
                 <ui.DialogHeader>
                     <ui.DialogTitle>{t("transfer.saveTemplate")}</ui.DialogTitle>
                     <ui.DialogDescription>{t("transfer.templateHint")}</ui.DialogDescription>
@@ -291,9 +293,7 @@ export function SaveTemplateDialog({
                         <ui.Select
                             value={visibility}
                             aria-label={t("transfer.visibility")}
-                            onValueChange={(next) =>
-                                setVisibility(next as core.TemplateVisibility)
-                            }
+                            onValueChange={(next) => setVisibility(next as core.TemplateVisibility)}
                             options={core.TEMPLATE_VISIBILITIES.filter(
                                 (value) => value !== "org" || known.data?.inOrg
                             ).map((value) => ({
@@ -327,6 +327,7 @@ export function SaveTemplateDialog({
 export function SavedTemplates({ onUse }: { onUse: (text: string) => void }) {
     const t = useTranslations("automations");
     const toast = ui.useToast();
+    const appUrl = useAppUrl();
     const known = useCachedAction("polaris.automations.templates", listTemplatesAction);
     const rows = known.data?.templates ?? [];
     if (rows.length === 0) return null;
@@ -340,8 +341,7 @@ export function SavedTemplates({ onUse }: { onUse: (text: string) => void }) {
 
     const remove = async (id: string) => {
         const answer = await deleteTemplateAction(id).catch(() => null);
-        if (!answer?.ok)
-            return void toast.show({ title: answer?.error ?? t("errors.generic") });
+        if (!answer?.ok) return void toast.show({ title: answer?.error ?? t("errors.generic") });
         known.replace((current) => ({
             ...current,
             templates: current.templates.filter((row) => row.id !== id)
@@ -353,7 +353,7 @@ export function SavedTemplates({ onUse }: { onUse: (text: string) => void }) {
             <h3 className="text-xs font-semibold uppercase text-muted-foreground">
                 {t("transfer.saved")}
             </h3>
-            <ul className="max-h-60 space-y-1 overflow-y-auto">
+            <ul className="max-h-60 space-y-1 overflow-y-auto overscroll-contain">
                 {rows.map((row) => (
                     <li
                         key={row.id}
@@ -393,16 +393,20 @@ export function SavedTemplates({ onUse }: { onUse: (text: string) => void }) {
                                 size="sm"
                                 variant="ghost"
                                 onClick={() =>
-                                    void writeClipboardText(
-                                        new URL(row.linkPath!, window.location.origin).toString()
-                                    ).then(() => toast.show({ title: t("transfer.copied") }))
+                                    void writeClipboardText(`${appUrl}${row.linkPath}`).then(() =>
+                                        toast.show({ title: t("transfer.copied") })
+                                    )
                                 }
                             >
                                 {t("transfer.copyLink")}
                             </ui.Button>
                         ) : null}
                         {row.mayDelete ? (
-                            <ui.Button size="sm" variant="ghost" onClick={() => void remove(row.id)}>
+                            <ui.Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => void remove(row.id)}
+                            >
                                 {t("editor.delete")}
                             </ui.Button>
                         ) : null}
