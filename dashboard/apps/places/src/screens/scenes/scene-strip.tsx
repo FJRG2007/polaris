@@ -161,7 +161,7 @@ export function SceneStrip({ placeId, cacheKey }: { placeId: string; cacheKey: s
                                     disabled={busy !== null}
                                     onClick={() => void press(scene)}
                                     className={cn(
-                                        "flex min-h-24 w-full flex-col items-start justify-between gap-2 rounded-xl border p-3 text-left transition-colors disabled:cursor-wait sm:w-40",
+                                        "flex min-h-24 w-full flex-col items-start justify-between gap-2 rounded-xl border p-3 text-start transition-colors disabled:cursor-wait sm:w-40",
                                         scene.active ? color.on : color.off
                                     )}
                                 >
@@ -194,7 +194,7 @@ export function SceneStrip({ placeId, cacheKey }: { placeId: string; cacheKey: s
             {problems.length > 0 ? (
                 <div role="status" className="text-sm text-muted-foreground">
                     <p>{t("scenes.partial")}</p>
-                    <ul className="list-disc pl-5">
+                    <ul className="list-disc ps-5">
                         {problems.map((problem, at) => (
                             <li key={at} className="break-words">
                                 {t(`scenes.reasons.${problem.reason}`, { name: problem.name })}
