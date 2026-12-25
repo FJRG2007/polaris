@@ -41,6 +41,9 @@ public final class HouseActivity extends Activity {
     private final Map<String, Runnable> waiting = new HashMap<>();
     private final Map<String, View> rows = new LinkedHashMap<>();
     private final Runnable refresh = this::load;
+    /** Per device, what it was before the first press still waiting on an answer, and how many wait. */
+    private final Map<String, HouseModel.Device> baseline = new HashMap<>();
+    private final Map<String, Integer> inFlight = new HashMap<>();
     private PolarisLink link;
     private HouseModel.House house;
     private TextView message;
@@ -382,6 +385,13 @@ public final class HouseActivity extends Activity {
     /** {@code before}: the device as it was, or null for a routine. */
     private void post(String body, HouseModel.Device before) {
         if (link == null || worker.isShutdown()) return;
+        // While presses on one device are still on their way, the one to go back to is the state before
+        // the first of them: a second press's own "before" is the first press's guess, not the device.
+        if (before != null) {
+            Integer flying = inFlight.get(before.id);
+            if (flying == null) baseline.put(before.id, before);
+            inFlight.put(before.id, flying == null ? 1 : flying + 1);
+        }
         worker.execute(() -> {
             String problem = null;
             try {
@@ -393,6 +403,7 @@ public final class HouseActivity extends Activity {
             String failed = problem;
             main.post(() -> {
                 if (closed) return;
+                HouseModel.Device back = before == null ? null : settle(before.id);
                 if (failed == null) {
                     if (before == null) say(getString(R.string.house_started));
                     // Read again soon: a routine or a synced light changed more than the row pressed.
@@ -400,18 +411,34 @@ public final class HouseActivity extends Activity {
                     main.postDelayed(refresh, 3_000);
                     return;
                 }
-                HouseModel.Device device = before == null ? null : find(before.id);
+                HouseModel.Device device = back == null ? null : find(back.id);
                 if (device != null) {
-                    device.state = before.state;
-                    device.brightness = before.brightness;
-                    device.target = before.target;
-                    device.mode = before.mode;
-                    device.fan = before.fan;
+                    device.state = back.state;
+                    device.brightness = back.brightness;
+                    device.target = back.target;
+                    device.mode = back.mode;
+                    device.fan = back.fan;
                     paint(device);
+                    // A press before this one may have gone in: read what the device really is now.
+                    main.removeCallbacks(refresh);
+                    main.post(refresh);
                 }
                 say(failed);
             });
         });
+    }
+
+    /** One press on {@code id} answered: the state to go back to, dropped once none is left in flight. */
+    private HouseModel.Device settle(String id) {
+        HouseModel.Device back = baseline.get(id);
+        Integer flying = inFlight.get(id);
+        if (flying == null || flying <= 1) {
+            inFlight.remove(id);
+            baseline.remove(id);
+        } else {
+            inFlight.put(id, flying - 1);
+        }
+        return back;
     }
 
     private String refusal(PolarisFailover.Reply reply) {
