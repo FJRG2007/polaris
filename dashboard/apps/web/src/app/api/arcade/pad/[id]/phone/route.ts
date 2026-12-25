@@ -18,6 +18,7 @@ type Params = { params: Promise<{ id: string }> };
 const tokenSchema = z.string().regex(/^[0-9a-f]{32}$/);
 const bodySchema = z.union([
     z.object({ token: tokenSchema, frame: pads.padFrameSchema }).strict(),
+    z.object({ token: tokenSchema, offer: pads.sdpSchema }).strict(),
     z.object({ token: tokenSchema, release: z.literal(true) }).strict()
 ]);
 
@@ -43,6 +44,10 @@ export async function POST(request: Request, { params }: Params): Promise<Respon
         pads.releasePad(id, body.data.token);
         return new Response(null, { status: 204 });
     }
-    if (!pads.sendInput(id, body.data.token, body.data.frame)) return padError("notFound", 404);
+    const sent =
+        "offer" in body.data
+            ? pads.sendOffer(id, body.data.token, body.data.offer)
+            : pads.sendInput(id, body.data.token, body.data.frame);
+    if (!sent) return padError("notFound", 404);
     return new Response(null, { status: 204 });
 }

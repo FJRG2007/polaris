@@ -107,8 +107,8 @@ describe("phone pads on the server", () => {
             pads.listenAsHost(opened.id, "owner", vi.fn());
             vi.advanceTimersByTime(pads.PAD_UNCLAIMED_MS + 1);
             expect(pads.claimPad({ code: opened.code }, guest)).toBeNull();
-            pads.offerCode(opened.id, "owner");
-            expect(pads.claimPad({ code: opened.code }, guest)).not.toBeNull();
+            const renewed = pads.offerCode(opened.id, "owner")!;
+            expect(pads.claimPad({ code: renewed.code }, guest)).not.toBeNull();
         } finally {
             vi.useRealTimers();
         }
@@ -166,7 +166,12 @@ describe("the phone's controls", () => {
     it("sends a standard frame, tilt in place of the stick's x when on", () => {
         const buttons = new Array(17).fill(0);
         buttons[7] = 1;
-        const frame = input.padFrame({ stick: { x: -1, y: 0.25 }, tilt: 0.4, buttons });
+        const frame = input.padFrame({
+            stick: { x: -1, y: 0.25 },
+            look: { x: 0, y: 0 },
+            tilt: 0.4,
+            buttons
+        });
         expect(frame.axes).toEqual([0.4, 0.25, 0, 0]);
         expect(frame.buttons).toHaveLength(17);
         expect(frame.buttons[7]).toBe(1);
