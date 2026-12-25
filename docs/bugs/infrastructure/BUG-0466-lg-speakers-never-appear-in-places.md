@@ -1,4 +1,4 @@
-# BUG-0465: LG speakers never appear in Places
+# BUG-0466: LG speakers never appear in Places
 
 - Area: Places
 - Status: Fixed, not verified on a speaker
