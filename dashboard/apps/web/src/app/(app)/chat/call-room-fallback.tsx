@@ -24,21 +24,22 @@ export function CallRoomFallback({
     channelId,
     viewerId
 }: {
-    call: Pick<CallState, "meeting" | "departed">;
+    /** Null while the call has not been set up yet: the faces known from the line then. */
+    call: Pick<CallState, "meeting" | "departed"> | null;
     meetingId: string;
     channelId: string;
     viewerId: string;
 }) {
     const t = useTranslations("chat");
     const roster =
-        call.meeting?.id === meetingId
+        call?.meeting?.id === meetingId
             ? call.meeting
             : knownMeeting(meetingId, channelId, viewerId);
     const others = (roster?.participants ?? []).filter(
         (person) =>
             person.admission === "admitted" &&
             person.userId !== viewerId &&
-            !call.departed.has(person.id)
+            !call?.departed.has(person.id)
     );
     const faces = [
         { id: "self", userId: viewerId as string | null, name: t("callRoom.you") },
