@@ -155,10 +155,7 @@ function passkeyPlugin(
                 nameNewPasskey(
                     user.id,
                     (ctx.body as { name?: unknown })?.name,
-                    {
-                        ...requestOrigin(ctx.headers),
-                        aaguid: verification.registrationInfo?.aaguid ?? null
-                    },
+                    passkeyNamingInput(ctx.headers, verification.registrationInfo?.aaguid),
                     namePasskey
                 )
         },
@@ -169,6 +166,20 @@ function passkeyPlugin(
             }
         }
     }) as BetterAuthPlugin;
+}
+
+/** What the app is told about a new passkey to name it: who made it, and which browser asked. */
+function passkeyNamingInput(
+    headers: Headers | undefined,
+    aaguid: string | undefined
+): Parameters<NonNullable<AuthOptions["namePasskey"]>>[0] {
+    const origin = requestOrigin(headers);
+    return {
+        aaguid: aaguid ?? null,
+        userAgent: origin.userAgent ?? null,
+        userAgentBrands: origin.userAgentBrands ?? null,
+        userAgentPlatform: origin.userAgentPlatform ?? null
+    };
 }
 
 /**
