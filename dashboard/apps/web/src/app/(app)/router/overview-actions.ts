@@ -12,6 +12,7 @@ import { getTranslations } from "@/lib/i18n/request";
 import * as service from "@/lib/router/equipment/service";
 import * as networks from "@/lib/router/equipment/network-service";
 import { readClients } from "@/lib/router/equipment/clients/service";
+import { SCREEN_DEADLINE_MS, within } from "@/lib/router/equipment/deadline";
 import { clientsByNetwork, controllerCard, routerCard, type EquipmentCard } from "@/lib/router/overview";
 
 type Result = { error: string } | { error?: undefined; card: EquipmentCard };
@@ -23,16 +24,16 @@ export async function readCardAction(input: unknown): Promise<Result> {
     const t = await getTranslations("router");
     try {
         const { id } = idSchema.parse(input);
-        const reading = await service.readEquipment(id);
+        const reading = await service.readEquipmentInTime(id);
         if (!reading.ok) return { error: t(`equipment.errors.${reading.code}`) };
         if (reading.reading.kind === "unifi")
             return { card: controllerCard(reading.reading.status) };
         // What the router's plans and device list add is optional: a card that cannot
         // say how many devices a network has still says everything else.
         const [plan, wan, held] = await Promise.all([
-            networks.readNetworkPlan(id).catch(() => null),
-            networks.readWanPlan(id).catch(() => null),
-            readClients(id).catch(() => null)
+            within(networks.readNetworkPlan(id).catch(() => null), SCREEN_DEADLINE_MS, null),
+            within(networks.readWanPlan(id).catch(() => null), SCREEN_DEADLINE_MS, null),
+            within(readClients(id).catch(() => null), SCREEN_DEADLINE_MS, null)
         ]);
         return {
             card: routerCard({
