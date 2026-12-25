@@ -1315,17 +1315,24 @@ Limits:
 
 - The server still learns that the sender asked for that address, and when;
   it does not learn which message carries it or who reads it.
-- No picture: a reader fetching it from `/api/chat/links/<id>/image` would tell
-  the server which card each reader looked at. Sealing the picture as a file
-  of the message is the way to have one, and is not built.
-- A send waits at most 3 s for its card, then goes without one; it never fails
-  for want of a card. A poll's body is a question and gets none.
+- The picture travels inside the seal too (`linkImage`): the sender's page
+  fetches the cover once, makes it a small JPEG (`card-picture.ts`, 480 px, at
+  most 90,000 characters) and readers draw those bytes. A reader never fetches
+  it from `/api/chat/links/<id>/image`, which would tell the server which card
+  they looked at. It sits beside `link`, not in it, so an older page still opens
+  the message.
+- A send waits at most 5 s for its card and picture, then goes without what is
+  late; it never fails for want of either. A poll's body is a question and gets none.
 - An edit keeps the card while the first link is unchanged and asks for a new
   one when it changes.
 - Link safety flags (`flaggedLinks`) are computed by the server from the body,
   so a sealed row has none and its card is never withheld for a flag.
-- Not run: no test yet (`openedCard`/`withOpened` and `sealedLinkCard` want
-  one each), not exercised in a browser.
+- A message sealed without a card still offers the player its address alone
+  gives (`embeds.ts`), where previews are on (`sealedPreviews` on the row).
+  Readers never ask the server for a card: that would tell it which link each
+  one holds. So a short share link, which only the server can
+  follow, stays a plain link there.
+- Not exercised in a browser.
 
 ## Sealed forwards (built 2026-11-30)
 

@@ -14983,6 +14983,11 @@ model PlaceDevice {
     /// locked | unlocked | unlatched | jammed | uncalibrated | on | off |
     /// unknown. A device that only measures something is `unknown` here and
     /// carries its reading below instead.
+    // The outage in progress, for the device availability pass: when it went
+    // quiet, when the owner was told, and when it started answering again.
+    offlineSince      DateTime?
+    offlineReportedAt DateTime?
+    backSince         DateTime?
     state          String    @default("unknown")
     /// What a device that measures rather than does last read, as the text to
     /// draw. Text rather than a number because half of them are not numbers: a

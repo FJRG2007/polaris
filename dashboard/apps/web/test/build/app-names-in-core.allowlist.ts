@@ -53,6 +53,7 @@ export const CORE_MENTIONS: Readonly<Record<string, Readonly<Record<string, read
     "apps/web/src/app/(app)/apps/servers/[serverId]/server-detail.tsx": { "route:/places": [1, PLACES_CORE] },
     "apps/web/src/app/(app)/apps/servers/cloud/[[...path]]/page.tsx": { "id:cloud-servers": [1, BRIDGE], "route:/apps/servers/cloud": [1, BRIDGE] },
     "apps/web/src/app/(app)/apps/servers/security/[[...path]]/page.tsx": { "id:security-scans": [1, BRIDGE], "route:/apps/servers/security": [1, BRIDGE] },
+    "apps/web/src/app/(app)/apps/servers/virtual-machines/[[...path]]/page.tsx": { "id:virtual-machines": [1, BRIDGE], "route:/apps/servers/virtual-machines": [1, BRIDGE] },
     "apps/web/src/app/(app)/calendar/[[...path]]/page.tsx": { "id:calendar": [1, BRIDGE], "route:/calendar": [1, BRIDGE] },
     "apps/web/src/app/(app)/chat/activity-card-actions.ts": { "id:arcade": [4, ARCADE_CALLS], "perm:arcade.calls": [4, PERMISSION] },
     "apps/web/src/app/(app)/chat/call-activity-actions.ts": { "id:arcade": [1, ARCADE_CALLS], "perm:arcade.calls": [1, PERMISSION] },

@@ -57,7 +57,6 @@ const KEPT_SECTIONS = [
     "home",
     "mail",
     "mail-server",
-    "network-filter",
     "notes",
     "office",
     "places",

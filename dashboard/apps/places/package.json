@@ -203,6 +203,24 @@
                     }
                 },
                 {
+                    "id": "places.device-offline",
+                    "group": "places",
+                    "label": {
+                        "en-US": "A device stopped answering",
+                        "es-ES": "Un dispositivo ha dejado de responder"
+                    },
+                    "description": {
+                        "en-US": "A device stayed quiet for a while, or came back after that.",
+                        "es-ES": "Un dispositivo dejó de responder un buen rato, o ha vuelto."
+                    },
+                    "level": "warning",
+                    "target": "/places/devices",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
+                },
+                {
                     "id": "places.connection",
                     "group": "places",
                     "label": {

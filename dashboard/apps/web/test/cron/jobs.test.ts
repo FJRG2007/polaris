@@ -234,6 +234,7 @@ describe("the work Polaris runs on a schedule", () => {
             // and walk the same automation clock twice.
             "home-automations",
             "home-availability",
+            "home-device-availability",
             "home-readings",
             "home-recording",
             "home-retention",

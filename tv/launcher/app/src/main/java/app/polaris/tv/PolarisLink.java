@@ -174,6 +174,7 @@ final class PolarisLink {
     private final PolarisFailover.Instance instance;
     private final PolarisLocalCa.Scope localCa;
     private final PolarisFailover failover;
+    private PolarisFailover waiting;
     private boolean relearned;
 
     private PolarisLink(Context context, String origin, String token, PolarisFailover.Instance instance) {
@@ -378,6 +379,36 @@ final class PolarisLink {
         } catch (JSONException notPolaris) {
             throw new IOException("Not a Polaris", notPolaris);
         }
+    }
+
+    /** What was sent to this TV to show; the instance holds the answer until something is, or a while passes. */
+    PolarisFailover.Reply inbox() throws IOException {
+        if (waiting == null) {
+            waiting = new PolarisFailover(http(ShowInbox.READ_TIMEOUT_MS, localCa), origin, instance);
+        }
+        return waiting.request("GET", "/api/tv/inbox?wait=" + ShowInbox.WAIT_S, null, token);
+    }
+
+    /** Tells the instance a show is over on this TV, or that it could not be opened. */
+    void closeShow(String id, boolean failed) throws IOException {
+        try {
+            String body = new JSONObject().put("id", id).put("failed", failed).toString();
+            PolarisFailover.Reply reply = failover.request("POST", "/api/tv/inbox", body, token);
+            if (!reply.ok()) throw new IOException("Refused: " + reply.status);
+        } catch (JSONException impossible) {
+            throw new IOException("Could not say the show ended", impossible);
+        }
+    }
+
+    /**
+     * The address a page is opened on: the one the TV was linked to, whose certificate the WebView can check for
+     * itself (a local https one is only trusted by the pin, which a WebView cannot use), or a plain http local one
+     * while that is what answers.
+     */
+    String showOrigin() {
+        String inUse = failover.local() ? failover.origin() : origin;
+        if (waiting != null && waiting.local()) inUse = waiting.origin();
+        return PolarisFailover.plain(inUse) ? inUse : origin;
     }
 
     /** The update routes over this TV's key, reaching the same addresses as the state poll, alternates included. */

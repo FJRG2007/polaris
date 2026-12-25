@@ -20,6 +20,11 @@ rmSync(target, { recursive: true, force: true });
 mkdirSync(target, { recursive: true });
 
 cpSync(join(pdfjsRoot, "build", "pdf.worker.min.mjs"), join(target, "pdf.worker.min.mjs"));
+// The TV page (`app/tv-show`) runs in a television's older WebView.
+cpSync(
+    join(pdfjsRoot, "legacy", "build", "pdf.worker.min.mjs"),
+    join(target, "pdf.worker.legacy.min.mjs")
+);
 for (const folder of ["cmaps", "standard_fonts", "iccs", "wasm"]) {
     cpSync(join(pdfjsRoot, folder), join(target, folder), { recursive: true });
 }
