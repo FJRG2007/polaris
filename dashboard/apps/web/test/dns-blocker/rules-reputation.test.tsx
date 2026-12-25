@@ -17,7 +17,7 @@ const editDnsRuleAction = vi.fn(async (..._args: unknown[]): Promise<unknown> =>
     error: "Saving failed"
 }));
 
-vi.mock("../../src/app/(app)/network-filter/actions", () => ({
+vi.mock("../../src/app/(app)/router/filter/actions", () => ({
     dnsBlockerStatusAction: async () => ({ error: "x" }),
     saveDnsSettingsAction: async () => ({}),
     editDnsRuleAction,
@@ -233,8 +233,8 @@ describe("reputation", () => {
 describe("the rules editor", () => {
     async function draw(settings: Partial<dns.DnsSettings>) {
         const { DnsBlockerProvider } =
-            await import("../../src/app/(app)/network-filter/dns-blocker-context");
-        const { DnsRulesEditor } = await import("../../src/app/(app)/network-filter/rules-editor");
+            await import("../../src/app/(app)/router/filter/dns-blocker-context");
+        const { DnsRulesEditor } = await import("../../src/app/(app)/router/filter/rules-editor");
         render(
             <MessagesWrapper>
                 <DnsBlockerProvider initial={{ ...dns.DEFAULT_DNS_SETTINGS, ...settings }}>

@@ -83,19 +83,41 @@ export function beginAlso(
 }
 
 /**
+ * Where a toggle's press goes, as its key shows it: the `on` of the face it
+ * draws at once, sent with the press so Polaris asks the device for that
+ * rather than for the opposite of what it has stored. Undefined when the key
+ * draws no such face, and the press goes from what Polaris has.
+ */
+export function pressedTo(
+    entry: Pick<DeckAction, "kind"> | undefined,
+    guess: Prediction
+): boolean | undefined {
+    if (entry?.kind !== "toggle" || !guess || !("face" in guess)) return undefined;
+    return typeof guess.face.on === "boolean" ? guess.face.on : undefined;
+}
+
+/**
  * The keys with a press on its way, and what each showed before it.
  *
  * While one is, a reading the stream brings for it is held rather than drawn -
  * it may be from before the command and would flick the key back - and is
  * what the key settles on if the press brings no state of its own.
+ *
+ * A key pressed again before its first press is answered counts both: the
+ * face drawn for the newest press stays until the last of them is answered,
+ * so an earlier answer does not flick it back in between.
  */
 export class InFlight {
     readonly #before = new Map<string, DeckState | undefined>();
     readonly #late = new Map<string, DeckState>();
+    readonly #count = new Map<string, number>();
+    /** What an earlier press of the same run answered. */
+    readonly #answered = new Map<string, DeckState>();
 
     /** A press is on its way; `before` is the face to put back. */
     begin(id: string, before: DeckState | undefined): void {
         if (!this.#before.has(id)) this.#before.set(id, before);
+        this.#count.set(id, (this.#count.get(id) ?? 0) + 1);
     }
 
     busy(id: string): boolean {
@@ -110,22 +132,37 @@ export class InFlight {
     }
 
     /**
-     * The press is over. What the key shows now: the state Polaris returned;
-     * else, having worked, the newest reading or the guess (undefined: keep
-     * it); else, refused or unanswered, the newest reading or the face it had.
+     * A press is over. While another press of the key is still on its way,
+     * nothing changes (undefined: keep the guess). The last one over says what
+     * the key shows: the state Polaris returned; else, having worked, the
+     * newest reading or the guess (undefined: keep it); else, refused or
+     * unanswered, the newest reading, what an earlier press answered, or the
+     * face it had.
      */
     settle(id: string, ok: boolean, returned?: DeckState): DeckState | undefined {
+        const left = (this.#count.get(id) ?? 1) - 1;
+        if (left > 0) {
+            this.#count.set(id, left);
+            if (returned) {
+                // Newer than any reading held so far.
+                this.#answered.set(id, returned);
+                this.#late.delete(id);
+            }
+            return undefined;
+        }
         const before = this.#before.get(id);
         const late = this.#late.get(id);
-        this.#before.delete(id);
-        this.#late.delete(id);
+        const answered = this.#answered.get(id);
+        this.forget(id);
         if (returned) return returned;
-        return ok ? late : (late ?? before);
+        return ok ? late : (late ?? answered ?? before);
     }
 
     forget(id: string): void {
         this.#before.delete(id);
         this.#late.delete(id);
+        this.#count.delete(id);
+        this.#answered.delete(id);
     }
 }
 

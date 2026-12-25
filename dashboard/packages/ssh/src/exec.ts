@@ -101,6 +101,43 @@ export function openRootShell(client: Client, options: ShellOptions = {}): Promi
     });
 }
 
+/**
+ * One word of a command line, quoted for the POSIX shell sshd runs it through:
+ * the whole word in single quotes, a single quote inside closed, given in
+ * double quotes and reopened. Nothing in it is expanded.
+ */
+export function quoteWord(word: string): string {
+    return `'${word.replaceAll("'", `'"'"'`)}'`;
+}
+
+/**
+ * Run a fixed argument list in a PTY, for a terminal that shows one program
+ * rather than a login shell (a virtual machine's console, say). Every word is
+ * quoted, so nothing in it reaches the remote shell as syntax. `root` runs it
+ * through the login's password-less sudo, which never prompts (`-n`).
+ */
+export function openCommandPty(
+    client: Client,
+    argv: readonly string[],
+    options: ShellOptions & { readonly root?: boolean } = {}
+): Promise<ClientChannel> {
+    if (argv.length === 0) return Promise.reject(new Error("empty command"));
+    const line = [...(options.root ? ["sudo", "-n", "--"] : []), ...argv].map(quoteWord).join(" ");
+    return new Promise((resolve, reject) => {
+        client.exec(
+            line,
+            {
+                pty: {
+                    term: options.term ?? "xterm-256color",
+                    cols: clampDim(options.cols, 80, MAX_COLS),
+                    rows: clampDim(options.rows, 24, MAX_ROWS)
+                }
+            },
+            (error, channel) => (error ? reject(error) : resolve(channel))
+        );
+    });
+}
+
 /** Open an SFTP session on the client (used by the storage SFTP driver and the
  *  host file browser). */
 export function openSftp(client: Client): Promise<SFTPWrapper> {

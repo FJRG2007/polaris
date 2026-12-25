@@ -135,7 +135,8 @@
             "shareFolder": "Share this folder with people",
             "linkFolder": "Get a link to this folder",
             "paste": "Paste",
-            "pasteCount": "Paste ({count})"
+            "pasteCount": "Paste ({count})",
+            "showOnTv": "Show on TV"
         },
         "viewer": {
             "back": "Back",
