@@ -9,6 +9,7 @@
 
 import { prisma } from "@polaris/db";
 import * as locks from "@/lib/app-locks";
+import { safeRedirect } from "@/lib/safe-redirect";
 
 export interface AppLocks {
     readonly locked: string[];
@@ -48,25 +49,29 @@ export async function setAppLock(userId: string, appId: string, locked: boolean)
 /**
  * The lock screen's address when `pathname` is a locked app this session has
  * not unlocked recently, else null. A fresh unlock is kept fresh here, written
- * back at most once a minute.
+ * back at most once a minute - unless `touch` is false, for a background read,
+ * which is checked without counting as activity.
  */
 export async function appLockRedirect(
     userId: string,
     sessionId: string,
-    pathname: string,
-    now = Date.now()
+    back: string,
+    now = Date.now(),
+    touch = true
 ): Promise<string | null> {
     const { locked, hasPin } = await getAppLocks(userId);
     if (!hasPin) return null;
-    const appId = locks.lockedAppForPath(pathname, locked);
+    // The lock is decided on the path alone; the query only travels back.
+    const appId = locks.lockedAppForPath(back.split("?", 1)[0]!, locked);
     if (!appId) return null;
     const state = await prisma.sessionState.findUnique({
         where: { sessionId },
         select: { appUnlocks: true }
     });
     const unlocks = locks.readUnlocks(state?.appUnlocks);
-    if (!locks.unlockFresh(unlocks, appId, now)) return locks.appLockHref(appId, pathname);
-    if (now - unlocks[appId]! >= locks.APP_UNLOCK_TOUCH_MS) {
+    if (!locks.unlockFresh(unlocks, appId, now))
+        return locks.appLockHref(appId, safeRedirect(back));
+    if (touch && now - unlocks[appId]! >= locks.APP_UNLOCK_TOUCH_MS) {
         await prisma.sessionState.updateMany({
             where: { sessionId },
             data: { appUnlocks: { ...unlocks, [appId]: now } }
@@ -76,7 +81,11 @@ export async function appLockRedirect(
 }
 
 /** Record that this session unlocked an app now. */
-export async function recordAppUnlock(sessionId: string, appId: string, now = Date.now()): Promise<void> {
+export async function recordAppUnlock(
+    sessionId: string,
+    appId: string,
+    now = Date.now()
+): Promise<void> {
     const state = await prisma.sessionState.findUnique({
         where: { sessionId },
         select: { appUnlocks: true }

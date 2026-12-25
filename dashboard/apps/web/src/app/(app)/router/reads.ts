@@ -6,15 +6,22 @@
  * every region behind it. These are the same functions, asked in parallel. Each is
  * named after the action it stands for; changes are still made with the actions.
  */
+import { openLockScreen } from "@/lib/router/locked-answer";
 import type * as equipment from "@/app/(app)/router/equipment/actions";
 import type * as ip from "@/app/(app)/router/equipment/ip-actions";
 import type * as system from "@/app/(app)/router/equipment/system-actions";
 import type * as sites from "@/app/(app)/router/sites/actions";
+import type * as machines from "@/app/(app)/router/actions";
+import type * as access from "@/app/(app)/router/access-actions";
+import type * as clients from "@/app/(app)/router/clients/actions";
+import type * as overview from "@/app/(app)/router/overview-actions";
 
 async function read<T>(name: string, input?: unknown): Promise<T> {
     const query = input === undefined ? "" : `?input=${encodeURIComponent(JSON.stringify(input))}`;
     const response = await fetch(`/api/router/reads/${name}${query}`, { cache: "no-store" });
-    return (await response.json()) as T;
+    const body = (await response.json()) as T;
+    openLockScreen(response.status, body);
+    return body;
 }
 
 type Ask<F extends (...args: never[]) => unknown> = (
@@ -48,3 +55,17 @@ export const listBackupsAction: Ask<typeof system.listBackupsAction> = (input?: 
     read("listBackupsAction", input);
 export const readSitesAction: Ask<typeof sites.readSitesAction> = (input?: unknown) =>
     read("readSitesAction", input);
+export const readCardAction: Ask<typeof overview.readCardAction> = (input?: unknown) =>
+    read("readCardAction", input);
+export const listMachinesAction: Ask<typeof machines.listMachinesAction> = (input?: unknown) =>
+    read("listMachinesAction", input);
+export const readRouterAction: Ask<typeof machines.readRouterAction> = (input?: unknown) =>
+    read("readRouterAction", input);
+export const readNetworkAccessAction: Ask<typeof access.readNetworkAccessAction> = (input?: unknown) =>
+    read("readNetworkAccessAction", input);
+export const listGrantsAction: Ask<typeof access.listGrantsAction> = (input?: unknown) =>
+    read("listGrantsAction", input);
+export const listPoliciesAction: Ask<typeof clients.listPoliciesAction> = (input?: unknown) =>
+    read("listPoliciesAction", input);
+export const readStarlinkAction: Ask<typeof equipment.readStarlinkAction> = () =>
+    read("readStarlinkAction");

@@ -38,6 +38,16 @@ const LONGEST_POLL: Duration = Duration::from_secs(30);
 /// Consecutive failed polls (network, server errors) before giving up.
 const POLL_FAILURES_ALLOWED: u32 = 10;
 
+/// The code as the approval page writes it, `ABCD-EFGH`. Anything that is not
+/// eight plain characters is shown as it came.
+pub fn grouped_code(code: &str) -> String {
+    if code.len() == 8 && code.chars().all(|char| char.is_ascii_alphanumeric()) {
+        format!("{}-{}", &code[..4], &code[4..])
+    } else {
+        code.to_owned()
+    }
+}
+
 /// Where a sign-in stands.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SignInState {

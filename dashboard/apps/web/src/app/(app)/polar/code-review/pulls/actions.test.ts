@@ -10,8 +10,20 @@ vi.mock("@polaris/db", () => ({
     }
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/lib/session", () => ({ requirePermission: permission }));
-vi.mock("@/lib/polar/shelf", () => ({ polarShelfOrg: async () => null }));
+const background = vi.fn(async (): Promise<{ id: string } | null> => ({ id: "owner" }));
+const can = vi.fn(async (_user: unknown, _name: string) => true);
+const states = vi.fn(async (_userId: string, _pulls: unknown) => []);
+vi.mock("@/lib/session", () => ({
+    requirePermission: permission,
+    backgroundUser: background,
+    sessionCan: can
+}));
+const polar = vi.fn(async (_userId: string) => ({ use: true }));
+vi.mock("@/lib/polar/access", () => ({ polarAccessFor: polar }));
+vi.mock("@/lib/polar/shelf", () => ({
+    polarShelfOrg: async () => null,
+    polarScope: () => ({})
+}));
 vi.mock("@/lib/i18n/request", () => ({ getTranslations: async () => (key: string) => key }));
 vi.mock("@/lib/agents/words", () => ({
     agentText: (_t: unknown, text: string) => text,
@@ -19,22 +31,29 @@ vi.mock("@/lib/agents/words", () => ({
 }));
 vi.mock("@/lib/agents/agent-dispatch", () => ({ dispatchRun: dispatch }));
 vi.mock("@/lib/code-review/preferences", () => ({ CODE_REVIEW_PATH: "/polar/code-review" }));
-vi.mock("@/lib/code-review/pull-requests", async () => {
-    const { z } = await import("zod");
-    return {
-        isForkPull: (row: { fork: boolean }) => row.fork,
-        listReviewPulls: vi.fn(),
-        pullActionSchema: z.object({ repoId: z.string().uuid(), number: z.number() }),
-        pullsQuerySchema: z.object({}),
-        readReviewPull: pull,
-        readReviewStates: vi.fn(),
-        statesQuerySchema: z.object({}),
-        resolveReviewThreads: vi.fn(),
-        setPullPaused: vi.fn()
-    };
-});
+vi.mock("@/lib/agents/run-status-comment", () => ({ publicRunReason: () => "" }));
+vi.mock("@/lib/github-service", () => ({
+    githubAppHandle: async () => null,
+    githubAppInstallationToken: async () => null
+}));
+// The real schemas: a request the page could not send must not pass here either.
+vi.mock("@/lib/code-review/pull-requests", async (actual) => ({
+    ...(await actual<typeof import("@/lib/code-review/pull-requests")>()),
+    isForkPull: (row: { fork: boolean }) => row.fork,
+    listReviewPulls: vi.fn(),
+    readReviewPull: pull,
+    readReviewStates: states,
+    resolveReviewThreads: vi.fn(),
+    setPullPaused: vi.fn()
+}));
 
-const { reviewPullAction } = await import("./actions");
+const {
+    listReviewPullsAction,
+    pausePullAction,
+    resolveThreadsAction,
+    reviewPullAction,
+    reviewStatesAction
+} = await import("./actions");
 
 const input = { repoId: "019283f0-0000-7000-8000-000000000001", number: 7 };
 
@@ -67,5 +86,42 @@ describe("reviewPullAction", () => {
     it("never hands back a failure it has no words for", async () => {
         dispatch.mockResolvedValueOnce({ runId: "run1", error: "socket hang up" } as never);
         expect((await reviewPullAction({ ...input, full: true })).error).toContain("notStarted");
+    });
+});
+
+describe("reviewStatesAction", () => {
+    it("reads the caller's own reviews without counting as activity", async () => {
+        const asked = { pulls: [input] };
+        expect(await reviewStatesAction(asked)).toEqual({ states: [] });
+        expect(permission).not.toHaveBeenCalled();
+        expect(can).toHaveBeenCalledWith({ id: "owner" }, "agents.read");
+        expect(states).toHaveBeenCalledWith("owner", asked.pulls);
+        expect(await reviewStatesAction({})).toHaveProperty("error");
+        expect(states).toHaveBeenCalledTimes(1);
+    });
+
+    it("reads nothing for a locked session or one without the permission", async () => {
+        background.mockResolvedValueOnce(null);
+        expect(await reviewStatesAction({})).toHaveProperty("error");
+        can.mockResolvedValueOnce(false);
+        expect(await reviewStatesAction({})).toHaveProperty("error");
+        expect(states).not.toHaveBeenCalled();
+    });
+});
+
+describe("an account without Polar", () => {
+    it.each([
+        ["listReviewPullsAction", () => listReviewPullsAction({})],
+        ["reviewStatesAction", () => reviewStatesAction({})],
+        ["reviewPullAction", () => reviewPullAction({ ...input, full: true })],
+        ["resolveThreadsAction", () => resolveThreadsAction(input)],
+        ["pausePullAction", () => pausePullAction({ ...input, paused: true })]
+    ])("is refused by %s, whatever its agent permissions", async (_name, call) => {
+        polar.mockResolvedValueOnce({ use: false });
+        expect(await call()).toEqual({ error: "codeReview.errors.noAccess" });
+        expect(polar).toHaveBeenCalledWith("owner");
+        expect(pull).not.toHaveBeenCalled();
+        expect(states).not.toHaveBeenCalled();
+        expect(dispatch).not.toHaveBeenCalled();
     });
 });

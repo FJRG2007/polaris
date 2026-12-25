@@ -43,7 +43,10 @@ function flat(query: { strings: string[]; values: unknown[] }) {
 const tx = {
     placeDevice: {
         update: async ({ where, data }: Row) => {
-            Object.assign(devices.find((row) => row.id === where.id)!, data);
+            Object.assign(
+                devices.find((row) => row.id === where.id)!,
+                data
+            );
         },
         delete: async ({ where }: Row) => {
             deleted.push(where.id);
@@ -54,6 +57,10 @@ const tx = {
         createMany: async ({ data }: Row) => {
             createdLabels.push(...data);
         }
+    },
+    placeFavorite: {
+        updateMany: async () => undefined,
+        deleteMany: async () => undefined
     },
     accessGrant: {
         updateMany: async ({ where, data }: Row) => {
@@ -96,7 +103,10 @@ vi.mock("@polaris/app-host", () => ({
     host: { accessGrants: { dropGrantsFor: async () => undefined } }
 }));
 vi.mock("@polaris-app/places/src/lib/devices", () => ({
-    getDevice: async (_install: string, id: string) => ({ id, name: devices.find((row) => row.id === id)?.name })
+    getDevice: async (_install: string, id: string) => ({
+        id,
+        name: devices.find((row) => row.id === id)?.name
+    })
 }));
 vi.mock("@polaris-app/places/src/lib/device-live", () => ({
     announceDevices: (...args: unknown[]) => announced.push(args)
@@ -141,7 +151,9 @@ beforeEach(() => {
         ],
         PlacePanel: [{ id: "p1", value: [{ type: "device", id: "old" }] }],
         Automation: [{ id: "c1", value: { nodes: [{ config: { deviceId: "old" } }] } }],
-        AutomationVersion: [{ id: "v1", value: { nodes: [{ config: { targets: [{ id: "old" }] } }] } }]
+        AutomationVersion: [
+            { id: "v1", value: { nodes: [{ config: { targets: [{ id: "old" }] } }] } }
+        ]
     };
     grants = [{ subjectType: "place.device", subjectId: "old", principalId: "guest" }];
     createdLabels = [];
@@ -178,7 +190,11 @@ describe("which device can replace which", () => {
     });
 
     it("points only whole references at the new id", () => {
-        const swapped = swapId({ deviceId: "old", name: "old lamp", list: ["old", "olds"] }, "old", "new");
+        const swapped = swapId(
+            { deviceId: "old", name: "old lamp", list: ["old", "olds"] },
+            "old",
+            "new"
+        );
         expect(swapped.value).toEqual({ deviceId: "new", name: "old lamp", list: ["new", "olds"] });
         const same = { deviceId: "other" };
         expect(swapId(same, "old", "new")).toEqual({ value: same, changed: false });

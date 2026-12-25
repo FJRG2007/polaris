@@ -60,13 +60,49 @@ export async function renameClientAction(input: unknown): Promise<Result> {
     }
 }
 
-export async function blockClientAction(input: unknown): Promise<Result> {
+export async function blockClientAction(
+    input: unknown
+): Promise<Failure | { error?: undefined; outcome: apply.BlockOutcome }> {
     await requireAdmin();
     try {
         const parsed = apply.blockSchema.parse(input);
         const outcome = await apply.setBlocked(parsed, undefined, (await clientIp()) ?? null);
         await audited(
             parsed.blocked ? "router.equipment.client.block" : "router.equipment.client.unblock",
+            parsed.routerId,
+            parsed.mac
+        );
+        return { outcome };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+/** Disconnects a device once; it can come back. */
+export async function kickClientAction(
+    input: unknown
+): Promise<Failure | { error?: undefined; outcome: apply.KickOutcome }> {
+    await requireAdmin();
+    try {
+        const parsed = apply.kickSchema.parse(input);
+        const outcome = await apply.kickClient(parsed, undefined, (await clientIp()) ?? null);
+        await audited("router.equipment.client.kick", parsed.routerId, parsed.mac);
+        return { outcome };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+/** Sends a device away for a while, or lets it back in before its time. */
+export async function timeoutClientAction(input: unknown): Promise<Result> {
+    await requireAdmin();
+    try {
+        const parsed = apply.timeoutInputSchema.parse(input);
+        const outcome = await apply.setTimedOut(parsed, undefined, (await clientIp()) ?? null);
+        await audited(
+            parsed.minutes === null
+                ? "router.equipment.client.timeoutEnd"
+                : "router.equipment.client.timeout",
             parsed.routerId,
             parsed.mac
         );

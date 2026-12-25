@@ -14,7 +14,10 @@ import type { ServerRow } from "@/app/(app)/apps/servers/types";
 const createHostAction = vi.fn(async () => ({}));
 const { host } = vi.hoisted(() => ({ host: { findMany: vi.fn() } }));
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+    useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+    useSearchParams: () => new URLSearchParams()
+}));
 vi.mock("@/app/(app)/apps/servers/actions", () => ({ createHostAction }));
 vi.mock("@/app/(app)/apps/servers/quick-enroll", () => ({ QuickEnroll: () => null }));
 vi.mock("@/components/server-picker", () => ({ dropServerOptions: vi.fn() }));

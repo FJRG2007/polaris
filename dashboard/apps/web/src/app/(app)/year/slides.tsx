@@ -3,9 +3,11 @@
 /** The slides of one year: each is built only when there is something to put on it. */
 
 import * as core from "@polaris/core";
-import { useHoldSlide, type Slide } from "./story-player";
+import { useHoldSlide, useStorySound, type Slide } from "./story-player";
 import type { CardContent } from "./share-card";
-import { Volume2, VolumeX } from "lucide-react";
+import { chatAvatarUrl } from "@/lib/avatar-url";
+import { CountUp, Emblem, Ranked, Totals, type RankedRow, type Total } from "./visuals";
+import { Bot, CalendarDays, Gamepad2, Globe, MessagesSquare, Phone, Rocket, ShieldCheck, Users } from "lucide-react";
 import type { Recap } from "@/lib/recap/service";
 import { ARCHETYPE_COLORS, Mascot } from "./mascot";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
@@ -56,65 +58,20 @@ function Note({ children }: { children: ReactNode }) {
     return <p className="max-w-xs text-balance text-sm text-white/75">{children}</p>;
 }
 
-interface RankedRow {
-    readonly name: string;
-    /** A line of its own under the name, cut off when it is long. */
-    readonly detail?: string;
-    /** A short figure at the end of the row, never cut off. */
-    readonly value?: string;
-    readonly art?: string | null;
-}
-
-function Ranked({ rows }: { rows: readonly RankedRow[] }) {
+/** The day as a page torn off a calendar. */
+function CalendarLeaf({ date, locale }: { date: string; locale: string }) {
+    const at = new Date(`${date}T00:00:00Z`);
+    const month = new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" });
     return (
-        <ol className="flex w-full min-w-0 flex-col gap-2 text-start">
-            {rows.map((row, index) => (
-                <li
-                    key={`${index}-${row.name}`}
-                    className="flex min-w-0 items-center gap-3 rounded-2xl bg-white/10 px-4 py-3"
-                >
-                    <span className="w-6 shrink-0 text-2xl font-extrabold text-white/60">
-                        {index + 1}
-                    </span>
-                    {row.art ? (
-                        <img
-                            src={row.art}
-                            alt=""
-                            className="size-11 shrink-0 rounded-md object-cover"
-                        />
-                    ) : null}
-                    <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="truncate text-lg font-semibold" title={row.name}>
-                            {row.name}
-                        </span>
-                        {row.detail ? (
-                            <span className="truncate text-sm text-white/70" title={row.detail}>
-                                {row.detail}
-                            </span>
-                        ) : null}
-                    </span>
-                    {row.value ? (
-                        <span className="shrink-0 text-sm text-white/70">{row.value}</span>
-                    ) : null}
-                </li>
-            ))}
-        </ol>
-    );
-}
-
-function Totals({ rows }: { rows: readonly { label: string; value: string }[] }) {
-    return (
-        <dl className="grid w-full grid-cols-2 gap-2">
-            {rows.map((row) => (
-                <div
-                    key={row.label}
-                    className="flex min-w-0 flex-col-reverse rounded-2xl bg-white/10 px-3 py-4 last:odd:col-span-2"
-                >
-                    <dt className="text-xs text-white/70">{row.label}</dt>
-                    <dd className="break-words text-3xl font-extrabold">{row.value}</dd>
-                </div>
-            ))}
-        </dl>
+        <span
+            aria-hidden
+            className="recap-flip flex w-28 flex-col overflow-hidden rounded-2xl bg-white text-[#120f24] shadow-2xl shadow-black/40"
+        >
+            <span className="bg-black/10 py-1 text-sm font-semibold uppercase">
+                {month.format(at)}
+            </span>
+            <span className="py-2 text-5xl font-extrabold">{at.getUTCDate()}</span>
+        </span>
     );
 }
 
@@ -157,50 +114,34 @@ function Receipt({ context, months }: { context: SlideContext; months: readonly 
     );
 }
 
-/** The top song's preview, when the provider gave one: the slide's soundtrack. */
-function Soundtrack({ src, t }: { src: string; t: SlideContext["t"] }) {
+/** The top song's preview, when the provider gave one: heard over the ducked soundtrack. */
+function Preview({ src }: { src: string }) {
     const audio = useRef<HTMLAudioElement>(null);
-    const [on, setOn] = useState(false);
-    const [broken, setBroken] = useState(false);
+    const { muted, paused, duck } = useStorySound();
     useEffect(() => {
         const element = audio.current;
-        // A browser may refuse to start sound by itself; the button then does it.
-        element?.play()?.catch(() => undefined);
-        return () => element?.pause();
-    }, []);
-    if (broken) return null;
+        if (!element) return;
+        if (muted || paused) return element.pause();
+        // A browser may refuse to start sound by itself; a press on the story retries.
+        element.play()?.catch(() => undefined);
+    }, [muted, paused]);
+    useEffect(() => () => duck(false), [duck]);
     return (
-        <>
-            <audio
-                ref={audio}
-                src={src}
-                loop
-                onPlaying={() => setOn(true)}
-                onPause={() => setOn(false)}
-                onError={() => setBroken(true)}
-            />
-            <button
-                type="button"
-                className={QUIET}
-                onClick={() => {
-                    const element = audio.current;
-                    if (!element) return;
-                    if (on) element.pause();
-                    else void element.play()?.catch(() => undefined);
-                }}
-            >
-                <span className="flex items-center gap-2">
-                    {on ? (
-                        <VolumeX className="size-4" aria-hidden />
-                    ) : (
-                        <Volume2 className="size-4" aria-hidden />
-                    )}
-                    {on ? t("mute") : t("unmute")}
-                </span>
-            </button>
-        </>
+        <audio
+            ref={audio}
+            src={src}
+            loop
+            muted={muted}
+            onPlaying={() => duck(true)}
+            onPause={() => duck(false)}
+            onError={() => duck(false)}
+        />
     );
 }
+
+/** Artwork from another site, fetched through Polaris so the site never sees the reader. */
+const remote = (url: string | null | undefined): string | null =>
+    url ? `/api/media/remote-image?url=${encodeURIComponent(url)}` : null;
 
 export function buildSlides(context: SlideContext): Slide[] {
     const { t, locale, recap, instance, year } = context;
@@ -219,8 +160,17 @@ export function buildSlides(context: SlideContext): Slide[] {
         new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" }).format(
             new Date(Date.UTC(year, index, 1))
         );
-    const nonZero = (rows: readonly (readonly [string, number])[]) =>
-        rows.filter(([, value]) => value > 0).map(([label, value]) => ({ label, value: n(value) }));
+    const nonZero = (
+        rows: readonly (readonly [string, number, Pick<Total, "app" | "icon">?])[]
+    ): Total[] =>
+        rows
+            .filter(([, value]) => value > 0)
+            .map(([label, value, mark]) => ({ label, count: value, value: n(value), ...mark }));
+    const big = (value: number, format = n) => (
+        <Big>
+            <CountUp value={value} format={format} />
+        </Big>
+    );
 
     const slides: Slide[] = [];
     const add = (
@@ -240,6 +190,9 @@ export function buildSlides(context: SlideContext): Slide[] {
         "intro",
         <>
             <p className="text-sm uppercase tracking-[0.3em] text-white/70">{t("story")}</p>
+            <div className="recap-float">
+                <Mascot archetype="explorer" accessories={[]} label={t("story")} size={132} />
+            </div>
             <Big>{t("intro.title", { year })}</Big>
             <p className="text-lg">{recap ? t("intro.body") : t("intro.quiet")}</p>
             <Note>{t("intro.privacy")}</Note>
@@ -264,11 +217,11 @@ export function buildSlides(context: SlideContext): Slide[] {
                         rows={music.tracks.map((track) => ({
                             name: track.name,
                             detail: track.artists,
-                            art: track.imageUrl
+                            face: { name: track.name, image: remote(track.imageUrl), square: true }
                         }))}
                     />
                     <Note>{source}</Note>
-                    {preview ? <Soundtrack src={preview} t={t} /> : null}
+                    {preview ? <Preview src={preview} /> : null}
                 </>
             );
             if (music.artists.length > 0)
@@ -276,7 +229,12 @@ export function buildSlides(context: SlideContext): Slide[] {
                     "artists",
                     <>
                         <Heading>{t("music.artists")}</Heading>
-                        <Ranked rows={music.artists.map((name) => ({ name }))} />
+                        <Ranked
+                            rows={music.artists.map((name, index) => ({
+                                name,
+                                face: { name, image: remote(music.artistImages?.[index]) }
+                            }))}
+                        />
                         <Note>{source}</Note>
                     </>
                 );
@@ -285,7 +243,8 @@ export function buildSlides(context: SlideContext): Slide[] {
             add(
                 "messages",
                 <>
-                    <Big>{n(stats.messages)}</Big>
+                    <Emblem icon={MessagesSquare} />
+                    {big(stats.messages)}
                     <Heading>{t("messages.label", { count: stats.messages })}</Heading>
                     <Note>{t("messages.days", { count: stats.activeDays })}</Note>
                     <Receipt context={context} months={stats.messagesByMonth} />
@@ -307,6 +266,7 @@ export function buildSlides(context: SlideContext): Slide[] {
                 "busiest",
                 <>
                     <Heading>{t("busiest.title")}</Heading>
+                    <CalendarLeaf date={stats.busiestDay.date} locale={locale} />
                     <Big>{day}</Big>
                     <p className="text-lg">
                         {t("busiest.count", { count: stats.busiestDay.count })}
@@ -315,32 +275,54 @@ export function buildSlides(context: SlideContext): Slide[] {
                 </>
             );
         }
-        const ranked = (id: string, title: string, rows: readonly core.RecapRanked[]) => {
+        const ranked = (id: string, title: string, rows: readonly RankedRow[]) => {
             if (rows.length === 0) return;
             add(
                 id,
                 <>
                     <Heading>{title}</Heading>
-                    <Ranked rows={rows.map((row) => ({ name: row.name, value: n(row.count) }))} />
+                    <Ranked rows={rows} />
                 </>
             );
         };
-        ranked("people", t("people.title"), stats.topPeople);
+        ranked(
+            "people",
+            t("people.title"),
+            stats.topPeople.map((row) => ({
+                name: row.name,
+                value: n(row.count),
+                face: { name: row.name, id: row.id }
+            }))
+        );
         ranked(
             "channels",
             t("channels.title"),
-            stats.topChannels.map((row) => ({
-                ...row,
-                name: row.kind === "group" ? row.name : `#${row.name}`
+            stats.topChannels.map((row) => {
+                const name = row.kind === "group" ? row.name : `#${row.name}`;
+                const image = row.id ? chatAvatarUrl("channel", row.id) : null;
+                return {
+                    name,
+                    value: n(row.count),
+                    face: { name: row.name, image, square: true }
+                };
+            })
+        );
+        ranked(
+            "reactions",
+            t("reactions.title"),
+            stats.topReactions.map((row) => ({
+                name: row.name,
+                value: n(row.count),
+                face: { name: row.name, mark: row.name }
             }))
         );
-        ranked("reactions", t("reactions.title"), stats.topReactions);
         if (stats.callSeconds > 0)
             add(
                 "calls",
                 <>
+                    <Emblem icon={Phone} />
                     <Heading>{t("calls.title")}</Heading>
-                    <Big>{duration(stats.callSeconds)}</Big>
+                    {big(stats.callSeconds, duration)}
                     <p className="text-lg">{t("calls.count", { count: stats.calls })}</p>
                     <Note>{t("calls.longest", { time: duration(stats.longestCallSeconds) })}</Note>
                 </>
@@ -349,12 +331,14 @@ export function buildSlides(context: SlideContext): Slide[] {
             add(
                 "games",
                 <>
+                    {stats.topGames.length === 0 ? <Emblem icon={Gamepad2} /> : null}
                     <Heading>{t("games.title")}</Heading>
-                    {stats.gameSeconds > 0 ? <Big>{duration(stats.gameSeconds)}</Big> : null}
+                    {stats.gameSeconds > 0 ? big(stats.gameSeconds, duration) : null}
                     <Ranked
                         rows={stats.topGames.map((game) => ({
                             name: game.name,
-                            value: duration(game.count)
+                            value: duration(game.count),
+                            face: { name: game.name, image: game.image, square: true }
                         }))}
                     />
                     {stats.arcadeGames > 0 ? (
@@ -363,18 +347,18 @@ export function buildSlides(context: SlideContext): Slide[] {
                 </>
             );
         const work = nonZero([
-            [t("work.tasks"), stats.tasksDone],
-            [t("work.notes"), stats.notes],
-            [t("work.documents"), stats.documents],
-            [t("work.events"), stats.events],
-            [t("work.mail"), stats.mailSent]
+            [t("work.tasks"), stats.tasksDone, { app: "tasks" }],
+            [t("work.notes"), stats.notes, { app: "notes" }],
+            [t("work.documents"), stats.documents, { app: "office" }],
+            [t("work.events"), stats.events, { icon: CalendarDays }],
+            [t("work.mail"), stats.mailSent, { app: "mail" }]
         ]);
         if (work.length > 0)
             add(
                 "work",
                 <>
                     <Heading>{t("work.title")}</Heading>
-                    <Totals rows={work} />
+                    <Totals rows={work} format={n} />
                     {stats.busiestTaskMonth === null ? null : (
                         <Note>
                             {t("work.busiestMonth", { month: monthName(stats.busiestTaskMonth) })}
@@ -383,35 +367,36 @@ export function buildSlides(context: SlideContext): Slide[] {
                 </>
             );
         const built = nonZero([
-            [t("build.deploys"), stats.deploys],
-            [t("build.ai"), stats.aiAnswers],
-            [t("build.agents"), stats.agentRuns],
-            [t("build.automations"), stats.automationRuns]
+            [t("build.deploys"), stats.deploys, { icon: Rocket }],
+            [t("build.ai"), stats.aiAnswers, { app: "polar" }],
+            [t("build.agents"), stats.agentRuns, { icon: Bot }],
+            [t("build.automations"), stats.automationRuns, { app: "automations" }]
         ]);
         if (built.length > 0)
             add(
                 "build",
                 <>
                     <Heading>{t("build.title")}</Heading>
-                    <Totals rows={built} />
+                    <Totals rows={built} format={n} />
                 </>
             );
     }
 
     if (instance) {
         const rows = nonZero([
-            [t("instance.people"), instance.people],
-            [t("instance.messages"), instance.messages],
-            [t("instance.calls"), instance.callMinutes],
-            [t("instance.deploys"), instance.deploys],
-            [t("instance.blocked"), instance.blocked]
+            [t("instance.people"), instance.people, { icon: Users }],
+            [t("instance.messages"), instance.messages, { icon: MessagesSquare }],
+            [t("instance.calls"), instance.callMinutes, { icon: Phone }],
+            [t("instance.deploys"), instance.deploys, { icon: Rocket }],
+            [t("instance.blocked"), instance.blocked, { icon: ShieldCheck }]
         ]);
         if (rows.length > 0)
             add(
                 "instance",
                 <>
+                    <Emblem icon={Globe} />
                     <Heading>{t("instance.title")}</Heading>
-                    <Totals rows={rows} />
+                    <Totals rows={rows} format={n} />
                 </>
             );
     }
@@ -426,7 +411,7 @@ export function buildSlides(context: SlideContext): Slide[] {
         "type",
         <>
             <Heading>{t("type.title")}</Heading>
-            <div className="recap-float">
+            <div className="recap-flip">
                 <Mascot archetype={type} accessories={accessories} label={name} />
             </div>
             <Big>{name}</Big>
@@ -465,6 +450,9 @@ export function buildSlides(context: SlideContext): Slide[] {
     add(
         "end",
         <>
+            <div className="recap-float">
+                <Mascot archetype={type} accessories={accessories} label={name} size={160} />
+            </div>
             <Big>{t("end.title", { year })}</Big>
             {totals.length > 0 ? (
                 <button

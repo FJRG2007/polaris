@@ -9,6 +9,7 @@
  * router's plan.
  */
 
+import type { EquipmentList } from "../first-list";
 import * as reads from "../reads";
 import Link from "next/link";
 import * as ui from "@polaris/ui";
@@ -16,6 +17,8 @@ import { WifiTable } from "./wifi-table";
 import { WifiShareDialog, type ShareMode } from "./share-dialog";
 import { RadioTower } from "lucide-react";
 import { WifiHoursDialog } from "./hours-dialog";
+import { WifiImportDialog } from "./import-dialog";
+import { downloadBytes } from "@/lib/download";
 import * as rowActions from "./row-actions";
 import { useConfirm } from "@/components/confirm-dialog";
 import { ReadFailure } from "../read-failure";
@@ -38,7 +41,8 @@ import {
     type NetworkPlan,
     type RouterNetwork
 } from "@/lib/router/equipment/networks";
-import type { WifiNetwork } from "@/lib/router/equipment/wifi-rows";
+import { wifiFileName, wifiFileText } from "@/lib/router/equipment/wifi-file";
+import { NO_WIFI_FILTER, wifiRows, type WifiNetwork } from "@/lib/router/equipment/wifi-rows";
 import {
     deleteEffects,
     duplicateNetwork,
@@ -55,9 +59,14 @@ const PortalDialog = lazy(() =>
     import("../equipment/portal-dialog").then((module) => ({ default: module.PortalDialog }))
 );
 
-export function WifiSection() {
+export function WifiSection({ initial }: { initial?: EquipmentList }) {
     const t = useTranslations("router");
-    const list = useVpnRead("router:equipment", reads.listEquipmentAction, t("errors.generic"));
+    const list = useVpnRead(
+        "router:equipment",
+        reads.listEquipmentAction,
+        t("errors.generic"),
+        initial
+    );
     const routers = useMemo(
         () => (list.data?.items ?? []).filter((one) => one.kind === "routeros"),
         [list.data]
@@ -108,6 +117,7 @@ function WifiNetworks({
     );
     const saved = read.data?.plan ?? null;
     const kept = read.data?.passwordsKept ?? [];
+    const savedIds = useMemo(() => new Set(saved?.networks.map((one) => one.id)), [saved]);
     const [editing, setEditing] = useState<RouterNetwork | null>(null);
     const [sharing, setSharing] = useState<{ network: RouterNetwork; mode: ShareMode } | null>(
         null
@@ -123,6 +133,7 @@ function WifiNetworks({
     /** A row change shown while the router takes it: gone again if it does not. */
     const [preview, setPreview] = useState<NetworkPlan | null>(null);
     const [changingPassword, setChangingPassword] = useState(false);
+    const [importing, setImporting] = useState(false);
     const [hoursOf, setHoursOf] = useState<RouterNetwork | null>(null);
     const [portalOf, setPortalOf] = useState<RouterNetwork | null>(null);
     const { apply, applying, notice, legNote, confirmElement } = useApplyNetworks({
@@ -180,6 +191,32 @@ function WifiNetworks({
         setEditing(null);
         void send(next, typed);
     }
+
+    /** Networks from a file, applied as a saved one is: refused, they wait to be fixed or retried. */
+    function bringIn(next: NetworkPlan, incoming: Record<string, string>) {
+        const typed = { ...passwords, ...incoming };
+        latest.current = next;
+        setPending(next);
+        setPasswords(typed);
+        setImporting(false);
+        void send(next, typed);
+    }
+
+    /** Saves networks to a file, as the router has them: an unsaved edit is not in it. */
+    function saveFile(networks: readonly WifiNetwork[]) {
+        if (networks.length === 0) return;
+        const router = routers.find((one) => one.value === routerId)?.label ?? "";
+        downloadBytes(
+            new Blob([wifiFileText(networks)], { type: "application/json" }),
+            wifiFileName(networks, router)
+        );
+        toast.show({ title: t("wifiPage.file.exported") });
+    }
+
+    const live = (id?: string) =>
+        saved
+            ? wifiRows(saved, "", NO_WIFI_FILTER).filter((one) => id === undefined || one.id === id)
+            : [];
 
     function discard() {
         latest.current = null;
@@ -289,6 +326,9 @@ function WifiNetworks({
             case "duplicate":
                 if (plan) setEditing(duplicateNetwork(plan, network));
                 break;
+            case "export":
+                saveFile(live(network.id));
+                break;
             case "disconnect":
                 void disconnect(network);
                 break;
@@ -323,10 +363,13 @@ function WifiNetworks({
                     onRouter={onRouter}
                     onOpen={setEditing}
                     onAdd={add}
+                    onImport={() => setImporting(true)}
+                    onExport={() => saveFile(live())}
                     onToggle={(network, on) => void toggle(network, on)}
                     onAction={onAction}
                     busy={applying || preview !== null}
                     kept={kept}
+                    saved={savedIds}
                     full={full}
                 />
             )}
@@ -401,6 +444,14 @@ function WifiNetworks({
                               }
                             : undefined
                     }
+                />
+            ) : null}
+            {importing && plan ? (
+                <WifiImportDialog
+                    plan={plan}
+                    busy={applying}
+                    onImport={bringIn}
+                    onClose={() => setImporting(false)}
                 />
             ) : null}
             {sharing ? (

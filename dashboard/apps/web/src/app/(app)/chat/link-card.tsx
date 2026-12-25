@@ -15,6 +15,7 @@ import { usableAccent } from "@/lib/chat/accent";
 import { useDisplayFormat } from "@/components/display-format";
 import type { ChatMessageView } from "@/lib/chat/messages";
 import type { SteamDetails } from "@/lib/chat/steam";
+import { ReservedImage } from "@/components/reserved-image";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { SOUND_START, embedMuted, setEmbedMuted, soundStep } from "./embed-sound";
 import {
@@ -68,6 +69,24 @@ const neverChanges = () => () => {};
 const isSecure = () => window.isSecureContext ?? true;
 const assumeSecure = () => true;
 
+/** A card's picture, opened full size in the conversation's own viewer. */
+export interface OpenedLinkImage {
+    readonly url: string;
+    readonly name: string;
+}
+
+type Preview = NonNullable<ChatMessageView["preview"]>;
+
+/** Where Polaris serves a card's picture from. */
+function imageOf(preview: Preview): string {
+    return `/api/chat/links/${preview.id}/image`;
+}
+
+/** What the viewer calls the picture: the page's own name for itself. */
+function imageName(preview: Preview): string {
+    return preview.title || preview.siteName || preview.url;
+}
+
 /**
  * What a link in a message turned out to be.
  *
@@ -77,9 +96,18 @@ const assumeSecure = () => true;
  * The picture comes from Polaris rather than from the site, so scrolling past a
  * card does not announce the reader to whoever runs the page.
  */
-export function LinkCard({ preview }: { preview: NonNullable<ChatMessageView["preview"]> }) {
-    if (preview.steam) return <SteamCard preview={preview} steam={preview.steam} />;
-    return <PageCard preview={preview} />;
+export function LinkCard({
+    preview,
+    onOpenImage
+}: {
+    preview: Preview;
+    /** Opens the card's picture full size. Without it the picture is part of
+     *  the link, as it is on a surface with no viewer. */
+    onOpenImage?: (image: OpenedLinkImage) => void;
+}) {
+    if (preview.steam)
+        return <SteamCard preview={preview} steam={preview.steam} onOpenImage={onOpenImage} />;
+    return <PageCard preview={preview} onOpenImage={onOpenImage} />;
 }
 
 /**
@@ -93,10 +121,12 @@ export function LinkCard({ preview }: { preview: NonNullable<ChatMessageView["pr
  */
 function SteamCard({
     preview,
-    steam
+    steam,
+    onOpenImage
 }: {
-    preview: NonNullable<ChatMessageView["preview"]>;
+    preview: Preview;
     steam: SteamDetails;
+    onOpenImage?: (image: OpenedLinkImage) => void;
 }) {
     const t = useTranslations("chat");
     const format = useDisplayFormat();
@@ -181,32 +211,54 @@ function SteamCard({
                     )}
                 </dl>
             )}
-            {preview.hasImage && (
-                <a
-                    href={preview.url}
-                    target="_blank"
-                    rel="noreferrer noopener"
-                    tabIndex={-1}
-                    aria-hidden
-                    className="block"
-                >
-                    {/* The store's header picture is 460x215; the box is reserved at
-                        that ratio so the conversation does not jump when it lands. */}
-                    {/* eslint-disable-next-line @next/next/no-img-element -- fetched through Polaris, no loader wanted */}
-                    <img
-                        src={`/api/chat/links/${preview.id}/image`}
-                        alt=""
-                        loading="lazy"
-                        className="aspect-[460/215] w-full rounded-md bg-muted object-cover"
-                    />
-                </a>
-            )}
+            {preview.hasImage &&
+                // The store's header picture is 460x215; the box is reserved at
+                // that ratio so the conversation does not jump when it lands.
+                (onOpenImage ? (
+                    <button
+                        type="button"
+                        onClick={() =>
+                            onOpenImage({ url: imageOf(preview), name: imageName(preview) })
+                        }
+                        aria-label={t("messageList.openNamed", { name: imageName(preview) })}
+                        className="block w-full cursor-zoom-in rounded-md"
+                    >
+                        <ReservedImage
+                            src={imageOf(preview)}
+                            alt={imageName(preview)}
+                            box="aspect-[460/215] w-full"
+                            className="rounded-md"
+                        />
+                    </button>
+                ) : (
+                    <a
+                        href={preview.url}
+                        target="_blank"
+                        rel="noreferrer noopener"
+                        tabIndex={-1}
+                        aria-hidden
+                        className="block"
+                    >
+                        <ReservedImage
+                            src={imageOf(preview)}
+                            alt=""
+                            box="aspect-[460/215] w-full"
+                            className="rounded-md"
+                        />
+                    </a>
+                ))}
         </div>
     );
 }
 
 /** Any other link: a description, or a player for the sites in `embeds.ts`. */
-function PageCard({ preview }: { preview: NonNullable<ChatMessageView["preview"]> }) {
+function PageCard({
+    preview,
+    onOpenImage
+}: {
+    preview: Preview;
+    onOpenImage?: (image: OpenedLinkImage) => void;
+}) {
     const t = useTranslations("chat");
     const [playing, setPlaying] = useState(false);
     /** Which load of the player this is. A player that reports it could not
@@ -361,12 +413,11 @@ function PageCard({ preview }: { preview: NonNullable<ChatMessageView["preview"]
                         )}
                     >
                         {preview.hasImage && (
-                            // eslint-disable-next-line @next/next/no-img-element -- fetched through Polaris, no loader wanted
-                            <img
-                                src={`/api/chat/links/${preview.id}/image`}
+                            <ReservedImage
+                                src={imageOf(preview)}
                                 alt=""
-                                loading="lazy"
-                                className="size-full object-cover"
+                                box="size-full"
+                                className="absolute inset-0"
                             />
                         )}
                         <span className="absolute inset-0 flex items-center justify-center">
@@ -380,6 +431,39 @@ function PageCard({ preview }: { preview: NonNullable<ChatMessageView["preview"]
         );
     }
 
+    // A thumbnail that opens full size cannot sit inside the link, so the card
+    // becomes the picture beside the link rather than one link around both.
+    if (preview.hasImage && onOpenImage) {
+        return (
+            <div
+                style={edge}
+                className="mt-1 flex max-w-lg gap-3 rounded-md border border-border border-s-2 border-s-primary bg-card p-2"
+            >
+                <button
+                    type="button"
+                    onClick={() => onOpenImage({ url: imageOf(preview), name: imageName(preview) })}
+                    aria-label={t("messageList.openNamed", { name: imageName(preview) })}
+                    className="shrink-0 cursor-zoom-in rounded"
+                >
+                    <ReservedImage
+                        src={imageOf(preview)}
+                        alt={imageName(preview)}
+                        box="size-16"
+                        className="rounded"
+                    />
+                </button>
+                <a
+                    href={preview.url}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="min-w-0 flex-1 rounded no-underline transition-colors hover:text-primary"
+                >
+                    {details}
+                </a>
+            </div>
+        );
+    }
+
     return (
         <a
             href={preview.url}
@@ -389,12 +473,11 @@ function PageCard({ preview }: { preview: NonNullable<ChatMessageView["preview"]
             className="mt-1 flex max-w-lg gap-3 rounded-md border border-border border-s-2 border-s-primary bg-card p-2 transition-colors hover:bg-card-hover"
         >
             {preview.hasImage && (
-                // eslint-disable-next-line @next/next/no-img-element -- one thumbnail, fetched through Polaris, no loader wanted
-                <img
-                    src={`/api/chat/links/${preview.id}/image`}
+                <ReservedImage
+                    src={imageOf(preview)}
                     alt=""
-                    loading="lazy"
-                    className="size-16 shrink-0 rounded object-cover"
+                    box="size-16"
+                    className="shrink-0 rounded"
                 />
             )}
             {details}

@@ -45,7 +45,7 @@ export function ExecutionPicker({
 
     return (
         <div className="space-y-2">
-            <label className="text-sm font-medium">{t("repos.runsOn")}</label>
+            <label className="text-[0.8125rem] font-medium">{t("repos.runsOn")}</label>
             <Select
                 value={value}
                 onValueChange={(next) => onChange(next as AgentExecution)}
@@ -54,15 +54,15 @@ export function ExecutionPicker({
                     label: agentWord(t, "execution", execution)
                 }))}
             />
-            <p className="text-xs text-muted-foreground">{agentWord(t, "executionNote", value)}</p>
+            <p className="text-[0.6875rem] text-muted-foreground">{agentWord(t, "executionNote", value)}</p>
 
             {advice && advice.execution === value ? (
-                <p className="flex items-start gap-1.5 text-xs text-success">
+                <p className="flex items-start gap-1.5 text-[0.6875rem] text-success">
                     <Sparkles className="mt-0.5 size-3.5 shrink-0" />
                     {agentText(t, advice.reason)}
                 </p>
             ) : advice ? (
-                <p className="text-xs text-muted-foreground">
+                <p className="text-[0.6875rem] text-muted-foreground">
                     {t("repoDialog.suggests", {
                         execution: agentWord(t, "execution", advice.execution),
                         reason: agentText(t, advice.reason)
@@ -71,7 +71,7 @@ export function ExecutionPicker({
             ) : null}
 
             {blocked[value] ? (
-                <p className="text-xs text-warning">
+                <p className="text-[0.6875rem] text-warning">
                     {agentText(t, blocked[value] ?? "")} {fix(value, t)}
                 </p>
             ) : null}
@@ -79,7 +79,7 @@ export function ExecutionPicker({
             {value === "runners" ? (
                 offered.length > 0 ? (
                     <div className="space-y-1 pt-2">
-                        <label className="text-sm font-medium">{t("repoDialog.pool")}</label>
+                        <label className="text-[0.8125rem] font-medium">{t("repoDialog.pool")}</label>
                         <Select
                             value={poolId ?? ""}
                             onValueChange={(next) => onPoolChange(next || null)}
@@ -93,11 +93,11 @@ export function ExecutionPicker({
                             }))}
                         />
                         {poolId && !covering.has(poolId) ? (
-                            <p className="text-xs text-warning">{t("repoDialog.widen")}</p>
+                            <p className="text-[0.6875rem] text-warning">{t("repoDialog.widen")}</p>
                         ) : null}
                     </div>
                 ) : (
-                    <p className="text-xs text-warning">{t("repoDialog.noPools")}</p>
+                    <p className="text-[0.6875rem] text-warning">{t("repoDialog.noPools")}</p>
                 )
             ) : null}
 
@@ -106,7 +106,7 @@ export function ExecutionPicker({
             {Object.entries(blocked)
                 .filter(([execution]) => execution !== value)
                 .map(([execution, reason]) => (
-                    <p key={execution} className="text-xs text-muted-foreground">
+                    <p key={execution} className="text-[0.6875rem] text-muted-foreground">
                         <Badge variant="neutral" className="me-1.5">
                             {agentWord(t, "execution", execution)}
                         </Badge>

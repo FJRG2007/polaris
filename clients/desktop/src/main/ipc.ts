@@ -11,6 +11,7 @@
 import { registerPluginIpc } from "./plugins/electron";
 import { registerDiscordIpc } from "./discord/electron";
 import { registerKeyboardCaptureIpc } from "./keyboard-capture-ipc";
+import { registerRemoteControlIpc } from "./remote-control";
 import { registerReceiptPrinterIpc } from "./receipt-printers-electron";
 import { registerRemoteDesktopIpc } from "./remote-desktop-electron";
 import { z } from "zod";
@@ -34,6 +35,7 @@ import {
     placeVoicePanel,
     voiceWidgetAction
 } from "./voice-widget";
+import { followSupportTextSize } from "./support/electron";
 import { launcherBinding, overlayLockBinding, rememberLauncherClipboardKeep, rememberLauncherEngine, rememberTextSize, rememberVoiceWidgetLook, resetVoiceWidgetLayout, textSize, voiceWidgetLook } from "./settings";
 import { readTextSize } from "@/shared/text-size";
 import { lookChangeSchema, voiceActionSchema, voiceStateSchema, withLookChange } from "@/shared/voice-widget";
@@ -107,6 +109,8 @@ import { APP_SETTING_FEATURES, appKeyPressSchema, appOverlayGameChangeSchema, re
 import { bindingFromPress } from "@/shared/launcher-hotkey";
 
 export interface IpcHost extends PushHost {
+    /** Start signing the main window in through the system browser. */
+    readonly signInInBrowser: () => Promise<boolean>;
     /** The game running now, as the watcher last saw it. */
     readonly runningGame: () => GameActivity | null;
     /** The song the Spotify app plays now, as the music watcher last read it. */
@@ -299,6 +303,7 @@ export function registerIpc(host: IpcHost): void {
     registerRemoteDesktopIpc(fromPolaris);
     registerDiscordIpc(fromPolaris);
     registerKeyboardCaptureIpc(fromPolaris);
+    registerRemoteControlIpc(fromPolaris);
 
     ipcMain.handle(CHANNELS.notify, async (event, raw: unknown): Promise<boolean> => {
         if (!fromPolaris(event)) return false;
@@ -374,6 +379,12 @@ export function registerIpc(host: IpcHost): void {
         if (window) protectFromCapture(window, on);
     });
 
+    // The main window's page only: it is the one a sign-in comes back to.
+    ipcMain.handle(CHANNELS.signInInBrowser, async (event): Promise<boolean> => {
+        if (!fromPolaris(event) || !host.isReporter(event.sender)) return false;
+        return host.signInInBrowser();
+    });
+
     ipcMain.handle(CHANNELS.pickFolder, async (event): Promise<PickedFolder> => {
         if (!fromPolaris(event)) return { ok: false, error: REFUSAL };
         const window = BrowserWindow.fromWebContents(event.sender);
@@ -434,6 +445,7 @@ export function registerIpc(host: IpcHost): void {
             if (kind && kind !== "polaris" && kind !== "page" && !contents.isDestroyed()) contents.send(CHANNELS.textSizeChanged, size);
         }
         followWidgetTextSize();
+        followSupportTextSize();
         return true;
     });
     // Asked by every page of the app's own as it loads, after the size it was

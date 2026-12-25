@@ -152,10 +152,7 @@ export async function SetupNotice() {
             <Notice>
                 {t.rich("notice.noProvider", {
                     link: link(
-                        aiProvidersHref(
-                            (await polarAccessFor(user.id)).use,
-                            "/polar/code-review"
-                        )
+                        aiProvidersHref((await polarAccessFor(user.id)).use, "/polar/code-review")
                     )
                 })}
             </Notice>
@@ -167,7 +164,7 @@ export async function SetupNotice() {
 
 function Notice({ children }: { children: React.ReactNode }) {
     return (
-        <div className="rounded-lg border border-warning-edge bg-warning-soft px-4 py-3 text-sm text-warning-ink">
+        <div className="rounded-lg border border-warning-edge bg-warning-soft px-4 py-3 text-[0.8125rem] text-warning-ink">
             {children}
         </div>
     );

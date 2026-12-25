@@ -112,3 +112,41 @@ describe("a stored tool call with no result", () => {
         expect(withPairedToolCalls(repaired)).toBe(repaired);
     });
 });
+
+describe("a call whose approval was just answered", () => {
+    const asked: ModelMessage[] = [
+        { role: "user", content: "off" },
+        {
+            role: "assistant",
+            content: [
+                { type: "tool-call", toolCallId: "read", toolName: "t", input: {} },
+                { type: "tool-call", toolCallId: "write", toolName: "t", input: {} },
+                { type: "tool-approval-request", approvalId: "ap", toolCallId: "write" }
+            ]
+        }
+    ];
+    const read = { type: "tool-result", toolCallId: "read", toolName: "t", output: { type: "text", value: "on" } } as const;
+    const yes = { type: "tool-approval-response", approvalId: "ap", approved: true } as const;
+
+    it("is left without a result, so the SDK runs it", () => {
+        const messages: ModelMessage[] = [...asked, { role: "tool", content: [read, yes] }];
+        expect(withPairedToolCalls(messages)).toBe(messages);
+    });
+
+    it("is left so while another call beside it is repaired", () => {
+        const repaired = withPairedToolCalls<ModelMessage>([...asked, { role: "tool", content: [yes] }]);
+        const results = repaired.flatMap((message) =>
+            message.role === "tool" ? message.content.filter((part) => part.type === "tool-result") : []
+        );
+        expect(results.map((part) => part.toolCallId)).toEqual(["read"]);
+    });
+
+    it("is answered as interrupted once the conversation has moved past it", () => {
+        const repaired = withPairedToolCalls<ModelMessage>([
+            ...asked,
+            { role: "tool", content: [read, yes] },
+            { role: "user", content: "never mind" }
+        ]);
+        expect(JSON.stringify(repaired[2])).toContain(INTERRUPTED_RESULT);
+    });
+});

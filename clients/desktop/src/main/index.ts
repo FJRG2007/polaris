@@ -31,6 +31,7 @@ import * as launcher from "./launcher";
 import { closeVoiceWidget, refreshVoiceWidget, setVoiceWidgetGame } from "./voice-widget";
 import { DEEP_LINK_SCHEME, deepLinkIn, readDeepLink } from "@/shared/deep-link";
 import { DeepLinks } from "./deep-links";
+import * as browserSignIn from "./browser-sign-in";
 import { registerMailHandler } from "./mail-handler";
 import { installContextMenu } from "./context-menu";
 import { mailtoIn, mailtoPath } from "@/shared/mailto";
@@ -59,7 +60,9 @@ import { handledSquirrelEvent } from "./squirrel";
 import { learnServedIcon, restoreAppIcon } from "./app-icon";
 import { closeOnceShown } from "./window-front";
 import { installScreenShare, sharedSource } from "./screen-share";
-import { installTray } from "./tray";
+import { installTray, setTrayHelping } from "./tray";
+import { openHelp, startSupport, supportActive } from "./support/electron";
+import { helpLinkIn } from "@/shared/support";
 import { appItems, hideMenuBar, installMenu, type MenuActions, type MenuUpdate } from "./menu";
 import { sameHost, serverAddressSchema } from "@/shared/server-address";
 import { describeServer, listServers, normalizeServerName, renameServer, replaceServer, sameInstanceWords, SERVER_NAME_MAX, withoutServer, withServer } from "@/shared/servers";
@@ -112,6 +115,8 @@ let current: string | null = null;
 /** The updater, once it is watching: what "Check for updates" asks. */
 let updateWatch: FirstCheck | null = null;
 let main: BrowserWindow | null = null;
+/** The sign-in waiting in the system browser, if any (`browser-sign-in`). */
+let pendingSignIn: browserSignIn.BrowserSignIn | null = null;
 let connect: BrowserWindow | null = null;
 /** The settings laid over the Polaris window, when there is one to lay them on. */
 let sheet: LocalSheet | null = null;
@@ -245,11 +250,43 @@ async function confirmSwitch(origin: string): Promise<boolean> {
     return response === 0;
 }
 
+/** Send the sign-in to the system browser; the code comes back on polaris://signin. */
+async function signInInBrowser(): Promise<boolean> {
+    if (!current) return false;
+    pendingSignIn = browserSignIn.startBrowserSignIn(current);
+    openExternal(browserSignIn.browserSignInUrl(pendingSignIn));
+    return true;
+}
+
+/** A polaris://signin link: trade its code for the main window's own session,
+ *  only when it answers the sign-in this app started. Anything else is dropped. */
+function finishSignIn(link: browserSignIn.SignInLink): void {
+    const flow = pendingSignIn;
+    if (!browserSignIn.answers(flow, link) || !flow) return;
+    pendingSignIn = null;
+    if (!main || main.isDestroyed() || current !== flow.server) return;
+    const load = browserSignIn.exchangeLoad(flow, link);
+    void main.loadURL(load.url, {
+        postData: [{ type: "rawData", bytes: Buffer.from(load.body) }],
+        extraHeaders: "Content-Type: application/x-www-form-urlencoded\nX-Polaris-Desktop-Sign-In: 1"
+    });
+    showPolaris();
+}
+
 /** What a launch's arguments ask to open: a polaris:// page, or the composer for
  *  a mailto link (on the Polaris in use). */
 function startedFor(argv: readonly string[]) {
     const mail = mailtoIn(argv);
     return deepLinkIn(argv) ?? (mail ? { server: null, path: mail } : null);
+}
+
+/** A `polaris://help/...` link that arrived before the app was ready. */
+let helpLink = helpLinkIn(process.argv);
+
+/** Get help, with the link's code filled in; connecting still takes a press. */
+function arriveHelp(link: string): void {
+    if (app.isReady()) openHelp(link);
+    else helpLink = link;
 }
 
 const deepLinks = new DeepLinks(
@@ -269,6 +306,8 @@ const deepLinks = new DeepLinks(
 function showOpening(): void {
     deepLinks.opened();
     if (!main && !connect) showPolaris();
+    if (helpLink) openHelp(helpLink);
+    helpLink = null;
 }
 
 /** Where each start's timings go (`startup-log.ts`). */
@@ -1297,6 +1336,7 @@ function start(): void {
                 });
             },
             openApiKeys: () => showPolaris("/account/api-keys"),
+            getHelp: () => openHelp(),
             // In the dashboard's own dialog when there is a Polaris to show it,
             // in a window of its own when there is not.
             installOnTv: () => (current && !loadError ? showPolaris("/account/downloads?tv=install") : openTvInstall()),
@@ -1334,7 +1374,7 @@ function start(): void {
         // the page it unlocks see the same rule.
         // An address reached by an access link (`shared/access-link`) gets the same
         // check against the CA the link named, on that address only.
-        session.defaultSession.setCertificateVerifyProc((request, callback) => {
+        const trustKnownAddresses = (target: Electron.Session) => target.setCertificateVerifyProc((request, callback) => {
             if (request.errorCode !== AUTHORITY_INVALID) {
                 callback(USE_CHROMIUM);
                 return;
@@ -1348,6 +1388,7 @@ function start(): void {
             }
             callback(verdict);
         });
+        trustKnownAddresses(session.defaultSession);
         session.defaultSession.setPermissionRequestHandler((_contents, permission, callback, details) => {
             callback(allowPermission(permission, details.requestingUrl, server()));
         });
@@ -1359,6 +1400,14 @@ function start(): void {
         // list can group this app with the other Polaris apps on the machine.
         // And an access credential to an address reached by an access link.
         installDeviceHeaders(session.defaultSession, server, (url) => ipAccessHeaderFor(url, ipAccessEntries()));
+        startSupport({
+            server,
+            prepare: (partition) => {
+                trustKnownAddresses(partition);
+                installDeviceHeaders(partition, server, (url) => ipAccessHeaderFor(url, ipAccessEntries()));
+            },
+            running: setTrayHelping
+        });
         // Hospitality's receipt printers: the USB and serial choosers, for this Polaris only.
         installDeviceChoosers(session.defaultSession, server);
         // Lets the browser extension on this computer prove it runs here, so the
@@ -1374,6 +1423,7 @@ function start(): void {
         }, server), 3_000).unref();
         registerIpc({
             server,
+            signInInBrowser,
             showPolaris,
             runningGame: () => games.running(),
             playingTrack: () => music.playing(),
@@ -1618,7 +1668,7 @@ function start(): void {
                 lastActiveAt,
                 ready: updates.current() !== null,
                 call: anyCallHeld(),
-                sharing: sharedSource() !== null,
+                sharing: sharedSource() !== null || supportActive(),
                 remoteDesktop: remoteDesktopsOpen() > 0,
                 pushing: pushRunning(),
                 pageBusy: anyPageBusy()
@@ -1632,12 +1682,20 @@ function start(): void {
     });
 
     app.on("second-instance", (_event, argv) => {
+        const signIn = browserSignIn.signInLinkIn(argv);
+        if (signIn) return finishSignIn(signIn);
+        const help = helpLinkIn(argv);
+        if (help) return arriveHelp(help);
         const link = startedFor(argv);
         if (link) deepLinks.arrive(link);
         if (!link) showPolaris();
     });
     app.on("open-url", (event, url) => {
         event.preventDefault();
+        const signIn = browserSignIn.readSignInLink(url);
+        if (signIn) return finishSignIn(signIn);
+        const help = helpLinkIn([url]);
+        if (help) return arriveHelp(help);
         const mail = mailtoPath(url);
         const link = readDeepLink(url) ?? (mail ? { server: null, path: mail } : null);
         if (link) deepLinks.arrive(link);

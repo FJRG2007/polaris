@@ -860,7 +860,8 @@
         "showSource": "Código",
         "showDrawing": "Vista",
         "foldSection": "Plegar sección",
-        "unfoldSection": "Desplegar sección"
+        "unfoldSection": "Desplegar sección",
+        "dragBlock": "Arrastrar"
     },
     "picker": {
         "remove": "Quitar a {name}",
@@ -1033,6 +1034,9 @@
         "move": "Mueve la imagen dentro del marco con las flechas",
         "zoom": "Zoom",
         "save": "Guardar"
+    },
+    "reservedImage": {
+        "failed": "Esta imagen no se ha cargado"
     },
     "viewer": {
         "watchingNamed": "Viendo {name}",
@@ -2468,6 +2472,7 @@
         "retry": "Reintentar",
         "useLocal": "Abrir en tu red",
         "useOther": "Abrir otra dirección",
+        "notAutomatic": "Esta dirección usa su propio certificado, del que los navegadores avisan, así que Polaris no cambia a ella por sí solo.",
         "savingWhenBack": "Tus cambios se guardan en cuanto vuelva.",
         "switching": "No se puede contactar con {host}. Cambiando a tu red local...",
         "switchingHeld": "No se puede contactar con {host}. Cambiando a tu red local cuando guardes tus cambios.",
@@ -2727,7 +2732,8 @@
         "placeholder": "Elige un servidor",
         "placeholderMany": "Elige servidores",
         "search": "Busca por nombre o dirección",
-        "empty": "Sin servidores así"
+        "empty": "Sin servidores así",
+        "add": "Añadir servidor"
     },
     "servicePicker": {
         "placeholder": "Elige un servicio",

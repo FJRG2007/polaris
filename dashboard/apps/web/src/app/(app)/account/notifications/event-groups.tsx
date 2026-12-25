@@ -14,6 +14,7 @@
  * in the app menu.
  */
 
+import Link from "next/link";
 import * as core from "@polaris/core";
 import { useEffect, useMemo, useState } from "react";
 import { appMutesMentions, mentionsMutable } from "@/lib/app-mutes";
@@ -24,6 +25,7 @@ import {
     CalendarClock,
     Check,
     ChevronRight,
+    Gamepad2,
     Mail,
     MoreHorizontal,
     Smartphone,
@@ -51,6 +53,9 @@ import {
     useResetOnOpen
 } from "@polaris/ui";
 import { WeekdayPicker } from "@/components/weekday-picker";
+import { useConnectionsHref } from "@/components/use-connections-href";
+import { MESSAGE_ROWS, type MessageRow } from "@/lib/chat/in-game-choice";
+import type { AppNotificationChannel } from "@/lib/notifications/app-channels";
 import { NotificationGroupMark } from "@/components/notification-group-mark";
 import { notificationGroupGate } from "@/lib/notifications/group-apps";
 import { useDisplayFormat } from "@/components/display-format";
@@ -113,7 +118,10 @@ export function EventGroups({
     destinations,
     onChange,
     hold,
-    appHolds = []
+    appHolds = [],
+    channels = [],
+    onToggleChannel,
+    savingChannels
 }: {
     state: Map<string, core.NotificationRule>;
     destinations: DestinationView[];
@@ -121,6 +129,11 @@ export function EventGroups({
     hold: HoldControls;
     /** The apps muted as a whole that this account can open. */
     appHolds?: readonly core.AppHoldId[];
+    /** The ways of delivery apps add to the Chat message rows. */
+    channels?: readonly AppNotificationChannel[];
+    onToggleChannel?: (channel: AppNotificationChannel, row: MessageRow) => void;
+    /** The channels (`<app>:<id>`) whose last press is still being saved. */
+    savingChannels?: ReadonlySet<string>;
 }) {
     // Folded until this browser says otherwise. Read after mount, so the
     // server's markup and the first client render agree.
@@ -167,8 +180,24 @@ export function EventGroups({
                     destinations={destinations}
                     onChange={onChange}
                     hold={hold}
+                    channels={group === "chat" ? channels : []}
+                    onToggleChannel={onToggleChannel}
+                    savingChannels={savingChannels}
                 />
             ))}
+            {/* An account without Chat's alerts may still be offered a channel:
+                somebody it already reaches needs a way to turn it off. */}
+            {channels.length > 0 && onToggleChannel && !groups.includes("chat") ? (
+                <Card>
+                    <ul className="divide-y divide-border">
+                        <MessageRows
+                            channels={channels}
+                            onToggle={onToggleChannel}
+                            saving={savingChannels}
+                        />
+                    </ul>
+                </Card>
+            ) : null}
             {appHolds
                 .filter((app) => !folded.has(app))
                 .map((app) => (
@@ -215,7 +244,10 @@ export function EventGroup({
     state,
     destinations,
     onChange,
-    hold
+    hold,
+    channels = [],
+    onToggleChannel,
+    savingChannels
 }: {
     group: core.NotificationGroup;
     /** The app muted as a whole that this group belongs to: its mute is the
@@ -227,6 +259,9 @@ export function EventGroup({
     destinations: DestinationView[];
     onChange: (event: string, rule: core.NotificationRule) => void;
     hold: HoldControls;
+    channels?: readonly AppNotificationChannel[];
+    onToggleChannel?: (channel: AppNotificationChannel, row: MessageRow) => void;
+    savingChannels?: ReadonlySet<string>;
 }) {
     const t = useTranslations("accountNotifications");
     const events = core.notificationEvents().filter((entry) => entry.group === group);
@@ -295,6 +330,13 @@ export function EventGroup({
                             />
                         </li>
                     ) : null}
+                    {channels.length > 0 && onToggleChannel ? (
+                        <MessageRows
+                            channels={channels}
+                            onToggle={onToggleChannel}
+                            saving={savingChannels}
+                        />
+                    ) : null}
                     {events.map((entry) => {
                         const rule = state.get(entry.id);
                         if (!rule) return null;
@@ -346,6 +388,89 @@ export function EventGroup({
                 </ul>
             ) : null}
         </Card>
+    );
+}
+
+/**
+ * The Chat messages themselves, which are not alerts: each kind of message with
+ * the toggles of the apps that can deliver it somewhere else. A channel that
+ * cannot be switched yet says why instead, with where to fix it.
+ */
+function MessageRows({
+    channels,
+    onToggle,
+    saving
+}: {
+    channels: readonly AppNotificationChannel[];
+    onToggle: (channel: AppNotificationChannel, row: MessageRow) => void;
+    saving?: ReadonlySet<string>;
+}) {
+    const t = useTranslations("accountNotifications");
+    const connectionsLink = useConnectionsHref();
+    return (
+        <>
+            {MESSAGE_ROWS.map((row) => {
+                const offered = channels.filter((channel) => channel.rows.includes(row));
+                if (offered.length === 0) return null;
+                const name = t(`messageRows.${row === "chat.direct" ? "direct" : "rooms"}.title`);
+                const hint = t(`messageRows.${row === "chat.direct" ? "direct" : "rooms"}.hint`);
+                return (
+                    <li
+                        key={row}
+                        className="flex flex-col gap-1.5 px-3 py-2 sm:flex-row sm:items-center sm:gap-3"
+                    >
+                        <div className="min-w-0 sm:flex-1">
+                            <p className={cn(settingType.body, "truncate font-medium")} title={name}>
+                                {name}
+                            </p>
+                            <p className={cn(settingType.hint, "truncate")} title={hint}>
+                                {hint}
+                            </p>
+                        </div>
+                        <div className="flex min-w-0 flex-wrap items-center gap-1">
+                            {offered
+                                .filter((channel) => channel.ready)
+                                .map((channel) => (
+                                    <Chip
+                                        key={`${channel.appId}:${channel.id}`}
+                                        icon={Gamepad2}
+                                        label={channel.label}
+                                        title={channel.description}
+                                        on={channel.on.includes(row)}
+                                        disabled={saving?.has(`${channel.appId}:${channel.id}`)}
+                                        onClick={() => onToggle(channel, row)}
+                                    />
+                                ))}
+                        </div>
+                    </li>
+                );
+            })}
+            {channels.map((channel) =>
+                channel.ready || !channel.unavailable ? null : (
+                    <li
+                        key={`${channel.appId}:${channel.id}`}
+                        className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
+                    >
+                        <p className={cn(settingType.hint, "min-w-[min(100%,16rem)] flex-1")}>
+                            {channel.unavailable.message}
+                        </p>
+                        {channel.unavailable.action ? (
+                            <Button asChild size="sm" variant="outline" className="shrink-0">
+                                <Link
+                                    href={
+                                        channel.unavailable.action.path === "/account/connections"
+                                            ? connectionsLink
+                                            : channel.unavailable.action.path
+                                    }
+                                >
+                                    {channel.unavailable.action.label}
+                                </Link>
+                            </Button>
+                        ) : null}
+                    </li>
+                )
+            )}
+        </>
     );
 }
 

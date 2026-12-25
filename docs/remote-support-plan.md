@@ -1,8 +1,11 @@
 # Remote support in Polaris - research and phased plan
 
 Status: P0 (wire format and end-to-end encryption) and P1 (server side) are
-built; see "Implementation notes" at the end. Written 2026-12-13 against
-`main` (7ed7094b7b75). Every path below is on main.
+built. A slice of P2 and P4 (consent, always-visible indicator and Stop,
+control) shipped through a different entry point than planned below: Chat,
+controlling a screen shared in a call, rather than the app's own "Get help"
+code-entry screen - see "Implementation notes" at the end. Written 2026-12-13
+against `main` (7ed7094b7b75). Every path below is on main.
 
 Projects studied are referred to by label (G1, R1, M1...). Repo rule: no
 third-party names here.
@@ -237,9 +240,9 @@ H = have, Pa = partial, M = missing. "Plan" names the phase that delivers it.
 | LAN direct / discovery                                      | -               | Y                                | P                 | Y              | Y        | -               | Y       | -           | Pa (mDNS for TV)                      | P5                                                        |
 | E2E encryption                                              | -               | Y (classic)                      | P (TLS to server) | Y              | Y (DTLS) | -               | Y       | TLS         | M                                     | P0                                                        |
 | PQ key exchange                                             | -               | -                                | -                 | -              | -        | -               | -       | -           | M (crypto exists)                     | P0                                                        |
-| Attended one-time code                                      | -               | Y                                | Y (assistant)     | Y              | Y        | -               | Y (PIN) | -           | M                                     | P2                                                        |
-| Accept prompt with helper identity                          | -               | Y                                | Y                 | Y              | Y        | -               | Y       | -           | M                                     | P2                                                        |
-| Always-visible indicator, end button                        | -               | Y                                | Y (privacy bar)   | Y              | ?        | -               | ?       | -           | M                                     | P2                                                        |
+| Attended one-time code                                      | -               | Y                                | Y (assistant)     | Y              | Y        | -               | Y (PIN) | -           | Pa (sealed in a call, never shown)    | P2                                                        |
+| Accept prompt with helper identity                          | -               | Y                                | Y                 | Y              | Y        | -               | Y       | -           | Pa (call tile only)                   | P2                                                        |
+| Always-visible indicator, end button                        | -               | Y                                | Y (privacy bar)   | Y              | ?        | -               | ?       | -           | Pa (call control, Windows only)       | P2                                                        |
 | View-only vs control                                        | Y               | Y                                | Y                 | Y              | ?        | Y               | -       | -           | Pa                                    | P2/P4                                                     |
 | Granular permissions (keyboard, clipboard, files, audio...) | P               | Y                                | Y                 | Y              | ?        | P               | -       | -           | M                                     | P4/P7                                                     |
 | Unattended                                                  | Y               | Y                                | Y                 | Y              | Y        | Y               | Y       | Y           | Pa (RDP/VNC only)                     | P8                                                        |
@@ -479,7 +482,63 @@ What was decided while building, where it refines the sketch above.
   10 s, the second end within 10 minutes, an end that dropped within 30 s, 2
   minutes of silence ends a session. Nothing but handshake frames crosses
   before the host's Allow, and a reconnecting end has to be allowed again.
+- **Control of a screen shared in a call.** A different entry point than the
+  phased plan above: a viewer of a call's screen share can ask the sharer to
+  control it, instead of a code read aloud or typed. The sharer is warned
+  (whoever takes control can do anything they can, including reading
+  passwords and installing software) and allows or declines in the call;
+  allowing opens an ordinary remote-support session for them to host
+  (`createSupportCode` with `origin: "call"`, audited the same way as a
+  code), and its nine digits travel end-to-end encrypted inside the call
+  (ECDH P-256 + HKDF + AES-GCM between two one-off key pairs, bound to the
+  call, both seats and the request - `dashboard/apps/web/src/lib/chat/call-control.ts`),
+  never shown to either person. Input (`dashboard/packages/core/src/support-protocol.ts`'s
+  `input` channel) is typed by a Windows `SendInput` helper
+  (`clients/desktop/src/main/remote-control.ts`) by scan code, onto the
+  shared screen only; an always-on-top indicator with a Stop button and
+  Ctrl+Alt+End covers every phase-P2 requirement for this path, but only on
+  Windows and only while a call is the way in - the app's own "Get help"
+  code-entry screen, macOS/Linux hosting, and P3's standalone viewer screen
+  are still not built.
 - **Known limit.** Both ends must reach the same node: the stream is too heavy
   for the cross-node path the terminal relay uses. Anonymous or cross-instance
   hosts (open question 1) are not built: in P1 both ends are signed in to the
   same instance.
+
+## 12. Implementation notes (P2)
+
+Built in Polaris desktop (`clients/desktop/src/main/support`,
+`src/renderer/support*`), with one server route the desktop asks with its
+window's sign-in: `POST /api/apps/remote-desktops/support` (code, redeem,
+helper, end). A Polaris without it answers 404, which the app says in words.
+
+- **View only.** The prompt shows the view/control choice with control
+  disabled; consent is always sent with mode `view`. The `input` channel is
+  read and dropped; P4 plugs in at `HostWire` (`renderer/support-wire.ts`).
+- **Signed in only.** Get help is in the tray, the menu (macOS) and
+  `polaris://help/<instance>/<code>` links, for the Polaris in use. The
+  first-run entry and links to another Polaris are not built (anonymous and
+  cross-instance hosts do not exist server side); such a link is named, not
+  followed. A link only fills the box: connecting takes a press.
+- **The prompt** appears only after the other end proved it holds the code,
+  names the helper as the server knows them (not as the peer says), and counts
+  60 seconds of silence as Deny.
+- **Ends** on Stop, lock, sleep, sign-out, another Polaris, quit, the peer
+  leaving, a lost socket, or an indicator that cannot be shown or goes away. A
+  lost socket is not rejoined; the person asks again with a new code.
+- **Indicator.** One bar per display, not closable, excluded from capture
+  where the system allows (not Linux, not Windows before build 19041). The
+  tray offers "Stop remote help" and says so in its tooltip; no icon badge.
+  Wayland may ignore the bar's position and always-on-top.
+- **Capture.** A hidden window on its own session, handed a screen only after
+  Allow. H.264 (annex B), VP8 where there is no H.264 encoder; 15 fps,
+  2.5 Mbit/s, at most 1920x1200, a keyframe every 4 seconds and after any
+  skipped frame. A still screen sends its last picture again when one is owed.
+- **Wire additions** (`@polaris/core/support-protocol`), for P3: control
+  messages `video-format` and `paused`; a `video` message is version(1) ||
+  keyframe(1) || timestamp(8, microseconds) || chunk, sent in FIRST..LAST
+  fragments. The viewer switches display with `display` and should ask for a
+  `keyframe` when it loses one.
+- **Origin binding.** The host binds the address the desktop app was set up
+  with. A viewer reaching the same Polaris under another address fails the
+  confirmation; P3 has to settle how both ends agree on it.

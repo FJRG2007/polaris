@@ -11,7 +11,13 @@
         "castVia": "Chromecast and Google TV",
         "dlnaVia": "DLNA",
         "starting": "Starting on {device}...",
+        "asleep": "Off - turns on when you play",
+        "turningOn": "Turning on {device}...",
         "failed": "Could not load the devices. Try again."
+    },
+    "errors": {
+        "cannotReceive": "This TV cannot receive casts from Polaris.",
+        "cannotTurnOn": "Polaris could not turn this TV on. Switch it on and try again."
     },
     "remote": {
         "heading": "Playing on {device}",

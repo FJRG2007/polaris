@@ -59,6 +59,8 @@ export function recapTimeZone(value: unknown): string {
 export interface RecapRanked {
     readonly name: string;
     readonly count: number;
+    /** A picture of the thing, where there is one. Added as the answer is served. */
+    readonly image?: string | null;
 }
 
 /** One person's year. A zero, a null or an empty list is a slide never drawn. */
@@ -69,7 +71,10 @@ export interface RecapStats {
     readonly busiestDay: { readonly date: string; readonly count: number } | null;
     readonly busiestHour: number | null;
     readonly activeDays: number;
-    readonly topChannels: readonly (RecapRanked & { readonly kind: string })[];
+    readonly topChannels: readonly (RecapRanked & {
+        readonly kind: string;
+        readonly id?: string;
+    })[];
     readonly topPeople: readonly (RecapRanked & { readonly id: string })[];
     readonly topReactions: readonly RecapRanked[];
     readonly calls: number;
@@ -137,6 +142,8 @@ export interface RecapMusic {
     readonly source: "spotify" | "lastfm";
     readonly tracks: readonly RecapTrack[];
     readonly artists: readonly string[];
+    /** Each artist's picture, in the order of `artists`. Absent in recaps kept before it. */
+    readonly artistImages?: readonly (string | null)[];
 }
 
 export function recapEligible(stats: RecapStats): boolean {

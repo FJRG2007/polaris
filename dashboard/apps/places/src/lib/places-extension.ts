@@ -28,6 +28,8 @@ export const placesExtension: AppExtension = {
 
     tvsOnNetwork: async (viewer) => (await tvLookup()).tvsOnNetwork(viewer),
 
+    powerOnTv: async (viewer, id) => (await tvLookup()).powerOnTv(viewer, id),
+
     televisions: async (user) => (await import("./televisions")).televisions(user),
 
     jobs: () => [
@@ -164,6 +166,9 @@ export const placesExtension: AppExtension = {
     // none of its permissions - one door, one camera - and somebody holding a key
     // to a door has an app to open.
     reaches: async (userId) => (await import("./sharing")).reachesPlaces(userId),
+
+    // The weather outside their home, for a connected TV's Home screen.
+    outsideWeather: async (user) => (await import("./outside-weather")).outsideWeather(user),
 
     // What a connected assistant may do in the house: see the devices, and -
     // on the scopes that say so - operate them and run its routines, by the

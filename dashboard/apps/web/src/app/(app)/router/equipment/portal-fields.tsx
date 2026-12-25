@@ -2,12 +2,13 @@
 
 /** The captive portal setting of a network, inside the network dialog. Off by default. */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import * as ui from "@polaris/ui";
 import { Ticket } from "lucide-react";
 import { Field } from "../router-field";
 import { DurationField } from "./duration-field";
 import { NoLimitDialog } from "./no-limit-dialog";
+import { guestSignInHostAction } from "./sign-in-address-action";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
     DEFAULT_PORTAL,
@@ -48,6 +49,21 @@ export function PortalFields({
 }) {
     const t = useTranslations("router");
     const [asking, setAsking] = useState(false);
+    // Undefined while unknown, so nothing is claimed before the answer.
+    const [signIn, setSignIn] = useState<string | null | undefined>(undefined);
+    const on = value !== null;
+    useEffect(() => {
+        if (!on) return;
+        let live = true;
+        void guestSignInHostAction()
+            .then((answer) => {
+                if (live && answer) setSignIn(answer.host);
+            })
+            .catch(() => undefined);
+        return () => {
+            live = false;
+        };
+    }, [on]);
     return (
         <>
             <label className="flex min-w-0 items-center gap-2 text-sm font-medium sm:col-span-2">
@@ -109,50 +125,55 @@ export function PortalFields({
                         </div>
                     ) : null}
                     {takesRegistration(value) ? (
-                        <>
-                            <Field
+                        <Field
+                            id="net-portal-access"
+                            label={t("portal.access")}
+                            hint={t(`portal.accessHints.${value.access}`)}
+                        >
+                            <ui.Select
                                 id="net-portal-access"
-                                label={t("portal.access")}
-                                hint={t(`portal.accessHints.${value.access}`)}
-                            >
-                                <ui.Select
-                                    id="net-portal-access"
-                                    aria-label={t("portal.access")}
-                                    value={value.access}
-                                    onValueChange={(next) =>
-                                        onChange({
-                                            ...value,
-                                            access:
-                                                PORTAL_ACCESS.find((one) => one === next) ??
-                                                value.access
-                                        })
-                                    }
-                                    options={PORTAL_ACCESS.map((access: PortalAccess) => ({
-                                        value: access,
-                                        label: t(`portal.accesses.${access}`)
-                                    }))}
-                                />
-                            </Field>
-                            <DurationField
-                                id="net-portal-session"
-                                label={t("portal.session")}
-                                hint={
-                                    value.sessionMinutes === null
-                                        ? t("portal.sessionNoEnd")
-                                        : t("portal.sessionHint")
+                                aria-label={t("portal.access")}
+                                value={value.access}
+                                onValueChange={(next) =>
+                                    onChange({
+                                        ...value,
+                                        access:
+                                            PORTAL_ACCESS.find((one) => one === next) ??
+                                            value.access
+                                    })
                                 }
-                                error={error("portal.sessionMinutes")}
-                                value={value.sessionMinutes}
-                                presets={SESSIONS}
-                                allowNone
-                                onChange={(next) => {
-                                    // No end is a choice that is warned about before it is made.
-                                    if (next === null) setAsking(true);
-                                    else onChange({ ...value, sessionMinutes: next });
-                                }}
+                                options={PORTAL_ACCESS.map((access: PortalAccess) => ({
+                                    value: access,
+                                    label: t(`portal.accesses.${access}`)
+                                }))}
                             />
-                        </>
+                        </Field>
                     ) : null}
+                    {signIn === undefined ? null : (
+                        <p className="min-w-0 break-words text-xs text-muted-foreground sm:col-span-2">
+                            {signIn
+                                ? t("portal.signInAt", { host: signIn })
+                                : t("portal.signInOff")}
+                        </p>
+                    )}
+                    <DurationField
+                        id="net-portal-session"
+                        label={t("portal.session")}
+                        hint={
+                            value.sessionMinutes === null
+                                ? t("portal.sessionNoEnd")
+                                : t("portal.sessionHint")
+                        }
+                        error={error("portal.sessionMinutes")}
+                        value={value.sessionMinutes}
+                        presets={SESSIONS}
+                        allowNone
+                        onChange={(next) => {
+                            // No end is a choice that is warned about before it is made.
+                            if (next === null) setAsking(true);
+                            else onChange({ ...value, sessionMinutes: next });
+                        }}
+                    />
                     <Field
                         id="net-portal-retention"
                         label={t("portal.retention")}

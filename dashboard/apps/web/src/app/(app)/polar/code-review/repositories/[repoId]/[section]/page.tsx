@@ -9,10 +9,16 @@ import { loadRepo } from "../repo-data";
 import { notFound } from "next/navigation";
 import { isRepoSection } from "../sections";
 import { RulesSection } from "../sections-rules";
+import { SecuritySection, UsageSection } from "../sections-insight";
 import { readStoredRules } from "@/lib/rules/store";
 import { getTranslations } from "@/lib/i18n/request";
 import { ModelSection, PermissionsSection, RunsOnSection } from "../sections-run";
-import { KnowledgeSection, ReviewPartSection, ReviewsSection, ScheduleSection } from "../sections-review";
+import {
+    KnowledgeSection,
+    ReviewPartSection,
+    ReviewsSection,
+    ScheduleSection
+} from "../sections-review";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +34,10 @@ export default async function Page({
 }) {
     const { repoId, section } = await params;
     if (!isRepoSection(section)) notFound();
-    const [{ repo, canManage }, t] = await Promise.all([loadRepo(repoId), getTranslations("agents")]);
+    const [{ user, repo, canManage }, t] = await Promise.all([
+        loadRepo(repoId),
+        getTranslations("agents")
+    ]);
     const props = { repo, canManage };
     switch (section) {
         case "runs-on":
@@ -63,5 +72,9 @@ export default async function Page({
             return <KnowledgeSection {...props} />;
         case "schedule":
             return <ScheduleSection {...props} />;
+        case "security":
+            return <SecuritySection {...props} />;
+        case "usage":
+            return <UsageSection user={user} repo={repo} />;
     }
 }

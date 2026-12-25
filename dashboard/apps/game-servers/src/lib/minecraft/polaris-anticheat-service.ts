@@ -6,6 +6,7 @@
  * the plugin caught for the evidence window the Anti-cheat tab scores over.
  */
 
+import { GAME_ALERTS, tellGameOwner } from "../games-alerts";
 import { gameCatalogs } from "../../../messages";
 import { ownerLocale } from "../owner-words";
 import { gameMessage } from "../game-message";
@@ -35,7 +36,6 @@ const { publicAppUrl } = host.domainService;
 const { listEnvVars, setEnvVars } = host.envVarService;
 const { readInstallEnvSecret } = host.appsInstallSecret;
 const { rateLimit } = host.rateLimitService;
-const { createNotification } = host.notificationService;
 
 export interface AnticheatState {
     readonly on: boolean;
@@ -625,9 +625,9 @@ async function tellOwner(
         const locale = await ownerLocale(server.ownerId);
         const t = gameCatalogs.translator(locale, "games");
         const said = gameCatalogs.translator(locale, "minecraft");
-        await createNotification({
+        await tellGameOwner({
             userId: server.ownerId,
-            type: "games.xray",
+            event: GAME_ALERTS.anticheat,
             title: t("notify.likelyCheatingTitle", {
                 name: record.name,
                 server: install?.name ?? "Minecraft"

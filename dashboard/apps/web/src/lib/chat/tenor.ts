@@ -24,6 +24,7 @@
  */
 
 import { loadEnv } from "@polaris/config";
+import type { Season } from "@polaris/core";
 import type { IGif } from "@giphy/js-types";
 import { fetchImage } from "@/lib/safe-fetch";
 import { GiphyFetch } from "@giphy/js-fetch-api";
@@ -65,6 +66,15 @@ const answers = new Map<string, { at: number; results: TenorResult[] }>();
 
 const TRENDING_FRESH_MS = 30 * 60 * 1000;
 const SEARCH_FRESH_MS = 10 * 60 * 1000;
+
+/** What each season's discover view leads with. English, which is what both
+ *  services search in when asked for no other language. */
+const SEASON_TERMS: Readonly<Record<Season, string>> = {
+    halloween: "halloween",
+    winter: "christmas",
+    newYear: "happy new year",
+    lunarNewYear: "lunar new year"
+};
 
 /** How many questions are remembered. A picker asks about a few dozen words in a
  *  day; past this the oldest goes, which keeps a shared map from being somewhere
@@ -132,12 +142,32 @@ export async function tenorConfigured(): Promise<boolean> {
  * The answer is remembered for everybody. Opening the GIF tab asks for the same
  * featured list every time, and both services charge for it - so the second
  * person to open it today is answered from here rather than from their quota.
+ *
+ * In a season, the featured list leads with that season's pictures and carries
+ * on with the usual ones. A typed search is what was typed, whatever the date.
  */
-export async function searchTenor(query: string, kind: TenorKind): Promise<TenorResult[]> {
+export async function searchTenor(
+    query: string,
+    kind: TenorKind,
+    season: Season | null = null
+): Promise<TenorResult[]> {
     const term = query.trim();
-    const cacheKey = `${kind}:${term.toLowerCase()}`;
-    const freshMs = term ? SEARCH_FRESH_MS : TRENDING_FRESH_MS;
+    if (term) return answered(term, kind, SEARCH_FRESH_MS);
+    if (!season) return answered("", kind, TRENDING_FRESH_MS);
 
+    // Each half is remembered on its own, so turning a season on or off costs
+    // nothing already paid for.
+    const [seasonal, featured] = await Promise.all([
+        answered(SEASON_TERMS[season], kind, TRENDING_FRESH_MS),
+        answered("", kind, TRENDING_FRESH_MS)
+    ]);
+    const shown = new Set(seasonal.map((result) => result.id));
+    return [...seasonal, ...featured.filter((result) => !shown.has(result.id))];
+}
+
+/** One question to the service, or what it already answered recently enough. */
+async function answered(term: string, kind: TenorKind, freshMs: number): Promise<TenorResult[]> {
+    const cacheKey = `${kind}:${term.toLowerCase()}`;
     const known = remembered(cacheKey, freshMs);
     if (known) return known;
 

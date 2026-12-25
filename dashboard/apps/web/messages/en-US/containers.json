@@ -82,7 +82,8 @@
         "memory": "Memory (containers)",
         "of": "of {total}",
         "engine": "Engine",
-        "ofValue": "{used} of {total}"
+        "ofValue": "{used} of {total}",
+        "inServices": "{containers} containers in {services} services"
     },
     "connection": {
         "add": "Add host",
@@ -218,5 +219,19 @@
         "clear": "Clear filters",
         "badge": "Polaris",
         "menu": "Actions for {name}"
+    },
+    "helpers": {
+        "count": "{count, plural, one {# helper} other {# helpers}}",
+        "parts": "{count, plural, one {# container} other {# containers}}",
+        "main": "Main container",
+        "holder": "Network holder",
+        "forwarder": "Port forwarder for {parent}",
+        "tunnel": "Tunnel for {parent}",
+        "sidecar": "Shares the network of {parent}",
+        "orphan": {
+            "forwarder": "Port forwarder whose container is gone",
+            "tunnel": "Tunnel whose network holder is gone",
+            "sidecar": "Its network belonged to a container that is gone"
+        }
     }
 }

@@ -9,6 +9,7 @@
  * on the machine until Apply.
  */
 
+import * as reads from "./reads";
 import Link from "next/link";
 import * as ui from "@polaris/ui";
 import * as actions from "./actions";
@@ -20,6 +21,7 @@ import { ForwardDialog } from "./forward-dialog";
 import { useVpnRead } from "../vpn/use-vpn-read";
 import { ReadFailure } from "./read-failure";
 import { HelpNote, whoIs } from "./router-field";
+import { ADD_SERVER_HREF } from "@/components/add-server";
 import { ServerPicker } from "@/components/server-picker";
 import { useSearchParams } from "next/navigation";
 import { hostRef } from "@/lib/router/sites";
@@ -147,7 +149,7 @@ const ROOT_ONLY = { root: true } as const;
 
 export function RouterSection() {
     const t = useTranslations("router");
-    const list = useVpnRead("router:machines", actions.listMachinesAction, t("errors.generic"));
+    const list = useVpnRead("router:machines", reads.listMachinesAction, t("errors.generic"));
     const start = list.data ?? null;
     const sites = useRouterSites();
     // Opened from the sites list on one machine: `?host=<id>`.
@@ -201,7 +203,9 @@ export function RouterSection() {
                     description={t("noMachinesBody")}
                     action={
                         <ui.Button asChild size="sm">
-                            <Link href="/apps/servers">{t("addMachine")}</Link>
+                            <Link href={ADD_SERVER_HREF} prefetch={false}>
+                                {t("addMachine")}
+                            </Link>
                         </ui.Button>
                     }
                 />
@@ -253,7 +257,7 @@ function RouterEditor({
     privateNetworks: actions.MachinesAnswer["privateNetworks"];
 }) {
     const t = useTranslations("router");
-    const load = useCallback(() => actions.readRouterAction({ hostId }), [hostId]);
+    const load = useCallback(() => reads.readRouterAction({ hostId }), [hostId]);
     const read = useVpnRead<RouterView>(`router:${hostId}`, load, t("errors.generic"));
     const [draft, setDraft] = useState<RouterPlan | null>(null);
     const [editingLan, setEditingLan] = useState<RouterLan | "new" | null>(null);

@@ -5,6 +5,7 @@
 import { z } from "zod";
 import { after } from "next/server";
 import { revalidatePath } from "next/cache";
+import { codeReviewRefusal } from "../../access";
 import { rulesSchema } from "@polaris/core";
 import { polarShelfOrg } from "@/lib/polar/shelf";
 import { requirePermission } from "@/lib/session";
@@ -48,7 +49,8 @@ async function holdsOnGithub(
         if (!response?.ok) continue;
         const repo = githubRepoSchema.safeParse(await response.json().catch(() => null));
         const permissions = repo.success ? repo.data.permissions : undefined;
-        const held = level === "admin" ? permissions?.admin : permissions?.push || permissions?.admin;
+        const held =
+            level === "admin" ? permissions?.admin : permissions?.push || permissions?.admin;
         if (held) return true;
     }
     return false;
@@ -56,7 +58,7 @@ async function holdsOnGithub(
 
 async function ownRepo(repoId: string) {
     const user = await requirePermission("agents.manage");
-    if (user.viewingAs) return null;
+    if (user.viewingAs || (await codeReviewRefusal(user.id))) return null;
     const repo = await getAgentRepo(user.id, repoId, await polarShelfOrg(user));
     return repo ? { user, repo } : null;
 }
@@ -80,7 +82,9 @@ export async function saveRepoRulesAction(input: unknown): Promise<{ error?: str
 /** With `required` absent, only asks. */
 export async function rulesRequirementAction(input: unknown): Promise<RequiredState> {
     const t = await getTranslations("agents");
-    const parsed = z.object({ repoId: z.string().uuid(), required: z.boolean().optional() }).safeParse(input);
+    const parsed = z
+        .object({ repoId: z.string().uuid(), required: z.boolean().optional() })
+        .safeParse(input);
     if (!parsed.success) return { error: t("guardrails.errors.invalid") };
     const owned = await ownRepo(parsed.data.repoId);
     if (!owned) return { error: t("guardrails.errors.notFound") };

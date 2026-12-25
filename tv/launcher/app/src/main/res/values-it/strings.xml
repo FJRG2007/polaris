@@ -17,6 +17,8 @@
     <string name="good_forenoon">Buona tarda mattinata</string>
     <string name="good_night">Buonanotte</string>
     <string name="festival_dussehra_greeting">Buon Dussehra</string>
+    <string name="festival_christmas_greeting">Buon Natale</string>
+    <string name="festival_new_year_greeting">Buon anno</string>
     <string name="festival_diwali_greeting">Buon Diwali</string>
     <string name="festival_halloween_greeting">Buon Halloween</string>
     <string name="ethernet">Ethernet</string>

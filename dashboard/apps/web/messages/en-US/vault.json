@@ -783,5 +783,13 @@
         "notYours": "That passkey belongs to another account. Use one of yours.",
         "tooMany": "This vault already has the most passkeys it can. Remove one first.",
         "gone": "That passkey was already removed."
+    },
+    "phone": {
+        "actionsFor": "Actions for {name}",
+        "back": "Back",
+        "more": "More options",
+        "largeType": "Show in large type",
+        "copied": "Copied",
+        "fieldOptions": "Options for {label}"
     }
 }

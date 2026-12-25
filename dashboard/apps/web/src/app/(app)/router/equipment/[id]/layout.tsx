@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/session";
 import { RouterShell } from "../router-shell";
+import { firstEquipmentList } from "../../first-list";
 
 export const dynamic = "force-dynamic";
 
@@ -19,5 +20,9 @@ export default async function RouterLayout({
     await requireAdmin();
     const { id } = await params;
     if (!ID.test(id)) notFound();
-    return <RouterShell routerId={id}>{children}</RouterShell>;
+    return (
+        <RouterShell routerId={id} initial={await firstEquipmentList()}>
+            {children}
+        </RouterShell>
+    );
 }

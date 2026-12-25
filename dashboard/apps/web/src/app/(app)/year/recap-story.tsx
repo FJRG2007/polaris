@@ -123,11 +123,19 @@ export function RecapStory({ year, canSend }: { year: number | null; canSend: bo
                     previous: t("previous"),
                     pause: t("pause"),
                     play: t("play"),
+                    mute: t("mute"),
+                    unmute: t("unmute"),
+                    soundBlocked: t("soundBlocked"),
                     progress: (current, total) => t("progress", { current, total })
                 }}
             />
             {card ? (
-                <ShareDialog card={card} canSend={canSend} onClose={() => setCard(null)} />
+                <ShareDialog
+                    year={recap.year}
+                    card={card}
+                    canSend={canSend}
+                    onClose={() => setCard(null)}
+                />
             ) : null}
         </>
     );

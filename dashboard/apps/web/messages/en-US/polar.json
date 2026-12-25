@@ -3386,6 +3386,8 @@
             "rotated": "{agent} hit a limit and moved to another account",
             "waiting": "{agent} hit a limit and waited for an account"
         },
+        "tryNow": "Try now",
+        "tryNowFailed": "Couldn't try this session. Reload the page to see where it stands.",
         "resets": "Lifts",
         "error": "Couldn't load Code session usage. Reload the page to try again."
     },
@@ -4773,7 +4775,8 @@
             "adminOnly": "Only an administrator can change the App's webhook.",
             "webhookFailed": "GitHub did not accept the new address. Check that the App is still connected, then try again.",
             "noAgent": "Connect an AI provider first, so there is an agent to run the analysis.",
-            "tooManySchedules": "This repository already has the most schedules it can keep."
+            "tooManySchedules": "This repository already has the most schedules it can keep.",
+            "noAccess": "Your account cannot use Polar."
         },
         "health": {
             "title": "Code review may not be reaching you",
@@ -4802,7 +4805,8 @@
             "monthly": "Every month",
             "cadence": "Security analysis for {name}",
             "custom": "A custom schedule is set in the repository's settings.",
-            "last": "Last analysis <time></time>."
+            "last": "Last analysis <time></time>.",
+            "findings": "See the security findings"
         },
         "setup": {
             "title": "Models and how it reviews",
@@ -4864,7 +4868,8 @@
             "runs": "Runs",
             "posted": "Completed",
             "failed": "Failed",
-            "tokens": "Tokens"
+            "tokens": "Tokens",
+            "all": "Usage of every repository"
         },
         "pulls": {
             "repository": "Repository",
@@ -4872,8 +4877,6 @@
             "empty": "No open pull requests",
             "noRepos": "No repository is reviewed yet",
             "unreachable": "GitHub did not list: {names}.",
-            "retry": "Try again",
-            "more": "Load more",
             "openOnGithub": "Open on GitHub",
             "openRun": "Open run",
             "draft": "Draft",
@@ -4885,6 +4888,7 @@
             "fullReview": "Full review",
             "resolve": "Resolve threads",
             "resolved": "{count, plural, one {# thread resolved} other {# threads resolved}}",
+            "resolvedSome": "{resolved} of {total} threads resolved. Try again for the rest.",
             "reviewedLatest": "Reviewed at {sha}, up to date",
             "reviewedOlder": "Reviewed at {sha}, newer commits",
             "states": {
@@ -4905,6 +4909,22 @@
                 "running": "A run is already in progress.",
                 "resolve": "GitHub could not resolve the threads.",
                 "failed": "Something went wrong. Try again."
+            },
+            "column": "Pull request",
+            "search": "Search title, number, author",
+            "noMatch": "No pull request matches",
+            "reviewedAt": "Reviewed at {sha}",
+            "findings": "{count, plural, =0 {No open findings} one {# open finding} other {# open findings}}",
+            "findingsMore": "{count}+ open findings",
+            "filters": {
+                "state": "Review state",
+                "anyState": "Any state",
+                "reviewed": "Reviewed",
+                "reviewing": "Reviewing now",
+                "findings": "Findings",
+                "anyFindings": "Any findings",
+                "openFindings": "With open findings",
+                "author": "Author"
             }
         },
         "findings": {

@@ -1,7 +1,7 @@
 {
     "name": "polaris-desktop",
     "productName": "Polaris",
-    "version": "0.1.207",
+    "version": "0.1.210",
     "private": true,
     "description": "Polaris for Windows, macOS and Linux: an instance in its own window, local pushes and native notifications.",
     "author": "FJRG2007 <fjrg2007@tpeoficial.com>",
@@ -45,6 +45,7 @@
         "vitest": "4.1.11"
     },
     "dependencies": {
+        "@hpke/hybridkem-x-wing": "0.7.1",
         "@noble/curves": "2.4.0",
         "clsx": "2.1.1",
         "fflate": "0.8.3",

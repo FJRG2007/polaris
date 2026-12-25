@@ -10,6 +10,7 @@
  */
 
 import { z } from "zod";
+import { gameImage } from "./art";
 import * as core from "@polaris/core";
 import { coalescer } from "@/lib/coalesce";
 import { Prisma, prisma } from "@polaris/db";
@@ -102,6 +103,14 @@ async function wears(userId: string, archetype: core.RecapArchetype): Promise<bo
     return decoration === core.recapDecorationId(archetype);
 }
 
+/** Pictures are found as the answer is served, so recaps kept without them have them too. */
+function illustrated(stats: core.RecapStats): core.RecapStats {
+    return {
+        ...stats,
+        topGames: stats.topGames.map((game) => ({ ...game, image: gameImage(game.name) }))
+    };
+}
+
 export async function recapEnabled(userId: string): Promise<boolean> {
     const row = await prisma.userActivitySettings.findUnique({
         where: { userId },
@@ -123,6 +132,23 @@ export async function setRecapEnabled(userId: string, enabled: boolean): Promise
     if (enabled) return;
     await prisma.yearRecap.deleteMany({ where: { userId, claimedAt: null } });
     await prisma.yearRecap.updateMany({ where: { userId }, data: { payload: {}, version: 0 } });
+}
+
+/** Whether /year has that year for this account, without computing it. A year
+ *  older than the latest is there only when it was computed at the time. */
+export async function recapOpenable(
+    userId: string,
+    year: number,
+    now = new Date()
+): Promise<boolean> {
+    const latest = core.latestRecapYear(now);
+    if (latest === null || year > latest || year < core.FIRST_RECAP_YEAR) return false;
+    if (year === latest) return true;
+    const row = await prisma.yearRecap.findUnique({
+        where: { userId_year: { userId, year } },
+        select: { year: true }
+    });
+    return row !== null;
 }
 
 /**
@@ -161,7 +187,7 @@ export async function recapFor(
             state: "ready",
             recap: {
                 year,
-                stats: { ...kept.stats, ...places },
+                stats: illustrated({ ...kept.stats, ...places }),
                 music: kept.music,
                 reconnectSpotify: announced && kept.reconnectSpotify,
                 archetype,
@@ -199,7 +225,7 @@ export async function recapFor(
         state: "ready",
         recap: {
             year,
-            stats,
+            stats: illustrated(stats),
             music: music.music,
             reconnectSpotify: music.reconnectSpotify,
             archetype,

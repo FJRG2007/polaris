@@ -231,6 +231,7 @@
         "checkRequest": "Revisa la solicitud",
         "notEnabled": "Ese repositorio no está activado para ejecuciones del agente",
         "runNotFound": "Ejecución no encontrada",
+        "runNotWaiting": "Esta ejecución ya no está en espera",
         "poolNotYours": "Ese grupo de runners no es tuyo.",
         "githubAppMissing": "Polaris no está instalado en {owner} en GitHub, así que tu cuenta no llega a este repositorio. Instálalo allí y vuelve a probar.",
         "githubAppPrivate": "La app de GitHub de Polaris es privada, así que no se puede instalar en {owner} y tu cuenta no llega a este repositorio. Hazla pública, instálala allí y vuelve a probar.",
@@ -880,6 +881,8 @@
         "startedBy": "Iniciada por",
         "ranOn": "Ejecutó en",
         "state": "Estado",
+        "waitingLimit": "Esperando el límite del plan - empieza el {time}",
+        "tryNow": "Probar ya",
         "openJob": "Abrir el trabajo que lo ejecutó",
         "stop": "Detener ejecución",
         "paused": {
@@ -1190,7 +1193,9 @@
             "checks": "Controles",
             "rules": "Reglas",
             "knowledge": "Conocimiento",
-            "schedule": "Sesiones y horarios"
+            "schedule": "Sesiones y horarios",
+            "security": "Análisis de seguridad",
+            "usage": "Uso"
         },
         "intros": {
             "rules": "El código las comprueba en cada pull request. Una regla incumplida hace fallar la comprobación, diga lo que diga la revisión.",
@@ -1201,7 +1206,9 @@
             "reviewContent": "Lo que dice una revisión: el resumen, el tono y los extras que añade.",
             "checks": "Lo que una revisión verifica antes de fusionar una pull request, y dónde mira.",
             "knowledge": "Lo que se le cuenta al agente de este repositorio y lo que ha aprendido.",
-            "schedule": "Lo que se ejecuta antes de una sesión, cómo arranca su vista previa y las sesiones con horario."
+            "schedule": "Lo que se ejecuta antes de una sesión, cómo arranca su vista previa y las sesiones con horario.",
+            "security": "Cada cuánto se analiza el código",
+            "usage": "Revisiones y tokens del mes"
         },
         "unsaved": "Cambios sin guardar",
         "missing": {

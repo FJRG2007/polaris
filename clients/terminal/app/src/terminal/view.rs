@@ -2993,6 +2993,8 @@ pub struct TerminalView {
 
     /// Per-session PTY recorder for writing PTY bytes to a file.
     pty_recorder: ModelHandle<PtyRecorder>,
+    /// When the Polaris web screen last typed here, to say so once per burst.
+    last_relay_keys_at: Option<instant::Instant>,
 
     /// When viewer-driven sizing is active on the sharer, this stores the
     /// viewer's last reported (rows, cols).
@@ -3073,7 +3075,16 @@ impl TerminalView {
     /// program's grid when one is running, else the last command and its output.
     /// Plain text: colors and cursor position arrive with the bytes that follow.
     pub fn relay_screen_text(&self) -> String {
-        let model = self.model.lock();
+        let mut model = self.model.lock();
+        // The modes that change what keys and pastes send, so the watcher's
+        // emulator encodes them as this one would.
+        let mut modes = String::new();
+        if model.needs_bracketed_paste() {
+            modes.push_str("\u{1b}[?2004h");
+        }
+        if model.is_term_mode_set(TermMode::APP_CURSOR) {
+            modes.push_str("\u{1b}[?1h");
+        }
         let text = if model.is_alt_screen_active() {
             model.alt_screen().output_to_string()
         } else {
@@ -3092,7 +3103,7 @@ impl TerminalView {
                 .collect::<Vec<_>>()
                 .join("\n")
         };
-        format!("\u{1b}[2J\u{1b}[H{}", text.replace('\n', "\r\n"))
+        format!("{modes}\u{1b}[2J\u{1b}[H{}", text.replace('\n', "\r\n"))
     }
 
     /// Returns the path to the current repository, if any.
@@ -4582,6 +4593,7 @@ impl TerminalView {
             pending_cloud_mode_start_callback: None,
             pending_cloud_mode_start_abort_handle: None,
             ephemeral_message_model,
+            last_relay_keys_at: None,
             pty_recorder: ctx
                 .add_model(|ctx| PtyRecorder::new(inactive_pty_reads_rx, window_id, ctx)),
             active_viewer_driven_size: None,
@@ -9833,6 +9845,43 @@ impl TerminalView {
     /// window for a byte that `write_user_bytes_to_pty` rejected (e.g. the
     /// active block is under agent control).
     pub fn write_viewer_bytes_to_pty(&mut self, bytes: Vec<u8>, ctx: &mut ViewContext<Self>) {
+        self.forward_viewer_bytes(bytes, ctx);
+    }
+
+    /// Keys typed on the Polaris web screen (`input.keys`). False when the pane
+    /// is not taking them, with nothing written. Says on this computer that
+    /// somebody is typing, once per burst of activity.
+    pub(crate) fn write_relay_keys_to_pty(
+        &mut self,
+        bytes: Vec<u8>,
+        ctx: &mut ViewContext<Self>,
+    ) -> bool {
+        // Before the bootstrap script has been echoed, keys would break it.
+        if !self
+            .sessions
+            .as_ref(ctx)
+            .has_pending_or_bootstrapped_session()
+            || !self.forward_viewer_bytes(bytes, ctx)
+        {
+            return false;
+        }
+        let now = instant::Instant::now();
+        if self
+            .last_relay_keys_at
+            .is_none_or(|last| now.duration_since(last).as_secs() >= 60)
+        {
+            let window_id = ctx.window_id();
+            ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
+                let toast =
+                    DismissibleToast::default("Polaris is typing into this terminal".to_owned());
+                toast_stack.add_ephemeral_toast(toast, window_id, ctx);
+            });
+        }
+        self.last_relay_keys_at = Some(now);
+        true
+    }
+
+    fn forward_viewer_bytes(&mut self, bytes: Vec<u8>, ctx: &mut ViewContext<Self>) -> bool {
         let is_ctrl_c = bytes == [0x03];
         let forwarded = self.write_user_bytes_to_pty(bytes, ctx);
         if forwarded && is_ctrl_c && FeatureFlag::CtrlCCancelsThirdPartyHarness.is_enabled() {
@@ -9841,6 +9890,7 @@ impl TerminalView {
                 sessions.observe_ctrl_c_write(terminal_view_id, ctx);
             });
         }
+        forwarded
     }
 
     /// Ends the current line before writing the given bytes to the PTY.

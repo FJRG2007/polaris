@@ -10,6 +10,7 @@
  */
 
 import { z } from "zod";
+import { pickImage } from "./art";
 import * as core from "@polaris/core";
 import { prisma } from "@polaris/db";
 import { lastfmApiKey } from "@/lib/presence-activity/lastfm-poll";
@@ -17,6 +18,7 @@ import { listConnections, readCredential, updateCredential } from "@/lib/connect
 import {
     SPOTIFY_PROVIDER,
     SPOTIFY_TOP_SCOPE,
+    findSpotifyCover,
     spotifyAccessToken,
     spotifyClientFor
 } from "@/lib/connections/spotify";
@@ -33,6 +35,12 @@ export interface MusicAnswer {
     readonly outcome: "found" | "empty" | "failed" | "unasked";
 }
 
+const offered = z.object({ url: z.string(), width: z.number().nullish() });
+/** Last.fm's own shape for the same thing: a list of sizes, the address under `#text`. */
+const lastfmImages = z.array(z.object({ "#text": z.string() })).optional();
+const fromLastfmImages = (images: z.infer<typeof lastfmImages>): string | null =>
+    pickImage((images ?? []).map((image) => ({ url: image["#text"] })));
+
 const httpsUrl = (value: unknown): string | null =>
     typeof value === "string" && value.startsWith("https://") ? value : null;
 
@@ -42,20 +50,28 @@ const spotifyTracks = z.object({
             name: z.string(),
             preview_url: z.string().nullish(),
             artists: z.array(z.object({ name: z.string() })),
-            album: z
-                .object({ images: z.array(z.object({ url: z.string() })).optional() })
-                .optional()
+            album: z.object({ images: z.array(offered).optional() }).optional()
         })
     )
 });
-const spotifyArtists = z.object({ items: z.array(z.object({ name: z.string() })) });
+const spotifyArtists = z.object({
+    items: z.array(z.object({ name: z.string(), images: z.array(offered).optional() }))
+});
 const lastfmTracks = z.object({
     toptracks: z.object({
-        track: z.array(z.object({ name: z.string(), artist: z.object({ name: z.string() }) }))
+        track: z.array(
+            z.object({
+                name: z.string(),
+                artist: z.object({ name: z.string() }),
+                image: lastfmImages
+            })
+        )
     })
 });
 const lastfmArtists = z.object({
-    topartists: z.object({ artist: z.array(z.object({ name: z.string() })) })
+    topartists: z.object({
+        artist: z.array(z.object({ name: z.string(), image: lastfmImages }))
+    })
 });
 
 async function json<T>(
@@ -87,10 +103,11 @@ async function fromSpotify(userId: string, connectionId: string): Promise<core.R
         tracks: tracks.items.map((track) => ({
             name: track.name,
             artists: track.artists.map((artist) => artist.name).join(", "),
-            imageUrl: httpsUrl(track.album?.images?.[0]?.url),
+            imageUrl: pickImage(track.album?.images),
             previewUrl: httpsUrl(track.preview_url)
         })),
-        artists: artists.items.map((artist) => artist.name)
+        artists: artists.items.map((artist) => artist.name),
+        artistImages: artists.items.map((artist) => pickImage(artist.images))
     };
 }
 
@@ -112,13 +129,20 @@ async function fromLastfm(username: string): Promise<core.RecapMusic | null> {
     ]);
     return {
         source: "lastfm",
-        tracks: tracks.toptracks.track.map((track) => ({
-            name: track.name,
-            artists: track.artist.name,
-            imageUrl: null,
-            previewUrl: null
-        })),
-        artists: artists.topartists.artist.map((artist) => artist.name)
+        // Last.fm mostly has no covers any more; Spotify's search finds them when the
+        // deployment has an app connected, and answers null when it does not.
+        tracks: await Promise.all(
+            tracks.toptracks.track.map(async (track) => ({
+                name: track.name,
+                artists: track.artist.name,
+                imageUrl:
+                    fromLastfmImages(track.image) ??
+                    (await findSpotifyCover(track.name, track.artist.name)),
+                previewUrl: null
+            }))
+        ),
+        artists: artists.topartists.artist.map((artist) => artist.name),
+        artistImages: artists.topartists.artist.map((artist) => fromLastfmImages(artist.image))
     };
 }
 

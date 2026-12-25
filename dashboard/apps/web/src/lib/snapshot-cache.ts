@@ -20,6 +20,10 @@
 
 const PREFIX = "polaris.live.";
 
+/** The namespace of the reads `useVpnRead` keeps for the tab's session (VPN and
+ *  Router screens). Named here so the account cleanup below covers them. */
+export const KEPT_READ_PREFIX = "polaris.read:";
+
 export interface Snapshot<T> {
     /** When it was written, for a caller that shows how old a reading is. */
     readonly at: number;
@@ -95,18 +99,23 @@ export function writeSnapshot<T>(key: string, value: T): void {
  * What signing out does. A snapshot is what the reader last saw - a mailbox's
  * subject lines, a folder's file names, which doors are open - and sessionStorage
  * outlives a sign-out, so without this the next person to sign in on the same tab
- * paints the previous one's list until the request behind it lands.
+ * paints the previous one's list until the request behind it lands. The kept
+ * reads go with them, for the same reason.
  */
 export function dropAllSnapshots(): void {
-    dropSnapshots("");
+    dropByPrefix(PREFIX);
+    dropByPrefix(KEPT_READ_PREFIX);
 }
 
 /** Forget every snapshot whose key starts with `keyPrefix` - what a write does to
  *  the reads it invalidates. */
 export function dropSnapshots(keyPrefix: string): void {
+    dropByPrefix(`${PREFIX}${keyPrefix}`);
+}
+
+function dropByPrefix(full: string): void {
     if (typeof sessionStorage === "undefined") return;
     try {
-        const full = `${PREFIX}${keyPrefix}`;
         const doomed: string[] = [];
         for (let index = 0; index < sessionStorage.length; index += 1) {
             const key = sessionStorage.key(index);

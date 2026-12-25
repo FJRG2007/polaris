@@ -32,7 +32,8 @@ export interface SignInRouter {
  * is a whole page load with the new session. A browser keeps the faster move.
  */
 export function landAfterSignIn(router: SignInRouter, target: string = postLoginTarget()): void {
-    if (typeof window !== "undefined" && "polarisMobile" in window) {
+    // A route handler is not a page: the router cannot move to it, only the browser.
+    if (typeof window !== "undefined" && ("polarisMobile" in window || target.startsWith("/api/"))) {
         window.location.assign(target);
         return;
     }

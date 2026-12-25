@@ -13,6 +13,7 @@ import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
+import { codeReviewRefusal } from "./access";
 import { requirePermission } from "@/lib/session";
 import { polarShelfOrg } from "@/lib/polar/shelf";
 import { getTranslations } from "@/lib/i18n/request";
@@ -20,10 +21,7 @@ import { AUTOMATIC_REPO_MODEL } from "@/lib/agents/repo-model";
 import { syncRepoWorkflow } from "@/lib/agents/agent-workflow";
 import { enableRepoAction } from "@/app/(app)/automations/code-review/actions";
 import { GitlabReviewError, setGitlabReview } from "@/lib/code-review/gitlab-review";
-import {
-    defaultConfigFor,
-    setAgentRepoEnabled
-} from "@/lib/agents/agent-repo-service";
+import { defaultConfigFor, setAgentRepoEnabled } from "@/lib/agents/agent-repo-service";
 import { ownReviewDefaults, saveOwnReviewDefaults } from "@/lib/agents/agent-defaults-service";
 import { connectedReposPage, type ConnectedPage } from "@/lib/code-review/connected-repos";
 import { CODE_REVIEW_PATH, readCodeReviewPreferences } from "@/lib/code-review/preferences";
@@ -43,6 +41,8 @@ export async function listCodeReviewReposAction(
     input: unknown
 ): Promise<CodeReviewRepoPage & { error?: string }> {
     const user = await requirePermission("agents.read");
+    const refused = await codeReviewRefusal(user.id);
+    if (refused) return { connected: true, repos: [], next: null, error: refused };
     const parsed = core.codeReviewRepoQuerySchema.safeParse(input);
     if (!parsed.success)
         return { connected: true, repos: [], next: null, error: await say("checkRequest") };
@@ -61,6 +61,8 @@ export async function saveCodeReviewPreferencesAction(
     input: unknown
 ): Promise<{ error?: string; saved?: core.CodeReviewPreferences }> {
     const user = await requirePermission("agents.manage");
+    const refused = await codeReviewRefusal(user.id);
+    if (refused) return { error: refused };
     const parsed = core.codeReviewPreferencesSchema.safeParse(input);
     if (!parsed.success) return { error: await say("checkSettings") };
     const current = await readCodeReviewPreferences(user.id);
@@ -94,6 +96,8 @@ export async function listConnectedReposAction(
     limit?: number
 ): Promise<ConnectedPage | { error: string }> {
     const user = await requirePermission("agents.read");
+    const refused = await codeReviewRefusal(user.id);
+    if (refused) return { error: refused };
     const parsed = connectedQuerySchema.safeParse(params);
     if (!parsed.success || (cursor !== null && (typeof cursor !== "string" || cursor.length > 300)))
         return { error: await say("checkRequest") };
@@ -113,6 +117,8 @@ export async function setCodeReviewRepoAction(
     input: unknown
 ): Promise<{ error?: string; on?: boolean; repoId?: string }> {
     const user = await requirePermission("agents.manage");
+    const refused = await codeReviewRefusal(user.id);
+    if (refused) return { error: refused };
     const parsed = core.codeReviewRepoToggleSchema.safeParse(input);
     if (!parsed.success) return { error: await say("checkRequest") };
     const { provider, fullName, projectId, isPrivate, enabled } = parsed.data;

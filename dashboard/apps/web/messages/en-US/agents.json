@@ -231,6 +231,7 @@
         "checkRequest": "Check the request",
         "notEnabled": "That repository is not enabled for agent runs",
         "runNotFound": "Run not found",
+        "runNotWaiting": "This run is no longer waiting",
         "poolNotYours": "That runner pool is not one of yours.",
         "githubAppMissing": "Polaris is not installed on {owner} on GitHub, so your account cannot reach this repository. Install it there, then try again.",
         "githubAppPrivate": "Polaris's GitHub app is private, so it cannot be installed on {owner} and your account cannot reach this repository. Make the app public, install it there, then try again.",
@@ -880,6 +881,8 @@
         "startedBy": "Started by",
         "ranOn": "Ran on",
         "state": "State",
+        "waitingLimit": "Waiting for the plan limit - starts at {time}",
+        "tryNow": "Try now",
         "openJob": "Open the job that ran this",
         "stop": "Stop this run",
         "paused": {
@@ -1190,7 +1193,9 @@
             "checks": "Checks",
             "rules": "Rules",
             "knowledge": "Knowledge",
-            "schedule": "Sessions and schedule"
+            "schedule": "Sessions and schedule",
+            "security": "Security analysis",
+            "usage": "Usage"
         },
         "intros": {
             "rules": "Checked by code on every pull request. A broken rule fails the check, whatever the review says.",
@@ -1201,7 +1206,9 @@
             "reviewContent": "What a review says: its summary, its tone and the extras it adds.",
             "checks": "What a review verifies before a pull request merges, and where it looks.",
             "knowledge": "What the agent is told about this repository, and what it has learned.",
-            "schedule": "What runs before a session starts, how its preview starts, and sessions that start on a timetable."
+            "schedule": "What runs before a session starts, how its preview starts, and sessions that start on a timetable.",
+            "security": "How often the code is analyzed",
+            "usage": "Reviews and tokens this month"
         },
         "unsaved": "Unsaved changes",
         "missing": {

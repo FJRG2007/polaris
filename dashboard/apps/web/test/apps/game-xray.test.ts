@@ -47,8 +47,8 @@ vi.mock("@polaris/app-host", () => ({
                 fake.config = { ...fake.config, ...JSON.parse(JSON.stringify(patch)) };
             }
         },
-        notificationService: {
-            createNotification: async (input: { title: string }) => {
+        notificationsDispatch: {
+            notify: async (input: { title: string }) => {
                 fake.notified.push(input.title);
             }
         }
