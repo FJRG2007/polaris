@@ -64,6 +64,8 @@ export interface LegSpec {
     readonly prefix: number;
     /** Guests sign in through the captive portal here: the host lets port 80 in on this leg's address. */
     readonly portal?: true;
+    /** The host lets https in on this leg's address, so devices here reach Polaris. Never for guests. */
+    readonly edge?: true;
 }
 
 /**
@@ -77,7 +79,8 @@ export function legSpecs(plan: Pick<NetworkPlan, "networks" | "serverPort">): Le
         const address = legAddress(network);
         if (!address) return [];
         const leg = { vlan: network.vlan, address, prefix: prefixOf(network.cidr) };
-        return [network.portal ? { ...leg, portal: true as const } : leg];
+        if (network.portal) return [{ ...leg, portal: true as const }];
+        return [network.role === "guest" ? leg : { ...leg, edge: true as const }];
     });
 }
 

@@ -87,7 +87,7 @@ describe("the address Polaris takes", () => {
                 }
             ]
         });
-        expect(legSpecs(two)).toEqual([{ vlan: 40, address: "10.99.40.2", prefix: 24 }]);
+        expect(legSpecs(two)).toEqual([{ vlan: 40, address: "10.99.40.2", prefix: 24, edge: true }]);
     });
 });
 
@@ -310,7 +310,7 @@ describe("applying legs on the host", () => {
         const one = daemon();
         expect(await applyLegs(reached, none, one)).toEqual({ state: "applied", detail: "" });
         expect(one.setNetworkLegs).toHaveBeenCalledWith([
-            { vlan: 40, address: "10.99.40.2", prefix: 24 }
+            { vlan: 40, address: "10.99.40.2", prefix: 24, edge: true }
         ]);
     });
 
@@ -387,5 +387,14 @@ describe("a guest network's portal", () => {
         const legs = legSpecs(plan);
         expect(legs.find((leg) => leg.vlan === 40)).not.toHaveProperty("portal");
         expect(legs.find((leg) => leg.vlan === 41)).toMatchObject({ address: "10.99.41.2", portal: true });
+        expect(legs.find((leg) => leg.vlan === 41)).not.toHaveProperty("edge");
+    });
+});
+
+describe("the https door to the server", () => {
+    it("is asked for on device and trusted networks, never for guests", () => {
+        for (const role of ["iot", "trusted"] as const)
+            expect(legSpecs(plan({}, { role }))[0]).toMatchObject({ edge: true });
+        expect(legSpecs(plan({}, { role: "guest" }))[0]).not.toHaveProperty("edge");
     });
 });

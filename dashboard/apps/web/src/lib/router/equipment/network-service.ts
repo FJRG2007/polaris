@@ -19,7 +19,7 @@ import { getHostLanIp } from "@/lib/host-address";
 import { controllerAddress, controllerView, unifiControllerWanted } from "./controller-service";
 import { applyLegs, detectServerPort, type LegResult, type ServerPortGuess } from "./leg-service";
 import { getSetting, setSetting } from "@/lib/setting-store";
-import { portsByMac, readPortHosts } from "./legs";
+import { portsByMac, readPortHosts, legSpecs } from "./legs";
 import { carrierOf, keepsPorts } from "./carrier";
 import type { StoredEquipment } from "./schema";
 import { readDevices, UnifiError } from "./unifi";
@@ -749,6 +749,15 @@ export async function applyNetworkPlan(
         await setSetting(planKey(stored.id), JSON.stringify(plan));
         await setSetting(wifiKey(stored.id), sealText(JSON.stringify(passwords)));
         const legs = await applyLegs(plan, previous);
+        // The local certificate names the server's addresses on these networks.
+        const doorsOf = (one: NetworkPlan) =>
+            legSpecs(one)
+                .flatMap((leg) => (leg.edge ? [leg.address] : []))
+                .join();
+        if (doorsOf(plan) !== doorsOf(previous))
+            void import("@/lib/local-ca-service")
+                .then((ca) => ca.ensureLocalCa())
+                .catch((error) => console.error("polaris: local certificate not reissued:", error));
 
         const wifiFailed: string[] = [];
         let controllers = (await storedEquipment()).filter((one) => one.kind === "unifi");

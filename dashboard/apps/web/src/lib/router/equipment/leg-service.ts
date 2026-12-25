@@ -164,22 +164,33 @@ export async function legNetworks(): Promise<LegNetwork[]> {
     }
 }
 
+/** The legs of every router Polaris manages, as its stored plan asks for them. */
+async function storedLegs(): Promise<LegSpec[]> {
+    const [{ storedEquipment }, { storedPlan }] = await Promise.all([
+        import("./service"),
+        import("./network-service")
+    ]);
+    const routers = (await storedEquipment()).filter((one) => one.kind === "routeros");
+    const plans = await Promise.all(routers.map((one) => storedPlan(one.id)));
+    return plans.flatMap((plan) => legSpecs(plan));
+}
+
+/** The server's addresses on the networks whose devices may reach it over https. */
+export async function edgeLegAddresses(): Promise<string[]> {
+    const legs = await storedLegs();
+    return [...new Set(legs.filter((leg) => leg.edge).map((leg) => leg.address))].sort();
+}
+
 /**
- * Re-sends the stored routers' legs on start when one of them is a guest
- * network's portal, so a host daemon that learned to open the portal's port
- * after the plan was applied opens it with the update, without another Apply.
+ * Re-sends the stored routers' legs on start when one of them has a door in (a
+ * guest portal, or https to the server), so a host daemon that learned to open
+ * it after the plan was applied does so with the update, without another Apply.
  * Best effort and idempotent: the daemon changes only what differs.
  */
-export async function syncPortalLegs(daemon?: LegsDaemon): Promise<void> {
+export async function syncLegDoors(daemon?: LegsDaemon): Promise<void> {
     try {
-        const [{ storedEquipment }, { storedPlan }] = await Promise.all([
-            import("./service"),
-            import("./network-service")
-        ]);
-        const routers = (await storedEquipment()).filter((one) => one.kind === "routeros");
-        const plans = await Promise.all(routers.map((one) => storedPlan(one.id)));
-        const legs = plans.flatMap((plan) => legSpecs(plan));
-        if (!legs.some((leg) => leg.portal)) return;
+        const legs = await storedLegs();
+        if (!legs.some((leg) => leg.portal || leg.edge)) return;
         const client = daemon ?? new HostdClient();
         if ((await client.health().catch(() => null)) === null) return;
         await client.setNetworkLegs(legs);
