@@ -37,7 +37,8 @@ export function TimedAccess({ routerId, networkId }: { routerId: string; network
     const t = useTranslations("router");
     const toast = ui.useToast();
     const [confirm, confirmElement] = useConfirm();
-    const grants = useVpnRead(
+    // Named, or the compiler may take the refusal's shape as the answer's.
+    const grants = useVpnRead<{ grants: GrantView[]; clock: string | null }>(
         `router:grants:${routerId}`,
         () => reads.listGrantsAction(routerId),
         t("errors.generic")
