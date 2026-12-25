@@ -4025,5 +4025,17 @@
             "leftLocked": "{name} sigue cerrada. Ábrela tú si quieres.",
             "refused": "{name} no aceptó el cambio."
         }
+    },
+    "quickActions": {
+        "title": "Acciones elegidas",
+        "count": "{count, plural, one {# acción elegida} other {# acciones elegidas}}",
+        "runAll": "Ejecutar",
+        "clear": "Quitar",
+        "close": "Cerrar",
+        "running": "Ejecutando...",
+        "allDone": "Todo hecho",
+        "someFailed": "{count} con error",
+        "ok": "bien",
+        "reorder": "Mover {name}: arrastra o usa flechas"
     }
 }

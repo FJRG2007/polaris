@@ -22,7 +22,7 @@
     },
     "card": {
         "open": "Open {name}",
-        "drag": "Drag to move {name}",
+        "drag": "Move {name}: drag or use arrow keys",
         "arrange": "Arrange {name}",
         "moveUp": "Move up",
         "moveDown": "Move down",

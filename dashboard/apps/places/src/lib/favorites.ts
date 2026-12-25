@@ -14,7 +14,7 @@ const TARGET =
 
 /** The targets whose device, camera, UPS or NAS still exists. A target is not a
  *  foreign key, so nothing takes it away with what it names. */
-async function existing(
+export async function existingTargets(
     installedAppId: string,
     targets: readonly string[]
 ): Promise<ReadonlySet<string>> {
@@ -57,7 +57,7 @@ export async function listFavorites(userId: string, installedAppId: string): Pro
         select: { target: true }
     });
     const targets = rows.map((row) => row.target);
-    const kept = await existing(installedAppId, targets);
+    const kept = await existingTargets(installedAppId, targets);
     const gone = targets.filter((target) => !kept.has(target));
     if (gone.length > 0) {
         await prisma.placeFavorite.deleteMany({

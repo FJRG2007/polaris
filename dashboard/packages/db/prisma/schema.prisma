@@ -34,6 +34,7 @@ datasource db {
 model User {
     pushSubscriptions PushSubscription[]
     placeFavorites    PlaceFavorite[]
+    placeDeviceOrders PlaceDeviceOrder[]
     protectedSites    ProtectedSite[]
     modelMarketPicks  ModelMarketPick[]
     remoteNetworkPaths RemoteNetworkPath[]
@@ -14361,6 +14362,8 @@ model Place {
 
     @@index([installedAppId])
     @@index([orgId])
+
+    deviceOrders PlaceDeviceOrder[]
 }
 
 // A wall panel at a place: a grid of cards (a device, a room, a clock) drawn
@@ -14460,6 +14463,24 @@ model PlaceDeviceLabel {
 
 // A device, camera, UPS or NAS somebody keeps at the front of their own
 // devices screen. Per account: one person's favorites are not the household's.
+/// The order one person puts a place's devices in, on the Overview and the
+/// devices screen: `<kind>:<id>` keys, as for favorites.
+model PlaceDeviceOrder {
+    userId         String @db.Uuid
+    installedAppId String @db.Uuid
+    placeId        String @db.Uuid
+    targets        String[]
+
+    updatedAt DateTime @updatedAt
+
+    user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+    place Place @relation(fields: [placeId], references: [id], onDelete: Cascade)
+
+    @@id([userId, installedAppId, placeId])
+    @@index([installedAppId])
+    @@index([placeId])
+}
+
 model PlaceFavorite {
     userId         String @db.Uuid
     // The Home install this belongs to, per the InstalledApp precedent of not
