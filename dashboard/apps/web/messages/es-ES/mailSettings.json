@@ -648,6 +648,38 @@
             "confirmBody": "Sus pasos se aplican ahora a cada uno, hasta los 5.000 más recientes.",
             "confirm": "Aplicar",
             "nothing": "Nada en Recibidos coincide con {name}."
+        },
+        "templates": {
+            "button": "Desde una plantilla",
+            "names": {
+                "legal-updates": "Avisos legales",
+                "mailing-lists": "Listas de correo",
+                "auto-replies": "Respuestas automáticas",
+                "failed-ci": "Fallos de GitHub"
+            },
+            "hints": {
+                "legal-updates": "Políticas de privacidad y términos nuevos, a la papelera.",
+                "mailing-lists": "Boletines y listas no pasan por la bandeja.",
+                "auto-replies": "Las respuestas de ausencia se leen y archivan.",
+                "failed-ci": "Los avisos de ejecuciones fallidas, a la papelera."
+            }
+        },
+        "reach": {
+            "label": "Aplica a",
+            "scopes": {
+                "this": "Este buzón",
+                "all": "Todos",
+                "only": "Solo algunos",
+                "except": "Todos menos"
+            },
+            "homeOnly": "Mover, etiquetar y reenviar se quedan en este buzón.",
+            "row": {
+                "all": " - en todos los buzones",
+                "only": " - también en {count, plural, one {# buzón más} other {# buzones más}}",
+                "except": " - en todos menos {count}"
+            },
+            "here": "Filtros de tus otros buzones",
+            "from": "de {address}"
         }
     }
 }

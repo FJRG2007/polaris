@@ -2608,6 +2608,8 @@
         "updates": {
             "title": "Connected TVs",
             "latest": "Latest version: {version}",
+            "autoInstall": "TVs on 3.15 or newer install it while idle, or offer it on their Home screen.",
+            "available": "Update available: {version}",
             "noRelease": "No TV update is published yet.",
             "empty": "No TV is connected to your account.",
             "updateAll": "Update all TVs",
