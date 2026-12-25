@@ -28,6 +28,7 @@
 
 import { wifiCardSchema } from "@/lib/chat/message-components";
 import { z } from "zod";
+import { cardPicture, CARD_PICTURE_PATTERN, MAX_CARD_PICTURE_CHARS } from "./card-picture";
 import type { ViewOnceChoice } from "@/lib/chat/view-once-choice";
 import * as core from "@polaris/core";
 import { mediaShapeSchema } from "@/lib/chat/media-shape";
@@ -85,8 +86,9 @@ export type SealedPoll = z.infer<typeof sealedPollSchema>;
 /**
  * A link's card, looked up for the sender before sealing and carried inside
  * the seal (docs/chat-e2ee-mls.md, "Sealed link cards"), so readers draw it
- * without asking the server about the message. No picture: fetching one would
- * tell the server which card each reader looked at.
+ * without asking the server about the message. Its picture is `linkImage`,
+ * beside it: this object is strict, and a page from before that field would not
+ * open a message with one more key in here.
  */
 export const sealedLinkSchema = z
     .object({
@@ -115,6 +117,8 @@ const sealedContent = z
         title: core.chatForumPostFieldsSchema.shape.title.optional(),
         /** The card of the body's first link, when one was made. */
         link: sealedLinkSchema.optional(),
+        /** The card's picture, small (`card-picture.ts`). A reader from before this ignores it. */
+        linkImage: z.string().max(MAX_CARD_PICTURE_CHARS).regex(CARD_PICTURE_PATTERN).optional(),
         /**
          * Passed on from another message (a sealed forward): the content is a copy
          * the forwarder's page made, drawn under "Forwarded" and naming nobody, as
@@ -849,29 +853,38 @@ function contentOf(input: SealedContent): SealedContent {
         ...(input.poll ? { poll: input.poll } : {}),
         ...(input.title ? { title: input.title } : {}),
         ...(input.link ? { link: input.link } : {}),
+        ...(input.link && input.linkImage ? { linkImage: input.linkImage } : {}),
         ...(input.forwarded ? { forwarded: true as const } : {}),
         ...(input.wifi ? { wifi: input.wifi } : {})
     };
 }
 
 /** How long a send waits for its link's card before going without one. */
-const CARD_WAIT_MS = 3_000;
+const CARD_WAIT_MS = 5_000;
 
 /**
  * The card for the first link in `body`, for the seal: asked of the server
  * (`sealedLinkCardAction`), which looks it up as it would for any message and
- * keeps nothing tying it to this one. Null when there is no link, no card may
- * be made here, or it takes longer than `CARD_WAIT_MS` - the message never
- * waits longer than that, and never fails for want of a card.
+ * keeps nothing tying it to this one, with its picture made small here. Null
+ * when there is no link or no card may be made here. The message never waits
+ * longer than `CARD_WAIT_MS` for both, goes with the words alone when only the
+ * picture is late, and never fails for want of either.
  */
-export async function linkCardFor(channelId: string, body: string): Promise<SealedLink | null> {
+export async function linkCardFor(channelId: string, body: string): Promise<Pick<SealedContent, "link" | "linkImage"> | null> {
     const link = core.firstLink(body);
     if (!link) return null;
+    const deadline = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<null>((resolve) => {
+        timer = setTimeout(() => {
+            deadline.abort();
+            resolve(null);
+        }, CARD_WAIT_MS);
+    });
     try {
         const { sealedLinkCardAction } = await import("@/app/(app)/chat/actions");
         const asked = sealedLinkCardAction(channelId, link).then((answer) => answer.preview);
-        const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), CARD_WAIT_MS));
-        const view = await Promise.race([asked, timeout]);
+        const view = await Promise.race([asked, late]);
         if (!view) return null;
         const card = sealedLinkSchema.safeParse({
             url: view.url,
@@ -882,17 +895,21 @@ export async function linkCardFor(channelId: string, body: string): Promise<Seal
             siteName: view.siteName,
             accent: view.accent
         });
-        return card.success ? card.data : null;
+        if (!card.success) return null;
+        const picture = view.hasImage ? await Promise.race([cardPicture(view.id, deadline.signal), late]) : null;
+        return { link: card.data, ...(picture ? { linkImage: picture } : {}) };
     } catch {
         return null;
+    } finally {
+        clearTimeout(timer);
     }
 }
 
 /** `input` with its link's card added, unless it carries one or a poll (whose body is a question). */
 async function withCard<T extends SealedContent & { channelId: string }>(input: T): Promise<T> {
     if (input.link || input.poll) return input;
-    const link = await linkCardFor(input.channelId, input.body);
-    return link ? { ...input, link } : input;
+    const card = await linkCardFor(input.channelId, input.body);
+    return card ? { ...input, ...card } : input;
 }
 
 export interface SealedSendInput extends SealedContent {
@@ -1156,12 +1173,12 @@ export async function editSealedMessage(input: SealedEditInput): Promise<string>
     // An edit rewrites the words; the files the message carries stay, with their keys, and a forum post keeps its title.
     // Its card too while the first link is the same one; a new link gets a new card.
     const kept = before.link && core.firstLink(input.body) === before.link.url ? before.link : undefined;
-    let content = contentOf({ ...input, files: input.files ?? before.files, title: input.title ?? before.title, link: input.link ?? kept });
+    let content = contentOf({ ...input, files: input.files ?? before.files, title: input.title ?? before.title, link: input.link ?? kept, linkImage: input.linkImage ?? (kept && before.linkImage) });
     keep(shown, content);
     try {
         if (!content.link && !content.poll) {
-            const link = await linkCardFor(input.channelId, input.body);
-            if (link) content = { ...content, link };
+            const card = await linkCardFor(input.channelId, input.body);
+            if (card) content = { ...content, ...card };
         }
         const mls = await device();
         await mls.ensureGroup(input.channelId);

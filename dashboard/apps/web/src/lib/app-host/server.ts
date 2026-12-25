@@ -568,7 +568,9 @@ export const serverHost = {
         setApplicationRunning: later(load.deployService, "setApplicationRunning")
     },
     terminalService: {
-        mintConsoleTicket: later(load.terminalService, "mintConsoleTicket")
+        mintConsoleTicket: later(load.terminalService, "mintConsoleTicket"),
+        // Host API 1.12: one program run as root on a registered server, in the terminal.
+        mintHostCommandTicket: later(load.terminalService, "mintHostCommandTicket")
     },
     domainDns: {
         provisionHostnameDns: later(load.domainDns, "provisionHostnameDns")

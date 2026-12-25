@@ -12,6 +12,7 @@ import {
     isNetworkFailure,
     noteRequestFailure,
     noteResponseStatus,
+    noteStreamTrouble,
     probeNow,
     reachability,
     resetReachability
@@ -102,6 +103,57 @@ describe("asking whether Polaris answers", () => {
         // And stops asking once it answers.
         await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
         expect(fetchMock).toHaveBeenCalledTimes(3);
+    });
+
+    it("asks again the moment the app gets an answer, instead of waiting out the backoff", async () => {
+        reply = async () => Promise.reject(new TypeError("Load failed"));
+        noteRequestFailure(new TypeError("Load failed"));
+        await settle();
+        await vi.advanceTimersByTimeAsync(2000 + 4000 + 8000);
+        expect(fetchMock).toHaveBeenCalledTimes(4);
+        expect(reachability().reachable).toBe(false);
+        // Polaris is back: a read the page makes is answered, long before the next
+        // probe (15 s away) would ask.
+        reply = async () => polaris();
+        await vi.advanceTimersByTimeAsync(1000);
+        noteResponseStatus(200);
+        await settle();
+        expect(fetchMock).toHaveBeenCalledTimes(5);
+        expect(reachability()).toMatchObject({ reachable: true, failures: 0, downSince: null });
+    });
+
+    it("asks at most once a second from answers while the probe still fails", async () => {
+        reply = async () => Promise.reject(new TypeError("Load failed"));
+        noteRequestFailure(new TypeError("Load failed"));
+        await settle();
+        for (let at = 0; at < 10; at += 1) noteResponseStatus(200);
+        await settle();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(1000);
+        noteResponseStatus(200);
+        await settle();
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it("asks nothing for an answer while Polaris answers", async () => {
+        noteResponseStatus(200);
+        await settle();
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("takes no stream cut in the background for silence, and asks again in the foreground", async () => {
+        const page = { visibilityState: "hidden" };
+        vi.stubGlobal("document", page);
+        reply = async () => Promise.reject(new TypeError("Load failed"));
+        noteStreamTrouble();
+        noteRequestFailure(new TypeError("Load failed"));
+        await settle();
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(reachability().reachable).toBe(true);
+        page.visibilityState = "visible";
+        noteStreamTrouble();
+        await settle();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
     it("leaves an offline device to the offline banner", async () => {

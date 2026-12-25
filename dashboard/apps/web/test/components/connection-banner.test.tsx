@@ -50,7 +50,9 @@ vi.mock("@/lib/reload-safety", () => ({ safeToReload: () => safe }));
 
 const { BANNER_HEIGHT_VAR, ConnectionBanner, SlowConnectionNotice } =
     await import("@/components/connection-banner");
-const { noteStreamTrouble, probeNow, resetReachability } = await import("@/lib/reachability");
+const { noteResponseStatus, noteStreamTrouble, probeNow, resetReachability } = await import(
+    "@/lib/reachability"
+);
 const { clearUpdateInProgress, markUpdateInProgress } = await import("@/lib/update-in-progress");
 const { moveFragment } = await import("@/lib/local-address");
 
@@ -97,11 +99,12 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-/** Something the app was doing failed, and the probe it starts has answered. */
+/** Something the app was doing failed, and the probe it starts has answered -
+ *  twice when Polaris is silent, since one unanswered probe is not said. */
 async function streamDrops(): Promise<void> {
     await act(async () => {
         noteStreamTrouble();
-        await probeNow();
+        if (!(await probeNow())) await vi.advanceTimersByTimeAsync(2000);
     });
 }
 
@@ -227,7 +230,7 @@ describe("when Polaris itself does not answer", () => {
         await streamDrops();
         answering = true;
         await act(async () => {
-            await vi.advanceTimersByTimeAsync(2000);
+            await vi.advanceTimersByTimeAsync(4000);
         });
         expect(screen.getByRole("status").textContent).toContain("Polaris is back");
         await act(async () => {
@@ -243,7 +246,7 @@ describe("when Polaris itself does not answer", () => {
         answering = true;
         newBuild = true;
         await act(async () => {
-            await vi.advanceTimersByTimeAsync(2000);
+            await vi.advanceTimersByTimeAsync(4000);
         });
         expect(container.textContent).toBe("");
     });
@@ -262,9 +265,43 @@ describe("when Polaris itself does not answer", () => {
         expect(screen.getByRole("status").textContent).toContain("Polaris se está actualizando");
         answering = true;
         await act(async () => {
-            await vi.advanceTimersByTimeAsync(2000);
+            await vi.advanceTimersByTimeAsync(4000);
         });
         expect(screen.getByRole("status").textContent).toContain("Polaris ha vuelto");
+    });
+});
+
+describe("not on a blip (2026-12-25)", () => {
+    it("says nothing for one unanswered probe, as a phone waking its radio makes", async () => {
+        answering = false;
+        const { container } = render(<ConnectionBanner />, { wrapper: MessagesWrapper });
+        await act(async () => {
+            noteStreamTrouble();
+            await probeNow();
+        });
+        expect(container.textContent).toBe("");
+        answering = true;
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(2000);
+        });
+        expect(container.textContent).not.toContain("Can't reach");
+    });
+
+    it("goes the moment the app gets an answer again, not after the backoff", async () => {
+        answering = false;
+        render(<ConnectionBanner />, { wrapper: MessagesWrapper });
+        await streamDrops();
+        // The backoff has grown to minutes' worth of waits.
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(4000 + 8000 + 1000);
+        });
+        expect(screen.getByRole("status").textContent).toContain("Can't reach Polaris");
+        answering = true;
+        await act(async () => {
+            noteResponseStatus(200);
+            await vi.advanceTimersByTimeAsync(0);
+        });
+        expect(screen.getByRole("status").textContent).toContain("Polaris is back");
     });
 });
 

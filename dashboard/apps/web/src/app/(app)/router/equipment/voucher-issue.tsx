@@ -12,7 +12,7 @@ import { DurationField } from "./duration-field";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import type { VoucherView } from "@/lib/router/portal/service";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { MAX_VOUCHER_DEVICES, voucherBatchSchema } from "@/lib/router/portal/schema";
+import { MAX_VOUCHER_DEVICES, MAX_VOUCHERS_PER_BATCH, voucherBatchSchema } from "@/lib/router/portal/schema";
 
 const TIME_LIMITS = [30, 60, 120, 240, 480, 1440, 4320, 10080];
 const DATA_LIMITS = [null, 100, 500, 1024, 5120, 10240];
@@ -33,6 +33,8 @@ export function VoucherIssueForm({
 }) {
     const t = useTranslations("router");
     const ref = { r: routerId, n: networkId };
+    // One code, the usual case; several only when asked for.
+    const [several, setSeveral] = useState(false);
     const [count, setCount] = useState("10");
     const [minutes, setMinutes] = useState<number | null>(null);
     const [megabytes, setMegabytes] = useState<number | null>(null);
@@ -53,7 +55,7 @@ export function VoucherIssueForm({
 
     const batch = voucherBatchSchema.safeParse({
         ...ref,
-        count: Number(count.replace(/\D/g, "")) || 0,
+        count: several ? Number(count.replace(/\D/g, "")) || 0 : 1,
         limitMinutes: minutes,
         limitMegabytes: megabytes,
         devices: Number(devices.replace(/\D/g, "")) || 0,
@@ -98,14 +100,24 @@ export function VoucherIssueForm({
                         );
                 }}
             >
-                <Field id="vc-count" label={`${t("portal.count")} *`}>
-                    <ui.Input
+                <label className="flex min-w-0 items-center gap-2 text-sm sm:col-span-3">
+                    <ui.Switch checked={several} onChange={setSeveral} aria-label={t("portal.several")} />
+                    <span className="min-w-0">{t("portal.several")}</span>
+                </label>
+                {several ? (
+                    <Field
                         id="vc-count"
-                        inputMode="numeric"
-                        value={count}
-                        onChange={(event) => setCount(event.target.value)}
-                    />
-                </Field>
+                        label={`${t("portal.count")} *`}
+                        error={bad("count") ? t("portal.errors.badCount", { max: MAX_VOUCHERS_PER_BATCH }) : null}
+                    >
+                        <ui.Input
+                            id="vc-count"
+                            inputMode="numeric"
+                            value={count}
+                            onChange={(event) => setCount(event.target.value)}
+                        />
+                    </Field>
+                ) : null}
                 <DurationField
                     id="vc-time"
                     label={t("portal.timeLimit")}
@@ -202,7 +214,7 @@ export function VoucherIssueForm({
                     </ui.Button>
                     <ui.Button type="submit" aria-disabled={!batch.success || busy}>
                         <Plus aria-hidden />
-                        {t("portal.issue")}
+                        {several ? t("portal.issue") : t("portal.issueOne")}
                     </ui.Button>
                 </div>
             </form>

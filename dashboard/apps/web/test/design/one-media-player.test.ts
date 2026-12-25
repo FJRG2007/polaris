@@ -38,6 +38,10 @@ const ALLOWED: Readonly<Record<string, readonly [number, string]>> = {
         "live viewer with its own controls, fed by hand (MSE) and swapped between transports"
     ],
     "apps/web/src/app/(app)/chat/call-room.tsx": [1, "a call's live tile"],
+    "apps/web/src/app/tv-show/tv-show-view.tsx": [
+        3,
+        "full screen on a TV, driven by the remote with no pointer: a file, and a shared screen's live video and sound"
+    ],
     "apps/web/src/app/(app)/chat/call-audio.tsx": [1, "a call's sound"],
     "apps/web/src/lib/polar/realtime-link.ts": [1, "a live voice conversation's sound"],
     "apps/web/src/app/(app)/year/slides.tsx": [

@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { markUpdateInProgress } from "@/lib/update-in-progress";
 import { DOWN_BEFORE_MOVE_MS, FAILURES_BEFORE_MOVE } from "@/lib/address-failover";
 import { challengeMessage } from "@polaris/core/instance-fallback";
+import { OFFLINE_ANSWERED_KEY } from "@/components/installed-app";
 
 const HTML = readFileSync(join(__dirname, "../../public/offline.html"), "utf8");
 const SCRIPT = /<script>([\s\S]*)<\/script>/.exec(HTML)?.[1] ?? "";
@@ -72,9 +73,14 @@ function run() {
     new Function("location", SCRIPT)(page);
 }
 
-/** Lets signatures verify, which fake timers do not drive. */
+/** Lets signatures verify, which fake timers do not drive. WebCrypto finishes on
+ *  real time, which a loaded CI runner stretches past any fixed number of turns,
+ *  so this also waits out a short stretch of the clock fake timers leave alone. */
 async function settle() {
-    for (let turn = 0; turn < 20; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+    const until = process.hrtime.bigint() + 30_000_000n;
+    for (let turn = 0; turn < 20 || process.hrtime.bigint() < until; turn += 1) {
+        await new Promise((resolve) => setImmediate(resolve));
+    }
 }
 
 async function pass(ms: number) {
@@ -389,5 +395,87 @@ describe("the way out of the page", () => {
             await pass(8_000);
             expect(page.assign).not.toHaveBeenCalled();
         });
+    });
+});
+
+describe("coming back by itself", () => {
+    // The phone of 2026-12-25: "not reachable" on every reload, while a private
+    // window, which has no service worker, got in.
+    let unregister: ReturnType<typeof vi.fn>;
+
+    beforeEach(() => {
+        unregister = vi.fn(async () => true);
+        vi.stubGlobal("navigator", {
+            language: "en-US",
+            serviceWorker: { getRegistrations: async () => [{ unregister }] }
+        });
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    });
+
+    /** The page drawn for a navigation, then the time its first probe takes. */
+    async function draw() {
+        run();
+        await settle();
+        await pass(3_500);
+        return page;
+    }
+
+    it("leaves the note the app clears once a reload got through", () => {
+        expect(SCRIPT).toContain(`ANSWERED_KEY = "${OFFLINE_ANSWERED_KEY}";`);
+    });
+
+    it("keeps the worker when the app loaded between two offline pages", async () => {
+        vi.stubGlobal("fetch", async () => new Response("<html></html>"));
+        await draw();
+        // The reload reached the app, which clears the note (installed-app.tsx).
+        window.sessionStorage.removeItem(OFFLINE_ANSWERED_KEY);
+        await draw();
+        await settle();
+        expect(unregister).not.toHaveBeenCalled();
+    });
+
+    it("reloads once Polaris answers after one failed navigation, keeping the worker", async () => {
+        vi.stubGlobal("fetch", async () => new Response("<html></html>"));
+        const drawn = await draw();
+        expect(drawn.reload).toHaveBeenCalledOnce();
+        expect(unregister).not.toHaveBeenCalled();
+    });
+
+    it("lets the worker go when the reload after an answer is drawn here again", async () => {
+        vi.stubGlobal("fetch", async () => new Response("<html></html>"));
+        await draw();
+        const again = await draw();
+        await settle();
+        expect(unregister).toHaveBeenCalledOnce();
+        expect(again.reload).toHaveBeenCalledOnce();
+    });
+
+    it("lets it go once, not on every reload that follows", async () => {
+        vi.stubGlobal("fetch", async () => new Response("<html></html>"));
+        await draw();
+        await draw();
+        await settle();
+        const third = await draw();
+        await settle();
+        expect(unregister).toHaveBeenCalledOnce();
+        expect(third.reload).toHaveBeenCalledOnce();
+    });
+
+    it("keeps the worker when a gateway answered for a Polaris that is down", async () => {
+        vi.stubGlobal("fetch", async () => new Response(null, { status: 502 }));
+        const first = await draw();
+        const second = await draw();
+        expect(first.reload).not.toHaveBeenCalled();
+        expect(second.reload).not.toHaveBeenCalled();
+        expect(unregister).not.toHaveBeenCalled();
+    });
+
+    it("keeps the worker when the reload is drawn here long after the answer", async () => {
+        vi.stubGlobal("fetch", async () => new Response("<html></html>"));
+        await draw();
+        await pass(31_000);
+        await draw();
+        await settle();
+        expect(unregister).not.toHaveBeenCalled();
     });
 });

@@ -25,7 +25,6 @@ import {
     takesRegistration,
     takesVouchers,
     voucherBatchSchema,
-    type AccountSubmit,
     type PortalConfig,
     type PortalSubmit
 } from "./schema";
@@ -42,7 +41,7 @@ import {
     type PortalSession
 } from "./hotspot";
 import { OWNED_PREFIX } from "../equipment/reconcile";
-import { signInAccount, type AccountDeps } from "./account-sign-in";
+import type { AccountDeps } from "./account-deps";
 import {
     GRANT_MS,
     openGrant,
@@ -68,8 +67,7 @@ export type PortalRefusalCode =
     | "router"
     | "mode"
     | "account"
-    | "limited"
-    | "code";
+    | "limited";
 
 export class PortalRefusal extends Error {
     constructor(readonly code: PortalRefusalCode) {
@@ -153,7 +151,7 @@ async function deviceAt(target: PortalTarget, address: string): Promise<string> 
  * Ends the remembered account access of a device, for good: somebody was admitted
  * on it after. Only ever for a MAC the router itself reported.
  */
-async function supersede(target: PortalTarget, mac: string, keep: string, now: Date) {
+async function supersede(target: PortalTarget, mac: string, keep: string | null, now: Date) {
     if (!mac) return;
     await prisma.routerPortalGuest.updateMany({
         where: {
@@ -162,7 +160,8 @@ async function supersede(target: PortalTarget, mac: string, keep: string, now: D
             mac,
             userId: { not: null },
             revokedAt: null,
-            id: { not: keep }
+            // A code admits no record of its own, so there is none to keep.
+            ...(keep ? { id: { not: keep } } : {})
         },
         data: { revokedAt: now }
     });
@@ -295,7 +294,7 @@ export async function redeemVoucher(
         await prisma.routerPortalVoucher
             .update({ where: { id: row.id }, data: { firstUsedAt: now } })
             .catch(() => undefined);
-    await supersede(target, await deviceAt(target, address).catch(() => ""), "", now);
+    await supersede(target, await deviceAt(target, address).catch(() => ""), null, now);
     return loginRedirect(target.network.gateway, { name: row.code, password: "" }, input.dst);
 }
 
@@ -339,7 +338,9 @@ async function admitGuest(target: PortalTarget, who: Admission, now: Date): Prom
         console.error("polaris: a captive portal guest could not be given to the router:", error);
         throw new PortalRefusal("router");
     }
-    await prisma.routerPortalGuest.create({
+    // Nobody gets in without the record that says who it was: a failed write takes
+    // the login back off the router before the error is shown.
+    const recorded = prisma.routerPortalGuest.create({
         data: {
             id,
             routerId: target.routerId,
@@ -355,6 +356,14 @@ async function admitGuest(target: PortalTarget, who: Admission, now: Date): Prom
             expiresAt: minutes === null ? null : new Date(now.getTime() + minutes * 60_000)
         }
     });
+    try {
+        await recorded;
+    } catch (error) {
+        await dropUser(target.router, target.server, user.name).catch((dropped) =>
+            console.error("polaris: a captive portal login could not be taken back off the router:", dropped)
+        );
+        throw error;
+    }
     if (who.macSeen) await supersede(target, who.mac, id, now);
     return loginRedirect(target.network.gateway, user, who.dst);
 }
@@ -459,32 +468,6 @@ export async function grantReturn(
     });
     const query = new URLSearchParams({ r: ticket.r, n: ticket.n, g: grant });
     return `http://${target.leg}${PORTAL_PATH}?${query.toString()}`;
-}
-
-export type AccountEntry =
-    | { readonly kind: "redirect"; readonly to: string }
-    | { readonly kind: "code"; readonly challenge: string };
-
-/**
- * The HTTPS half of signing in with an account of this Polaris: the account
- * proves itself and gets a way back to the guest network. `deps` is replaced in
- * tests; nothing here opens a dashboard session.
- */
-export async function enterWithAccount(
-    input: Exclude<AccountSubmit, { action: "session" }>,
-    ticket: PortalTicket,
-    deps?: AccountDeps
-): Promise<AccountEntry> {
-    const target = await portalTarget(ticket.r, ticket.n);
-    if (!target) throw new PortalRefusal("gone");
-    if (target.config.terms !== "" && input.accept !== "on") throw new PortalRefusal("terms");
-    const real = await accountDeps(deps);
-    const outcome = await signInAccount(input, { r: ticket.r, n: ticket.n }, real);
-    if (outcome.kind === "limited") throw new PortalRefusal("limited");
-    if (outcome.kind === "badCode") throw new PortalRefusal("code");
-    if (outcome.kind === "refused") throw new PortalRefusal("account");
-    if (outcome.kind === "code") return { kind: "code", challenge: outcome.challenge };
-    return { kind: "redirect", to: await grantReturn(ticket, outcome.user.id, real) };
 }
 
 /**

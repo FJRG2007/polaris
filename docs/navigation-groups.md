@@ -48,7 +48,7 @@ ungrouped; People, Access and Communication are as they were.
 
 ## Apps rail
 
-Deploy and Marketplace stay ungrouped at the top. Mail server and Network filter
+Deploy and Marketplace stay ungrouped at the top. Mail server
 appear only once installed.
 
 | Screen | Path | Before | After |
@@ -64,7 +64,6 @@ appear only once installed.
 | Cloud servers | `/apps/servers/cloud` | Machines | Machines |
 | Containers | `/apps/containers` | Machines | Machines |
 | Tunnels | `/apps/tunnels` | Machines | Machines |
-| Network filter | `/network-filter` | Operations | Network |
 | Databases | `/apps/databases` | Operations | Data & services |
 | Backups | `/apps/backups` | Operations | Data & services |
 | Mail server | `/mail-server` | Operations | Data & services |
