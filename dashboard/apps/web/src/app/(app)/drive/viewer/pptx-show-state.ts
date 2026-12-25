@@ -53,6 +53,15 @@ export function showCommand(event: ShowKey): ShowCommand | null {
     return null;
 }
 
+/** Half of a press, or a key the browser and the dialog answer themselves. */
+const NOT_A_PRESS = new Set(["Shift", "AltGraph", "CapsLock", "NumLock", "Tab", "Escape"]);
+
+/** Whether a press on the end screen leaves the show: any key but a way back. */
+export function leavesEnd(event: ShowKey, command: ShowCommand | null): boolean {
+    if (command) return !["previous", "first", "none"].includes(command.kind);
+    return !event.ctrlKey && !event.metaKey && !event.altKey && !NOT_A_PRESS.has(event.key);
+}
+
 export function startShow(index: number, total: number): ShowState {
     return { index: Math.min(Math.max(index, 0), total - 1), blank: null, typed: "", laser: false };
 }

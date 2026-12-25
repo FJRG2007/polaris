@@ -317,7 +317,7 @@ export function FileViewer({
                     // a dialog its own size.
                     stepping || fixedFrame(target?.name) ? "h-[90vh]" : "max-h-[90vh]",
                     // A slide is read at the size it is drawn, so a deck takes the window.
-                    target && viewerKind(target.name) === "slides" && "h-[92vh] max-w-[96vw]"
+                    target && viewerKind(target.name) === "slides" && "h-[92vh] max-h-[92vh] max-w-[96vw]"
                 )}
                 onKeyDown={(event) => {
                     if (!stepping) return;

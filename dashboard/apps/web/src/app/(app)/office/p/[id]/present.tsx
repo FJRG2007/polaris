@@ -74,6 +74,8 @@ export function Present({
     const ended = at >= slides.length;
     const slide = slides[at];
 
+    const close = useRef(onClose);
+    close.current = onClose;
     const next = useCallback(() => {
         if (at >= slides.length && !drive.current) close.current();
         else step("next");
@@ -168,7 +170,7 @@ export function Present({
                 // a press on the slide.
                 onClick={(event) => event.stopPropagation()}
                 className={cn(
-                    "absolute bottom-3 start-3 flex items-center gap-1 rounded-lg bg-black/70 p-1 transition-opacity",
+                    "absolute bottom-[calc(0.75rem+var(--safe-bottom))] start-[calc(0.75rem+var(--safe-start))] flex items-center gap-1 rounded-lg bg-black/70 p-1 transition-opacity",
                     controls ? "opacity-100" : "pointer-events-none opacity-0"
                 )}
             >

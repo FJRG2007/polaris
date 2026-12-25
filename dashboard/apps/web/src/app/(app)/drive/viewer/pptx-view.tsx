@@ -61,6 +61,39 @@ const BUILD_WIDTH = 1280;
 /** How far a slide can be enlarged past the size that fits. */
 const ZOOMS = [1, 1.25, 1.5, 2, 3] as const;
 
+/** The most pixels one page's canvas holds, a 4K screen's worth. Past it the
+ *  drawing is stretched: Safari leaves a canvas over its own limit blank. */
+const MAX_CANVAS_PIXELS = 3840 * 2160;
+
+/** The least height a page is given, as a share of the window, when what is
+ *  around it leaves next to nothing. */
+const MIN_PAGE_SHARE = 0.4;
+
+/** The height left for the row of pages in the box that scrolls, beside
+ *  everything else the viewer draws. 0 before there is a layout to read. */
+function roomForPages(root: HTMLElement, track: HTMLElement): number {
+    let frame: HTMLElement | null = root;
+    while (frame && !/auto|scroll/.test(getComputedStyle(frame).overflowY)) frame = frame.parentElement;
+    const first = root.firstElementChild;
+    const last = root.lastElementChild;
+    if (!frame || frame.clientHeight === 0 || !first || !last) return 0;
+    const padding = getComputedStyle(root);
+    const around =
+        last.getBoundingClientRect().bottom -
+        first.getBoundingClientRect().top -
+        track.getBoundingClientRect().height +
+        (parseFloat(padding.paddingTop) || 0) +
+        (parseFloat(padding.paddingBottom) || 0);
+    const above =
+        frame === root
+            ? 0
+            : root.getBoundingClientRect().top - frame.getBoundingClientRect().top + frame.scrollTop;
+    return Math.max(
+        Math.floor(frame.clientHeight - above - around),
+        Math.floor(window.innerHeight * MIN_PAGE_SHARE)
+    );
+}
+
 /** What a reader is told when nothing better is known - the bytes never arrived,
  *  or whatever answered was not this route. */
 const UNREADABLE = "This presentation could not be rendered.";
@@ -100,7 +133,7 @@ export function PptxView({
     const [failed, setFailed] = useState<string | null>(null);
     const [index, setIndex] = useState(0);
     const [width, setWidth] = useState(0);
-    const [viewportHeight, setViewportHeight] = useState(0);
+    const [room, setRoom] = useState(0);
     const trackRef = useRef<HTMLDivElement | null>(null);
     const stripRef = useRef<HTMLDivElement | null>(null);
     const indexRef = useRef(0);
@@ -119,6 +152,16 @@ export function PptxView({
             setFull(rootRef.current !== null && document.fullscreenElement === rootRef.current);
         document.addEventListener("fullscreenchange", changed);
         return () => document.removeEventListener("fullscreenchange", changed);
+    }, []);
+
+    /** Starts the show. The viewer gives back the full screen first: the show is
+     *  drawn outside it, so leaving the show's own would land behind it. */
+    const present = useCallback((at: number): void => {
+        if (!rootRef.current || document.fullscreenElement !== rootRef.current) return setShowing(at);
+        void document
+            .exitFullscreen()
+            .catch(() => undefined)
+            .then(() => setShowing(at));
     }, []);
 
     const zoomBy = useCallback((by: number): void => {
@@ -171,24 +214,26 @@ export function PptxView({
     }, [src, token, local]);
 
     // One measurement drives the deck: the pages are built once and drawn at
-    // whatever width the dialog settles on. The window's height is read too, so
-    // a phone turned sideways shows the whole page instead of its top half.
+    // whatever width the dialog settles on. The height left beside the toolbar
+    // and the strip is read too, so a page never pushes them off the screen.
     useEffect(() => {
         const track = trackRef.current;
-        if (!track) return;
+        const root = rootRef.current;
+        if (!track || !root) return;
         const measure = (): void => {
             if (track.clientWidth > 0) setWidth(track.clientWidth);
-            setViewportHeight(window.innerHeight);
+            setRoom(roomForPages(root, track) || window.innerHeight * 0.75);
         };
         measure();
         const observer = new ResizeObserver(measure);
         observer.observe(track);
+        observer.observe(root);
         window.addEventListener("resize", measure);
         return () => {
             observer.disconnect();
             window.removeEventListener("resize", measure);
         };
-    }, [slides]);
+    }, [slides, full]);
 
     /** Moves the track to a page; a swipe lands in `onScroll` instead. */
     const goTo = useCallback((at: number, smooth = true): void => {
@@ -210,7 +255,7 @@ export function PptxView({
             // or from this one. With another modifier it stays the reload.
             if (event.key === "F5" && !event.ctrlKey && !event.metaKey && !event.altKey) {
                 event.preventDefault();
-                setShowing(event.shiftKey ? indexRef.current : 0);
+                present(event.shiftKey ? indexRef.current : 0);
                 return;
             }
             if (shortcutPressed(event, "viewer.zoomIn")) return zoomBy(1);
@@ -229,7 +274,7 @@ export function PptxView({
         };
         window.addEventListener("keydown", onKeyDown);
         return () => window.removeEventListener("keydown", onKeyDown);
-    }, [slides, goTo, showing, zoomBy]);
+    }, [slides, goTo, showing, zoomBy, present]);
 
     // A new size moves every page, so the row is put back on the current one.
     useEffect(() => {
@@ -264,18 +309,14 @@ export function PptxView({
     const current = Math.min(index, slides.length - 1);
     const first = slides[0]!;
     const ratio = first.heightPx > 0 ? first.widthPx / first.heightPx : 16 / 9;
-    // Never taller than three quarters of the window, so the controls stay on
-    // screen with a phone turned sideways.
-    const drawWidth =
-        width > 0
-            ? Math.floor(Math.min(width, viewportHeight > 0 ? viewportHeight * 0.75 * ratio : width))
-            : 0;
+    const drawWidth = width > 0 ? Math.floor(Math.min(width, room > 0 ? room * ratio : width)) : 0;
     const scale = ZOOMS[zoom]!;
     const shownWidth = Math.floor(drawWidth * scale);
+    const sharpest = Math.floor(Math.sqrt(MAX_CANVAS_PIXELS * ratio) / (window.devicePixelRatio || 1));
     const position = t("pptx.slideOf", { n: current + 1, total: slides.length });
 
     const toggleFull = (): void => {
-        if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+        if (full) void document.exitFullscreen().catch(() => undefined);
         else void rootRef.current?.requestFullscreen?.().catch(() => undefined);
     };
 
@@ -288,12 +329,12 @@ export function PptxView({
             )}
         >
             <div className="flex flex-wrap items-center gap-2">
-                <Button size="sm" onClick={() => setShowing(current)}>
+                <Button size="sm" onClick={() => present(current)}>
                     <Presentation className="size-4 shrink-0" aria-hidden />
                     {t("pptx.present")}
                 </Button>
                 {slides.length > 1 ? (
-                    <Button size="sm" variant="ghost" onClick={() => setShowing(0)}>
+                    <Button size="sm" variant="ghost" onClick={() => present(0)}>
                         <Play className="size-4 shrink-0" aria-hidden />
                         {t("pptx.fromStart")}
                     </Button>
@@ -370,7 +411,13 @@ export function PptxView({
                             {/* The page in view and its neighbors only: a deck of
                                 two hundred must not paint two hundred canvases. */}
                             {drawWidth > 0 && Math.abs(at - current) <= 1 ? (
-                                <SlideThumb slide={slide} images={images} width={shownWidth} />
+                                <ScaledSlide
+                                    slide={slide}
+                                    images={images}
+                                    width={shownWidth}
+                                    // Only the page in view is worth the zoomed resolution.
+                                    drawn={Math.min(at === current ? shownWidth : drawWidth, sharpest)}
+                                />
                             ) : null}
                         </div>
                     </div>
@@ -439,6 +486,28 @@ export function PptxView({
                     }}
                 />
             ) : null}
+        </div>
+    );
+}
+
+/** A page `width` wide, painted `drawn` wide and stretched to fit. */
+function ScaledSlide({
+    slide,
+    images,
+    width,
+    drawn
+}: {
+    slide: RenderSlide;
+    images: Map<string, HTMLImageElement>;
+    width: number;
+    drawn: number;
+}) {
+    return (
+        <div
+            className="origin-top-left"
+            style={{ width: drawn, transform: drawn < width ? `scale(${width / drawn})` : undefined }}
+        >
+            <SlideThumb slide={slide} images={images} width={drawn} />
         </div>
     );
 }

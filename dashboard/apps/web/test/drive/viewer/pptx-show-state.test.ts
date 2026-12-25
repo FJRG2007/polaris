@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { showCommand, startShow, stepShow, type ShowState } from "@/app/(app)/drive/viewer/pptx-show-state";
+import { leavesEnd, showCommand, startShow, stepShow, type ShowState } from "@/app/(app)/drive/viewer/pptx-show-state";
 
 const kind = (key: string, shiftKey = false) => showCommand({ key, shiftKey })?.kind ?? null;
 
@@ -28,6 +28,17 @@ describe("the keys of a presented .pptx", () => {
         expect(kind("F5")).toBe("none");
         expect(kind("Tab")).toBeNull();
         expect(showCommand({ key: "l", ctrlKey: true })).toBeNull();
+    });
+});
+
+describe("the end screen", () => {
+    const leaves = (event: { key: string; ctrlKey?: boolean }) => leavesEnd(event, showCommand(event));
+
+    it("is left by any key but a way back, a bare modifier or one the dialog answers", () => {
+        for (const key of ["a", "q", "PageDown", "Enter", "End", "5"]) expect(leaves({ key })).toBe(true);
+        for (const key of ["PageUp", "ArrowLeft", "Home", "F5", "Shift", "Tab", "Escape"])
+            expect(leaves({ key })).toBe(false);
+        expect(leaves({ key: "Control", ctrlKey: true })).toBe(false);
     });
 });
 

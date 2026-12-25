@@ -14,14 +14,23 @@ import { useEffect, useRef, useState } from "react";
 import type { RenderSlide } from "@polaris/pptx-render";
 import { ShowButton } from "@/components/slides-show/show-button";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { cn, Dialog, DialogContent, DialogTitle } from "@polaris/ui";
-import { showCommand, startShow, stepShow, type ShowCommand } from "./pptx-show-state";
+import { cn, Dialog, DialogContent, DialogTitle, matchShortcut, windowControlsBand } from "@polaris/ui";
+import { leavesEnd, showCommand, startShow, stepShow, type ShowCommand } from "./pptx-show-state";
 import { ChevronLeft, ChevronRight, Maximize, Minimize, Pointer, X } from "lucide-react";
 import { useShowSurface, useSwipeTurn } from "@/components/slides-show/use-show-surface";
 
 const SlideThumb = dynamic(async () => (await import("@polaris/genoffice-slides/slide")).SlideThumb, {
     ssr: false
 });
+
+/** The slide shortcuts an account can move to other keys. */
+const SHORTCUTS: Readonly<Record<string, ShowCommand>> = {
+    "viewer.nextSlide": { kind: "next" },
+    "viewer.previousSlide": { kind: "previous" },
+    "viewer.firstSlide": { kind: "first" },
+    "viewer.lastSlide": { kind: "last" }
+};
+const SHORTCUT_IDS = Object.keys(SHORTCUTS);
 
 export function PptxShow({
     slides,
@@ -99,7 +108,7 @@ export function PptxShow({
                 tabIndex={-1}
                 onOpenAutoFocus={(event) => event.preventDefault()}
                 className={cn(
-                    "inset-0 flex h-dvh max-h-none w-screen max-w-none translate-x-0 translate-y-0 touch-none select-none flex-col overflow-hidden rounded-none border-0 bg-black p-0 text-white outline-none",
+                    "inset-0 flex h-dvh max-h-none w-screen max-w-none translate-x-0 translate-y-0 transform-none touch-none select-none flex-col overflow-hidden rounded-none border-0 bg-black p-0 safe-p-0 text-white outline-none",
                     (!controls || state.laser) && "cursor-none"
                 )}
                 onKeyDown={(event) => {
@@ -109,14 +118,16 @@ export function PptxShow({
                     // A focused control keeps its own Enter and Space.
                     if (event.target instanceof HTMLButtonElement && (event.key === "Enter" || event.key === " "))
                         return;
-                    const command = showCommand(event);
-                    if (!command) return;
-                    event.preventDefault();
-                    // On the end screen any key but a way back leaves.
-                    if (latest.current.index >= total && command.kind !== "previous" && command.kind !== "first") {
-                        if (command.kind !== "none") leave();
+                    // The account's own keys first, then the ones a remote sends.
+                    const moved = matchShortcut(event, SHORTCUT_IDS);
+                    const command = moved ? SHORTCUTS[moved]! : showCommand(event);
+                    if (latest.current.index >= total && leavesEnd(event, command)) {
+                        event.preventDefault();
+                        leave();
                         return;
                     }
+                    if (!command) return;
+                    event.preventDefault();
                     run(command);
                 }}
                 onPointerMove={(event) => {
@@ -133,6 +144,7 @@ export function PptxShow({
                     if (event.button === 0 && !swipe.swiped.current) run({ kind: "next" });
                 }}
             >
+                <div aria-hidden className={windowControlsBand("bg-black")} />
                 <DialogTitle className="sr-only">{t("pptx.showTitle")}</DialogTitle>
                 <div ref={setStage} className="flex min-h-0 flex-1 items-center justify-center">
                     {ended ? (
@@ -166,7 +178,7 @@ export function PptxShow({
                     }}
                     onPointerDown={(event) => event.stopPropagation()}
                     className={cn(
-                        "absolute bottom-3 start-3 flex max-w-[calc(100%-1.5rem)] items-center gap-1 rounded-lg bg-black/70 p-1 transition-opacity focus-within:opacity-100",
+                        "absolute bottom-[calc(0.75rem+var(--safe-bottom))] start-[calc(0.75rem+var(--safe-start))] flex max-w-[calc(100%-1.5rem-var(--safe-left)-var(--safe-right))] items-center gap-1 rounded-lg bg-black/70 p-1 transition-opacity focus-within:opacity-100",
                         controls ? "opacity-100" : "pointer-events-none opacity-0"
                     )}
                 >

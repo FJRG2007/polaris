@@ -61,7 +61,7 @@ export function useShowSurface(surface: HTMLElement | null, onLeave: () => void)
 
     const toggleFull = (): void => {
         if (!surface) return;
-        if (document.fullscreenElement) {
+        if (document.fullscreenElement === surface) {
             windowed.current = true;
             void document.exitFullscreen().catch(() => {
                 windowed.current = false;
