@@ -59,6 +59,7 @@ import {
     awayStep,
     backStep,
     BACK_CHECK_MS,
+    FAILURES_BEFORE_MOVE,
     localNetworkAccess,
     type FailoverStep,
     type LocalNetworkAccess
@@ -243,23 +244,28 @@ export function ConnectionBanner() {
         return () => clearTimeout(timer);
     }, [back]);
 
+    // One unanswered probe is a phone waking its radio or changing networks, not
+    // an outage: said only once the same guard the move to the local network
+    // waits for is met (an update rolling over is said at once, it is expected).
+    const updating = !reach.reachable && updateInProgress();
+    const silent = !reach.reachable && (reach.failures ?? 0) >= FAILURES_BEFORE_MOVE;
     const state = !online
         ? "offline"
-        : !reach.reachable
-          ? updateInProgress()
-              ? "updating"
-              : "unreachable"
-          : home
-            ? "onLocal"
-            : back === "none"
-              ? noInternet
-                  ? "noInternet"
-                  : null
-              : back === "polaris"
-                ? "polarisBack"
-                : back === "domain"
-                  ? "returned"
-                  : "back";
+        : updating
+          ? "updating"
+          : silent
+            ? "unreachable"
+            : home
+              ? "onLocal"
+              : back === "none"
+                ? noInternet
+                    ? "noInternet"
+                    : null
+                : back === "polaris"
+                  ? "polarisBack"
+                  : back === "domain"
+                    ? "returned"
+                    : "back";
     if (state === null) return null;
 
     const good = state === "back" || state === "polarisBack" || state === "returned";
