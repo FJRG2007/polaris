@@ -60,6 +60,7 @@ import {
     originUserAgent,
     originUserAgentBrands,
     originUserAgentPlatform,
+    numberedPasskeyName,
     passkeyNameKey,
     passkeyRelatedOrigins,
     passkeyRelyingPartyId,
@@ -123,16 +124,19 @@ export const MIN_PASSWORD_LENGTH = 10;
  * unregistered, so its endpoints are absent rather than failing halfway.
  *
  * Two things are decided inside the ceremony rather than after it. A credential
- * must arrive named, and named something the account is not already using, since
+ * is stored named, and named something the account is not already using, since
  * the name is the only handle a person has on it when they come to take one away
- * - "Unnamed passkey" three times over is a list nobody can act on. And each
+ * - "Unnamed passkey" three times over is a list nobody can act on. A name the
+ * person typed is refused when it repeats one; a credential that arrives without
+ * one is named by `namePasskey` and numbered until it is unlike the rest. And each
  * assertion stamps the credential it used, so a passkey nobody recognizes can be
  * told apart from one that has simply been forgotten.
  */
 function passkeyPlugin(
     address: string,
     appOrigins: readonly string[] = [],
-    relyingParty?: string
+    relyingParty?: string,
+    namePasskey?: AuthOptions["namePasskey"]
 ): BetterAuthPlugin | null {
     const rpID = relyingParty ?? passkeyRelyingPartyId(address);
     if (!rpID) return null;
@@ -147,9 +151,16 @@ function passkeyPlugin(
         // instance's asset links already vouch for.
         origin: [...origins(address), ...appOrigins],
         registration: {
-            afterVerification: async ({ ctx, user }) => {
-                await assertPasskeyNameFree(user.id, (ctx.body as { name?: unknown })?.name);
-            }
+            afterVerification: async ({ ctx, user, verification }) =>
+                nameNewPasskey(
+                    user.id,
+                    (ctx.body as { name?: unknown })?.name,
+                    {
+                        ...requestOrigin(ctx.headers),
+                        aaguid: verification.registrationInfo?.aaguid ?? null
+                    },
+                    namePasskey
+                )
         },
         authentication: {
             afterVerification: async ({ ctx, clientData }) => {
@@ -158,6 +169,25 @@ function passkeyPlugin(
             }
         }
     }) as BetterAuthPlugin;
+}
+
+/**
+ * The name a credential about to be written is stored under. A typed one is left
+ * to the plugin, once it passed; without one the app's `namePasskey` names it,
+ * numbered until it repeats none of the account's.
+ */
+export async function nameNewPasskey(
+    userId: string,
+    supplied: unknown,
+    origin: Parameters<NonNullable<AuthOptions["namePasskey"]>>[0],
+    namePasskey: AuthOptions["namePasskey"]
+): Promise<{ name: string } | undefined> {
+    if (supplied || !namePasskey) {
+        await assertPasskeyNameFree(userId, supplied);
+        return undefined;
+    }
+    const base = await namePasskey(origin);
+    return { name: numberedPasskeyName(base, await passkeyNameKeys(userId)) };
 }
 
 /**
@@ -181,16 +211,22 @@ async function assertPasskeyNameFree(userId: string, supplied: unknown): Promise
             message: `Keep the name under ${PASSKEY_NAME_MAX} characters.`
         });
     }
-    // Compared in the application rather than by the database: an account holds a
-    // handful of these, and a case-insensitive match is one of the few things the
-    // two engines this schema targets do not spell the same way.
-    const existing = await prisma.passkey.findMany({ where: { userId }, select: { name: true } });
-    const key = passkeyNameKey(name);
-    if (existing.some((row) => row.name && passkeyNameKey(row.name) === key)) {
+    if ((await passkeyNameKeys(userId)).has(passkeyNameKey(name))) {
         throw new APIError("BAD_REQUEST", {
             message: "One of your passkeys is already called that."
         });
     }
+}
+
+/**
+ * The names the account's passkeys hold, as they are compared. In the
+ * application rather than by the database: an account holds a handful of these,
+ * and a case-insensitive match is one of the few things the two engines this
+ * schema targets do not spell the same way.
+ */
+async function passkeyNameKeys(userId: string): Promise<Set<string>> {
+    const rows = await prisma.passkey.findMany({ where: { userId }, select: { name: true } });
+    return new Set(rows.flatMap((row) => (row.name ? [passkeyNameKey(row.name)] : [])));
 }
 
 /**
@@ -794,7 +830,12 @@ function buildPlugins(
         opaqueSignInPlugin(),
         samlSsoPlugin()
     ];
-    const webauthn = passkeyPlugin(address, options.appOrigins?.() ?? [], relyingParty);
+    const webauthn = passkeyPlugin(
+        address,
+        options.appOrigins?.() ?? [],
+        relyingParty,
+        options.namePasskey
+    );
     if (webauthn) plugins.push(webauthn);
     // Registered only when the app can send at all. Whether a channel is
     // nominated right now is the send callback's business.
@@ -898,6 +939,18 @@ export interface AuthOptions {
         text: string;
         html?: string;
     }) => Promise<{ error?: string }>;
+
+    /**
+     * What to call a passkey that arrives without a name, from the authenticator
+     * that made it and the browser that asked. Supplied by the app, which speaks
+     * the reader's language; omitting it keeps a name required.
+     */
+    readonly namePasskey?: (input: {
+        aaguid: string | null;
+        userAgent: string | null;
+        userAgentBrands: string | null;
+        userAgentPlatform: string | null;
+    }) => Promise<string>;
 
     /**
      * How to get a second-factor code to the person signing in. Supplied by the
