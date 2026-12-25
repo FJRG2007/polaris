@@ -562,7 +562,7 @@ export function subjectHref(subject: core.GrantSubject, subjectId: string): stri
         case "agents.artifact":
             return `/polar/artifacts/${subjectId}`;
         case "dns.filter":
-            return "/network-filter";
+            return "/router/filter";
         case "telemetry.project":
             return `/telemetry/${encodeURIComponent(subjectId)}`;
         case "analytics.site":

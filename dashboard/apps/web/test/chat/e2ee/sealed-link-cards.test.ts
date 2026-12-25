@@ -146,11 +146,11 @@ describe("linkCardFor", () => {
         expect(spies.sealedLinkCardAction).not.toHaveBeenCalled();
     });
 
-    it("keeps the card's words and drops its stored id and picture", async () => {
+    it("keeps the card's words and drops its stored id, without a picture when none can be made here", async () => {
         spies.sealedLinkCardAction.mockResolvedValueOnce({ preview: view });
         const card = await sealedChat.linkCardFor(CHANNEL, `look ${URL_}`);
         expect(spies.sealedLinkCardAction).toHaveBeenCalledWith(CHANNEL, URL_);
-        expect(card).toEqual({ url: URL_, target: null, title: "An article", description: "What it says", author: "", siteName: "Example", accent: "#112233" });
+        expect(card).toEqual({ link: { url: URL_, target: null, title: "An article", description: "What it says", author: "", siteName: "Example", accent: "#112233" } });
     });
 
     it("goes without a card that does not parse, fails, or takes too long", async () => {
@@ -161,8 +161,49 @@ describe("linkCardFor", () => {
         vi.useFakeTimers();
         spies.sealedLinkCardAction.mockReturnValueOnce(new Promise(() => undefined));
         const waiting = sealedChat.linkCardFor(CHANNEL, URL_);
-        await vi.advanceTimersByTimeAsync(3_000);
+        await vi.advanceTimersByTimeAsync(5_000);
         expect(await waiting).toBeNull();
+    });
+});
+
+describe("a sealed card's picture", () => {
+    const link = { url: URL_, target: null, title: "An article", description: "", author: "", siteName: "Example", accent: null };
+    const picture = "data:image/jpeg;base64,AAAA";
+    const row = { id: "m1", channelId: CHANNEL, body: "", sealed: true, link: null, preview: null, previewPending: false } as unknown as Parameters<typeof withOpened>[0][number];
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it("is made small by the sender and travels beside the card", async () => {
+        const fetched = vi.fn(async () => ({ ok: true, blob: async () => ({}) }));
+        vi.stubGlobal("fetch", fetched);
+        vi.stubGlobal("createImageBitmap", async () => ({ width: 720, height: 1280, close: () => undefined }));
+        const canvas = { width: 0, height: 0, getContext: () => ({ drawImage: () => undefined }), toDataURL: () => picture };
+        vi.stubGlobal("document", { createElement: () => canvas });
+        spies.sealedLinkCardAction.mockResolvedValueOnce({ preview: view });
+        const card = await sealedChat.linkCardFor(CHANNEL, URL_);
+        expect(card?.linkImage).toBe(picture);
+        expect([canvas.width, canvas.height]).toEqual([270, 480]);
+        expect(fetched).toHaveBeenCalledWith("/api/chat/links/p1/image", expect.anything());
+    });
+
+    it("survives the seal and is drawn without asking the server", () => {
+        const content = sealedChat.decodeSealedContent(sealedChat.encodeSealedContent({ body: URL_, link, linkImage: picture }));
+        const [drawn] = withOpened([row], () => content);
+        expect(drawn.preview).toMatchObject({ id: "", hasImage: true, image: picture });
+    });
+
+    it("refuses anything but a picture's own bytes", () => {
+        const bytes = new TextEncoder().encode(JSON.stringify({ v: 1, body: URL_, link, linkImage: "https://tracker.test/p.jpg" }));
+        expect(sealedChat.decodeSealedContent(bytes)).toBeNull();
+    });
+
+    it("offers the player of a message sealed without a card, only where previews are on", () => {
+        const video = "https://www.tiktok.com/@someone/video/7234567890123456789";
+        const opened = () => ({ body: `look ${video}` });
+        expect(withOpened([{ ...row, sealedPreviews: true }], opened)[0].link).toBe(video);
+        expect(withOpened([row], opened)[0].link).toBeNull();
     });
 });
 

@@ -28,6 +28,10 @@ const PROBE_TIMEOUT_MS = 5000;
 /** The waits between probes while Polaris does not answer, the last repeated. */
 const BACKOFF_MS = [2000, 4000, 8000, 15000, 30000];
 
+/** The least time between two probes started by answers the app got, so a page
+ *  busy with requests while the probe still fails asks at most this often. */
+const ANSWER_PROBE_GAP_MS = 1000;
+
 /** Statuses a proxy answers with on behalf of a server that is not there. */
 const GATEWAY = new Set([502, 503, 504]);
 
@@ -48,6 +52,7 @@ const listeners = new Set<() => void>();
 let probing: Promise<boolean> | null = null;
 let retry: ReturnType<typeof setTimeout> | null = null;
 let attempt = 0;
+let lastProbe = 0;
 
 function set(next: Reachability): void {
     if (
@@ -71,6 +76,9 @@ export function reachability(): Reachability {
 export function subscribeReachability(listener: () => void): () => void {
     if (listeners.size === 0 && typeof window !== "undefined") {
         window.addEventListener("online", onCue);
+        // A page Safari restores from its back-forward cache says so here, not
+        // always with a visibility change.
+        window.addEventListener("pageshow", onCue);
         document.addEventListener("visibilitychange", onCue);
     }
     listeners.add(listener);
@@ -78,13 +86,20 @@ export function subscribeReachability(listener: () => void): () => void {
         listeners.delete(listener);
         if (listeners.size > 0 || typeof window === "undefined") return;
         window.removeEventListener("online", onCue);
+        window.removeEventListener("pageshow", onCue);
         document.removeEventListener("visibilitychange", onCue);
     };
 }
 
 function onCue(): void {
-    if (snapshot.reachable || document.visibilityState === "hidden") return;
+    if (snapshot.reachable || hidden()) return;
     void probeNow();
+}
+
+/** Whether the page is in the background, where a phone freezes it: its live
+ *  streams and requests in flight are cut by the browser, not by Polaris. */
+function hidden(): boolean {
+    return typeof document !== "undefined" && document.visibilityState === "hidden";
 }
 
 /** Whether a thrown error is a request that got no answer, rather than a refusal
@@ -105,9 +120,15 @@ export function noteRequestFailure(error: unknown): void {
     if (isNetworkFailure(error)) noteTrouble();
 }
 
-/** A response came back. A gateway answering for the server is a reason to ask. */
+/** A response came back. A gateway answering for the server is a reason to ask;
+ *  any other answer while Polaris counts as unreachable is a reason to ask again
+ *  now rather than wait out the backoff (up to its last step), so the warning goes
+ *  the moment the app is visibly working again. The probe still decides: a
+ *  captive portal answers too. */
 export function noteResponseStatus(status: number): void {
-    if (GATEWAY.has(status)) noteTrouble();
+    if (GATEWAY.has(status)) return noteTrouble();
+    if (snapshot.reachable || probing || Date.now() - lastProbe < ANSWER_PROBE_GAP_MS) return;
+    void probeNow();
 }
 
 /** A live stream lost its connection. */
@@ -118,6 +139,9 @@ export function noteStreamTrouble(): void {
 function noteTrouble(): void {
     // The device being offline is its own banner, and a probe would only confirm it.
     if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+    // A page in the background loses its streams to the browser; coming back to
+    // the foreground asks again if anything is still failing then.
+    if (hidden()) return;
     // Already unreachable and waiting to ask again: the backoff decides when.
     if (retry) return;
     void probeNow();
@@ -130,6 +154,7 @@ export function probeNow(): Promise<boolean> {
         retry = null;
     }
     probing ??= (async () => {
+        lastProbe = Date.now();
         const answered = await answers();
         probing = null;
         if (answered) {
@@ -180,6 +205,7 @@ export function resetReachability(): void {
     retry = null;
     probing = null;
     attempt = 0;
+    lastProbe = 0;
     snapshot = { reachable: true, recoveries: 0, failures: 0, downSince: null };
     listeners.clear();
 }

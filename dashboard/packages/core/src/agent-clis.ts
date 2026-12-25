@@ -749,6 +749,12 @@ export const AGENT_CLIS: readonly AgentCli[] = [
         // Polaris itself writes (developers.openai.com/codex/hooks). Not probed: a
         // dangerous flag may be left out of `--help`, and a probe would drop it.
         hookArgs: ["--dangerously-bypass-hook-trust"],
+        // Codex offers to update itself on its first screen, and the prompt a
+        // session types lands on that offer: it updates, says "Please restart
+        // Codex" and exits, and the session never leaves Starting. Polaris
+        // installs the tool, so the check is off, as Codex documents for
+        // updates managed elsewhere (developers.openai.com/codex/config-reference).
+        launchArgs: ["-c", "check_for_update_on_startup=false"],
         model: {
             provider: "openai",
             flag: "--model",

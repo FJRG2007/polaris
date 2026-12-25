@@ -33,6 +33,10 @@ that cannot take it.
   validates it and a name resolves through it within 30 s, and puts the old one back otherwise, on Off, and
   when Home finds names no longer resolving. It needs `WRITE_SECURE_SETTINGS`, which the desktop installer
   grants only when its "block ads and trackers" box is ticked; the installer's backup keeps the DNS from before.
+- **Show on TV.** While Home is in front, `ShowInbox` holds one request open at `/api/tv/inbox`. What the linked
+  account sends (a file, their screen) opens in `ShowActivity`, a WebView of `/tv-show` on the same instance. The
+  page holds a two-minute, single-use ticket from the address fragment, exchanged for a cookie that reads that one
+  show; the TV's key never reaches it. Back ends the show. Launchers before versionCode 23 are not offered.
 - **Updates.** A Launcher settings row shows the installed version and the newest on the instance
   (`/api/tv/update`), with Update now. The TV also updates itself (`AutoUpdate`): it checks every 4 hours (Home's minute tick and a
   `JobScheduler` job), and on Android 12+ installs while idle (screen off, screensaver, or Home untouched for

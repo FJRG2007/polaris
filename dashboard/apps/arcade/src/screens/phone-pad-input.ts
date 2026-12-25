@@ -7,6 +7,8 @@
 export interface PadControls {
     /** The on-screen stick, each axis -1..1 (y down is positive, as on a pad). */
     stick: { x: number; y: number };
+    /** The right stick, which looks around. */
+    look: { x: number; y: number };
     /** Steering from tilting the phone, -1..1, or null when tilt is off. */
     tilt: number | null;
     /** Each button 0..1, by its standard index. */
@@ -64,7 +66,10 @@ export function tiltAxis(beta: number | null, gamma: number | null, angle: numbe
 export function padFrame(controls: PadControls): { axes: number[]; buttons: number[] } {
     const x = controls.tilt ?? controls.stick.x;
     const buttons = Array.from({ length: 17 }, (_, i) => clamp(controls.buttons[i] ?? 0, 0, 1));
-    return { axes: [clamp(x), clamp(controls.stick.y), 0, 0], buttons };
+    return {
+        axes: [clamp(x), clamp(controls.stick.y), clamp(controls.look.x), clamp(controls.look.y)],
+        buttons
+    };
 }
 
 /**

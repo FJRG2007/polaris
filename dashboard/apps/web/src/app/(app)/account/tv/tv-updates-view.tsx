@@ -8,11 +8,12 @@
  * Network filter (`tv-preferences.tsx`).
  */
 
+import { TvShowActions } from "./tv-show-actions";
 import { Tv } from "lucide-react";
 import { useEffect, useState } from "react";
 import { runAction } from "@/lib/run-action";
 import { RelativeTime } from "@/components/relative-time";
-import { compareTvVersions, tvTakesUpdates } from "@/lib/tv/version-order";
+import { tvTakesShows, compareTvVersions, tvTakesUpdates } from "@/lib/tv/version-order";
 import { Badge, Button, Card, CardBody, cn, settingType } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { TvFilterReach } from "@/lib/tv/filter-reach";
@@ -308,6 +309,7 @@ function TvUpdateRow({
 }) {
     const t = useTranslations("account");
     const current = upToDate(row, latest);
+    const shows = tvTakesShows(row.versionCode);
     const status = row.update;
     const showStatus = status && (pending(row) || status.state === "failed" || !current);
     // Behind, and no request in progress or failed to say so instead.
@@ -403,6 +405,11 @@ function TvUpdateRow({
                     onAddons={onAddons}
                 />
             </div>
+            {shows ? (
+                <TvShowActions keyId={row.id} name={row.name} />
+            ) : (
+                <p className={settingType.hint}>{t("tv.updates.updateToShow")}</p>
+            )}
         </div>
     );
 }

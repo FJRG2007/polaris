@@ -150,4 +150,5 @@
     <string name="picture_remove_confirm">Quitar</string>
     <string name="picture_removed">Imagen quitada</string>
     <string name="picture_remove_failed">No se pudo quitar la imagen. Vuelve a intentarlo.</string>
+    <string name="polaris_show_failed">Polaris no pudo abrir esto. Pulsa Atrás.</string>
 </resources>

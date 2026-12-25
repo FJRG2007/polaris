@@ -153,4 +153,5 @@
     <string name="picture_remove_confirm">Remove</string>
     <string name="picture_removed">Image removed</string>
     <string name="picture_remove_failed">The image could not be removed. Try again.</string>
+    <string name="polaris_show_failed">Polaris could not open this. Press Back.</string>
 </resources>

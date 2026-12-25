@@ -8,6 +8,8 @@
  * version (`sealedEditedAt`), so one edited since it was opened is opened again.
  */
 
+import * as core from "@polaris/core";
+import { embedFor } from "@/lib/chat/embeds";
 import type { LinkPreviewView } from "@/lib/chat/link-preview";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSealedChatActive } from "./sealed-active";
@@ -99,7 +101,11 @@ export function withOpened(
         changed = true;
         const poll = message.poll && content.poll ? openedPoll(message.poll, content.poll) : message.poll;
         // The card the sender sealed with it: the server attaches none to a sealed row.
-        const card = content.link ? { link: content.link.url, preview: openedCard(content.link), previewPending: false } : {};
+        const card = content.link
+            ? { link: content.link.url, preview: openedCard(content.link, content.linkImage), previewPending: false }
+            : message.sealedPreviews
+              ? playerOnly(content.body)
+              : {};
         const forwarded = content.forwarded ? { sealedForwarded: true } : {};
         // The Wi-Fi card the sender sealed: drawn like the plain one, from what the seal holds.
         const wifi = content.wifi ? { components: [{ type: "wifi" as const, ...content.wifi }] } : {};
@@ -132,9 +138,19 @@ export function withOpened(
     return changed ? out : messages;
 }
 
-/** A sealed link card as the card draws it: no stored id and no picture to ask for. */
-export function openedCard(link: sealedChat.SealedLink): LinkPreviewView {
-    return { id: "", url: link.url, target: link.target, title: link.title, description: link.description, author: link.author, siteName: link.siteName, accent: link.accent, hasImage: false, steam: null };
+/**
+ * A message sealed without a card (it was not ready in time, or predates them)
+ * still offers the player its link has, read from the address alone. Nothing is
+ * asked of the server, which would learn what the reader is looking at.
+ */
+function playerOnly(body: string): { link?: string } {
+    const link = core.firstLink(body);
+    return link && embedFor(link) ? { link } : {};
+}
+
+/** A sealed link card as the card draws it: no stored id, and only the picture the seal holds. */
+export function openedCard(link: sealedChat.SealedLink, image?: string): LinkPreviewView {
+    return { id: "", url: link.url, target: link.target, title: link.title, description: link.description, author: link.author, siteName: link.siteName, accent: link.accent, hasImage: Boolean(image), ...(image ? { image } : {}), steam: null };
 }
 
 /** A sealed poll's answers named from its seal, by position (the server's answer rows hold no words). */

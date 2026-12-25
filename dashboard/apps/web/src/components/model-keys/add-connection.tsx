@@ -283,6 +283,42 @@ export function entryLines(group: ConnectionGroup, singleNote: string): string[]
 }
 
 /**
+ * An entry as a search shows it. A way in found by its own name keeps that
+ * name over the entry's when the maker's does not match: "chatgpt" shows the
+ * ChatGPT plan before and after the catalog files it under OpenAI, instead of
+ * turning into an entry that does not say what was typed. The maker's other
+ * ways stay listed under it (`entryLines`). Pure.
+ */
+export function namedForSearch(group: ConnectionGroup, query: string): ConnectionGroup {
+    const matches = (name: string) =>
+        matchesConnection({ method: "key", slug: "", name, vendor: "" }, query);
+    if (!query.trim() || matches(group.name)) return group;
+    const found = group.ways.find((way) => matches(way.option.name))?.option;
+    return found ? { ...group, name: found.name, logo: found.logo ?? found.slug } : group;
+}
+
+/**
+ * Entries with something besides a key come first - there are a handful of
+ * them, and they are what somebody is most often here for - in the order the
+ * page offers those ways, so the catalog answering only adds entries around
+ * them and never reshuffles them. The rest keep their order. Pure.
+ */
+export function arrangeGroups(
+    groups: readonly ConnectionGroup[],
+    options: readonly ConnectionOption[]
+): ConnectionGroup[] {
+    const offered = new Map(options.map((one, index) => [`${one.method}:${one.slug}`, index]));
+    const rank = (group: ConnectionGroup) =>
+        Math.min(
+            Number.MAX_SAFE_INTEGER,
+            ...group.ways
+                .filter((way) => way.option.method !== "key")
+                .map((way) => offered.get(`${way.option.method}:${way.option.slug}`) ?? Infinity)
+        );
+    return [...groups].sort((a, b) => rank(a) - rank(b));
+}
+
+/**
  * The provider rows that are not also an account or home option. An agent's
  * sign-in is listed twice by the page - as a provider row for the keys table
  * and as the account/home way Add connection offers - and the second one is the
@@ -488,11 +524,10 @@ export function AddConnectionDialog({
         const matching = filtered
             ? []
             : (options ?? []).filter((option) => matchesConnection(option, typed));
-        // What is not a key comes first: there are a handful of them, and they
-        // are what somebody is most often here for.
-        return groupConnections(matching, rows)
-            .filter((group) => inCategory(group, category))
-            .sort((a, b) => Number(isKeyOnly(a)) - Number(isKeyOnly(b)));
+        const found = groupConnections(matching, rows).filter((group) =>
+            inCategory(group, category)
+        );
+        return arrangeGroups(found, options ?? []).map((group) => namedForSearch(group, typed));
     }, [options, typed, rows, category, filtered]);
 
     const entries = useMemo<CatalogEntry[]>(
@@ -763,10 +798,6 @@ export function AddConnectionDialog({
 
 /** The catalog key of the Custom entry: no group's key starts this way. */
 const CUSTOM_KEY = "method:custom";
-
-function isKeyOnly(group: ConnectionGroup): boolean {
-    return group.ways.every((one) => one.option.method === "key");
-}
 
 function wayLabel(t: NamespaceTranslator<"components">, one: Way): string {
     switch (one.option.method) {

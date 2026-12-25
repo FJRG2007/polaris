@@ -238,7 +238,12 @@ export const deckRunSchema = z.object({
     /** A dial's turn, in ticks: negative is anticlockwise. */
     step: z.number().int().min(-50).max(50).optional(),
     /** A dial pushed rather than turned. */
-    push: z.boolean().optional()
+    push: z.boolean().optional(),
+    /** For a toggle: on or off, as the key showed the press going. The press
+     *  then asks for that rather than for the opposite of what is stored, so
+     *  sending it twice, or after a reading the key had not caught up with,
+     *  lands where the person saw it going instead of flipping it back. */
+    on: z.boolean().optional()
 });
 
 export type DeckRunInput = z.infer<typeof deckRunSchema>;
@@ -310,6 +315,7 @@ export async function runDeckAction(
     const sent = app.run.input(options.data, {
         step: input.step,
         push: input.push,
+        on: app.kind === "toggle" ? input.on : undefined,
         current,
         read: raw?.ok ? raw.structured : undefined
     });
@@ -324,6 +330,14 @@ export async function runDeckAction(
     const outcome = await callTool(caller, tool, sent);
     if (!outcome.ok) return { ok: false, message: outcome.message ?? words("deck.errors.refused") };
     const after = app.read ? await readApp(app, options.data, caller) : undefined;
+    // As for core's: the keys of this area are sent again a moment later, so
+    // one whose press timed out, or another key showing the same device,
+    // shows what happened rather than the face it had.
+    void deckChanged(
+        caller.userId,
+        actions.filter((other) => other.app?.area === app.area).map((other) => other.id),
+        true
+    );
     return after ? { ok: true, state: after } : { ok: true };
 }
 

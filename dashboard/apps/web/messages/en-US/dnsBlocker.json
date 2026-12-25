@@ -1,6 +1,6 @@
 {
     "page": {
-        "title": "Network filter",
+        "title": "Filter",
         "description": "Blocks ads, trackers and malware for every device on your network."
     },
     "shared": {
@@ -9,10 +9,10 @@
         "denied": "The network filter was not shared with you"
     },
     "install": {
-        "title": "Network filter is not installed",
-        "body": "Install it to block ads, trackers and malware on every device that uses your network. Installing starts nothing; you turn the filter on afterwards.",
-        "pending": "Installing...",
-        "install": "Install",
+        "title": "The filter is not enabled",
+        "body": "Block ads, trackers and malware on every device that uses your network. Enabling starts nothing; you turn blocking on afterwards.",
+        "pending": "Enabling...",
+        "install": "Enable filter",
         "view": "View in Polaris apps"
     },
     "status": {
@@ -207,7 +207,7 @@
     },
     "errors": {
         "deviceTaken": "That address is already on the device list.",
-        "notInstalled": "Network filter is not installed. Install it from Polaris apps first.",
+        "notInstalled": "The filter is not enabled. Enable it in Router > Filter.",
         "tooLarge": "These rules are too long to apply. Remove some of your own rules and save again.",
         "noAddress": "This machine has no address on your network yet. Check again in a minute.",
         "portTaken": "Another DNS server already answers on port 53 here. Turn it off, then retry.",

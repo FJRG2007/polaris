@@ -43,3 +43,11 @@ export const TV_CATALOG_MIN_CODE = 16;
 export function tvTakesCatalog(versionCode: number | null): boolean {
     return versionCode !== null && versionCode >= TV_CATALOG_MIN_CODE;
 }
+
+/** The first launcher build that opens what somebody sends it to show. */
+export const TV_SHOW_MIN_CODE = 23;
+
+/** Whether a TV can be sent a file or a screen. */
+export function tvTakesShows(versionCode: number | null): boolean {
+    return versionCode !== null && versionCode >= TV_SHOW_MIN_CODE;
+}
