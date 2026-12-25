@@ -107,8 +107,8 @@ export function ReviewOutputFields({
                 <>
                     {titled ? (
                         <div className="min-w-0 border-t border-border pt-4">
-                            <p className="text-sm font-medium">{t("reviewOutput.title")}</p>
-                            <p className="text-xs text-muted-foreground">{t("reviewOutput.intro")}</p>
+                            <p className="text-[0.8125rem] font-medium">{t("reviewOutput.title")}</p>
+                            <p className="text-[0.6875rem] text-muted-foreground">{t("reviewOutput.intro")}</p>
                         </div>
                     ) : null}
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -141,8 +141,8 @@ export function ReviewOutputFields({
                 <>
                     {titled ? (
                         <div className="min-w-0">
-                            <p className="text-sm font-medium">{t("reviewOutput.checksTitle")}</p>
-                            <p className="text-xs text-muted-foreground">{t("reviewOutput.checksIntro")}</p>
+                            <p className="text-[0.8125rem] font-medium">{t("reviewOutput.checksTitle")}</p>
+                            <p className="text-[0.6875rem] text-muted-foreground">{t("reviewOutput.checksIntro")}</p>
                         </div>
                     ) : null}
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -208,8 +208,8 @@ export function ReviewOutputFields({
                 <>
                     {titled ? (
                         <div className="min-w-0">
-                            <p className="text-sm font-medium">{t("reviewOutput.knowledgeTitle")}</p>
-                            <p className="text-xs text-muted-foreground">{t("reviewOutput.knowledgeIntro")}</p>
+                            <p className="text-[0.8125rem] font-medium">{t("reviewOutput.knowledgeTitle")}</p>
+                            <p className="text-[0.6875rem] text-muted-foreground">{t("reviewOutput.knowledgeIntro")}</p>
                         </div>
                     ) : null}
                     <InheritedStrings

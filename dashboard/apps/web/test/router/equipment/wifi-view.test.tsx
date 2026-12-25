@@ -8,6 +8,7 @@
 
 import { MessagesWrapper } from "../../setup/i18n";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { wifiFileText } from "@/lib/router/equipment/wifi-file";
 import { NO_WIFI_FILTER, wifiRows } from "@/lib/router/equipment/wifi-rows";
 import { blankNetwork, type RouterNetwork } from "@/lib/router/equipment/networks";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -91,8 +92,11 @@ vi.mock("@/app/(app)/router/equipment/actions", () => ({
         passwordsKept: readKept
     })),
     readWanPlanAction: vi.fn(async () => ({ wan: { lines: [] } })),
+    listApGroupsAction: () => apGroups(),
     applyNetworkPlanAction: (input: unknown) => applied(input)
 }));
+
+const apGroups = vi.fn(async (): Promise<object> => ({ groups: [], missed: false }));
 
 // Sharing a network is a server action that reads the session; the table only opens its dialog.
 vi.mock("@/app/(app)/router/wifi/share-actions", () => ({
@@ -146,6 +150,8 @@ vi.mock("@/app/(app)/router/equipment/network-dialog", () => ({
 }));
 
 const { WifiSection } = await import("@/app/(app)/router/wifi/wifi-view");
+// The picker is loaded on demand; loaded here, a slow machine does not time out waiting for it.
+await import("@/components/file-picker/choose-files-dialog");
 
 beforeEach(() => {
     readPlan = PLAN;
@@ -398,6 +404,7 @@ describe("the row menu", () => {
             "Pause",
             "Schedule hours",
             "Duplicate",
+            "Export",
             "Connected devices",
             "Disconnect everyone",
             "Change password",
@@ -453,6 +460,134 @@ describe("the row menu", () => {
         );
         expect(await screen.findByText("editing Home 2")).toBeTruthy();
         expect(applied).not.toHaveBeenCalled();
+    });
+
+    it("exports one network to a file", async () => {
+        const saved: Blob[] = [];
+        URL.createObjectURL = (blob: Blob | MediaSource) => (saved.push(blob as Blob), "blob:x");
+        URL.revokeObjectURL = () => undefined;
+        const click = vi
+            .spyOn(HTMLAnchorElement.prototype, "click")
+            .mockImplementation(() => undefined);
+        open();
+        fireEvent.click(
+            within(await menuOf("Home Wi-Fi")).getByRole("menuitem", { name: "Export" })
+        );
+        expect(saved).toHaveLength(1);
+        expect(click).toHaveBeenCalledTimes(1);
+        click.mockRestore();
+        expect(saved[0]!.type).toBe("application/json");
+    });
+
+    /** Picks a file off this computer in the shared picker the dialog opens. */
+    const choose = async (dialog: HTMLElement, body: string) => {
+        fireEvent.click(within(dialog).getByRole("button", { name: "Choose file" }));
+        const input = await waitFor(() => {
+            const found = document.querySelector('input[type="file"]');
+            expect(found).toBeTruthy();
+            return found!;
+        });
+        fireEvent.change(input, {
+            target: {
+                files: [Object.assign(new File([body], "wifi.json"), { text: async () => body })]
+            }
+        });
+        await waitFor(() => expect(document.querySelector('input[type="file"]')).toBeNull());
+    };
+
+    it("imports a file: asks for each password, then applies the plan with them", async () => {
+        const text = wifiFileText(wifiRows(PLAN as never, "", NO_WIFI_FILTER).slice(0, 1));
+        open();
+        const trigger = await screen.findByRole("button", { name: "Import and export" });
+        fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Import" }));
+        const dialog = await screen.findByRole("dialog");
+        await choose(dialog, "not a file of ours");
+        expect(
+            await within(dialog).findByText("This is not a Wi-Fi file exported from Polaris.")
+        ).toBeTruthy();
+        await choose(dialog, text);
+        // Its name, VLAN and subnet are taken by the network it came from.
+        expect(await within(dialog).findByText("Home Wi-Fi 2")).toBeTruthy();
+        const send = within(dialog).getByRole("button", { name: "Import 1 network" });
+        fireEvent.click(send);
+        expect(applied).not.toHaveBeenCalled();
+        fireEvent.change(within(dialog).getByLabelText(/Wi-Fi password/), {
+            target: { value: "a long enough one" }
+        });
+        fireEvent.click(send);
+        await waitFor(() => expect(applied).toHaveBeenCalledTimes(1));
+        const added = sentPlan(0).networks.at(-1)!;
+        expect(added.wifi?.ssid).toBe("Home Wi-Fi 2");
+        expect(JSON.stringify(applied.mock.calls[0]![0])).toContain("a long enough one");
+    });
+
+    const importing = async (text: string) => {
+        open();
+        const trigger = await screen.findByRole("button", { name: "Import and export" });
+        fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Import" }));
+        const dialog = await screen.findByRole("dialog");
+        await choose(dialog, text);
+        return dialog;
+    };
+
+    it("warns of a portal and access point groups that do not come in", async () => {
+        const guests = {
+            ...GUESTS,
+            portal: { mode: "codes" },
+            wifi: { ...GUESTS.wifi!, apGroups: ["floor1"] }
+        };
+        const dialog = await importing(wifiFileText([guests] as never));
+        expect(await within(dialog).findByText(/Its guest portal is not in the file/)).toBeTruthy();
+        expect(
+            await within(dialog).findByText(/every access point will broadcast it/)
+        ).toBeTruthy();
+    });
+
+    it("holds a network back while its access point groups cannot be read", async () => {
+        apGroups.mockResolvedValueOnce({ groups: [], missed: true });
+        const floor = { ...HOME, wifi: { ...HOME.wifi!, security: "open", apGroups: ["floor1"] } };
+        const dialog = await importing(wifiFileText([floor] as never));
+        const again = await within(dialog).findByRole("button", { name: "Try again" });
+        expect(within(dialog).queryByText(/every access point will broadcast it/)).toBeNull();
+        const send = within(dialog).getByRole("button", { name: "Import 1 network" });
+        fireEvent.click(send);
+        expect(applied).not.toHaveBeenCalled();
+        apGroups.mockResolvedValueOnce({
+            groups: [{ id: "floor1", name: "Floor 1", devices: 2 }],
+            missed: false
+        });
+        fireEvent.click(again);
+        await waitFor(() => expect(send.getAttribute("aria-disabled")).toBe("false"));
+        fireEvent.click(send);
+        await waitFor(() => expect(applied).toHaveBeenCalledTimes(1));
+        expect(sentPlan(0).networks.at(-1)!.wifi?.apGroups).toEqual(["floor1"]);
+    });
+
+    it("draws only part of a file of hundreds of networks", async () => {
+        const many = Array.from({ length: 400 }, (_, index) => ({
+            ...HOME,
+            vlan: 100 + index,
+            cidr: `10.${100 + (index >> 8)}.${index % 256}.0/24`,
+            gateway: `10.${100 + (index >> 8)}.${index % 256}.1`,
+            wifi: { ...HOME.wifi!, ssid: `Room ${index}` }
+        }));
+        const dialog = await importing(wifiFileText(many as never));
+        expect(await within(dialog).findByText("Room 0")).toBeTruthy();
+        expect(within(dialog).getByRole("button", { name: "Import 400 networks" })).toBeTruthy();
+        expect(within(dialog).getAllByRole("listitem").length).toBeLessThan(60);
+    });
+
+    it("cannot export an imported network the router refused", async () => {
+        applied.mockImplementationOnce(async () => ({ error: "The router said no" }));
+        const open = { ...HOME, wifi: { ...HOME.wifi!, ssid: "Lobby", security: "open" } };
+        const dialog = await importing(wifiFileText([open] as never));
+        fireEvent.click(await within(dialog).findByRole("button", { name: "Import 1 network" }));
+        expect(await screen.findByText("The router said no")).toBeTruthy();
+        const item = within(await menuOf("Lobby")).getByRole("menuitem", { name: /Export/ });
+        expect(item.getAttribute("aria-disabled")).toBe("true");
+        expect(item.textContent).toContain("The router does not have it yet");
     });
 
     it("saves weekly hours through the apply", async () => {

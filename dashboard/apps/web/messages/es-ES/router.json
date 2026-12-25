@@ -385,14 +385,17 @@
             "changed": "Ese dispositivo informa ahora desde una dirección distinta de la que confirmaste. Revisa la lista y vuelve a intentarlo.",
             "clientNoAddress": "Este dispositivo aún no tiene dirección. Espera a que se conecte y vuelve a intentarlo.",
             "clientNoNetwork": "Su dirección no está en una red con DHCP que gestione Polaris. Añade antes la red en Equipos de red.",
-            "clientProtected": "Es el router, un punto de acceso o la máquina donde corre Polaris. Bloquearlo o frenarlo dejaría la red sin servicio.",
+            "clientProtected": "Es el router, un punto de acceso o la máquina donde corre Polaris. Banearlo o frenarlo dejaría la red sin servicio.",
             "clientAlreadyFixed": "Este dispositivo ya tiene una dirección fija puesta en el propio router, que Polaris no toca.",
             "clientRefused": "Esa dirección fija no es válida para su red. Revisa la lista de redes.",
-            "clientTooMany": "Ya hay demasiados dispositivos bloqueados o limitados. Libera alguno antes.",
+            "clientTooMany": "Ya hay demasiados dispositivos baneados o limitados. Libera alguno antes.",
             "clientSelf": "Es el dispositivo que usas. Confirma antes para dejarlo sin red.",
             "policyMissing": "Esa política ya no existe. Recarga e inténtalo de nuevo.",
             "policyTooMany": "Ya hay demasiadas políticas. Elimina una antes.",
-            "policyName": "Otra política ya tiene ese nombre."
+            "policyName": "Otra política ya tiene ese nombre.",
+            "clientAlreadyOut": "Este equipo ya está baneado o aislado.",
+            "clientNoClock": "No se pudo leer el reloj del router, así que nada pondría fin al aislamiento. Prueba en un momento.",
+            "clientWifiDown": "El controlador Wi-Fi no respondió, así que el equipo sigue baneado. Comprueba que está encendido y prueba otra vez."
         },
         "networksHint": "Cada red tiene su VLAN, sus direcciones y su DHCP en el router, y su Wi-Fi en cada controlador de puntos de acceso.",
         "networkTitle": "Red",
@@ -692,6 +695,82 @@
             "failed": "El router está listo, pero Polaris no pudo unirse a las redes. Aplica de nuevo para reintentar."
         },
         "legUpdate": "Actualizar",
+        "starlink": {
+            "title": "Starlink",
+            "description": "La antena, leída desde su propia dirección en la red del router de Starlink.",
+            "stale": "La antena no responde. Se muestra lo que dijo {time}.",
+            "state": "Estado",
+            "states": {
+                "connected": "Conectada",
+                "searching": "Buscando satélites"
+            },
+            "uptime": "En marcha",
+            "firmware": "Firmware",
+            "hardware": "Hardware",
+            "obstruction": "Obstrucción",
+            "obstructedNow": "bloqueo actual",
+            "latency": "Latencia",
+            "drop": "Pérdida",
+            "down": "Bajada",
+            "up": "Subida",
+            "ethernet": "Enlace Ethernet",
+            "alerts": "Avisos",
+            "noAlerts": "La antena no tiene avisos.",
+            "alertNames": {
+                "motorsStuck": "Motor atascado",
+                "thermalShutdown": "Apagada por calor",
+                "thermalThrottle": "Limitada por calor",
+                "unexpectedLocation": "Fuera de su ubicación",
+                "mastNotNearVertical": "Mástil no vertical",
+                "slowEthernetSpeeds": "Enlace Ethernet lento",
+                "slowEthernetSpeeds100": "Ethernet a 100 Mbps",
+                "roaming": "Itinerante",
+                "installPending": "Instalación pendiente",
+                "isHeating": "Derrite nieve",
+                "powerSupplyThermalThrottle": "Fuente demasiado caliente",
+                "isPowerSaveIdle": "En reposo de ahorro",
+                "dbfTelemStale": "Haz sin datos",
+                "lowMotorCurrent": "Motor sin fuerza",
+                "lowerSignalThanPredicted": "Señal menor de la esperada",
+                "obstructionMapReset": "Mapa reiniciado",
+                "dishWaterDetected": "Agua en la antena",
+                "routerWaterDetected": "Agua en el router",
+                "upsuRouterPortSlow": "Puerto lento",
+                "noEthernetLink": "Sin enlace Ethernet"
+            },
+            "outages": "Cortes y reinicios",
+            "outagesEmpty": "La antena no ha registrado ningún corte desde que Polaris la vigila.",
+            "outage": "Corte: {cause}",
+            "reboot": "Reiniciada",
+            "causes": {
+                "unknown": "sin causa clara",
+                "booting": "el arranque",
+                "stowed": "antena recogida",
+                "thermalShutdown": "calor",
+                "noSchedule": "sin plan",
+                "noSats": "sin satélites",
+                "obstructed": "obstrucción",
+                "noDownlink": "sin bajada",
+                "noPings": "sin respuesta",
+                "actuatorActivity": "movimiento",
+                "cableTest": "prueba cable",
+                "sleeping": "reposo",
+                "skySearch": "búsqueda",
+                "inhibitRf": "RF inhibida"
+            },
+            "span": {
+                "seconds": "{seconds} s",
+                "minutes": "{minutes} min",
+                "minutesSeconds": "{minutes} min {seconds} s",
+                "hours": "{hours} h",
+                "hoursMinutes": "{hours} h {minutes} min",
+                "days": "{days} d",
+                "daysHours": "{days} d {hours} h"
+            },
+            "mbps": "{value} Mbps",
+            "ms": "{value} ms",
+            "percent": "{value}%"
+        },
         "system": {
             "title": "Sistema",
             "tabs": {
@@ -987,14 +1066,45 @@
                 "devices": "Ver dispositivos",
                 "disconnect": "Desconectar a todos",
                 "changePassword": "Cambiar contraseña",
-                "delete": "Eliminar red"
+                "delete": "Eliminar red",
+                "export": "Exportar"
             },
             "reasons": {
+                "unsaved": "El router aún no la tiene",
                 "noPassword": "Reescribe antes la contraseña en Editar",
                 "full": "El router tiene el máximo de redes",
                 "off": "La red está apagada",
                 "places": "Places usa esta red",
                 "busy": "Se está aplicando un cambio"
+            }
+        },
+        "file": {
+            "menu": "Importar y exportar",
+            "import": "Importar",
+            "exportAll": "Exportar todo",
+            "exported": "Guardado en un archivo, sin claves"
+        },
+        "import": {
+            "title": "Importar redes Wi-Fi",
+            "body": "Elige un archivo exportado de Polaris. Nunca lleva contraseñas, así que pon una a cada red.",
+            "choose": "Elegir archivo",
+            "include": "Importar {name}",
+            "renamed": "Ese nombre ya existe aquí, así que entra con este.",
+            "moved": "Su VLAN o subred ya se usa aquí: recibe otras libres y pierde sus direcciones fijas.",
+            "noRoom": "Su VLAN o subred ya se usa aquí y no queda otra libre: no puede entrar.",
+            "groupsLost": {
+                "some": "Aquí faltan algunos de sus grupos de puntos de acceso: entra sin ellos.",
+                "all": "Aquí no están sus grupos de puntos de acceso: la emitirán todos."
+            },
+            "hadPortal": "El archivo no lleva su portal de invitados. Quien se una se lo salta hasta que lo configures.",
+            "checking": "Comprobando los grupos",
+            "groupsUnread": "El controlador Wi-Fi no respondió y no se sabe en qué puntos de acceso van estas redes. Prueba otra vez, o apaga las limitadas a algunos puntos de acceso.",
+            "confirm": "{count, plural, =0 {Importar} one {Importar # red} other {Importar # redes}}",
+            "problems": {
+                "notOurs": "No es un archivo Wi-Fi exportado de Polaris.",
+                "newer": "El archivo es de un Polaris más nuevo. Actualiza este.",
+                "invalid": "Este archivo tiene ajustes no válidos.",
+                "invalidNamed": "La red {name} de este archivo tiene ajustes no válidos."
             }
         }
     },
@@ -1056,7 +1166,7 @@
         "noRouterBody": "Añade uno en Equipos de red y sus dispositivos aparecen aquí.",
         "goEquipment": "Equipos de red",
         "limited": "El router no compartió todas las listas, así que puede faltar algún dispositivo o dato.",
-        "blockedBadge": "Bloqueado",
+        "blockedBadge": "Baneado",
         "limitedBadge": "Limitado",
         "actions": {
             "title": "Acciones",
@@ -1065,12 +1175,12 @@
             "nameHint": "Se guarda en Polaris y se muestra donde aparezca este dispositivo.",
             "save": "Guardar",
             "saved": "Guardado",
-            "block": "Bloquear equipo",
-            "unblock": "Desbloquear equipo",
-            "blockTitle": "¿Bloquear este dispositivo?",
-            "blockBody": "No llegará a internet, al router ni a otras redes hasta que lo desbloquees. Los dispositivos del mismo switch podrán seguir hablando entre sí.",
-            "blocked": "Equipo bloqueado",
-            "unblocked": "Equipo desbloqueado",
+            "block": "Banear",
+            "unblock": "Quitar baneo",
+            "blockTitle": "¿Banear este equipo?",
+            "blockBody": "Se queda sin internet, sin router y sin otras redes hasta que le quites el baneo. Tampoco puede volver a un Wi-Fi de tu controlador UniFi. Por cable o en otro Wi-Fi, aún puede hablar con los equipos de su misma red.",
+            "blocked": "Equipo baneado",
+            "unblocked": "Baneo quitado",
             "fixedMake": "Fijar dirección",
             "fixedRelease": "Liberar dirección",
             "fixedMade": "La dirección ahora es fija",
@@ -1165,11 +1275,17 @@
             "iot": "Equipo smart",
             "unknown": "Sin identificar"
         },
+        "wifiMissed": {
+            "title": "El controlador Wi-Fi no lo aplicó",
+            "banned": "El router ha baneado el equipo, pero aún podría entrar al Wi-Fi. Cuando el controlador funcione, quita el baneo y vuelve a ponerlo.",
+            "unbanned": "El router deja pasar el equipo, pero el Wi-Fi aún podría rechazarlo. Cuando el controlador funcione, banéalo y quita el baneo."
+        },
         "self": {
             "title": "Es el dispositivo que usas",
-            "blockBody": "Bloquearlo te deja sin red, y sin Polaris si lo abres a través de este router. Sigue solo si puedes deshacerlo desde otro sitio.",
+            "blockBody": "Banearlo te deja sin red, y sin Polaris si lo abres a través de este router. Sigue solo si puedes deshacerlo desde otro sitio.",
             "restrictBody": "Esta restricción afecta al dispositivo que usas ahora. Puedes perder la conexión mientras esté activa.",
-            "confirm": "Aplicar igual"
+            "confirm": "Aplicar igual",
+            "kickBody": "Te desconectarás un momento, y Polaris contigo si lo abres a través de este router."
         },
         "access": {
             "title": "Acceso",
@@ -1190,7 +1306,7 @@
             "scopeHints": {
                 "internet": "Sin internet. La red local sigue funcionando.",
                 "destinations": "No llega a las direcciones de abajo. Todo lo demás funciona.",
-                "everything": "No alcanza nada a través del router, como un bloqueo que admite horario."
+                "everything": "No alcanza nada a través del router, como un baneo que admite horario."
             },
             "destinations": "Direcciones a bloquear",
             "destinationsHint": "Direcciones o rangos IPv4, hasta 8, una por línea. El tráfico IPv6 no coincide.",
@@ -1249,11 +1365,51 @@
             "deleteTitle": "¿Eliminar {name}?",
             "deleteBody": "{count, plural, one {# dispositivo pierde} other {# dispositivos pierden}} su restricción y límite de velocidad.",
             "deleted": "Política eliminada"
+        },
+        "kick": {
+            "action": "Expulsar",
+            "title": "¿Expulsar a {name}?",
+            "body": "Se desconecta ahora y puede volver por sí solo.",
+            "confirm": "Expulsar",
+            "offline": "No está conectado",
+            "done": {
+                "wifi": "Expulsado del Wi-Fi. Puede volver.",
+                "minute": "Sin red durante un minuto; luego vuelve."
+            }
+        },
+        "timeout": {
+            "action": "Aislar",
+            "end": "Dejar volver",
+            "badge": "Aislado",
+            "until": "Aislado hasta {when}",
+            "title": "Aislar a {name}",
+            "body": "Se queda sin internet y sin otras redes hasta que pase el tiempo. El router lo deja volver, aunque Polaris esté apagado.",
+            "length": "Durante",
+            "own": "Otro",
+            "unit": "Unidad",
+            "bad": "Usa un número entero, hasta un año.",
+            "confirm": "Aislar",
+            "done": "Equipo aislado",
+            "ended": "Ya no está aislado",
+            "self": "Es el dispositivo que usas. Te quedas sin conexión, y quizá sin Polaris, hasta que pase el tiempo.",
+            "usual": {
+                "1": "1 minuto",
+                "5": "5 minutos",
+                "10": "10 minutos",
+                "60": "1 hora",
+                "1440": "1 día",
+                "10080": "1 semana"
+            },
+            "units": {
+                "minutes": "Minutos",
+                "hours": "Horas",
+                "days": "Días"
+            }
         }
     },
     "portal": {
         "on": "Portal cautivo",
-        "onHint": "Los invitados ven primero una página web y solo tienen internet después de registrarse o introducir un código. Polaris tiene una dirección en esta red para la página.",
+        "onHint": "Los invitados ven primero una página web y solo tienen internet tras entrar, registrarse o usar un código. Polaris tiene una dirección en esta red para la página.",
         "mode": "Acceso con",
         "modes": {
             "register": "Registro",
@@ -1262,11 +1418,11 @@
         },
         "modeHints": {
             "register": "Nombre, correo o teléfono y aceptar las condiciones.",
-            "voucher": "Un código que reparte el personal, con su propio límite de tiempo y datos.",
+            "voucher": "Un código que reparte el personal, o una cuenta de este Polaris.",
             "both": "El invitado elige. Los códigos permiten al personal fijar límites propios."
         },
-        "session": "Tiempo conectado tras registrarse",
-        "sessionHint": "Tiempo total conectado. Cuando se acaba, el invitado se registra de nuevo.",
+        "session": "Tiempo conectado tras entrar",
+        "sessionHint": "Tiempo total conectado. Cuando se acaba, el invitado entra o se registra de nuevo.",
         "units": {
             "m": "{n} min",
             "h": "{n} h",
@@ -1291,6 +1447,9 @@
         "count": "Cuántos",
         "timeLimit": "Tiempo de uso",
         "dataLimit": "Datos",
+        "devices": "Equipos",
+        "devicesHint": "Conectados a la vez con un mismo código.",
+        "upToDevices": "hasta {count} equipos",
         "noLimit": "Sin límite",
         "validFor": "Duración",
         "validForHint": "Días desde ahora en los que aún se puede introducir el código.",
@@ -1304,20 +1463,21 @@
         "code": "código",
         "validUntil": "hasta {date}",
         "revoke": "Revocar",
-        "revokeVoucherTitle": "¿Revocar este código?",
-        "revokeVoucherBody": "Deja de funcionar y se desconecta a quien lo esté usando.",
+        "revokeVoucherTitle": "¿Revocar códigos ({count})?",
+        "revokeVoucherBody": "Dejan de funcionar y se desconecta a quien esté conectado con ellos.",
         "status": {
             "unused": "Sin usar",
-            "used": "Usado",
+            "used": "En uso",
             "expired": "Caducado",
             "revoked": "Revocado",
-            "scheduled": "No ha empezado"
+            "scheduled": "No ha empezado",
+            "spent": "Agotado"
         },
         "sessionsUnreachable": "El router no respondió, así que no se puede mostrar quién está conectado.",
         "noSessions": "Nadie está conectado por el portal.",
         "endSession": "Desconectar",
         "endSessionTitle": "¿Desconectar este dispositivo?",
-        "endSessionBody": "Se queda sin conexión y su código o registro deja de funcionar.",
+        "endSessionBody": "Se queda sin conexión y su código o registro deja de funcionar, en todos los equipos que lo usen.",
         "noGuests": "Nadie se ha registrado todavía.",
         "endGuest": "Cortar acceso",
         "endGuestTitle": "¿Terminar el acceso de este invitado?",
@@ -1329,9 +1489,12 @@
         "errors": {
             "invalid": "Revisa los campos marcados.",
             "gone": "Esa red ya no tiene portal. Recarga para ver la lista actual.",
+            "badDevices": "Usa un número entero de 1 a {max}.",
             "badLength": "Usa una duración de al menos 1 minuto.",
             "sourceUnread": "No se pudo leer esa fuente. Inténtalo de nuevo en un momento.",
-            "badStart": "Elige un inicio válido."
+            "badStart": "Elige un inicio válido.",
+            "badContact": "Escribe un correo o un teléfono.",
+            "badDays": "Usa un número entero de días."
         },
         "access": "Quién puede entrar",
         "accesses": {
@@ -1339,9 +1502,11 @@
             "accounts": "Solo cuentas de este Polaris"
         },
         "accessHints": {
-            "anyone": "El invitado da un nombre y un correo o teléfono.",
-            "accounts": "El invitado entra con el correo y la contraseña de su cuenta, y un código si su cuenta lo pide. Las llaves de acceso no funcionan en la página del portal."
+            "anyone": "El invitado da nombre y correo o teléfono, o entra con su cuenta.",
+            "accounts": "Registrarse exige una cuenta de este Polaris. Los códigos siguen valiendo. Un equipo que ya entró vuelve sin preguntar."
         },
+        "signInAt": "Las cuentas entran en https://{host}. Debe abrirse desde esta Wi-Fi.",
+        "signInOff": "Entrar con cuenta está apagado: falta un dominio público. Añádelo en Admin > Dominios.",
         "sessionNoEnd": "Sin final: quien se registra sigue conectado hasta que lo quites.",
         "custom": {
             "option": "Duración exacta",
@@ -1367,7 +1532,51 @@
         "startsOn": "desde {date}",
         "slotsFrom": "Crear un código por cada franja próxima de {name}, válido desde su inicio hasta su fin.",
         "slotsMake": "Crear códigos",
-        "slotsMade": "{count, plural, one {# código creado} other {# códigos creados}}"
+        "slotsMade": "{count, plural, one {# código creado} other {# códigos creados}}",
+        "assignedTo": "Asignado a",
+        "contact": "Correo o teléfono",
+        "back": "Volver",
+        "save": "Guardar",
+        "edit": "Editar",
+        "search": "Buscar códigos, personas o notas",
+        "allStatuses": "Todo estado",
+        "selectAll": "Elegir todos",
+        "selectNamed": "Elegir {code}",
+        "selection": "Códigos elegidos",
+        "noMatch": "Ningún código coincide.",
+        "exportCsv": "Exportar CSV",
+        "copy": "Copiar",
+        "copied": "Códigos copiados: {count}.",
+        "nothingToPrint": "Ningún código elegido sigue activo.",
+        "tooMany": "Elige como máximo {max} códigos a la vez.",
+        "extendDays": "Días a sumar",
+        "deleteVoucherTitle": "¿Eliminar códigos ({count})?",
+        "deleteVoucherBody": "Sus registros se borran para siempre y se desconecta a quien esté conectado con ellos.",
+        "columns": {
+            "code": "Código",
+            "status": "Estado",
+            "time": "Tiempo",
+            "expires": "Válido hasta",
+            "created": "Creado",
+            "actions": "Acciones"
+        },
+        "csv": {
+            "usedMinutes": "Minutos usados",
+            "limitMinutes": "Límite minutos",
+            "usedMegabytes": "MB usados",
+            "limitMegabytes": "Límite MB"
+        },
+        "bulk": {
+            "extend": "Ampliar",
+            "note": "Poner nota",
+            "assign": "Asignar"
+        },
+        "editTitle": {
+            "extend": "Ampliar códigos ({count})",
+            "note": "Nota para códigos ({count})",
+            "assign": "Asignar códigos ({count})",
+            "edit": "Editar código"
+        }
     },
     "ipServices": {
         "errors": {
@@ -1693,6 +1902,98 @@
                 "tooLong": "Es demasiado largo.",
                 "badText": "Contiene caracteres no permitidos."
             }
+        }
+    },
+    "tools": {
+        "intro": "Ejecuta comprobaciones desde el propio router: llegar a un equipo, seguir su ruta, vigilar una interfaz, ver quién la usa y despertar un dispositivo.",
+        "router": "Router",
+        "noRouter": "Sin router MikroTik",
+        "noRouterBody": "Añade un router MikroTik en Equipos de red para ejecutar estas herramientas desde el.",
+        "goEquipment": "Añadir router",
+        "panels": {
+            "label": "Herramienta",
+            "ping": "Ping",
+            "traceroute": "Traceroute",
+            "traffic": "Tráfico",
+            "torch": "Mayor consumo",
+            "wake": "Wake on LAN"
+        },
+        "target": "Equipo o dirección",
+        "targetPlaceholder": "example.test o 10.0.0.1",
+        "count": "Pruebas",
+        "maxHops": "Saltos máx.",
+        "source": "Salir desde",
+        "sourceAuto": "Elige el router",
+        "sourceInterface": "Interfaz {name}",
+        "sourceAddress": "{address} en {interface}",
+        "interface": "Interfaz",
+        "run": "Lanzar",
+        "running": "Ejecutando",
+        "stop": "Parar",
+        "noAnswer": "Sin respuesta",
+        "ms": "{value} ms",
+        "ping": {
+            "empty": "Aún no se ha ejecutado nada. Escribe un equipo y pulsa Ejecutar.",
+            "summary": "{received} de {sent} respondieron, {loss}% perdido.",
+            "rtt": "Ida y vuelta {min} / {avg} / {max} ms.",
+            "seq": "#",
+            "host": "Desde",
+            "time": "Tiempo",
+            "ttl": "TTL"
+        },
+        "trace": {
+            "empty": "Aún no se ha ejecutado nada. Escribe un equipo y pulsa Ejecutar.",
+            "none": "El router no devolvió ningun salto.",
+            "hop": "Salto",
+            "address": "Dirección",
+            "loss": "Pérdida",
+            "last": "Último",
+            "avg": "Media",
+            "best": "Mejor",
+            "worst": "Peor"
+        },
+        "traffic": {
+            "hint": "Se actualiza cada 2 segundos mientras esta página está abierta.",
+            "rx": "Recibido",
+            "tx": "Enviado"
+        },
+        "graphing": {
+            "on": "El router está graficando sus interfaces",
+            "onBody": "Graficadas: {interfaces}. Su historial guardado se queda en el router; las gráficas de arriba muestran esta visita.",
+            "off": "Las gráficas no están activadas en el router",
+            "offBody": "Actívalas para que el router empiece a guardar su propio historial de interfaces.",
+            "enable": "Activar gráficas",
+            "enableTitle": "¿Activar las gráficas?",
+            "enableBody": "El router empezará a graficar todas sus interfaces en memoria. Su página de gráficas solo se abre desde redes privadas, como tu LAN o la VPN.",
+            "enabled": "Gráficas activadas."
+        },
+        "torch": {
+            "seconds": "Segundos",
+            "empty": "Aún no se ha ejecutado nada. Elige una interfaz y pulsa Ejecutar.",
+            "none": "No se vio trafico en esa interfaz.",
+            "source": "Desde",
+            "destination": "Hacia",
+            "protocol": "Protocolo",
+            "sent": "Enviado",
+            "received": "Recibido"
+        },
+        "wake": {
+            "search": "Busca por nombre, dirección o MAC",
+            "none": "Ningun dispositivo coincide.",
+            "send": "Despertar",
+            "sent": "Orden de encendido enviada a {name}.",
+            "noInterface": "El router aún no sabe en qué puerto está este dispositivo."
+        },
+        "errors": {
+            "badTarget": "Escribe un nombre de equipo o una dirección IP.",
+            "badCount": "Elige entre 1 y 10 pruebas.",
+            "badHops": "Elige entre 1 y {max} saltos.",
+            "badTimeout": "Esa espera está fuera de rango.",
+            "tooLong": "Tardaría demasiado. Usa menos saltos.",
+            "badSource": "Esa dirección de origen no es válida.",
+            "badInterface": "Ese nombre de interfaz no es válido.",
+            "badSeconds": "Elige entre 1 y 10 segundos.",
+            "badMac": "Esa dirección MAC no es válida."
         }
     }
 }

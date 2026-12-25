@@ -1034,6 +1034,9 @@
         "zoom": "Zoom",
         "save": "Guardar"
     },
+    "reservedImage": {
+        "failed": "Esta imagen no se ha cargado"
+    },
     "viewer": {
         "watchingNamed": "Viendo {name}",
         "watching": "Viendo un vídeo",

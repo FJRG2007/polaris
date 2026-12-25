@@ -122,3 +122,24 @@ describe("dispatch while paused", () => {
         expect(result.runId).toBeDefined();
     });
 });
+
+describe("a request that arrives twice", () => {
+    const input = {
+        repo,
+        trigger: "mention" as const,
+        prompt: "p",
+        dispatchKey: "repo-1:d1:review"
+    };
+
+    it("opens nothing when its key already has a run", async () => {
+        const { createAgentRun } = await import("@/lib/agents/agent-run-service");
+        vi.mocked(createAgentRun).mockRejectedValueOnce(
+            Object.assign(new Error("taken"), { code: "P2002" })
+        );
+        expect(await dispatchRun(input)).toEqual({});
+        expect(await dispatchRun(input)).toEqual({ runId: "run-1" });
+        expect(vi.mocked(createAgentRun)).toHaveBeenLastCalledWith(
+            expect.objectContaining({ dispatchKey: input.dispatchKey })
+        );
+    });
+});

@@ -12,7 +12,7 @@ const MANIFEST = { schema: 1, build: STAMP, prefixes: ["/_next/static/"], files:
 function contents(answers: Record<string, string>) {
     const fetch = vi.fn(async (url: string) => {
         const hit = Object.entries(answers).find(([key]) => url.endsWith(key));
-        return hit ? new Response(hit[1]) : new Response("", { status: 404 });
+        return hit ? new Response(hit[1], { headers: { "content-type": hit[0].endsWith(".js") ? "application/javascript" : "application/json" } }) : new Response("", { status: 404 });
     });
     return { contents: { session: { fetch } } as unknown as WebContents, fetch };
 }
@@ -29,7 +29,8 @@ describe("desktop page code check", () => {
     });
 
     it("marks a changed page so the key lock refuses it", async () => {
-        const { contents: page } = contents(server);
+        // The fresh look at the file agrees with what the page hashed: really different bytes.
+        const { contents: page } = contents({ ...server, "/_next/static/a.js": "b" });
         expect(await checkPageFiles(page, ORIGIN, [{ path: "/_next/static/a.js", digest: digest("b") }])).toMatchObject({ kind: "changed" });
         expect(pageChanged(page)).toBe(true);
     });
@@ -44,5 +45,18 @@ describe("desktop page code check", () => {
         expect(await checkPageFiles(page, ORIGIN, [])).toEqual({ kind: "unverifiable", reason: "no-stamp" });
         expect(pageChanged(page)).toBe(false);
         expect(await checkPageFiles(page, ORIGIN, "nope")).toBeNull();
+    });
+
+    it("does not call a page changed for a restart's HTML under a chunk path", async () => {
+        const html = "<html>starting</html>";
+        const fetch = vi.fn(async (url: string) => {
+            if (url.endsWith("/api/version")) return new Response(server["/api/version"]);
+            if (url.endsWith(`${STAMP}.json`)) return new Response(server[`${STAMP}.json`]);
+            return new Response(html, { headers: { "content-type": "text/html" } });
+        });
+        const page = { session: { fetch } } as unknown as WebContents;
+        const verdict = await checkPageFiles(page, ORIGIN, [{ path: "/_next/static/a.js", digest: "" }]);
+        expect(verdict?.kind).not.toBe("changed");
+        expect(pageChanged(page)).toBe(false);
     });
 });

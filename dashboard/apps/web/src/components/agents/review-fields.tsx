@@ -86,8 +86,8 @@ export function ReviewFields({
             {list("ignoreAuthors")}
 
             <div className="min-w-0 border-t border-border pt-4">
-                <p className="text-sm font-medium">{t("review.askingTitle")}</p>
-                <p className="text-xs text-muted-foreground">{t("review.askingIntro")}</p>
+                <p className="text-[0.8125rem] font-medium">{t("review.askingTitle")}</p>
+                <p className="text-[0.6875rem] text-muted-foreground">{t("review.askingIntro")}</p>
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 {bool("mentionsFromAnyone")}

@@ -5,7 +5,7 @@
  */
 
 import { z } from "zod";
-import { paramsOf } from "@/lib/polar/local-models/hf";
+import { isRepoId, paramsOf } from "@/lib/polar/local-models/hf";
 
 export type MarketKind = "text" | "voice" | "tts" | "stt" | "image" | "embedding" | "other";
 
@@ -39,6 +39,10 @@ export interface MarketRow {
     downloads: number;
     /** Billions of parameters, from the name; left as stored when a source does not say. */
     paramsB?: number | null;
+    /** The parameter count is the publisher's own (safetensors or GGUF), not read off the name. */
+    paramsPublished?: boolean;
+    /** The Hugging Face repository holding the weights, "" when the source does not say. */
+    weightsRepo?: string;
     releasedAt: Date | null;
 }
 
@@ -187,6 +191,7 @@ const routerModel = z.object({
     description: z.string().nullish(),
     context_length: z.number().nullish(),
     is_open_weight: z.boolean().nullish(),
+    hugging_face_id: z.string().nullish(),
     architecture: z
         .object({
             input_modalities: z.array(z.string()).optional(),
@@ -237,6 +242,7 @@ export function normalizeOpenRouter(payload: unknown): MarketRow[] {
             openWeights: model.data.is_open_weight === true,
             uncensored: looksUncensored(name, model.data.id),
             paramsB: paramsOf(null, model.data.id),
+            weightsRepo: repoIdOf(model.data.hugging_face_id),
             license: "",
             tags: "",
             score: null,
@@ -249,14 +255,65 @@ export function normalizeOpenRouter(payload: unknown): MarketRow[] {
     return rows;
 }
 
-// Hugging Face Hub: [ { id, pipeline_tag, tags, downloads, createdAt } ]
+// Hugging Face Hub: [ { id, pipeline_tag, tags, downloads, createdAt, safetensors, gguf, cardData } ]
+// The last three only when the list asks for them (`HUB_EXPAND`).
 const hubModel = z.object({
     id: z.string(),
     pipeline_tag: z.string().nullish(),
     tags: z.array(z.string()).optional(),
     downloads: z.number().optional(),
-    createdAt: z.string().optional()
+    createdAt: z.string().optional(),
+    safetensors: z.object({ total: z.unknown() }).partial().passthrough().nullish().catch(null),
+    gguf: z
+        .object({ total: z.unknown(), context_length: z.unknown() })
+        .partial()
+        .passthrough()
+        .nullish()
+        .catch(null),
+    cardData: z.object({ license: z.unknown() }).partial().passthrough().nullish().catch(null)
 });
+
+/** The fields the Hub's model list is asked to include: with `expand` it returns only those named. */
+export const HUB_EXPAND = [
+    "pipeline_tag",
+    "tags",
+    "downloads",
+    "createdAt",
+    "safetensors",
+    "gguf",
+    "cardData"
+] as const;
+
+/** What each task takes in and gives out, as the Hub files it; a task that says neither stays unknown. */
+const HUB_MODALITIES: Readonly<Record<string, readonly [readonly string[], readonly string[]]>> = {
+    "text-generation": [["text"], ["text"]],
+    "image-text-to-text": [["text", "image"], ["text"]],
+    "text-to-speech": [["text"], ["audio"]],
+    "automatic-speech-recognition": [["audio"], ["text"]],
+    "text-to-image": [["text"], ["image"]],
+    "audio-text-to-text": [["audio", "text"], ["text"]],
+    "audio-to-audio": [["audio"], ["audio"]]
+};
+
+/** A Hub repository id ("owner/name"), or "" when the value is not one. Pure. */
+export function repoIdOf(value: unknown): string {
+    return isRepoId(value) ? value : "";
+}
+
+/** A parameter total as published (safetensors or GGUF), in billions; null when there is none. Pure. */
+export function publishedParams(...totals: unknown[]): number | null {
+    for (const total of totals) {
+        const value = num(total);
+        if (value !== null && value > 1e6) return Math.round((value / 1e9) * 100) / 100;
+    }
+    return null;
+}
+
+/** A license as the card data names it: one short identifier, else "". Pure. */
+function licenseOf(value: unknown): string {
+    const first = Array.isArray(value) ? value[0] : value;
+    return typeof first === "string" ? clean(first, 60) : "";
+}
 
 const HUB_KIND: Readonly<Record<string, MarketKind>> = {
     "text-generation": "text",
@@ -287,8 +344,12 @@ export function normalizeHub(payload: unknown, served = false): MarketRow[] {
         const tags = model.data.tags ?? [];
         const [maker, ...rest] = model.data.id.split("/");
         const name = rest.length > 0 ? rest.join("/") : model.data.id;
-        const license = tags.find((tag) => tag.startsWith("license:"))?.slice(8) ?? "";
+        const license =
+            tags.find((tag) => tag.startsWith("license:"))?.slice(8) ??
+            licenseOf(model.data.cardData?.license);
         const plain = tags.filter((tag) => !tag.includes(":"));
+        const [inputs, outputs] = HUB_MODALITIES[model.data.pipeline_tag ?? ""] ?? [[], []];
+        const published = publishedParams(model.data.gguf?.total, model.data.safetensors?.total);
         rows.push({
             id: `huggingface:${model.data.id}`.slice(0, 300),
             source: "huggingface",
@@ -296,10 +357,10 @@ export function normalizeHub(payload: unknown, served = false): MarketRow[] {
             maker: clean(rest.length > 0 ? maker : "", 80),
             name: clean(name, 120),
             description: "",
-            inputs: "",
-            outputs: "",
+            inputs: wrapList(inputs),
+            outputs: wrapList(outputs),
             kind,
-            contextTokens: null,
+            contextTokens: tokens(model.data.gguf?.context_length),
             maxOutputTokens: null,
             maxInputTokens: null,
             priceIn: null,
@@ -315,7 +376,9 @@ export function normalizeHub(payload: unknown, served = false): MarketRow[] {
             scoreSource: "",
             hosts: served ? `,huggingface,${HF_ROUTER_HOST},` : ",huggingface,",
             downloads: Math.max(0, Math.floor(model.data.downloads ?? 0)),
-            paramsB: paramsOf(null, model.data.id),
+            paramsB: published ?? paramsOf(null, model.data.id),
+            paramsPublished: published !== null,
+            weightsRepo: repoIdOf(model.data.id),
             releasedAt: date(model.data.createdAt)
         });
     }

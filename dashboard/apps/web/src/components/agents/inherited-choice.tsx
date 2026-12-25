@@ -39,7 +39,7 @@ export function InheritedField({
     return (
         <div className="flex min-w-0 flex-col gap-1">
             <div className="flex min-w-0 items-center gap-2">
-                <label htmlFor={id} className="min-w-0 truncate text-sm font-medium" title={label}>
+                <label htmlFor={id} className="min-w-0 truncate text-[0.8125rem] font-medium" title={label}>
                     {label}
                 </label>
                 <Badge variant={inheriting ? "neutral" : "primary"} className="shrink-0">
@@ -47,7 +47,7 @@ export function InheritedField({
                 </Badge>
             </div>
             {children}
-            {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
+            {hint ? <p className="text-[0.6875rem] text-muted-foreground">{hint}</p> : null}
         </div>
     );
 }

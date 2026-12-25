@@ -24,6 +24,8 @@ export const SESSION_MINUTES = { min: 5, max: MAX_ROUTER_MINUTES, default: 1440 
 export const RETENTION_DAYS = { min: 1, max: 365, default: 30 } as const;
 export const MAX_TERMS = 4000;
 export const MAX_VOUCHERS_PER_BATCH = 200;
+/** Devices one code may have online at once: far past any one event, short of nonsense. */
+export const MAX_VOUCHER_DEVICES = 10_000;
 /** Newlines and tabs are text; every other control character is not. */
 const TEXT = /^[^\p{Cc}]*$/u;
 const TERMS_LINE = /^[^\p{Cc}]*$/u;
@@ -194,24 +196,35 @@ export const portalSubmitSchema = z.discriminatedUnion("action", [
         contact: contactSchema,
         accept: z.string().optional(),
         ...extras
-    }),
-    refSchema.extend({
-        action: z.literal("account"),
-        email: accountEmailSchema,
-        password: accountPasswordSchema,
-        accept: z.string().optional(),
-        ...extras
-    }),
-    refSchema.extend({
-        action: z.literal("account-code"),
-        /** What the first step handed back, proving the password was right. */
-        challenge: z.string().min(1).max(400),
-        code: secondFactorSchema,
-        accept: z.string().optional(),
-        ...extras
     })
 ]);
 export type PortalSubmit = z.infer<typeof portalSubmitSchema>;
+
+/**
+ * What the HTTPS sign-in page posts. The network and the device come from its
+ * signed ticket, never from the form.
+ */
+const ticket = z.string().min(1).max(3000);
+export const accountSubmitSchema = z.discriminatedUnion("action", [
+    z.object({
+        action: z.literal("account"),
+        ticket,
+        email: accountEmailSchema,
+        password: accountPasswordSchema,
+        accept: z.string().optional()
+    }),
+    z.object({
+        action: z.literal("account-code"),
+        ticket,
+        /** What the first step handed back, proving the password was right. */
+        challenge: z.string().min(1).max(400),
+        code: secondFactorSchema,
+        accept: z.string().optional()
+    }),
+    /** A visitor already signed in to Polaris in this browser, accepting the terms. */
+    z.object({ action: z.literal("session"), ticket, accept: z.string().optional() })
+]);
+export type AccountSubmit = z.infer<typeof accountSubmitSchema>;
 
 /* -------------------------------------------------------------- vouchers */
 
@@ -234,6 +247,13 @@ export const voucherBatchSchema = refSchema.extend({
         .min(1, "badLimit")
         .max(1048576, "badLimit")
         .nullable(),
+    /** Devices that may be online with one code at the same time. */
+    devices: z
+        .number()
+        .int("badDevices")
+        .min(1, "badDevices")
+        .max(MAX_VOUCHER_DEVICES, "badDevices")
+        .default(1),
     /**
      * When the codes start working, as an instant; null is at once. The days below then
      * count from this start. A start in the past is the same as at once.
@@ -250,6 +270,81 @@ export const voucherBatchSchema = refSchema.extend({
         .trim()
         .max(40, "tooLong")
         .refine((value) => TEXT.test(value), "badText")
+        .default(""),
+    assignedName: z
+        .string()
+        .transform(normalizeName)
+        .refine((value) => value.length <= 80, "tooLong")
+        .refine((value) => TEXT.test(value), "badText")
+        .default(""),
+    /** An email or a phone, or nothing. */
+    assignedContact: z
+        .string()
+        .trim()
+        .max(254, "tooLong")
+        .refine((value) => value === "" || validContact(normalizeContact(value)), "badContact")
+        .transform((value) => (value === "" ? "" : normalizeContact(value).value))
         .default("")
 });
 export type VoucherBatch = z.infer<typeof voucherBatchSchema>;
+
+/* ------------------------------------------------------- managing codes */
+
+export const VOUCHER_STATUSES = [
+    "scheduled",
+    "unused",
+    "used",
+    "spent",
+    "expired",
+    "revoked"
+] as const;
+
+export const VOUCHER_SORTS = [
+    "code",
+    "assignedName",
+    "label",
+    "devices",
+    "usedSeconds",
+    "usedBytes",
+    "expiresAt",
+    "createdAt"
+] as const;
+export type VoucherSort = (typeof VOUCHER_SORTS)[number];
+
+/** How the list of codes is narrowed and ordered. */
+export const voucherCutSchema = z.object({
+    status: z.enum(["all", ...VOUCHER_STATUSES]).default("all"),
+    sort: z.enum(VOUCHER_SORTS).default("createdAt"),
+    direction: z.enum(["asc", "desc"]).default("desc")
+});
+export type VoucherCut = z.infer<typeof voucherCutSchema>;
+
+export const VOUCHER_PAGE = { default: 50, max: 200 } as const;
+
+export const voucherListSchema = refSchema.extend({
+    query: z.string().trim().max(120).default(""),
+    filter: voucherCutSchema.default({}),
+    cursor: z.string().max(1000).nullable().default(null),
+    limit: z.number().int().min(1).max(VOUCHER_PAGE.max).default(VOUCHER_PAGE.default)
+});
+
+/** Codes one action may touch at once. */
+export const MAX_BULK_VOUCHERS = 500;
+
+const bulk = refSchema.extend({
+    ids: z.array(z.string().uuid()).min(1, "badCount").max(MAX_BULK_VOUCHERS, "badCount")
+});
+const { label: noteField, assignedName, assignedContact } = voucherBatchSchema.shape;
+
+export const voucherBulkSchema = z.discriminatedUnion("op", [
+    bulk.extend({ op: z.literal("revoke") }),
+    bulk.extend({ op: z.literal("delete") }),
+    bulk.extend({
+        op: z.literal("extend"),
+        days: z.number().int().min(1, "badValidity").max(MAX_VALID_DAYS, "badValidity")
+    }),
+    bulk.extend({ op: z.literal("note"), label: noteField }),
+    bulk.extend({ op: z.literal("assign"), assignedName, assignedContact }),
+    bulk.extend({ op: z.literal("edit"), label: noteField, assignedName, assignedContact })
+]);
+export type VoucherBulk = z.infer<typeof voucherBulkSchema>;

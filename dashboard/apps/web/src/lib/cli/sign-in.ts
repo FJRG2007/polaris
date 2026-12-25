@@ -31,7 +31,8 @@ import { createApiKey, scopesAvailableTo } from "@polaris/auth";
 import { revokeDeviceSession } from "@/lib/device-sessions/sessions";
 import { COMPANION_KEY_DESCRIPTION } from "@/lib/device-sessions/kinds";
 import { AUTHORIZATION_POLL_MS, AUTHORIZATION_TTL_MS, newUserCode } from "@/lib/device-code";
-import { createApiKeySchema, describeClient, parseStringList, stringifyList } from "@polaris/core";
+import { createApiKeySchema, parseStringList, stringifyList } from "@polaris/core";
+import { cliOs } from "@/lib/device-sessions/client-os";
 
 /**
  * What is asking. The Stream Deck plugin connects through this same grant: the
@@ -153,25 +154,6 @@ const SIGN_IN_KEYS: Record<
 /** The kind a stored row names. A row from before the column read as "cli". */
 function storedKind(raw: unknown): SignInKind {
     return raw === "streamdeck" || raw === "tv" || raw === "terminal" ? raw : "cli";
-}
-
-/**
- * The OS a CLI's user-agent names. The CLI sends
- * `polaris-cli/<version> (<platform>; <arch>; node <version>)` - the Stream Deck
- * plugin says the same as `polaris-streamdeck/`, the Companion module as
- * `polaris-companion/`, Polaris Terminal as `polaris-terminal/` - which no browser
- * parser recognizes, so it is read here; anything else goes to the shared parser.
- */
-export function cliOs(userAgent: string | null): string {
-    const platform =
-        /^polaris-(?:cli|streamdeck|companion|terminal)\/\S+ \((win32|darwin|linux|freebsd|openbsd)\b/.exec(
-            userAgent ?? ""
-        )?.[1];
-    if (platform === "win32") return "Windows";
-    if (platform === "darwin") return "macOS";
-    if (platform === "linux") return "Linux";
-    if (platform) return "BSD";
-    return describeClient(userAgent).os;
 }
 
 /**

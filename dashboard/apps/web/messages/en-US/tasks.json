@@ -360,6 +360,7 @@
         "spotMovedShort": "That spot has moved. Try again",
         "pickOtherStatus": "Pick a different status to move the tasks to",
         "spaceNeedsStatus": "A space needs at least one status",
+        "statusNameTaken": "This space already has a status called {name}",
         "checklistGone": "That checklist no longer exists",
         "linkGone": "That link no longer exists",
         "stepGone": "That step no longer exists",
