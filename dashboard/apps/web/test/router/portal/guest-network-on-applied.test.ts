@@ -154,6 +154,9 @@ function recordsOf(menus: Map<string, Stored[]>, network: string) {
 
 afterEach(() => vi.restoreAllMocks());
 
+// The domain the dashboard answers on is read from settings; not what is under test.
+vi.mock("@/lib/router/portal/sign-in-host", () => ({ signInHost: async () => null }));
+
 describe("adding Guests (portal) on top of an applied home and smart-home network", () => {
     it("makes the portal directory before writing a page into it", async () => {
         const store = recordStore();

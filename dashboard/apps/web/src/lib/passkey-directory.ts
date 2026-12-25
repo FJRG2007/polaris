@@ -19,6 +19,7 @@ import { relatedOrigins } from "@/lib/auth";
 import { describeClient, passkeyHosts, passkeyNameKey, passkeyRelyingPartyId } from "@polaris/core";
 import { like } from "@/lib/db-like";
 import { LISTED_SCAN_LIMIT } from "@/lib/list-entry";
+import { passkeyKindWhere } from "@/lib/account-lists/passkeys";
 
 export interface PasskeyView {
     id: string;
@@ -188,11 +189,13 @@ export interface PasskeySummary {
     hosts: string[] | null;
     /** Where they also sign in in a browser with Related Origin Requests. */
     relatedHosts: string[];
+    /** Whether one of them is a physical security key. */
+    hasSecurityKey?: boolean;
 }
 
 /** A user's passkeys counted and their addresses named, never listed. */
 export async function passkeySummaryOf(userId: string): Promise<PasskeySummary> {
-    const [total, enabled, bound] = await Promise.all([
+    const [total, enabled, bound, securityKey] = await Promise.all([
         prisma.passkey.count({ where: { userId } }),
         prisma.passkey.count({ where: { userId, disabledAt: null } }),
         prisma.passkey.findMany({
@@ -200,16 +203,22 @@ export async function passkeySummaryOf(userId: string): Promise<PasskeySummary> 
             distinct: ["rpId"],
             select: { rpId: true },
             take: PASSKEY_SUMMARY_HOSTS_MAX + 1
+        }),
+        prisma.passkey.findFirst({
+            where: { userId, ...passkeyKindWhere("securityKey") },
+            select: { id: true }
         })
     ]);
+    const hasSecurityKey = Boolean(securityKey);
     if (bound.length > PASSKEY_SUMMARY_HOSTS_MAX) {
-        return { total, enabled, hosts: null, relatedHosts: [] };
+        return { total, enabled, hosts: null, relatedHosts: [], hasSecurityKey };
     }
     const [hostOf, live] = [passkeyHostReader(), await liveHosts()];
     const works = bound.map((row) => passkeyHosts(hostOf(row.rpId), live.main, live.hosts));
     return {
         total,
         enabled,
+        hasSecurityKey,
         hosts: [...new Set(works.flatMap((entry) => entry.own))],
         relatedHosts: [...new Set(works.flatMap((entry) => entry.related))]
     };

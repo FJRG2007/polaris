@@ -25,6 +25,11 @@
  * again on every call the router makes (`router/chain.ts`): a chat stored
  * broken answers again on its next turn with nothing rewritten.
  *
+ * One call with no result is not broken: the one the person just approved or
+ * denied, answered in the prompt's last message. `streamText` runs it (or
+ * writes its denial) before asking the model, and only while it has no result
+ * (`collectToolApprovals`), so a synthetic one here means it never runs.
+ *
  * Pure.
  */
 
@@ -35,6 +40,7 @@ interface Part {
     toolCallId?: string;
     toolName?: string;
     providerExecuted?: boolean;
+    approvalId?: string;
 }
 interface Message {
     role: string;
@@ -50,10 +56,32 @@ const partsOf = (message: Message): Part[] => (typeof message.content === "strin
 /** What the model is told a call with no result came to. */
 export const INTERRUPTED_RESULT = "[Tool execution was interrupted before it returned a result]";
 
-/** The prompt with every client-run tool call followed by its result. Returns
- *  the same array when nothing needed repair. */
+/** The calls the SDK still has to settle: an approval answered in the last
+ *  message, with no result yet. */
+function awaitingRun(prompt: readonly Message[]): ReadonlySet<string> {
+    const waiting = new Set<string>();
+    const last = prompt.at(-1);
+    if (last?.role !== "tool") return waiting;
+    const answers = new Set(
+        partsOf(last).flatMap((part) => (part.type === "tool-approval-response" ? [part.approvalId] : []))
+    );
+    const parts = prompt.flatMap(partsOf);
+    for (const part of parts) {
+        if (part.type === "tool-approval-request" && part.toolCallId && answers.has(part.approvalId)) {
+            waiting.add(part.toolCallId);
+        }
+    }
+    for (const part of parts) {
+        if (part.type === "tool-result" && part.toolCallId) waiting.delete(part.toolCallId);
+    }
+    return waiting;
+}
+
+/** The prompt with every client-run tool call followed by its result, except one
+ *  still waiting to run. Returns the same array when nothing needed repair. */
 export function withPairedToolCalls<M extends Message>(prompt: M[]): M[] {
-    if (paired(prompt)) return prompt;
+    const waiting = awaitingRun(prompt);
+    if (paired(prompt, waiting)) return prompt;
     // Every client-run result, by call id, wherever it sits.
     const results = new Map<string, ResultPart>();
     for (const message of prompt) {
@@ -93,6 +121,7 @@ export function withPairedToolCalls<M extends Message>(prompt: M[]): M[] {
             if (part.type !== "tool-call" || !part.toolCallId) continue;
             if (part.providerExecuted === true || placed.has(part.toolCallId)) continue;
             placed.add(part.toolCallId);
+            if (waiting.has(part.toolCallId)) continue;
             answers.push(
                 results.get(part.toolCallId) ?? ({
                     type: "tool-result",
@@ -122,8 +151,9 @@ function mergeToolRuns(messages: Message[]): Message[] {
 }
 
 /** Whether every client-run call is answered in the tool messages right after
- *  it and every result answers a call just before it. */
-function paired(prompt: readonly Message[]): boolean {
+ *  it, bar those `waiting` to run, and every result answers a call just before
+ *  it. */
+function paired(prompt: readonly Message[], waiting: ReadonlySet<string>): boolean {
     for (let index = 0; index < prompt.length; index++) {
         const message = prompt[index]!;
         if (message.role === "tool") {
@@ -139,7 +169,7 @@ function paired(prompt: readonly Message[]): boolean {
             if (part.type !== "tool-call" || !part.toolCallId) continue;
             if (part.providerExecuted === true) {
                 if (!ownResults.has(part.toolCallId)) return false;
-            } else {
+            } else if (!waiting.has(part.toolCallId)) {
                 calls.push(part.toolCallId);
             }
         }

@@ -25,6 +25,10 @@ const db = vi.hoisted(() => ({
 const hotspot = vi.hoisted(() => ({
     users: [] as Record<string, string>[],
     active: [] as Record<string, string>[],
+    profiles: [] as Record<string, string>[],
+    hosts: [] as Record<string, string>[],
+    garden: [] as Record<string, string>[],
+    signInHost: "polaris.example.com" as string | null,
     removed: [] as string[]
 }));
 
@@ -44,8 +48,12 @@ function table(rows: () => Row[], set: (next: Row[]) => void) {
             return have === want;
         });
     return {
-        findFirst: async ({ where }: { where: Record<string, unknown> }) =>
-            rows().find((row) => matches(row, where)) ?? null,
+        findFirst: async ({ where, orderBy }: { where: Record<string, unknown>; orderBy?: object }) => {
+            const found = rows().filter((row) => matches(row, where));
+            // The only order asked of it is newest first.
+            if (orderBy) found.sort((a, b) => Number(b.createdAt) - Number(a.createdAt));
+            return found[0] ?? null;
+        },
         findUnique: async ({ where }: { where: Record<string, unknown> }) =>
             rows().find((row) => matches(row, where)) ?? null,
         findMany: async ({ where }: { where?: Record<string, unknown> } = {}) =>
@@ -103,8 +111,20 @@ vi.mock("@/lib/router/equipment/service", () => ({
                 ? hotspot.users
                 : menu === "/ip/hotspot/active"
                   ? hotspot.active
-                  : [],
+                  : menu === "/ip/hotspot/user/profile"
+                    ? hotspot.profiles
+                    : menu === "/ip/hotspot/host"
+                    ? hotspot.hosts
+                    : menu === "/ip/hotspot/walled-garden/ip"
+                      ? hotspot.garden
+                      : [],
+        set: async (_menu: string, id: string, fields: Record<string, string>) => {
+            Object.assign(hotspot.users.find((one) => one[".id"] === id)!, fields);
+        },
         add: async (menu: string, fields: Record<string, string>) => {
+            if (menu === "/ip/hotspot/walled-garden/ip")
+                hotspot.garden.push({ ".id": `*G${hotspot.garden.length}`, ...fields });
+            if (menu === "/ip/hotspot/user/profile") hotspot.profiles.push({ ...fields });
             if (menu === "/ip/hotspot/user")
                 hotspot.users.push({ ".id": `*${hotspot.users.length + 1}`, ...fields });
             return {};
@@ -118,7 +138,12 @@ vi.mock("@/lib/router/equipment/service", () => ({
     })
 }));
 
+vi.mock("@/lib/router/portal/sign-in-host", () => ({
+    signInHost: async () => hotspot.signInHost
+}));
+
 const service = await import("@/lib/router/portal/service");
+const { bulkVouchers } = await import("@/lib/router/portal/voucher-admin");
 
 function setPlan(portal: object | null) {
     plan = networkPlanSchema.parse({
@@ -150,6 +175,7 @@ const voucher = (extra: object = {}): Row => ({
     label: "",
     limitMinutes: 120,
     limitMegabytes: 500,
+    devices: 1,
     expiresAt: new Date("2030-01-17T12:00:00Z"),
     firstUsedAt: null,
     revokedAt: null,
@@ -167,6 +193,8 @@ beforeEach(() => {
     hotspot.users.length = 0;
     hotspot.active.length = 0;
     hotspot.removed.length = 0;
+    hotspot.hosts.length = 0;
+    hotspot.profiles.length = 0;
     setPlan({ mode: "both", terms: "Rules", sessionMinutes: 60, retentionDays: 30 });
 });
 
@@ -220,6 +248,47 @@ describe("redeeming a code", () => {
     });
 });
 
+describe("devices per code", () => {
+    it("leaves a one-device code on the router's default profile", async () => {
+        db.vouchers = [voucher()];
+        await redeem();
+        expect(hotspot.users[0]).not.toHaveProperty("profile");
+        expect(hotspot.profiles).toHaveLength(0);
+    });
+
+    it("gives a shared code a profile that allows that many, made once", async () => {
+        db.vouchers = [voucher({ devices: 3 }), voucher({ id: "v2", code: "BCDEFGHJKL", devices: 3 })];
+        await redeem();
+        await redeem();
+        await redeem("BCDEFGHJKL");
+        expect(hotspot.profiles).toEqual([{ name: "polaris-d3", "shared-users": "3" }]);
+        expect(hotspot.users.map((one) => one.profile)).toEqual(["polaris-d3", "polaris-d3"]);
+    });
+
+    it.each(["anyone", "accounts"])("issues and takes codes with access %s", async (access) => {
+        for (const mode of ["voucher", "both"]) {
+            db.vouchers = [];
+            hotspot.users.length = 0;
+            setPlan({ mode, access, terms: "" });
+            const [made] = await service.issueVouchers(
+                {
+                    r: ROUTER,
+                    n: "guest1",
+                    count: 1,
+                    limitMinutes: 60,
+                    limitMegabytes: null,
+                    devices: 2,
+                    validDays: 1
+                },
+                null,
+                NOW
+            );
+            expect(made!.devices).toBe(2);
+            await expect(redeem(made!.code)).resolves.toContain("/login?");
+        }
+    });
+});
+
 describe("issuing and revoking", () => {
     it("issues a batch only where codes are taken, and lists it newest first", async () => {
         const made = await service.issueVouchers(
@@ -240,10 +309,11 @@ describe("issuing and revoking", () => {
     });
 
     it("revokes a code: it stops working and its user and session leave the router", async () => {
-        db.vouchers = [voucher()];
+        const id = "00000000-0000-4000-8000-000000000001";
+        db.vouchers = [voucher({ id })];
         await redeem();
         hotspot.active.push({ ".id": "*A1", user: "ABCDEFGHJK", server: "polaris-guest1" });
-        await service.revokeVoucher("v1", NOW);
+        await bulkVouchers({ r: ROUTER, n: "guest1", op: "revoke", ids: [id] }, NOW);
         expect(db.vouchers[0]!.revokedAt).toEqual(NOW);
         expect(hotspot.users).toHaveLength(0);
         expect(hotspot.active).toHaveLength(0);
@@ -444,23 +514,43 @@ describe("accounts only", () => {
         now: () => NOW.getTime(),
         ...extra
     });
-    const enter = (extra: object = {}, via = deps()) =>
+    const mac = "AA:BB:CC:00:11:22";
+    const address = "10.99.20.50";
+    const ref = { r: ROUTER, n: "guest1" };
+
+    /** The link the guest page offers, and the ticket in it. */
+    const ticketFor = async (from = address, via = deps()) => {
+        const url = await service.signInLink(ref, { address: from, dst: "" }, via);
+        const token = new URL(url!).searchParams.get("t")!;
+        return (await service.readTicket(token, via))!;
+    };
+    const submit = (ticket: object, extra: object = {}, via = deps()) =>
         service.enterWithAccount(
             {
                 action: "account",
-                r: ROUTER,
-                n: "guest1",
+                ticket: "-",
                 email: "ana@example.com",
                 password: "right horse",
-                mac: "",
-                dst: "",
                 accept: "on",
                 ...extra
             } as never,
-            via,
-            NOW
+            ticket as never,
+            via
         );
+    const grantOf = (to: string) => new URL(to).searchParams.get("g")!;
+    /** Both halves: the HTTPS sign-in, then the grant presented on the guest network. */
+    const enter = async (extra: object = {}, via = deps()) => {
+        const entry = await submit(await ticketFor(address, via), extra, via);
+        if (entry.kind === "redirect")
+            await service.admitGrant(ref, grantOf(entry.to), address, via, NOW);
+        return entry;
+    };
 
+    beforeEach(() => {
+        hotspot.hosts = [{ "mac-address": mac, address }];
+        hotspot.garden = [];
+        hotspot.signInHost = "polaris.example.com";
+    });
     beforeEach(() => setPlan({ mode: "both", access: "accounts", terms: "", sessionMinutes: 60 }));
 
     it("lets an account in like a registration, tied to the account", async () => {
@@ -488,9 +578,208 @@ describe("accounts only", () => {
         expect(hotspot.users).toHaveLength(0);
     });
 
-    it("turns an account away from a network that lets anyone in", async () => {
+    it("lets an account in on a network that lets anyone in", async () => {
         setPlan({ mode: "both", terms: "" });
-        await expect(enter()).rejects.toMatchObject({ code: "mode" });
+        expect((await enter()).kind).toBe("redirect");
+        expect(db.guests[0]).toMatchObject({ userId: "u1" });
+    });
+
+    it.each([
+        ["register", "anyone"],
+        ["register", "accounts"],
+        ["voucher", "anyone"],
+        ["voucher", "accounts"],
+        ["both", "anyone"],
+        ["both", "accounts"]
+    ])("signs an account in with mode %s and access %s", async (mode, access) => {
+        setPlan({ mode, access, terms: "", sessionMinutes: 60 });
+        expect((await enter()).kind).toBe("redirect");
+        expect(db.guests[0]).toMatchObject({ userId: "u1" });
+        expect(hotspot.users).toHaveLength(1);
+    });
+
+    it("offers the sign-in over HTTPS only, and opens the walled garden to it", async () => {
+        const url = await service.signInLink(ref, { address, dst: "" }, deps());
+        expect(url).toMatch(/^https:\/\/polaris\.example\.com\/api\/router\/portal\/account\?t=/);
+        await service.signInLink(ref, { address, dst: "" }, deps());
+        expect(hotspot.garden).toHaveLength(1);
+        expect(hotspot.garden[0]).toMatchObject({
+            "dst-host": "polaris.example.com",
+            "dst-port": "443",
+            comment: "polaris:hs:guest1:signin"
+        });
+    });
+
+    it("offers none with no public domain, or a device the router does not report", async () => {
+        expect(await service.signInLink(ref, { address: "10.99.20.77", dst: "" }, deps())).toBeNull();
+        hotspot.signInHost = null;
+        expect(await service.signInLink(ref, { address, dst: "" }, deps())).toBeNull();
+    });
+
+    it("returns to the guest network over the portal, not to the router", async () => {
+        const entry = await submit(await ticketFor());
+        expect(entry.kind).toBe("redirect");
+        if (entry.kind !== "redirect") return;
+        expect(entry.to).toMatch(/^http:\/\/10\.99\.20\.\d+\/guest-portal\?r=/);
+        expect(entry.to).not.toContain("right");
+        expect(hotspot.users).toHaveLength(0);
+    });
+
+    it("admits only the device the grant names, so another never gets remembered", async () => {
+        const entry = await submit(await ticketFor());
+        if (entry.kind !== "redirect") throw new Error("no grant");
+        hotspot.hosts.push({ "mac-address": "AA:BB:CC:00:11:33", address: "10.99.20.66" });
+        await expect(
+            service.admitGrant(ref, grantOf(entry.to), "10.99.20.66", deps(), NOW)
+        ).rejects.toMatchObject({ code: "account" });
+        expect(db.guests).toHaveLength(0);
+        expect(
+            await service.rememberedEntry(
+                ref,
+                { mac: "AA:BB:CC:00:11:33", address: "10.99.20.66", dst: "" },
+                deps(),
+                NOW
+            )
+        ).toBeNull();
+    });
+
+    it("takes a grant once, and not forged, late or for other terms", async () => {
+        const seen = new Set<string>();
+        const via = deps({
+            allow: async (key: string) =>
+                !key.startsWith("portal:grant:") || (!seen.has(key) && !!seen.add(key))
+        });
+        const entry = await submit(await ticketFor(address, via), {}, via);
+        if (entry.kind !== "redirect") throw new Error("no grant");
+        const grant = grantOf(entry.to);
+        const admit = (token: string, with_ = via) =>
+            service.admitGrant(ref, token, address, with_, NOW);
+        await expect(admit(`${grant}x`)).rejects.toMatchObject({ code: "account" });
+        await expect(
+            admit(grant, deps({ now: () => NOW.getTime() + 200_000 }))
+        ).rejects.toMatchObject({ code: "account" });
+        await admit(grant);
+        await expect(admit(grant)).rejects.toMatchObject({ code: "account" });
+        setPlan({ mode: "both", access: "accounts", terms: "New rules", sessionMinutes: 60 });
+        await expect(admit(grant)).rejects.toMatchObject({ code: "terms" });
+        expect(db.guests).toHaveLength(1);
+    });
+
+    describe("a device that signed in before", () => {
+        const later = new Date(NOW.getTime() + 20 * 60_000);
+        const remembered = (via = deps(), now = later, device: object = {}) =>
+            service.rememberedEntry(
+                { r: ROUTER, n: "guest1" },
+                { mac, address, dst: "", ...device },
+                via,
+                now
+            );
+
+        beforeEach(async () => {
+            await enter();
+        });
+
+        it("ignores a record whose MAC the router never confirmed", async () => {
+            db.guests[0]!.macSeen = false;
+            expect(await remembered()).toBeNull();
+        });
+
+        it("is not revived by forgetting whoever used the device after", async () => {
+            setPlan({ mode: "both", terms: "", sessionMinutes: 60 });
+            await service.registerGuest(
+                {
+                    action: "register",
+                    r: ROUTER,
+                    n: "guest1",
+                    name: "Bo Diaz",
+                    contact: { kind: "email", value: "bo@example.com" },
+                    mac,
+                    dst: ""
+                },
+                later,
+                address
+            );
+            setPlan({ mode: "both", terms: "", sessionMinutes: 60 });
+            const newest = db.guests.find((one) => one.userId === null);
+            if (newest) await service.revokeGuest(newest.id as string, true, later);
+            expect(db.guests).toHaveLength(1);
+            expect(await remembered()).toBeNull();
+        });
+
+        it("is ended by a code redeemed on the device", async () => {
+            db.vouchers.push({
+                id: "v1",
+                routerId: ROUTER,
+                networkId: "guest1",
+                code: "ABCDEFGHJK",
+                expiresAt: new Date(NOW.getTime() + 86_400_000),
+                revokedAt: null,
+                firstUsedAt: null,
+                startsAt: null
+            });
+            await service.redeemVoucher(
+                { action: "voucher", r: ROUTER, n: "guest1", code: "ABCDEFGHJK", mac, dst: "" },
+                later,
+                address
+            );
+            expect(await remembered()).toBeNull();
+        });
+
+        it("is let in with the user it has, on a password that stays the same", async () => {
+            const first = new URL((await remembered())!);
+            const again = new URL((await remembered())!);
+            expect(first.origin).toBe("http://10.99.20.1");
+            expect(first.searchParams.get("username")).toBe(hotspot.users[0]!.name);
+            expect(first.searchParams.get("password")).toBe(hotspot.users[0]!.password);
+            expect(again.href).toBe(first.href);
+            expect(hotspot.users).toHaveLength(1);
+            expect(db.guests).toHaveLength(1);
+        });
+
+        it("gets its user back with only the time left", async () => {
+            hotspot.users.length = 0;
+            expect(await remembered()).toContain("/login?");
+            expect(hotspot.users[0]).toMatchObject({
+                "limit-uptime": "40m",
+                comment: `polaris-portal:g:${db.guests[0]!.id}`
+            });
+        });
+
+        it("is asked again once its access was ended or ran out", async () => {
+            expect(await remembered(deps(), new Date(NOW.getTime() + 3_600_000))).toBeNull();
+            await service.revokeGuest(db.guests[0]!.id as string, false, NOW);
+            expect(await remembered()).toBeNull();
+            expect(hotspot.users).toHaveLength(0);
+        });
+
+        it("is asked again when the account is gone, banned or shut down", async () => {
+            const banned = async () => ({ ...account, bannedAt: NOW, twoFactorEnabled: false });
+            expect(await remembered(deps({ byId: async () => null }))).toBeNull();
+            expect(await remembered(deps({ byId: banned }))).toBeNull();
+            expect(await remembered(deps({ closed: async () => true }))).toBeNull();
+        });
+
+        it("does not take a MAC the router sees at another address, or an unknown one", async () => {
+            expect(await remembered(deps(), later, { address: "10.99.20.77" })).toBeNull();
+            expect(await remembered(deps(), later, { mac: "AA:BB:CC:00:11:33" })).toBeNull();
+            expect(await remembered(deps(), later, { mac: "" })).toBeNull();
+        });
+
+        it("is asked again on new terms and past the rate limit", async () => {
+            expect(await remembered(deps({ allow: async () => false }))).toBeNull();
+            setPlan({ mode: "both", terms: "New rules", sessionMinutes: 60 });
+            expect(await remembered()).toBeNull();
+        });
+
+        it("is asked again when a later access of the device was not an account's", async () => {
+            db.guests.push({
+                ...db.guests[0]!,
+                id: "other",
+                userId: null,
+                createdAt: new Date(NOW.getTime() + 60_000)
+            });
+            expect(await remembered()).toBeNull();
+        });
     });
 
     it("refuses with one answer and makes nothing on the router", async () => {
@@ -538,25 +827,18 @@ describe("accounts only", () => {
         const via = deps({
             byEmail: async () => ({ ...account, bannedAt: null, twoFactorEnabled: true })
         });
-        const first = await enter({}, via);
+        const ticket = await ticketFor(address, via);
+        const first = await submit(ticket, {}, via);
         expect(first.kind).toBe("code");
         expect(hotspot.users).toHaveLength(0);
         if (first.kind !== "code") return;
-        const second = await service.enterWithAccount(
-            {
-                action: "account-code",
-                r: ROUTER,
-                n: "guest1",
-                challenge: first.challenge,
-                code: "123456",
-                mac: "",
-                dst: "",
-                accept: "on"
-            } as never,
-            via,
-            NOW
+        const second = await submit(
+            ticket,
+            { action: "account-code", challenge: first.challenge, code: "123456" },
+            via
         );
-        expect(second.kind).toBe("redirect");
+        if (second.kind !== "redirect") throw new Error("no grant");
+        await service.admitGrant(ref, grantOf(second.to), address, via, NOW);
         expect(db.guests[0]).toMatchObject({ userId: "u1" });
     });
 });

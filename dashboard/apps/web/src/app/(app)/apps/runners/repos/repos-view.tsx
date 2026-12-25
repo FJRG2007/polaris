@@ -232,10 +232,7 @@ function Visibility({ repo }: { repo: RunnerRepoView }) {
     }
     if (repo.visibility === "private") {
         return (
-            <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                <Lock className="size-3.5" />
-                {t("repos.private")}
-            </span>
+            <Lock role="img" aria-label={t("repos.private")} className="size-3.5 text-muted-foreground" />
         );
     }
     return <span className="text-xs text-muted-foreground">{t("repos.unknownVisibility")}</span>;

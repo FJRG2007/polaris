@@ -1,9 +1,15 @@
-// Where the listed pull requests' reviews stand, for the Pull requests page. A
-// route, not an action: it is asked on a timer (see lib/poll-route).
+// Where the listed pull requests' reviews stand, for the Pull requests page, and
+// what its buttons do. Routes, not actions: the first is asked on a timer, and a
+// press has to work in a tab older than the server (see lib/poll-route).
 import { z } from "zod";
-import { listParam, pollRoute } from "@/lib/poll-route";
+import { actionRoute, listParam, pollRoute } from "@/lib/poll-route";
 import { statesQuerySchema } from "@/lib/code-review/pull-requests";
-import { reviewStatesAction } from "@/app/(app)/polar/code-review/pulls/actions";
+import {
+    pausePullAction,
+    resolveThreadsAction,
+    reviewPullAction,
+    reviewStatesAction
+} from "@/app/(app)/polar/code-review/pulls/actions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,3 +26,16 @@ const query = z.object({
 });
 
 export const GET = pollRoute(query, ({ pulls }) => reviewStatesAction(pulls));
+
+// Each action validates its own input again; this only picks which one.
+const press = z
+    .object({ action: z.enum(["review", "pause", "resolve"]), input: z.unknown() })
+    .strict();
+
+export const POST = actionRoute(press, ({ action, input }) =>
+    action === "review"
+        ? reviewPullAction(input)
+        : action === "pause"
+          ? pausePullAction(input)
+          : resolveThreadsAction(input)
+);

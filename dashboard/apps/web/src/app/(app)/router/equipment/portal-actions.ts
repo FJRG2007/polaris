@@ -11,7 +11,8 @@ import { requireAdmin } from "@/lib/session";
 import { recordAudit } from "@/lib/audit-service";
 import { getTranslations } from "@/lib/i18n/request";
 import * as portal from "@/lib/router/portal/service";
-import { refSchema } from "@/lib/router/portal/schema";
+import * as admin from "@/lib/router/portal/voucher-admin";
+import { refSchema, voucherBulkSchema, type VoucherCut } from "@/lib/router/portal/schema";
 import { readSlots, slotSources, type SlotSource } from "@/lib/router/portal/slot-sources";
 
 
@@ -26,7 +27,6 @@ async function failed(error: unknown): Promise<{ error: string }> {
 }
 
 export interface PortalOverview {
-    readonly vouchers: portal.VoucherView[];
     readonly guests: portal.GuestView[];
     /** Null when the router could not be asked. */
     readonly sessions: portal.SessionView[] | null;
@@ -37,12 +37,11 @@ export async function readPortalAction(input: unknown): Promise<Result<PortalOve
     try {
         const { r, n } = refSchema.parse(input);
         void portal.sweepPortals().catch(() => undefined);
-        const [vouchers, guests, sessions] = await Promise.all([
-            portal.listVouchers(r, n),
+        const [guests, sessions] = await Promise.all([
             portal.listGuests(r, n),
             portal.listSessions(r, n).catch(() => null)
         ]);
-        return { vouchers, guests, sessions };
+        return { guests, sessions };
     } catch (error) {
         return failed(error);
     }
@@ -110,18 +109,43 @@ export async function issueSlotVouchersAction(
 
 const idSchema = z.object({ id: z.string().uuid() });
 
-export async function revokeVoucherAction(input: unknown): Promise<Result> {
+/** A page of the codes table. */
+export async function listVouchersAction(
+    ref: { r: string; n: string },
+    cursor: string | null,
+    params: { query: string; filter: VoucherCut },
+    limit?: number
+): Promise<{ items: portal.VoucherView[]; next: string | null } | { error: string }> {
+    await requireAdmin();
+    try {
+        return await admin.listVoucherPage({ ...ref, ...params, cursor, limit });
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+const BULK_AUDIT = {
+    revoke: "router.portal.voucher-revoked",
+    delete: "router.portal.voucher-deleted",
+    extend: "router.portal.voucher-extended",
+    note: "router.portal.voucher-edited",
+    assign: "router.portal.voucher-edited",
+    edit: "router.portal.voucher-edited"
+} as const;
+
+export async function bulkVouchersAction(input: unknown): Promise<Result<{ count: number }>> {
     const user = await requireAdmin();
     try {
-        const { id } = idSchema.parse(input);
-        await portal.revokeVoucher(id);
+        const bulk = voucherBulkSchema.parse(input);
+        const count = await admin.bulkVouchers(bulk);
         await recordAudit({
             actorId: user.id,
-            action: "router.portal.voucher-revoked",
+            action: BULK_AUDIT[bulk.op],
             targetType: "network-equipment",
-            targetId: id
+            targetId: bulk.r,
+            metadata: { count }
         });
-        return {};
+        return { count };
     } catch (error) {
         return failed(error);
     }

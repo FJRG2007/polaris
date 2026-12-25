@@ -360,6 +360,7 @@
         "spotMovedShort": "Ese sitio se ha movido. Reinténtalo",
         "pickOtherStatus": "Elige otro estado al que mover las tareas",
         "spaceNeedsStatus": "Un espacio necesita al menos un estado",
+        "statusNameTaken": "Este espacio ya tiene un estado llamado {name}",
         "checklistGone": "Esa checklist ya no existe",
         "linkGone": "Ese vínculo ya no existe",
         "stepGone": "Ese paso ya no existe",
@@ -852,5 +853,27 @@
         "notSaved": "{count, plural, one {# cambio de tarea no se guardó.} other {# cambios de tareas no se guardaron.}}",
         "retry": "Reintentar",
         "discard": "Descartar"
+    },
+    "phone": {
+        "sections": "Secciones",
+        "mine": "Mis tareas",
+        "inbox": "Bandeja",
+        "search": "Buscar",
+        "spaces": "Espacios",
+        "actions": "Acciones",
+        "open": "Abrir",
+        "back": "Volver",
+        "today": "Hoy",
+        "tomorrow": "Mañana",
+        "nextWeek": "En 7 días",
+        "complete": "Completar {name}",
+        "reopen": "Reabrir {name}",
+        "more": "Mostrar {count} más",
+        "view": "Vista y filtros",
+        "newIn": "Nueva tarea en",
+        "details": "Detalles",
+        "comments": "Comentarios",
+        "panes": "Secciones",
+        "close": "Volver a la lista"
     }
 }

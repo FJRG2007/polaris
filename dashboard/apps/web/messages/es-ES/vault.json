@@ -783,5 +783,13 @@
         "notYours": "Esa llave es de otra cuenta. Usa una de las tuyas.",
         "tooMany": "Esta bóveda ya tiene el máximo de llaves. Quita una antes.",
         "gone": "Esa llave ya se había quitado."
+    },
+    "phone": {
+        "actionsFor": "Acciones de {name}",
+        "back": "Atrás",
+        "more": "Más opciones",
+        "largeType": "Mostrar en letra grande",
+        "copied": "Copiado",
+        "fieldOptions": "Opciones de {label}"
     }
 }

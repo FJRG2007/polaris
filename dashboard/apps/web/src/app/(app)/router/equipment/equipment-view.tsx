@@ -26,6 +26,7 @@ import { forgetPlanDrafts } from "./plan-draft";
 import { AddEquipmentDialog } from "./add-equipment-dialog";
 import { AccessPointsPanel } from "./access-points-panel";
 import { LISTED_ROW_FOCUS, listedRowId } from "@/components/already-listed";
+import { StarlinkPanel } from "./starlink-panel";
 import { ControllerPanel, controllerLink } from "./controller-panel";
 import type { ControllerView } from "@/lib/router/equipment/controller-service";
 import type { UnifiStatus } from "@/lib/router/equipment/unifi";
@@ -185,6 +186,7 @@ export function EquipmentSection() {
                 />
             </div>
             {view ? <ControllerPanel view={view} onView={onView} /> : null}
+            <StarlinkPanel />
             <ReadFailure error={list.error} onRetry={list.reload} />
             {items === null ? (
                 list.error ? null : (

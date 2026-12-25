@@ -62,6 +62,10 @@ export interface PeerState {
     readonly activity?: string;
     /** Who they let draw on the screen they are sharing. */
     readonly annotators?: readonly string[];
+    /** Whether the screen they are sharing can be controlled from the call:
+     *  they are in the desktop app on a system that allows it, sharing a whole
+     *  screen - see `lib/chat/call-control`. */
+    readonly controllable?: boolean;
     /** Whether the window they are sharing is minimized or hidden, as their
      *  browser says - see `call-share-pause`. */
     readonly sharePaused?: boolean;
@@ -283,6 +287,15 @@ export interface CallState {
     setAnnotators?: (value: string) => void;
     sendAnnotate?: (to: readonly string[] | null, message: unknown) => void;
     listenAnnotate?: (listener: (from: string, raw: unknown) => void) => () => void;
+
+    /** Say whether this browser's shared screen can be controlled, send a
+     *  control ask or answer to one seat, and hear them (`lib/chat/call-control`).
+     *  Optional: a call without them offers no control. */
+    setControlOffer?: (on: boolean) => void;
+    sendControl?: (to: string, message: unknown) => void;
+    listenControl?: (listener: (from: string, raw: unknown) => void) => () => void;
+    /** What a control code is sealed to: the call's own id. */
+    readonly roomName?: string | null;
 
     /**
      * Whether sound is actually flowing, and what to say when it is not.

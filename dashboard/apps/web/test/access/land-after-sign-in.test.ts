@@ -24,6 +24,23 @@ describe("landing after a sign-in", () => {
         expect(moved.refresh).toHaveBeenCalled();
     });
 
+    it("leaves the router for a route that is not a page", () => {
+        const assign = vi.fn();
+        const location = window.location;
+        Object.defineProperty(window, "location", {
+            configurable: true,
+            value: { ...location, assign, search: "" }
+        });
+        try {
+            const moved = router();
+            landAfterSignIn(moved, "/api/router/portal/account?t=a.b");
+            expect(assign).toHaveBeenCalledWith("/api/router/portal/account?t=a.b");
+            expect(moved.push).not.toHaveBeenCalled();
+        } finally {
+            Object.defineProperty(window, "location", { configurable: true, value: location });
+        }
+    });
+
     it("loads the page whole inside the phone app", () => {
         const assign = vi.fn();
         const location = window.location;
