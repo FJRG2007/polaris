@@ -44,6 +44,9 @@ const view = (extra: Record<string, unknown> = {}) => ({
 const read = vi.fn();
 const decide = vi.fn();
 const save = vi.fn();
+vi.mock("@/app/(app)/router/reads", async () => ({
+    ...(await import("@/app/(app)/router/access-actions"))
+}));
 vi.mock("@/app/(app)/router/access-actions", () => ({
     readNetworkAccessAction: (input: unknown) => read(input),
     decideAction: (input: unknown) => decide(input),

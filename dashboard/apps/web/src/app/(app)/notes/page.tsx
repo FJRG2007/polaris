@@ -19,9 +19,9 @@ import { getTranslations } from "@/lib/i18n/request";
 import { requirePermission } from "@/lib/session";
 import { NewNoteButton, NotesView } from "./notes-view";
 import { listShelves } from "@/lib/notes/shelf-service";
-import { listBacklinks } from "@/lib/notes/link-service";
+import { openable } from "@/lib/notes/open-note";
 import { listTemplates } from "@/lib/notes/template-service";
-import { getNote, listNotes } from "@/lib/notes/note-service";
+import { listNotes } from "@/lib/notes/note-service";
 
 export const dynamic = "force-dynamic";
 
@@ -59,7 +59,7 @@ export default async function NotesPage({
                     </h1>
                     <p className="text-sm text-muted-foreground">{t("archive.notesDescription")}</p>
                 </div>
-                <NewNoteButton templates={templates.filter((template) => template.spaceId === null)} />
+                <NewNoteButton />
             </div>
             <NotesView
                 shelves={withNotes}
@@ -69,19 +69,4 @@ export default async function NotesPage({
             />
         </div>
     );
-}
-
-/** The note in the address, if this reader may open it. A refusal reads as no
- *  note rather than as an error: a stale link is a link, not a fault. */
-async function openable(actor: access.NoteActor, noteId: string) {
-    let shared: "view" | "edit" | null = null;
-    try {
-        await access.requireNote(actor, noteId, "guest");
-    } catch {
-        // Not on a shelf this reader reaches: shared with them on its own, or nothing.
-        shared = await access.sharedNote(actor, noteId);
-        if (!shared) return null;
-    }
-    const [view, backlinks] = await Promise.all([getNote(noteId), listBacklinks(actor, noteId)]);
-    return view ? { view, shared, backlinks } : null;
 }

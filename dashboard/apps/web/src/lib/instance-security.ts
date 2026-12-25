@@ -30,6 +30,7 @@ import {
     advancedProtectionEnrolled,
     advancedProtectionOwesKey,
     getUserSecurity,
+    sessionMeetsKeyRequirement,
     securityProfileOwesKey,
     securityProfileRequiresKey,
     sessionOpenedWithPasskey,
@@ -179,7 +180,8 @@ export async function owesPhone(
 /**
  * Whether this session still owes a passkey or security-key sign-in under the
  * instance's policy: the policy covers the account, and the session was opened
- * some other way. A session whose sign-in was never recorded (opened before
+ * some other way - and was not let in by a device that itself signed in with a
+ * key (`sessionMeetsKeyRequirement`). A session whose sign-in was never recorded (opened before
  * Polaris noted how, or its note lost) owes it too - an unknown sign-in is not
  * treated as a phishing-resistant one.
  *
@@ -225,7 +227,7 @@ export async function owesPhishingResistantSignIn(
         (await prisma.user.findUnique({ where: { id: userId }, select: { isAdmin: true } }))
             ?.isAdmin === true;
     if (!phishingResistantApplies(scope, admin)) return false;
-    return !(await sessionOpenedWithPasskey(sessionId));
+    return !(await sessionMeetsKeyRequirement(sessionId));
 }
 
 /** Whether the policy asks this account for passkey sign-ins at all. */

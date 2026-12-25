@@ -93,10 +93,24 @@ async function poll(deviceCode: string, offer: QrOffer | null): Promise<string> 
     return status;
 }
 
-export function QrSignInPanel({ carryKeys = false }: { carryKeys?: boolean }) {
+export function QrSignInPanel({
+    carryKeys = false,
+    stacked = false,
+    title,
+    hint
+}: {
+    carryKeys?: boolean;
+    /** Shown on its own, at any width, instead of beside the sign-in form: the
+     *  code can be typed on another device, so a narrow screen still has a use
+     *  for it. Mounted only once the person asked for it. */
+    stacked?: boolean;
+    title?: string;
+    hint?: string;
+}) {
     const router = useRouter();
     const t = useTranslations("auth");
-    const wide = useWideScreen();
+    const wideScreen = useWideScreen();
+    const wide = stacked || wideScreen;
     const [code, setCode] = useState<QrSignInCode | null>(null);
     const [state, setState] = useState<PanelState>("loading");
     const [error, setError] = useState<string | null>(null);
@@ -223,7 +237,10 @@ export function QrSignInPanel({ carryKeys = false }: { carryKeys?: boolean }) {
             if (status === null) {
                 pollFailures += 1;
                 setReconnecting(true);
-                timer = window.setTimeout(tick, Math.max(code.pollMs + 500, retryDelayMs(pollFailures)));
+                timer = window.setTimeout(
+                    tick,
+                    Math.max(code.pollMs + 500, retryDelayMs(pollFailures))
+                );
                 return;
             }
             pollFailures = 0;
@@ -263,8 +280,14 @@ export function QrSignInPanel({ carryKeys = false }: { carryKeys?: boolean }) {
     // Hidden by CSS rather than left unrendered, so the two-column layout is the
     // same on the first frame as it is once the media query has been read.
     return (
-        <div className="hidden flex-col items-center justify-center gap-3 border-s border-border ps-6 text-center sm:flex">
-            <h2 className="text-sm font-medium">{t("qr.title")}</h2>
+        <div
+            className={
+                stacked
+                    ? "flex flex-col items-center justify-center gap-3 text-center"
+                    : "hidden flex-col items-center justify-center gap-3 border-s border-border ps-6 text-center sm:flex"
+            }
+        >
+            <h2 className="text-sm font-medium">{title ?? t("qr.title")}</h2>
             <div className="relative rounded-lg bg-white p-3">
                 {code ? (
                     <QRCodeSVG
@@ -272,7 +295,11 @@ export function QrSignInPanel({ carryKeys = false }: { carryKeys?: boolean }) {
                         size={148}
                         bgColor="#ffffff"
                         fgColor="#000000"
-                        className={state === "renewing" ? "opacity-30 transition-opacity" : "transition-opacity"}
+                        className={
+                            state === "renewing"
+                                ? "opacity-30 transition-opacity"
+                                : "transition-opacity"
+                        }
                     />
                 ) : (
                     <Skeleton className="size-[148px]" />
@@ -300,10 +327,12 @@ export function QrSignInPanel({ carryKeys = false }: { carryKeys?: boolean }) {
             ) : (
                 <>
                     <p className="max-w-[15rem] text-xs text-muted-foreground">
-                        {t("qr.hint")}
+                        {hint ?? t("qr.hint")}
                     </p>
                     {code ? (
-                        <p className="font-mono text-sm tracking-widest">{grouped(code.userCode)}</p>
+                        <p className="font-mono text-sm tracking-widest">
+                            {grouped(code.userCode)}
+                        </p>
                     ) : null}
                     {reconnecting ? (
                         <p role="status" className="text-xs text-muted-foreground">

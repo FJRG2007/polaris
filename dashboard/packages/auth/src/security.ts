@@ -388,6 +388,20 @@ export async function securityProfileOwesKey(
     return !(await sessionOpenedWithPasskey(sessionId));
 }
 
+/** How long a spent backup code keeps the way open to register a new key. */
+export const KEY_RECOVERY_WINDOW_MS = 15 * 60 * 1000;
+
+/** Whether a backup code spent on this session still lets it register a key. */
+export async function keyRecoveryOpen(sessionId: string): Promise<boolean> {
+    const state = await prisma.sessionState.findUnique({
+        where: { sessionId },
+        select: { keyRecoveryAt: true }
+    });
+    return Boolean(
+        state?.keyRecoveryAt && Date.now() - state.keyRecoveryAt.getTime() < KEY_RECOVERY_WINDOW_MS
+    );
+}
+
 /** Whether the profile this account is held to asks it for passkey sign-ins at all. */
 export async function securityProfileRequiresKey(userId: string): Promise<boolean> {
     const profile = await securityProfileFor(userId);
@@ -396,24 +410,50 @@ export async function securityProfileRequiresKey(userId: string): Promise<boolea
 
 /** Whether this session's sign-in was recorded as a passkey or a security key. */
 export async function sessionOpenedWithPasskey(sessionId: string): Promise<boolean> {
-    // A session carried to another address of this Polaris (the desktop app
-    // moving to its LAN address, `/api/instance/handoff/redeem`) is the same
-    // client continuing, so it was opened the way the session it came from was.
-    // Without this the move lands on the passkey gate at an address the
-    // passkey is not registered for, where the key cannot answer at all.
-    // Only that method is followed: a QR or approval sign-in is another device
-    // and still has to prove itself.
+    return signInChainHas(sessionId, false);
+}
+
+/**
+ * Whether this session meets an instance's requirement for a passkey or a
+ * security key: it was opened with one, or it was let in by scanning or typing
+ * the sign-in code on a device that itself had (`keyVouched`). Advanced
+ * protection does not read this - it asks for the key on every device.
+ */
+export async function sessionMeetsKeyRequirement(sessionId: string): Promise<boolean> {
+    return signInChainHas(sessionId, true);
+}
+
+/**
+ * The sign-in behind a session. A session carried to another address of this
+ * Polaris (the desktop app moving to its LAN address,
+ * `/api/instance/handoff/redeem`) is the same client continuing, so it was
+ * opened the way the session it came from was. Without this the move lands on
+ * the passkey gate at an address the passkey is not registered for, where the
+ * key cannot answer at all. Only that method is followed: a QR or approval
+ * sign-in is another device and still has to prove itself.
+ */
+async function signInChainHas(sessionId: string, vouchedCounts: boolean): Promise<boolean> {
     let current: string | null = sessionId;
     let owner: string | null = null;
     for (let hop = 0; current && hop < HANDOFF_HOPS; hop += 1) {
-        const state: { userId: string; signInMethod: string | null; authorizedBySessionId: string | null } | null =
-            await prisma.sessionState.findUnique({
-                where: { sessionId: current },
-                select: { userId: true, signInMethod: true, authorizedBySessionId: true }
-            });
+        const state: {
+            userId: string;
+            signInMethod: string | null;
+            keyVouched: boolean;
+            authorizedBySessionId: string | null;
+        } | null = await prisma.sessionState.findUnique({
+            where: { sessionId: current },
+            select: {
+                userId: true,
+                signInMethod: true,
+                keyVouched: true,
+                authorizedBySessionId: true
+            }
+        });
         if (!state || (owner !== null && state.userId !== owner)) return false;
         owner = state.userId;
         if (state.signInMethod === "passkey") return true;
+        if (vouchedCounts && state.keyVouched === true) return true;
         if (state.signInMethod !== "address-handoff") return false;
         current = state.authorizedBySessionId;
     }
