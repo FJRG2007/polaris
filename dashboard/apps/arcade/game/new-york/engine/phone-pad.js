@@ -14,6 +14,8 @@ import { t } from './i18n.js';
 
 const AXES = 4;
 const BUTTONS = 17;
+// The phone repeats its state twice a second: quiet for longer than this, nothing stays held
+const STALE_MS = 2000;
 
 function unit(value, min) {
   return Number.isFinite(value) ? Math.max(min, Math.min(1, value)) : 0;
@@ -78,6 +80,18 @@ class PhonePad {
     return this.pad.connected;
   }
 
+  /** The pad as it stands now: a phone gone quiet (a blip, a flat battery) lets go of everything. */
+  read(now = performance.now()) {
+    if (this.pad.connected && this.pad.timestamp && now - this.pad.timestamp > STALE_MS) this.release();
+    return this.pad;
+  }
+
+  release() {
+    this.pad.timestamp = 0;
+    this.pad.axes = new Array(AXES).fill(0);
+    this.pad.buttons = this.pad.buttons.map(() => ({ value: 0, pressed: false, touched: false }));
+  }
+
   /** Asks the host for a code to pair a phone with (once; a failed attempt may ask again). */
   request() {
     if (this.requested && !this.failed) return;
@@ -112,10 +126,7 @@ class PhonePad {
         this.pad.connected = data.connected;
         // The pad's name on screen, in the reader's language (gamepad-controls.js reads it as the pad's id)
         if (data.connected) this.pad.id = t('start.phoneName');
-        if (!data.connected) {
-          this.pad.axes = new Array(AXES).fill(0);
-          this.pad.buttons = this.pad.buttons.map(() => ({ value: 0, pressed: false, touched: false }));
-        }
+        if (!data.connected) this.release();
       } else {
         const offer = readOffer(data);
         if (!offer) return;

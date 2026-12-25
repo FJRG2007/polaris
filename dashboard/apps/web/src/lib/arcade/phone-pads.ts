@@ -38,13 +38,20 @@ export const rumbleSchema = z.object({
 });
 export type Rumble = z.infer<typeof rumbleSchema>;
 
+/** A WebRTC offer or answer, for the phone to reach the game's page directly. */
+export const sdpSchema = z.string().min(1).max(16_000);
+
 export type HostEvent =
-    { kind: "input"; frame: PadFrame } | { kind: "phone"; connected: boolean; name: string };
-export type PhoneEvent = { kind: "rumble"; rumble: Rumble } | { kind: "closed" };
+    | { kind: "input"; frame: PadFrame }
+    | { kind: "phone"; connected: boolean; name: string }
+    | { kind: "offer"; sdp: string };
+export type PhoneEvent =
+    { kind: "rumble"; rumble: Rumble } | { kind: "answer"; sdp: string } | { kind: "closed" };
 
 interface Pad {
     readonly id: string;
-    readonly code: string;
+    /** Spent by the phone that types it: a new one is made at once. */
+    code: string;
     readonly ownerId: string;
     readonly openedAt: number;
     /** The game it was opened for (its id) and the device it is open on, as
@@ -149,7 +156,10 @@ export function closePad(id: string) {
 export function offerCode(id: string, ownerId: string): { id: string; code: string } | null {
     const pad = pads.get(id);
     if (!pad || pad.ownerId !== ownerId) return null;
-    pad.codeUntil = Date.now() + PAD_UNCLAIMED_MS;
+    const now = Date.now();
+    // A code past half its life makes way for a new one, so none is typed for long
+    if (pad.codeUntil !== 0 && pad.codeUntil - now < PAD_UNCLAIMED_MS / 2) pad.code = freshCode();
+    pad.codeUntil = now + PAD_UNCLAIMED_MS;
     return { id: pad.id, code: pad.code };
 }
 
@@ -196,6 +206,9 @@ export function claimPad(
     if ("id" in by && pad.ownerId !== phone.userId) return null;
     const token = randomBytes(16).toString("hex");
     pad.phone = { token, userId: phone.userId, name: phone.name };
+    // One code, one phone: the one just typed is never taken again
+    pad.code = freshCode();
+    pad.codeUntil = 0;
     emit(pad.hosts, { kind: "phone", connected: true, name: phone.name });
     return { id: pad.id, token };
 }
@@ -210,6 +223,22 @@ export function sendInput(id: string, token: string, frame: PadFrame): boolean {
     const pad = phonePad(id, token);
     if (!pad) return false;
     emit(pad.hosts, { kind: "input", frame });
+    return true;
+}
+
+/** The phone's WebRTC offer for the game; false when it no longer holds the pad. */
+export function sendOffer(id: string, token: string, sdp: string): boolean {
+    const pad = phonePad(id, token);
+    if (!pad) return false;
+    emit(pad.hosts, { kind: "offer", sdp });
+    return true;
+}
+
+/** The game's answer to it; false when the pad is not the owner's. */
+export function sendAnswer(id: string, ownerId: string, sdp: string): boolean {
+    const pad = pads.get(id);
+    if (!pad || pad.ownerId !== ownerId) return false;
+    emit(pad.phones, { kind: "answer", sdp });
     return true;
 }
 
