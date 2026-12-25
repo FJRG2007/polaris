@@ -9,6 +9,7 @@
  * on its own.
  */
 
+import { openLockScreen } from "@/lib/router/locked-answer";
 import Link from "next/link";
 import * as ui from "@polaris/ui";
 import * as actions from "./actions";
@@ -294,12 +295,13 @@ function RouterStatus({ router }: { router: SiteRouter }) {
                           : { tone: "warning", label: t("sites.status.notRouting") };
                   })
                 : fetch(`/api/router/equipment/${encodeURIComponent(id)}`, { cache: "no-store" })
-                      .then((response) => response.json())
-                      .then((answer: { reading?: { ok: boolean } }): Standing =>
-                          answer.reading?.ok
+                      .then(async (response): Promise<Standing> => {
+                          const answer = (await response.json()) as { reading?: { ok: boolean } };
+                          openLockScreen(response.status, answer);
+                          return answer.reading?.ok
                               ? { tone: "success", label: t("sites.status.answering") }
-                              : { tone: "danger", label: t("sites.status.away") }
-                      );
+                              : { tone: "danger", label: t("sites.status.away") };
+                      });
         void statusReads(() => (live ? probe() : Promise.resolve(null)))
             .catch((): Standing => ({ tone: "danger", label: t("sites.status.away") }))
             .then((next) => live && next !== null && setStanding(next));

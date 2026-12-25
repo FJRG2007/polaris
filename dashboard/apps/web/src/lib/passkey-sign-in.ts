@@ -56,7 +56,23 @@ export type PasskeySignInResult =
           credentialId?: string;
           extensionResults?: AuthenticationExtensionsClientOutputs;
       }
-    | { error: { code?: string } };
+    | {
+          error: {
+              code?: string;
+              /** The browser's own reason (a DOMException name). */ reason?: string;
+          };
+      };
+
+/**
+ * A credential's stored transports, plus `hybrid`. Transports are hints, and a
+ * browser only offers another device's passkey (a phone, by QR code) for a
+ * credential whose hints allow it: a passkey first used as this computer's own
+ * would otherwise never be offered from the phone it is synced to.
+ */
+export function withHybrid(transports: readonly string[]): AuthenticatorTransport[] {
+    const list = [...transports] as AuthenticatorTransport[];
+    return list.includes("hybrid") ? list : [...list, "hybrid"];
+}
 
 /** The browser's options for these JSON options, limited to `allow` when given. */
 export function requestOptions(
@@ -76,7 +92,7 @@ export function requestOptions(
             type: "public-key" as const,
             id: fromBase64Url(credential.id) as BufferSource,
             ...(credential.transports?.length
-                ? { transports: [...credential.transports] as AuthenticatorTransport[] }
+                ? { transports: withHybrid(credential.transports) }
                 : {})
         }))
     };
@@ -165,8 +181,9 @@ async function runCeremony(
         credential = await navigator.credentials.get({
             publicKey: requestOptions(options.data, allow, extensions)
         });
-    } catch {
-        return { error: { code: "AUTH_CANCELLED" } };
+    } catch (caught) {
+        const reason = caught instanceof Error ? caught.name : undefined;
+        return { error: { code: "AUTH_CANCELLED", ...(reason ? { reason } : {}) } };
     }
     if (!credential || !("rawId" in credential)) return { error: { code: "AUTH_CANCELLED" } };
     const key = credential as PublicKeyCredential;

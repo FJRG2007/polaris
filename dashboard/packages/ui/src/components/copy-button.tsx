@@ -76,7 +76,7 @@ export function CopyButton({
             aria-label={words.copyNamed(label ?? value)}
             title={words.copy}
             className={cn(
-                "text-muted-foreground transition-colors hover:text-foreground",
+                "tap-target text-muted-foreground transition-colors hover:text-foreground",
                 className
             )}
             onClick={() => void copy(value)}

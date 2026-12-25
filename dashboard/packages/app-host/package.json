@@ -27,7 +27,7 @@
         "react": "^19"
     },
     "devDependencies": {
-        "@types/react": "19.3.3",
+        "@types/react": "19.3.4",
         "esbuild": "0.28.1",
         "jszip": "3.10.2",
         "react": "19.3.1"

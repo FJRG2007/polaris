@@ -140,6 +140,8 @@ export interface CreateRunInput {
     /** Which try this is on that chain, and the run it followed. */
     attempt?: number;
     parentRunId?: string | null;
+    /** Unique among runs: a second run under the same key is refused. */
+    dispatchKey?: string | null;
     /** Refuse with `RunOpenError` while this pull request has a run not yet ended. */
     onePerPull?: boolean;
 }
@@ -178,6 +180,7 @@ export async function createAgentRun(
             instructions: input.instructions ?? null,
             attempt: input.attempt ?? 1,
             parentRunId: input.parentRunId ?? null,
+            dispatchKey: input.dispatchKey ?? null,
             tokenHash: hashToken(token),
             state: "queued"
         },

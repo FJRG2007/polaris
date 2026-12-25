@@ -7,6 +7,7 @@
  * people's machines and addresses.
  */
 
+import { KEPT_READ_PREFIX } from "@/lib/snapshot-cache";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 type Answer<T> = { error: string } | ({ error?: undefined } & T);
@@ -17,16 +18,17 @@ const pending = new Map<string, Promise<unknown>>();
 
 /**
  * The answers also kept for the tab's session, so a reloaded page paints the last
- * router state at once: the list, its live reading and its plans. No password is
+ * router state at once: the list, each device's live reading, card and plans,
+ * the sites and the adopted access points. No password is
  * in any of them, and they go when the tab closes.
  */
-const KEPT = /^router:equipment($|:(reading|wan|networks):)/;
-const STORE = "polaris.read:";
+const KEPT =
+    /^router:(equipment($|:(reading|wan|networks):)|overview:|sites$|machines$|native-aps$)/;
 
 function keep(key: string, value: unknown): void {
     if (!KEPT.test(key)) return;
     try {
-        window.sessionStorage.setItem(STORE + key, JSON.stringify(value));
+        window.sessionStorage.setItem(KEPT_READ_PREFIX + key, JSON.stringify(value));
     } catch {
         // Full or refused: the next reload waits for the router, nothing else.
     }
@@ -35,7 +37,7 @@ function keep(key: string, value: unknown): void {
 function kept(key: string): unknown {
     if (!KEPT.test(key)) return undefined;
     try {
-        const raw = window.sessionStorage.getItem(STORE + key);
+        const raw = window.sessionStorage.getItem(KEPT_READ_PREFIX + key);
         return raw === null ? undefined : JSON.parse(raw);
     } catch {
         return undefined;
@@ -59,13 +61,21 @@ export interface VpnRead<T> {
     readonly set: (next: T | ((current: T | null) => T)) => void;
 }
 
-/** `failure` is what to show when the action itself could not be reached. */
+/**
+ * `failure` is what to show when the action itself could not be reached.
+ * `initial` is an answer the server rendered the page with: shown on the first
+ * paint, and still asked again like any kept one.
+ */
 export function useVpnRead<T>(
     key: string,
     load: () => Promise<Answer<T>>,
-    failure: string
+    failure: string,
+    initial?: T
 ): VpnRead<T> {
-    const [data, setData] = useState<T | null>(() => (last.get(key) as T | undefined) ?? null);
+    const [data, setData] = useState<T | null>(
+        () => initial ?? (last.get(key) as T | undefined) ?? null
+    );
+    const seeded = useRef(initial);
     const [error, setError] = useState<string | null>(null);
     const [confirmed, setConfirmed] = useState(false);
     const loader = useRef(load);
@@ -159,6 +169,11 @@ export function useVpnRead<T>(
     }, [ask]);
 
     useEffect(() => {
+        if (seeded.current !== undefined) {
+            last.set(key, seeded.current);
+            keep(key, seeded.current);
+            seeded.current = undefined;
+        }
         const before = last.has(key) ? undefined : kept(key);
         if (before !== undefined) {
             last.set(key, before);

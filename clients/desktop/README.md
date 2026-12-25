@@ -52,6 +52,12 @@ lives. Those pages get a Back to Polaris button of their own, back to the
 screen the trip left from; File > Back and its Alt+Left / Cmd+[ shortcut do
 the same. Any other address opens in the system browser.
 
+The sign-in screen also offers "Continue in your browser", which hands the
+sign-in to the system browser instead - the passkeys a browser's own password
+manager holds, and the address a passkey was registered for, are not always
+ones the app's window can reach. Signing in there hands the app back a
+one-time code on a `polaris://` link, which it trades for its own session.
+
 Sharing your screen in a call opens a picker with a picture of every screen and
 window (on Windows, with a switch for the computer's sound); macOS shows its own.
 When you let somebody in the call draw on a shared screen, their strokes also
@@ -59,6 +65,12 @@ appear on that display, in a window that takes no clicks and, on Windows 10 2004
 and later and macOS, stays out of the share itself. A shared window, rather than
 a whole screen, and a share picked in macOS's own picker are drawn on only for
 the others, and the request to draw says so.
+
+On Windows, sharing a whole screen also lets someone in the call ask to control
+it; allowing shows who is in control in a bar that stays on top of every
+window, with a Stop button and Ctrl+Alt+End from anywhere. Nothing is captured
+or typed before you allow it, and control also ends if you stop sharing,
+switch screens, or close the call. macOS and Linux cannot host control yet.
 
 When a newer version is released, opening the app is enough: it updates first
 and opens by itself. If GitHub does not answer right away the app opens as it is,

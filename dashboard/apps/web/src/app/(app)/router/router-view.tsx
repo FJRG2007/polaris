@@ -9,6 +9,7 @@
  * on the machine until Apply.
  */
 
+import * as reads from "./reads";
 import Link from "next/link";
 import * as ui from "@polaris/ui";
 import * as actions from "./actions";
@@ -148,7 +149,7 @@ const ROOT_ONLY = { root: true } as const;
 
 export function RouterSection() {
     const t = useTranslations("router");
-    const list = useVpnRead("router:machines", actions.listMachinesAction, t("errors.generic"));
+    const list = useVpnRead("router:machines", reads.listMachinesAction, t("errors.generic"));
     const start = list.data ?? null;
     const sites = useRouterSites();
     // Opened from the sites list on one machine: `?host=<id>`.
@@ -256,7 +257,7 @@ function RouterEditor({
     privateNetworks: actions.MachinesAnswer["privateNetworks"];
 }) {
     const t = useTranslations("router");
-    const load = useCallback(() => actions.readRouterAction({ hostId }), [hostId]);
+    const load = useCallback(() => reads.readRouterAction({ hostId }), [hostId]);
     const read = useVpnRead<RouterView>(`router:${hostId}`, load, t("errors.generic"));
     const [draft, setDraft] = useState<RouterPlan | null>(null);
     const [editingLan, setEditingLan] = useState<RouterLan | "new" | null>(null);

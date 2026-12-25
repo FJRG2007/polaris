@@ -16,7 +16,8 @@ const sealed = vi.hoisted(() => ({
     active: true,
     answer: true as boolean | Error,
     asked: [] as string[],
-    listeners: new Set<() => void>()
+    listeners: new Set<() => void>(),
+    changed: new Set<(channelId: string) => void>()
 }));
 
 vi.mock("@/lib/chat/e2ee/sealed-chat", () => ({
@@ -25,6 +26,10 @@ vi.mock("@/lib/chat/e2ee/sealed-chat", () => ({
     onSealedChatActive: (listener: () => void) => {
         sealed.listeners.add(listener);
         return () => void sealed.listeners.delete(listener);
+    },
+    onSealingChanged: (listener: (channelId: string) => void) => {
+        sealed.changed.add(listener);
+        return () => void sealed.changed.delete(listener);
     },
     publicUnsealed: async () => false,
     sealsSendsIn: async (channelId: string) => {
@@ -107,6 +112,24 @@ describe("SealedNotice", () => {
         const { container } = render(<SealedNotice channelId="c1" peer={null} />);
         await settle();
         expect(container.textContent).toBe("");
+    });
+
+    it("asks again when the conversation on screen is sealed, and only for that one", async () => {
+        sealed.answer = false;
+        const { container } = render(<SealedNotice channelId="c1" peer={null} />);
+        await settle();
+        sealed.answer = true;
+        act(() => {
+            for (const listener of sealed.changed) listener("c2");
+        });
+        await settle();
+        expect(container.textContent).toBe("");
+        act(() => {
+            for (const listener of sealed.changed) listener("c1");
+        });
+        await settle();
+        expect(container.textContent).toContain("sealedNotice.line");
+        expect(sealed.asked).toEqual(["c1", "c1"]);
     });
 
     it("does not carry one conversation's answer to the next", async () => {

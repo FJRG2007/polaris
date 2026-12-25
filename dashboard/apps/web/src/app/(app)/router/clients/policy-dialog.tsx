@@ -6,6 +6,7 @@
  * and removed. Changing or removing one is written to every member at once.
  */
 
+import * as reads from "../reads";
 import { useState } from "react";
 import * as ui from "@polaris/ui";
 import * as actions from "./actions";
@@ -23,7 +24,7 @@ export function usePolicies(routerId: string) {
     const t = useTranslations("router");
     return useVpnRead(
         `router:policies:${routerId}`,
-        () => actions.listPoliciesAction(routerId),
+        () => reads.listPoliciesAction(routerId),
         t("errors.generic")
     );
 }

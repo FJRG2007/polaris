@@ -13,6 +13,8 @@ import es from "../../messages/es-ES/components.json";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { moveFragment, onLocalCertificate, rememberInstance } from "@/lib/local-address";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { markUpdateInProgress } from "@/lib/update-in-progress";
+import { DOWN_BEFORE_MOVE_MS, FAILURES_BEFORE_MOVE } from "@/lib/address-failover";
 import { challengeMessage } from "@polaris/core/instance-fallback";
 
 const HTML = readFileSync(join(__dirname, "../../public/offline.html"), "utf8");
@@ -50,12 +52,48 @@ function serve(addresses: string[], replies: Record<string, Reply>) {
     return seen;
 }
 
+/** The page's own address, with `assign` watched: jsdom's cannot be replaced. */
+function pageLocation() {
+    return {
+        origin: here,
+        href: window.location.href,
+        pathname: window.location.pathname,
+        search: window.location.search,
+        assign: vi.fn(),
+        reload: vi.fn()
+    };
+}
+
+let page = pageLocation();
+
+function run() {
+    page = pageLocation();
+    document.body.innerHTML = BODY;
+    new Function("location", SCRIPT)(page);
+}
+
+/** Lets signatures verify, which fake timers do not drive. WebCrypto finishes on
+ *  real time, which a loaded CI runner stretches past any fixed number of turns,
+ *  so this also waits out a short stretch of the clock fake timers leave alone. */
+async function settle() {
+    const until = process.hrtime.bigint() + 30_000_000n;
+    for (let turn = 0; turn < 20 || process.hrtime.bigint() < until; turn += 1) {
+        await new Promise((resolve) => setImmediate(resolve));
+    }
+}
+
+async function pass(ms: number) {
+    for (let at = 0; at < ms; at += 500) {
+        await vi.advanceTimersByTimeAsync(500);
+        await settle();
+    }
+}
+
 /** Stores the record the way a working tab does, then opens the page. */
 async function open(addresses: string[], replies: Record<string, Reply>) {
     const seen = serve(addresses, replies);
     await rememberInstance();
-    document.body.innerHTML = BODY;
-    new Function(SCRIPT)();
+    run();
     await new Promise((resolve) => setTimeout(resolve, 50));
     return seen;
 }
@@ -72,11 +110,15 @@ beforeEach(() => {
         getItem: (key: string) => kept.get(key) ?? null,
         setItem: (key: string, value: string) => void kept.set(key, value)
     });
+    window.sessionStorage.clear();
     document.cookie = "polaris-locale=; Max-Age=0; Path=/";
     window.history.replaceState(null, "", "/s/share-token?key=value");
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+});
 
 describe("the offline page", () => {
     it("stands as it is with nothing remembered", async () => {
@@ -238,7 +280,7 @@ describe("the way out of the page", () => {
         expect(guide?.textContent).toBe("Cómo solucionarlo");
     });
 
-    describe("moving signed in", () => {
+    describe("moving by itself", () => {
         const origin = "https://lan-192-168-1-2.example.com";
         let submitted: HTMLFormElement[];
 
@@ -247,7 +289,6 @@ describe("the way out of the page", () => {
             vi.spyOn(HTMLFormElement.prototype, "submit").mockImplementation(function (this: HTMLFormElement) {
                 submitted.push(this);
             });
-            window.sessionStorage.clear();
         });
 
         function holdTicket(forOrigin: string, expiresAt = Date.now() + 60_000) {
@@ -257,9 +298,35 @@ describe("the way out of the page", () => {
             );
         }
 
-        it("posts the ticket to a proven address, with the page it was on", async () => {
+        /** Opens the page with the domain silent and its clock in the test's hands. */
+        async function openDown(addresses: string[], replies: Record<string, Reply>) {
+            vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+            serve(addresses, replies);
+            await rememberInstance();
+            run();
+            await settle();
+        }
+
+        const plain = `${origin}/s/share-token?key=value${moveFragment(here, "")}`;
+
+        it("holds the guard lib/address-failover holds", () => {
+            expect(SCRIPT).toContain(`FAILURES_BEFORE_MOVE = ${FAILURES_BEFORE_MOVE};`);
+            expect(SCRIPT).toContain(`DOWN_BEFORE_MOVE_MS = ${DOWN_BEFORE_MOVE_MS};`);
+        });
+
+        it("goes to a proven address with no ticket, on the same page, not on a blip", async () => {
+            await openDown([here, origin], { [origin]: "signed" });
+            await pass(DOWN_BEFORE_MOVE_MS - 500);
+            expect(page.assign).not.toHaveBeenCalled();
+            await pass(2_000);
+            expect(page.assign).toHaveBeenCalledExactlyOnceWith(plain);
+            expect(submitted).toHaveLength(0);
+        });
+
+        it("posts the ticket when the tab holds one, with the page it was on", async () => {
             holdTicket(origin);
-            await open([here, origin], { [origin]: "signed" });
+            await openDown([here, origin], { [origin]: "signed" });
+            await pass(8_000);
             expect(submitted).toHaveLength(1);
             const form = submitted[0]!;
             expect(form.method.toLowerCase()).toBe("post");
@@ -268,26 +335,64 @@ describe("the way out of the page", () => {
             expect(form.action).toBe(`${origin}/api/instance/handoff/redeem${moveFragment(here, "")}`);
             const fields = Object.fromEntries(new FormData(form).entries());
             expect(fields).toEqual({ ticket: "t.k", to: "/s/share-token?key=value" });
+            expect(page.assign).not.toHaveBeenCalled();
         });
 
-        it("never sends a ticket to an address that did not prove itself", async () => {
-            holdTicket(origin);
-            await open([here, origin], { [origin]: "stranger" });
-            expect(submitted).toHaveLength(0);
-        });
-
-        it("never sends one to a local-certificate address it could not ask", async () => {
-            holdTicket("https://polaris.local");
-            await open([here, "https://polaris.local"], {});
-            expect(submitted).toHaveLength(0);
-            expect(offered()?.getAttribute("href")).toBe("https://polaris.local");
-        });
-
-        it("stays with the link when the ticket is out of date", async () => {
+        it("does not post a ticket that is out of date", async () => {
             holdTicket(origin, Date.now() - 1);
-            await open([here, origin], { [origin]: "signed" });
+            await openDown([here, origin], { [origin]: "signed" });
+            await pass(8_000);
             expect(submitted).toHaveLength(0);
-            expect(offered()?.getAttribute("href")).toBe(`${origin}/s/share-token?key=value`);
+            expect(page.assign).toHaveBeenCalledWith(plain);
+        });
+
+        it("reloads, and goes nowhere, when the domain answers before the guard is met", async () => {
+            await openDown([here, origin], { [origin]: "signed" });
+            vi.stubGlobal("fetch", async () => new Response(""));
+            await pass(8_000);
+            expect(page.assign).not.toHaveBeenCalled();
+            expect(page.reload).toHaveBeenCalled();
+        });
+
+        it("never goes to an address that did not prove itself", async () => {
+            holdTicket(origin);
+            await openDown([here, origin], { [origin]: "stranger" });
+            await pass(8_000);
+            expect(submitted).toHaveLength(0);
+            expect(page.assign).not.toHaveBeenCalled();
+        });
+
+        it("leaves a local-certificate address as a link, and says why", async () => {
+            holdTicket("https://polaris.local");
+            await openDown([here, "https://polaris.local"], {});
+            await pass(8_000);
+            expect(submitted).toHaveLength(0);
+            expect(page.assign).not.toHaveBeenCalled();
+            expect(offered()?.getAttribute("href")).toBe("https://polaris.local");
+            expect(document.getElementById("why")?.hidden).toBe(false);
+            expect(document.getElementById("why")?.textContent).toBe(en.network.notAutomatic);
+        });
+
+        it("says why in Spanish too", async () => {
+            document.cookie = "polaris-locale=es-ES; Path=/";
+            await open([here, "https://polaris.local"], {});
+            expect(document.getElementById("why")?.textContent).toBe(es.network.notAutomatic);
+            document.documentElement.lang = "en";
+        });
+
+        it("waits out an update", async () => {
+            await openDown([here, origin], { [origin]: "signed" });
+            markUpdateInProgress();
+            await pass(30_000);
+            expect(page.assign).not.toHaveBeenCalled();
+            expect(offered()).not.toBeNull();
+        });
+
+        it("leaves the desktop app to move its own window", async () => {
+            (window as { polarisDesktop?: unknown }).polarisDesktop = {};
+            await openDown([here, origin], { [origin]: "signed" });
+            await pass(8_000);
+            expect(page.assign).not.toHaveBeenCalled();
         });
     });
 });

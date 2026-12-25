@@ -33,7 +33,7 @@ import { Loading, ViewerError } from "./status";
 import { Button, cn, ScrollRow, shortcutPressed } from "@polaris/ui";
 import type { RenderSlide } from "@polaris/pptx-render";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 /** Canvas drawing, so it cannot render on the server and must not be in the
  *  bundle of a screen that never opens a presentation. */
@@ -137,7 +137,11 @@ export function PptxView({
     const [failed, setFailed] = useState<string | null>(null);
     const [index, setIndex] = useState(0);
     const [width, setWidth] = useState(0);
-    const frameRef = useRef<HTMLDivElement | null>(null);
+    const [viewportHeight, setViewportHeight] = useState(0);
+    const trackRef = useRef<HTMLDivElement | null>(null);
+    const stripRef = useRef<HTMLDivElement | null>(null);
+    const indexRef = useRef(0);
+    indexRef.current = index;
     const images = useDeckImages(slides);
 
     useEffect(() => {
@@ -184,17 +188,36 @@ export function PptxView({
     }, [src, token, local]);
 
     // One measurement drives the deck: the pages are built once and drawn at
-    // whatever width the dialog settles on.
+    // whatever width the dialog settles on. The window's height is read too, so
+    // a phone turned sideways shows the whole page instead of its top half.
     useEffect(() => {
-        const frame = frameRef.current;
-        if (!frame) return;
-        const observer = new ResizeObserver(([entry]) => {
-            const measured = entry?.contentRect.width ?? 0;
-            if (measured > 0) setWidth(measured);
-        });
-        observer.observe(frame);
-        return () => observer.disconnect();
+        const track = trackRef.current;
+        if (!track) return;
+        const measure = (): void => {
+            if (track.clientWidth > 0) setWidth(track.clientWidth);
+            setViewportHeight(window.innerHeight);
+        };
+        measure();
+        const observer = new ResizeObserver(measure);
+        observer.observe(track);
+        window.addEventListener("resize", measure);
+        return () => {
+            observer.disconnect();
+            window.removeEventListener("resize", measure);
+        };
     }, [slides]);
+
+    /** Moves the track to a page; a swipe lands in `onScroll` instead. */
+    const goTo = useCallback((at: number, smooth = true): void => {
+        setIndex(at);
+        const track = trackRef.current;
+        if (!track) return;
+        const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+        track.scrollTo?.({
+            left: at * track.clientWidth,
+            behavior: smooth && !reduced ? "smooth" : "auto"
+        });
+    }, []);
 
     useEffect(() => {
         if (!slides || slides.length === 0) return;
@@ -206,26 +229,82 @@ export function PptxView({
                   ? -1
                   : 0;
             if (step === 0) return;
-            setIndex((current) => Math.min(Math.max(current + step, 0), last));
+            goTo(Math.min(Math.max(indexRef.current + step, 0), last));
         };
         window.addEventListener("keydown", onKeyDown);
         return () => window.removeEventListener("keydown", onKeyDown);
+    }, [slides, goTo]);
+
+    // The page a swipe settles on becomes the current one. Read on every scroll
+    // frame rather than at scroll end: Safari before 18 has no scrollend, and
+    // the counter should follow the finger.
+    const onScroll = useCallback((): void => {
+        const track = trackRef.current;
+        if (!track || track.clientWidth === 0 || !slides) return;
+        const at = Math.min(
+            Math.max(Math.round(track.scrollLeft / track.clientWidth), 0),
+            slides.length - 1
+        );
+        if (at !== indexRef.current) setIndex(at);
     }, [slides]);
+
+    // The current page's number stays in view in the strip below.
+    useEffect(() => {
+        stripRef.current
+            ?.querySelector<HTMLElement>('[aria-current="true"]')
+            ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    }, [index]);
 
     if (failed) return <ViewerError>{failed}</ViewerError>;
     if (!slides) return <Loading />;
     if (slides.length === 0)
         return <ViewerError>{t("pptx.thisPresentationHasNoSlides")}</ViewerError>;
 
-    const slide = slides[Math.min(index, slides.length - 1)]!;
+    const current = Math.min(index, slides.length - 1);
+    const first = slides[0]!;
+    const ratio = first.heightPx > 0 ? first.widthPx / first.heightPx : 16 / 9;
+    // Never taller than three quarters of the window, so the controls stay on
+    // screen with a phone turned sideways.
+    const drawWidth =
+        width > 0
+            ? Math.floor(Math.min(width, viewportHeight > 0 ? viewportHeight * 0.75 * ratio : width))
+            : 0;
+    const position = t("pptx.slideOf", { n: current + 1, total: slides.length });
 
     return (
-        <div className="flex min-h-0 flex-col gap-3">
+        <div className="flex min-h-full flex-col justify-center gap-3 p-3 sm:p-4">
             {local ? (
                 <p className="text-sm text-muted-foreground">{t("pptx.viewOnlyLocal")}</p>
             ) : null}
-            <div ref={frameRef} className="w-full overflow-hidden rounded-lg border border-border">
-                {width > 0 ? <SlideThumb slide={slide} images={images} width={width} /> : null}
+            {/* A row of pages that snaps one to the screen: a finger swipes
+                between them the way it does in any photo or slide viewer. */}
+            <div
+                ref={trackRef}
+                onScroll={onScroll}
+                role="region"
+                aria-roledescription="carousel"
+                aria-label={position}
+                data-slide-track=""
+                className="flex w-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            >
+                {slides.map((slide, at) => (
+                    <div
+                        key={at}
+                        className="flex w-full shrink-0 snap-center snap-always justify-center"
+                        aria-hidden={at !== current}
+                    >
+                        <div
+                            className="overflow-hidden rounded-lg border border-border bg-muted"
+                            style={{ width: drawWidth || "100%", aspectRatio: String(ratio) }}
+                        >
+                            {/* The page in view and its neighbors only: a deck of
+                                two hundred must not paint two hundred canvases. */}
+                            {drawWidth > 0 && Math.abs(at - current) <= 1 ? (
+                                <SlideThumb slide={slide} images={images} width={drawWidth} />
+                            ) : null}
+                        </div>
+                    </div>
+                ))}
             </div>
 
             {slides.length > 1 ? (
@@ -234,38 +313,45 @@ export function PptxView({
                         variant="ghost"
                         size="icon"
                         aria-label={t("pptx.previousSlide")}
-                        disabled={index === 0}
-                        onClick={() => setIndex((current) => Math.max(current - 1, 0))}
+                        disabled={current === 0}
+                        onClick={() => goTo(Math.max(current - 1, 0))}
                     >
                         <ChevronLeft className="size-4 shrink-0" aria-hidden />
                     </Button>
-                    <ScrollRow className="flex-1">
-                        {slides.map((_slide, at) => (
-                            <button
-                                key={at}
-                                type="button"
-                                onClick={() => setIndex(at)}
-                                aria-label={t("pptx.slideN", { n: at + 1 })}
-                                aria-current={at === index}
-                                className={cn(
-                                    "shrink-0 rounded border px-2 py-1 text-xs",
-                                    at === index
-                                        ? "border-primary text-foreground"
-                                        : "border-border text-foreground-subtle"
-                                )}
-                            >
-                                {at + 1}
-                            </button>
-                        ))}
-                    </ScrollRow>
+                    <span
+                        className="shrink-0 text-sm tabular-nums text-muted-foreground"
+                        aria-live="polite"
+                        aria-label={position}
+                    >
+                        {current + 1} / {slides.length}
+                    </span>
+                    <div ref={stripRef} className="min-w-0 flex-1">
+                        <ScrollRow>
+                            {slides.map((_slide, at) => (
+                                <button
+                                    key={at}
+                                    type="button"
+                                    onClick={() => goTo(at, Math.abs(at - current) <= 3)}
+                                    aria-label={t("pptx.slideN", { n: at + 1 })}
+                                    aria-current={at === current}
+                                    className={cn(
+                                        "min-h-9 min-w-9 shrink-0 rounded border px-2 py-1 text-xs",
+                                        at === current
+                                            ? "border-primary text-foreground"
+                                            : "border-border text-foreground-subtle"
+                                    )}
+                                >
+                                    {at + 1}
+                                </button>
+                            ))}
+                        </ScrollRow>
+                    </div>
                     <Button
                         variant="ghost"
                         size="icon"
                         aria-label={t("pptx.nextSlide")}
-                        disabled={index >= slides.length - 1}
-                        onClick={() =>
-                            setIndex((current) => Math.min(current + 1, slides.length - 1))
-                        }
+                        disabled={current >= slides.length - 1}
+                        onClick={() => goTo(Math.min(current + 1, slides.length - 1))}
                     >
                         <ChevronRight className="size-4 shrink-0" aria-hidden />
                     </Button>

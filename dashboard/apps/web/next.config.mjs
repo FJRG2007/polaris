@@ -251,24 +251,6 @@ const nextConfig = {
         // Signed webhooks moved into Automations; deploy hooks went to each
         // service's settings in Deploy.
         { source: "/account/webhooks", destination: "/automations/webhooks", permanent: false },
-        // Code review is Polar's, not an automation: its screens left Automations.
-        // The defaults page also took a clearer name. Kept for good, temporary for
-        // the reason above.
-        {
-            source: "/automations/code-review",
-            destination: "/polar/code-review",
-            permanent: false
-        },
-        {
-            source: "/automations/code-review/settings",
-            destination: "/polar/code-review/defaults",
-            permanent: false
-        },
-        {
-            source: "/automations/code-review/:path*",
-            destination: "/polar/code-review/:path*",
-            permanent: false
-        },
         { source: "/overview", destination: "/home", permanent: false },
         // The Drive overview was folded away; a saved link lands on the files.
         { source: "/drive/overview", destination: "/drive", permanent: false },

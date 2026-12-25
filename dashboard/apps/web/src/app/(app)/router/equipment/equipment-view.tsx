@@ -10,6 +10,7 @@
  * fills in on its own, and is read again while the tab is open.
  */
 
+import type { EquipmentList } from "../first-list";
 import * as ui from "@polaris/ui";
 import * as actions from "./actions";
 import * as reads from "../reads";
@@ -26,6 +27,7 @@ import { forgetPlanDrafts } from "./plan-draft";
 import { AddEquipmentDialog } from "./add-equipment-dialog";
 import { AccessPointsPanel } from "./access-points-panel";
 import { LISTED_ROW_FOCUS, listedRowId } from "@/components/already-listed";
+import { StarlinkPanel } from "./starlink-panel";
 import { ControllerPanel, controllerLink } from "./controller-panel";
 import type { ControllerView } from "@/lib/router/equipment/controller-service";
 import type { UnifiStatus } from "@/lib/router/equipment/unifi";
@@ -65,9 +67,14 @@ const WIFI_SECURITY = {
 
 type Translate = ReturnType<typeof useTranslations>;
 
-export function EquipmentSection() {
+export function EquipmentSection({ initial }: { initial?: EquipmentList }) {
     const t = useTranslations("router");
-    const list = useVpnRead("router:equipment", reads.listEquipmentAction, t("errors.generic"));
+    const list = useVpnRead(
+        "router:equipment",
+        reads.listEquipmentAction,
+        t("errors.generic"),
+        initial
+    );
     const controller = useVpnRead(
         "router:controller",
         reads.controllerViewAction,
@@ -185,6 +192,7 @@ export function EquipmentSection() {
                 />
             </div>
             {view ? <ControllerPanel view={view} onView={onView} /> : null}
+            <StarlinkPanel />
             <ReadFailure error={list.error} onRetry={list.reload} />
             {items === null ? (
                 list.error ? null : (

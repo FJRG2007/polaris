@@ -87,7 +87,7 @@ import { EmojiFace } from "@/components/rich-text/custom-emoji";
 import { embedFor } from "@/lib/chat/embeds";
 import { isWatchableVideo } from "@/lib/mime";
 import * as droppedItems from "@/lib/polar/dropped-items";
-import { LinkCard } from "./link-card";
+import { LinkCard, type OpenedLinkImage } from "./link-card";
 import { EditHistoryDialog } from "./edit-history-dialog";
 import { RelativeTime } from "@/components/relative-time";
 import { MessageTime } from "@/components/message-time";
@@ -257,6 +257,7 @@ function SentFile({
 
 import { useDisplayFormat } from "@/components/display-format";
 import { ImageViewer, thumbnailOf, type ViewedImage } from "@/components/image-viewer";
+import { ImageFailedMark } from "@/components/reserved-image";
 import { linkProviderName } from "@/components/rich-text/link-providers";
 import {
     ProductMark,
@@ -1900,7 +1901,7 @@ const Message = memo(function Message({
                                 )}
 
                                 <Spoiler kind="link" covered={coverAll}>
-                                    <LinkArea message={message} />
+                                    <LinkArea message={message} onOpenImage={onOpenImage} />
                                 </Spoiler>
                                 <ReferenceCards
                                     message={message}
@@ -2345,6 +2346,7 @@ function KeepableImage({
     const [kept, setKept] = useState<boolean | null>(null);
     const [busy, setBusy] = useState(false);
     const [arrived, setArrived] = useState(false);
+    const [failed, setFailed] = useState(false);
     const fitted = fittedSize(shape?.width, shape?.height, PICTURE_BOX);
     const blur = placeholderUrl(shape?.thumbhash);
     // Which address has been decoded, so the swap from the local copy to the
@@ -2374,6 +2376,8 @@ function KeepableImage({
         if (swapping && decoded === href) releasing.current?.();
     }, [decoded, href, swapping]);
     const pending = Boolean(state) || going;
+    // A picture that never came is not one to open: the frame stays, marked.
+    const openable = !pending && !failed;
 
     const toggle = async () => {
         setBusy(true);
@@ -2392,16 +2396,18 @@ function KeepableImage({
         <span className="group/pic relative inline-block max-w-full">
             <button
                 type="button"
-                onClick={pending ? undefined : onOpen}
+                onClick={openable ? onOpen : undefined}
                 aria-label={t("messageList.openNamed", { name })}
-                aria-disabled={pending || undefined}
+                aria-disabled={!openable || undefined}
                 className={cn(
                     "relative block max-w-full overflow-hidden rounded-md",
-                    pending ? "cursor-default" : "cursor-zoom-in",
+                    openable ? "cursor-zoom-in" : "cursor-default",
                     // Its place is held before a byte of it has come: at its own
-                    // size when the sender measured it, a neutral box otherwise.
-                    !arrived && "bg-muted",
-                    !arrived && !fitted && "h-40 w-56"
+                    // size when the sender measured it, a neutral box otherwise -
+                    // and kept after, so nothing under it moves when it lands.
+                    !arrived && "animate-pulse bg-muted",
+                    failed && "bg-muted",
+                    !fitted && "h-40 w-56"
                 )}
                 style={
                     fitted
@@ -2421,18 +2427,20 @@ function KeepableImage({
                     alt={alt}
                     decoding="async"
                     // Fetched as it nears the screen, never all at once on
-                    // opening a conversation. Only when its box is already
-                    // drawn at its final size: a picture with no measured size
-                    // that grew as it arrived would move the lines under it
-                    // while somebody reads them.
-                    loading={fitted ? "lazy" : undefined}
+                    // opening a conversation. Its box is already drawn at its
+                    // final size - measured, or the neutral one - so arriving
+                    // late moves nothing under it.
+                    loading="lazy"
                     // A picture the browser already had is complete before
                     // `onLoad` could be listened for.
                     ref={(node) => {
                         if (node?.complete && node.naturalWidth > 0) setArrived(true);
                     }}
                     onLoad={() => setArrived(true)}
-                    onError={() => setArrived(true)}
+                    onError={() => {
+                        setArrived(true);
+                        setFailed(true);
+                    }}
                     // Dragged onto Polar, it is attached there - read again on
                     // the server through this conversation's own access.
                     onDragStart={(event) => {
@@ -2447,17 +2455,17 @@ function KeepableImage({
                     }}
                     className={cn(
                         "rounded-md border border-border transition-[opacity,filter] duration-300 motion-reduce:transition-none",
-                        fitted ? "size-full object-cover" : "max-h-72 max-w-full object-contain",
+                        fitted ? "size-full object-cover" : "size-full object-contain",
                         // While it goes: the sender's own copy, dimmed and
                         // blurred, going sharp in place once it is stored.
                         going && "brightness-75 blur-[2px]",
-                        arrived ? "opacity-100" : "opacity-0",
-                        !arrived && !fitted && "absolute"
+                        arrived && !failed ? "opacity-100" : "opacity-0"
                     )}
                 />
+                {failed && <ImageFailedMark />}
             </button>
             {state && <span className="absolute inset-0 grid place-items-center">{state}</span>}
-            {!pending && (
+            {openable && (
                 <button
                     type="button"
                     disabled={busy}
@@ -2970,7 +2978,18 @@ function isFlagged(message: ChatMessageView, url: string): boolean {
  * it again until somebody speaks - so the last message in a conversation, the
  * one actually being read, never got its card.
  */
-function LinkArea({ message }: { message: ChatMessageView }) {
+function LinkArea({
+    message,
+    onOpenImage
+}: {
+    message: ChatMessageView;
+    /** The conversation's viewer, which a card's picture opens in full size. */
+    onOpenImage: (image: ViewedImage) => void;
+}) {
+    // The picture belongs to the message, so forwarding and reporting it from
+    // the viewer act on the message, as they do for an attachment.
+    const open = (image: OpenedLinkImage) =>
+        onOpenImage({ ...image, messageId: message.id, forwardable: message.forwardable });
     const [found, setFound] = useState(message.preview);
 
     useEffect(() => {
@@ -2992,7 +3011,10 @@ function LinkArea({ message }: { message: ChatMessageView }) {
 
     // A flagged link is not given a card. The card opens the page in one press
     // and would be the way round the warning the link in the text carries.
-    if (found) return isFlagged(message, found.url) ? null : <LinkCard preview={found} />;
+    if (found)
+        return isFlagged(message, found.url) ? null : (
+            <LinkCard preview={found} onOpenImage={open} />
+        );
 
     // Nothing came back, but this is something with a player. YouTube and its
     // like routinely refuse to describe themselves to anything that is not a

@@ -2035,6 +2035,12 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             href: "/notes/archive",
             icon: Archive,
             keywords: ["archived", "put away", "old notes", "restore"]
+        },
+        {
+            label: "Trash", // i18n-ignore
+            href: "/notes/trash",
+            icon: Trash2,
+            keywords: ["deleted", "deleted notes", "recover", "restore", "bin"]
         }
     ],
     account: [
@@ -2921,6 +2927,24 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
                 "mac address",
                 "block",
                 "rate limit",
+                "mikrotik",
+                "winbox"
+            ]
+        },
+        {
+            label: "Tools", // i18n-ignore
+            href: "/router/tools",
+            adminOnly: true,
+            icon: Wrench,
+            keywords: [
+                "tools",
+                "ping",
+                "traceroute",
+                "torch",
+                "traffic",
+                "graph",
+                "wake on lan",
+                "wol",
                 "mikrotik",
                 "winbox"
             ]

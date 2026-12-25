@@ -1240,7 +1240,9 @@
             "checks": "Checks",
             "rules": "Rules",
             "knowledge": "Knowledge",
-            "schedule": "Sessions and schedule"
+            "schedule": "Sessions and schedule",
+            "security": "Security analysis",
+            "usage": "Usage"
         },
         "intros": {
             "rules": "Checked by code on every pull request. A broken rule fails the check, whatever the review says.",
@@ -1251,7 +1253,9 @@
             "reviewContent": "What a review says: its summary, its tone and the extras it adds.",
             "checks": "What a review verifies before a pull request merges, and where it looks.",
             "knowledge": "What the agent is told about this repository, and what it has learned.",
-            "schedule": "What runs before a session starts, how its preview starts, and sessions that start on a timetable."
+            "schedule": "What runs before a session starts, how its preview starts, and sessions that start on a timetable.",
+            "security": "How often the code is analyzed",
+            "usage": "Reviews and tokens this month"
         },
         "unsaved": "Unsaved changes",
         "missing": {
