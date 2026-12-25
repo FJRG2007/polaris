@@ -37,7 +37,9 @@ export const createSupportCodeSchema = z
     .object({
         /** Who shows the code: the helped computer (`host`) or the person helping (`viewer`). */
         role: z.enum(SUPPORT_ROLES),
-        mode: z.enum(SUPPORT_MODES).default("view")
+        mode: z.enum(SUPPORT_MODES).default("view"),
+        /** Where it was asked from: a code read out, or a chat call whose sharer allowed control. Audited. */
+        origin: z.enum(["code", "call"]).default("code")
     })
     .strict();
 
