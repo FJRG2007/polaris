@@ -2306,7 +2306,7 @@
                         "got": "Permitido",
                         "refused": "Rechazado por la TV",
                         "skipped": "No probado aquí",
-                        "kept": "Activo para no perder la Wi-Fi",
+                        "kept": "Sigue activo por la Wi-Fi",
                         "restored": "Activado de nuevo"
                     }
                 },
