@@ -232,7 +232,9 @@ export type AlertEvent =
     | "network.routerApOnline"
     | "network.routerNewDevice"
     | "network.routerApplyFailed"
-    | "network.routerUnreachable";
+    | "network.routerUnreachable"
+    | "network.routerRebooted"
+    | "network.routerApRebooted";
 
 export interface Notice {
     readonly event: AlertEvent;
@@ -324,4 +326,106 @@ export function span(ms: number): { value: number; unit: "seconds" | "minutes" |
     if (seconds < 120) return { value: seconds, unit: "seconds" };
     if (seconds < 7200) return { value: Math.round(seconds / 60), unit: "minutes" };
     return { value: Math.round(seconds / 3600), unit: "hours" };
+}
+
+/* ---------------------------------------------------------------- restarts */
+
+/** A boot time later than the one known by more than this is a restart, not a clock drifting. */
+export const REBOOT_SLACK_MS = 120_000;
+
+export const bootsSchema = z.record(z.string(), z.number());
+export type Boots = z.infer<typeof bootsSchema>;
+
+/**
+ * Which of these restarted since the last pass, from how long each says it has
+ * been up. One not seen this pass keeps its boot time, so a restart made while it
+ * was not answering is still told.
+ */
+export function restarts(
+    before: Boots,
+    uptimes: ReadonlyMap<string, number>,
+    now: number
+): { next: Boots; restarted: string[] } {
+    const next: Boots = { ...before };
+    const restarted: string[] = [];
+    for (const [key, seconds] of uptimes) {
+        const booted = now - seconds * 1000;
+        const known = before[key];
+        if (known !== undefined && booted - known > REBOOT_SLACK_MS) restarted.push(key);
+        next[key] = booted;
+    }
+    return { next, restarted };
+}
+
+/** One notice per router that restarted, and one per router for its access points. */
+export function groupRestarts(
+    restarted: readonly string[],
+    nameOf: (key: string) => string
+): Notice[] {
+    const groups = new Map<string, { event: AlertEvent; routerId: string; names: string[] }>();
+    for (const key of restarted) {
+        const parts = keyOf(key);
+        if (!parts || parts.subject === "line") continue;
+        const event: AlertEvent =
+            parts.subject === "router" ? "network.routerRebooted" : "network.routerApRebooted";
+        const id = `${event}:${parts.scope}`;
+        const found = groups.get(id) ?? { event, routerId: parts.scope, names: [] };
+        found.names.push(nameOf(key));
+        groups.set(id, found);
+    }
+    return [...groups.values()].map((one) => ({
+        event: one.event,
+        routerId: one.routerId,
+        names: one.names.slice(0, MAX_NAMES),
+        count: one.names.length,
+        downMs: null,
+        networkName: null
+    }));
+}
+
+/* ----------------------------------------------------------------- outages */
+
+/** Outages kept per router. */
+export const MAX_OUTAGES = 10;
+export const outagesKey = (routerId: string) => `router.lines.outages.${routerId}`;
+
+export const outagesSchema = z.array(
+    z.object({ line: z.string(), from: z.number(), to: z.number().nullable() })
+);
+export type Outage = z.infer<typeof outagesSchema>[number];
+
+export function parseOutages(raw: string | null): Outage[] {
+    if (!raw) return [];
+    try {
+        const parsed = outagesSchema.safeParse(JSON.parse(raw));
+        return parsed.success ? parsed.data : [];
+    } catch {
+        return [];
+    }
+}
+
+/**
+ * The outage lists that change between two passes, by router, newest first. Read
+ * from the watches rather than the notices: a drop kept quiet is still recorded.
+ */
+export function outageChanges(
+    before: Watches,
+    next: Watches,
+    held: ReadonlyMap<string, readonly Outage[]>,
+    now: number
+): Map<string, Outage[]> {
+    const changed = new Map<string, Outage[]>();
+    for (const [key, watch] of Object.entries(next)) {
+        const parts = keyOf(key);
+        const was = before[key];
+        if (parts?.subject !== "line" || !was || was.up === watch.up) continue;
+        const list = changed.get(parts.scope) ?? [...(held.get(parts.scope) ?? [])];
+        if (!watch.up) list.unshift({ line: parts.name, from: now, to: null });
+        else {
+            const open = list.findIndex((one) => one.line === parts.name && one.to === null);
+            if (open >= 0) list[open] = { ...list[open]!, to: now };
+        }
+        changed.set(parts.scope, list.slice(0, MAX_OUTAGES));
+    }
+    return changed;
 }

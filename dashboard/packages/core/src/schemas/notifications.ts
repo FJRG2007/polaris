@@ -1105,6 +1105,24 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         defaults: { inapp: true, email: false }
     },
     {
+        id: "network.routerRebooted",
+        group: "network",
+        label: "A router restarts",
+        description: "The router started again since the last check.",
+        level: "warning",
+        target: "/router/equipment",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "network.routerApRebooted",
+        group: "network",
+        label: "An access point restarts",
+        description: "An access point started again since the last check.",
+        level: "warning",
+        target: "/router/equipment",
+        defaults: { inapp: true, email: false }
+    },
+    {
         id: "network.routerNewDevice",
         group: "network",
         label: "A new device joins a network",

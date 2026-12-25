@@ -288,6 +288,11 @@
             "trunk": "Trunk"
         },
         "lineActive": "In use",
+        "lineNoInternet": "No internet",
+        "outagesTitle": "Recent outages",
+        "outageOngoing": "{name}: down since {from}",
+        "outageEnded": "{name}: down from {from} to {to}",
+        "wanSharedSubnet": "The lines on {ports} use the same address range. Each one is routed by its own port, so nothing needs changing.",
         "lineStandby": "Standby",
         "portDisabled": "Disabled",
         "filterAll": "All",
