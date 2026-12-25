@@ -885,7 +885,11 @@
         "tvNotThatKey": "That TV has no such key",
         "tvNoTyping": "That TV cannot be typed into",
         "tvUpdateToType": "Update Polaris to type on a TV.",
-        "tvRokuRestricted": "This Roku refuses remote control. On the TV: Settings, System, Advanced system settings, Control by mobile apps, Network access."
+        "tvRokuRestricted": "This Roku refuses remote control. On the TV: Settings, System, Advanced system settings, Control by mobile apps, Network access.",
+        "speakerAddress": "Enter the speaker's address.",
+        "speakerQuiet": "The speaker did not answer on the network.",
+        "speakerCannot": "A speaker cannot be told to do that.",
+        "speakerPower": "This speaker cannot be switched on or off over the network."
     },
     "connections": {
         "nuki-web": {
@@ -1231,7 +1235,7 @@
                 "s1": "Tap Add new token, name it Polaris and select all six permissions: Permission to view all devices, Permission to view all device statuses, All device control rights, All device event subscription rights, All device push notification permissions, and Permission to inquiry device energy consumption. Then tap Create token.",
                 "s2": "Copy the token here and pick the country your LG account was made in."
             },
-            "empty": "LG listed no appliances on this account. Check that they show in the LG ThinQ app under the same account, and that the token has all six permissions and the right country; if not, make a new one and reconnect.",
+            "empty": "LG listed no appliances on this account. Speakers and soundbars never appear here: add them as LG speaker. For appliances, check that they show in the LG ThinQ app under the same account, and that the token has all six permissions and the right country.",
             "link": "Get a token from LG",
             "fields": {
                 "token": {
@@ -1242,7 +1246,8 @@
                     "label": "Country",
                     "hint": "The country your LG ThinQ account was made in, which can differ from where you are now. LG refuses any other."
                 }
-            }
+            },
+            "emptyWithSpeakers": "LG ThinQ lists no appliances on this account, and it never lists speakers: your LG speakers are reached on your network. Nothing to change here."
         },
         "reach": {
             "anywhere": "From anywhere",
@@ -1457,6 +1462,22 @@
                     "label": "TV address",
                     "hint": "Leave the address of the Roku that Polaris found, or type it.",
                     "placeholder": "192.168.1.50"
+                }
+            }
+        },
+        "lg-speaker": {
+            "label": "LG speaker",
+            "summary": "An LG speaker or soundbar on your network: volume, mute, input and sound mode.",
+            "note": "What it offers depends on the model. One that only works as a Google Cast speaker has volume, mute, play and pause.",
+            "steps": {
+                "s0": "Connect the speaker to the same network as Polaris, with the LG ThinQ app.",
+                "s1": "Pick it from the speakers found, or type its IP address."
+            },
+            "fields": {
+                "host": {
+                    "label": "Speaker address",
+                    "hint": "The IP address your router gave it.",
+                    "placeholder": "192.168.1.60"
                 }
             }
         }
@@ -1764,7 +1785,8 @@
             "litter": "Litter box",
             "machine": "Home appliance",
             "equipment": "Home appliance",
-            "tv": "Television"
+            "tv": "Television",
+            "speaker": "Speaker"
         },
         "groups": {
             "lock": "Doors",
@@ -1781,7 +1803,8 @@
             "litter": "Cats",
             "machine": "Home appliances",
             "equipment": "Home appliances",
-            "tv": "Televisions"
+            "tv": "Televisions",
+            "speaker": "Speakers"
         },
         "states": {
             "locked": "Locked",
@@ -2193,7 +2216,54 @@
                 "disney_plus": "Disney Plus",
                 "spotify": "Spotify",
                 "plex": "Plex",
-                "settings": "Settings"
+                "settings": "Settings",
+                "source": "Input",
+                "sound_mode": "Sound mode",
+                "playback": "Playback",
+                "PLAY": "Play",
+                "INPUT_WIFI": "Wi-Fi",
+                "INPUT_BLUETOOTH": "Bluetooth",
+                "INPUT_PORTABLE": "Portable",
+                "INPUT_AUX": "Aux",
+                "INPUT_OPTICAL": "Optical",
+                "INPUT_CP": "CP",
+                "INPUT_HDMI": "HDMI",
+                "INPUT_ARC": "ARC",
+                "INPUT_SPOTIFY": "Spotify",
+                "INPUT_OPTICAL_2": "Optical 2",
+                "INPUT_HDMI_2": "HDMI 2",
+                "INPUT_HDMI_3": "HDMI 3",
+                "INPUT_LG_TV": "LG TV",
+                "INPUT_MIC": "Microphone",
+                "INPUT_CHROMECAST": "Chromecast",
+                "INPUT_OPTICAL_ARC": "Optical / HDMI ARC",
+                "INPUT_LG_OPTICAL": "LG Optical",
+                "INPUT_FM": "FM",
+                "INPUT_USB": "USB",
+                "INPUT_USB_2": "USB 2",
+                "MODE_STANDARD": "Standard",
+                "MODE_BASS": "Bass",
+                "MODE_FLAT": "Flat",
+                "MODE_BOOST": "Boost",
+                "MODE_TREBLE_BASS": "Treble and bass",
+                "MODE_USER": "User",
+                "MODE_MUSIC": "Music",
+                "MODE_CINEMA": "Cinema",
+                "MODE_NIGHT": "Night",
+                "MODE_NEWS": "News",
+                "MODE_VOICE": "Voice",
+                "MODE_IA_SOUND": "IA sound",
+                "MODE_ADAPTIVE": "Adaptive sound control",
+                "MODE_MOVIE": "Movie",
+                "MODE_BASS_BLAST": "Bass blast",
+                "MODE_DOLBY_ATMOS": "Dolby Atmos",
+                "MODE_DTS_VIRTUAL_X": "DTS Virtual:X",
+                "MODE_BASS_BOOST_PLUS": "Bass boost plus",
+                "MODE_DTS_X": "DTS:X",
+                "MODE_AI_SOUND_PRO": "AI Sound Pro",
+                "MODE_SPORTS": "Sports",
+                "MODE_GAME": "Game",
+                "MODE_CLEAR_VOICE_PRO": "Clear Voice Pro"
             }
         }
     },

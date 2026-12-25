@@ -178,6 +178,7 @@ const load = {
     hostService: once(() => import("@/lib/host-service")),
     networkLegs: once(() => import("@/lib/router/equipment/leg-service")),
     tvControl: once(() => import("@/lib/cast/tv-control")),
+    speakers: once(() => import("@/lib/cast/speakers")),
     serverOptions: once(() => import("@/lib/server-options")),
     neighbors: once(() => import("@/lib/storage-whereabouts/neighbors")),
     lanTable: once(() => import("@/lib/router/equipment/clients/table")),
@@ -611,7 +612,10 @@ export const serverHost = {
         tvPower: later(load.tvControl, "tvPower"),
         tvWake: later(load.tvControl, "tvWake"),
         tvPairBegin: later(load.tvControl, "tvPairBegin"),
-        tvPairEnd: later(load.tvControl, "tvPairEnd")
+        tvPairEnd: later(load.tvControl, "tvPairEnd"),
+        speakerFound: later(load.speakers, "speakerFound"),
+        castRead: later(load.speakers, "castRead"),
+        castSet: later(load.speakers, "castSet")
     },
     // Discovery probes sent out of the isolated networks Polaris holds a leg on.
     networkLegs: {
