@@ -261,7 +261,7 @@ export function ControllersScreen() {
                 </div>
             )}
             {failed && (
-                <p role="alert" className="mt-3 text-sm text-destructive">
+                <p role="alert" className="mt-3 text-sm text-danger">
                     {t("controllers.saveFailed")}
                 </p>
             )}

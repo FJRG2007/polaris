@@ -7,7 +7,9 @@
 import { z } from "zod";
 import { prisma } from "@polaris/db";
 
-export const CONTROLLER_SETTING_SCOPE = "arcade-controller-setting";
+/** The `app-account:` prefix is what deleting an account removes, without the
+ *  dashboard having to know this app. */
+export const CONTROLLER_SETTING_SCOPE = "app-account:arcade-controllers";
 
 const buttonIndex = z.number().int().min(0).max(16);
 const remap = z.record(z.string().regex(/^(?:\d|1[0-6])$/), buttonIndex);
@@ -56,9 +58,4 @@ export async function saveControllerSettings(
         create: { key, value, scope: CONTROLLER_SETTING_SCOPE, userId },
         update: { value }
     });
-}
-
-/** Part of deleting the account. */
-export async function forgetControllerSettings(userId: string): Promise<void> {
-    await prisma.setting.deleteMany({ where: { scope: CONTROLLER_SETTING_SCOPE, userId } });
 }

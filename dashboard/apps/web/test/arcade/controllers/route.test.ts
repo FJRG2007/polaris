@@ -2,15 +2,17 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ refused: false, limited: false, rows: new Map<string, string>() }));
+const state = vi.hoisted(() => ({ refused: false, forbidden: false, limited: false, rows: new Map<string, string>() }));
 
-vi.mock("@/lib/arcade/pad-route", () => ({
-    padReader: async () =>
-        state.refused ? new Response(null, { status: 401 }) : { id: "user-1" },
-    padError: async (_key: string, status: number) => new Response(null, { status })
-}));
-vi.mock("@/lib/rate-limit-service", () => ({
-    rateLimit: async () => ({ ok: !state.limited, retryAfterMs: 0 })
+vi.mock("@polaris/app-host", () => ({
+    host: {
+        apiSession: {
+            apiUser: async () =>
+                state.refused ? new Response(null, { status: 401 }) : { id: "user-1" }
+        },
+        session: { sessionCan: async () => !state.forbidden },
+        rateLimitService: { rateLimit: async () => ({ ok: !state.limited, retryAfterMs: 0 }) }
+    }
 }));
 vi.mock("@polaris/db", () => ({
     prisma: {
@@ -25,7 +27,7 @@ vi.mock("@polaris/db", () => ({
     }
 }));
 
-import { GET, PUT } from "@/app/api/arcade/controllers/route";
+import { GET, PUT } from "@polaris-app/arcade/src/routes/api/arcade/controllers/route";
 
 const put = (body: unknown) =>
     PUT(
@@ -37,6 +39,7 @@ const put = (body: unknown) =>
 
 beforeEach(() => {
     state.refused = false;
+    state.forbidden = false;
     state.limited = false;
     state.rows.clear();
 });
@@ -61,13 +64,15 @@ describe("/api/arcade/controllers", () => {
     });
 
     it("reads an unreadable row as the default", async () => {
-        state.rows.set("arcade-controller-setting:user-1", "not json");
+        state.rows.set("app-account:arcade-controllers:user-1", "not json");
         expect(await (await GET()).json()).toEqual({ settings: { families: {} } });
     });
 
     it("refuses a stranger and a flood", async () => {
         state.limited = true;
         expect((await put({ families: {} })).status).toBe(429);
+        state.forbidden = true;
+        expect((await GET()).status).toBe(403);
         state.refused = true;
         expect((await GET()).status).toBe(401);
     });

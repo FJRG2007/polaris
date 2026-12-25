@@ -657,7 +657,8 @@ export async function deleteUser(actorId: string, userId: string): Promise<{ err
     if (driveLeft) leftBehind.push(driveLeft);
     await (await import("@/lib/cloud-servers-host")).handOverOrgCloudAccounts(userId);
     await (await import("@/lib/notifications/app-channels")).forgetAppNotificationSettings(userId);
-    await (await import("@/lib/arcade/controller-settings")).forgetControllerSettings(userId);
+    // Apps' per-account settings, by their scope prefix rather than by app.
+    await prisma.setting.deleteMany({ where: { userId, scope: { startsWith: "app-account:" } } });
     await prisma.user.delete({ where: { id: userId } });
     // What was lent to them, and what they had lent of everything that went
     // with the account by cascade: neither is a foreign key.
