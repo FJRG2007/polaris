@@ -7,7 +7,6 @@
  * Everything that varies is escaped. Pure.
  */
 
-import { signInHref } from "../../safe-redirect";
 import { PORTAL_PATH, SIGN_IN_PATH } from "./hotspot";
 import { takesAccounts, takesRegistration, takesVouchers, type PortalConfig } from "./schema";
 
@@ -22,12 +21,13 @@ export function portalLanguage(acceptLanguage: string | null): PortalLanguage {
 export type PortalProblem =
     | "badCode"
     | "form"
+    | "name"
+    | "contact"
     | "terms"
     | "router"
     | "limited"
     | "refused"
     | "account"
-    | "code"
     | "expired"
     | null;
 
@@ -46,26 +46,18 @@ const WORDS = {
         terms: "Terms of use",
         accept: "I accept the terms of use",
         or: "or",
-        accountTitle: "Sign in with your {instance} account",
-        accountLead: "Use your email and password.",
         accountHave: "Have a {instance} account?",
         accountOpen: "Sign in with {instance}",
-        accountOther: "Use a passkey or another way to sign in",
         accountAway: "Account sign-in is not available on this network. Ask whoever runs it.",
         session: "You are signed in as {name}.",
         expired: "This page has expired. Go back to the Wi-Fi sign-in page and try again.",
         back: "You are signed in. Continue to get online.",
         next: "Continue",
-        email: "Email",
-        password: "Password",
-        noAccount: "No account yet? Ask whoever runs this network.",
-        codeTitle: "One more step",
-        codeLead: "Enter the code from your authenticator app, or a recovery code.",
-        secondCode: "Code",
-        account: "Those details did not work. Check them and try again.",
-        wrongCode: "That code did not work. Try again.",
+        account: "This sign-in can no longer be used here. Go back to the Wi-Fi page and try again.",
         badCode: "That code is not valid. Check it and try again.",
         form: "Check your name and your email or phone.",
+        badName: "Enter your full name, at least 2 letters.",
+        badContact: "Enter a valid email, or a phone number with 7 to 15 digits.",
         termsMissing: "Accept the terms to continue.",
         router: "We could not connect you right now. Try again in a moment.",
         limited: "Too many tries. Wait a few minutes and try again.",
@@ -86,26 +78,18 @@ const WORDS = {
         terms: "Condiciones de uso",
         accept: "Acepto las condiciones de uso",
         or: "o",
-        accountTitle: "Entra con tu cuenta de {instance}",
-        accountLead: "Usa tu correo y tu contraseña.",
         accountHave: "¿Tienes cuenta de {instance}?",
         accountOpen: "Entrar con {instance}",
-        accountOther: "Usar una llave de acceso u otra forma",
         accountAway: "En esta red no se puede entrar con cuenta. Pregunta a quien la gestiona.",
         session: "Has iniciado sesión como {name}.",
         expired: "La página ha caducado. Vuelve a la página de acceso de la Wi-Fi e inténtalo de nuevo.",
         back: "Ya estás identificado. Continúa para conectarte.",
         next: "Continuar",
-        email: "Correo",
-        password: "Contraseña",
-        noAccount: "¿Sin cuenta? Pídela a quien gestiona esta red.",
-        codeTitle: "Un paso más",
-        codeLead: "Escribe el código de tu app de autenticación, o un código de recuperación.",
-        secondCode: "Código",
-        account: "Esos datos no han funcionado. Revísalos e inténtalo de nuevo.",
-        wrongCode: "Ese código no ha funcionado. Inténtalo de nuevo.",
+        account: "Este inicio de sesión ya no sirve aquí. Vuelve a la página de la Wi-Fi e inténtalo de nuevo.",
         badCode: "Ese código no es válido. Revísalo e inténtalo de nuevo.",
         form: "Revisa tu nombre y tu correo o teléfono.",
+        badName: "Escribe tu nombre completo, al menos 2 letras.",
+        badContact: "Escribe un correo válido, o un teléfono de 7 a 15 cifras.",
         termsMissing: "Acepta las condiciones para continuar.",
         router: "No hemos podido conectarte ahora. Prueba de nuevo en un momento.",
         limited: "Demasiados intentos. Espera unos minutos e inténtalo de nuevo.",
@@ -185,12 +169,13 @@ function problemText(words: Words, problem: Exclude<PortalProblem, null>): strin
     const texts: Record<Exclude<PortalProblem, null>, string> = {
         badCode: words.badCode,
         form: words.form,
+        name: words.badName,
+        contact: words.badContact,
         terms: words.termsMissing,
         router: words.router,
         limited: words.limited,
         refused: words.refused,
         account: words.account,
-        code: words.wrongCode,
         expired: words.expired
     };
     return texts[problem];
@@ -264,7 +249,8 @@ ${termsBlock(words, config.terms)}
 <button type="submit">${words.connect}</button>
 <p class="hint">${words.privacy.replace("{days}", String(config.retentionDays))}</p></form>`
             : "";
-    const forms = [voucher, register, account].filter(Boolean).join(`<p class="or">${words.or}</p>`);
+    // An account first: it says who is on the network, with that account's own sign-in.
+    const forms = [account, voucher, register].filter(Boolean).join(`<p class="or">${words.or}</p>`);
     return shell(input.language, input.name, input.problem, forms);
 }
 
@@ -274,46 +260,23 @@ export interface SignInPageInput {
     readonly config: PortalConfig;
     readonly ticket: string;
     readonly problem: PortalProblem;
-    /** The email typed, given back after a refusal. Never the password. */
-    readonly email?: string;
-    /** The second step: what the first step handed back. */
-    readonly challenge?: string;
-    /** The visitor already signed in to Polaris in this browser. */
-    readonly signedIn?: string;
-    readonly instance?: string;
+    /** Who is signed in to Polaris in this browser. */
+    readonly signedIn: string;
 }
 
-/** The HTTPS page an account signs in on, served from Polaris's public address only. */
+/**
+ * The HTTPS page that lets a device in for the account signed in to this
+ * browser, served from Polaris's public address only. Signing in itself is the
+ * dashboard's own sign-in screen, every way it offers; this page only asks the
+ * account to confirm, so a link somebody else made does not spend it unseen.
+ */
 export function renderSignInPage(input: SignInPageInput): string {
     const words = WORDS[input.language];
     const { config } = input;
-    const hidden = (action: string) =>
-        `<input type="hidden" name="action" value="${action}"><input type="hidden" name="ticket" value="${escapeHtml(input.ticket)}">`;
-    const title = escapeHtml(words.accountTitle.replace("{instance}", input.instance ?? "Polaris"));
-    const form = input.signedIn
-        ? `<form method="post" action="${SIGN_IN_PATH}">${hidden("session")}
+    const form = `<form method="post" action="${SIGN_IN_PATH}"><input type="hidden" name="action" value="session"><input type="hidden" name="ticket" value="${escapeHtml(input.ticket)}">
 <p>${escapeHtml(words.session.replace("{name}", input.signedIn))}</p>
 ${termsBlock(words, config.terms)}
-<button type="submit">${words.connect}</button></form>`
-        : input.challenge
-          ? `<form method="post" action="${SIGN_IN_PATH}">${hidden("account-code")}
-<input type="hidden" name="challenge" value="${escapeHtml(input.challenge)}">
-<div><h2>${words.codeTitle}</h2><p class="hint">${words.codeLead}</p></div>
-<div class="field"><label for="second-code">${words.secondCode}</label>
-<input id="second-code" name="code" type="text" inputmode="text" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="24" required></div>
-${config.terms ? '<input type="hidden" name="accept" value="on">' : ""}
-<button type="submit">${words.connect}</button></form>`
-          : `<form method="post" action="${SIGN_IN_PATH}">${hidden("account")}
-<div><h2>${title}</h2><p class="hint">${words.accountLead}</p></div>
-<div class="field"><label for="account-email">${words.email}</label>
-<input id="account-email" name="email" type="email" inputmode="email" autocomplete="username" maxlength="254" required value="${escapeHtml(input.email ?? "")}"></div>
-<div class="field"><label for="account-password">${words.password}</label>
-<input id="account-password" name="password" type="password" autocomplete="current-password" maxlength="256" required></div>
-${termsBlock(words, config.terms)}
-<button type="submit">${words.connect}</button>
-<a class="hint" href="${escapeHtml(signInHref(`${SIGN_IN_PATH}?t=${input.ticket}`))}">${words.accountOther}</a>
-<p class="hint">${words.noAccount}</p>
-<p class="hint">${words.privacy.replace("{days}", String(config.retentionDays))}</p></form>`;
+<button type="submit">${words.connect}</button></form>`;
     return shell(input.language, input.name, input.problem, form);
 }
 

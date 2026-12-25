@@ -4,7 +4,9 @@
  * The link comes from the guest page with a signed ticket naming the network and
  * the device; what goes back is a one-use grant (lib/router/portal/tokens.ts).
  *
- * A visitor already signed in to Polaris in this browser is not asked again.
+ * Signing in is the dashboard's own sign-in screen, with every way it offers
+ * (password, passkey, a second factor, single sign-on): a visitor with no
+ * session is sent there and comes back here, where the account only confirms.
  * Plain HTTP, and any hostname that is not the dashboard's, answers 404.
  */
 
@@ -13,10 +15,11 @@ import { guardedUser } from "@/lib/session";
 import { dashboardHosts } from "@/lib/domain-edge";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { attemptLimits } from "@/lib/router/portal/vouchers";
+import { signInHref } from "@/lib/safe-redirect";
 import { accountSubmitSchema } from "@/lib/router/portal/schema";
 import { edgeSource } from "@/lib/router/equipment/inform/source";
+import { SIGN_IN_PATH } from "@/lib/router/portal/hotspot";
 import {
-    enterWithAccount,
     grantReturn,
     PortalRefusal,
     portalView,
@@ -72,19 +75,21 @@ export async function GET(request: Request): Promise<Response> {
     const open = await opened(token);
     if (!open) return html(renderExpiredPage(language), 400);
     const user = await guardedUser({ touch: false });
-    const signedIn = user && !user.viewingAs ? user : null;
+    // No session, or one viewing as somebody else: the real sign-in, then back here.
+    if (!user || user.viewingAs)
+        return new NextResponse(null, {
+            status: 303,
+            headers: {
+                "cache-control": "no-store",
+                // Relative: behind the edge, the request's own URL names an inner address.
+                location: signInHref(`${SIGN_IN_PATH}?t=${encodeURIComponent(token)}`)
+            }
+        });
     const { name, config } = open.view;
     // One button, nothing to type: a link somebody else made for their own device
     // must not spend this account's session just by being opened.
     return html(
-        renderSignInPage({
-            language,
-            name,
-            config,
-            ticket: token,
-            problem: null,
-            signedIn: signedIn?.name
-        })
+        renderSignInPage({ language, name, config, ticket: token, problem: null, signedIn: user.name })
     );
 }
 
@@ -100,8 +105,8 @@ export async function POST(request: Request): Promise<Response> {
     if (!open) return html(renderExpiredPage(language), 400);
     const { ticket, view } = open;
 
-    // The second step stays on its step while its code is wrong.
-    let challenge = form.action === "account-code" ? form.challenge : undefined;
+    const user = await guardedUser();
+    if (!user || user.viewingAs) return html(renderExpiredPage(language), 400);
     const page = (problem: PortalProblem, status: number) =>
         html(
             renderSignInPage({
@@ -110,8 +115,7 @@ export async function POST(request: Request): Promise<Response> {
                 config: view.config,
                 ticket: token,
                 problem,
-                email: form.email,
-                challenge
+                signedIn: user.name
             }),
             status
         );
@@ -121,21 +125,10 @@ export async function POST(request: Request): Promise<Response> {
         if (!(await rateLimit(limit.key, limit.limit, limit.windowMs)).ok) return page("limited", 429);
 
     const parsed = accountSubmitSchema.safeParse(form);
-    if (!parsed.success) return page(challenge ? "code" : "account", 400);
+    if (!parsed.success) return page("account", 400);
     try {
-        const data = parsed.data;
-        if (data.action === "session") {
-            const user = await guardedUser();
-            if (!user || user.viewingAs) return page("account", 400);
-            if (view.config.terms !== "" && data.accept !== "on") return page("terms", 400);
-            return await back(language, grantReturn(ticket, user.id));
-        }
-        const entry = await enterWithAccount(data, ticket);
-        if (entry.kind === "code") {
-            challenge = entry.challenge;
-            return page(null, 200);
-        }
-        return html(renderReturnPage(language, entry.to));
+        if (view.config.terms !== "" && parsed.data.accept !== "on") return page("terms", 400);
+        return await back(language, grantReturn(ticket, user.id));
     } catch (error) {
         if (error instanceof PortalRefusal) {
             if (error.code === "gone" || error.code === "mode") return notFound();

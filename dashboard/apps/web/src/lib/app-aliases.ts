@@ -32,7 +32,7 @@ export const APP_ALIASES: Readonly<Record<string, string>> = {
     code: "polar",
     places: "home",
     servers: "cloud-servers",
-    "network-filter": "dns-blocker",
+    "network-filter": "router",
     // Deploy is the primary surface of the Apps app, as the sidebar draws it.
     deploy: "apps",
     // The network's own alerts belong to the Router app.

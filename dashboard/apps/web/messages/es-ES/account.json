@@ -2632,7 +2632,8 @@
                 "noRelease": "Aún no hay actualización del TV que instalar.",
                 "notATv": "Ese TV no está conectado a tu cuenta.",
                 "tooMany": "Demasiadas solicitudes. Espera un minuto."
-            }
+            },
+            "updateToShow": "Actualiza esta TV para mostrar en ella tu pantalla o archivos."
         },
         "catalog": {
             "title": "Temas y complementos",

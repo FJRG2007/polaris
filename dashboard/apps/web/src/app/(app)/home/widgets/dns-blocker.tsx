@@ -19,9 +19,9 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
     pauseDnsBlockingAction,
     resumeDnsBlockingAction
-} from "@/app/(app)/network-filter/actions";
+} from "@/app/(app)/router/filter/actions";
 
-const APP_HREF = "/network-filter";
+const APP_HREF = "/router/filter";
 
 /** How long the card's pause lasts; the app's own screen offers the rest. */
 const QUICK_PAUSE_MINUTES = 15;

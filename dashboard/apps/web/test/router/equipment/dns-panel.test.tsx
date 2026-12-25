@@ -128,4 +128,22 @@ describe("DnsPanel", () => {
         expect(await screen.findByRole("dialog")).toBeTruthy();
         expect(screen.getByDisplayValue("printer.example.test")).toBeTruthy();
     });
+
+    it("locks forcing the filter on a router too old to watch it, and says why", async () => {
+        const held = view.force;
+        const network = {
+            id: "main",
+            name: "Main",
+            cidr: "192.0.2.0/24",
+            gateway: "192.0.2.1",
+            forced: false,
+            filtered: false
+        };
+        view.force = { networks: [network], filterReady: true, filterSupported: false } as never;
+        show();
+        expect(await screen.findByText(/Update RouterOS to 7\.16 or later/)).toBeTruthy();
+        const toggle = screen.getByRole("switch", { name: /Force the Polaris filter/ });
+        expect((toggle as HTMLButtonElement).disabled).toBe(true);
+        view.force = held;
+    });
 });

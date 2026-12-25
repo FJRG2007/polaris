@@ -251,12 +251,14 @@ class Hub {
 
     /** Run a key's action, or the other one a gesture is set to. The caller
      *  shows OK or the alert. A dial's push says so, for an entry that does
-     *  something else pushed than turned. */
+     *  something else pushed than turned; a toggle says where its key showed
+     *  the press going (`on`). */
     async run(
         id: string,
         step?: number,
         binding?: Binding | null,
-        push?: boolean
+        push?: boolean,
+        on?: boolean
     ): Promise<RunResult | null> {
         const instance = this.#instances.get(id);
         const credentials = this.credentials;
@@ -270,13 +272,18 @@ class Hub {
                 action,
                 binding ? runOptions(binding) : runOptions(instance.settings),
                 step,
-                push
+                push,
+                on
             );
             if (this.link !== "online") {
                 this.link = "online";
                 this.#redrawAll();
             }
-            if (result.ok && result.state && own) this.setState(id, result.state);
+            // A key with a press on its way is drawn when that press settles:
+            // drawn here, an earlier press's answer would flick it back over
+            // the newer press's face.
+            if (result.ok && result.state && own && !this.inFlight.busy(id))
+                this.setState(id, result.state);
             if (!result.ok) streamDeck.logger.info(`Polaris refused ${action}: ${result.message}`);
             return result;
         } catch (caught) {

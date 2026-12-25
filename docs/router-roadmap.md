@@ -83,7 +83,7 @@ Worth stating, because the base is wider than the list below suggests:
 | DNS servers handed out                                            | Done    | all                                                   | `dnsServers`                                                                                                                  |
 | Port roles and per-port VLAN (trunk / access)                     | Done    | all                                                   | `A/equipment/port-grid.tsx`, `R/equipment/port-roles.ts`                                                                      |
 | Rogue DHCP server detection                                       | Partial | UniFi, Meraki, OPNsense                               | Probe exists on Linux (`renderDhcpProbe`); no alert, none on RouterOS                                                         |
-| Local DNS records and DNS blocking                                | Partial | OPNsense, Firewalla, UniFi (content filter), eero     | A separate Network filter app (`app/(app)/network-filter`, `lib/dns-blocker`). **Owner ask: merge into Router**               |
+| Local DNS records and DNS blocking                                | Partial | OPNsense, Firewalla, UniFi (content filter), eero     | Router > Filter (`app/(app)/router/filter`, `lib/dns-blocker`). **Owner ask: merge into Router**               |
 | DHCP options (PXE, vendor, TFTP), relay                           | Missing | UniFi, Omada, OPNsense, MikroTik                      | -                                                                                                                             |
 | mDNS / Bonjour reflector between VLANs                            | Missing | UniFi, Omada, Meraki, OPNsense                        | Needed for AirPlay and Chromecast across guest/iot                                                                            |
 | Inter-network allow rules (for example trusted to a printer VLAN) | Missing | UniFi (zones), Omada, Meraki, OPNsense                | Only the three fixed roles; see section 6                                                                                     |
@@ -157,7 +157,7 @@ Worth stating, because the base is wider than the list below suggests:
 | Domain and list blocking, safe search, schedules        | Partial | Firewalla, OPNsense, eero Secure, UniFi                        | Network filter app (`lib/dns-blocker/rules.ts`, `safe-search.ts`, `schedules.ts`), outside Router and per DNS group, not per Router device. **Owner ask: merge into Router**                    |
 | Category filtering (adult, social, streaming, gambling) | Partial | eero Secure, Firewalla, UniFi, Meraki                          | Block lists and a services registry exist (`lib/dns-blocker/services-registry.ts`); no category picker per person                                                                               |
 | Block DNS-over-HTTPS and rogue DNS                      | Missing | Firewalla (Family Protect blocks DoH and VPN), UniFi, OPNsense | The blocker uses DoH/DoT upstream only; nothing stops a device from using its own                                                                                                               |
-| Force devices through Polaris DNS (redirect port 53)    | Partial | Firewalla, OPNsense, UniFi                                     | RouterOS sends port 53 to the router itself (`R/equipment/ros-dns.ts`); pointing the router at Polaris' own resolver still goes through `app/(app)/network-filter/router-dns-guide.tsx` by hand |
+| Force devices through Polaris DNS (redirect port 53)    | Done    | Firewalla, OPNsense, UniFi                                     | Per network on the DNS screen, DoT and known DoH blocked, lifted by the router while the filter is down (`R/equipment/ros-dns.ts`); IPv6 not covered                                            |
 | Daily time quota per device or person                   | Missing | eero, Firewalla, Meraki                                        | Only windows, no minutes per day                                                                                                                                                                |
 | Per-person profiles (devices + rules + schedule)        | Missing | eero (profiles), Firewalla (Family), Meraki                    | Policies group devices, not people                                                                                                                                                              |
 | Bedtime, homework mode, "extra 30 min" request          | Missing | eero, Firewalla                                                | -                                                                                                                                                                                               |
@@ -219,7 +219,7 @@ Worth stating, because the base is wider than the list below suggests:
 | Feature                                                           | Status  | Competitors                                                                   | Where / gap                                                                                                                                               |
 | ----------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Port state and counters                                           | Done    | all                                                                           | `R/ports.ts`, `R/read.ts`, `A/equipment/port-grid.tsx`                                                                                                    |
-| DNS insights and query log                                        | Partial | Firewalla, OPNsense, eero                                                     | Network filter (`app/(app)/network-filter/dns-insights.tsx`, `log-section.tsx`)                                                                           |
+| DNS insights and query log                                        | Partial | Firewalla, OPNsense, eero                                                     | Network filter (`app/(app)/router/filter/dns-insights.tsx`, `log-section.tsx`)                                                                           |
 | Equipment health: CPU, memory, temperature                        | Partial | UniFi, MikroTik, Omada                                                        | Uptime and version only                                                                                                                                   |
 | Per-client live throughput and totals                             | Missing | UniFi, Omada, Meraki, Firewalla, eero, MikroTik (Torch)                       | -                                                                                                                                                         |
 | Per-network and per-line throughput graphs                        | Missing | all                                                                           | -                                                                                                                                                         |
@@ -283,7 +283,7 @@ Worth stating, because the base is wider than the list below suggests:
 | #1707 | No fixed caps, AP groups, IP history tables                | Caps, AP groups, IP history, fleet scale |
 | -     | Starlink integration (in progress, no PR yet)              | Starlink                                 |
 
-Owner asks tracked here: Network filter merged into Router (sections 2, 5);
+Owner asks tracked here: Network filter merged into Router (sections 2, 5; screens moved to Router > Filter);
 Sign in with Polaris on the guest portal with per-guest time, data and device
 limits (section 7); client identification from Places, sessions and Polaris
 apps (section 4); no fixed caps (#1707).
@@ -627,8 +627,8 @@ Each unit is meant to fit one PR. Prefer items that reuse what is already read.
    Places, sessions and apps; show the name and avatar (M).
 8. **Sign in with Polaris on the guest portal**, with per-guest time, data and
    device limits and a per-guest speed cap (L).
-9. **Merge Network filter into Router**: DNS rules per client and policy, one
-   place for schedules (L).
+9. **Merge Network filter into Router**: screens are Router > Filter; still to do: DNS
+   rules per client and policy from the client sheet, one place for schedules (L).
 10. **Per-person profiles and daily time quotas**, on top of 7 and 9 (L).
 11. **Force Polaris DNS and block DoH/DoT bypass** (redirect port 53, deny known
     DoH endpoints) (M).

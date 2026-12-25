@@ -19,6 +19,7 @@ import {
     type InstanceRecord
 } from "../../../packages/core/src/instance-fallback";
 import os from "node:os";
+import { randomUUID } from "node:crypto";
 import { SseReader } from "./sse";
 import { pinnedFetch } from "../../../packages/core/src/pinned-fetch";
 import { deviceIdentity } from "../../../packages/core/src/device-identity-node";
@@ -378,23 +379,32 @@ export class PolarisClient {
         };
     }
 
+    /**
+     * Run an action. `on` is where a toggle's key showed the press going, so
+     * Polaris asks the device for that instead of flipping what it has
+     * stored. The press carries an id of its own: the address failover may
+     * send it again on another address while the first is still running, and
+     * Polaris runs an id once.
+     */
     async run(
         credentials: Credentials,
         action: string,
         options: Record<string, unknown>,
         step?: number,
-        push?: boolean
+        push?: boolean,
+        on?: boolean
     ): Promise<RunResult> {
         let response: Response;
         try {
             response = await this.#send(credentials, `/api/deck/run`, {
                 method: "POST",
-                headers: this.#headers(credentials.token),
+                headers: { ...this.#headers(credentials.token), "idempotency-key": randomUUID() },
                 body: JSON.stringify({
                     action,
                     options,
                     ...(step === undefined ? {} : { step }),
-                    ...(push ? { push: true } : {})
+                    ...(push ? { push: true } : {}),
+                    ...(typeof on === "boolean" ? { on } : {})
                 }),
                 signal: AbortSignal.timeout(RUN_TIMEOUT_MS)
             });

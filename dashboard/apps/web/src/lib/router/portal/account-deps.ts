@@ -1,52 +1,53 @@
 /**
- * The real reads behind `account-sign-in.ts`: the user table, better-auth's own
- * password check, the authenticator and recovery codes, and the rate limiter.
- * Nothing here opens a session.
+ * The real reads behind the portal's account half: the user table, the rate
+ * limiter and the secret its tokens are sealed with. Signing in itself is the
+ * dashboard's own sign-in screen; nothing here checks a password or opens a
+ * session.
  *
  * Server-only.
  */
 
 import { prisma } from "@polaris/db";
 import { loadEnv } from "@polaris/config";
-import { auth } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit-service";
-import {
-    advancedProtectionEnrolled,
-    hashSecret,
-    securityProfileRequiresKey,
-    spendRecoveryCodeForUser,
-    verifyAccountPassword,
-    verifyTotpForUser
-} from "@polaris/auth";
-import type { AccountDeps, AccountRow } from "./account-sign-in";
+import { advancedProtectionEnrolled, securityProfileRequiresKey } from "@polaris/auth";
 
-const select = { id: true, name: true, email: true, bannedAt: true, twoFactorEnabled: true } as const;
+export interface AccountRow {
+    readonly id: string;
+    readonly name: string;
+    readonly email: string;
+    readonly bannedAt: Date | null;
+}
 
-/** A column that may be null reads as "no" for the second factor: only a true one arms it. */
-const row = (
-    found: (Omit<AccountRow, "twoFactorEnabled"> & { twoFactorEnabled: boolean | null }) | null
-): AccountRow | null => (found ? { ...found, twoFactorEnabled: found.twoFactorEnabled === true } : null);
+export interface AccountDeps {
+    byId(id: string): Promise<AccountRow | null>;
+    /**
+     * Whether the account is shut down (lockdown) or only opens with a key: a
+     * remembered device is let back in with no sign-in at all, so neither may be.
+     */
+    closed(userId: string): Promise<boolean>;
+    /** Counts one attempt; false once the limit is over. */
+    allow(key: string, limit: number, windowMs: number): Promise<boolean>;
+    secret(): string;
+    now(): number;
+}
+
+const select = { id: true, name: true, email: true, bannedAt: true } as const;
 
 export function realAccountDeps(): AccountDeps {
     return {
-        byEmail: async (email) => row(await prisma.user.findUnique({ where: { email }, select })),
-        byId: async (id) => row(await prisma.user.findUnique({ where: { id }, select })),
-        password: (userId, password) => verifyAccountPassword(auth, userId, password),
-        burn: async (password) => void (await hashSecret(auth, password)),
+        byId: (id) => prisma.user.findUnique({ where: { id }, select }),
         closed: async (userId) => {
             const security = await prisma.userSecurity.findUnique({
                 where: { userId },
                 select: { lockdownAt: true }
             });
-            // A passkey-only account has no use for a password at a page that cannot ask for a key.
             return (
                 security?.lockdownAt != null ||
                 (await advancedProtectionEnrolled(userId)) ||
                 (await securityProfileRequiresKey(userId))
             );
         },
-        totp: verifyTotpForUser,
-        recovery: spendRecoveryCodeForUser,
         allow: async (key, limit, windowMs) => (await rateLimit(key, limit, windowMs)).ok,
         secret: () => loadEnv().POLARIS_AUTH_SECRET,
         now: () => Date.now()
