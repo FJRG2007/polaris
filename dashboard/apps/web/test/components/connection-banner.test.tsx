@@ -26,7 +26,6 @@ vi.mock("@/lib/host-internet", () => ({
 
 // Remembering and finding the address has its own test (test/lib/local-address.test.ts).
 let offer: { origin: string; proven: boolean } | null = null;
-let ticket: string | null = null;
 let lanName = false;
 let domainAnswers = false;
 const moveTo = vi.fn(async () => undefined);
@@ -36,7 +35,6 @@ vi.mock("@/lib/local-address", async (original) => ({
     rememberInstance: async () => undefined,
     refreshHandoff: async () => undefined,
     findLocalAddress,
-    heldTicket: () => ticket,
     hasLanName: () => lanName,
     answersAsThisPolaris: async () => domainAnswers,
     moveTo
@@ -68,7 +66,6 @@ const fetchMock = vi.fn(async () =>
 
 beforeEach(() => {
     offer = null;
-    ticket = null;
     lanName = false;
     domainAnswers = false;
     access = "unknown";
@@ -181,7 +178,7 @@ describe("when Polaris itself does not answer", () => {
         render(<ConnectionBanner />, { wrapper: MessagesWrapper });
         await streamDrops();
         await act(async () => {});
-        const link = screen.getByRole("link", { name: "Open on your network" });
+        const link = screen.getByRole("link", { name: "Switch now" });
         expect(link.getAttribute("href")).toContain("https://polaris.local/");
         offer = null;
     });
@@ -197,13 +194,14 @@ describe("when Polaris itself does not answer", () => {
         offer = null;
     });
 
-    it("does not call a public address your network", async () => {
+    it("switches to a proven public address too", async () => {
         offer = { origin: "https://other.example.com", proven: true };
         answering = false;
         render(<ConnectionBanner />, { wrapper: MessagesWrapper });
         await streamDrops();
         await act(async () => {});
-        expect(screen.getByRole("link", { name: "Open another address" })).toBeTruthy();
+        const link = screen.getByRole("link", { name: "Switch now" });
+        expect(link.getAttribute("href")).toContain("https://other.example.com/");
         offer = null;
     });
 
@@ -280,9 +278,18 @@ describe("moving to the local network by itself", () => {
         });
     }
 
-    it("moves to the proven address, signed in, once the domain stays silent - not on a blip", async () => {
+    it("says why a local-certificate address is not switched to by itself", async () => {
+        offer = { origin: "https://polaris.local", proven: false };
+        answering = false;
+        render(<ConnectionBanner />, { wrapper: MessagesWrapper });
+        await streamDrops();
+        await silentFor(30_000);
+        expect(moveTo).not.toHaveBeenCalled();
+        expect(screen.getByRole("status").textContent).toContain("does not switch to it by itself");
+    });
+
+    it("moves to the proven address once the domain stays silent - not on a blip", async () => {
         offer = { origin: LAN, proven: true };
-        ticket = "ticket-1";
         answering = false;
         render(<ConnectionBanner />, { wrapper: MessagesWrapper });
         await streamDrops();
@@ -297,7 +304,6 @@ describe("moving to the local network by itself", () => {
 
     it("waits for unsaved work, says so, and goes once it is saved", async () => {
         offer = { origin: LAN, proven: true };
-        ticket = "ticket-1";
         answering = false;
         safe = false;
         render(<ConnectionBanner />, { wrapper: MessagesWrapper });
@@ -314,7 +320,6 @@ describe("moving to the local network by itself", () => {
 
     it("does not move when the local address does not answer either: the whole server is down", async () => {
         offer = null;
-        ticket = "ticket-1";
         answering = false;
         render(<ConnectionBanner />, { wrapper: MessagesWrapper });
         await streamDrops();
@@ -325,7 +330,6 @@ describe("moving to the local network by itself", () => {
 
     it("says updating, learned from the server, and does not flee an update", async () => {
         offer = { origin: LAN, proven: true };
-        ticket = "ticket-1";
         render(<ConnectionBanner />, { wrapper: MessagesWrapper });
         // Polaris said an update was under way while it still answered.
         fetchMock.mockImplementationOnce(

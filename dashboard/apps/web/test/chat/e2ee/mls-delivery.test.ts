@@ -1961,6 +1961,45 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         expect(read.map((entry) => new TextDecoder().decode(entry.opened!))).toEqual(["first", "second", "with its card"]);
     });
 
+    it("a conversation warmed on opening takes the first send in one round trip, and a warm-up commits nothing", async () => {
+        const measured = rounds(through(ALICE));
+        const alice = await open(ALICE, "alice-laptop", new MemoryStore(), new Map(), measured.transport);
+        const bob = await open(BOB, "bob-phone-1");
+        for (const device of [alice, bob]) await device.register();
+        await alice.ensureGroup(CHANNEL);
+        await alice.addAccounts(CHANNEL, [BOB]);
+        await bob.sync(CHANNEL);
+        const groupEpoch = () => BigInt(state.tables.mlsGroup!.find((group) => group.channelId === CHANNEL)!.epoch as bigint);
+        const epoch = groupEpoch();
+
+        await alice.warm(CHANNEL);
+        expect(groupEpoch()).toBe(epoch);
+        await measured.reset();
+        const id = await alice.sendSealed(CHANNEL, new TextEncoder().encode("first, warmed"));
+        expect(measured.seen.map((entry) => `${entry.round}:${entry.op}`).filter((entry) => !/legacy|history/.test(entry))).toEqual(["1:send-sealed"]);
+        expect(new TextDecoder().decode((await bob.readSealed(CHANNEL, [id]))[0]!.opened!)).toBe("first, warmed");
+    });
+
+    it("a warm-up leaves a group with somebody to add or remove for the send's long way", async () => {
+        const measured = rounds(through(ALICE));
+        const alice = await open(ALICE, "alice-laptop", new MemoryStore(), new Map(), measured.transport);
+        const bob = await open(BOB, "bob-phone-1");
+        for (const device of [alice, bob]) await device.register();
+        await alice.ensureGroup(CHANNEL);
+        await alice.addAccounts(CHANNEL, [BOB]);
+        await bob.sync(CHANNEL);
+        const carol = await open(CAROL, "carol-desk");
+        await carol.register();
+        // Carol joined the conversation and holds no leaf yet: the send, not a viewer, adds her.
+        state.members.add(`${CAROL}:${CHANNEL}`);
+        await alice.warm(CHANNEL);
+        await measured.reset();
+        const id = await alice.sendSealed(CHANNEL, new TextEncoder().encode("carol is new"));
+        expect(measured.seen.some((entry) => entry.op === "roster")).toBe(true);
+        await carol.sync(CHANNEL);
+        expect(new TextDecoder().decode((await carol.readSealed(CHANNEL, [id]))[0]!.opened!)).toBe("carol is new");
+    });
+
     it("asks the roster again when the catch-up moved the group, so a newcomer reads what is sealed next", async () => {
         const measured = rounds(through(ALICE));
         const alice = await open(ALICE, "alice-laptop", new MemoryStore(), new Map(), measured.transport);

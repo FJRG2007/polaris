@@ -10,7 +10,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { runAction } from "@/lib/run-action";
-import { GitBranch, Plus, Settings2 } from "lucide-react";
+import { GitBranch, Lock, Plus, Settings2 } from "lucide-react";
 import { agentWord } from "@/lib/agents/words";
 import { IntegrationLogo } from "@/components/logos";
 import { RelativeTime } from "@/components/relative-time";
@@ -28,6 +28,9 @@ import { repoPath } from "./repositories/[repoId]/sections";
 import { listConnectedReposAction, setCodeReviewRepoAction } from "./actions";
 
 const ROW_ESTIMATE = 53;
+
+/** The last run states the page has a word for. */
+const RUN_STATES = ["queued", "running", "succeeded", "failed", "cancelled"] as const;
 
 const HOSTS = {
     github: "https://github.com",
@@ -164,9 +167,11 @@ export function ConnectedRepos({
                                         </a>
                                     )}
                                     {row.private ? (
-                                        <Badge variant="neutral" className="shrink-0">
-                                            {t("codeReview.repos.private")}
-                                        </Badge>
+                                        <Lock
+                                            role="img"
+                                            aria-label={t("codeReview.repos.private")}
+                                            className="size-3.5 shrink-0 text-muted-foreground"
+                                        />
                                     ) : null}
                                 </div>
                                 {problem ? (
@@ -206,7 +211,25 @@ export function ConnectedRepos({
                                 )}
                             >
                                 {row.lastRunAt ? (
-                                    <RelativeTime iso={row.lastRunAt} />
+                                    <span className="flex items-center gap-1.5">
+                                        {RUN_STATES.map((state) =>
+                                            state === row.lastRunState ? (
+                                                <Badge
+                                                    key={state}
+                                                    variant={
+                                                        state === "failed"
+                                                            ? "danger"
+                                                            : state === "succeeded"
+                                                              ? "success"
+                                                              : "neutral"
+                                                    }
+                                                >
+                                                    {t(`codeReview.pulls.states.${state}`)}
+                                                </Badge>
+                                            ) : null
+                                        )}
+                                        <RelativeTime iso={row.lastRunAt} />
+                                    </span>
                                 ) : (
                                     t("codeReview.table.never")
                                 )}

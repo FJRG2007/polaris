@@ -28,6 +28,7 @@ import { DeviceIcon, deviceKindText } from "./device-icon";
 import { useClientRun } from "./use-client-run";
 import { RowActionsMenu, type RowAction } from "@/components/row-menu";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { isAway } from "@/lib/router/equipment/clients/away";
 import { networkLabel } from "@/lib/router/equipment/clients/network-label";
 import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -36,6 +37,7 @@ import { NO_FILTERS, useClientPages, type ClientFilters } from "./use-client-pag
 import {
     Ban,
     Cable,
+    Clock,
     Copy,
     ExternalLink,
     Gauge,
@@ -47,6 +49,8 @@ import {
     RefreshCw,
     Search,
     ShieldCheck,
+    Undo2,
+    Unplug,
     Users,
     Wifi
 } from "lucide-react";
@@ -506,6 +510,17 @@ function DeviceRow({
                             ) : null}
                             {client.blocked ? (
                                 <ui.Badge variant="danger">{t("devices.blockedBadge")}</ui.Badge>
+                            ) : isAway(client) ? (
+                                <span
+                                    className="inline-flex shrink-0"
+                                    title={t("devices.timeout.until", {
+                                        when: format.dateTime(client.timeoutUntil!)
+                                    })}
+                                >
+                                    <ui.Badge variant="danger">
+                                        {t("devices.timeout.badge")}
+                                    </ui.Badge>
+                                </span>
                             ) : null}
                             {client.restriction ? (
                                 <ui.Badge variant="warning">
@@ -623,6 +638,7 @@ function RowMenu({
     const label = client.name || client.mac;
     const nav = useRouter();
     const working = run.busy !== null;
+    const away = isAway(client);
     const icon = "size-3.5";
     const actions: RowAction[] = [
         {
@@ -677,6 +693,39 @@ function RowMenu({
             disabled: working,
             onSelect: () => void run.fix(client, !client.fixed)
         },
+        ...(client.blocked
+            ? []
+            : away
+              ? [
+                    {
+                        key: "timeout",
+                        label: t("devices.timeout.end"),
+                        icon: <Undo2 className={icon} aria-hidden />,
+                        manage: true,
+                        disabled: working,
+                        onSelect: () => void run.letBack(client)
+                    }
+                ]
+              : [
+                    {
+                        key: "kick",
+                        label: t("devices.kick.action"),
+                        icon: <Unplug className={icon} aria-hidden />,
+                        manage: true,
+                        danger: true,
+                        disabled: working || !client.online,
+                        onSelect: () => void run.kick(client)
+                    },
+                    {
+                        key: "timeout",
+                        label: t("devices.timeout.action"),
+                        icon: <Clock className={icon} aria-hidden />,
+                        manage: true,
+                        danger: true,
+                        disabled: working,
+                        onSelect: () => run.timeOut(client)
+                    }
+                ]),
         client.blocked
             ? {
                   key: "block",

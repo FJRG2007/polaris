@@ -151,6 +151,7 @@ export function SheetMenuItem({
     onSelect,
     asChild,
     disabled,
+    title,
     className,
     variant,
     role,
@@ -163,6 +164,7 @@ export function SheetMenuItem({
     "aria-checked"?: boolean;
     asChild?: boolean;
     disabled?: boolean;
+    title?: string;
     className?: string;
     variant?: "default" | "danger";
     children: ReactNode;
@@ -174,6 +176,7 @@ export function SheetMenuItem({
                 onSelect={onSelect}
                 asChild={asChild}
                 disabled={disabled}
+                title={title}
                 className={className}
                 variant={variant}
                 // Radix names the row a menuitem; an absent role must not clear that.
@@ -196,6 +199,7 @@ export function SheetMenuItem({
         <button
             type="button"
             disabled={disabled}
+            title={title}
             aria-pressed={role ? checked : undefined}
             className={tone}
             onClick={choose}

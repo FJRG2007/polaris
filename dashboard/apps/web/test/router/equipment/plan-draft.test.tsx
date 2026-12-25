@@ -28,7 +28,7 @@ vi.mock("@/app/(app)/router/wifi/share-dialog", () => ({ WifiShareDialog: () => 
 const actions = vi.hoisted(() => ({
     readNetworkPlanAction: vi.fn(),
     readWanPlanAction: vi.fn(async () => ({ wan: { lines: [] } })),
-    listApGroupsAction: vi.fn(async () => ({ groups: [] })),
+    listApGroupsAction: vi.fn(async () => ({ groups: [], missed: false })),
     applyNetworkPlanAction: vi.fn(),
     guessServerPortAction: vi.fn(),
     guessTrunkPortsAction: vi.fn(),

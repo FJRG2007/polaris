@@ -45,7 +45,6 @@ import {
     answersAsThisPolaris,
     findLocalAddress,
     hasLanName,
-    heldTicket,
     isLocalOrigin,
     movedFrom,
     moveTo,
@@ -136,7 +135,7 @@ export function ConnectionBanner() {
         return () => clearInterval(timer);
     }, [reach.reachable]);
 
-    // A proven address with a ticket is used by itself, signed in, on the same page -
+    // A proven address is used by itself, on the same page, signed in when there is a ticket -
     // once the domain has stayed silent for a few probes, and as soon as nothing on
     // the page would be lost by leaving it.
     useEffect(() => {
@@ -149,7 +148,6 @@ export function ConnectionBanner() {
                 updating: updateInProgress(),
                 desktop: desktopBridge() !== null,
                 offer: local,
-                ticket: local ? heldTicket(local.origin) !== null : false,
                 safe: safeToReload()
             });
         const tryMove = () => {
@@ -326,6 +324,9 @@ export function ConnectionBanner() {
                 </span>
                 {needsAccess && access === "denied" ? (
                     <span className="min-w-0">{t("network.localBlocked")}</span>
+                ) : null}
+                {state === "unreachable" && local && !local.proven ? (
+                    <span className="min-w-0">{t("network.notAutomatic")}</span>
                 ) : null}
                 {saving && (state === "unreachable" || state === "updating") ? (
                     <span className="min-w-0">{t("network.savingWhenBack")}</span>

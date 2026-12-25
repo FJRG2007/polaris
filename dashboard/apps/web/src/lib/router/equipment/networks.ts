@@ -256,28 +256,45 @@ function subnetOf(cidr: string): { base: number; prefix: number } | null {
 }
 
 /**
- * The positions whose subnet overlaps an earlier one. Subnets are aligned, so two
- * overlap exactly when one holds the other: each is looked up among the earlier
- * ones' own and enclosing subnets in 33 lookups, not compared with every other, so
- * a plan of thousands of networks is checked in the time of one.
+ * Subnets already in use. They are aligned, so two overlap exactly when one holds the
+ * other: a subnet is looked up among the held ones' own and enclosing subnets in 33
+ * lookups, not compared with every other, so a plan of thousands of networks is
+ * checked in the time of one.
  */
-function overlapping(cidrs: readonly string[]): Set<number> {
-    const found = new Set<number>();
-    const held = new Set<string>();
-    const enclosing = new Set<string>();
-    cidrs.forEach((cidr, index) => {
+export class HeldSubnets {
+    private readonly held = new Set<string>();
+    private readonly enclosing = new Set<string>();
+
+    private static key(base: number, prefix: number): string {
+        const size = 2 ** (32 - prefix);
+        return `${base - (base % size)}/${prefix}`;
+    }
+
+    overlaps(cidr: string): boolean {
+        const own = subnetOf(cidr);
+        if (!own) return false;
+        if (this.enclosing.has(HeldSubnets.key(own.base, own.prefix))) return true;
+        for (let prefix = 0; prefix <= own.prefix; prefix += 1)
+            if (this.held.has(HeldSubnets.key(own.base, prefix))) return true;
+        return false;
+    }
+
+    add(cidr: string): void {
         const own = subnetOf(cidr);
         if (!own) return;
-        const keyAt = (prefix: number) => {
-            const size = 2 ** (32 - prefix);
-            return `${own.base - (own.base % size)}/${prefix}`;
-        };
-        let clash = enclosing.has(keyAt(own.prefix));
-        for (let prefix = 0; prefix <= own.prefix && !clash; prefix += 1)
-            clash = held.has(keyAt(prefix));
-        if (clash) found.add(index);
-        held.add(keyAt(own.prefix));
-        for (let prefix = 0; prefix <= own.prefix; prefix += 1) enclosing.add(keyAt(prefix));
+        this.held.add(HeldSubnets.key(own.base, own.prefix));
+        for (let prefix = 0; prefix <= own.prefix; prefix += 1)
+            this.enclosing.add(HeldSubnets.key(own.base, prefix));
+    }
+}
+
+/** The positions whose subnet overlaps an earlier one. */
+function overlapping(cidrs: readonly string[]): Set<number> {
+    const found = new Set<number>();
+    const held = new HeldSubnets();
+    cidrs.forEach((cidr, index) => {
+        if (held.overlaps(cidr)) found.add(index);
+        held.add(cidr);
     });
     return found;
 }
@@ -333,7 +350,6 @@ export function withNetwork(plan: NetworkPlan, network: RouterNetwork): NetworkP
             : [...plan.networks, network]
     };
 }
-
 
 /** Wi-Fi networks one UniFi access point radio broadcasts: the device's own maximum. */
 export const WIFI_PER_ACCESS_POINT = 8;
@@ -466,6 +482,13 @@ function newWifi(ssid: string, security: WifiSecurity): NetworkWifi {
     };
 }
 
+/** A VLAN no network uses: the round tens first, then any a switch can carry. Null when all are taken. */
+export function freeVlan(taken: ReadonlySet<number>): number | null {
+    for (let vlan = 10; vlan <= 4094; vlan += 10) if (!taken.has(vlan)) return vlan;
+    for (let vlan = 2; vlan <= 4094; vlan += 1) if (!taken.has(vlan)) return vlan;
+    return null;
+}
+
 /** A new network for the plan: the next free VLAN and subnet, with Wi-Fi when asked. */
 export function blankNetwork(
     plan: Pick<NetworkPlan, "networks"> | null,
@@ -473,8 +496,7 @@ export function blankNetwork(
 ): RouterNetwork {
     const taken = plan?.networks ?? [];
     const cidr = suggestCidr(taken.map((one) => one.cidr));
-    let vlan = 10;
-    while (taken.some((one) => one.vlan === vlan)) vlan += 10;
+    const vlan = freeVlan(new Set(taken.map((one) => one.vlan))) ?? 0;
     return {
         id: newNetworkId(),
         name: "",
@@ -485,9 +507,7 @@ export function blankNetwork(
         role: "trusted",
         internet: true,
         accessPorts: [],
-        wifi: withWifi
-            ? newWifi("", "wpa2wpa3")
-            : null,
+        wifi: withWifi ? newWifi("", "wpa2wpa3") : null,
         homeAutomation: false,
         polarisReach: false,
         polarisAddress: null,
