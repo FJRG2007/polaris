@@ -25,7 +25,7 @@ const MEDIA = resolve(__dirname, "../../../../../docs/assets/media");
  * designed placeholder until a scene in `scripts/readme-media/scenes` names it
  * as its `app`; then it comes off this list, and the test below says so.
  */
-const NOT_CAPTURED_YET = new Set<string>(["firewall"]);
+const NOT_CAPTURED_YET = new Set<string>(["firewall", "virtual-machines"]);
 
 /** The four files one capture is shipped as. */
 function filesOf(shot: { dark: { desktop: string; mobile: string }; light: { desktop: string; mobile: string } }) {

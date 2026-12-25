@@ -51,7 +51,7 @@ import { setupSceneCulling, updateSceneCulling } from "./scene-culling.js";
 import { setBuildBudget, yieldToHost } from "./build-slice.js";
 import { CityAudioSystem } from "./audio-system.js";
 import { createRemotePlayers } from "./remote-players.js";
-import { onRoomsChange, openRooms, reportFailure, reportProgress, reportReady, roomsState, shareState } from "./embed.js";
+import { onRoomsChange, openRooms, reportFailure, reportProgress, reportReady, roomsState, shareState, onTv } from "./embed.js";
 import { formatNumber, onLocaleChange, t } from "./i18n.js";
 import { hudReadout } from "./player-rules.js";
 import { GameMenu } from "./game-menu.js";
@@ -566,6 +566,10 @@ async function initApp() {
                     : []),
                 ...(mode === "person"
                     ? [
+                          [["LT"], t("controls.padAim")],
+                          [["RT"], t("controls.padFire")],
+                          [["X"], t("controls.padReload")],
+                          [[t("controls.dpadSides")], t("controls.padWeapon")],
                           [["A"], t("controls.padJump")],
                           [["L3"], t("controls.person.sprint")]
                       ]
@@ -908,7 +912,22 @@ async function initApp() {
     // Before anything moves, the reader picks how they play (start-screen.js); it opens once the city is on screen
     // A phone paired from the start screen is one more gamepad (phone-pad.js)
     const phonePad = new PhonePad();
-    gamepadControls.phone = () => phonePad.pad;
+    gamepadControls.phone = () => phonePad.read();
+    // Weapons answer the same pad as everything else, the phone included
+    shooter.pad = () => gamepadControls.readPad();
+    touchControls.onShoot = (action, down) => shooter.touch(action, down);
+    gameMenu.pads = {
+        status: () =>
+            phonePad.connected ? t("start.phoneName") : gamepadControls.connected ? gamepadControls.padName : t("menu.none"),
+        pair: () => {
+            gameMenu.close();
+            startScreen.open();
+            startScreen.show("phone");
+        }
+    };
+    phonePad.onChange(() => {
+        if (gameMenu.isOpen) gameMenu.refresh();
+    });
     startScreen = new StartScreen({
         t,
         onLocaleChange,
@@ -917,6 +936,8 @@ async function initApp() {
         phone: phonePad,
         rooms: { state: roomsState, open: openRooms, onChange: onRoomsChange },
         onOpenChange: setPaused,
+        // On a TV there is no keyboard to pick with: the QR is the first thing shown
+        firstView: () => (onTv() ? "phone" : "main"),
         onChoose: (choice) => {
             // A phone plays as a gamepad does: the page's touch controls step aside for it
             document.body.dataset.input = choice === "phone" ? "gamepad" : choice;

@@ -38,5 +38,55 @@
         "live": "Live",
         "close": "Close",
         "another": "Play on another device"
+    },
+    "tv": {
+        "devices": {
+            "own": "Polaris TV",
+            "noneOwn": "Connect a Polaris TV under Account, TV to show this."
+        },
+        "dialog": {
+            "title": "Show on TV"
+        },
+        "remote": {
+            "onScreen": "On screen",
+            "previous": "Previous page",
+            "next": "Next page"
+        },
+        "share": {
+            "start": "Share screen",
+            "title": "Shared screen",
+            "starting": "Starting to share to {device}...",
+            "waiting": "Waiting for {device}. Keep its Home screen open.",
+            "sharing": "Sharing to {device}",
+            "stop": "Stop",
+            "dismiss": "Dismiss",
+            "failed": "Could not share the screen. Try again.",
+            "unsupported": "{surface, select, app {This app cannot share its screen.} other {This browser cannot share its screen. Use a computer, over https.}}"
+        },
+        "file": {
+            "pick": "Show a file",
+            "sending": "Sending..."
+        },
+        "reason": {
+            "notOpened": "{device} did not open it. Go to its Home screen and try again.",
+            "lost": "{device} stopped responding.",
+            "failed": "{device} could not show this."
+        },
+        "screen": {
+            "opening": "Opening...",
+            "waiting": "Waiting for the screen...",
+            "failed": "Polaris could not show this. Press Back."
+        },
+        "errors": {
+            "notYourTv": "That TV is not connected to your account, or needs an update.",
+            "tooMany": "Too many at once. Stop one and try again.",
+            "cannotRead": "Polaris could not read this file.",
+            "cannotShow": "A TV cannot show this kind of file.",
+            "noCallServer": "The call server is not answering, so the screen cannot be shared.",
+            "notNow": "That is not possible right now.",
+            "gone": "That is no longer on the TV.",
+            "tooLarge": "This file is over 2 GB.",
+            "failed": "Could not send it. Try again."
+        }
     }
 }

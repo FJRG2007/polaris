@@ -8,7 +8,7 @@ nombres a todas las teles de casa.
 
 ## Usa el Filtro de red como DNS del router
 
-Abre **Filtro de red** en Polaris. Su guía del router da la dirección que hay que escribir y dónde suele
+Abre **Router > Filtro** en Polaris. Su guía del router da la dirección que hay que escribir y dónde suele
 estar el ajuste en tu router. Cuando el router reparte esa dirección, todos los dispositivos de la red usan
 el filtro, teles incluidas.
 

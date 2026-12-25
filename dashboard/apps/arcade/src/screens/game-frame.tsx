@@ -110,7 +110,8 @@ export function GameFrame({
     call,
     onExit,
     rooms = "off",
-    onRooms
+    onRooms,
+    screen
 }: {
     game: GameDefinition;
     call?: CallActivityHost;
@@ -120,6 +121,8 @@ export function GameFrame({
     rooms?: FrameRooms;
     /** Called when the reader chooses Play with others in the game. */
     onRooms?: () => void;
+    /** `tv` for a page opened on a television: the game shows the pairing QR first. */
+    screen?: "tv";
 }) {
     const t = useArcadeT();
     const locale = hostUi.i18nProvider.useLocale();
@@ -148,7 +151,8 @@ export function GameFrame({
                 locale,
                 messages: gameMessages(locale, game.id),
                 exit: canExit,
-                rooms: roomsOffer
+                rooms: roomsOffer,
+                screen
             },
             // The sandboxed page's origin is opaque, so no origin names it: the
             // message goes to that one window, whatever it is showing.

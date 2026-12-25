@@ -7,6 +7,7 @@
  */
 
 import { NextResponse } from "next/server";
+import type { z } from "zod";
 import { isPrivateIp } from "@polaris/core";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { edgeSource } from "@/lib/router/equipment/inform/source";
@@ -101,6 +102,16 @@ function fields(form: FormData): Record<string, string> {
     return out;
 }
 
+/** Which field of the registration was wrong, so the page can say which. */
+function formProblem(error: z.ZodError): PortalProblem {
+    const fields = new Set(error.issues.map((issue) => String(issue.path[0] ?? "")));
+    if (fields.has("name")) return "name";
+    if (fields.has("contact")) return "contact";
+    // Neither field: a hidden one of the page itself. Logged by name, never by value.
+    console.warn(`polaris: a captive portal registration was refused on ${[...fields].join(", ") || "its shape"}`);
+    return "form";
+}
+
 export async function POST(request: Request): Promise<Response> {
     const source = guestSource(request.headers);
     if (!source) return notFound();
@@ -135,7 +146,7 @@ export async function POST(request: Request): Promise<Response> {
         if (!(await rateLimit(limit.key, limit.limit, limit.windowMs)).ok) return page("limited", 429);
 
     const parsed = portalSubmitSchema.safeParse(form);
-    if (!parsed.success) return page(action === "voucher" ? "badCode" : "form", 400);
+    if (!parsed.success) return page(action === "voucher" ? "badCode" : formProblem(parsed.error), 400);
     try {
         const data = parsed.data;
         const to =
