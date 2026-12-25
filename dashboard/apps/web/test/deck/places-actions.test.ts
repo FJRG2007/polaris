@@ -57,7 +57,8 @@ describe("places doors", () => {
         expect(door.run.tool).toBe("places_device_control");
         expect(door.run.input({ deviceId: DEVICE, command: "lock" }, {})).toEqual({
             deviceId: DEVICE,
-            action: "lock"
+            action: "lock",
+            wait: false
         });
         expect(door.options.safeParse({ deviceId: DEVICE, command: "dump" }).success).toBe(false);
         expect(door.scope).toBe("home.control");
@@ -93,14 +94,15 @@ describe("places air conditioners", () => {
         expect(dial.run.input({ deviceId: DEVICE, level: 31 }, { read: air("on", 22) })).toEqual({
             deviceId: DEVICE,
             action: "set-temperature",
-            target: 30
+            target: 30,
+            wait: false
         });
         expect(
             dial.run.input(
                 { deviceId: DEVICE, level: 22 },
                 { push: true, current: { tone: "ok", on: true } }
             )
-        ).toEqual({ deviceId: DEVICE, action: "turn-off" });
+        ).toEqual({ deviceId: DEVICE, action: "turn-off", wait: false });
         expect(dial.read!.pick(air("on", 22.5), "en-US")).toEqual({
             tone: "ok",
             on: true,
@@ -113,7 +115,8 @@ describe("places air conditioners", () => {
         expect(step.run.input({ deviceId: DEVICE, change: -1 }, { read: air("on", 22) })).toEqual({
             deviceId: DEVICE,
             action: "set-temperature",
-            target: 21
+            target: 21,
+            wait: false
         });
         expect(
             step.run.input({ deviceId: DEVICE, change: 1 }, { read: air("on", null) })
@@ -161,7 +164,7 @@ describe("a device on its own key", () => {
                 { deviceId: DEVICE },
                 { read: one({ state: "on", actions: ["turn-on", "turn-off"] }) }
             )
-        ).toEqual({ deviceId: DEVICE, action: "turn-off" });
+        ).toEqual({ deviceId: DEVICE, action: "turn-off", wait: false });
         expect(
             own.run.input({ deviceId: DEVICE }, { read: one({ actions: ["dump"] }) })
         ).toBeNull();
@@ -265,7 +268,8 @@ describe("every device kind has a key", () => {
     it("opens an opener with the one command it takes", () => {
         expect(action("places.door").run.input({ deviceId: DEVICE, command: "open" }, {})).toEqual({
             deviceId: DEVICE,
-            action: "open"
+            action: "open",
+            wait: false
         });
     });
 
@@ -275,21 +279,22 @@ describe("every device kind has a key", () => {
         ).toEqual({
             deviceId: DEVICE,
             action: "set-color-temp",
-            kelvin: 2700
+            kelvin: 2700,
+            wait: false
         });
         expect(
             action("places.light-color").run.input(
                 { deviceId: DEVICE, hue: 120, saturation: 80 },
                 {}
             )
-        ).toEqual({ deviceId: DEVICE, action: "set-color", hue: 120, saturation: 80 });
+        ).toEqual({ deviceId: DEVICE, action: "set-color", hue: 120, saturation: 80, wait: false });
         const setting = action("places.device-setting");
         expect(
             setting.run.input({ deviceId: DEVICE, command: "set-fan", value: "high" }, {})
-        ).toEqual({ deviceId: DEVICE, action: "set-fan", fan: "high" });
+        ).toEqual({ deviceId: DEVICE, action: "set-fan", fan: "high", wait: false });
         expect(
             setting.run.input({ deviceId: DEVICE, command: "set-mode", value: "cool" }, {})
-        ).toEqual({ deviceId: DEVICE, action: "set-mode", mode: "cool" });
+        ).toEqual({ deviceId: DEVICE, action: "set-mode", mode: "cool", wait: false });
         expect(
             setting.options.safeParse({ deviceId: DEVICE, command: "dump", value: "x" }).success
         ).toBe(false);
