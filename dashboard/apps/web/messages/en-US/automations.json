@@ -122,7 +122,23 @@
         "rename": "Rename automation",
         "renameSave": "Save name",
         "advanced": "Advanced",
-        "advancedHint": "Rarely needed. The defaults suit most automations."
+        "advancedHint": "Rarely needed. The defaults suit most automations.",
+        "scene": "Show as a scene",
+        "sceneHint": "Adds a tile in Places. Press it to run this, press again to put devices back.",
+        "sceneUnpublished": "The tile appears once this is published and switched on.",
+        "sceneIcon": "Scene icon",
+        "sceneColor": "Scene color",
+        "sceneColors": {"primary": "Theme color", "green": "Green", "amber": "Amber", "red": "Red", "neutral": "Neutral"},
+        "sceneIcons": {
+            "sparkles": "Sparkles",
+            "film": "Movie",
+            "moon": "Night",
+            "sun": "Day",
+            "bed": "Sleep",
+            "home": "Home",
+            "party": "Party",
+            "coffee": "Coffee"
+        }
     },
     "nodes": {
         "manual": "Run by hand",

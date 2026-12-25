@@ -15,6 +15,7 @@
  * Server-only.
  */
 
+import { switchSettingsView } from "./switch-kinds";
 import { placesTFor } from "./i18n";
 import { prisma } from "@polaris/db";
 import { homeInstall } from "./access";
@@ -159,10 +160,13 @@ export function automationEngine(): AutomationEngine {
                         online: true,
                         batteryPercent: true,
                         batteryCritical: true,
-                        batteryLowPercent: true
+                        batteryLowPercent: true,
+                        switchSettings: true
                     }
                 });
-                return row ? readout(row) : null;
+                if (!row) return null;
+                const modes = switchSettingsView(row.switchSettings)?.indicators ?? [];
+                return { ...readout(row), ...(modes.length > 0 ? { indicators: modes } : {}) };
             },
             async act(installedAppId, deviceId, action, by, setting) {
                 // The same service as the button on the screen: the same four

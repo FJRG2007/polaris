@@ -356,6 +356,18 @@ export async function updateSettingsAction(automationId: unknown, input: unknown
     }
 }
 
+export async function setSceneAction(automationId: unknown, scene: unknown): Promise<Result> {
+    const parsed = z.tuple([id, core.sceneSchema.nullable()]).safeParse([automationId, scene]);
+    if (!parsed.success) return invalid();
+    try {
+        await service.setScene(await actor(), parsed.data[0], parsed.data[1]);
+        refresh(parsed.data[0]);
+        return { ok: true };
+    } catch (caught) {
+        return failure(caught);
+    }
+}
+
 export async function setLocalNetworkAction(
     automationId: unknown,
     allow: unknown

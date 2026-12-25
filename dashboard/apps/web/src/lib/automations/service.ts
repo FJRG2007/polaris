@@ -167,6 +167,8 @@ export async function load(actor: RunActor, id: string, write: boolean) {
             maxRuns: true,
             rateLimit: true,
             allowLocalNetwork: true,
+            sceneIcon: true,
+            sceneColor: true,
             runAsId: true,
             origin: true,
             originRef: true,
@@ -205,6 +207,9 @@ export interface AutomationDetail {
     readonly maxRuns: number;
     readonly rateLimit: number;
     readonly allowLocalNetwork: boolean;
+    /** The icon it is offered with as a scene in Places; null when it is not one. */
+    readonly sceneIcon: string | null;
+    readonly sceneColor: string | null;
     readonly canEdit: boolean;
     /** Null when this reader may change the local network switch, else why not. */
     readonly localNetworkRefusal: "orgAdminOnly" | "instanceAdminOnly" | null;
@@ -294,6 +299,8 @@ export async function getAutomation(actor: RunActor, id: string): Promise<Automa
         maxRuns: row.maxRuns,
         rateLimit: row.rateLimit,
         allowLocalNetwork: row.allowLocalNetwork,
+        sceneIcon: row.sceneIcon,
+        sceneColor: row.sceneColor,
         canEdit,
         localNetworkRefusal: lanAllowed ? null : row.orgId ? "orgAdminOnly" : "instanceAdminOnly",
         draft,
@@ -545,6 +552,19 @@ export async function updateSettings(
 ): Promise<void> {
     await load(actor, id, true);
     await prisma.automation.update({ where: { id }, data: settings });
+}
+
+/** Whether it is offered as a scene in Places, and how its tile looks; null takes it off. */
+export async function setScene(
+    actor: RunActor,
+    id: string,
+    scene: core.Scene | null
+): Promise<void> {
+    await load(actor, id, true);
+    await prisma.automation.update({
+        where: { id },
+        data: { sceneIcon: scene?.icon ?? null, sceneColor: scene?.color ?? null }
+    });
 }
 
 /** The local network switch: administrators only, and every change is audited. */

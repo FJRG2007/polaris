@@ -2789,6 +2789,8 @@
         "missingDevice": "A device no longer here",
         "missingAutomation": "An automation no longer here",
         "toggle": "Switch over",
+        "backlightOn": "Turn backlight on",
+        "backlightOff": "Turn backlight off",
         "attributes": {
             "state": "Its state",
             "door": "Its door",
@@ -3196,6 +3198,7 @@
             "triggerMissing": "Missing trigger. Uncheck it to clear it.",
             "wholePlace": "Everything at this place",
             "withLabel": "All labeled {label}",
+            "everyLight": "Every light",
             "alsoArea": "Also",
             "addArea": "Add a room, floor or label",
             "removeArea": "Remove",
@@ -4005,6 +4008,22 @@
             "continuous": "Recorded all the time",
             "motion": "Recorded on movement",
             "manual": "Recorded by hand"
+        }
+    },
+    "scenes": {
+        "title": "Scenes",
+        "on": "On",
+        "off": "Off",
+        "empty": "No scenes yet. Mark an automation run by hand as a scene.",
+        "create": "Create a scene",
+        "partial": "The scene is off. Not everything went back:",
+        "reasons": {
+            "offline": "{name} is not answering.",
+            "gone": "{name} is no longer here.",
+            "notControllable": "{name} is set to be watched, not operated.",
+            "unknownState": "How {name} was before is not known.",
+            "leftLocked": "{name} stays locked. Unlock it yourself if you want.",
+            "refused": "{name} did not accept the change."
         }
     }
 }

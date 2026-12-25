@@ -23,6 +23,7 @@
  * Server-only.
  */
 
+import { pickScene, scenes, type SceneView } from "./scenes";
 import { z } from "zod";
 import * as places from "./places";
 import * as devices from "./devices";
@@ -762,6 +763,81 @@ const routinesTool = () =>
         }
     });
 
+async function operatorContext(caller: McpCaller) {
+    const context = await contextFor(caller);
+    if (!(await host.session.sessionCan(context.user, "home.control")))
+        refuse("Only somebody who operates the house's devices can use its scenes.");
+    return context;
+}
+
+const scenesTool = () =>
+    host.mcp.defineTool({
+        name: "places_scenes",
+        // i18n-ignore shown by the calling client, which has no locale to ask for
+        title: "List scenes",
+        description:
+            // i18n-ignore read by the calling model, not shown to a person
+            "The scenes this account can turn on and off, and which are on. Read-only; places_scene_set switches one.",
+        input: z.object({}),
+        category: "home",
+        scope: "places.routines",
+        readOnly: true,
+        async run(_input, caller) {
+            const { user, install } = await operatorContext(caller);
+            const rows = await scenes.list(install.id, user.id, null);
+            return {
+                text:
+                    rows
+                        .map((row) => `${row.id}  ${row.name} - ${row.active ? "on" : "off"}`)
+                        .join("\n") || "No scenes.",
+                structured: { scenes: rows }
+            };
+        }
+    });
+
+const sceneSetInput = z.object({
+    scene: z.string().trim().min(1).max(200).describe("The scene's name, or its id."),
+    on: z.boolean().describe("True turns it on, false puts devices back as they were.")
+});
+
+const sceneSetTool = () =>
+    host.mcp.defineTool({
+        name: "places_scene_set",
+        // i18n-ignore shown by the calling client, which has no locale to ask for
+        title: "Turn a scene on or off",
+        description:
+            // i18n-ignore read by the calling model, not shown to a person
+            "Turn a scene on (runs its automation on real devices) or off (restores those devices to how they were). Off never unlocks a door.",
+        input: sceneSetInput,
+        category: "home",
+        scope: "places.routines",
+        readOnly: false,
+        destructive: false,
+        async run(input, caller) {
+            const { user, install } = await operatorContext(caller);
+            const picked = pickScene(await scenes.list(install.id, user.id, null), input.scene);
+            if (typeof picked === "string") refuse(picked);
+            const scene = picked as SceneView;
+            const actor = { id: user.id, name: user.name };
+            const problems = await attempt(async () => {
+                if (!input.on) return scenes.deactivate(install.id, actor, scene.id);
+                await scenes.activate(install.id, actor, scene.id);
+                return [];
+            });
+            await host.auditService.recordAudit({
+                actorId: user.id,
+                action: input.on ? "places.scene.activate" : "places.scene.deactivate",
+                targetType: "placeAutomation",
+                targetId: scene.id
+            });
+            const left = problems.map((row) => `${row.name} (${row.reason})`).join(", ");
+            return {
+                text: `${scene.name} is ${input.on ? "on" : "off"}.${left ? ` Not restored: ${left}.` : ""}`,
+                structured: { scene: scene.id, on: input.on, problems }
+            };
+        }
+    });
+
 const runInput = z.object({
     routineId: z.string().uuid().describe("The routine, as places_routines returned it.")
 });
@@ -1083,6 +1159,8 @@ export function placesMcpTools(): readonly McpTool[] {
         devicesSwitchTool,
         routinesTool,
         runTool,
+        scenesTool,
+        sceneSetTool,
         snapshotTool,
         privacyTool,
         privacySetTool

@@ -122,7 +122,23 @@
         "rename": "Cambiar nombre",
         "renameSave": "Guardar",
         "advanced": "Avanzado",
-        "advancedHint": "Rara vez hace falta. Lo predeterminado vale para casi todas."
+        "advancedHint": "Rara vez hace falta. Lo predeterminado vale para casi todas.",
+        "scene": "Mostrar como escena",
+        "sceneHint": "Añade un botón en Lugares. Púlsalo para ejecutar; otra vez para deshacer.",
+        "sceneUnpublished": "El botón aparece al publicarla y encenderla.",
+        "sceneIcon": "Icono de la escena",
+        "sceneColor": "Color de la escena",
+        "sceneColors": {"primary": "Color del tema", "green": "Verde", "amber": "Ámbar", "red": "Rojo", "neutral": "Neutro"},
+        "sceneIcons": {
+            "sparkles": "Destellos",
+            "film": "Cine",
+            "moon": "Noche",
+            "sun": "Día",
+            "bed": "Dormir",
+            "home": "Casa",
+            "party": "Fiesta",
+            "coffee": "Café"
+        }
     },
     "nodes": {
         "manual": "A mano",

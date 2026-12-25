@@ -13,6 +13,7 @@ import { PlaceSwitcher } from "../../../screens/place-switcher";
 import { bannerDismissals } from "../../../lib/account-dismissals";
 import { requireHomeReach } from "../../../lib/access";
 import { placesT } from "../../../lib/i18n";
+import { SceneStrip } from "../../../screens/scenes/scene-strip";
 import { currentPlace } from "../../../lib/current-place";
 import { LentActionsProvider } from "../../../screens/devices/lent-actions";
 
@@ -45,6 +46,9 @@ export default async function DevicesPage({
                     canManage={canManage}
                 />
             </div>
+            {canControl ? (
+                <SceneStrip placeId={place.current.id} cacheKey={`${user.id}:${place.current.id}`} />
+            ) : null}
             <LentActionsProvider lent={lent}>
                 <DevicesView
                     places={place.places}

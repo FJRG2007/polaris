@@ -239,6 +239,8 @@ export interface DeviceReadout {
     readonly filter?: string;
     readonly figures?: Readonly<Record<string, string>>;
     readonly online: boolean;
+    /** The backlight modes a switch has; absent for none. */
+    readonly indicators?: readonly string[];
     /** Its battery as `batteryWord` reads it (low, ok), or absent for none. */
     readonly battery?: string;
 }
@@ -1630,10 +1632,22 @@ export function createEngine(ports: EnginePorts) {
         forced?: DeviceAction
     ): Promise<{ outcome: auto.StepOutcome; code?: string; said?: string }> {
         let action: DeviceAction;
+        let setting: DeviceCommand | undefined = step.setting;
         if (forced) {
             action = forced;
         } else if (step.do === auto.MIRROR) {
             return { outcome: "failed", code: "failed" };
+        } else if (step.do === auto.BACKLIGHT_ON || step.do === auto.BACKLIGHT_OFF) {
+            const device = await ports.devices.read(automation.installedAppId, deviceId);
+            if (!device) return { outcome: "failed", code: "deviceGone" };
+            // A backlight that only shows a state is "on" as showing it.
+            const on = device.indicators?.includes("on") ? "on" : "status";
+            action = "set-option";
+            setting = {
+                action,
+                setting: "indicator",
+                value: step.do === auto.BACKLIGHT_ON ? on : "off"
+            };
         } else if (step.do === auto.TOGGLE) {
             const device = await ports.devices.read(automation.installedAppId, deviceId);
             if (!device) return { outcome: "failed", code: "deviceGone" };
@@ -1660,7 +1674,7 @@ export function createEngine(ports: EnginePorts) {
                             automationId: automation.id,
                             automationName: automation.name
                         },
-                        step.setting
+                        setting
                     )
             );
             return { outcome: "ok" };
