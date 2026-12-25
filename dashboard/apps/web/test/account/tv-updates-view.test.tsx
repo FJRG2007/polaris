@@ -83,6 +83,15 @@ describe("the rows", () => {
         expect(draw([tv({ update: update(state) })], "3.5")).toContain(words);
     });
 
+    it("says a TV behind has an update, until one is asked for", () => {
+        const behind = draw([tv({ versionName: "3.4" })], "3.5");
+        expect(behind).toContain("Update available: 3.5");
+        expect(behind).toContain("install it while idle");
+        const asked = draw([tv({ versionName: "3.4", update: update("downloading") })], "3.5");
+        expect(asked).not.toContain("Update available");
+        expect(draw([tv({ versionName: "3.5" })], "3.5")).not.toContain("Update available");
+    });
+
     it("shows a failure with its reason and offers to try again", () => {
         const markup = draw([tv({ update: update("failed", "No space left") })], "3.5");
         expect(markup).toContain("Update to 3.5 failed");

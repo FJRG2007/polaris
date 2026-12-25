@@ -299,7 +299,11 @@
         "tooManyValues": "Son más valores de los que admite una condición",
         "addressedAs": "Elige cómo iba dirigido",
         "ageDays": "Indica la antigüedad en días enteros",
-        "spamScore": "Indica una puntuación numérica, como 5 o 4,5"
+        "spamScore": "Indica una puntuación numérica, como 5 o 4,5",
+        "reachHome": "Un filtro que mueve, etiqueta o reenvía se queda en su buzón",
+        "reachPick": "Elige los buzones",
+        "reachMany": "Son más buzones de los que admite un filtro",
+        "reachForeign": "Ese buzón no es tuyo"
     },
     "noSubject": "(sin asunto)",
     "notify": {

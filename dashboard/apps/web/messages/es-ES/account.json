@@ -2608,6 +2608,8 @@
         "updates": {
             "title": "TV conectados",
             "latest": "Versión más nueva: {version}",
+            "autoInstall": "Las TV con la 3.15 o posterior la instalan mientras no se usan, o la ofrecen en su inicio.",
+            "available": "Actualización disponible: {version}",
             "noRelease": "Aún no hay una actualización del TV.",
             "empty": "No hay ningún TV conectado a tu cuenta.",
             "updateAll": "Actualizar todos",
