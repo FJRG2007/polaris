@@ -249,6 +249,7 @@ describe("the switch, not a rule", () => {
             isPrivate: true,
             repoFullName: "acme/app",
             review: null,
+            skippedPrs: [],
             automations
         });
     const reviewRule = { ...rule("pr.opened"), mode: "Review" };

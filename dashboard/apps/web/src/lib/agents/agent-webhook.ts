@@ -519,7 +519,9 @@ export async function handleAgentWebhook(params: {
             instructions: await reviewWords(repo, incident, { ...happening, trigger }),
             title: incidentTitle(params.payload, incident),
             issueNumber: incident.issueNumber,
-            prNumber: incident.prNumber
+            prNumber: incident.prNumber,
+            // The commit reviewed, so the run reports on it and a newer push is told apart.
+            headSha: payload.pull_request?.head?.sha ?? null
         });
         if (review.runId) started.push(review.runId);
     }

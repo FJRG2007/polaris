@@ -1,6 +1,6 @@
 import { PageHead } from "../page-head";
 import { getTranslations } from "@/lib/i18n/request";
-import { SectionSkeleton } from "../../section-skeleton";
+import { SectionSkeleton } from "../../settings/section-skeleton";
 
 export default async function Loading() {
     const t = await getTranslations("agents");
