@@ -61,12 +61,13 @@ export async function machineLoginChosen(
             enabled: true,
             AND: [{ OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }]
         },
-        select: { provider: true, config: true },
+        select: { provider: true, config: true, coolingUntil: true },
         orderBy: [{ priority: "asc" }, { createdAt: "asc" }],
         take: 50
     });
     const usable = accountId ? rows : rows.filter((row) => !machineLoginSignedOut(row.config));
-    const first = usable[0];
+    // One still cooling down is passed over for the next in order.
+    const first = usable.find((row) => !row.coolingUntil || row.coolingUntil <= now) ?? usable[0];
     if (!first || !machine.includes(first.provider) || !isMachineLogin(first.config)) return false;
     return accountId !== null || usable.some((row) => stored.includes(row.provider));
 }

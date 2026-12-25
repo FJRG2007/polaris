@@ -2811,6 +2811,7 @@
             "down": "Provider down",
             "model": "Model unavailable",
             "signin": "Sign-in expired",
+            "spent": "Out of credits",
             "other": "Failed"
         },
         "admin": {

@@ -2811,6 +2811,7 @@
             "down": "Proveedor caído",
             "model": "Modelo no disponible",
             "signin": "Sesión caducada",
+            "spent": "Sin créditos",
             "other": "Falló"
         },
         "admin": {

@@ -107,3 +107,34 @@ describe("a plan account at its usage limit", () => {
         expect(only.doGenerate).toHaveBeenCalledTimes(1);
     });
 });
+
+describe("a plan account out of credits", () => {
+    it("is written on its account with its reason, and the next one answers", async () => {
+        const broke = account("broke-1", async () => {
+            throw Object.assign(new Error("refused"), {
+                statusCode: 429,
+                responseBody: JSON.stringify({
+                    error: { message: "Your workspace is out of credits. Add credits to continue." }
+                })
+            });
+        });
+        const next = account("ready-1", async () => ({ content: [], warnings: [] }));
+        const wrap = routeMiddleware([broke.step, next.step]).wrapGenerate!;
+        await wrap({ params: { prompt: [] } } as never);
+
+        expect(next.doGenerate).toHaveBeenCalledTimes(1);
+        const written = db.updates.find((update) => update.data.coolingReason === "spent");
+        expect(written?.where.id).toBe("broke-1");
+        expect((written!.data.coolingUntil as Date).getTime()).toBeGreaterThan(Date.now() + 3_500_000);
+    });
+
+    it("is not asked again while it cools down", async () => {
+        const broke = account("broke-2", async () => ({ content: [], warnings: [] }));
+        Object.assign(broke.step, { coolingUntil: new Date(Date.now() + 60_000), coolingReason: "spent" });
+        const next = account("ready-2", async () => ({ content: [], warnings: [] }));
+        await routeMiddleware([broke.step, next.step]).wrapGenerate!({ params: { prompt: [] } } as never);
+
+        expect(broke.doGenerate).not.toHaveBeenCalled();
+        expect(next.doGenerate).toHaveBeenCalledTimes(1);
+    });
+});
