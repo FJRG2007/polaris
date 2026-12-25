@@ -99,13 +99,17 @@ export function RulesView({
     folders,
     labels,
     rules,
-    forwardTargets
+    forwardTargets,
+    shelfOf = {}
 }: {
     accounts: MailAccountView[];
     folders: MailFolderView[];
     labels: MailLabelView[];
     rules: Record<string, MailRuleView[]>;
     forwardTargets: string[];
+    /** Each mailbox's shelf (its organization, or "" for the person's own): a
+     *  filter reaches only the mailboxes on its own one. */
+    shelfOf?: Record<string, string>;
 }) {
     const router = useRouter();
     const toast = useToast();
@@ -128,6 +132,19 @@ export function RulesView({
     useEffect(() => setByAccount(rules), [rules]);
     const mine = byAccount[account.id] ?? [];
     const full = mine.length >= core.MAIL_FILTER_LIMITS.filters;
+    const siblings = accounts.filter(
+        (one) => one.id !== account.id && (shelfOf[one.id] ?? "") === (shelfOf[account.id] ?? "")
+    );
+    // Filters kept on the other mailboxes that also run on this one.
+    const reachingHere = siblings.flatMap((home) =>
+        (byAccount[home.id] ?? [])
+            .filter(
+                (rule) =>
+                    core.mailFilterReaches(rule.reach ?? core.MAIL_FILTER_HOME_ONLY, home.id, account.id) &&
+                    core.mailFilterIsPortable(rule.definition)
+            )
+            .map((rule) => ({ rule, home }))
+    );
     const setMine = (change: (current: Pending[]) => Pending[]) =>
         setByAccount((current) => ({
             ...current,
@@ -207,6 +224,7 @@ export function RulesView({
                                 name: draft.name,
                                 enabled: draft.enabled,
                                 definition,
+                                reach: draft.reach ?? core.MAIL_FILTER_HOME_ONLY,
                                 saving: true
                             }
                           : row
@@ -218,6 +236,7 @@ export function RulesView({
                           name: draft.name,
                           enabled: draft.enabled,
                           definition,
+                          reach: draft.reach ?? core.MAIL_FILTER_HOME_ONLY,
                           position: current.length,
                           matchCount: 0,
                           lastRunAt: null,
@@ -391,6 +410,7 @@ export function RulesView({
                     labels={labels}
                     forwardTargets={forwardTargets}
                     mailboxAddresses={accounts.map((one) => one.address)}
+                    otherMailboxes={siblings.map((one) => ({ id: one.id, address: one.address }))}
                     serverIssues={editing.issues}
                     serverError={editing.error}
                     onSave={(draft) => save(editing.id, draft)}
@@ -547,6 +567,11 @@ export function RulesView({
                                         {rule.matchCount > 0
                                             ? t("rules.matched", { count: rule.matchCount })
                                             : ""}
+                                        {!rule.reach || rule.reach.scope === "this"
+                                            ? ""
+                                            : t(`rules.reach.row.${rule.reach.scope}`, {
+                                                  count: rule.reach.accounts.length
+                                              })}
                                     </p>
                                     {unverified.length > 0 ? (
                                         <p
@@ -675,6 +700,32 @@ export function RulesView({
                     );
                 })}
             </ol>
+
+            {reachingHere.length > 0 ? (
+                <section className="mt-4 flex min-w-0 flex-col gap-1">
+                    <h3 className={cn(settingType.body, "font-medium")}>{t("rules.reach.here")}</h3>
+                    <ul className="flex min-w-0 flex-col gap-1">
+                        {reachingHere.map(({ rule, home }) => (
+                            <li key={rule.id} className="flex min-w-0 flex-wrap items-center gap-x-2">
+                                <button
+                                    type="button"
+                                    className={cn(settingType.body, "min-w-0 truncate text-start hover:underline")}
+                                    title={t("rules.list.editNamed", { name: rule.name })}
+                                    onClick={() => {
+                                        setAccountId(home.id);
+                                        setEditing({ id: rule.id, draft: draftOf(rule), issues: [], error: "" });
+                                    }}
+                                >
+                                    {rule.name}
+                                </button>
+                                <span className={cn(settingType.hint, "min-w-0 truncate")} title={home.address}>
+                                    {t("rules.reach.from", { address: home.address })}
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+            ) : null}
         </div>
     );
 }

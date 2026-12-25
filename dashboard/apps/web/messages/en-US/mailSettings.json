@@ -663,6 +663,23 @@
                 "auto-replies": "Out-of-office answers are read and archived.",
                 "failed-ci": "GitHub's failed run emails go to the trash."
             }
+        },
+        "reach": {
+            "label": "Applies to",
+            "scopes": {
+                "this": "This mailbox",
+                "all": "All mailboxes",
+                "only": "Only some",
+                "except": "All except"
+            },
+            "homeOnly": "Moving, labeling and forwarding stay on this mailbox.",
+            "row": {
+                "all": " - on all mailboxes",
+                "only": " - also on {count, plural, one {# other mailbox} other {# other mailboxes}}",
+                "except": " - on all mailboxes but {count}"
+            },
+            "here": "Filters from your other mailboxes",
+            "from": "from {address}"
         }
     }
 }

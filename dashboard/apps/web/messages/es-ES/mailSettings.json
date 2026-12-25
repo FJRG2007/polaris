@@ -663,6 +663,23 @@
                 "auto-replies": "Las respuestas de ausencia se leen y archivan.",
                 "failed-ci": "Los avisos de ejecuciones fallidas, a la papelera."
             }
+        },
+        "reach": {
+            "label": "Aplica a",
+            "scopes": {
+                "this": "Este buzón",
+                "all": "Todos",
+                "only": "Solo algunos",
+                "except": "Todos menos"
+            },
+            "homeOnly": "Mover, etiquetar y reenviar se quedan en este buzón.",
+            "row": {
+                "all": " - en todos los buzones",
+                "only": " - también en {count, plural, one {# buzón más} other {# buzones más}}",
+                "except": " - en todos menos {count}"
+            },
+            "here": "Filtros de tus otros buzones",
+            "from": "de {address}"
         }
     }
 }
