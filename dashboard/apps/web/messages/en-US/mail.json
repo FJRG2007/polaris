@@ -299,7 +299,11 @@
         "tooManyValues": "That is more values than one condition can hold",
         "addressedAs": "Choose how it was addressed",
         "ageDays": "Give an age as a whole number of days",
-        "spamScore": "Give a score as a number, like 5 or 4.5"
+        "spamScore": "Give a score as a number, like 5 or 4.5",
+        "reachHome": "A filter that moves, labels or forwards mail stays on its own mailbox",
+        "reachPick": "Pick the mailboxes",
+        "reachMany": "That is more mailboxes than one filter can name",
+        "reachForeign": "That mailbox is not one of yours"
     },
     "noSubject": "(no subject)",
     "notify": {
