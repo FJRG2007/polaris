@@ -75,7 +75,7 @@ export function BulkShareDialog({ ids, onClose }: { ids: readonly string[]; onCl
 
     return (
         <ui.Dialog open onOpenChange={(open) => (!open && !busy ? onClose() : undefined)}>
-            <ui.DialogContent className="max-h-[90dvh] max-w-md space-y-4 overflow-y-auto">
+            <ui.DialogContent className="max-h-[90dvh] max-w-md space-y-4 overflow-y-auto overscroll-contain">
                 <ui.DialogHeader>
                     <ui.DialogTitle>{t("bulk.shareTitle", { count: ids.length })}</ui.DialogTitle>
                     <ui.DialogDescription>{t("bulk.shareHint")}</ui.DialogDescription>
@@ -89,7 +89,7 @@ export function BulkShareDialog({ ids, onClose }: { ids: readonly string[]; onCl
                     onChange={(event) => setQuery(event.target.value)}
                 />
                 {offered.length > 0 ? (
-                    <ul className="max-h-48 overflow-y-auto rounded-md border border-border">
+                    <ul className="max-h-48 overflow-y-auto overscroll-contain rounded-md border border-border">
                         {offered.map((one) => (
                             <li key={`${one.type}:${one.id}`}>
                                 <button
