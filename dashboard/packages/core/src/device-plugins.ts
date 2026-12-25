@@ -2447,5 +2447,5 @@ export function readDialTarget(
     return { action: action.data, options: { [field]: chosen } };
 }
 
-/** The most detents one dial request carries. */
-export const DIAL_MAX_TICKS = 50;
+/** The most detents one dial request carries: no more than a TV takes key presses in one command (`TV_PRESS_MAX`). */
+export const DIAL_MAX_TICKS = 10;

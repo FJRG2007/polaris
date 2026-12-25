@@ -12,7 +12,7 @@ const GAP_MS = 250;
 /** A shown value older than this is read again, for changes made elsewhere. */
 const STALE_MS = 15_000;
 /** The most detents one request carries; the rest of a longer spin goes in the next. */
-const MAX_TICKS = 50;
+const MAX_TICKS = 10;
 /** How long a failure stays on the settings page. */
 const NOTE_MS = 15_000;
 const DIAL_EVENT = /^device:(dial|dialpush):([1-4](?:@\d{1,2})?)(?::(-?\d{1,4}))?$/;
