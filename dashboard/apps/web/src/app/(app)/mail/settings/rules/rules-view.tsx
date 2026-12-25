@@ -19,7 +19,18 @@ import Link from "next/link";
 import * as core from "@polaris/core";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Copy, MoreHorizontal, Pencil, Play, Plus, Trash2 } from "lucide-react";
+import {
+    ArrowDown,
+    ArrowUp,
+    ChevronDown,
+    Copy,
+    LayoutTemplate,
+    MoreHorizontal,
+    Pencil,
+    Play,
+    Plus,
+    Trash2
+} from "lucide-react";
 import {
     Button,
     cn,
@@ -50,6 +61,7 @@ import {
 } from "@/app/(app)/mail/actions";
 import { FilterEditor, Saving, draftOf, type FilterDraft, type FilterIssue } from "./filter-editor";
 import * as words from "./filter-words";
+import { FILTER_TEMPLATES, templateDefinition } from "./filter-templates";
 
 /** What "Filter messages like this" asked for, from the address that opened
  *  this screen - read once, when it opens. */
@@ -115,6 +127,7 @@ export function RulesView({
     const [byAccount, setByAccount] = useState<Record<string, Pending[]>>(rules);
     useEffect(() => setByAccount(rules), [rules]);
     const mine = byAccount[account.id] ?? [];
+    const full = mine.length >= core.MAIL_FILTER_LIMITS.filters;
     const setMine = (change: (current: Pending[]) => Pending[]) =>
         setByAccount((current) => ({
             ...current,
@@ -404,32 +417,69 @@ export function RulesView({
                     </h2>
                     <p className={settingType.hint}>{t("rules.hint")}</p>
                 </div>
-                <Button
-                    className="ms-auto"
-                    variant="secondary"
-                    disabled={mine.length >= core.MAIL_FILTER_LIMITS.filters}
-                    title={
-                        mine.length >= core.MAIL_FILTER_LIMITS.filters
-                            ? t("rules.list.full")
-                            : undefined
-                    }
-                    onClick={() =>
-                        setEditing({
-                            id: null,
-                            draft: {
-                                name: "",
-                                enabled: true,
-                                definition: words.blankDefinition(),
-                                applyToExisting: true
-                            },
-                            issues: [],
-                            error: ""
-                        })
-                    }
-                >
-                    <Plus className="size-4 shrink-0" aria-hidden />
-                    {t("rules.new")}
-                </Button>
+                <div className="ms-auto flex flex-wrap gap-2">
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" disabled={full} title={full ? t("rules.list.full") : undefined}>
+                                <LayoutTemplate className="size-4 shrink-0" aria-hidden />
+                                {t("rules.templates.button")}
+                                <ChevronDown className="size-4 shrink-0" aria-hidden />
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="max-w-80">
+                            {FILTER_TEMPLATES.map((template) => (
+                                <DropdownMenuItem
+                                    key={template}
+                                    onSelect={() =>
+                                        setEditing({
+                                            id: null,
+                                            draft: {
+                                                name: t(`rules.templates.names.${template}`),
+                                                enabled: true,
+                                                definition: templateDefinition(template),
+                                                applyToExisting: false
+                                            },
+                                            issues: [],
+                                            error: ""
+                                        })
+                                    }
+                                >
+                                    <span className="flex min-w-0 flex-col">
+                                        <span className="truncate">{t(`rules.templates.names.${template}`)}</span>
+                                        <span className={cn(settingType.hint, "whitespace-normal")}>
+                                            {t(`rules.templates.hints.${template}`)}
+                                        </span>
+                                    </span>
+                                </DropdownMenuItem>
+                            ))}
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                    <Button
+                        variant="secondary"
+                        disabled={mine.length >= core.MAIL_FILTER_LIMITS.filters}
+                        title={
+                            mine.length >= core.MAIL_FILTER_LIMITS.filters
+                                ? t("rules.list.full")
+                                : undefined
+                        }
+                        onClick={() =>
+                            setEditing({
+                                id: null,
+                                draft: {
+                                    name: "",
+                                    enabled: true,
+                                    definition: words.blankDefinition(),
+                                    applyToExisting: true
+                                },
+                                issues: [],
+                                error: ""
+                            })
+                        }
+                    >
+                        <Plus className="size-4 shrink-0" aria-hidden />
+                        {t("rules.new")}
+                    </Button>
+                </div>
             </div>
 
             {mine.length === 0 ? (

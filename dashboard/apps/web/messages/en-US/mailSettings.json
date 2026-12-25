@@ -648,6 +648,21 @@
             "confirmBody": "Its steps run on each of them now, up to the newest 5,000.",
             "confirm": "Apply",
             "nothing": "Nothing in the inbox matches {name}."
+        },
+        "templates": {
+            "button": "From a template",
+            "names": {
+                "legal-updates": "Legal update notices",
+                "mailing-lists": "Mailing lists",
+                "auto-replies": "Automatic replies",
+                "failed-ci": "Failed GitHub runs"
+            },
+            "hints": {
+                "legal-updates": "New privacy policies and changed terms go to the trash.",
+                "mailing-lists": "Newsletters and lists skip the inbox.",
+                "auto-replies": "Out-of-office answers are read and archived.",
+                "failed-ci": "GitHub's failed run emails go to the trash."
+            }
         }
     }
 }

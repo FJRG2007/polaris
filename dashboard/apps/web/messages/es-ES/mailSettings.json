@@ -648,6 +648,21 @@
             "confirmBody": "Sus pasos se aplican ahora a cada uno, hasta los 5.000 más recientes.",
             "confirm": "Aplicar",
             "nothing": "Nada en Recibidos coincide con {name}."
+        },
+        "templates": {
+            "button": "Desde una plantilla",
+            "names": {
+                "legal-updates": "Avisos legales",
+                "mailing-lists": "Listas de correo",
+                "auto-replies": "Respuestas automáticas",
+                "failed-ci": "Fallos de GitHub"
+            },
+            "hints": {
+                "legal-updates": "Políticas de privacidad y términos nuevos, a la papelera.",
+                "mailing-lists": "Boletines y listas no pasan por la bandeja.",
+                "auto-replies": "Las respuestas de ausencia se leen y archivan.",
+                "failed-ci": "Los avisos de ejecuciones fallidas, a la papelera."
+            }
         }
     }
 }
