@@ -112,6 +112,7 @@ export function NetworkForm({
     const [role, setRole] = useState<NetworkRole>(initial.role);
     const [internet, setInternet] = useState(initial.internet);
     const [dhcp, setDhcp] = useState(initial.dhcp);
+    const [ipv6, setIpv6] = useState(initial.ipv6);
     const [reach, setReach] = useState(initial.polarisReach);
     // A new network follows its role's default until somebody ticks the box; a
     // saved one keeps what it has, so changing its role never moves Polaris.
@@ -164,6 +165,7 @@ export function NetworkForm({
         role,
         internet,
         dhcp,
+        ipv6,
         // A portal's login page lives on Polaris's own address on the network.
         polarisReach: reach || portal !== null,
         polarisAddress: (reach || portal) && legAddress.trim() ? legAddress.trim() : null,
@@ -226,7 +228,7 @@ export function NetworkForm({
     const snapshot = JSON.stringify([
         name, vlan, cidr, gateway, role, internet, dhcp, reach, portal, legAddress, accessPorts,
         wifiOn, ssid, security, password, repeat, poolFirst, poolLast, leaseMinutes, dnsServers,
-        domain, ntpServer, reservations, bands, apGroups, hidden, isolation
+        domain, ntpServer, reservations, bands, apGroups, hidden, isolation, ipv6
     ]);
     const first = useRef(snapshot);
     const dirty = snapshot !== first.current;
@@ -325,6 +327,18 @@ export function NetworkForm({
                         onChange={(event) => setDhcp(event.target.checked)}
                     />
                     {t("equipment.dhcp")}
+                </label>
+                <label className="flex min-w-0 items-center gap-2 text-sm">
+                    <ui.Checkbox
+                        checked={ipv6}
+                        onChange={(event) => setIpv6(event.target.checked)}
+                    />
+                    <span className="min-w-0">
+                        {t("ipv6")}
+                        <span className="block text-xs text-muted-foreground">
+                            {t("equipment.networkIpv6Hint")}
+                        </span>
+                    </span>
                 </label>
                 <label className="flex min-w-0 items-center gap-2 text-sm">
                     <ui.Checkbox
