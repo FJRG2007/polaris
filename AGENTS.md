@@ -66,7 +66,7 @@ pieces - the list of rules with their on/off switch and last run, the editor
 that reads as a sentence (when -> if -> then), the condition and action rows,
 the test/preview and the run history - from shared components, never a
 lookalike drawn again inside one app. Someone who has written one rule in
-Polaris has learnt to write all of them.
+Polaris has learned to write all of them.
 
 ## How a deployment actually gets your change
 
@@ -422,7 +422,7 @@ focus by itself: `listenForTitles`/`TitleTooltips`
 (`packages/ui/src/lib/title-tooltips.ts`,
 `packages/ui/src/components/title-tooltips.tsx`) moves it to
 `data-polaris-title` the first time the pointer rests or the keyboard focuses
-the element, and draws Polaris's own box instead - the browser's grey one is
+the element, and draws Polaris's own box instead - the browser's gray one is
 unstyled in Electron and does not match the theme anywhere.
 
 - **A moved title only shows when it adds something.** `needsTooltip` (same
@@ -776,5 +776,5 @@ unrelated sign-in racing at the same moment could inherit somebody else's proof.
 
 Docker is not available on the development machine and must never be started
 there. Verify against a production build (`npm run build`), the test suite, and -
-where a container's behaviour is what is in question - say plainly that it has not
+where a container's behavior is what is in question - say plainly that it has not
 been exercised rather than implying it has.
