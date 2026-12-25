@@ -1,5 +1,5 @@
 /**
- * Virtual machines' pure parts: its own client certificate, the catalogue and
+ * Virtual machines' pure parts: its own client certificate, the catalog and
  * input schemas, trust tokens, what setting Incus up runs on a server, and its
  * data migration under the host's rules.
  */
@@ -10,7 +10,7 @@ import { X509Certificate } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { installCommand, loopbackTarget } from "../../../virtual-machines/src/lib/install-plan";
 import { certificateFingerprint, createClientIdentity } from "../../../virtual-machines/src/lib/engine/x509";
-import { CATALOGUE, createSchema, decodeTrustToken, productKey, splitAddress } from "../../../virtual-machines/src/model/catalogue";
+import { CATALOG, createSchema, decodeTrustToken, productKey, splitAddress } from "../../../virtual-machines/src/model/catalog";
 
 const CONNECTION = "0190a7d2-6f3e-7c11-9a0b-3c4d5e6f7a8b";
 
@@ -37,11 +37,11 @@ describe("client certificate", () => {
     });
 });
 
-describe("catalogue", () => {
+describe("catalog", () => {
     it("lists Linux images by alias, Windows from an ISO, and Apple as needing a Mac", () => {
-        expect(CATALOGUE.filter((one) => one.family === "linux").every((one) => one.alias && !one.unavailable)).toBe(true);
-        expect(CATALOGUE.find((one) => one.id === "windows")).toMatchObject({ family: "windows", container: false });
-        expect(CATALOGUE.filter((one) => one.family === "apple").map((one) => one.unavailable)).toEqual(["needsMac", "needsMac"]);
+        expect(CATALOG.filter((one) => one.family === "linux").every((one) => one.alias && !one.unavailable)).toBe(true);
+        expect(CATALOG.find((one) => one.id === "windows")).toMatchObject({ family: "windows", container: false });
+        expect(CATALOG.filter((one) => one.family === "apple").map((one) => one.unavailable)).toEqual(["needsMac", "needsMac"]);
     });
 
     const base = { connectionId: CONNECTION, name: "Web-1 ", image: "ubuntu-24.04", kind: "virtual-machine", cpus: 2, memoryMiB: 2048, diskGiB: 20 };

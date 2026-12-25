@@ -182,8 +182,8 @@ interface BundledSection {
     readonly keywords: readonly Localized[];
     readonly hidden?: boolean;
     /**
-     * Another app's rail it joins instead of its own (`servers`): filed
-     * there, shown only while this app is installed, labelled in its own words.
+     * Another app's rail it joins instead of its own (`apps`): filed
+     * there, shown only while this app is installed, labeled in its own words.
      */
     readonly rail?: string;
 }

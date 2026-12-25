@@ -13,10 +13,10 @@ import {
     createSchema,
     instanceRef,
     isoImportSchema,
-    licenceSchema,
+    licenseSchema,
     powerSchema,
     snapshotSchema
-} from "../model/catalogue";
+} from "../model/catalog";
 
 const id = z.string().uuid();
 
@@ -137,17 +137,17 @@ export async function importIsoAction(input: unknown): Promise<Outcome<object>> 
     });
 }
 
-export async function licenceAction(input: unknown) {
+export async function licenseAction(input: unknown) {
     const parsed = instanceRef.safeParse(input);
     if (!parsed.success) return invalid();
-    return outcome(() => service.licence(parsed.data.connectionId, parsed.data.name));
+    return outcome(() => service.license(parsed.data.connectionId, parsed.data.name));
 }
 
-export async function saveLicenceAction(input: unknown): Promise<Outcome<object>> {
-    const parsed = licenceSchema.safeParse(input);
+export async function saveLicenseAction(input: unknown): Promise<Outcome<object>> {
+    const parsed = licenseSchema.safeParse(input);
     if (!parsed.success) return invalid();
     return outcome(async () => {
-        await service.saveLicence(parsed.data.connectionId, parsed.data.name, parsed.data.productKey, parsed.data.kmsHost);
+        await service.saveLicense(parsed.data.connectionId, parsed.data.name, parsed.data.productKey, parsed.data.kmsHost);
         return {};
     });
 }

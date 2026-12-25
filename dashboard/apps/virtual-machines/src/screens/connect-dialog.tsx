@@ -103,6 +103,7 @@ export function ConnectDialog({ onClose, onConnected }: { onClose: () => void; o
                             </span>
                             <Textarea value={token} rows={4} spellCheck={false} onChange={(event) => setToken(event.target.value)} />
                             <span className="text-muted-foreground">{t("connect.tokenHint")}</span>
+                            {/* i18n-ignore: the command itself */}
                             <code className="w-fit rounded bg-muted px-2 py-1 text-xs">incus config trust add polaris</code>
                         </label>
                     )}

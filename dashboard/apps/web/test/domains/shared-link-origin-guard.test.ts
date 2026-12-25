@@ -156,7 +156,8 @@ const ALLOWED: Record<string, { count: number; reason: string }> = {
         count: 1,
         reason: "illustration of the host, not a link"
     },
-    "packages/ui/src/downloads/account/terminal-card.tsx": { count: 1, reason: FALLBACK }
+    "packages/ui/src/downloads/account/terminal-card.tsx": { count: 1, reason: FALLBACK },
+    "apps/virtual-machines/src/screens/machine-panel.tsx": { count: 1, reason: WEBSOCKET }
 };
 
 function* sources(dir: string): Generator<string> {

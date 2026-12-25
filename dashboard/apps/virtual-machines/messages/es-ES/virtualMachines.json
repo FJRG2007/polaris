@@ -59,7 +59,7 @@
         "description": "Polaris habla con Incus con un certificado propio, guardado cifrado.",
         "way": "Cómo conectar",
         "server": "Un servidor mío",
-        "token": "Un Incus que ya uso",
+        "token": "Un Incus propio",
         "name": "Nombre",
         "namePlaceholder": "Rack oficina",
         "noServers": "Aún no tienes servidores en Polaris. Añade uno en Servidores primero.",
@@ -92,10 +92,10 @@
     "windows": {
         "title": "Windows",
         "hint": "Windows se instala desde tu propia ISO. Polaris arranca la máquina desde ella; tú instalas Windows en su pantalla.",
-        "iso": "ISO de instalación",
+        "iso": "ISO instaladora",
         "noIso": "Aún no hay ninguna ISO en este hipervisor. Tráela desde un enlace abajo.",
-        "importName": "Nombre de la ISO",
-        "importUrl": "Enlace de la ISO",
+        "importName": "Nombre ISO",
+        "importUrl": "Enlace ISO",
         "import": "Traer",
         "importing": "Trayendo {name}",
         "importFailed": "No se pudo traer {name}",
@@ -104,7 +104,7 @@
         "productKey": "Tu clave de producto",
         "kmsHost": "Tu servidor KMS",
         "activation": "Windows queda sin activar salvo que lo actives con tu propia licencia. La clave se guarda cifrada.",
-        "licenceHint": "Tu propia licencia de esta máquina, guardada aquí para tenerla a mano."
+        "licenseHint": "Tu propia licencia de esta máquina, guardada aquí para tenerla a mano."
     },
     "panel": {
         "usage": "Uso",
@@ -112,7 +112,7 @@
         "screen": "Pantalla",
         "log": "Registro",
         "terminal": "Consola",
-        "licence": "Licencia",
+        "license": "Licencia",
         "consoleOwnerOnly": "La consola interactiva se abre para quien añadió este servidor a Polaris.",
         "consoleNeedsServer": "La consola interactiva necesita Incus en uno de tus servidores de Polaris."
     },
@@ -126,7 +126,7 @@
     },
     "snapshots": {
         "name": "Nombre",
-        "namePlaceholder": "antes-de-actualizar",
+        "namePlaceholder": "antes-de-subir",
         "create": "Instantánea",
         "restore": "Restaurar",
         "delete": "Borrar",

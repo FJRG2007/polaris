@@ -14,7 +14,7 @@ import { z } from "zod";
 
 export type ImageFamily = "linux" | "windows" | "apple";
 
-export interface CatalogueEntry {
+export interface CatalogEntry {
     readonly id: string;
     readonly label: string;
     readonly family: ImageFamily;
@@ -30,7 +30,7 @@ export interface CatalogueEntry {
     readonly container: boolean;
 }
 
-export const CATALOGUE: readonly CatalogueEntry[] = [
+export const CATALOG: readonly CatalogEntry[] = [
     { id: "ubuntu-24.04", label: "Ubuntu 24.04 LTS", family: "linux", alias: "ubuntu/noble", cpus: 2, memoryMiB: 2048, diskGiB: 20, container: true },
     { id: "ubuntu-22.04", label: "Ubuntu 22.04 LTS", family: "linux", alias: "ubuntu/jammy", cpus: 2, memoryMiB: 2048, diskGiB: 20, container: true },
     { id: "debian-13", label: "Debian 13", family: "linux", alias: "debian/trixie", cpus: 1, memoryMiB: 1024, diskGiB: 10, container: true },
@@ -47,8 +47,8 @@ export const CATALOGUE: readonly CatalogueEntry[] = [
     { id: "ios-simulator", label: "iOS Simulator", family: "apple", cpus: 4, memoryMiB: 8192, diskGiB: 64, unavailable: "needsMac", container: false }
 ];
 
-export function catalogueEntry(id: string): CatalogueEntry | undefined {
-    return CATALOGUE.find((entry) => entry.id === id);
+export function catalogEntry(id: string): CatalogEntry | undefined {
+    return CATALOG.find((entry) => entry.id === id);
 }
 
 /** Incus's rule for an instance name: a hostname label. */
@@ -97,7 +97,7 @@ export const createSchema = z
         kmsHost: kmsHost.optional()
     })
     .superRefine((input, ctx) => {
-        const entry = catalogueEntry(input.image);
+        const entry = catalogEntry(input.image);
         if (!entry || entry.unavailable) ctx.addIssue({ code: "custom", path: ["image"], message: "unavailable" });
         else if (input.kind === "container" && !entry.container) ctx.addIssue({ code: "custom", path: ["kind"], message: "vmOnly" });
         if (entry?.family === "windows" && !input.isoVolume) ctx.addIssue({ code: "custom", path: ["isoVolume"], message: "required" });
@@ -160,7 +160,7 @@ export const instanceRef = z.object({ connectionId: z.string().uuid(), name: ins
 
 export const snapshotSchema = instanceRef.extend({ snapshot: objectName });
 
-export const licenceSchema = instanceRef.extend({
+export const licenseSchema = instanceRef.extend({
     productKey: productKey.nullable(),
     kmsHost: kmsHost.nullable()
 });

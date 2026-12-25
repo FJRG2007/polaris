@@ -1,6 +1,6 @@
 /**
  * Virtual machines as the dashboard sees it: its screens live at
- * `/x/virtual-machines` and its manifest files them into the Servers rail; it
+ * `/apps/servers/virtual-machines` and its manifest files them into the Servers rail; it
  * answers the MCP tools its manifest declares, draws one Overview card, and
  * runs one job that closes ISO imports a restart cut short. Nothing runs until
  * a hypervisor is connected, and every part loads its code only when used.

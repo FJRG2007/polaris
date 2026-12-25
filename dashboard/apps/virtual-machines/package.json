@@ -14,7 +14,7 @@
         "integrations": {
             "screenKinds": [
                 {
-                    "route": "/x/virtual-machines/[[...path]]",
+                    "route": "/apps/servers/virtual-machines/[[...path]]",
                     "kind": null
                 }
             ]
@@ -36,7 +36,7 @@
             "category": "Tools",
             "keywords": ["incus", "lxd", "kvm", "qemu", "vm", "windows", "snapshots"],
             "icon": "Boxes",
-            "opensAt": "/x/virtual-machines",
+            "opensAt": "/apps/servers/virtual-machines",
             "coreTables": false,
             "permissions": ["virtual-machines.use", "virtual-machines.manage"],
             "permissionDefs": [
@@ -58,7 +58,7 @@
                         "es-ES": "Crear máquinas y conectar hipervisores"
                     },
                     "hint": {
-                        "en-US": "Install or connect Incus, create and delete machines, restore snapshots and keep Windows licences.",
+                        "en-US": "Install or connect Incus, create and delete machines, restore snapshots and keep Windows licenses.",
                         "es-ES": "Instalar o conectar Incus, crear y borrar máquinas, restaurar instantáneas y guardar licencias de Windows."
                     },
                     "implies": ["virtual-machines.use"],
@@ -71,11 +71,11 @@
                         "en-US": "Virtual machines",
                         "es-ES": "Máquinas virtuales"
                     },
-                    "path": "/x/virtual-machines",
+                    "path": "/apps/servers/virtual-machines",
                     "icon": "Boxes",
                     "group": "Machines",
                     "permission": "virtual-machines.use",
-                    "rail": "servers",
+                    "rail": "apps",
                     "keywords": [
                         { "en-US": "incus", "es-ES": "incus" },
                         { "en-US": "vm", "es-ES": "vm" },

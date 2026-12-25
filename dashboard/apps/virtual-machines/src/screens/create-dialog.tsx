@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * A new machine: an image from the catalogue, its size, and for Windows the
+ * A new machine: an image from the catalog, its size, and for Windows the
  * person's own installer ISO and, if they want it kept here, their own product
  * key or KMS host. Polaris never activates Windows itself.
  */
@@ -10,15 +10,15 @@ import { useVmT } from "./i18n";
 import * as actions from "../actions/machines";
 import { useEffect, useMemo, useState } from "react";
 import type { ConnectionView } from "../lib/service";
-import { CATALOGUE, catalogueEntry, createSchema, isoImportSchema, LIMITS } from "../model/catalogue";
+import { CATALOG, catalogEntry, createSchema, isoImportSchema, LIMITS } from "../model/catalog";
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, Select, Switch } from "@polaris/ui";
 
 type IsoState = { volumes: { name: string; sizeBytes: number | null }[]; imports: { id: string; name: string; status: string; failed: boolean }[] };
 
 export function CreateDialog({ connection, onClose, onCreated }: { connection: ConnectionView; onClose: () => void; onCreated: () => void | Promise<void> }) {
     const t = useVmT();
-    const [image, setImage] = useState(CATALOGUE[0]!.id);
-    const entry = catalogueEntry(image)!;
+    const [image, setImage] = useState(CATALOG[0]!.id);
+    const entry = catalogEntry(image)!;
     const [name, setName] = useState("");
     const [kind, setKind] = useState<"virtual-machine" | "container">("virtual-machine");
     const [cpus, setCpus] = useState(entry.cpus);
@@ -110,7 +110,7 @@ export function CreateDialog({ connection, onClose, onCreated }: { connection: C
                             value={image}
                             onValueChange={setImage}
                             aria-label={t("create.image")}
-                            options={CATALOGUE.map((one) => ({
+                            options={CATALOG.map((one) => ({
                                 value: one.id,
                                 disabled: Boolean(one.unavailable),
                                 label: one.unavailable ? t("create.needsMac", { name: one.label }) : one.label
@@ -185,6 +185,7 @@ export function CreateDialog({ connection, onClose, onCreated }: { connection: C
                             </div>
                             <label className="flex flex-col gap-1 text-sm">
                                 <span>{t("windows.productKey")}</span>
+                                {/* i18n-ignore: the shape of a product key */}
                                 <Input value={productKey} onChange={(event) => setProductKey(event.target.value)} placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX" autoComplete="off" />
                                 {keyError && <span className="text-danger-ink">{keyError}</span>}
                             </label>

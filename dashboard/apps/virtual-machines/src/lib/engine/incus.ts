@@ -183,7 +183,7 @@ export class IncusEngine implements VmEngine {
         const outer = envelope.safeParse(JSON.parse(done.body.toString("utf8") || "{}"));
         const operation = operationSchema.safeParse(outer.success ? outer.data.metadata : null);
         if (!operation.success) throw new EngineError("refused", "unreadable operation");
-        // 200 Success; 400 Failure; 401 Cancelled; still running when the wait ran out.
+        // 200 Success; 400 Failure; 401 canceled; still running when the wait ran out.
         if (operation.data.status_code === 200) return operation.data;
         if (operation.data.status_code < 200) throw new EngineError("timeout", id);
         throw new EngineError("refused", operation.data.err);

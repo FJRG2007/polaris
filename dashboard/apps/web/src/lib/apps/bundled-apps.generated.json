@@ -2672,11 +2672,11 @@
                     "en-US": "Virtual machines",
                     "es-ES": "Máquinas virtuales"
                 },
-                "path": "/x/virtual-machines",
+                "path": "/apps/servers/virtual-machines",
                 "icon": "Boxes",
                 "group": "Machines",
                 "permission": "virtual-machines.use",
-                "rail": "servers",
+                "rail": "apps",
                 "keywords": [
                     {
                         "en-US": "incus",
@@ -2702,7 +2702,7 @@
             }
         ],
         "icon": "Boxes",
-        "opensAt": "/x/virtual-machines",
+        "opensAt": "/apps/servers/virtual-machines",
         "store": {
             "released": "2026-12-02",
             "rank": 15

@@ -69,24 +69,24 @@ export async function removeConnection(id: string): Promise<void> {
     await (await db()).execute("DELETE FROM vm_connection WHERE id = $1::uuid", id);
 }
 
-export interface LicenceRow {
+export interface LicenseRow {
     readonly instance: string;
     readonly product_key_sealed: string | null;
     readonly kms_host: string | null;
 }
 
-export async function findLicence(connectionId: string, instance: string): Promise<LicenceRow | null> {
-    const rows = await (await db()).query<LicenceRow>(
-        "SELECT instance, product_key_sealed, kms_host FROM vm_licence WHERE connection_id = $1::uuid AND instance = $2",
+export async function findLicense(connectionId: string, instance: string): Promise<LicenseRow | null> {
+    const rows = await (await db()).query<LicenseRow>(
+        "SELECT instance, product_key_sealed, kms_host FROM vm_license WHERE connection_id = $1::uuid AND instance = $2",
         connectionId,
         instance
     );
     return rows[0] ?? null;
 }
 
-export async function saveLicence(connectionId: string, instance: string, productKeySealed: string | null, kmsHost: string | null): Promise<void> {
+export async function saveLicense(connectionId: string, instance: string, productKeySealed: string | null, kmsHost: string | null): Promise<void> {
     await (await db()).execute(
-        `INSERT INTO vm_licence (connection_id, instance, product_key_sealed, kms_host, updated_at) VALUES ($1::uuid, $2, $3, $4, now())
+        `INSERT INTO vm_license (connection_id, instance, product_key_sealed, kms_host, updated_at) VALUES ($1::uuid, $2, $3, $4, now())
          ON CONFLICT (connection_id, instance) DO UPDATE SET product_key_sealed = EXCLUDED.product_key_sealed, kms_host = EXCLUDED.kms_host, updated_at = now()`,
         connectionId,
         instance,
@@ -95,8 +95,8 @@ export async function saveLicence(connectionId: string, instance: string, produc
     );
 }
 
-export async function forgetLicence(connectionId: string, instance: string): Promise<void> {
-    await (await db()).execute("DELETE FROM vm_licence WHERE connection_id = $1::uuid AND instance = $2", connectionId, instance);
+export async function forgetLicense(connectionId: string, instance: string): Promise<void> {
+    await (await db()).execute("DELETE FROM vm_license WHERE connection_id = $1::uuid AND instance = $2", connectionId, instance);
 }
 
 export interface ImportRow {

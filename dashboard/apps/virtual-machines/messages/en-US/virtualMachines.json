@@ -103,8 +103,8 @@
         "tpm": "Add a TPM (Windows 11 needs it)",
         "productKey": "Your product key",
         "kmsHost": "Your KMS host",
-        "activation": "Windows stays unactivated unless you activate it with your own licence. The key is stored encrypted.",
-        "licenceHint": "Your own licence for this machine, kept here so you have it at hand."
+        "activation": "Windows stays unactivated unless you activate it with your own license. The key is stored encrypted.",
+        "licenseHint": "Your own license for this machine, kept here so you have it at hand."
     },
     "panel": {
         "usage": "Usage",
@@ -112,7 +112,7 @@
         "screen": "Screen",
         "log": "Console log",
         "terminal": "Console",
-        "licence": "Licence",
+        "license": "License",
         "consoleOwnerOnly": "The interactive console opens for the person who added this server to Polaris.",
         "consoleNeedsServer": "The interactive console needs Incus on one of your Polaris servers."
     },

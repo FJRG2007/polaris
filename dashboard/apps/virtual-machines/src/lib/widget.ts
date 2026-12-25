@@ -27,7 +27,7 @@ export async function read(ids: readonly string[]): Promise<AppWidgetView> {
     const rows = (await store.listConnections()).filter((row) => ids.includes(row.id)).slice(0, 12);
     const items = await Promise.all(
         rows.map(async (row) => {
-            const base = { id: row.id, title: row.name, controls: [], href: `/x/virtual-machines?connection=${row.id}` };
+            const base = { id: row.id, title: row.name, controls: [], href: `/apps/servers/virtual-machines?connection=${row.id}` };
             try {
                 const engine = await engineFor(row);
                 try {

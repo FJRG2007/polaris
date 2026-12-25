@@ -28,7 +28,7 @@ import type { AppHostTypes } from "@polaris/app-host";
 import { openTls, type Connect, type TransportIdentity } from "./engine/incus-transport";
 import { execCommand, forwardOut, openSshClient, quoteWord, type Client } from "@polaris/ssh";
 import { installCommand, loopbackTarget } from "./install-plan";
-import { catalogueEntry, decodeTrustToken, splitAddress, type CreateInput } from "../model/catalogue";
+import { catalogEntry, decodeTrustToken, splitAddress, type CreateInput } from "../model/catalog";
 import { EngineError, type CreateInstance, type InstanceSummary, type InstanceUsage, type PowerAction } from "./engine/types";
 
 type SessionUser = AppHostTypes["SessionUser"];
@@ -321,7 +321,7 @@ async function announce(connectionId: string, name: string, event: string, kind:
 
 export async function createInstance(input: CreateInput): Promise<void> {
     const user = await requireManage();
-    const entry = catalogueEntry(input.image);
+    const entry = catalogEntry(input.image);
     if (!entry || entry.unavailable) return refuse("errors.imageUnavailable");
     const request: CreateInstance = {
         name: input.name,
@@ -337,7 +337,7 @@ export async function createInstance(input: CreateInput): Promise<void> {
     };
     await withEngine(input.connectionId, (engine) => engine.createInstance(request));
     if (entry.family === "windows" && (input.productKey || input.kmsHost)) {
-        await saveLicenceFor(user, input.connectionId, input.name, input.productKey ?? null, input.kmsHost ?? null);
+        await saveLicenseFor(user, input.connectionId, input.name, input.productKey ?? null, input.kmsHost ?? null);
     }
     await announce(input.connectionId, input.name, "instance-created", request.kind);
 }
@@ -351,7 +351,7 @@ export async function power(connectionId: string, name: string, action: PowerAct
 export async function deleteInstance(connectionId: string, name: string): Promise<void> {
     await requireManage();
     await withEngine(connectionId, (engine) => engine.deleteInstance(name));
-    await store.forgetLicence(connectionId, name);
+    await store.forgetLicense(connectionId, name);
     await announce(connectionId, name, "instance-deleted", "");
 }
 
@@ -424,7 +424,7 @@ const MAX_ISO = 16 * 1024 * 1024 * 1024;
 export async function importIso(connectionId: string, name: string, url: string): Promise<void> {
     const user = await requireManage();
     if (!(await store.findConnection(connectionId))) return refuse("errors.connectionGone");
-    if (!host.safeFetch.safeUrl(url)) return refuse("errors.badLink");
+    if (!(await host.safeFetch.safeUrl(url))) return refuse("errors.badLink");
     const id = await store.startImport(connectionId, name, user.id);
     void (async () => {
         let failure: string | null = null;
@@ -454,24 +454,24 @@ async function* capped(body: AsyncIterable<Uint8Array>, max: number): AsyncItera
     }
 }
 
-// --- Windows licences ---------------------------------------------------------
+// --- Windows licenses ---------------------------------------------------------
 
-async function saveLicenceFor(user: SessionUser, connectionId: string, instance: string, productKey: string | null, kmsHost: string | null): Promise<void> {
+async function saveLicenseFor(user: SessionUser, connectionId: string, instance: string, productKey: string | null, kmsHost: string | null): Promise<void> {
     void user;
     const sealed = productKey ? await sealSecret(productKey) : null;
-    await store.saveLicence(connectionId, instance, sealed, kmsHost);
+    await store.saveLicense(connectionId, instance, sealed, kmsHost);
 }
 
-/** The licence kept beside a Windows machine: the key shown only to who may manage. */
-export async function licence(connectionId: string, instance: string): Promise<{ productKey: string | null; kmsHost: string | null }> {
+/** The license kept beside a Windows machine: the key shown only to who may manage. */
+export async function license(connectionId: string, instance: string): Promise<{ productKey: string | null; kmsHost: string | null }> {
     await requireManage();
-    const row = await store.findLicence(connectionId, instance);
+    const row = await store.findLicense(connectionId, instance);
     if (!row) return { productKey: null, kmsHost: null };
     return { productKey: row.product_key_sealed ? await openSecret(row.product_key_sealed) : null, kmsHost: row.kms_host };
 }
 
-export async function saveLicence(connectionId: string, instance: string, productKey: string | null, kmsHost: string | null): Promise<void> {
+export async function saveLicense(connectionId: string, instance: string, productKey: string | null, kmsHost: string | null): Promise<void> {
     const user = await requireManage();
     if (!(await store.findConnection(connectionId))) return refuse("errors.connectionGone");
-    await saveLicenceFor(user, connectionId, instance, productKey, kmsHost);
+    await saveLicenseFor(user, connectionId, instance, productKey, kmsHost);
 }

@@ -1,4 +1,4 @@
--- Virtual machines: the hypervisors Polaris talks to, the licences kept beside
+-- Virtual machines: the hypervisors Polaris talks to, the licenses kept beside
 -- Windows machines, and installer ISOs being brought in from a link. The
 -- machines themselves live in the hypervisor and are read from it.
 
@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS vm_connection (
 
 CREATE INDEX IF NOT EXISTS vm_connection_created_at ON vm_connection (created_at);
 
-CREATE TABLE IF NOT EXISTS vm_licence (
+CREATE TABLE IF NOT EXISTS vm_license (
     connection_id uuid NOT NULL REFERENCES vm_connection (id) ON DELETE CASCADE,
     instance text NOT NULL,
     -- The person's own Windows product key, sealed.

@@ -2,7 +2,7 @@
 
 /**
  * One machine: what it uses, its snapshots, its console and, for Windows, the
- * licence kept beside it. The console is the machine's screen (refreshed while
+ * license kept beside it. The console is the machine's screen (refreshed while
  * open), its console log, and - for a connection through one of the reader's
  * own enrolled servers - an interactive console in Polaris's terminal.
  */
@@ -14,9 +14,9 @@ import { hostUi } from "@polaris/app-host/client";
 import type { ConnectionView } from "../lib/service";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { InstanceSummary, InstanceUsage, SnapshotSummary } from "../lib/engine/types";
-import { objectName, kmsHost as kmsSchema, productKey as keySchema } from "../model/catalogue";
+import { objectName, kmsHost as kmsSchema, productKey as keySchema } from "../model/catalog";
 
-type Tab = "usage" | "snapshots" | "screen" | "log" | "terminal" | "licence";
+type Tab = "usage" | "snapshots" | "screen" | "log" | "terminal" | "license";
 
 const SCREEN_MS = 2_000;
 const USAGE_MS = 5_000;
@@ -37,7 +37,7 @@ export function MachinePanel({ connection, instance, manage, onChanged }: { conn
     const t = useVmT();
     const ref = { connectionId: connection.id, name: instance.name };
     const vm = instance.kind === "virtual-machine";
-    const tabs: Tab[] = ["usage", "snapshots", ...(vm ? (["screen"] as const) : []), "log", ...(connection.console ? (["terminal"] as const) : []), ...(manage ? (["licence"] as const) : [])];
+    const tabs: Tab[] = ["usage", "snapshots", ...(vm ? (["screen"] as const) : []), "log", ...(connection.console ? (["terminal"] as const) : []), ...(manage ? (["license"] as const) : [])];
     const [tab, setTab] = useState<Tab>("usage");
     const [error, setError] = useState<string | null>(null);
 
@@ -60,7 +60,7 @@ export function MachinePanel({ connection, instance, manage, onChanged }: { conn
             {tab === "screen" && <ScreenTab target={ref} running={instance.running} onError={setError} />}
             {tab === "log" && <LogTab target={ref} onError={setError} />}
             {tab === "terminal" && <TerminalTab target={ref} />}
-            {tab === "licence" && <LicenceTab target={ref} onError={setError} />}
+            {tab === "license" && <LicenseTab target={ref} onError={setError} />}
             {!connection.console && connection.hostId && <p className="text-xs text-muted-foreground">{t("panel.consoleOwnerOnly")}</p>}
             {!connection.hostId && <p className="text-xs text-muted-foreground">{t("panel.consoleNeedsServer")}</p>}
         </div>
@@ -283,14 +283,14 @@ function TerminalTab({ target }: { target: Target }) {
     );
 }
 
-function LicenceTab({ target, onError }: { target: Target; onError: (error: string | null) => void }) {
+function LicenseTab({ target, onError }: { target: Target; onError: (error: string | null) => void }) {
     const t = useVmT();
     const [loaded, setLoaded] = useState<{ productKey: string; kmsHost: string } | null>(null);
     const [productKey, setProductKey] = useState("");
     const [kmsHost, setKmsHost] = useState("");
     const [working, setWorking] = useState(false);
     useEffect(() => {
-        void actions.licenceAction(target).then((answer) => {
+        void actions.licenseAction(target).then((answer) => {
             if (!answer.ok) return onError(answer.error);
             const next = { productKey: answer.productKey ?? "", kmsHost: answer.kmsHost ?? "" };
             setLoaded(next);
@@ -305,7 +305,7 @@ function LicenceTab({ target, onError }: { target: Target; onError: (error: stri
     const save = async () => {
         if (!dirty || !keyOk || !kmsOk) return;
         setWorking(true);
-        const answer = await actions.saveLicenceAction({ ...target, productKey: productKey.trim() || null, kmsHost: kmsHost.trim() || null });
+        const answer = await actions.saveLicenseAction({ ...target, productKey: productKey.trim() || null, kmsHost: kmsHost.trim() || null });
         setWorking(false);
         if (!answer.ok) return onError(answer.error);
         onError(null);
@@ -313,7 +313,7 @@ function LicenceTab({ target, onError }: { target: Target; onError: (error: stri
     };
     return (
         <div className="flex flex-col gap-3 text-sm">
-            <p className="text-muted-foreground">{t("windows.licenceHint")}</p>
+            <p className="text-muted-foreground">{t("windows.licenseHint")}</p>
             <label className="flex flex-col gap-1">
                 <span>{t("windows.productKey")}</span>
                 <div className="flex gap-2">

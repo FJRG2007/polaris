@@ -9,7 +9,7 @@
  * namespace's `labels` holds every label the catalog declares, keyed by the
  * English, and the catalog test fails when one is missing.
  *
- * A screen an app files into another app's rail is labelled in that app's own
+ * A screen an app files into another app's rail is labeled in that app's own
  * words, from its manifest, since the dashboard's catalog cannot know it.
  *
  * Only for labels the catalog declares. A name somebody typed - an

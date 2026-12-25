@@ -2,8 +2,8 @@
 
 An optional app (`dashboard/apps/virtual-machines`, host API 1.26): virtual
 machines and containers on Incus, filed into the Servers rail by its manifest
-(`sections[].rail: "servers"`) and served at `/x/virtual-machines`, so it works
-whichever address Servers itself lives at.
+(`sections[].rail: "apps"`) and served at `/apps/servers/virtual-machines`, beside the
+Servers screens.
 
 ## Connecting Incus, with no terminal
 
@@ -25,7 +25,7 @@ against the pin before a byte of the request is written.
 
 ## What it does
 
-Create from the catalogue (Linux images from images.linuxcontainers.org, or
+Create from the catalog (Linux images from images.linuxcontainers.org, or
 Windows from the person's own ISO, brought in from an https link through the
 host's guarded fetch), CPU/memory/disk, start/stop/restart/delete,
 snapshots (take, restore, delete), usage (CPU, memory, disk, addresses), the

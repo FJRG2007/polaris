@@ -152,7 +152,7 @@ export function MachinesScreen({ initialConnection }: { initialConnection?: stri
     return (
         <div className="flex min-h-0 flex-col gap-4 p-4 md:p-6">
             <header className="flex flex-wrap items-center gap-3">
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 basis-48">
                     <h1 className="truncate text-lg font-semibold">{t("title")}</h1>
                     <p className="truncate text-sm text-muted-foreground">{t("subtitle")}</p>
                 </div>

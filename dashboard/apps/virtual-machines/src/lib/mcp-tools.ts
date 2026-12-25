@@ -11,7 +11,7 @@
 import { vmT } from "./i18n";
 import * as store from "./store";
 import { EngineError } from "./engine/types";
-import { instanceName } from "../model/catalogue";
+import { instanceName } from "../model/catalog";
 import type { AppHostTypes } from "@polaris/app-host";
 
 type AppMcpToolHandler = AppHostTypes["AppMcpToolHandler"];
