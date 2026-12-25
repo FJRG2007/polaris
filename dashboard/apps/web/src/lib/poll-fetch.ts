@@ -33,12 +33,14 @@ export async function readPoll<T>(
  * replaces answered. Rejects like `readPoll` does, so `runAction` and every
  * existing `.catch` keep working unchanged.
  */
-export async function sendAction<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
+export async function sendAction<T>(path: string, body: unknown, signal?: AbortSignal, keepalive?: boolean): Promise<T> {
     const response = await fetch(path, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
         cache: "no-store",
+        // The browser finishes it even when the page is left first (bodies under 64 KiB only).
+        keepalive,
         signal
     });
     if (!response.ok) throw new Error(`${path} answered ${response.status}`);

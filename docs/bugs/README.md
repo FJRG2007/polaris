@@ -13,7 +13,7 @@ Security findings are not kept here; they live in
 To file a report, add one file and nothing else:
 
 1. Pick the folder it belongs to: `accounts-and-security`, `calls`, `chat`, `ci-and-releases`, `dashboard`, `desktop-and-clients`, `device-plugins`, `game-servers`, `hospitality`, `infrastructure`, `mail`, `polar`, `terminal-and-remote-desktops`. A report goes where its subject is, not where it was seen; with two areas, the first is the subject.
-2. Name it `docs/bugs/<folder>/BUG-NNNN-<slug>.md` with the next free number, which is **BUG-0450** on main. A pull request open at the same time may have taken it: look at the open ones first, and take the next if it did. A number is used once: a second report with the same one gets no row until it is renumbered.
+2. Name it `docs/bugs/<folder>/BUG-NNNN-<slug>.md` with the next free number, which is **BUG-0453** on main. A pull request open at the same time may have taken it: look at the open ones first, and take the next if it did. A number is used once: a second report with the same one gets no row until it is renumbered.
 3. Start it with the header the row is written from: `# BUG-NNNN: <title>`, then `- Area:`, `- Status:`, `- Reported:` and `- Where:` lines. A field left out is shown as `-`.
 
 The row is written once, on main. When a report's status changes, change its row by hand too.
@@ -439,9 +439,11 @@ A new folder is for a subject with several reports, never for one. A report left
 | [BUG-0443](dashboard/BUG-0443-camera-watch-resubscribes-every-minute.md) | A camera set to record on movement is reported as never recording | dashboard | Places | Partly fixed, watching | dashboard/apps/places/src/lib/watcher.ts | 2026-12-22 |
 | [BUG-0444](infrastructure/BUG-0444-review-runs-overload-the-server.md) | Code review runs overload the server Polaris runs on | infrastructure | Agents | Fixed, watching | dashboard/apps/web/src/lib/agents/run-admission.ts | 2026-12-22 |
 | [BUG-0446](calls/BUG-0446-screen-share-one-fps-over-relay.md) | A screen shared through the relay arrives at about one frame a second | calls | Calls | Open, diagnostic added | dashboard/apps/web/src/app/(app)/chat/call-share-report.ts | 2026-12-24 |
+| [BUG-0451](dashboard/BUG-0451-copy-button-silent-on-iphone.md) | A copy button on an iPhone showed no check and copied nothing | dashboard | Dashboard, shared UI | Open, hardened | dashboard/packages/ui/src/lib/clipboard.ts, dashboard/packages/ui/src/components/copy-button.tsx | 2026-12-24 |
 | [BUG-0445](accounts-and-security/BUG-0445-view-as-banner-stays-in-other-tabs.md) | Leaving "Using Polaris as" in one tab left the other tabs still showing it | accounts-and-security | Accounts | Fixed, watching | dashboard/apps/web/src/components/view-as-sync.tsx | 2026-12-24 |
 | [BUG-0448](polar/BUG-0448-polar-approved-tool-never-runs.md) | A tool Polar was allowed to run never ran | polar | Polar | Fixed, watching | dashboard/apps/web/src/lib/polar/tool-pairing.ts | 2026-12-24 |
 | [BUG-0449](calls/BUG-0449-left-notice-but-tile-stays.md) | A call said somebody left, and went on drawing them | calls | Calls | Fixed, watching | dashboard/apps/web/src/app/(app)/chat/use-sfu-call.ts, dashboard/apps/web/src/app/(app)/chat/call-room.tsx | 2026-12-20 |
+| [BUG-0452](dashboard/BUG-0452-phone-offers-local-address-instead-of-moving.md) | The phone offered the local address instead of going to it | dashboard | Connection | Fixed, watching | dashboard/apps/web/public/offline.html | 2026-12-24 |
 | ID | Title | Category | Area | Status | Location | Reported |
 | -- | ----- | -------- | ---- | ------ | -------- | -------- |
 | [BUG-0433](desktop-and-clients/BUG-0433-comet-opens-off-center-on-a-wide-display.md) | Comet sometimes opened far to the right of the screen, over another app | desktop-and-clients | Desktop app | Fixed, watching | clients/desktop/src/main/launcher.ts, clients/desktop/src/main/launcher-placement.ts | 2026-12-20 |

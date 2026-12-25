@@ -134,6 +134,7 @@
     "account.signin.geo-challenged": "Se le pidió una comprobación extra porque no se pudo confirmar su ubicación",
     "account.signin.geo-admin-stepup": "Un administrador pasó una regla de ubicación tras una comprobación extra",
     "account.signin.denied": "Denegó un inicio de sesión",
+    "account.signin.key-backup-code": "Usó un código de respaldo en lugar de la llave de seguridad",
     "account.signin.new-device-refused": "Rechazó un inicio de sesión desde un dispositivo nuevo",
     "account.signin.own-vpn-allowed": "Permitió un inicio de sesión a través de tu propia VPN",
     "account.signin.qr-approved": "Aprobó un inicio de sesión con un código QR",

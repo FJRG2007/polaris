@@ -5,9 +5,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * is opened, not at its first send (BUG-0232, owner's decision 2026-12-01):
  * once per conversation and page, tried again after a failure.
  */
-const fake = vi.hoisted(() => ({ joinOnOpen: async (_channelId: string): Promise<boolean> => true }));
+const fake = vi.hoisted(() => ({ joinOnOpen: async (_channelId: string): Promise<boolean> => true, warm: async (_channelId: string): Promise<void> => undefined }));
 vi.mock("@/lib/chat/e2ee/mls-browser", () => ({
-    openBrowserDevice: async () => ({ holdsAccountKey: false, joinOnOpen: (channelId: string) => fake.joinOnOpen(channelId) })
+    openBrowserDevice: async () => ({ holdsAccountKey: false, joinOnOpen: (channelId: string) => fake.joinOnOpen(channelId), warm: (channelId: string) => fake.warm(channelId) })
 }));
 vi.mock("@/lib/chat/e2ee/account-key-client", () => ({ deviceAccountHpke: async () => null, setUpAccountKey: async () => false, onAccountKeyKept: () => () => undefined }));
 
@@ -30,6 +30,17 @@ describe("joining a sealed conversation on opening it (BUG-0232)", () => {
         stop();
         expect(join.mock.calls.map(([channelId]) => channelId)).toEqual(["dm-1", "dm-2"]);
         expect(arrived).toEqual(["dm-1", "dm-2"]);
+    });
+
+    it("warms the conversation after joining so its first send is quick, and a failed warm-up changes nothing", async () => {
+        fake.joinOnOpen = vi.fn(async () => false);
+        const warm = vi.fn(async (_channelId: string) => {
+            throw new Error("offline");
+        });
+        fake.warm = warm;
+        await expect(sealed.joinSealedOnOpen("dm-warm")).resolves.toBeUndefined();
+        expect(warm).toHaveBeenCalledWith("dm-warm");
+        fake.warm = async () => undefined;
     });
 
     it("reopens nothing when the device was already in the group", async () => {

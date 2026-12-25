@@ -116,6 +116,7 @@ const bridge: PolarisDesktop = {
     notify: (input) => ipcRenderer.invoke(CHANNELS.notify, input),
     closeNotice: (tag) => ipcRenderer.invoke(CHANNELS.closeNotice, tag),
     protectFromCapture: (on) => ipcRenderer.invoke(CHANNELS.protectFromCapture, on),
+    signInInBrowser: () => ipcRenderer.invoke(CHANNELS.signInInBrowser),
     keyboardCapture: {
         set: (on) => ipcRenderer.invoke(CHANNELS.keyboardCaptureSet, on),
         onKey: (listener) => {
@@ -127,6 +128,17 @@ const bridge: PolarisDesktop = {
             const heard = () => listener();
             ipcRenderer.on(CHANNELS.keyboardCaptureRelease, heard);
             return () => { ipcRenderer.removeListener(CHANNELS.keyboardCaptureRelease, heard); };
+        }
+    },
+    remoteControl: {
+        available: () => ipcRenderer.invoke(CHANNELS.remoteControlAvailable),
+        start: (text) => ipcRenderer.invoke(CHANNELS.remoteControlStart, text),
+        input: (events) => ipcRenderer.invoke(CHANNELS.remoteControlInput, events),
+        stop: () => ipcRenderer.invoke(CHANNELS.remoteControlStop),
+        onStopped: (listener) => {
+            const heard = (_event: unknown, reason: string) => listener(reason);
+            ipcRenderer.on(CHANNELS.remoteControlStopped, heard);
+            return () => { ipcRenderer.removeListener(CHANNELS.remoteControlStopped, heard); };
         }
     },
     onNoticeReply: (listener) => {

@@ -72,6 +72,7 @@ const ALLOWED: Record<string, { count: number; reason: string }> = {
     },
     "apps/web/src/app/(app)/apps/deploy/terminal-panel.tsx": { count: 1, reason: WEBSOCKET },
     "apps/web/src/app/(app)/chat/call-address.ts": { count: 1, reason: WEBSOCKET },
+    "apps/web/src/app/(app)/chat/call-control.tsx": { count: 2, reason: WEBSOCKET },
     "apps/web/src/app/(app)/chat/link-card.tsx": {
         count: 1,
         reason: "an embedded player must name the page hosting it"
@@ -94,7 +95,7 @@ const ALLOWED: Record<string, { count: number; reason: string }> = {
         reason: "holds a click on a link to this same site, never builds one to share"
     },
     "apps/web/src/app/(app)/vault/settings/vault-passkeys.tsx": { count: 1, reason: PASSKEY },
-    "apps/web/src/app/oauth/security-key/security-key-view.tsx": { count: 1, reason: PASSKEY },
+    "apps/web/src/app/oauth/security-key/security-key-view.tsx": { count: 2, reason: PASSKEY },
     "apps/web/src/components/app-url.tsx": {
         count: 1,
         reason: "useAppUrl's own fallback outside a provider"

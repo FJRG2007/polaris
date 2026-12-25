@@ -18,10 +18,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const userSecurity = { findUnique: vi.fn(), upsert: vi.fn() };
 const accountDevice = { findFirst: vi.fn(), findMany: vi.fn() };
 const session = { findFirst: vi.fn() };
-const sessionState = { findUnique: vi.fn(), findFirst: vi.fn() };
+const sessionState = { findUnique: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn() };
 const setting = { findUnique: vi.fn() };
 const user = { findUnique: vi.fn() };
-const passkey = { update: vi.fn(), findMany: vi.fn(), count: vi.fn() };
+const passkey = { update: vi.fn(), findMany: vi.fn(), count: vi.fn(), findUnique: vi.fn() };
 const stepUpGrant = { findUnique: vi.fn() };
 
 vi.mock("@polaris/db", () => ({
@@ -37,7 +37,7 @@ vi.mock("@polaris/db", () => ({
     }
 }));
 
-const { refuseProtectedEndpoint } = await import("../../src/auth.js");
+const { closeKeyRecovery, refuseProtectedEndpoint } = await import("../../src/auth.js");
 
 const SIGNED_IN = { user: { id: "user-1" }, session: { id: "session-1" } };
 
@@ -198,6 +198,78 @@ describe("an instance that requires passkeys or security keys", () => {
                 post("/passkey/generate-register-options")
             )
         ).toBeNull();
+    });
+
+    it("lets a session that spent a backup code register a new key while the others are lost", async () => {
+        requireKeys("everyone");
+        readyToRegister();
+        passkey.count.mockResolvedValue(2);
+        sessionState.findUnique.mockResolvedValue({
+            approval: "approved",
+            lockedAt: null,
+            stepUp: null,
+            signInMethod: "password",
+            keyRecoveryAt: new Date(Date.now() - 60_000)
+        });
+        expect(
+            await refuseProtectedEndpoint(
+                authFor(SIGNED_IN),
+                post("/passkey/generate-register-options")
+            )
+        ).toBeNull();
+        const refusal = await refuseProtectedEndpoint(
+            authFor(SIGNED_IN),
+            post("/two-factor/disable")
+        );
+        expect(await refusal?.json()).toMatchObject({ code: "KEY_SIGN_IN_REQUIRED" });
+    });
+
+    it("closes that way again once the backup code's window has passed", async () => {
+        requireKeys("everyone");
+        readyToRegister();
+        passkey.count.mockResolvedValue(2);
+        sessionState.findUnique.mockResolvedValue({
+            approval: "approved",
+            lockedAt: null,
+            stepUp: null,
+            signInMethod: "password",
+            keyRecoveryAt: new Date(Date.now() - 20 * 60_000)
+        });
+        const refusal = await refuseProtectedEndpoint(
+            authFor(SIGNED_IN),
+            post("/passkey/generate-register-options")
+        );
+        expect(await refusal?.json()).toMatchObject({ code: "KEY_SIGN_IN_REQUIRED" });
+    });
+
+    it("leaves a session approved by a key-signed device alone", async () => {
+        requireKeys("everyone");
+        readyToRegister();
+        passkey.count.mockResolvedValue(1);
+        sessionState.findUnique.mockResolvedValue({
+            approval: "approved",
+            lockedAt: null,
+            stepUp: null,
+            signInMethod: "qr-code",
+            keyVouched: true
+        });
+        expect(
+            await refuseProtectedEndpoint(authFor(SIGNED_IN), post("/revoke-sessions"))
+        ).toBeNull();
+    });
+
+    it("still holds a scanned-code session nobody with a key vouched for", async () => {
+        requireKeys("everyone");
+        passkey.count.mockResolvedValue(1);
+        sessionState.findUnique.mockResolvedValue({
+            approval: "approved",
+            lockedAt: null,
+            stepUp: null,
+            signInMethod: "qr-code",
+            keyVouched: false
+        });
+        const refusal = await refuseProtectedEndpoint(authFor(SIGNED_IN), post("/revoke-sessions"));
+        expect(await refusal?.json()).toMatchObject({ code: "KEY_SIGN_IN_REQUIRED" });
     });
 
     it("covers only administrators when it is set to administrators", async () => {
@@ -499,5 +571,41 @@ describe("a session the dashboard has not let in", () => {
         ]) {
             expect(await refuseProtectedEndpoint(authFor(SIGNED_IN), post(path)), path).toBeNull();
         }
+    });
+});
+
+describe("the way a backup code opened to register a key", () => {
+    const registered = (status: number, body: unknown) =>
+        new Response(JSON.stringify(body), {
+            status,
+            headers: { "content-type": "application/json" }
+        });
+
+    it("is closed by the server once a key is registered, for every session of the account", async () => {
+        passkey.findUnique.mockResolvedValue({ userId: "user-1" });
+        await closeKeyRecovery(
+            post("/passkey/verify-registration"),
+            registered(200, { id: "key-1" })
+        );
+        expect(passkey.findUnique).toHaveBeenCalledWith({
+            where: { id: "key-1" },
+            select: { userId: true }
+        });
+        expect(sessionState.updateMany).toHaveBeenCalledWith({
+            where: { userId: "user-1", keyRecoveryAt: { not: null } },
+            data: { keyRecoveryAt: null }
+        });
+    });
+
+    it("stays as it was when nothing was registered", async () => {
+        await closeKeyRecovery(
+            post("/passkey/verify-registration"),
+            registered(400, { code: "FAILED" })
+        );
+        await closeKeyRecovery(
+            post("/passkey/generate-register-options"),
+            registered(200, { id: "key-1" })
+        );
+        expect(sessionState.updateMany).not.toHaveBeenCalled();
     });
 });

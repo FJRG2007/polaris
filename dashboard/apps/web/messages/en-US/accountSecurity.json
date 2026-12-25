@@ -572,6 +572,11 @@
                 "on": "Enabled",
                 "off": "Disabled"
             }
+        },
+        "hardware": {
+            "title": "Add a security key for the strongest protection",
+            "body": "A physical key you plug in or tap works only when it is in your hand, and cannot be copied or synced elsewhere. Keep a second one somewhere safe as a spare.",
+            "buy": "Buy a security key"
         }
     },
     "emailLink": {

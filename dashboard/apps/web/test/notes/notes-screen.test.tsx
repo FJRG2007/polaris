@@ -12,10 +12,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { ShelfData } from "@/app/(app)/notes/note-tree";
 import type { NoteSummary, NoteView } from "@/lib/notes/note-service";
 
+let address = new URLSearchParams();
 vi.mock("next/navigation", () => ({
     useRouter: () => ({ refresh() {}, push() {} }),
     usePathname: () => "/notes",
-    useSearchParams: () => new URLSearchParams()
+    // The page is only ever given the note its address names.
+    useSearchParams: () => address
 }));
 vi.mock("@/components/access/share-dialog", () => ({ ShareDialog: () => null }));
 vi.mock("@/app/(app)/notes/actions", () => ({}));
@@ -56,6 +58,7 @@ function ownShelf(notes: readonly NoteSummary[], folders: ShelfData["folders"] =
 }
 
 function screen(shelves: readonly ShelfData[], open: NoteView | null): string {
+    address = new URLSearchParams(open ? { note: open.id } : {});
     return renderToStaticMarkup(withMessages(<NotesView shelves={shelves} note={open} />));
 }
 

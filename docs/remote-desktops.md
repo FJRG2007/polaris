@@ -285,8 +285,11 @@ Later phases:
 1. **Agent per PC** (the NetBird / RustDesk model: Polaris desktop dials out,
    so no inbound route or VPN is needed) is underway as remote support,
    `docs/remote-support-plan.md`: wire format, end-to-end encryption, the
-   relay and the DB/permissions groundwork are built (P0-P1); the UI
-   (code entry, consent, capture, control) is not, so nothing is visible yet.
+   relay and the DB/permissions groundwork are built (P0-P1). The first
+   visible path to it is controlling a screen shared in a chat call (consent,
+   always-visible indicator and Stop, control), reusing these same sessions,
+   permissions and audit with `origin: "call"`; the app's own code-entry
+   screen ("Get help") is not built yet.
 2. **Other mesh connectors**: plain WireGuard, NetBird or ZeroTier, the same
    way the tailnet connector works. Not built.
 
