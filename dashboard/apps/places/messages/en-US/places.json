@@ -597,6 +597,8 @@
         "mideaCloudCrowded": "Too many phones and apps are signed in to that MSmartHome account. Sign out of one and try again.",
         "mideaCloudOtherAccount": "That appliance belongs to another MSmartHome account.",
         "mideaCloudUnreachable": "MSmartHome could not be reached. Try again in a moment.",
+        "greeCloudUnreachable": "Gree's cloud could not be reached.",
+        "greeCloudSignIn": "Gree did not accept that sign-in. Check the email, password and region of your Gree+ account.",
         "mideaCloudUnknownEmail": "MSmartHome does not know that email.",
         "mideaCloudUnfinished": "MSmartHome did not finish the sign-in. Try again in a moment.",
         "mideaCloudCode": "MSmartHome answered with error {code}{said}.",

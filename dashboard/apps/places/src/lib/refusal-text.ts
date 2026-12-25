@@ -298,6 +298,11 @@ const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
     ],
     ["That appliance belongs to another MSmartHome account.", "refusals.mideaCloudOtherAccount"],
     ["MSmartHome could not be reached. Try again in a moment.", "refusals.mideaCloudUnreachable"],
+    ["Gree's cloud could not be reached.", "refusals.greeCloudUnreachable"],
+    [
+        "Gree did not accept that sign-in. Check the email, password and region of your Gree+ account.",
+        "refusals.greeCloudSignIn"
+    ],
     ["MSmartHome does not know that email.", "refusals.mideaCloudUnknownEmail"],
     [
         "MSmartHome did not finish the sign-in. Try again in a moment.",

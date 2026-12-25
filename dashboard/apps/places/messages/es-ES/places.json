@@ -597,6 +597,8 @@
         "mideaCloudCrowded": "Hay demasiados móviles y apps con sesión iniciada en esa cuenta de MSmartHome. Cierra la sesión en uno y vuelve a probar.",
         "mideaCloudOtherAccount": "Ese aparato pertenece a otra cuenta de MSmartHome.",
         "mideaCloudUnreachable": "No se pudo contactar con MSmartHome. Vuelve a probar en un momento.",
+        "greeCloudUnreachable": "No se pudo contactar con la nube de Gree.",
+        "greeCloudSignIn": "Gree no aceptó ese inicio de sesión. Revisa el correo, la contraseña y la región de tu cuenta Gree+.",
         "mideaCloudUnknownEmail": "MSmartHome no conoce ese email.",
         "mideaCloudUnfinished": "MSmartHome no terminó el inicio de sesión. Vuelve a probar en un momento.",
         "mideaCloudCode": "MSmartHome respondió con el error {code}{said}.",
@@ -1275,11 +1277,11 @@
                     "placeholder": "192.168.1.40"
                 },
                 "cloudEmail": {
-                    "label": "Correo de Gree+ (respaldo)",
+                    "label": "Correo Gree+ (respaldo)",
                     "hint": "Opcional. Solo se usa si un equipo no responde en tu red."
                 },
                 "cloudPassword": {
-                    "label": "Contraseña de Gree+"
+                    "label": "Contraseña Gree+"
                 },
                 "cloudRegion": {
                     "label": "Región de Gree+"
