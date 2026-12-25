@@ -23,7 +23,7 @@ vi.mock("@/app/(app)/automations/actions", () => ({
 }));
 
 import { MessagesWrapper } from "../setup/i18n";
-import { CreateDialog } from "@/app/(app)/automations/automations-list";
+import { CreateDialog } from "@/app/(app)/automations/create-dialog";
 
 beforeEach(() => {
     globalThis.localStorage?.clear?.();
