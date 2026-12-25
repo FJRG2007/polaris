@@ -68,7 +68,6 @@ export const POLARIS_ROUTE_ROOTS: readonly string[] = [
     "manifest.webmanifest",
     "marketplace",
     "n",
-    "network-filter",
     "notes",
     "o",
     "oauth",

@@ -30,7 +30,7 @@ export function DnsBlockerInstallState() {
                 return;
             }
             // A full load: the rail and the search above this page gain the app too.
-            loadPage("/network-filter");
+            loadPage("/router/filter");
         });
     }
 

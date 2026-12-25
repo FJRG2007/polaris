@@ -1,6 +1,6 @@
 {
     "page": {
-        "title": "Filtro de red",
+        "title": "Filtro",
         "description": "Bloquea anuncios, rastreadores y malware en todos los dispositivos de tu red."
     },
     "shared": {
@@ -9,10 +9,10 @@
         "denied": "No te han compartido el filtro de red"
     },
     "install": {
-        "title": "Filtro de red no está instalado",
-        "body": "Instálalo para bloquear anuncios, rastreadores y malware en cada dispositivo de tu red. Instalarlo no arranca nada; enciendes el filtro después.",
-        "pending": "Instalando...",
-        "install": "Instalar",
+        "title": "El filtro no está activado",
+        "body": "Bloquea anuncios, rastreadores y malware en todos los equipos que usan tu red. Activarlo no arranca nada; el bloqueo lo enciendes después.",
+        "pending": "Activando...",
+        "install": "Activar filtro",
         "view": "Ver en Apps de Polaris"
     },
     "status": {
@@ -207,7 +207,7 @@
     },
     "errors": {
         "deviceTaken": "Esa dirección ya está en la lista de dispositivos.",
-        "notInstalled": "Filtro de red no está instalado. Instálalo antes desde Apps de Polaris.",
+        "notInstalled": "El filtro no está activado. Actívalo en Router > Filtro.",
         "tooLarge": "Estas reglas son demasiado largas para aplicarlas. Quita algunas de las tuyas y guarda de nuevo.",
         "noAddress": "Esta máquina aún no tiene dirección en tu red. Vuelve a comprobarlo en un minuto.",
         "portTaken": "Otro servidor DNS ya responde aquí en el puerto 53. Apágalo y vuelve a intentarlo.",

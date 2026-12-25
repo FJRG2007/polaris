@@ -11,6 +11,7 @@ import { z } from "zod";
 import type { RosRecord } from "./routeros";
 import { listEntryKey } from "@/lib/list-entry";
 import { durationSeconds } from "./firewall-time";
+import { DNS_UPSTREAM_PRESETS } from "@/lib/dns-blocker/settings";
 
 const IPV4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
 
@@ -328,6 +329,8 @@ export interface LanNetwork {
     readonly cidr: string;
     /** The router's own address on this network: where the DNS is sent. */
     readonly gateway: string;
+    /** Polaris holds its own address on this network (a leg). */
+    readonly legged?: boolean;
 }
 
 export const FORCE_PREFIX = "polaris:dns-force:";
@@ -416,9 +419,200 @@ export function planForce(
     return { add, remove };
 }
 
+/* ------------------------------------------------- forcing the Polaris filter */
+
+export const FILTER_PREFIX = "polaris:dns-filter:";
+const FILTER_COMMENT = /^polaris:dns-filter:([a-z0-9-]+):[a-z0-9.-]+$/;
+
+/** The public resolvers a device would reach over HTTPS to get round the filter. */
+export const ENCRYPTED_RESOLVERS: readonly string[] = [
+    ...new Set(
+        DNS_UPSTREAM_PRESETS.flatMap((one) => [...one.bootstrap, ...one.servers]).filter(isIpv4)
+    )
+];
+
+export interface FilterForce {
+    readonly nat: Record<string, string>[];
+    readonly filter: Record<string, string>[];
+    readonly watch: Record<string, string>[];
+}
+
+function inSubnet(cidr: string, address: string): boolean {
+    const [base = "", bits = "32"] = cidr.split("/");
+    const number = (ip: string) => ip.split(".").reduce((sum, part) => sum * 256 + Number(part), 0);
+    const size = 2 ** (32 - Number(bits));
+    return Math.floor(number(base) / size) === Math.floor(number(address) / size);
+}
+
+/** The name the router's watch asks the filter for (RFC 2606: always has an address). */
+export const FILTER_WATCH_NAME = "example.net";
+
+/**
+ * Whether this router can watch the filter with a DNS question (RouterOS 7.16 or
+ * later). An older release only sees TCP, so a filter that stopped answering over
+ * UDP would leave the network without DNS; an unreadable version counts as older.
+ */
+export function filterWatchSupported(version: string): boolean {
+    const match = /^(\d+)\.(\d+)/.exec(version);
+    if (!match) return false;
+    const major = Number(match[1]);
+    return major > 7 || (major === 7 && Number(match[2]) >= 16);
+}
+
+/**
+ * What sends a network's DNS to the Polaris filter at `address` and closes the
+ * ways round it (DNS over TLS and QUIC, and HTTPS to known resolvers). The router
+ * watches the filter itself and switches every one of these rules off while it
+ * does not answer, so the network keeps resolving with Polaris stopped.
+ *
+ * The watch asks the filter a real DNS question, so these rules are only for a
+ * router `filterWatchSupported` accepts.
+ */
+export function filterRules(networks: readonly LanNetwork[], address: string): FilterForce {
+    const nat: Record<string, string>[] = [];
+    const filter: Record<string, string>[] = [];
+    const protocols = ["udp", "tcp"] as const;
+    for (const net of networks) {
+        const mark = (part: string) => `${FILTER_PREFIX}${net.id}:${part}`;
+        // The filter's own lookups go out untouched, from the network it lives on.
+        const inside = inSubnet(net.cidr, address);
+        for (const protocol of protocols) {
+            const port53 = { protocol, "dst-port": "53" };
+            if (inside)
+                nat.push({
+                    chain: "dstnat",
+                    action: "accept",
+                    ...port53,
+                    "src-address": address,
+                    comment: mark(`own-${protocol}`)
+                });
+            nat.push({
+                chain: "dstnat",
+                action: "dst-nat",
+                ...port53,
+                "src-address": net.cidr,
+                "dst-address": `!${address}`,
+                "to-addresses": address,
+                "to-ports": "53",
+                comment: mark(protocol)
+            });
+            // Where the filter is a neighbor it would answer the device directly,
+            // from an address the device never asked: answer through the router.
+            if (inside || net.legged)
+                nat.push({
+                    chain: "srcnat",
+                    action: "masquerade",
+                    ...port53,
+                    "src-address": net.cidr,
+                    "dst-address": address,
+                    comment: mark(`back-${protocol}`)
+                });
+        }
+        const forward = (part: string, fields: Record<string, string>) =>
+            filter.push({ chain: "forward", ...fields, comment: mark(part) });
+        for (const protocol of protocols) {
+            if (inside)
+                forward(`own-${protocol}`, {
+                    action: "accept",
+                    protocol,
+                    "dst-port": "443,853",
+                    "src-address": address
+                });
+            forward(`to-${protocol}`, {
+                action: "accept",
+                protocol,
+                "dst-port": protocol === "tcp" ? "53,853" : "53",
+                "src-address": net.cidr,
+                "dst-address": address
+            });
+        }
+        for (const protocol of protocols) {
+            const drop = { action: "drop", protocol, "src-address": net.cidr };
+            forward(`dot-${protocol}`, { ...drop, "dst-port": "853" });
+            for (const resolver of ENCRYPTED_RESOLVERS)
+                forward(`doh-${resolver}-${protocol}`, {
+                    ...drop,
+                    "dst-port": "443",
+                    "dst-address": resolver
+                });
+        }
+    }
+    // Only the rules not already there, so a repeated check writes nothing.
+    const toggle = (verb: "enable" | "disable") =>
+        ["nat", "filter"]
+            .map(
+                (menu) =>
+                    `/ip firewall ${menu} ${verb} [find comment~"^${FILTER_PREFIX}" disabled=${verb === "enable" ? "yes" : "no"}]`
+            )
+            .join(";");
+    // Disabling a rule leaves what it already translated: those devices would
+    // keep reaching the stopped filter until their connections timed out.
+    const forget = `/ip firewall connection remove [find dstnat=yes reply-src-address~"^${address.replaceAll(".", "[.]")}:53"]`;
+    return {
+        nat,
+        filter,
+        watch: networks.length
+            ? [
+                  {
+                      host: FILTER_WATCH_NAME,
+                      type: "dns",
+                      "dns-server": address,
+                      "record-type": "A",
+                      interval: "10s",
+                      // The default waits five minutes after a reboot.
+                      "startup-delay": "10s",
+                      "down-script": `${toggle("disable")};${forget}`,
+                      "up-script": toggle("enable"),
+                      // The scripts above run on a change only. This one brings
+                      // rules written since the last change in line with it.
+                      "test-script": `:if ($status = "down") do={${toggle("disable")};${forget}};:if ($status = "up") do={${toggle("enable")}}`,
+                      comment: `${FILTER_PREFIX}watch`
+                  }
+              ]
+            : []
+    };
+}
+
+/** The networks sent to the filter, and whether the router has that paused. */
+export function filteredNetworks(nat: readonly RosRecord[]): { ids: string[]; paused: boolean } {
+    const ids = new Set<string>();
+    let paused = false;
+    for (const rule of nat) {
+        const match = FILTER_COMMENT.exec(rule.comment ?? "");
+        if (!match) continue;
+        ids.add(match[1]!);
+        if (bool(rule.disabled)) paused = true;
+    }
+    return { ids: [...ids], paused };
+}
+
+/**
+ * Every filter rule of one menu replaced when any of them differs: their order
+ * among themselves matters, so they are never patched one by one.
+ */
+export function planFilter(
+    existing: readonly RosRecord[],
+    wanted: readonly Record<string, string>[]
+): { add: Record<string, string>[]; remove: string[] } {
+    const mine = existing.filter((one) => (one.comment ?? "").startsWith(FILTER_PREFIX));
+    const same =
+        mine.length === wanted.length &&
+        wanted.every((rule, at) => {
+            const found = mine[at]!;
+            return (
+                !bool(found.disabled) &&
+                Object.entries(rule).every(([field, value]) => found[field] === value)
+            );
+        });
+    if (same) return { add: [], remove: [] };
+    return { add: [...wanted], remove: mine.flatMap((one) => (one[".id"] ? [one[".id"]] : [])) };
+}
+
 export const forceSchema = z.object({
     routerId: z.string().uuid(),
     enabled: z.boolean(),
+    /** Where the DNS is sent: the router itself, or the Polaris filter. */
+    target: z.enum(["router", "filter"]).default("router"),
     /** Empty means every network. */
     networkIds: z
         .array(z.string().regex(/^[a-z0-9-]{1,40}$/))

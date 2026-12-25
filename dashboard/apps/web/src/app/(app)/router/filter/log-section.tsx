@@ -35,7 +35,7 @@ export function DnsLogSection() {
                             {t("log.off")}
                         </p>
                         <Button className="ms-auto" asChild size="sm" variant="outline">
-                            <Link href="/network-filter">{t("log.overview")}</Link>
+                            <Link href="/router/filter">{t("log.overview")}</Link>
                         </Button>
                     </>
                 ) : (

@@ -1,4 +1,4 @@
-/** Network filter, Devices (/network-filter/devices). The layout carries the settings. */
+/** Network filter, Devices (/router/filter/devices). The layout carries the settings. */
 
 import { requireAdmin } from "@/lib/session";
 import { DnsDevicesSection } from "../devices-section";

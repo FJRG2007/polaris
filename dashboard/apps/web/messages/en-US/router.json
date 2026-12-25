@@ -1583,6 +1583,8 @@
             "invalid": "Check the highlighted fields.",
             "noCertificates": "This router has no trusted certificate authorities, so it cannot check a DNS over HTTPS server's certificate. Install them from the DNS settings first.",
             "noNetworks": "No network with a router address was found to send DNS through.",
+            "filterNeedsUpdate": "This router needs RouterOS 7.16 or later. Update it in System > Updates.",
+            "filterOff": "Turn the Network filter on first.",
             "forcedNeedsRemote": "DNS is forced through this router, so it has to answer devices. Stop forcing DNS before turning off remote requests.",
             "listed": "The router already has that entry.",
             "noServers": "DNS over HTTPS needs at least one upstream server to find the resolver by name.",
@@ -1638,6 +1640,17 @@
             "cacheIntro": "What the router remembers so repeated lookups are answered at once.",
             "accessTitle": "Who can ask",
             "forceTitle": "Devices with their own DNS"
+        },
+        "forceFilter": {
+            "title": "Force the Polaris filter",
+            "hint": "DNS goes to the Network filter, and encrypted DNS round it is blocked.",
+            "needsUpdate": "Update RouterOS to 7.16 or later in System > Updates to use this.",
+            "paused": "Paused by the router: the filter is not answering.",
+            "off": "Turn the Network filter on to use this.",
+            "open": "Open the filter",
+            "confirmTitle": "Force the Polaris filter?",
+            "confirmBody": "Devices get the filter's answers. A device with a private DNS host set by name can't look up names until that setting is off. If the filter stops answering, the router lifts these rules until it is back.",
+            "confirm": "Force the filter"
         },
         "force": {
             "title": "Send every device's DNS through the router",
