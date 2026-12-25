@@ -189,7 +189,7 @@ export function SceneStrip({ placeId, cacheKey }: { placeId: string; cacheKey: s
                                         size="sm"
                                         variant="ghost"
                                         className={cn(
-                                            "absolute right-1 top-1 size-8 p-0",
+                                            "absolute end-1 top-1 size-8 p-0",
                                             scene.active && "text-inherit"
                                         )}
                                         aria-label={`${t("scenes.tv.title")}: ${scene.name}`}
