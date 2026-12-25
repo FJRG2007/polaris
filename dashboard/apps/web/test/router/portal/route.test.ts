@@ -213,7 +213,7 @@ describe("registering", () => {
         const answer = await post({ ...fields, contact: "nope" });
         expect(answer.status).toBe(400);
         const page = await answer.text();
-        expect(page).toContain("Check your name and your email or phone");
+        expect(page).toContain("Enter a valid email, or a phone number");
         expect(page).toContain('value="ana lopez"');
     });
 
