@@ -216,3 +216,118 @@ describe("a device that left its connections", () => {
         ).toEqual({ tone: "bad", icon: "zap", detail: "Not here" });
     });
 });
+
+describe("a press sent twice lands where its key showed it going (BUG-0453)", () => {
+    // The first arrival already did it; the second reads that. As a bare
+    // toggle it flipped the lights back; with `on` it asks for the same again.
+    it("a light group asks for what the key showed, whatever the group reads now", () => {
+        const group = action("places.light-group");
+        expect(group.run.input({ group: GROUP }, { read: groups("off"), on: false })).toEqual({
+            group: GROUP,
+            action: "turn-off"
+        });
+        expect(group.run.input({ group: GROUP }, { read: groups("on"), on: true })).toEqual({
+            group: GROUP,
+            action: "turn-on"
+        });
+        // An older plugin says nothing: the group's own state decides, as before.
+        expect(group.run.input({ group: GROUP }, { read: groups("off") })).toEqual({
+            group: GROUP,
+            action: "turn-on"
+        });
+    });
+
+    it("several devices set to toggle do the same, and a fixed command stays fixed", () => {
+        const several = action("places.devices-switch");
+        const ids = [A, B];
+        const off = { devices: [device(A, "off"), device(B, "off")] };
+        expect(
+            several.run.input({ deviceIds: ids, command: "toggle" }, { read: off, on: false })
+        ).toEqual({
+            deviceIds: ids,
+            action: "turn-off"
+        });
+        expect(
+            several.run.input({ deviceIds: ids, command: "turn-on" }, { read: off, on: false })
+        ).toEqual({
+            deviceIds: ids,
+            action: "turn-on"
+        });
+    });
+
+    it("one device's switch key, and its own key, ask for what the key showed", () => {
+        const DEVICE = "22222222-2222-4222-8222-222222222222";
+        expect(
+            action("places.device-toggle").run.input(
+                { deviceId: DEVICE },
+                { current: { tone: "idle", on: false }, on: false }
+            )
+        ).toEqual({ deviceId: DEVICE, action: "turn-off", wait: false });
+        const own = action("places.device");
+        const read = (state: string, actions: string[]) => ({
+            devices: [{ id: DEVICE, name: "Thing", online: true, operable: true, state, actions }]
+        });
+        expect(
+            own.run.input(
+                { deviceId: DEVICE },
+                { read: read("off", ["turn-on", "turn-off"]), on: false }
+            )
+        ).toEqual({ deviceId: DEVICE, action: "turn-off", wait: false });
+        expect(
+            own.run.input(
+                { deviceId: DEVICE },
+                { read: read("locked", ["lock", "unlock"]), on: true }
+            )
+        ).toEqual({ deviceId: DEVICE, action: "lock", wait: false });
+        // An opener always opens: what it shows has nothing to say about that.
+        expect(
+            own.run.input({ deviceId: DEVICE }, { read: read("locked", ["open"]), on: false })
+        ).toEqual({
+            deviceId: DEVICE,
+            action: "open",
+            wait: false
+        });
+    });
+
+    it("camera privacy asks for what the key showed", () => {
+        const privacy = action("places.camera-privacy");
+        expect(
+            privacy.run.input({ target: "all" }, { current: { tone: "ok", on: true }, on: true })
+        ).toEqual({ target: "all", private: true });
+    });
+
+    it("every key that works one device answers as soon as the command is sent", () => {
+        const controls = placesDeckActions().filter(
+            (entry) => entry.run.tool === "places_device_control"
+        );
+        expect(controls.length).toBeGreaterThan(5);
+        const DEVICE = "22222222-2222-4222-8222-222222222222";
+        const read = {
+            devices: [
+                {
+                    id: DEVICE,
+                    name: "Thing",
+                    online: true,
+                    operable: true,
+                    state: "on",
+                    actions: ["turn-on", "turn-off"],
+                    climate: { target: 22, min: 16, max: 30, step: 0.5 }
+                }
+            ]
+        };
+        for (const entry of controls) {
+            const sent = entry.run.input(
+                {
+                    deviceId: DEVICE,
+                    command: "turn-on",
+                    level: 50,
+                    change: 1,
+                    kelvin: 2700,
+                    value: "x"
+                },
+                { read, current: { tone: "ok", on: true } }
+            );
+            if (sent !== null) expect(sent).toMatchObject({ wait: false });
+        }
+    });
+});

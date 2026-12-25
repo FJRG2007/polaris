@@ -158,6 +158,24 @@ describe("deck routes", () => {
         expect(runs).toEqual([{ action: "chat.send", options: { a: 1 } }]);
     });
 
+    it("run a press that arrives twice once, and a new press again (BUG-0453)", async () => {
+        const press = (id: string) => {
+            const request = post("/api/deck/run", {
+                action: "places.device-toggle",
+                options: {},
+                on: false
+            });
+            request.headers.set("idempotency-key", id);
+            return request;
+        };
+        const first = "11111111-2222-4333-8444-555555555555";
+        expect((await run.POST(press(first))).status).toBe(200);
+        expect((await run.POST(press(first))).status).toBe(200);
+        expect(runs).toEqual([{ action: "places.device-toggle", options: {}, on: false }]);
+        await run.POST(press("66666666-2222-4333-8444-555555555555"));
+        expect(runs).toHaveLength(2);
+    });
+
     it("stream state as server-sent events, starting with every watched key", async () => {
         const watch = Buffer.from(JSON.stringify([{ key: "a", action: "chat.unread" }])).toString(
             "base64url"

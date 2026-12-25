@@ -742,3 +742,93 @@ describe("a key pressed on a device that left its connections", () => {
         }
     });
 });
+
+describe("a light key's press that reaches Polaris twice (BUG-0453)", () => {
+    // The real key, as Places offers it.
+    const real = async () =>
+        (await import("@polaris-app/places/src/lib/deck-actions"))
+            .placesDeckActions()
+            .find((action) => action.id === "places.device-toggle")!;
+    const DEVICE = "22222222-2222-4222-8222-222222222222";
+
+    it("asks for where the key showed it going, so the second arrival does not flip it back", async () => {
+        appActions = [await real()];
+        // The first arrival already switched the lamp off; the second reads
+        // that and, sent as a bare toggle, used to turn it on again.
+        deviceNow = {
+            ...DEFAULT_DEVICE,
+            id: DEVICE,
+            state: "off",
+            actions: ["turn-on", "turn-off"]
+        };
+        const result = await service.runDeckAction(
+            caller(["home.read", "home.control"]),
+            { action: "places.device-toggle", options: { deviceId: DEVICE }, on: false },
+            words
+        );
+        expect(result.ok).toBe(true);
+        const control = calls.find((call) => call.name === "places_device_control");
+        // Answered as soon as it is sent: the key draws it, the stream confirms.
+        expect(control?.input).toEqual({ deviceId: DEVICE, action: "turn-off", wait: false });
+    });
+
+    it("still flips what is stored for a plugin that says nothing", async () => {
+        appActions = [await real()];
+        deviceNow = {
+            ...DEFAULT_DEVICE,
+            id: DEVICE,
+            state: "off",
+            actions: ["turn-on", "turn-off"]
+        };
+        await service.runDeckAction(
+            caller(["home.read", "home.control"]),
+            { action: "places.device-toggle", options: { deviceId: DEVICE } },
+            words
+        );
+        const control = calls.find((call) => call.name === "places_device_control");
+        expect(control?.input).toEqual({ deviceId: DEVICE, action: "turn-on", wait: false });
+    });
+
+    it("hands `on` to a toggle only", async () => {
+        const seen: unknown[] = [];
+        appActions = [
+            {
+                ...lamp,
+                id: "places.lamp-run",
+                kind: "run",
+                run: {
+                    tool: "places_device_control",
+                    input: (_options, press) => {
+                        seen.push(press.on);
+                        return {};
+                    }
+                }
+            }
+        ];
+        await service.runDeckAction(
+            caller(["home.read", "home.control"]),
+            { action: "places.lamp-run", options: { deviceId: "d1" }, on: true },
+            words
+        );
+        expect(seen).toEqual([undefined]);
+    });
+
+    it("sends the area's keys again a moment later, so a timed-out key shows what happened", async () => {
+        const live = await import("@/lib/deck/live");
+        const heard: { actions: readonly string[]; pressed: boolean }[] = [];
+        const off = live.onDeckChanged((_user, actions, pressed) =>
+            heard.push({ actions, pressed })
+        );
+        try {
+            appActions = [lamp];
+            await service.runDeckAction(
+                caller(["home.read", "home.control"]),
+                { action: lamp.id, options: { deviceId: "d1" } },
+                words
+            );
+        } finally {
+            off();
+        }
+        expect(heard).toEqual([{ actions: [lamp.id], pressed: true }]);
+    });
+});
