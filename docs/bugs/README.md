@@ -13,7 +13,7 @@ Security findings are not kept here; they live in
 To file a report, add one file and nothing else:
 
 1. Pick the folder it belongs to: `accounts-and-security`, `calls`, `chat`, `ci-and-releases`, `dashboard`, `desktop-and-clients`, `device-plugins`, `game-servers`, `hospitality`, `infrastructure`, `mail`, `polar`, `terminal-and-remote-desktops`. A report goes where its subject is, not where it was seen; with two areas, the first is the subject.
-2. Name it `docs/bugs/<folder>/BUG-NNNN-<slug>.md` with the next free number, which is **BUG-0453** on main. A pull request open at the same time may have taken it: look at the open ones first, and take the next if it did. A number is used once: a second report with the same one gets no row until it is renumbered.
+2. Name it `docs/bugs/<folder>/BUG-NNNN-<slug>.md` with the next free number, which is **BUG-0454** on main. A pull request open at the same time may have taken it: look at the open ones first, and take the next if it did. A number is used once: a second report with the same one gets no row until it is renumbered.
 3. Start it with the header the row is written from: `# BUG-NNNN: <title>`, then `- Area:`, `- Status:`, `- Reported:` and `- Where:` lines. A field left out is shown as `-`.
 
 The row is written once, on main. When a report's status changes, change its row by hand too.
@@ -445,6 +445,7 @@ A new folder is for a subject with several reports, never for one. A report left
 | [BUG-0448](polar/BUG-0448-polar-approved-tool-never-runs.md) | A tool Polar was allowed to run never ran | polar | Polar | Fixed, watching | dashboard/apps/web/src/lib/polar/tool-pairing.ts | 2026-12-24 |
 | [BUG-0452](dashboard/BUG-0452-phone-offers-local-address-instead-of-moving.md) | The phone offered the local address instead of going to it | dashboard | Connection | Fixed, watching | dashboard/apps/web/public/offline.html | 2026-12-24 |
 | [BUG-0447](dashboard/BUG-0447-router-pages-wait-on-live-probes.md) | Router shows a skeleton for seconds before the stored equipment | dashboard | Router | Fixed, watching | dashboard/apps/web/src/app/(app)/router | 2026-12-24 |
+| [BUG-0453](dashboard/BUG-0453-phone-stuck-not-reachable-private-window-works.md) | The phone kept saying Polaris was not reachable while a private window got in | dashboard | Connection | Open, hardened | dashboard/apps/web/public/offline.html | 2026-12-25 |
 | ID | Title | Category | Area | Status | Location | Reported |
 | -- | ----- | -------- | ---- | ------ | -------- | -------- |
 | [BUG-0433](desktop-and-clients/BUG-0433-comet-opens-off-center-on-a-wide-display.md) | Comet sometimes opened far to the right of the screen, over another app | desktop-and-clients | Desktop app | Fixed, watching | clients/desktop/src/main/launcher.ts, clients/desktop/src/main/launcher-placement.ts | 2026-12-20 |
