@@ -86,6 +86,7 @@ import {
     Palette,
     Pencil,
     Share2,
+    Speaker,
     Workflow,
     Plug,
     Power,
@@ -152,7 +153,8 @@ const KIND_ICONS: Record<kinds.DeviceKind, typeof Lock> = {
     litter: Cat,
     machine: WashingMachine,
     equipment: Refrigerator,
-    tv: Tv
+    tv: Tv,
+    speaker: Speaker
 };
 
 /** The one button that gets the weight. Locking up is what people came to

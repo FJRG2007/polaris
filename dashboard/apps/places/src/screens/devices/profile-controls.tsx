@@ -48,8 +48,9 @@ export function ProfileControls({
 }) {
     const t = usePlacesT();
     const view = device.profile ?? null;
-    const machine = kinds.deviceKind(device.kind) === "machine";
-    const power = machine ? (
+    const kind = kinds.deviceKind(device.kind);
+    const switched = kind === "machine" || (kind === "speaker" && Boolean(view?.power));
+    const power = switched ? (
         <DeviceSwitch device={device} canControl={canControl} busy={busy !== null} onAct={onAct} />
     ) : null;
     if (!detailed) return power ? <div className={className}>{power}</div> : null;
