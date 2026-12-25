@@ -47,6 +47,10 @@
         <intent>
             <action android:name="android.settings.MANAGE_APPLICATIONS_SETTINGS" />
         </intent>
+        <!-- Settings > Now playing opens Android's notification access screen where the TV has one. -->
+        <intent>
+            <action android:name="android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS" />
+        </intent>
         <!-- The tile menu and the app library offer App info only where this resolves (SystemSettings.appInfo). -->
         <intent>
             <action android:name="android.settings.APPLICATION_DETAILS_SETTINGS" />
@@ -262,13 +266,14 @@
         <!-- The remote's Input button (KEYCODE_TV or KEYCODE_TV_INPUT) opens the input switcher, and input_key_keycodes and
          app_keys (config.xml or a theme) bring back other remote buttons; see InputKeyService. -->
         <!-- Bound again by the system after a force stop, which restarts Home on firmware that kills
-             third-party apps (TCL tc8000_ay30a2). It reads no notification.
+             third-party apps (TCL tc8000_ay30a2). It reads no notification. The same approval lets the
+             launcher tell its Polaris what is playing (NowPlayingRun).
              cmd notification allow_listener app.polaris.tv/.GuardRevival -->
         <service
             android:name=".GuardRevival"
             android:directBootAware="true"
             android:exported="true"
-            android:label="@string/home_key_name"
+            android:label="@string/app_name"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />

@@ -2551,6 +2551,21 @@
                 "num_8": "8",
                 "num_9": "9"
             },
+            "nowPlaying": {
+                "title": "Now playing",
+                "untitled": "Untitled",
+                "playing": "Playing",
+                "paused": "Paused",
+                "buffering": "Loading",
+                "play": "Play",
+                "pause": "Pause",
+                "back": "Back 10 seconds",
+                "forward": "Forward 10 seconds",
+                "stop": "Stop",
+                "position": "Position",
+                "gone": "That is no longer playing on the TV.",
+                "failed": "The TV could not be reached. Try again."
+            },
             "openRemote": "Open remote",
             "back": "Back to devices",
             "power": "Power",

@@ -10,6 +10,7 @@
 
 import { Smartphone } from "lucide-react";
 import { TvRemote, type RemoteAct } from "./tv-remote";
+import { NowPlayingCard } from "./now-playing-card";
 import { usePlacesT } from "../use-places-t";
 import * as kinds from "../../lib/device-kinds";
 import { buttonVariants, cn } from "@polaris/ui";
@@ -45,6 +46,7 @@ export function TvControls({
     return (
         <div className={cn("flex min-w-0 flex-col gap-4", className)}>
             {power}
+            {canControl && <NowPlayingCard deviceId={device.id} />}
             <a
                 href={`/wall/remote/${encodeURIComponent(device.id)}`}
                 className={cn(buttonVariants({ variant: "primary" }), "w-fit gap-2 self-center")}

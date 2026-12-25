@@ -37,6 +37,10 @@ that cannot take it.
   account sends (a file, their screen) opens in `ShowActivity`, a WebView of `/tv-show` on the same instance. The
   page holds a two-minute, single-use ticket from the address fragment, exchanged for a cookie that reads that one
   show; the TV's key never reaches it. Back ends the show. Launchers before versionCode 23 are not offered.
+- **Now playing.** With notification access (the one `GuardRevival` holds), `NowPlayingRun` reads the TV's media
+  sessions and tells `/api/tv/playing` what plays, on change only; while something does, one request is held open
+  for play, pause, seek and stop. Places shows it on that TV's panel to whoever may operate the TV, matched by the
+  TV's LAN address. No notification is read. Settings > Now playing switches it off.
 - **Updates.** A Launcher settings row shows the installed version and the newest on the instance
   (`/api/tv/update`), with Update now; Home checks once a day and only shows a notice. An "Update" on
   `/account/tv` reaches the TV as `updateRequest` on its next `/api/tv/state` poll, which carries the TV's
