@@ -13,6 +13,18 @@ from a game is loaded until a frame opens it. The page's other files are named b
 their content hash and cached for good; the page itself is checked again on every
 load.
 
+## Party games
+
+Quiz, Three in a row, Four in a row and Sea battle are the app's own screens
+(`screens/party`), not framed pages. One state machine (`lib/party/engine.ts`)
+runs them all: the server holds it for games across devices
+(`lib/party/match-store.ts`, in memory, so a restart ends the games in progress)
+and the screen runs it for pass-and-play and against the computer. Phones join at
+`/play/<code>`; the host chooses whether somebody without an account may.
+
+Keyboard and gamepad go through `lib/party/input.ts`: a controller's own button
+mapping is another `InputMapping` passed to `useGameInput`.
+
 ## Embed contract
 
 A game runs in an `<iframe>`. In a call it is sandboxed with `allow-scripts`

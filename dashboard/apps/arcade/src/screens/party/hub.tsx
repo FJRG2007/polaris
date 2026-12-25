@@ -1,0 +1,226 @@
+"use client";
+
+/** A party game's page: how to play it, and the game once chosen. */
+
+import Link from "next/link";
+import { useArcadeT } from "../i18n";
+import { call, type Failure } from "./api";
+import { RemoteMatch } from "./remote-match";
+import { QuizLibrary } from "./quiz-library";
+import type { Level } from "../../lib/party/ai";
+import { useGameInput } from "./use-game-input";
+import { hostUi } from "@polaris/app-host/client";
+import { LocalMatch, type LocalOptions } from "./local-match";
+import type { PartyKind, Quiz } from "../../lib/party/schema";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowLeft, Bot, MonitorSmartphone, Tv, Users } from "lucide-react";
+import { Button, Card, CardBody, SegmentedControl, Switch } from "@polaris/ui";
+
+export type Mode = "screen" | "online" | "local" | "computer";
+
+const ICONS = { screen: Tv, online: MonitorSmartphone, local: Users, computer: Bot };
+const seatKey = (code: string) => `polaris.arcade.host.${code}`;
+const GAME_IDS = {
+    quiz: "quiz",
+    three: "three-in-a-row",
+    four: "four-in-a-row",
+    sea: "sea-battle"
+} as const;
+
+export function PartyHub({
+    kind,
+    together,
+    match
+}: {
+    kind: PartyKind;
+    together: boolean;
+    /** The code of the match this tab opened, after a reload. */
+    match: string | null;
+}) {
+    const t = useArcadeT();
+    const root = useRef<HTMLDivElement>(null);
+    useGameInput(root);
+    const [confirm, confirmNode] = hostUi.confirmDialog.useConfirm();
+    const [remote, setRemote] = useState<{ code: string; token: string } | null>(null);
+    const [local, setLocal] = useState<LocalOptions | null>(null);
+    const [guests, setGuests] = useState(kind === "quiz");
+    const [level, setLevel] = useState<Level>("hard");
+    const [error, setError] = useState<Failure | null>(null);
+    const [busy, setBusy] = useState(false);
+    const game = GAME_IDS[kind];
+
+    const address = useCallback(
+        (code: string | null) =>
+            window.history.replaceState(
+                null,
+                "",
+                code ? `?match=${code}` : window.location.pathname
+            ),
+        []
+    );
+
+    useEffect(() => {
+        const token = match ? sessionStorage.getItem(seatKey(match)) : null;
+        if (match && token) setRemote({ code: match, token });
+    }, [match]);
+
+    const open = async (play: boolean, quizId?: string) => {
+        if (busy) return;
+        setBusy(true);
+        setError(null);
+        const answer = await call<{ code: string; token: string }>("party", "POST", {
+            kind,
+            quizId,
+            play,
+            guests
+        });
+        setBusy(false);
+        if (!answer.ok) return setError(answer.error);
+        sessionStorage.setItem(seatKey(answer.data.code), answer.data.token);
+        address(answer.data.code);
+        setRemote(answer.data);
+    };
+
+    const startLocal = (mode: "local" | "computer", quiz?: Quiz, names?: string[]) => {
+        const computer = mode === "computer";
+        setLocal({
+            kind,
+            quiz,
+            level: computer ? level : undefined,
+            names:
+                names ??
+                (computer
+                    ? [t("party.you"), t("party.computer")]
+                    : [1, 2].map((number) => t("party.playerNumber", { number })))
+        });
+    };
+
+    const leave = async () => {
+        if (remote) {
+            const sure = await confirm({
+                title: t("party.endTitle"),
+                description: t("party.endBody"),
+                confirmLabel: t("party.end"),
+                danger: true
+            });
+            if (!sure) return;
+            void call(`party/${remote.code}`, "DELETE", { token: remote.token });
+            sessionStorage.removeItem(seatKey(remote.code));
+            address(null);
+        }
+        setRemote(null);
+        setLocal(null);
+    };
+
+    const playing = remote !== null || local !== null;
+    const modes: Mode[] =
+        kind === "quiz" ? ["screen", "online", "local"] : ["screen", "online", "local", "computer"];
+
+    return (
+        <div ref={root} className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-6">
+            {confirmNode}
+            <div className="flex min-w-0 flex-wrap items-center gap-3">
+                {playing ? (
+                    <Button variant="ghost" data-back onClick={() => void leave()}>
+                        <ArrowLeft className="h-4 w-4" aria-hidden />
+                        {remote ? t("party.end") : t("party.back")}
+                    </Button>
+                ) : (
+                    <Button asChild variant="ghost">
+                        <Link href="/games" data-back>
+                            <ArrowLeft className="h-4 w-4" aria-hidden />
+                            {t("party.allGames")}
+                        </Link>
+                    </Button>
+                )}
+                <h1 className="min-w-0 flex-[1_1_12rem] truncate text-xl font-semibold">
+                    {t(`games.${game}.name`)}
+                </h1>
+                {!playing && (
+                    <Button asChild variant="outline">
+                        <Link href="/play">{t("party.joinWithCode")}</Link>
+                    </Button>
+                )}
+            </div>
+            <p role="alert" className="text-sm text-danger">
+                {error && t(`party.errors.${error}`)}
+            </p>
+            {remote && <RemoteMatch code={remote.code} token={remote.token} />}
+            {local && <LocalMatch {...local} />}
+            {!playing && (
+                <>
+                    {together ? (
+                        <label className="flex items-center gap-3 text-sm">
+                            <Switch
+                                checked={guests}
+                                onChange={setGuests}
+                                aria-label={t("party.guests")}
+                            />
+                            {t("party.guests")}
+                        </label>
+                    ) : (
+                        <p className="text-sm text-muted-foreground">{t("party.togetherDenied")}</p>
+                    )}
+                    {kind === "quiz" ? (
+                        <QuizLibrary
+                            together={together}
+                            busy={busy}
+                            onOpen={(play, quizId) => void open(play, quizId)}
+                            onLocal={(quiz, names) => startLocal("local", quiz, names)}
+                        />
+                    ) : (
+                        <ul className="grid gap-4 sm:grid-cols-2">
+                            {modes.map((mode) => {
+                                const Icon = ICONS[mode];
+                                const shared = mode === "screen" || mode === "online";
+                                return (
+                                    <li key={mode} className="min-w-0">
+                                        <Card className="h-full">
+                                            <CardBody className="flex h-full min-w-0 flex-col items-start gap-3">
+                                                <Icon className="h-8 w-8" aria-hidden />
+                                                <p className="font-medium">
+                                                    {t(`party.modes.${mode}.title`)}
+                                                </p>
+                                                <p className="flex-1 text-sm text-muted-foreground">
+                                                    {t(`party.modes.${mode}.body`)}
+                                                </p>
+                                                {mode === "computer" && (
+                                                    <SegmentedControl
+                                                        value={level}
+                                                        onValueChange={(value) =>
+                                                            setLevel(value as Level)
+                                                        }
+                                                        options={[
+                                                            {
+                                                                value: "easy",
+                                                                label: t("party.easy")
+                                                            },
+                                                            {
+                                                                value: "hard",
+                                                                label: t("party.hard")
+                                                            }
+                                                        ]}
+                                                    />
+                                                )}
+                                                <Button
+                                                    disabled={shared && (!together || busy)}
+                                                    onClick={() =>
+                                                        mode === "local" || mode === "computer"
+                                                            ? startLocal(mode)
+                                                            : void open(mode === "online")
+                                                    }
+                                                >
+                                                    {t("play")}
+                                                </Button>
+                                            </CardBody>
+                                        </Card>
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    )}
+                </>
+            )}
+        </div>
+    );
+}

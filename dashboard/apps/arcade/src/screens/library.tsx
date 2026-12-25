@@ -66,9 +66,11 @@ export function GamesScreen({ together }: { together: boolean }) {
                                                     {t(`games.${game.id}.name` as never)}
                                                 </p>
                                                 <p className="text-xs text-muted-foreground">
-                                                    {game.multiplayer
-                                                        ? t("multiplayer")
-                                                        : t("solo")}
+                                                    {game.party
+                                                        ? t("party.card")
+                                                        : game.multiplayer
+                                                          ? t("multiplayer")
+                                                          : t("solo")}
                                                 </p>
                                             </div>
                                         </div>

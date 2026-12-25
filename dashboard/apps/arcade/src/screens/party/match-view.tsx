@@ -1,0 +1,96 @@
+"use client";
+
+/**
+ * A match as one viewer sees it, drawn the same however it is played: every
+ * mode hands this the view and a way to send an action.
+ */
+
+import { useArcadeT } from "../i18n";
+import { SeaView } from "./sea-view";
+import { Button } from "@polaris/ui";
+import { GridView } from "./grid-view";
+import { QuizView } from "./quiz-view";
+import { UserMinus } from "lucide-react";
+import { hostUi } from "@polaris/app-host/client";
+import type { Action } from "../../lib/party/schema";
+import type { MatchView } from "../../lib/party/engine";
+
+export interface MatchProps {
+    readonly view: MatchView;
+    readonly send: (action: Action) => void;
+    /** Two people on one device: the board names players instead of saying "you". */
+    readonly shared?: boolean;
+}
+
+/** Where to join, for a match other devices can enter. */
+function Invite({ code }: { code: string }) {
+    const t = useArcadeT();
+    const QRCodeSVG = hostUi.qrCode?.QRCodeSVG;
+    const link = `${window.location.origin}/play/${code}`;
+    return (
+        <div className="flex min-w-0 flex-col items-center gap-3 text-center">
+            <p className="text-5xl font-bold tracking-widest">{code}</p>
+            {QRCodeSVG && (
+                <div className="rounded-md bg-white p-3">
+                    <QRCodeSVG value={link} size={200} />
+                </div>
+            )}
+            <p className="max-w-full break-all text-sm text-muted-foreground">
+                {t("party.scan", { url: link })}
+            </p>
+        </div>
+    );
+}
+
+function Lobby({ view, send, code }: MatchProps & { code?: string }) {
+    const t = useArcadeT();
+    const { host, playerId } = view.you;
+    return (
+        <div className="flex min-w-0 flex-col items-center gap-6">
+            {code && host && <Invite code={code} />}
+            <p className="text-sm text-muted-foreground" aria-live="polite">
+                {!host && view.kind === "quiz" ? t("party.waitingHost") : t("party.waitingPlayers")}
+            </p>
+            <p className="font-medium">{t("party.players", { count: view.players.length })}</p>
+            <ul className="flex max-w-full flex-wrap justify-center gap-2">
+                {view.players.map((player) => (
+                    <li
+                        key={player.id}
+                        className="flex min-w-0 max-w-full items-center gap-1 rounded-md border border-border bg-muted px-3 py-1"
+                    >
+                        <span className="truncate" title={player.name}>
+                            {player.name}
+                        </span>
+                        {host && player.id !== playerId && (
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                aria-label={t("party.remove", { name: player.name })}
+                                title={t("party.remove", { name: player.name })}
+                                onClick={() => send({ type: "kick", playerId: player.id })}
+                            >
+                                <UserMinus className="h-4 w-4" aria-hidden />
+                            </Button>
+                        )}
+                    </li>
+                ))}
+            </ul>
+            {host && view.kind === "quiz" && (
+                <Button
+                    size="lg"
+                    disabled={view.players.length === 0}
+                    onClick={() => send({ type: "start" })}
+                >
+                    {t("party.start")}
+                </Button>
+            )}
+        </div>
+    );
+}
+
+export function MatchBoard({ view, send, shared, code }: MatchProps & { code?: string }) {
+    if (view.phase === "lobby") return <Lobby view={view} send={send} code={code} />;
+    if (view.kind === "quiz") return <QuizView view={view} send={send} />;
+    if (view.kind === "sea") return <SeaView view={view} send={send} shared={shared} />;
+    return <GridView view={view} send={send} shared={shared} />;
+}
