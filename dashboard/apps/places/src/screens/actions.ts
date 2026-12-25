@@ -17,6 +17,7 @@
 
 import type { z } from "zod";
 import { z as zod } from "zod";
+import { dismissBanner } from "../lib/account-dismissals";
 import * as ptz from "../lib/ptz";
 import * as live from "../lib/live";
 import { cookies } from "next/headers";
@@ -2675,4 +2676,13 @@ export async function deleteRoomAction(roomId: string): Promise<{ error?: string
         targetId: String(roomId)
     });
     return {};
+}
+
+/** Put a connection's banner away, for this person on every device of theirs. */
+export async function dismissAccountBannerAction(accountId: string): Promise<{ error?: string }> {
+    const { user, install } = await requireHome("home.read");
+    const result = await guard(async () =>
+        dismissBanner(user.id, install.id, String(accountId).slice(0, 64))
+    );
+    return result.error ? { error: result.error } : {};
 }

@@ -1723,6 +1723,15 @@
         "turnOn": "Activar",
         "removeBody": "Ya no se avisa a nadie de esto. La conversación en la que escribió se queda: lo que contiene pasó de verdad."
     },
+    "deviceOutage": {
+        "one": "{device} ha dejado de responder",
+        "many": "{count} dispositivos{hasPlace, select, yes { en {place}} other {}} no responden",
+        "every": "Ningún dispositivo de {place} responde",
+        "notAnswering": "Sin respuesta: {names}",
+        "more": "y {count} más",
+        "back": "{device} vuelve a responder",
+        "backMany": "{count} dispositivos{hasPlace, select, yes { en {place}} other {}} vuelven a responder"
+    },
     "outage": {
         "every": "{hasPlace, select, yes {Todas las cámaras de {place} han dejado de responder} other {Todas las cámaras han dejado de responder}}",
         "only": "{camera} ha dejado de responder: la única de {total}{hasPlace, select, yes { en {place}} other {}}",
@@ -2213,6 +2222,7 @@
         "channelName": "Encender o apagar {channel} de {name}"
     },
     "devicesView": {
+        "dismissBanner": "Descartar el aviso de {name}",
         "accounts": "Cuentas",
         "noAccountsManage": "Conecta la cuenta de un fabricante, un puente o un hub para traer sus dispositivos.",
         "noAccountsTitle": "Aún no hay cuentas",
