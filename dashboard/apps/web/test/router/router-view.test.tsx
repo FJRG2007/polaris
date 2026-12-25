@@ -20,7 +20,8 @@ vi.mock("@/app/(app)/router/actions", () => ({
 }));
 
 vi.mock("@/app/(app)/router/reads", async () => ({
-    ...(await import("@/app/(app)/router/sites/actions"))
+    ...(await import("@/app/(app)/router/sites/actions")),
+    ...(await import("@/app/(app)/router/actions"))
 }));
 vi.mock("@/app/(app)/router/sites/actions", () => ({
     readSitesAction: vi.fn(async () => ({
