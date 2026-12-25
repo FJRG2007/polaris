@@ -75,8 +75,16 @@ The owner still saw only their own tile on joining.
   answering from the card navigated to the conversation and then waited.
 - The call screen is fetched apart (BUG-0238), and drew nothing while loading.
 
+- Answering could be refused outright. It goes through `startCall`, which asked
+  whether the reader may ring the other person of a one-to-one, so whoever was
+  called by somebody who does not take calls from them (not a friend) got "This
+  person does not take calls from you" and no call. Found by the two-browser
+  test.
+
 ### What was changed
 
+- `startCallAction` no longer asks `mayRing` when the other person holds a seat
+  in the call running there (`onLiveCall`): answering rings nobody.
 - What the live call and voice presence reads answer is kept by conversation
   (`call-known-roster.ts`). On joining, `useSfuCall` hands it out as the roster
   in the same render as the reader's tile, until the real roster of that call
@@ -94,7 +102,8 @@ The owner still saw only their own tile on joining.
 
 ### Verified
 
-- `test/chat/call-known-roster.test.ts` and `test/chat/call-roster-sync.test.ts`.
+- `test/chat/call-known-roster.test.ts`, `test/chat/call-roster-sync.test.ts` and
+  `test/chat/call-answer-allowed.test.ts`.
 - `test/e2e/chat-e2ee/calls.e2e.ts`, in the two-browser chat workflow against a
   real call server: answering from the card and joining a running group call.
 

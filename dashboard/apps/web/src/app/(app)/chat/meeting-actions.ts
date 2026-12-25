@@ -113,9 +113,16 @@ export async function startCallAction(
      *
      * Said as a refusal here rather than only by hiding the button, because a
      * button hidden on one screen is not a rule.
+     *
+     * Not asked when they are already on the call here: answering the person
+     * who rang, or walking back into the call they are in, rings nobody.
      */
     const other = await chat.directCounterpart(user.id, channelId);
-    if (other && !(await mayRing({ id: user.id, isAdmin: user.isAdmin }, other))) {
+    if (
+        other &&
+        !(await meetings.onLiveCall(channelId, other)) &&
+        !(await mayRing({ id: user.id, isAdmin: user.isAdmin }, other))
+    ) {
         // Silenced rather than lost (ledger row 10): no ring, but a line in the
         // conversation says they tried. At most one per caller and conversation
         // in a window, so pressing the button repeatedly cannot fill it.
