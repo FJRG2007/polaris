@@ -385,14 +385,17 @@
             "changed": "That device now reports from a different address than the one you confirmed. Check the list and try again.",
             "clientNoAddress": "This device has no address yet. Wait until it is connected and try again.",
             "clientNoNetwork": "Its address is not in a network with DHCP that Polaris manages. Add the network under Network equipment first.",
-            "clientProtected": "This is the router, an access point or the machine Polaris runs on. Blocking or slowing it would cut the network off.",
+            "clientProtected": "This is the router, an access point or the machine Polaris runs on. Banning or slowing it would cut the network off.",
             "clientAlreadyFixed": "This device already has a fixed address set on the router itself, which Polaris leaves as it is.",
             "clientRefused": "That fixed address is not valid for its network. Check the networks list.",
-            "clientTooMany": "There are too many blocked or limited devices already. Free one first.",
+            "clientTooMany": "There are too many banned or limited devices already. Free one first.",
             "clientSelf": "This is the device you are using. Confirm first to cut it off.",
             "policyMissing": "That policy no longer exists. Reload and try again.",
             "policyTooMany": "There are too many policies already. Delete one first.",
-            "policyName": "Another policy already has that name."
+            "policyName": "Another policy already has that name.",
+            "clientAlreadyOut": "This device is already banned or timed out.",
+            "clientNoClock": "The router's clock could not be read, so nothing would end the time-out. Try again in a moment.",
+            "clientWifiDown": "The Wi-Fi controller did not answer, so the device stays banned. Check that the controller is on and try again."
         },
         "networksHint": "Each network gets its own VLAN, addresses and DHCP on the router, and its Wi-Fi on every access point controller.",
         "networkTitle": "Network",
@@ -692,6 +695,82 @@
             "failed": "The router is ready, but Polaris could not join the networks. Apply again to retry."
         },
         "legUpdate": "Open updates",
+        "starlink": {
+            "title": "Starlink",
+            "description": "The dish, read from its own address on the Starlink router's network.",
+            "stale": "The dish is not answering. Showing what it said {time}.",
+            "state": "State",
+            "states": {
+                "connected": "Connected",
+                "searching": "Searching for satellites"
+            },
+            "uptime": "Uptime",
+            "firmware": "Firmware",
+            "hardware": "Hardware",
+            "obstruction": "Obstruction",
+            "obstructedNow": "blocked now",
+            "latency": "Latency",
+            "drop": "Packets lost",
+            "down": "Download",
+            "up": "Upload",
+            "ethernet": "Ethernet link",
+            "alerts": "Alerts",
+            "noAlerts": "No alerts from the dish.",
+            "alertNames": {
+                "motorsStuck": "Motors stuck",
+                "thermalShutdown": "Shut down from heat",
+                "thermalThrottle": "Slowed by heat",
+                "unexpectedLocation": "Not where it was installed",
+                "mastNotNearVertical": "Mast not upright",
+                "slowEthernetSpeeds": "Slow Ethernet link",
+                "slowEthernetSpeeds100": "Ethernet at 100 Mbps",
+                "roaming": "Roaming",
+                "installPending": "Installation pending",
+                "isHeating": "Melting snow",
+                "powerSupplyThermalThrottle": "Power supply too hot",
+                "isPowerSaveIdle": "Power save idle",
+                "dbfTelemStale": "Stale beam data",
+                "lowMotorCurrent": "Low motor current",
+                "lowerSignalThanPredicted": "Weaker signal than expected",
+                "obstructionMapReset": "Obstruction map reset",
+                "dishWaterDetected": "Water in the dish",
+                "routerWaterDetected": "Water in the router",
+                "upsuRouterPortSlow": "Slow router port",
+                "noEthernetLink": "No Ethernet link"
+            },
+            "outages": "Outages and restarts",
+            "outagesEmpty": "The dish has not recorded an outage since Polaris started watching it.",
+            "outage": "Outage: {cause}",
+            "reboot": "Restarted",
+            "causes": {
+                "unknown": "an unknown cause",
+                "booting": "the dish starting up",
+                "stowed": "the dish being stowed",
+                "thermalShutdown": "overheating",
+                "noSchedule": "no satellite schedule",
+                "noSats": "no satellites in view",
+                "obstructed": "an obstruction",
+                "noDownlink": "no downlink",
+                "noPings": "no replies from Starlink",
+                "actuatorActivity": "the dish moving",
+                "cableTest": "a cable test",
+                "sleeping": "its sleep schedule",
+                "skySearch": "searching the sky",
+                "inhibitRf": "transmission being inhibited"
+            },
+            "span": {
+                "seconds": "{seconds} s",
+                "minutes": "{minutes} min",
+                "minutesSeconds": "{minutes} min {seconds} s",
+                "hours": "{hours} h",
+                "hoursMinutes": "{hours} h {minutes} min",
+                "days": "{days} d",
+                "daysHours": "{days} d {hours} h"
+            },
+            "mbps": "{value} Mbps",
+            "ms": "{value} ms",
+            "percent": "{value}%"
+        },
         "system": {
             "title": "System",
             "tabs": {
@@ -987,14 +1066,45 @@
                 "devices": "Connected devices",
                 "disconnect": "Disconnect everyone",
                 "changePassword": "Change password",
-                "delete": "Delete network"
+                "delete": "Delete network",
+                "export": "Export"
             },
             "reasons": {
+                "unsaved": "The router does not have it yet",
                 "noPassword": "Retype the password in Edit first",
                 "full": "The router has the most networks it can take",
                 "off": "The network is switched off",
                 "places": "Places uses this network",
                 "busy": "A change is being applied"
+            }
+        },
+        "file": {
+            "menu": "Import and export",
+            "import": "Import",
+            "exportAll": "Export all",
+            "exported": "Saved to a file, without passwords"
+        },
+        "import": {
+            "title": "Import Wi-Fi networks",
+            "body": "Pick a file exported from Polaris. It never holds passwords, so set one for each network.",
+            "choose": "Choose file",
+            "include": "Import {name}",
+            "renamed": "That name is taken here, so it comes in under this one.",
+            "moved": "Its VLAN or subnet is taken here, so it gets free ones and loses its fixed addresses.",
+            "noRoom": "Its VLAN or subnet is taken here and no free one is left, so it cannot come in.",
+            "groupsLost": {
+                "some": "Some of its access point groups were not found here, so it leaves those out.",
+                "all": "Its access point groups were not found here, so every access point will broadcast it."
+            },
+            "hadPortal": "Its guest portal is not in the file. Anyone who joins skips it until you set it up again.",
+            "checking": "Checking access point groups",
+            "groupsUnread": "The Wi-Fi controller did not answer, so it is not known which access points these networks belong on. Try again, or switch off the ones limited to some access points.",
+            "confirm": "{count, plural, =0 {Import} one {Import # network} other {Import # networks}}",
+            "problems": {
+                "notOurs": "This is not a Wi-Fi file exported from Polaris.",
+                "newer": "This file comes from a newer Polaris. Update this one first.",
+                "invalid": "This file has settings that are not valid.",
+                "invalidNamed": "The network {name} in this file has settings that are not valid."
             }
         }
     },
@@ -1056,7 +1166,7 @@
         "noRouterBody": "Add one under Network equipment and its devices appear here.",
         "goEquipment": "Network equipment",
         "limited": "The router would not share every list, so some devices or details may be missing.",
-        "blockedBadge": "Blocked",
+        "blockedBadge": "Banned",
         "limitedBadge": "Limited",
         "actions": {
             "title": "Actions",
@@ -1065,12 +1175,12 @@
             "nameHint": "Kept in Polaris and shown wherever this device appears.",
             "save": "Save",
             "saved": "Saved",
-            "block": "Block device",
-            "unblock": "Unblock device",
-            "blockTitle": "Block this device?",
-            "blockBody": "It will not reach the internet, the router or other networks until you unblock it. Devices on the same switch can still talk to each other.",
-            "blocked": "Device blocked",
-            "unblocked": "Device unblocked",
+            "block": "Ban device",
+            "unblock": "Unban device",
+            "blockTitle": "Ban this device?",
+            "blockBody": "It loses the internet, the router and other networks until you unban it. It also cannot rejoin a Wi-Fi run by your UniFi controller. On a cable or any other Wi-Fi, it can still talk to devices on the same network.",
+            "blocked": "Device banned",
+            "unblocked": "Device unbanned",
             "fixedMake": "Make address fixed",
             "fixedRelease": "Release address",
             "fixedMade": "The address is now fixed",
@@ -1165,11 +1275,17 @@
             "iot": "Smart device",
             "unknown": "Unknown device"
         },
+        "wifiMissed": {
+            "title": "The Wi-Fi controller did not apply it",
+            "banned": "The router has banned the device, but it may still join the Wi-Fi. Once the controller works again, unban it and ban it again.",
+            "unbanned": "The router lets the device through, but the Wi-Fi may still turn it away. Once the controller works again, ban it and unban it again."
+        },
         "self": {
             "title": "This is the device you are using",
-            "blockBody": "Blocking it cuts you off from the network, and Polaris with it if it is reached through this router. Only continue if you can undo it from somewhere else.",
+            "blockBody": "Banning it cuts you off from the network, and Polaris with it if it is reached through this router. Only continue if you can undo it from somewhere else.",
             "restrictBody": "This restriction applies to the device you are using right now. You may lose your connection while it is active.",
-            "confirm": "Apply anyway"
+            "confirm": "Apply anyway",
+            "kickBody": "You will be disconnected for a moment, and Polaris with it if it is reached through this router."
         },
         "access": {
             "title": "Access",
@@ -1190,7 +1306,7 @@
             "scopeHints": {
                 "internet": "No internet. The local network still works.",
                 "destinations": "The addresses below cannot be reached. Everything else works.",
-                "everything": "Nothing is reached through the router, like a block that can follow a schedule."
+                "everything": "Nothing is reached through the router, like a ban that can follow a schedule."
             },
             "destinations": "Addresses to block",
             "destinationsHint": "IPv4 addresses or ranges, up to 8, one per line. Traffic over IPv6 is not matched.",
@@ -1249,6 +1365,46 @@
             "deleteTitle": "Delete {name}?",
             "deleteBody": "{count, plural, one {# device loses} other {# devices lose}} its restriction and speed limit.",
             "deleted": "The policy was deleted"
+        },
+        "kick": {
+            "action": "Kick device",
+            "title": "Kick {name}?",
+            "body": "It is disconnected now and can come back by itself.",
+            "confirm": "Kick device",
+            "offline": "It is not connected",
+            "done": {
+                "wifi": "Kicked from the Wi-Fi. It can rejoin.",
+                "minute": "Cut off for a minute, then it is let back in."
+            }
+        },
+        "timeout": {
+            "action": "Time out",
+            "end": "End time-out",
+            "badge": "Timed out",
+            "until": "Timed out until {when}",
+            "title": "Time out {name}",
+            "body": "It has no internet and reaches no other network until the time is up. The router lets it back in, even with Polaris off.",
+            "length": "For how long",
+            "own": "Other",
+            "unit": "Unit",
+            "bad": "Use a whole number, up to a year.",
+            "confirm": "Time out",
+            "done": "Device timed out",
+            "ended": "Time-out ended",
+            "self": "This is the device you are using. You lose the connection, and maybe Polaris, until the time is up.",
+            "usual": {
+                "1": "1 minute",
+                "5": "5 minutes",
+                "10": "10 minutes",
+                "60": "1 hour",
+                "1440": "1 day",
+                "10080": "1 week"
+            },
+            "units": {
+                "minutes": "Minutes",
+                "hours": "Hours",
+                "days": "Days"
+            }
         }
     },
     "portal": {
@@ -1291,6 +1447,9 @@
         "count": "How many",
         "timeLimit": "Time online",
         "dataLimit": "Data",
+        "devices": "Devices",
+        "devicesHint": "Online at the same time with one code.",
+        "upToDevices": "up to {count} devices",
         "noLimit": "No limit",
         "validFor": "Valid for",
         "validForHint": "Days from now the code can still be entered.",
@@ -1304,20 +1463,21 @@
         "code": "code",
         "validUntil": "until {date}",
         "revoke": "Revoke",
-        "revokeVoucherTitle": "Revoke this code?",
-        "revokeVoucherBody": "It stops working and anyone online with it is disconnected.",
+        "revokeVoucherTitle": "Revoke codes ({count})?",
+        "revokeVoucherBody": "They stop working and anyone online with them is disconnected.",
         "status": {
             "unused": "Unused",
-            "used": "Used",
+            "used": "In use",
             "expired": "Expired",
             "revoked": "Revoked",
-            "scheduled": "Not started"
+            "scheduled": "Not started",
+            "spent": "Used up"
         },
         "sessionsUnreachable": "The router did not answer, so who is online cannot be shown.",
         "noSessions": "Nobody is online through the portal.",
         "endSession": "Disconnect",
         "endSessionTitle": "Disconnect this device?",
-        "endSessionBody": "It goes offline and its code or registration stops working.",
+        "endSessionBody": "It goes offline and its code or registration stops working, on every device using it.",
         "noGuests": "Nobody has registered yet.",
         "endGuest": "End access",
         "endGuestTitle": "End this guest's access?",
@@ -1329,9 +1489,12 @@
         "errors": {
             "invalid": "Check the highlighted fields.",
             "gone": "That network no longer has a portal. Reload to see the current list.",
+            "badDevices": "Use a whole number from 1 to {max}.",
             "badLength": "Use a length of at least 1 minute.",
             "sourceUnread": "That source could not be read. Try again in a moment.",
-            "badStart": "Pick a valid start."
+            "badStart": "Pick a valid start.",
+            "badContact": "Enter an email or a phone number.",
+            "badDays": "Use a whole number of days."
         },
         "access": "Who can get in",
         "accesses": {
@@ -1369,7 +1532,51 @@
         "startsOn": "from {date}",
         "slotsFrom": "Make a code for each upcoming time slot of {name}, valid from its start to its end.",
         "slotsMake": "Make codes",
-        "slotsMade": "{count, plural, one {# code made} other {# codes made}}"
+        "slotsMade": "{count, plural, one {# code made} other {# codes made}}",
+        "assignedTo": "Assigned to",
+        "contact": "Email or phone",
+        "back": "Back",
+        "save": "Save",
+        "edit": "Edit",
+        "search": "Search codes, people or notes",
+        "allStatuses": "All statuses",
+        "selectAll": "Select all",
+        "selectNamed": "Select {code}",
+        "selection": "Selected codes",
+        "noMatch": "No code matches.",
+        "exportCsv": "Export CSV",
+        "copy": "Copy",
+        "copied": "Codes copied: {count}.",
+        "nothingToPrint": "None of the chosen codes still works.",
+        "tooMany": "Choose at most {max} codes at a time.",
+        "extendDays": "Days to add",
+        "deleteVoucherTitle": "Delete codes ({count})?",
+        "deleteVoucherBody": "Their records are removed for good and anyone online with them is disconnected.",
+        "columns": {
+            "code": "Code",
+            "status": "Status",
+            "time": "Time",
+            "expires": "Valid until",
+            "created": "Created",
+            "actions": "Actions"
+        },
+        "csv": {
+            "usedMinutes": "Minutes used",
+            "limitMinutes": "Minute limit",
+            "usedMegabytes": "MB used",
+            "limitMegabytes": "MB limit"
+        },
+        "bulk": {
+            "extend": "Extend",
+            "note": "Set note",
+            "assign": "Assign"
+        },
+        "editTitle": {
+            "extend": "Extend codes ({count})",
+            "note": "Note for codes ({count})",
+            "assign": "Assign codes ({count})",
+            "edit": "Edit this code"
+        }
     },
     "ipServices": {
         "errors": {
@@ -1695,6 +1902,98 @@
                 "tooLong": "That is too long.",
                 "badText": "That contains characters that are not allowed."
             }
+        }
+    },
+    "tools": {
+        "intro": "Run checks from the router itself: reach a host, follow its route, watch an interface, see who is using it, and wake a device.",
+        "router": "Router",
+        "noRouter": "No MikroTik router yet",
+        "noRouterBody": "Add a MikroTik router under Network equipment to run these tools from it.",
+        "goEquipment": "Add a router",
+        "panels": {
+            "label": "Which tool",
+            "ping": "Ping",
+            "traceroute": "Traceroute",
+            "traffic": "Traffic",
+            "torch": "Top talkers",
+            "wake": "Wake on LAN"
+        },
+        "target": "Host or address",
+        "targetPlaceholder": "example.test or 10.0.0.1",
+        "count": "Probes",
+        "maxHops": "Max hops",
+        "source": "Leave from",
+        "sourceAuto": "Router's choice",
+        "sourceInterface": "Interface {name}",
+        "sourceAddress": "{address} on {interface}",
+        "interface": "Interface",
+        "run": "Run",
+        "running": "Running",
+        "stop": "Stop",
+        "noAnswer": "No response",
+        "ms": "{value} ms",
+        "ping": {
+            "empty": "Nothing run yet. Type a host and press Run.",
+            "summary": "{received} of {sent} answered, {loss}% lost.",
+            "rtt": "Round trip {min} / {avg} / {max} ms.",
+            "seq": "#",
+            "host": "From",
+            "time": "Time",
+            "ttl": "TTL"
+        },
+        "trace": {
+            "empty": "Nothing run yet. Type a host and press Run.",
+            "none": "The router returned no hops.",
+            "hop": "Hop",
+            "address": "Address",
+            "loss": "Loss",
+            "last": "Last",
+            "avg": "Average",
+            "best": "Best",
+            "worst": "Worst"
+        },
+        "traffic": {
+            "hint": "Updates every 2 seconds while this page is open.",
+            "rx": "Received",
+            "tx": "Sent"
+        },
+        "graphing": {
+            "on": "The router is graphing its interfaces",
+            "onBody": "Graphed: {interfaces}. Its stored history stays on the router; the charts above show this visit.",
+            "off": "Graphing is not enabled on the router",
+            "offBody": "Turn it on so the router starts keeping interface history of its own.",
+            "enable": "Turn on graphing",
+            "enableTitle": "Turn on graphing?",
+            "enableBody": "The router will start graphing every interface in its memory. Its graphs page opens only from private networks, such as your LAN or VPN.",
+            "enabled": "Graphing is on."
+        },
+        "torch": {
+            "seconds": "Seconds",
+            "empty": "Nothing run yet. Pick an interface and press Run.",
+            "none": "No traffic was seen on that interface.",
+            "source": "From",
+            "destination": "To",
+            "protocol": "Protocol",
+            "sent": "Sent",
+            "received": "Received"
+        },
+        "wake": {
+            "search": "Search by name, address or MAC",
+            "none": "No devices match.",
+            "send": "Wake up",
+            "sent": "Wake-up sent to {name}.",
+            "noInterface": "The router has not learned which port this device is on."
+        },
+        "errors": {
+            "badTarget": "Type a host name or an IP address.",
+            "badCount": "Choose between 1 and 10 probes.",
+            "badHops": "Choose between 1 and {max} hops.",
+            "badTimeout": "That wait is out of range.",
+            "tooLong": "That would take too long. Use fewer hops.",
+            "badSource": "That source address is not valid.",
+            "badInterface": "That interface name is not valid.",
+            "badSeconds": "Choose between 1 and 10 seconds.",
+            "badMac": "That MAC address is not valid."
         }
     }
 }

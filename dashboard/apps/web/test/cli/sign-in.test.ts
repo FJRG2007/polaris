@@ -98,8 +98,9 @@ vi.mock("@/lib/device-sessions/sessions", () => ({
     }
 }));
 
-const { answerCliSignIn, claimCliSignIn, cliOs, describeCliSignIn, endCliSignIn, openCliSignIn } =
+const { answerCliSignIn, claimCliSignIn, describeCliSignIn, endCliSignIn, openCliSignIn } =
     await import("@/lib/cli/sign-in");
+const { cliOs } = await import("@/lib/device-sessions/client-os");
 
 const { deviceKeyFor } = await import("@/lib/device-sessions/device-key");
 
@@ -421,6 +422,11 @@ it("names the system from the CLI's user-agent, and from a browser's otherwise",
     expect(cliOs("polaris-streamdeck/0.1.0 (darwin; arm64; node 24.0.0)")).toBe("macOS");
     expect(cliOs("polaris-companion/0.1.0 (linux; x64; node 22.20.0)")).toBe("Linux");
     expect(cliOs("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)")).toBe("macOS");
+    // Polaris Terminal names its system the way Rust does.
+    expect(cliOs("polaris-terminal/v0.2026.11.29.20.57.oss_00 (windows; x86_64)")).toBe("Windows");
+    expect(cliOs("polaris-terminal/v0.2026.11.29.20.57.oss_00 (macos; aarch64)")).toBe("macOS");
+    expect(cliOs("polaris-terminal/dev (linux; x86_64)")).toBe("Linux");
+    expect(cliOs(null)).toBe("Unknown OS");
 });
 
 describe("a sign-in that reports its device", () => {

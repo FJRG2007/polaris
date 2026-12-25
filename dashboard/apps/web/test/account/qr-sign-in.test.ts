@@ -37,6 +37,8 @@ let rows: DeviceRow[] = [];
 let hasPin = true;
 let pinAccepted = true;
 let throttled = false;
+/** Whether the scanning session itself still owes a key sign-in. */
+let approverOwesKey = false;
 /** Every call the flow made, in order, so the sequence can be asserted. */
 let calls: string[] = [];
 /** What the approved sign-in was told about the device that let it in. */
@@ -128,9 +130,20 @@ vi.mock("@/lib/domain-service", () => ({ appBaseUrl: async () => "https://polari
 vi.mock("@/lib/rate-limit-service", () => ({
     rateLimit: async () => ({ ok: !throttled, retryAfterMs: 900_000 })
 }));
+vi.mock("@/lib/instance-security", () => ({
+    owesPhishingResistantSignIn: async (_userId: string, sessionId: string) => {
+        calls.push(`owes:${sessionId}`);
+        return approverOwesKey;
+    }
+}));
 
-const { decideSignInCode, describeSignInCode, listQrSignInAnswers, openSignInCode, redeemSignInCode } =
-    await import("../../src/lib/qr-sign-in-service");
+const {
+    decideSignInCode,
+    describeSignInCode,
+    listQrSignInAnswers,
+    openSignInCode,
+    redeemSignInCode
+} = await import("../../src/lib/qr-sign-in-service");
 
 /** A code waiting on a decision, unclaimed unless a holder is named. */
 function waiting(overrides: Partial<DeviceRow> = {}): DeviceRow {
@@ -153,6 +166,7 @@ beforeEach(() => {
     hasPin = true;
     pinAccepted = true;
     throttled = false;
+    approverOwesKey = false;
     calls = [];
     authorizer = null;
     audits = [];
@@ -204,11 +218,15 @@ describe("what the person answering is shown", () => {
 
 describe("allowing a sign-in", () => {
     it("goes through on the right PIN", async () => {
-        const result = await decideSignInCode(OWNER, PHONE, { userCode: "ABCD1234", approve: true, pin: "1234" });
+        const result = await decideSignInCode(OWNER, PHONE, {
+            userCode: "ABCD1234",
+            approve: true,
+            pin: "1234"
+        });
         expect(result.error).toBeUndefined();
         // The note comes before the answer: the browser holding the code is
         // polling, so answering it can hand over a session on the very next poll.
-        expect(calls).toEqual(["pin", "claim", "authorizer", "approve"]);
+        expect(calls).toEqual(["pin", `owes:${PHONE}`, "claim", "authorizer", "approve"]);
     });
 
     // The session this opens is written on the other device's next request, which
@@ -233,28 +251,59 @@ describe("allowing a sign-in", () => {
 
     it("refuses an account that has never set a PIN, and says where to set one", async () => {
         hasPin = false;
-        const result = await decideSignInCode(OWNER, PHONE, { userCode: "ABCD1234", approve: true, pin: "1234" });
+        const result = await decideSignInCode(OWNER, PHONE, {
+            userCode: "ABCD1234",
+            approve: true,
+            pin: "1234"
+        });
         expect(result.error).toContain("PIN");
         expect(calls).not.toContain("approve");
     });
 
     it("refuses a wrong PIN without answering the code", async () => {
         pinAccepted = false;
-        const result = await decideSignInCode(OWNER, PHONE, { userCode: "ABCD1234", approve: true, pin: "9999" });
+        const result = await decideSignInCode(OWNER, PHONE, {
+            userCode: "ABCD1234",
+            approve: true,
+            pin: "9999"
+        });
         expect(result.error).toBe("That PIN is not right.");
         expect(calls).toEqual(["pin"]);
     });
 
     it("stops guessing once the attempts run out, before the PIN is even checked", async () => {
         throttled = true;
-        const result = await decideSignInCode(OWNER, PHONE, { userCode: "ABCD1234", approve: true, pin: "1234" });
+        const result = await decideSignInCode(OWNER, PHONE, {
+            userCode: "ABCD1234",
+            approve: true,
+            pin: "1234"
+        });
         expect(result.error).toContain("Too many attempts");
         expect(calls).toEqual([]);
     });
 
+    // Under an instance that requires a key, the session this lets in counts as
+    // a key sign-in, so only a session that met the requirement may give it.
+    it("refuses an approval from a session that has not signed in with a key", async () => {
+        approverOwesKey = true;
+        const result = await decideSignInCode(OWNER, PHONE, {
+            userCode: "ABCD1234",
+            approve: true,
+            pin: "1234"
+        });
+        expect(result.error).toContain("passkey or security key");
+        expect(calls).not.toContain("claim");
+        expect(calls).not.toContain("approve");
+        expect(authorizer).toBeNull();
+    });
+
     it("will not answer a code claimed by another account", async () => {
         rows = [waiting({ userId: STRANGER })];
-        const result = await decideSignInCode(OWNER, PHONE, { userCode: "ABCD1234", approve: true, pin: "1234" });
+        const result = await decideSignInCode(OWNER, PHONE, {
+            userCode: "ABCD1234",
+            approve: true,
+            pin: "1234"
+        });
         expect(result.error).toContain("no longer valid");
         expect(calls).toEqual([]);
     });
@@ -262,7 +311,11 @@ describe("allowing a sign-in", () => {
 
 describe("refusing a sign-in", () => {
     it("costs no PIN - it only ever closes a door", async () => {
-        const result = await decideSignInCode(OWNER, PHONE, { userCode: "ABCD1234", approve: false, pin: "" });
+        const result = await decideSignInCode(OWNER, PHONE, {
+            userCode: "ABCD1234",
+            approve: false,
+            pin: ""
+        });
         expect(result.error).toBeUndefined();
         expect(calls).toEqual(["claim", "deny"]);
     });

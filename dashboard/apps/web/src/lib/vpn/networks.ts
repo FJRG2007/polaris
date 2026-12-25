@@ -94,14 +94,19 @@ export function firstHost(cidr: string): string {
     return range ? numberToIpv4(range.base + 1) : "";
 }
 
-/** The first /24 of 10.77.0.0/16 no network uses, offered in the form. Far from the
- *  192.168.x.x every operator's router hands out, so a new line never collides. */
-export function suggestCidr(taken: readonly string[]): string {
+/** The first /24 of 10.77.0.0/16 that `clashes` does not refuse, or "" when none is left.
+ *  Far from the 192.168.x.x every operator's router hands out, so a new line never collides. */
+export function freeCidr(clashes: (cidr: string) => boolean): string {
     for (let block = 0; block < 256; block += 1) {
         const cidr = `10.77.${block}.0/24`;
-        if (!taken.some((other) => cidrsOverlap(cidr, other))) return cidr;
+        if (!clashes(cidr)) return cidr;
     }
     return "";
+}
+
+/** The first of those subnets no network uses, offered in the form. */
+export function suggestCidr(taken: readonly string[]): string {
+    return freeCidr((cidr) => taken.some((other) => cidrsOverlap(cidr, other)));
 }
 
 /** The most a Wi-Fi name can hold, in bytes rather than characters. */

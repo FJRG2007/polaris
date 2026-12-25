@@ -48,15 +48,15 @@ export function RepoMemorySection({ repoFullName }: { repoFullName: string }) {
 
     return (
         <div className="space-y-1">
-            <p className="text-sm font-medium">{t("repoMemory.title")}</p>
-            <p className="text-xs text-muted-foreground">{t("repoMemory.hint")}</p>
+            <p className="text-[0.8125rem] font-medium">{t("repoMemory.title")}</p>
+            <p className="text-[0.6875rem] text-muted-foreground">{t("repoMemory.hint")}</p>
             {summary === undefined ? (
                 <Skeleton className="h-8 w-full" />
             ) : empty ? (
-                <p className="text-sm text-muted-foreground">{t("repoMemory.empty")}</p>
+                <p className="text-[0.8125rem] text-muted-foreground">{t("repoMemory.empty")}</p>
             ) : (
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <p className="min-w-0 flex-[1_1_16rem] truncate text-sm" title={summary!.files.map((file) => file.path).join("\n")}>
+                    <p className="min-w-0 flex-[1_1_16rem] truncate text-[0.8125rem]" title={summary!.files.map((file) => file.path).join("\n")}>
                         {t("repoMemory.summary", {
                             count: summary!.files.length,
                             size: kilobytes(summary!.bytes),
@@ -79,7 +79,7 @@ export function RepoMemorySection({ repoFullName }: { repoFullName: string }) {
                     )}
                 </div>
             )}
-            {error ? <p className="text-xs text-danger">{error}</p> : null}
+            {error ? <p className="text-[0.6875rem] text-danger">{error}</p> : null}
         </div>
     );
 }

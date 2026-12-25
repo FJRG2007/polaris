@@ -16,6 +16,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import * as core from "@/lib/vault/totp-browser";
 import { otpauthUri, totpCode, totpKey, totpRemaining } from "@/lib/vault/totp-browser";
 import { writeClipboardText } from "@polaris/ui/clipboard";
+import { usePhone } from "@/components/use-phone";
 
 /**
  * The seconds left, as a ring that empties.
@@ -131,6 +132,7 @@ export function TotpCode({
     const [remaining, setRemaining] = useState(30);
     const t = useTranslations("vault");
     const [copied, setCopied] = useState(false);
+    const phone = usePhone();
 
     useEffect(() => {
         let live = true;
@@ -157,26 +159,45 @@ export function TotpCode({
         );
     }
 
+    const shown = (
+        <>
+            <span className="block text-xs text-muted-foreground">{t("totp.label")}</span>
+            <span className="block font-mono text-sm tracking-widest max-sm:text-2xl">
+                {code.slice(0, 3)} {code.slice(3)}
+            </span>
+        </>
+    );
+    const copyCode = () =>
+        void writeClipboardText(code).then(
+            () => {
+                setCopied(true);
+                window.setTimeout(() => setCopied(false), 2000);
+            },
+            () => undefined
+        );
+
     return (
         <div className="flex flex-col gap-2">
             <div className="flex items-center gap-2">
-                <div className="min-w-0 flex-1">
-                    <span className="text-xs text-muted-foreground">{t("totp.label")}</span>
-                    <p className="font-mono text-sm tracking-widest">
-                        {code.slice(0, 3)} {code.slice(3)}
-                    </p>
-                </div>
+                {phone ? (
+                    <button
+                        type="button"
+                        onClick={copyCode}
+                        aria-label={t("totp.copyLabel")}
+                        className="min-w-0 flex-1 text-start"
+                    >
+                        {shown}
+                    </button>
+                ) : (
+                    <div className="min-w-0 flex-1">{shown}</div>
+                )}
                 <CountdownRing remaining={remaining} of={core.parseTotp(value)?.period ?? 30} />
                 <Button
                     size="icon"
                     variant="ghost"
                     title={t("totp.copy")}
                     aria-label={t("totp.copyLabel")}
-                    onClick={async () => {
-                        await writeClipboardText(code);
-                        setCopied(true);
-                        window.setTimeout(() => setCopied(false), 2000);
-                    }}
+                    onClick={copyCode}
                 >
                     {copied ? (
                         <Check className="size-4 text-success" />

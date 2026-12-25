@@ -63,7 +63,9 @@ export function pollRoute<Q extends z.ZodTypeAny>(
 export function actionRoute<B extends z.ZodTypeAny>(
     body: B,
     run: (input: z.infer<B>) => Promise<unknown>,
-    options: { signedIn?: boolean } = {}
+    /** `maxBody`: the most bytes the body may have, for a route that carries
+     *  a document rather than a press (a note's text); 64 KiB otherwise. */
+    options: { signedIn?: boolean; maxBody?: number } = {}
 ): (request: Request) => Promise<Response> {
     return async (request) => {
         // i18n-ignore: status bodies no screen shows; the caller says it failed
@@ -75,7 +77,7 @@ export function actionRoute<B extends z.ZodTypeAny>(
         const text = await request.text().catch(() => "");
         let json: unknown = null;
         try {
-            json = text.length <= MAX_ACTION_BODY ? JSON.parse(text) : null;
+            json = text.length <= (options.maxBody ?? MAX_ACTION_BODY) ? JSON.parse(text) : null;
         } catch {
             json = null;
         }

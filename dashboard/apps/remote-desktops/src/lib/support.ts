@@ -110,7 +110,11 @@ function isUniqueViolation(caught: unknown): boolean {
  */
 export async function createSupportCode(
     user: SessionUser,
-    input: { readonly role: SupportRole; readonly mode: "view" | "control" },
+    input: {
+        readonly role: SupportRole;
+        readonly mode: "view" | "control";
+        readonly origin?: "code" | "call";
+    },
     now = new Date()
 ): Promise<IssuedSupportCode> {
     asThemselves(user);
@@ -159,7 +163,7 @@ export async function createSupportCode(
                 action: "remote-desktops.support.code",
                 targetType: "SupportSession",
                 targetId: session.id,
-                metadata: { role: input.role, mode: input.mode },
+                metadata: { role: input.role, mode: input.mode, origin: input.origin ?? "code" },
                 orgId: shelf.orgId ?? undefined
             });
             return {

@@ -304,3 +304,7 @@ For a freeze, collect `chrome://webrtc-internals` (or the desktop app's equivale
 sender while sharing: `framesEncoded` and `frameWidth` per `outbound-rtp`, the
 `media-source` frames, and `qualityLimitationReason`. Also note whether the game
 runs in exclusive fullscreen.
+
+## Related
+
+- [BUG-0446](BUG-0446-screen-share-one-fps-over-relay.md): a relayed share at one frame a second.

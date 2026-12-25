@@ -461,7 +461,7 @@ export function ItemDialog({
 
     return (
         <Dialog open={item !== null} onOpenChange={(open) => !open && (scanning ? setScanning(false) : onClose())}>
-            <DialogContent>
+            <DialogContent phone="full" className="max-sm:flex max-sm:flex-col">
                 {/* The scanner takes this dialog's place while it runs: one modal at a time. */}
                 {scanning ? (
                     <div className="flex flex-col gap-4">
@@ -491,7 +491,7 @@ export function ItemDialog({
                     <DialogDescription>{t("item.description")}</DialogDescription>
                 </DialogHeader>
 
-                <div className="flex max-h-[65vh] flex-col gap-3 overflow-y-auto overscroll-contain pe-1">
+                <div className="flex max-h-[65vh] flex-col gap-3 overflow-y-auto overscroll-contain pe-1 max-sm:max-h-none max-sm:min-h-0 max-sm:flex-1 max-sm:[&_button]:min-h-11 max-sm:[&_input]:min-h-11">
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <label className="flex min-w-0 flex-col gap-1 text-sm">
                             {t("item.kind")}

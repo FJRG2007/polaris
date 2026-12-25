@@ -21,7 +21,7 @@ import { useEffect, useState } from "react";
 import { SafetyNumberView } from "./safety-number";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useSealedChatActive } from "./sealed-active";
-import { publicUnsealed, sealsSendsIn } from "@/lib/chat/e2ee/sealed-chat";
+import { onSealingChanged, publicUnsealed, sealsSendsIn } from "@/lib/chat/e2ee/sealed-chat";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@polaris/ui";
 
 /** The one other person of a one-to-one conversation, when it is one. */
@@ -35,14 +35,19 @@ export function useConversationSealed(channelId: string): boolean {
     useEffect(() => {
         if (!active) return;
         let live = true;
-        sealsSendsIn(channelId).then(
-            (sealed) => {
-                if (live) setAnswer({ channelId, sealed });
-            },
-            () => undefined
-        );
+        const ask = () =>
+            sealsSendsIn(channelId).then(
+                (sealed) => {
+                    if (live) setAnswer({ channelId, sealed });
+                },
+                () => undefined
+            );
+        void ask();
+        // Sealed (or opened) while this is on screen: asked again, not kept until a reload.
+        const stop = onSealingChanged((changed) => void (changed === channelId && ask()));
         return () => {
             live = false;
+            stop();
         };
     }, [active, channelId]);
 
@@ -60,11 +65,15 @@ export function useConversationPublic(channelId: string): boolean {
     useEffect(() => {
         if (!active) return;
         let live = true;
-        void publicUnsealed(channelId).then((open) => {
-            if (live) setAnswer({ channelId, open });
-        });
+        const ask = () =>
+            void publicUnsealed(channelId).then((open) => {
+                if (live) setAnswer({ channelId, open });
+            });
+        ask();
+        const stop = onSealingChanged((changed) => changed === channelId && ask());
         return () => {
             live = false;
+            stop();
         };
     }, [active, channelId]);
 

@@ -14,6 +14,7 @@ import type { SpaceAccess, TaskScope } from "./access";
 import { grantedSubjects } from "@/lib/access/grants";
 import { forgetSubject } from "@/lib/access/forget";
 import { TaskRefusal, folderMoveRefusal } from "./refusal";
+import { statusNameKey } from "./status-name";
 
 // ---------------------------------------------------------------------------
 // The sidebar tree
@@ -325,8 +326,14 @@ export async function deleteSpace(spaceId: string): Promise<void> {
         prisma.task.findMany({ where: { spaceId }, select: { id: true } })
     ]);
     await prisma.taskSpace.delete({ where: { id: spaceId } });
-    await forgetSubject("task.task", tasks.map((task) => task.id));
-    await forgetSubject("task.folder", folders.map((folder) => folder.id));
+    await forgetSubject(
+        "task.task",
+        tasks.map((task) => task.id)
+    );
+    await forgetSubject(
+        "task.folder",
+        folders.map((folder) => folder.id)
+    );
     await forgetSubject("task.space", spaceId);
 }
 
@@ -875,7 +882,10 @@ export async function updateList(
 export async function deleteList(listId: string): Promise<void> {
     const tasks = await prisma.task.findMany({ where: { listId }, select: { id: true } });
     await prisma.taskList.delete({ where: { id: listId } });
-    await forgetSubject("task.task", tasks.map((task) => task.id));
+    await forgetSubject(
+        "task.task",
+        tasks.map((task) => task.id)
+    );
 }
 
 export interface ListDetail {
@@ -963,6 +973,37 @@ export async function listStatusesFor(
     return statuses;
 }
 
+/**
+ * Refuse a status name the space already uses.
+ *
+ * Two columns called "Done" and "done" are a board nobody can read, and the
+ * dialog's own check is only as good as the list it was drawn with - a second
+ * tab, or a call that never went through the dialog, gets past it. A space holds
+ * a handful of statuses, so they are read whole and compared here rather than
+ * in a query that could not trim.
+ */
+type StatusTx = Pick<typeof prisma, "$executeRaw" | "taskStatus">;
+
+async function refuseTakenStatusName(
+    tx: StatusTx,
+    spaceId: string,
+    name: string,
+    exceptId?: string
+): Promise<void> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`polaris.tasks.status-name:${spaceId}`}))`;
+    const wanted = statusNameKey(name);
+    const statuses = await tx.taskStatus.findMany({
+        where: { spaceId },
+        select: { id: true, name: true }
+    });
+    const own = exceptId ? statuses.find((status) => status.id === exceptId) : undefined;
+    if (own && statusNameKey(own.name) === wanted) return;
+    const taken = statuses.find(
+        (status) => status.id !== exceptId && statusNameKey(status.name) === wanted
+    );
+    if (taken) throw new TaskRefusal("refusals.statusNameTaken", { name: taken.name });
+}
+
 /** Add a status to a space, and say which one it is: a status created from a
  *  task's own menu is meant to be put on that task straight away. */
 export async function createStatus(
@@ -971,16 +1012,19 @@ export async function createStatus(
     type: core.TaskStatusType,
     color: string
 ): Promise<string> {
-    const last = await prisma.taskStatus.findFirst({
-        where: { spaceId },
-        orderBy: { order: "desc" },
-        select: { order: true }
+    return prisma.$transaction(async (tx) => {
+        await refuseTakenStatusName(tx, spaceId, name);
+        const last = await tx.taskStatus.findFirst({
+            where: { spaceId },
+            orderBy: { order: "desc" },
+            select: { order: true }
+        });
+        const status = await tx.taskStatus.create({
+            data: { spaceId, name, type, color, order: (last?.order ?? 0) + core.ORDER_STEP },
+            select: { id: true }
+        });
+        return status.id;
     });
-    const status = await prisma.taskStatus.create({
-        data: { spaceId, name, type, color, order: (last?.order ?? 0) + core.ORDER_STEP },
-        select: { id: true }
-    });
-    return status.id;
 }
 
 /**
@@ -1003,9 +1047,13 @@ export async function updateStatus(
     statusId: string,
     input: { name: string; type: core.TaskStatusType; color: string }
 ): Promise<void> {
-    const { count } = await prisma.taskStatus.updateMany({
-        where: { id: statusId, spaceId },
-        data: input
+    const count = await prisma.$transaction(async (tx) => {
+        await refuseTakenStatusName(tx, spaceId, input.name, statusId);
+        const result = await tx.taskStatus.updateMany({
+            where: { id: statusId, spaceId },
+            data: input
+        });
+        return result.count;
     });
     if (count === 0) throw notInSpace("status");
 }
@@ -1025,9 +1073,7 @@ export async function updateStatus(
  * spelled out on the button with the count on it.
  */
 export type ColumnWorkFate =
-    | { kind: "move"; replacementId: string }
-    | { kind: "archive" }
-    | { kind: "delete" };
+    { kind: "move"; replacementId: string } | { kind: "archive" } | { kind: "delete" };
 
 /**
  * Remove a column, and do the named thing with what was on it.
@@ -1073,7 +1119,10 @@ export async function deleteStatus(
             prisma.task.deleteMany({ where: { statusId, spaceId } }),
             prisma.taskStatus.deleteMany({ where: { id: statusId, spaceId } })
         ]);
-        await forgetSubject("task.task", tasks.map((task) => task.id));
+        await forgetSubject(
+            "task.task",
+            tasks.map((task) => task.id)
+        );
         return;
     }
 

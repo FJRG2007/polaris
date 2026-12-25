@@ -8,7 +8,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { copyText, onManualCopy, writeClipboardText } from "../src/lib/clipboard";
+import { copyText, onManualCopy, writeClipboardText, WRITE_TIMEOUT_MS } from "../src/lib/clipboard";
 
 class FakeClipboardItem {
     constructor(readonly items: Record<string, Promise<Blob> | Blob>) {}
@@ -171,5 +171,47 @@ describe("writeClipboardText", () => {
         setClipboard(undefined);
         setExecCommand(false);
         await expect(writeClipboardText("no", { silent: true })).rejects.toThrow();
+    });
+});
+
+describe("a write the browser never answers", () => {
+    afterEach(() => vi.useRealTimers());
+
+    const never = () => new Promise<void>(() => undefined);
+
+    it("hands the value to the copy-by-hand dialog instead of doing nothing", async () => {
+        vi.useFakeTimers();
+        setClipboard({ writeText: vi.fn(never) } as unknown as Clipboard);
+        setExecCommand(false);
+        const manual = vi.fn();
+        const off = onManualCopy(manual);
+
+        const copied = copyText("secret");
+        await vi.advanceTimersByTimeAsync(WRITE_TIMEOUT_MS);
+
+        await expect(copied).resolves.toBe(false);
+        expect(manual).toHaveBeenCalledWith("secret");
+        off();
+
+        // The next tap copies while it is still a tap, without waiting again.
+        setExecCommand(true);
+        await expect(copyText("secret")).resolves.toBe(true);
+    });
+
+    it("does not count the wait for a fetched value against the write", async () => {
+        vi.useFakeTimers();
+        vi.stubGlobal("ClipboardItem", FakeClipboardItem);
+        let answer!: () => void;
+        const write = vi.fn(() => new Promise<void>((done) => (answer = done)));
+        setClipboard({ write } as unknown as Clipboard);
+        let resolve!: (text: string) => void;
+        const copied = copyText(new Promise<string>((done) => (resolve = done)));
+
+        await vi.advanceTimersByTimeAsync(WRITE_TIMEOUT_MS * 3);
+        resolve("invite-link");
+        await vi.advanceTimersByTimeAsync(WRITE_TIMEOUT_MS - 1);
+        answer();
+
+        await expect(copied).resolves.toBe(true);
     });
 });

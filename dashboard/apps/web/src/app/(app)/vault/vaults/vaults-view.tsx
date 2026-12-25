@@ -103,7 +103,7 @@ export function VaultsView() {
     }, [vaults, selected]);
 
     return (
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 max-sm:[&_button:not([role])]:min-h-11 max-sm:[&_button:not([role])]:min-w-11">
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                     <h1 className="text-[1.0625rem] font-semibold tracking-tight">

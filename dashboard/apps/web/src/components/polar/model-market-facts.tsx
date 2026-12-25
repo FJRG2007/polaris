@@ -11,7 +11,7 @@
 import { Select, settingType } from "@polaris/ui";
 import type { MarketItem } from "@/lib/marketplace/picks";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import type { CardFacts } from "@/components/polar/model-market-card";
+import { localRepoOf, type CardFacts } from "@/components/polar/model-market-card";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TargetKind, TargetReason } from "@/lib/polar/local-models/targets";
 import type { ModelFacts, TargetFit } from "@/lib/polar/local-models/facts";
@@ -36,6 +36,7 @@ interface FactsEntry {
     facts: ModelFacts | null;
     refusal: string | null;
     fits: Record<string, TargetFit | null>;
+    measured?: Record<string, { tokensPerSecond: number; answers: number }>;
 }
 
 interface Cached {
@@ -112,8 +113,10 @@ export function useMarketFacts(
         if (!items) return;
         const ids = items
             .filter(isLocal)
-            .map((model) => model.modelId)
-            .filter((id) => !asked.current.has(id));
+            .map((model) => localRepoOf(model))
+            .filter((id): id is string => id !== null && !asked.current.has(id));
+        // Several cards (providers of one model) share one repository: asked once.
+        ids.splice(0, ids.length, ...new Set(ids));
         if (ids.length === 0) return;
         for (const id of ids) asked.current.add(id);
         for (let start = 0; start < ids.length; start += FACTS_MAX_IDS) {
@@ -160,7 +163,8 @@ export function useMarketFacts(
 
     const factsFor = useCallback(
         (model: MarketItem): CardFacts | undefined => {
-            const entry = state.models[model.modelId];
+            const repo = localRepoOf(model);
+            const entry = repo ? state.models[repo] : undefined;
             // Without an answer yet the card waits; a failed one still says why.
             if (!entry || (state.targets === null && !entry.refusal)) return undefined;
             const key = target ? targetKeyOf(target) : null;
@@ -168,7 +172,16 @@ export function useMarketFacts(
                 facts: entry.facts,
                 refusal: entry.refusal,
                 fit: key ? (entry.fits[key] ?? null) : null,
-                target: target ? { name: placeName(target), measured: target.measured } : null
+                target: target
+                    ? {
+                          name: placeName(target),
+                          measured: target.measured,
+                          kind: target.kind,
+                          id: target.id,
+                          reason: target.reason
+                      }
+                    : null,
+                measured: key ? (entry.measured?.[key] ?? null) : null
             };
         },
         [state, target, placeName]

@@ -44,6 +44,7 @@ import * as pressure from "./call-pressure";
 import { setStreamPrefs, streamShape, useStreamPrefs } from "./stream-shape";
 import * as shareHeal from "./call-share-heal";
 import * as sharePause from "./call-share-pause";
+import * as shareReport from "./call-share-report";
 import { volumeFor } from "./call-volumes";
 import { setMicDevice } from "./mic-device";
 import { callDeviceId } from "./call-device";
@@ -157,6 +158,7 @@ import type {
 } from "livekit-client";
 import { ACTIVITY_ATTRIBUTE, ACTIVITY_TOPIC, reportPoseFailure } from "@/lib/chat/call-activity";
 import { ANNOTATE_TOPIC, ANNOTATORS } from "@/lib/chat/call-annotate";
+import { CONTROL_OFFER, CONTROL_TOPIC } from "@/lib/chat/call-control";
 import {
     cameraBackground,
     useCameraBackground,
@@ -944,6 +946,10 @@ export function useSfuCall(
     const annotatorsRef = useRef("");
     /** Who hears drawing messages: the call's drawing layer, while it is mounted. */
     const heardAnnotate = useRef<((from: string, raw: unknown) => void) | null>(null);
+    /** Whether this browser's shared screen can be controlled from the call ("1"), said again on every announce. */
+    const controlOfferRef = useRef("");
+    /** Who hears control asks and answers: the call's control layer, while it is mounted. */
+    const heardControl = useRef<((from: string, raw: unknown) => void) | null>(null);
 
     /** The seats whose screens this browser has on its stage, as said to the
      *  room, so a sharer can hear somebody start or stop watching. */
@@ -994,6 +1000,7 @@ export function useSfuCall(
                 [HAND_AT]: handUpAt.current ? String(handUpAt.current) : "",
                 [ACTIVITY_ATTRIBUTE]: activityRef.current,
                 [ANNOTATORS]: annotatorsRef.current,
+                [CONTROL_OFFER]: controlOfferRef.current,
                 [sharePause.SHARE_PAUSED]: sharePausedRef.current ? "1" : "",
                 [cues.WATCHING]: watchingRef.current
             })
@@ -2376,6 +2383,12 @@ export function useSfuCall(
                 if (participant) heardAnnotate.current?.(participant.identity, raw);
                 return;
             }
+            // Asking to control a shared screen and the answer: handed to the
+            // control layer, which validates them - see `lib/chat/call-control`.
+            if (topic === CONTROL_TOPIC) {
+                if (participant) heardControl.current?.(participant.identity, raw);
+                return;
+            }
             if (topic === SOUNDBOARD_TOPIC) {
                 if (participant) return;
                 const played = soundPlayedSchema.safeParse(raw);
@@ -3016,6 +3029,36 @@ export function useSfuCall(
                 ...(to ? { destinationIdentities: [...to] } : {})
             })
             .catch(() => undefined);
+    }, []);
+
+    const setControlOffer = useCallback(
+        (on: boolean) => {
+            const value = on ? "1" : "";
+            if (controlOfferRef.current === value) return;
+            controlOfferRef.current = value;
+            say({ [CONTROL_OFFER]: value });
+        },
+        [say]
+    );
+
+    /** A control ask or answer, to one seat. Reliable: a lost answer is a request left hanging. */
+    const sendControl = useCallback((to: string, message: unknown) => {
+        const local = room.current?.localParticipant;
+        if (!local) return;
+        void local
+            .publishData(new TextEncoder().encode(JSON.stringify(message)), {
+                reliable: true,
+                topic: CONTROL_TOPIC,
+                destinationIdentities: [to]
+            })
+            .catch(() => undefined);
+    }, []);
+
+    const listenControl = useCallback((listener: (from: string, raw: unknown) => void) => {
+        heardControl.current = listener;
+        return () => {
+            if (heardControl.current === listener) heardControl.current = null;
+        };
     }, []);
 
     const listenAnnotate = useCallback((listener: (from: string, raw: unknown) => void) => {
@@ -4523,6 +4566,47 @@ export function useSfuCall(
     }, [meetingId]);
 
     /**
+     * The figures of every shared screen this browser sends or watches, sent to
+     * the server's log while the share is up - see `call-share-report`.
+     */
+    useEffect(() => {
+        if (!meetingId) return;
+        const id = meetingId;
+        const totals = new Map<string, shareReport.ShareTotals>();
+        type Reported = { getRTCStatsReport?: () => Promise<RTCStatsReport | undefined> };
+        async function send(
+            key: string,
+            role: shareReport.ShareReport["role"],
+            track: Reported
+        ): Promise<void> {
+            const stats = await track.getRTCStatsReport?.().catch(() => undefined);
+            if (!stats) return;
+            const next = shareReport.shareReportFrom(
+                id,
+                role,
+                stats.values() as Iterable<shareReport.ShareStatEntry>,
+                totals.get(key),
+                Date.now()
+            );
+            totals.set(key, next.totals);
+            // A report that does not arrive costs its line and nothing else.
+            if (next.report) await callRequests.reportShare(next.report).catch(() => undefined);
+        }
+        const timer = setInterval(() => {
+            const current = room.current;
+            if (!current || current.state !== CONNECTED) return;
+            const own = current.localParticipant.getTrackPublication(SCREEN);
+            if (own?.track) void send(own.trackSid, "sharer", own.track as Reported);
+            for (const person of current.remoteParticipants.values()) {
+                const publication = person.getTrackPublication(SCREEN);
+                if (publication?.track && publication.track.attachedElements.length > 0)
+                    void send(publication.trackSid, "viewer", publication.track as Reported);
+            }
+        }, shareReport.SHARE_REPORT_EVERY_MS);
+        return () => clearInterval(timer);
+    }, [meetingId]);
+
+    /**
      * Somebody else's screen that never arrives, taken again.
      *
      * Every few seconds each shared screen this browser is subscribed to and
@@ -5309,6 +5393,11 @@ export function useSfuCall(
         setAnnotators,
         sendAnnotate,
         listenAnnotate,
+        setControlOffer,
+        sendControl,
+        listenControl,
+        /** The call room's name, which a control code is sealed to. */
+        roomName: meeting?.id ?? null,
         audio,
         outgoing: filteredTrack ?? micTrack
     };

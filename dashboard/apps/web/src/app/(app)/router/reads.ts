@@ -48,3 +48,5 @@ export const listBackupsAction: Ask<typeof system.listBackupsAction> = (input?: 
     read("listBackupsAction", input);
 export const readSitesAction: Ask<typeof sites.readSitesAction> = (input?: unknown) =>
     read("readSitesAction", input);
+export const readStarlinkAction: Ask<typeof equipment.readStarlinkAction> = () =>
+    read("readStarlinkAction");

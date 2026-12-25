@@ -407,7 +407,29 @@
                 "title": "Public IP history",
                 "empty": "The public IP has not been seen yet.",
                 "changed": "{previous} -> {current}",
-                "first": "First seen: {current}"
+                "first": "First seen: {current}",
+                "starlink": {
+                    "why": "Starlink hands your connection a public address it can replace whenever the dish reconnects: after an outage, after a restart, and sometimes with neither.",
+                    "outage": "Changed during a Starlink outage ({duration}, {cause})",
+                    "reboot": "Changed after the dish restarted",
+                    "none": "Changed by Starlink with no outage seen",
+                    "causes": {
+                        "unknown": "an unknown cause",
+                        "booting": "the dish starting up",
+                        "stowed": "the dish being stowed",
+                        "thermalShutdown": "overheating",
+                        "noSchedule": "no satellite schedule",
+                        "noSats": "no satellites in view",
+                        "obstructed": "an obstruction",
+                        "noDownlink": "no downlink",
+                        "noPings": "no replies from Starlink",
+                        "actuatorActivity": "the dish moving",
+                        "cableTest": "a cable test",
+                        "sleeping": "its sleep schedule",
+                        "skySearch": "searching the sky",
+                        "inhibitRf": "transmission being inhibited"
+                    }
+                }
             },
             "automate": "Get told, call a webhook or run a Places action when the line changes:",
             "automations": "Automations"
