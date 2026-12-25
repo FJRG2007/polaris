@@ -49,6 +49,7 @@ import { volumeFor } from "./call-volumes";
 import { setMicDevice } from "./mic-device";
 import { callDeviceId } from "./call-device";
 import * as actions from "./meeting-actions";
+import { isTvIdentity } from "@/lib/tv/show/room";
 import * as callKeys from "./call-e2ee-session";
 import { callBinding } from "@/lib/chat/e2ee/sealed-chat";
 import * as callRequests from "./call-requests";
@@ -1161,7 +1162,11 @@ export function useSfuCall(
         }
         setRemote((held) => settle(held, faces));
         setScreens((held) => settle(held, shared));
-        setConnected(current.remoteParticipants.size);
+        // A room's TV watches; it is not somebody in the call.
+        setConnected(
+            [...current.remoteParticipants.keys()].filter((identity) => !isTvIdentity(identity))
+                .length
+        );
     }, []);
 
     /** What everybody's controls are set to: what they say about themselves,
@@ -2135,6 +2140,8 @@ export function useSfuCall(
                     // are in exactly the same race, and losing it is quieter but
                     // no less wrong.
                     announce();
+                    // A room's TV is nobody's seat: no roster read, no arrival.
+                    if (isTvIdentity(participant.identity)) return;
                     reconcileRoster(joined);
                     // A seat the call server dropped and took back, or one that
                     // was open before this browser came in and is only now
@@ -2152,6 +2159,7 @@ export function useSfuCall(
                     resortStates();
                     // Gone now, which the roster only says once the seat is
                     // swept - see `call-arrivals`.
+                    if (isTvIdentity(participant.identity)) return;
                     queueMicrotask(() => {
                         if (stopped || !presence.current) return;
                         if (joined.state !== ConnectionState.Connected) return;

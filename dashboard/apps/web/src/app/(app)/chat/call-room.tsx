@@ -81,6 +81,7 @@ import {
 } from "./call-activity-panel";
 import { callSessionId } from "./activity-card-actions";
 import { GameInviteDialog } from "@/components/arcade/game-invite-dialog";
+import { RoomTvButton } from "./room-tv";
 import { MAX_VOLUME, OUTPUT_VOLUME_KEY, useCallVolume } from "./call-volumes";
 import { MicLevelMeter } from "./mic-level-meter";
 import { GAIN_MAX, GAIN_MIN, useMicGain } from "./mic-gain";
@@ -1594,6 +1595,9 @@ export function CallRoom({
                         not play. Its picker is anchored to its own button, so it
                         stays out even on a narrow bar. */}
                             <SoundboardButton meetingId={meetingId} call={call} />
+
+                            {/* The room's own screen, for whoever has a TV. */}
+                            {viewerId && <RoomTvButton meetingId={meetingId} />}
 
                             {/* Everything not reached for mid-sentence: recording,
                         bringing somebody in, what the caller adds - a meeting's

@@ -13,6 +13,7 @@
  */
 
 import type { CastSource } from "@/lib/cast/grant";
+import type { RoomLayout } from "@/lib/tv/show/room";
 import type { ShowKind, ShowMedia, ShowReason, ShowCommandName } from "@/lib/tv/show/shows";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -54,6 +55,9 @@ export interface CastSession {
     reason?: ShowReason | null;
     page?: number | null;
     pages?: number | null;
+    /** Set while a call is on the TV. */
+    meetingId?: string | null;
+    layout?: RoomLayout | null;
 }
 
 /** A position as it reads on a player: m:ss, or h:mm:ss past the hour. */

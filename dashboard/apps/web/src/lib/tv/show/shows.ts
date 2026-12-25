@@ -2,9 +2,9 @@
  * What is being shown on connected Polaris TVs right now.
  *
  * A show is one thing on one TV, owned by the person who sent it. Its content's
- * `kind` says what the TV's page does with it: a file and a shared screen today;
- * a presentation or a meeting call later are further kinds over the same
- * lifecycle: waiting for the TV, open on it, ended.
+ * `kind` says what the TV's page does with it: a file, a shared screen, or a
+ * call the sender is in (`./room`), all over the same lifecycle: waiting for the
+ * TV, open on it, ended.
  *
  * Shows live in this process, like casts (`lib/cast/cast-service`): a restart
  * ends them, and the TV's page closes on its next check-in. One live show per TV
@@ -15,6 +15,7 @@
  */
 
 import { randomUUID } from "node:crypto";
+import type { RoomLayout } from "./room";
 import type { CastSource } from "@/lib/cast/grant";
 import {
     allowedCommands,
@@ -33,16 +34,18 @@ export type ShowSource = CastSource | { readonly kind: "upload"; readonly id: st
 
 export type ShowContent =
     | { readonly kind: "file"; readonly media: ShowMedia; readonly source: ShowSource }
-    | { readonly kind: "screen" };
+    | { readonly kind: "screen" }
+    | { readonly kind: "meeting"; readonly meetingId: string };
 export type ShowKind = ShowContent["kind"];
 
-export type ShowCommandName = CastCommand | "next" | "previous";
+export type ShowCommandName = CastCommand | "next" | "previous" | "layout";
 
 export type ShowCommand =
     | { readonly command: "play" | "pause" | "stop" | "next" | "previous" }
     | { readonly command: "seek"; readonly to: number }
     | { readonly command: "volume"; readonly level: number }
-    | { readonly command: "mute"; readonly muted: boolean };
+    | { readonly command: "mute"; readonly muted: boolean }
+    | { readonly command: "layout"; readonly layout: RoomLayout };
 
 /** Why a show that did not finish by itself ended. */
 export type ShowReason = "notOpened" | "lost" | "failed";
@@ -55,6 +58,8 @@ export interface ShowReport {
     readonly muted?: boolean | null;
     readonly page?: number | null;
     readonly pages?: number | null;
+    /** How a call is laid out, which the TV's own remote changes too. */
+    readonly layout?: RoomLayout;
 }
 
 export interface Show {
@@ -70,6 +75,7 @@ export interface Show {
     reason: ShowReason | null;
     page: number | null;
     pages: number | null;
+    layout: RoomLayout;
     offeredAt: number;
     offers: number;
     /** When the TV's page took it; null while it waits. */
@@ -125,6 +131,7 @@ export class ShowRegistry {
             reason: null,
             page: null,
             pages: null,
+            layout: "auto",
             offeredAt: 0,
             offers: 0,
             claimedAt: null,
@@ -213,6 +220,7 @@ export class ShowRegistry {
         if (report) {
             if (report.page !== undefined) show.page = report.page;
             if (report.pages !== undefined) show.pages = report.pages;
+            if (report.layout !== undefined) show.layout = report.layout;
             if (report.phase === "failed") {
                 show.reason = "failed";
                 show.state = reduceCast(show.state, { type: "failed", message: "" });
@@ -256,6 +264,7 @@ export class ShowRegistry {
         }
         // Refused rather than dropping one already accepted.
         if (show.pending.length >= MAX_PENDING) return false;
+        if (asked.command === "layout") show.layout = asked.layout;
         show.seq += 1;
         show.pending = [...show.pending, { seq: show.seq, command: asked }];
         return true;
@@ -308,6 +317,10 @@ export class ShowRegistry {
 /** The controls that mean something for this show as it is now. */
 export function showCommands(show: Show): readonly ShowCommandName[] {
     if (isOver(show.state) || show.content.kind === "screen") return ["stop"];
+    if (show.content.kind === "meeting") {
+        // The TV's sound and the layout; the call itself is the sender's seat's.
+        return show.claimedAt === null ? ["stop"] : ["mute", "layout", "stop"];
+    }
     switch (show.content.media) {
         case "video":
         case "audio":

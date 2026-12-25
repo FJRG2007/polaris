@@ -13,12 +13,14 @@
 import { useEffect, useRef, useState } from "react";
 import { clearWindowControls } from "@polaris/ui";
 import { callServerUrl } from "@/app/(app)/chat/call-address";
+import { MeetingRoom, type MeetingWords } from "./meeting-view";
 import type { ShowCommand, ShowKind, ShowMedia, ShowReport } from "@/lib/tv/show/shows";
 
 interface Words {
     readonly opening: string;
     readonly waiting: string;
     readonly failed: string;
+    readonly meeting: MeetingWords;
 }
 
 interface Opened {
@@ -26,6 +28,7 @@ interface Opened {
     readonly media: ShowMedia | null;
     readonly title: string;
     readonly call: { url: string; token: string } | null;
+    readonly room: { url: string; token: string; room: string; encrypted: boolean } | null;
 }
 
 /** What the thing on screen offers the loop: its state, and what it can be told. */
@@ -120,6 +123,13 @@ export function TvShowView({ words }: { words: Words }) {
                 <p className="px-12 text-center text-2xl">{words.failed}</p>
             ) : !opened ? (
                 <p className="text-2xl">{words.opening}</p>
+            ) : opened.kind === "meeting" ? (
+                <MeetingRoom
+                    ticket={opened.room}
+                    player={player}
+                    words={words.meeting}
+                    onFail={setFailed}
+                />
             ) : opened.kind === "screen" ? (
                 <Screen call={opened.call} player={player} words={words} onFail={setFailed} />
             ) : opened.media === "image" ? (

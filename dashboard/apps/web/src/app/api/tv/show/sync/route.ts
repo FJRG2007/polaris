@@ -5,6 +5,7 @@
 
 import { smallJson } from "@/lib/tv/show/small-json";
 import { z } from "zod";
+import { ROOM_LAYOUTS } from "@/lib/tv/show/room";
 import { tvShows, viewedShow } from "@/lib/tv/show/service";
 
 export const runtime = "nodejs";
@@ -25,7 +26,8 @@ const bodySchema = z.object({
             volume: z.number().min(0).max(100).nullish(),
             muted: z.boolean().nullish(),
             page: pageNumber,
-            pages: pageNumber
+            pages: pageNumber,
+            layout: z.enum(ROOM_LAYOUTS).optional()
         })
         .nullable()
 });

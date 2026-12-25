@@ -4,6 +4,7 @@ import { apiUser } from "@/lib/api-session";
 import { CastRefusal, controlCast, type CastControl } from "@/lib/cast/cast-service";
 import { controlShow, tvShows } from "@/lib/tv/show/service";
 import { showRefusalResponse } from "@/lib/tv/show/refusal-response";
+import { ROOM_LAYOUTS } from "@/lib/tv/show/room";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,7 +14,8 @@ const controlSchema = z.discriminatedUnion("command", [
     z.object({ command: z.enum(["next", "previous"]) }),
     z.object({ command: z.literal("seek"), to: z.number().finite().min(0).max(86_400) }),
     z.object({ command: z.literal("volume"), level: z.number().finite().min(0).max(100) }),
-    z.object({ command: z.literal("mute"), muted: z.boolean() })
+    z.object({ command: z.literal("mute"), muted: z.boolean() }),
+    z.object({ command: z.literal("layout"), layout: z.enum(ROOM_LAYOUTS) })
 ]);
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }): Promise<Response> {
@@ -30,8 +32,12 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
             return showRefusalResponse(error);
         }
     }
-    // Pages are a Polaris TV's: a cast device has none to turn.
-    if (control.command === "next" || control.command === "previous") {
+    // Pages and call layouts are a Polaris TV's: a cast device has neither.
+    if (
+        control.command === "next" ||
+        control.command === "previous" ||
+        control.command === "layout"
+    ) {
         return NextResponse.json({ error: "That is not a control." }, { status: 400 });
     }
     try {

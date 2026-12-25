@@ -3479,5 +3479,23 @@
         "helperFailed": "Control stopped because this computer could not take the input.",
         "stopKeyTaken": "Control could not start because another app is using {keys}. Close it and try again.",
         "failed": "Control could not start. Try again."
+    },
+    "roomTv": {
+        "join": "Join from the room's TV",
+        "onTv": "On {device}",
+        "title": "Room TV",
+        "intro": "The TV shows the call. This device stays the room's camera, microphone and remote.",
+        "waiting": "Waiting for {device}. Keep its Home screen open.",
+        "layout": "Layout",
+        "layouts": {
+            "auto": "Automatic",
+            "grid": "Grid",
+            "screen": "Screen only"
+        },
+        "sound": "Play sound on the TV",
+        "soundHint": "Others may hear an echo. Off, this device plays the sound.",
+        "remove": "Take off the TV",
+        "dropped": "{device} stopped showing the call.",
+        "failed": "Could not reach the TV. Try again."
     }
 }

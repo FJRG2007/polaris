@@ -82,11 +82,19 @@
             "tooMany": "Demasiados a la vez. Detén uno e inténtalo de nuevo.",
             "cannotRead": "Polaris no pudo leer este archivo.",
             "cannotShow": "Una TV no puede mostrar este tipo de archivo.",
-            "noCallServer": "El servidor de llamadas no responde, así que no se puede compartir la pantalla.",
+            "noCallServer": "El servidor de llamadas no responde. Inténtalo de nuevo.",
             "notNow": "Eso no es posible ahora.",
             "gone": "Eso ya no está en la TV.",
             "tooLarge": "Este archivo supera los 2 GB.",
-            "failed": "No se pudo enviar. Inténtalo de nuevo."
+            "failed": "No se pudo enviar. Inténtalo de nuevo.",
+            "notInCall": "Entra primero en la llamada y después ponla en la TV."
+        },
+        "meeting": {
+            "title": "Llamada",
+            "joining": "Entrando en la llamada...",
+            "alone": "Todavía no hay nadie más en la llamada.",
+            "reconnecting": "Reconectando...",
+            "screenOf": "Pantalla de {name}"
         }
     }
 }
