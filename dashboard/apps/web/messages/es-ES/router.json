@@ -1440,7 +1440,7 @@
             "off": "Activa el Filtro de red para usar esto.",
             "open": "Abrir el filtro",
             "confirmTitle": "¿Forzar el filtro de Polaris?",
-            "confirmBody": "Los equipos reciben las respuestas del filtro, aunque usen DNS privado. Si el filtro deja de responder, el router quita estas reglas hasta que vuelva.",
+            "confirmBody": "Los equipos reciben las respuestas del filtro. Un equipo con un DNS privado fijado por nombre no podrá buscar nombres hasta quitarlo. Si el filtro deja de responder, el router quita estas reglas hasta que vuelva.",
             "confirm": "Forzar el filtro"
         },
         "force": {

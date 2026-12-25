@@ -1440,7 +1440,7 @@
             "off": "Turn the Network filter on to use this.",
             "open": "Open the filter",
             "confirmTitle": "Force the Polaris filter?",
-            "confirmBody": "Devices get the filter's answers, even with private DNS set. If the filter stops answering, the router lifts these rules until it is back.",
+            "confirmBody": "Devices get the filter's answers. A device with a private DNS host set by name can't look up names until that setting is off. If the filter stops answering, the router lifts these rules until it is back.",
             "confirm": "Force the filter"
         },
         "force": {
