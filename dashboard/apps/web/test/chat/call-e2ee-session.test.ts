@@ -34,7 +34,18 @@ function network() {
     const seats = new Map<string, Seat>();
     /** Every key message the server relayed, so a test can play one again. */
     const relayed: { payload: Uint8Array; from: Seat; to: string; topic: string }[] = [];
-    const settle = () => new Promise((done) => setTimeout(done, 30));
+    /** Bumped by everything a seat says or is handed, so `settle` can tell the exchange went quiet. */
+    let activity = 0;
+    // The hybrid wrap is slow on a loaded runner, so a fixed pause raced it:
+    // wait until nothing has happened for a whole window instead, bounded.
+    const settle = async () => {
+        const deadline = Date.now() + 10_000;
+        let seen = -1;
+        while (seen !== activity && Date.now() < deadline) {
+            seen = activity;
+            await new Promise((done) => setTimeout(done, 150));
+        }
+    };
 
     async function join(identity: string, epoch: string | null = null, lagging?: string): Promise<Seat> {
         const room = Object.assign(new EventEmitter(), { remoteParticipants: new Map<string, Seat>(), localParticipant: {} });
@@ -42,10 +53,12 @@ function network() {
         room.localParticipant = {
             identity,
             async setAttributes(next: Record<string, string>) {
+                activity += 1;
                 Object.assign(seat.attributes, next);
                 for (const other of seats.values()) if (other !== seat) other.room.emit(RoomEvent.ParticipantAttributesChanged, next, seat);
             },
             async publishData(payload: Uint8Array, options: { destinationIdentities: string[]; topic: string }) {
+                activity += 1;
                 for (const to of options.destinationIdentities) relayed.push({ payload, from: seat, to, topic: options.topic });
                 for (const to of options.destinationIdentities) seats.get(to)?.room.emit(RoomEvent.DataReceived, payload, seat, undefined, options.topic);
             }
@@ -61,6 +74,7 @@ function network() {
             lk,
             provider: {
                 async put(key, slot) {
+                    activity += 1;
                     seat.keys.set(slot, Buffer.from(key).toString("hex"));
                     seat.puts.push(Buffer.from(key).toString("hex"));
                 }
