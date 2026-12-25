@@ -17,7 +17,9 @@ afterEach(cleanup);
 
 it("ends the show on a click on its end screen", () => {
     const onClose = vi.fn();
-    render(<Present slides={[{ id: "one" } as Slide]} bySlide={new Map()} from={0} onClose={onClose} />);
+    render(
+        <Present slides={[{ id: "one" } as Slide]} bySlide={new Map()} from={0} onClose={onClose} />
+    );
     const show = screen.getByRole("dialog");
     fireEvent.click(show);
     expect(screen.getByText("slides.endOfShow")).toBeTruthy();

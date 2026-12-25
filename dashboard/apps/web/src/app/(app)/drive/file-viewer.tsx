@@ -108,7 +108,14 @@ export function FilePreview({
                 download={allowDownload ? (urlFor ?? driveByteUrl)(target, false) : undefined}
                 cast={
                     !urlFor && !token && target.connectionId
-                        ? { source: { kind: "drive", connection: target.connectionId, path: target.path }, title: target.name }
+                        ? {
+                              source: {
+                                  kind: "drive",
+                                  connection: target.connectionId,
+                                  path: target.path
+                              },
+                              title: target.name
+                          }
                         : undefined
                 }
             />
@@ -120,7 +127,8 @@ export function FilePreview({
         return <SheetEditor src={src} target={target} readOnly={readOnly} onSaved={onSaved} />;
     if (kind === "doc")
         return <DocView src={src} target={target} readOnly={readOnly} onSaved={onSaved} />;
-    if (kind === "slides") return <PptxView src={src} token={token} local={Boolean(target.local)} />;
+    if (kind === "slides")
+        return <PptxView src={src} token={token} local={Boolean(target.local)} />;
     if (kind === "markdown")
         return <MarkdownView src={src} target={target} readOnly={readOnly} onSaved={onSaved} />;
     if (kind === "code")
@@ -317,7 +325,9 @@ export function FileViewer({
                     // a dialog its own size.
                     stepping || fixedFrame(target?.name) ? "h-[90vh]" : "max-h-[90vh]",
                     // A slide is read at the size it is drawn, so a deck takes the window.
-                    target && viewerKind(target.name) === "slides" && "h-[92vh] max-h-[92vh] max-w-[96vw]"
+                    target &&
+                        viewerKind(target.name) === "slides" &&
+                        "h-[92vh] max-h-[92vh] max-w-[96vw]"
                 )}
                 onKeyDown={(event) => {
                     if (!stepping) return;

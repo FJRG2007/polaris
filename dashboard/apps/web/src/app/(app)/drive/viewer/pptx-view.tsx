@@ -73,7 +73,8 @@ const MIN_PAGE_SHARE = 0.4;
  *  everything else the viewer draws. 0 before there is a layout to read. */
 function roomForPages(root: HTMLElement, track: HTMLElement): number {
     let frame: HTMLElement | null = root;
-    while (frame && !/auto|scroll/.test(getComputedStyle(frame).overflowY)) frame = frame.parentElement;
+    while (frame && !/auto|scroll/.test(getComputedStyle(frame).overflowY))
+        frame = frame.parentElement;
     const first = root.firstElementChild;
     const last = root.lastElementChild;
     if (!frame || frame.clientHeight === 0 || !first || !last) return 0;
@@ -87,7 +88,9 @@ function roomForPages(root: HTMLElement, track: HTMLElement): number {
     const above =
         frame === root
             ? 0
-            : root.getBoundingClientRect().top - frame.getBoundingClientRect().top + frame.scrollTop;
+            : root.getBoundingClientRect().top -
+              frame.getBoundingClientRect().top +
+              frame.scrollTop;
     return Math.max(
         Math.floor(frame.clientHeight - above - around),
         Math.floor(window.innerHeight * MIN_PAGE_SHARE)
@@ -157,7 +160,8 @@ export function PptxView({
     /** Starts the show. The viewer gives back the full screen first: the show is
      *  drawn outside it, so leaving the show's own would land behind it. */
     const present = useCallback((at: number): void => {
-        if (!rootRef.current || document.fullscreenElement !== rootRef.current) return setShowing(at);
+        if (!rootRef.current || document.fullscreenElement !== rootRef.current)
+            return setShowing(at);
         void document
             .exitFullscreen()
             .catch(() => undefined)
@@ -312,7 +316,9 @@ export function PptxView({
     const drawWidth = width > 0 ? Math.floor(Math.min(width, room > 0 ? room * ratio : width)) : 0;
     const scale = ZOOMS[zoom]!;
     const shownWidth = Math.floor(drawWidth * scale);
-    const sharpest = Math.floor(Math.sqrt(MAX_CANVAS_PIXELS * ratio) / (window.devicePixelRatio || 1));
+    const sharpest = Math.floor(
+        Math.sqrt(MAX_CANVAS_PIXELS * ratio) / (window.devicePixelRatio || 1)
+    );
     const position = t("pptx.slideOf", { n: current + 1, total: slides.length });
 
     const toggleFull = (): void => {
@@ -370,15 +376,19 @@ export function PptxView({
                         <ZoomIn className="size-4 shrink-0" aria-hidden />
                     </Button>
                     {canFull ? (
-                    <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={t(full ? "pptx.exitFullScreen" : "pptx.fullScreen")}
-                        title={t(full ? "pptx.exitFullScreen" : "pptx.fullScreen")}
-                        onClick={toggleFull}
-                    >
-                        {full ? <Minimize className="size-4 shrink-0" aria-hidden /> : <Maximize className="size-4 shrink-0" aria-hidden />}
-                    </Button>
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={t(full ? "pptx.exitFullScreen" : "pptx.fullScreen")}
+                            title={t(full ? "pptx.exitFullScreen" : "pptx.fullScreen")}
+                            onClick={toggleFull}
+                        >
+                            {full ? (
+                                <Minimize className="size-4 shrink-0" aria-hidden />
+                            ) : (
+                                <Maximize className="size-4 shrink-0" aria-hidden />
+                            )}
+                        </Button>
                     ) : null}
                 </div>
             </div>
@@ -416,7 +426,10 @@ export function PptxView({
                                     images={images}
                                     width={shownWidth}
                                     // Only the page in view is worth the zoomed resolution.
-                                    drawn={Math.min(at === current ? shownWidth : drawWidth, sharpest)}
+                                    drawn={Math.min(
+                                        at === current ? shownWidth : drawWidth,
+                                        sharpest
+                                    )}
                                 />
                             ) : null}
                         </div>
@@ -505,7 +518,10 @@ function ScaledSlide({
     return (
         <div
             className="origin-top-left"
-            style={{ width: drawn, transform: drawn < width ? `scale(${width / drawn})` : undefined }}
+            style={{
+                width: drawn,
+                transform: drawn < width ? `scale(${width / drawn})` : undefined
+            }}
         >
             <SlideThumb slide={slide} images={images} width={drawn} />
         </div>

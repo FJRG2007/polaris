@@ -67,15 +67,24 @@ export function startShow(index: number, total: number): ShowState {
 }
 
 /** Where a command takes the show, or "exit" when it leaves it. */
-export function stepShow(state: ShowState, command: ShowCommand, total: number): ShowState | "exit" {
+export function stepShow(
+    state: ShowState,
+    command: ShowCommand,
+    total: number
+): ShowState | "exit" {
     if (command.kind === "none") return state;
     if (command.kind === "laser") return { ...state, laser: !state.laser };
-    if (command.kind === "digit") return { ...state, typed: (state.typed + command.digit).slice(-4) };
+    if (command.kind === "digit")
+        return { ...state, typed: (state.typed + command.digit).slice(-4) };
     if (command.kind === "black" || command.kind === "white")
         return { ...state, typed: "", blank: state.blank === command.kind ? null : command.kind };
     const at: ShowState = { ...state, typed: "" };
     if (command.kind === "enter" && state.typed)
-        return { ...at, blank: null, index: Math.min(Math.max(Number(state.typed) - 1, 0), total - 1) };
+        return {
+            ...at,
+            blank: null,
+            index: Math.min(Math.max(Number(state.typed) - 1, 0), total - 1)
+        };
     if (command.kind === "first") return { ...at, blank: null, index: 0 };
     if (command.kind === "last") return { ...at, blank: null, index: total - 1 };
     // A blanked screen comes back to the slide it left, as in PowerPoint.

@@ -14,14 +14,24 @@ import { useEffect, useRef, useState } from "react";
 import type { RenderSlide } from "@polaris/pptx-render";
 import { ShowButton } from "@/components/slides-show/show-button";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { cn, Dialog, DialogContent, DialogTitle, matchShortcut, windowControlsBand } from "@polaris/ui";
+import {
+    cn,
+    Dialog,
+    DialogContent,
+    DialogTitle,
+    matchShortcut,
+    windowControlsBand
+} from "@polaris/ui";
 import { leavesEnd, showCommand, startShow, stepShow, type ShowCommand } from "./pptx-show-state";
 import { ChevronLeft, ChevronRight, Maximize, Minimize, Pointer, X } from "lucide-react";
 import { useShowSurface, useSwipeTurn } from "@/components/slides-show/use-show-surface";
 
-const SlideThumb = dynamic(async () => (await import("@polaris/genoffice-slides/slide")).SlideThumb, {
-    ssr: false
-});
+const SlideThumb = dynamic(
+    async () => (await import("@polaris/genoffice-slides/slide")).SlideThumb,
+    {
+        ssr: false
+    }
+);
 
 /** The slide shortcuts an account can move to other keys. */
 const SHORTCUTS: Readonly<Record<string, ShowCommand>> = {
@@ -76,7 +86,8 @@ export function PptxShow({
 
     useEffect(() => {
         if (!stage) return;
-        const measure = (): void => setSize({ width: stage.clientWidth, height: stage.clientHeight });
+        const measure = (): void =>
+            setSize({ width: stage.clientWidth, height: stage.clientHeight });
         measure();
         const observer = new ResizeObserver(measure);
         observer.observe(stage);
@@ -116,7 +127,10 @@ export function PptxShow({
                     // list stepping to the next file.
                     event.stopPropagation();
                     // A focused control keeps its own Enter and Space.
-                    if (event.target instanceof HTMLButtonElement && (event.key === "Enter" || event.key === " "))
+                    if (
+                        event.target instanceof HTMLButtonElement &&
+                        (event.key === "Enter" || event.key === " ")
+                    )
                         return;
                     // The account's own keys first, then the ones a remote sends.
                     const moved = matchShortcut(event, SHORTCUT_IDS);
@@ -153,7 +167,10 @@ export function PptxShow({
                             <p className="text-[13px] text-white/60">{t("pptx.endHint")}</p>
                         </div>
                     ) : width > 0 && slide ? (
-                        <div className="overflow-hidden bg-white" style={{ width, aspectRatio: String(ratio) }}>
+                        <div
+                            className="overflow-hidden bg-white"
+                            style={{ width, aspectRatio: String(ratio) }}
+                        >
                             <SlideThumb slide={slide} images={images} width={width} />
                         </div>
                     ) : null}
@@ -162,8 +179,13 @@ export function PptxShow({
                 {state.blank ? (
                     <div
                         role="img"
-                        aria-label={t(state.blank === "black" ? "pptx.blackScreen" : "pptx.whiteScreen")}
-                        className={cn("absolute inset-0", state.blank === "black" ? "bg-black" : "bg-white")}
+                        aria-label={t(
+                            state.blank === "black" ? "pptx.blackScreen" : "pptx.whiteScreen"
+                        )}
+                        className={cn(
+                            "absolute inset-0",
+                            state.blank === "black" ? "bg-black" : "bg-white"
+                        )}
                     />
                 ) : null}
 
@@ -189,17 +211,27 @@ export function PptxShow({
                     >
                         <ChevronLeft className="size-4 shrink-0" aria-hidden />
                     </ShowButton>
-                    <span className="min-w-14 px-1 text-center text-[12px] tabular-nums text-white/80" aria-live="polite">
+                    <span
+                        className="min-w-14 px-1 text-center text-[12px] tabular-nums text-white/80"
+                        aria-live="polite"
+                    >
                         {Math.min(state.index + 1, total)} / {total}
                     </span>
                     <ShowButton label={t("pptx.nextSlide")} onClick={() => run({ kind: "next" })}>
                         <ChevronRight className="size-4 shrink-0" aria-hidden />
                     </ShowButton>
-                    <ShowButton label={t("pptx.laser")} pressed={state.laser} onClick={() => run({ kind: "laser" })}>
+                    <ShowButton
+                        label={t("pptx.laser")}
+                        pressed={state.laser}
+                        onClick={() => run({ kind: "laser" })}
+                    >
                         <Pointer className="size-4 shrink-0" aria-hidden />
                     </ShowButton>
                     {canFull ? (
-                        <ShowButton label={t(full ? "pptx.exitFullScreen" : "pptx.fullScreen")} onClick={toggleFull}>
+                        <ShowButton
+                            label={t(full ? "pptx.exitFullScreen" : "pptx.fullScreen")}
+                            onClick={toggleFull}
+                        >
                             {full ? (
                                 <Minimize className="size-4 shrink-0" aria-hidden />
                             ) : (

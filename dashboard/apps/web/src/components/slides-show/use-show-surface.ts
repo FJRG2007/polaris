@@ -49,13 +49,16 @@ export function useShowSurface(surface: HTMLElement | null, onLeave: () => void)
             if (!now) windowed.current = false;
         };
         document.addEventListener("fullscreenchange", changed);
-        setCanFull(document.fullscreenEnabled === true && typeof one.requestFullscreen === "function");
+        setCanFull(
+            document.fullscreenEnabled === true && typeof one.requestFullscreen === "function"
+        );
         one.requestFullscreen?.().catch(() => undefined);
         wake();
         return () => {
             document.removeEventListener("fullscreenchange", changed);
             if (hideTimer.current) clearTimeout(hideTimer.current);
-            if (document.fullscreenElement === one) void document.exitFullscreen().catch(() => undefined);
+            if (document.fullscreenElement === one)
+                void document.exitFullscreen().catch(() => undefined);
         };
     }, [surface, wake]);
 
@@ -81,7 +84,8 @@ export function useSwipeTurn(next: () => void, previous: () => void) {
         swiped,
         onPointerDown: (event: PointerEvent): void => {
             swiped.current = false;
-            if (event.pointerType === "touch") start.current = { x: event.clientX, y: event.clientY };
+            if (event.pointerType === "touch")
+                start.current = { x: event.clientX, y: event.clientY };
         },
         onPointerUp: (event: PointerEvent): void => {
             const from = start.current;

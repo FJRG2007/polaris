@@ -24,10 +24,18 @@ const { PptxView } = await import("@/app/(app)/drive/viewer/pptx-view");
 const { ShortcutsProvider } = await import("@polaris/ui");
 
 const WIDTH = 360;
-const slides = Array.from({ length: 6 }, (_, at) => ({ id: `page-${at + 1}`, widthPx: 1280, heightPx: 720, nodes: [] }));
+const slides = Array.from({ length: 6 }, (_, at) => ({
+    id: `page-${at + 1}`,
+    widthPx: 1280,
+    heightPx: 720,
+    nodes: []
+}));
 
 beforeEach(() => {
-    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => WIDTH });
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+        configurable: true,
+        get: () => WIDTH
+    });
     Object.defineProperty(window, "innerHeight", { configurable: true, value: 800 });
     globalThis.ResizeObserver = class {
         observe() {}
@@ -65,7 +73,10 @@ describe("the presentation viewer on a phone", () => {
         expect(track.className).toContain("snap-mandatory");
         expect(track.className).toContain("overflow-x-auto");
         expect(track.children).toHaveLength(6);
-        expect((await screen.findAllByTestId("drawn")).map((node) => node.textContent)).toEqual(["page-1", "page-2"]);
+        expect((await screen.findAllByTestId("drawn")).map((node) => node.textContent)).toEqual([
+            "page-1",
+            "page-2"
+        ]);
     });
 
     it("follows a swipe: the counter, the strip and the drawn pages move to where the finger left the row", async () => {
@@ -81,16 +92,24 @@ describe("the presentation viewer on a phone", () => {
             "page-4",
             "page-5"
         ]);
-        expect(screen.getByLabelText('pptx.slideN {"n":4}').getAttribute("aria-current")).toBe("true");
+        expect(screen.getByLabelText('pptx.slideN {"n":4}').getAttribute("aria-current")).toBe(
+            "true"
+        );
     });
 
     it("moves the row itself for the buttons and the keys, so a swipe afterwards starts from the right page", async () => {
         await open();
         fireEvent.click(screen.getByLabelText("pptx.nextSlide"));
-        expect(HTMLElement.prototype.scrollTo).toHaveBeenLastCalledWith({ left: WIDTH, behavior: "smooth" });
+        expect(HTMLElement.prototype.scrollTo).toHaveBeenLastCalledWith({
+            left: WIDTH,
+            behavior: "smooth"
+        });
         expect(screen.getByText("2 / 6")).toBeTruthy();
         fireEvent.click(screen.getByLabelText('pptx.slideN {"n":6}'));
-        expect(HTMLElement.prototype.scrollTo).toHaveBeenLastCalledWith({ left: WIDTH * 5, behavior: "auto" });
+        expect(HTMLElement.prototype.scrollTo).toHaveBeenLastCalledWith({
+            left: WIDTH * 5,
+            behavior: "auto"
+        });
         expect(screen.getByText("6 / 6")).toBeTruthy();
     });
 
@@ -104,12 +123,15 @@ describe("the presentation viewer on a phone", () => {
         Object.defineProperty(window, "innerHeight", { configurable: true, value: 200 });
         await open();
         // ...and at 200 high the page is 266 wide, not 360.
-        expect((await screen.findAllByTestId("drawn"))[0]!.parentElement!.style.width).toBe("266px");
+        expect((await screen.findAllByTestId("drawn"))[0]!.parentElement!.style.width).toBe(
+            "266px"
+        );
     });
 });
 
 describe("presenting a .pptx", () => {
-    const counter = () => document.querySelector('[role="dialog"] [aria-live="polite"]')?.textContent;
+    const counter = () =>
+        document.querySelector('[role="dialog"] [aria-live="polite"]')?.textContent;
 
     it("starts from the slide in view, takes a remote's keys, and leaves the viewer on the slide it ended on", async () => {
         await open();
@@ -177,7 +199,10 @@ describe("presenting from the full-screen viewer", () => {
     beforeEach(() => {
         stack = [];
         Object.defineProperty(document, "fullscreenEnabled", { configurable: true, value: true });
-        Object.defineProperty(document, "fullscreenElement", { configurable: true, get: () => stack.at(-1) ?? null });
+        Object.defineProperty(document, "fullscreenElement", {
+            configurable: true,
+            get: () => stack.at(-1) ?? null
+        });
         document.exitFullscreen = async () => {
             stack.pop();
             moved();
@@ -212,15 +237,18 @@ describe("the size a page is drawn at", () => {
     const widths = () => screen.getAllByTestId("drawn").map((node) => Number(node.dataset.width));
 
     it("fits beside the toolbar and the strip in the box that scrolls", async () => {
-        const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
-            this: HTMLElement
-        ) {
-            const track = this.hasAttribute("data-slide-track");
-            const last = this.parentElement?.lastElementChild === this;
-            // 130 of toolbar, strip and gaps around a row 170 high.
-            return { top: 0, bottom: last ? 300 : 40, height: track ? 170 : 40 } as DOMRect;
+        const rect = vi
+            .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+            .mockImplementation(function (this: HTMLElement) {
+                const track = this.hasAttribute("data-slide-track");
+                const last = this.parentElement?.lastElementChild === this;
+                // 130 of toolbar, strip and gaps around a row 170 high.
+                return { top: 0, bottom: last ? 300 : 40, height: track ? 170 : 40 } as DOMRect;
+            });
+        Object.defineProperty(HTMLElement.prototype, "clientHeight", {
+            configurable: true,
+            get: () => 280
         });
-        Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get: () => 280 });
         Object.defineProperty(window, "innerHeight", { configurable: true, value: 300 });
         try {
             render(
@@ -239,12 +267,14 @@ describe("the size a page is drawn at", () => {
 
     it("paints only the page in view at the zoomed size, and never past the canvas limit", async () => {
         await open();
-        for (let press = 0; press < 4; press++) fireEvent.click(screen.getByLabelText("pptx.zoomIn"));
+        for (let press = 0; press < 4; press++)
+            fireEvent.click(screen.getByLabelText("pptx.zoomIn"));
         expect(widths()).toEqual([WIDTH * 3, WIDTH]);
         cleanup();
         vi.stubGlobal("devicePixelRatio", 8);
         await open();
-        for (let press = 0; press < 4; press++) fireEvent.click(screen.getByLabelText("pptx.zoomIn"));
+        for (let press = 0; press < 4; press++)
+            fireEvent.click(screen.getByLabelText("pptx.zoomIn"));
         expect(widths()).toEqual([480, WIDTH]);
     });
 });

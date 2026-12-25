@@ -28,7 +28,10 @@ export function ShowButton({
             title={label}
             disabled={disabled}
             onClick={onClick}
-            className={cn("size-8 text-white hover:bg-white/15 hover:text-white", pressed && "bg-white/25")}
+            className={cn(
+                "size-8 text-white hover:bg-white/15 hover:text-white",
+                pressed && "bg-white/25"
+            )}
         >
             {children}
         </Button>
