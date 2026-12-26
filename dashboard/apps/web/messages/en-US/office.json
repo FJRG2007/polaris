@@ -216,6 +216,7 @@
         "filled": "{count} cells filled."
     },
     "slides": {
+        "editText": "Edit text",
         "noSlidesYet": "No slides yet",
         "everythingOnASlideIs": "Everything on a slide is placed as a fraction of it, so what you make here looks the same on a projector as it does now.",
         "addTheFirstSlide": "Add the first slide",

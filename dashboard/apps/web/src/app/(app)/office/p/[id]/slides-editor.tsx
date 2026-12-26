@@ -22,6 +22,8 @@ import * as deck from "@/lib/office/deck";
 import * as tables from "@/lib/office/slide-table";
 import * as charts from "@/lib/office/slide-chart";
 import * as edits from "./deck-edits";
+import { SlideCanvasMenu } from "./canvas-menu";
+import * as fields from "@/lib/context-menu/editing";
 import { ChartDataDialog } from "./chart-data-dialog";
 import { ChartMenu, TableMenu } from "./insert-menus";
 import { Present } from "./present";
@@ -235,6 +237,10 @@ export function SlidesEditor({
     );
     const [helpOpen, setHelpOpen] = useState(false);
     const root = useRef<HTMLDivElement | null>(null);
+    /** The boxes last copied here, for the menu's Paste, which gets no paste
+     *  event and so cannot be handed the deck's own clipboard type. */
+    const held = useRef<{ boxes: string; words: string; shared: boolean } | null>(null);
+    const common = useTranslations("common");
 
     const at = Math.min(atIndex, deckSlides.length - 1);
     const slide = deckSlides[at] ?? null;
@@ -606,37 +612,58 @@ export function SlidesEditor({
         if (handled) event.preventDefault();
     };
 
+    /** The chosen boxes written to a clipboard, and kept for the menu. */
+    const writeCopy = (data: DataTransfer | null): void => {
+        const copied = deck.stackOrder(chosenBoxes);
+        const boxes = deck.writeClipboard(copied, imageSource);
+        // Words as words, for pasting into anything that is not a deck.
+        const words = copied.map(deck.boxWords).filter(Boolean).join("\n");
+        held.current = { boxes, words, shared: data !== null };
+        data?.setData(deck.CLIPBOARD_TYPE, boxes);
+        if (words) data?.setData("text/plain", words);
+    };
+
     const onCopy = (event: ClipboardEvent, cut: boolean): void => {
         if (typingIn(event.target) || chosenBoxes.length === 0 || !event.clipboardData) return;
         event.preventDefault();
-        const copied = deck.stackOrder(chosenBoxes);
-        event.clipboardData.setData(deck.CLIPBOARD_TYPE, deck.writeClipboard(copied, imageSource));
-        // Words as words, for pasting into anything that is not a deck.
-        const words = copied.map(deck.boxWords).filter(Boolean).join("\n");
-        if (words) event.clipboardData.setData("text/plain", words);
+        writeCopy(event.clipboardData);
         if (cut && editable) removeChosen();
     };
 
-    const onPaste = (event: ClipboardEvent): void => {
-        if (typingIn(event.target) || !editable || !slide || !event.clipboardData) return;
+    /** Copy and Cut from the menu: the browser's own copy, caught before the
+     *  editor's listener, which leaves a press in a menu alone. */
+    const copyChosen = (cut: boolean): void => {
+        if (chosenBoxes.length === 0) return;
+        writeCopy(null);
+        const write = (event: ClipboardEvent): void => {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            writeCopy(event.clipboardData);
+        };
+        document.addEventListener("copy", write, true);
+        document.execCommand?.("copy");
+        document.removeEventListener("copy", write, true);
+        if (cut) removeChosen();
+    };
+
+    /** What a clipboard held, put on the slide; false for nothing to put. */
+    const pasteContent = (files: readonly File[], boxes: string, text: string): boolean => {
+        if (!slide) return false;
         // A picture copied from anywhere - a screenshot, an image from a page -
         // goes on the slide as a picture.
-        const files = [...event.clipboardData.files].filter(isPicture);
-        if (files.length > 0 && !event.clipboardData.getData(deck.CLIPBOARD_TYPE)) {
-            event.preventDefault();
-            void addPictures(files);
-            return;
+        const pictures = files.filter(isPicture);
+        if (pictures.length > 0 && !boxes) {
+            void addPictures(pictures);
+            return true;
         }
-        const boxes = event.clipboardData.getData(deck.CLIPBOARD_TYPE);
         let pasted = boxes ? deck.readClipboard(boxes, () => crypto.randomUUID()) : [];
         if (pasted.length === 0) {
             // Plain words pasted onto a slide become a text box holding them,
             // as they do in every deck editor.
-            const words = event.clipboardData.getData("text/plain").trim().slice(0, 20_000);
-            if (!words) return;
+            const words = text.trim().slice(0, 20_000);
+            if (!words) return false;
             pasted = [{ ...deck.newBox("text", crypto.randomUUID()), text: words }];
         }
-        event.preventDefault();
         // Pasted where its original still is, a box steps down and right until
         // it is visibly a second one.
         const placed = pasted.map((box) => {
@@ -653,8 +680,43 @@ export function SlidesEditor({
         edits.pasteBoxes(doc, slide.id, placed);
         setChosen(placed.map((box) => box.id));
         setEditing("");
+        return true;
     };
 
+    const onPaste = (event: ClipboardEvent): void => {
+        if (typingIn(event.target) || !editable || !slide || !event.clipboardData) return;
+        const data = event.clipboardData;
+        const used = pasteContent(
+            [...data.files],
+            data.getData(deck.CLIPBOARD_TYPE),
+            data.getData("text/plain")
+        );
+        if (used) event.preventDefault();
+    };
+
+    /** Paste from the menu: the system clipboard where the browser shares it,
+     *  and the boxes copied here while it still holds what they put there. */
+    const pasteFromMenu = async (): Promise<void> => {
+        const read = await fields.readClipboard();
+        const own = held.current;
+        const files = read.ok ? read.contents.files.filter(isPicture) : [];
+        const text = read.ok ? read.contents.text : "";
+        if (files.length > 0) pasteContent(files, "", "");
+        else if (own && (!read.ok || !own.shared || !text || text === own.words))
+            pasteContent([], own.boxes, own.words);
+        else if (!pasteContent([], "", text))
+            toast.show({
+                title: read.ok
+                    ? common("contextMenu.pasteEmpty")
+                    : common("contextMenu.pasteRefused", {
+                          surface: "browser",
+                          keys: fields.pasteKeys()
+                      })
+            });
+    };
+    // Called through here: the clipboard answers after renders have gone by.
+    const latestPaste = useRef(pasteFromMenu);
+    latestPaste.current = pasteFromMenu;
     // Listened for on the document, so the keys work from the moment the deck
     // opens rather than once something in it was clicked - but only for a
     // press or a paste on the page itself or inside the editor. Never one in a
@@ -1030,37 +1092,65 @@ export function SlidesEditor({
                                         style={{ width: "min(100cqw, calc(100cqh * 16 / 9))" }}
                                     >
                                         {editable && slide ? (
-                                            <SlideStage
-                                                label={t("slides.canvas", { number: at + 1 })}
-                                                slideId={slide.id}
+                                            <SlideCanvasMenu
                                                 boxes={onSlide}
-                                                chosen={chosenIds}
-                                                editing={editing}
-                                                editingCell={
-                                                    editingCell?.box === editing ? editingCell.at : null
-                                                }
-                                                placeholderOf={placeholderOf}
-                                                nameOf={nameOf}
-                                                resizeLabel={t("slides.resize")}
-                                                lineEndLabel={t("slides.lineEnd")}
-                                                columnLabel={t("slides.table.columnWidth")}
-                                                onChoose={setChosen}
-                                                onEdit={(id, cell) => {
-                                                    setEditing(id);
-                                                    if (cell) setEditingCell({ box: id, at: cell });
-                                                    else if (!id) setEditingCell(null);
+                                                chosen={chosenBoxes}
+                                                typing={editing !== ""}
+                                                onChoose={(ids) => {
+                                                    setEditing("");
+                                                    setChosen(ids);
                                                 }}
-                                                onCell={onCell}
-                                                onTable={(id, edit) =>
-                                                    edits.updateTable(doc, slide.id, id, edit)
+                                                onCopy={copyChosen}
+                                                onPaste={() => void latestPaste.current()}
+                                                onDuplicate={duplicateChosen}
+                                                onDelete={removeChosen}
+                                                onEditText={(box) => {
+                                                    setEditingCell({ box, at: { row: 0, col: 0 } });
+                                                    setEditing(box);
+                                                }}
+                                                onEditData={setChartData}
+                                                onPatch={patchChosen}
+                                                onArrange={(how) =>
+                                                    edits.arrangeBox(doc, slide.id, chosenIds, how)
                                                 }
-                                                onFrames={(frames) =>
-                                                    edits.setFrames(doc, slide.id, frames)
-                                                }
-                                                onText={(id, text) =>
-                                                    edits.updateBox(doc, slide.id, id, { text })
-                                                }
-                                            />
+                                                onAlign={alignChosen}
+                                                onDistribute={distributeChosen}
+                                                onGroup={groupChosen}
+                                                onUngroup={ungroupChosen}
+                                                onNewSlide={() => addSlide()}
+                                            >
+                                                <SlideStage
+                                                    label={t("slides.canvas", { number: at + 1 })}
+                                                    slideId={slide.id}
+                                                    boxes={onSlide}
+                                                    chosen={chosenIds}
+                                                    editing={editing}
+                                                    editingCell={
+                                                        editingCell?.box === editing ? editingCell.at : null
+                                                    }
+                                                    placeholderOf={placeholderOf}
+                                                    nameOf={nameOf}
+                                                    resizeLabel={t("slides.resize")}
+                                                    lineEndLabel={t("slides.lineEnd")}
+                                                    columnLabel={t("slides.table.columnWidth")}
+                                                    onChoose={setChosen}
+                                                    onEdit={(id, cell) => {
+                                                        setEditing(id);
+                                                        if (cell) setEditingCell({ box: id, at: cell });
+                                                        else if (!id) setEditingCell(null);
+                                                    }}
+                                                    onCell={onCell}
+                                                    onTable={(id, edit) =>
+                                                        edits.updateTable(doc, slide.id, id, edit)
+                                                    }
+                                                    onFrames={(frames) =>
+                                                        edits.setFrames(doc, slide.id, frames)
+                                                    }
+                                                    onText={(id, text) =>
+                                                        edits.updateBox(doc, slide.id, id, { text })
+                                                    }
+                                                />
+                                            </SlideCanvasMenu>
                                         ) : (
                                             <SlideDrawing boxes={onSlide} slideId={slide?.id ?? ""} />
                                         )}
