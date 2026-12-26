@@ -4,7 +4,8 @@
  * from a version-carrying row), so they are matched by what they contain. A name
  * with no logo gets none, and the screen shows a generic mark instead.
  *
- * The files are in `public/analytics-marks/` (Simple Icons, CC0).
+ * Common logos are drawn by the shared marks (`components/client-marks`); the rest
+ * are files in `public/analytics-marks/` (Simple Icons, CC0).
  */
 
 const BROWSERS: readonly (readonly [RegExp, string])[] = [
@@ -35,9 +36,6 @@ const SYSTEMS: readonly (readonly [RegExp, string])[] = [
 export function isPolarisClient(name: string | null | undefined): boolean {
     return !!name && /^polaris (desktop|mobile|extension)\b/i.test(name.trim());
 }
-
-/** Marks drawn in black, to be inverted on a dark background. */
-export const MONOCHROME_MARKS: ReadonlySet<string> = new Set(["macos", "ios"]);
 
 /** The mark file (without extension) for a name, or null when there is none. */
 export function markFor(type: "browser" | "os", name: string | null | undefined): string | null {

@@ -214,7 +214,7 @@ import { writeClipboardText } from "@polaris/ui/clipboard";
 /** `/memory`'s panel: loaded when it is opened, with the server actions it calls. */
 const RepoMemorySection = dynamic(
     () =>
-        import("@/app/(app)/automations/code-review/repo-memory-section").then(
+        import("@/app/(app)/polar/code-review/repo-memory-section").then(
             (module) => module.RepoMemorySection
         ),
     { ssr: false }

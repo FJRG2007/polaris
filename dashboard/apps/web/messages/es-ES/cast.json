@@ -87,6 +87,11 @@
             "gone": "Eso ya no está en la TV.",
             "tooLarge": "Este archivo supera los 2 GB.",
             "failed": "No se pudo enviar. Inténtalo de nuevo."
+        },
+        "place": {
+            "none": "Esta TV no tiene Polaris TV con tu cuenta.",
+            "install": "Descargar app",
+            "open": "Abrir Polaris TV"
         }
     }
 }

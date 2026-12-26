@@ -40,7 +40,7 @@ vi.mock("@/app/(app)/polar/code-review/health-actions", () => ({
     fixWebhookAddressAction: vi.fn(),
     resumeReviewRunsAction: vi.fn()
 }));
-vi.mock("@/app/(app)/automations/code-review/actions", () => ({
+vi.mock("@/app/(app)/polar/code-review/agent-actions", () => ({
     listAgentRepoChoices: mocks.choices,
     searchAgentRepoChoices: mocks.search
 }));

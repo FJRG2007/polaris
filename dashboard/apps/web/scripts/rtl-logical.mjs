@@ -70,6 +70,7 @@ export const EXCLUDED = [
     { path: "apps/web/src/app/(app)/chat/call-room.tsx", reason: "video tile overlays" },
     { path: "apps/web/src/app/(app)/chat/call-annotate.tsx", reason: "drawing over a shared screen" },
     { path: "apps/web/src/app/(app)/chat/call-preview.tsx", reason: "video tile overlays" },
+    { path: "apps/places/src/screens/ptz-pad.tsx", reason: "arrows that point the camera itself" },
     { path: "apps/web/src/components/video-viewer.tsx", reason: "video overlays" },
     { path: "apps/web/src/components/video-preview.tsx", reason: "video overlays" },
     { path: "apps/web/src/components/media-player.tsx", reason: "media timeline" },
