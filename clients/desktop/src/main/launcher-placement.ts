@@ -15,23 +15,22 @@
 
 /** The window's width in the page's CSS pixels: the widest panel (48rem, with its detail pane) plus a margin. */
 export const PANEL_WINDOW_WIDTH = 800;
-/** Room for the field, the longest list and the hints, downward from the fixed top. */
+/** Room for the field, the longest list and the hints. */
 export const PANEL_WINDOW_HEIGHT = 720;
-/** How far down the work area the window starts. */
-export const PANEL_TOP_FRACTION = 0.2;
 
 /**
  * Put into the page (`insertCSS`, so the instance's own `/launcher` page gets it
- * whatever its version): the dashboard centers its panel both ways, and this
- * pins it to the top instead, so it grows downward, and to a fixed distance from
- * the left, so a window of the wrong size cannot carry it off center. Under
- * 640px the page draws its phone layout, which fills the window as it is.
+ * whatever its version): the panel is centered in the window both ways - the
+ * window itself is centered on the work area, so the panel is in the middle of
+ * the screen - and held a fixed distance from the left, so a window of the
+ * wrong width cannot carry it off center. Under 640px the page draws its phone
+ * layout, which fills the window as it is.
  */
 export const LAUNCHER_PANEL_CSS = `@media (min-width: 640px) {
     [data-search-backdrop] + [role="dialog"], [role="dialog"].fixed {
         left: min(50vw, ${PANEL_WINDOW_WIDTH / 2}px) !important;
-        top: 16px !important;
-        --tw-translate-y: 0px !important;
+        top: 50% !important;
+        --tw-translate-y: -50% !important;
         max-height: calc(100vh - 32px) !important;
     }
 }`;
@@ -71,8 +70,8 @@ export function fitWithin(rect: Rect, area: Rect): Rect {
 
 /**
  * The launcher window's bounds on `display`: the panel's size (times the page's
- * zoom), centered across the work area, its top `PANEL_TOP_FRACTION` of the way
- * down, moved up or shrunk only where it would not fit. A work area a window
+ * zoom), centered on the work area both ways, shrunk only where it would not
+ * fit. A work area a window
  * manager reports empty falls back to the display's bounds.
  */
 export function launcherBounds(display: PlacementDisplay, zoom: number): Rect {
@@ -80,7 +79,7 @@ export function launcherBounds(display: PlacementDisplay, zoom: number): Rect {
     const scale = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
     const width = Math.floor(Math.min(PANEL_WINDOW_WIDTH * scale, area.width));
     const height = Math.floor(Math.min(PANEL_WINDOW_HEIGHT * scale, area.height));
-    return fitWithin({ x: area.x + (area.width - width) / 2, y: area.y + area.height * PANEL_TOP_FRACTION, width, height }, area);
+    return fitWithin({ x: area.x + (area.width - width) / 2, y: area.y + (area.height - height) / 2, width, height }, area);
 }
 
 /** Whether a window's actual bounds are the ones asked for, give or take the pixel a scale factor rounds away. */

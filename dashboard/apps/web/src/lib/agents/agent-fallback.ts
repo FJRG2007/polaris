@@ -89,8 +89,10 @@ async function fallBack(runId: string): Promise<FallbackOutcome> {
             prNumber: true,
             headSha: true,
             startedById: true,
+            createdAt: true,
             parentRunId: true,
             prompt: true,
+            title: true,
             instructions: true,
             repo: {
                 select: {
@@ -118,10 +120,17 @@ async function fallBack(runId: string): Promise<FallbackOutcome> {
         };
     }
 
+    // Only a run somebody pressed for starts while the account is paused, so one
+    // opened since then is that press, and so is the rest of its chain.
+    const pause = await readAgentPause(run.repo.ownerId);
+    const byHand = pause !== null && run.createdAt >= new Date(pause.since);
+
     const result = await dispatchRun({
         repo: { ...run.repo, model: next.model },
+        byHand,
         trigger: run.trigger as AgentTrigger,
         prompt: run.prompt ?? "",
+        title: run.title,
         instructions: run.instructions,
         mode: run.mode,
         issueNumber: run.issueNumber,
