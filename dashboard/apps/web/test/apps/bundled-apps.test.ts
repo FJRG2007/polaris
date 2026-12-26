@@ -107,7 +107,6 @@ describe("drawn from them", () => {
             "router",
             "analytics",
             "telemetry",
-            "dns-blocker",
             "arcade",
             "tasks",
             "chat",

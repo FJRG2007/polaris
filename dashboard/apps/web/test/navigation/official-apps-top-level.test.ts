@@ -18,7 +18,6 @@ const MOVED = [
     ["/apps/router", "/router"],
     ["/apps/vpn", "/vpn"],
     ["/apps/vpn/register/abc", "/vpn/register/abc"],
-    ["/apps/network-filter/settings", "/network-filter/settings"],
     ["/apps/mail-server/abc", "/mail-server/abc"],
     ["/apps/games", "/game-servers"],
     ["/apps/analytics", "/analytics"],

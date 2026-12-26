@@ -53,24 +53,24 @@ Worth stating, because the base is wider than the list below suggests:
 
 ## 1. WAN and internet
 
-| Feature                                          | Status  | Competitors                                                                  | Where / gap                                                                                                                                                                                            |
-| ------------------------------------------------ | ------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Failover between lines                           | Done    | UniFi, Omada, OPNsense, MikroTik, Meraki                                     | RouterOS `R/equipment/wan.ts` (recursive probe routes), Linux `R/plan.ts` `renderWanWatch`                                                                                                             |
-| Load balancing (per connection, weights)         | Done    | UniFi, Omada, OPNsense, MikroTik, Meraki                                     | `R/equipment/wan.ts`                                                                                                                                                                                   |
-| PPPoE                                            | Partial | all                                                                          | Linux only (`R/plan.ts` `WAN_MODES`); RouterOS lines are DHCP or static only                                                                                                                           |
-| Static line + VLAN-tagged WAN                    | Partial | all                                                                          | Linux `plan.ts`; RouterOS static only, no WAN VLAN tag                                                                                                                                                 |
-| IPv6 (delegated prefix, dual stack)              | Partial | UniFi, Omada, OPNsense, MikroTik, eero                                       | Linux only (`R/plan.ts` `ipv6`); RouterOS side has none                                                                                                                                                |
-| Starlink                                         | Partial | UniFi (as generic WAN)                                                       | CGNAT address recognized and labeled (`R/equipment/wan.ts`, `A/equipment/wan-panel.tsx`); dish status, obstruction, outage and reboot not read. **In progress** (Starlink integration, no PR yet)      |
-| LTE/5G backup modem                              | Missing | UniFi (U-LTE), Omada, Meraki, MikroTik                                       | No modem model: signal, carrier, data cap                                                                                                                                                              |
-| Dynamic DNS                                      | Partial | UniFi, Omada, OPNsense, MikroTik, Firewalla                                  | MikroTik IP Cloud name on RouterOS (`R/equipment/ros-internet.ts`, `A/equipment/internet-panel.tsx`); no third-party DDNS provider, and Polaris' public-IP domain feature at app level is not wired in |
-| WAN health: latency, loss, jitter graph per line | Missing | UniFi, Meraki (WAN Health), OPNsense (gateway RTT/loss)                      | Failover probes exist but results are not kept or shown                                                                                                                                                |
-| Speed test (on demand and scheduled)             | Missing | UniFi, Omada, eero, Firewalla, Meraki                                        | -                                                                                                                                                                                                      |
-| Outage history and uptime per line               | Missing | UniFi, Meraki, eero                                                          | -                                                                                                                                                                                                      |
-| Port forwarding                                  | Partial | all                                                                          | Linux only (`R/plan.ts` `forwardSchema`, `A/forward-dialog.tsx`); RouterOS has none                                                                                                                    |
-| UPnP / NAT-PMP, with a list of what opened       | Partial | UniFi, Omada, OPNsense, eero, Firewalla                                      | RouterOS UPnP with its mappings (`R/equipment/ros-internet.ts`); no NAT-PMP, nothing on the Linux plan                                                                                                 |
-| Static routes, policy-based routing              | Missing | UniFi, Omada, OPNsense, MikroTik, Meraki                                     | -                                                                                                                                                                                                      |
-| Smart queue / bufferbloat control (SQM)          | Missing | UniFi (Smart Queues), Firewalla (Smart Queue), OPNsense (FQ-CoDel), MikroTik | Per-device cap exists (section 4); no line-level queue                                                                                                                                                 |
-| MAC clone, MTU, custom DNS per line              | Partial | all                                                                          | MSS clamp and peer DNS on RouterOS lines; no MAC clone or MTU field                                                                                                                                    |
+| Feature                                          | Status  | Competitors                                                                  | Where / gap                                                                                                                                                                                                  |
+| ------------------------------------------------ | ------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Failover between lines                           | Done    | UniFi, Omada, OPNsense, MikroTik, Meraki                                     | RouterOS `R/equipment/wan.ts` (recursive probe routes), Linux `R/plan.ts` `renderWanWatch`                                                                                                                   |
+| Load balancing (per connection, weights)         | Done    | UniFi, Omada, OPNsense, MikroTik, Meraki                                     | `R/equipment/wan.ts`                                                                                                                                                                                         |
+| PPPoE                                            | Done    | all                                                                          | Linux (`R/plan.ts` `WAN_MODES`) and RouterOS (`R/equipment/wan.ts` `pppoeSchema`, sealed password like the router's own)                                                                                     |
+| Static line + VLAN-tagged WAN                    | Partial | all                                                                          | Linux `plan.ts`; RouterOS static only, no WAN VLAN tag                                                                                                                                                       |
+| IPv6 (delegated prefix, dual stack)              | Done    | UniFi, Omada, OPNsense, MikroTik, eero                                       | Linux (`R/plan.ts` `ipv6`) and RouterOS: a line asks for a delegated prefix, each network with IPv6 on takes a /64 of it (`R/equipment/ipv6.ts`, `R/equipment/networks.ts`)                                  |
+| Starlink                                         | Partial | UniFi (as generic WAN)                                                       | CGNAT address recognized and labeled (`R/equipment/wan.ts`, `A/equipment/wan-panel.tsx`); dish status, obstruction, outage and reboot not read. **In progress** (Starlink integration, no PR yet)            |
+| LTE/5G backup modem                              | Missing | UniFi (U-LTE), Omada, Meraki, MikroTik                                       | No modem model: signal, carrier, data cap                                                                                                                                                                    |
+| Dynamic DNS                                      | Partial | UniFi, Omada, OPNsense, MikroTik, Firewalla                                  | MikroTik IP Cloud name on RouterOS (`R/equipment/ros-internet.ts`, `A/equipment/internet-panel.tsx`); no third-party DDNS provider, and Polaris' public-IP domain feature at app level is not wired in       |
+| WAN health: latency, loss, jitter graph per line | Missing | UniFi, Meraki (WAN Health), OPNsense (gateway RTT/loss)                      | Failover probes exist but results are not kept or shown                                                                                                                                                      |
+| Speed test (on demand and scheduled)             | Missing | UniFi, Omada, eero, Firewalla, Meraki                                        | -                                                                                                                                                                                                            |
+| Outage history and uptime per line               | Missing | UniFi, Meraki, eero                                                          | -                                                                                                                                                                                                            |
+| Port forwarding                                  | Done    | all                                                                          | Linux (`R/plan.ts` `forwardSchema`) and RouterOS (`R/equipment/forwards.ts`, `A/equipment/forward-dialog.tsx`), with a hairpin option so devices inside reach a forwarded service through the public address |
+| UPnP / NAT-PMP, with a list of what opened       | Partial | UniFi, Omada, OPNsense, eero, Firewalla                                      | RouterOS UPnP with its mappings (`R/equipment/ros-internet.ts`); no NAT-PMP, nothing on the Linux plan                                                                                                       |
+| Static routes, policy-based routing              | Missing | UniFi, Omada, OPNsense, MikroTik, Meraki                                     | -                                                                                                                                                                                                            |
+| Smart queue / bufferbloat control (SQM)          | Missing | UniFi (Smart Queues), Firewalla (Smart Queue), OPNsense (FQ-CoDel), MikroTik | Per-device cap exists (section 4); no line-level queue                                                                                                                                                       |
+| MAC clone, MTU, custom DNS per line              | Partial | all                                                                          | MSS clamp and peer DNS on RouterOS lines; a PPPoE line has its own MTU/MRU; no MAC clone or an MTU field for DHCP/static lines                                                                               |
 
 ## 2. Networks, VLANs, DHCP and DNS
 
@@ -83,7 +83,7 @@ Worth stating, because the base is wider than the list below suggests:
 | DNS servers handed out                                            | Done    | all                                                   | `dnsServers`                                                                                                                  |
 | Port roles and per-port VLAN (trunk / access)                     | Done    | all                                                   | `A/equipment/port-grid.tsx`, `R/equipment/port-roles.ts`                                                                      |
 | Rogue DHCP server detection                                       | Partial | UniFi, Meraki, OPNsense                               | Probe exists on Linux (`renderDhcpProbe`); no alert, none on RouterOS                                                         |
-| Local DNS records and DNS blocking                                | Partial | OPNsense, Firewalla, UniFi (content filter), eero     | A separate Network filter app (`app/(app)/network-filter`, `lib/dns-blocker`). **Owner ask: merge into Router**               |
+| Local DNS records and DNS blocking                                | Partial | OPNsense, Firewalla, UniFi (content filter), eero     | Router > Filter (`app/(app)/router/filter`, `lib/dns-blocker`). **Owner ask: merge into Router**               |
 | DHCP options (PXE, vendor, TFTP), relay                           | Missing | UniFi, Omada, OPNsense, MikroTik                      | -                                                                                                                             |
 | mDNS / Bonjour reflector between VLANs                            | Missing | UniFi, Omada, Meraki, OPNsense                        | Needed for AirPlay and Chromecast across guest/iot                                                                            |
 | Inter-network allow rules (for example trusted to a printer VLAN) | Missing | UniFi (zones), Omada, Meraki, OPNsense                | Only the three fixed roles; see section 6                                                                                     |
@@ -157,7 +157,7 @@ Worth stating, because the base is wider than the list below suggests:
 | Domain and list blocking, safe search, schedules        | Partial | Firewalla, OPNsense, eero Secure, UniFi                        | Network filter app (`lib/dns-blocker/rules.ts`, `safe-search.ts`, `schedules.ts`), outside Router and per DNS group, not per Router device. **Owner ask: merge into Router**                    |
 | Category filtering (adult, social, streaming, gambling) | Partial | eero Secure, Firewalla, UniFi, Meraki                          | Block lists and a services registry exist (`lib/dns-blocker/services-registry.ts`); no category picker per person                                                                               |
 | Block DNS-over-HTTPS and rogue DNS                      | Missing | Firewalla (Family Protect blocks DoH and VPN), UniFi, OPNsense | The blocker uses DoH/DoT upstream only; nothing stops a device from using its own                                                                                                               |
-| Force devices through Polaris DNS (redirect port 53)    | Partial | Firewalla, OPNsense, UniFi                                     | RouterOS sends port 53 to the router itself (`R/equipment/ros-dns.ts`); pointing the router at Polaris' own resolver still goes through `app/(app)/network-filter/router-dns-guide.tsx` by hand |
+| Force devices through Polaris DNS (redirect port 53)    | Done    | Firewalla, OPNsense, UniFi                                     | Per network on the DNS screen, DoT and known DoH blocked, lifted by the router while the filter is down (`R/equipment/ros-dns.ts`); IPv6 not covered                                            |
 | Daily time quota per device or person                   | Missing | eero, Firewalla, Meraki                                        | Only windows, no minutes per day                                                                                                                                                                |
 | Per-person profiles (devices + rules + schedule)        | Missing | eero (profiles), Firewalla (Family), Meraki                    | Policies group devices, not people                                                                                                                                                              |
 | Bedtime, homework mode, "extra 30 min" request          | Missing | eero, Firewalla                                                | -                                                                                                                                                                                               |
@@ -219,7 +219,7 @@ Worth stating, because the base is wider than the list below suggests:
 | Feature                                                           | Status  | Competitors                                                                   | Where / gap                                                                                                                                               |
 | ----------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Port state and counters                                           | Done    | all                                                                           | `R/ports.ts`, `R/read.ts`, `A/equipment/port-grid.tsx`                                                                                                    |
-| DNS insights and query log                                        | Partial | Firewalla, OPNsense, eero                                                     | Network filter (`app/(app)/network-filter/dns-insights.tsx`, `log-section.tsx`)                                                                           |
+| DNS insights and query log                                        | Partial | Firewalla, OPNsense, eero                                                     | Network filter (`app/(app)/router/filter/dns-insights.tsx`, `log-section.tsx`)                                                                           |
 | Equipment health: CPU, memory, temperature                        | Partial | UniFi, MikroTik, Omada                                                        | Uptime and version only                                                                                                                                   |
 | Per-client live throughput and totals                             | Missing | UniFi, Omada, Meraki, Firewalla, eero, MikroTik (Torch)                       | -                                                                                                                                                         |
 | Per-network and per-line throughput graphs                        | Missing | all                                                                           | -                                                                                                                                                         |
@@ -261,14 +261,14 @@ Worth stating, because the base is wider than the list below suggests:
 
 ## Vendor coverage
 
-| Vendor                               | Today                                                                     | Next                                                                  |
-| ------------------------------------ | ------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| MikroTik RouterOS 7                  | Networks, VLANs, DHCP, multi-WAN, per-device rules, Hotspot portal, ports | PPPoE, IPv6, port forwards, firewall rules, WireGuard, queues, backup |
-| UniFi access points (own controller) | Adopt, SSID push, client list                                             | AP groups (#1707), firmware, RF, band steering, PoE, mesh             |
-| Linux machine                        | Full plan, Wi-Fi, PPPoE, IPv6                                             | Parity with the RouterOS rows above                                   |
-| OpenWrt                              | -                                                                         | Same plan model as Linux; needs a transport                           |
-| pfSense, OPNsense                    | -                                                                         | Firewall, IDS, aliases, captive portal, gateways                      |
-| TP-Link Omada                        | -                                                                         | Controller API; mirrors the UniFi path                                |
+| Vendor                               | Today                                                                                                 | Next                                                      |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| MikroTik RouterOS 7                  | Networks, VLANs, DHCP, multi-WAN, per-device rules, Hotspot portal, ports, PPPoE, IPv6, port forwards | firewall rules, WireGuard, queues, backup                 |
+| UniFi access points (own controller) | Adopt, SSID push, client list                                                                         | AP groups (#1707), firmware, RF, band steering, PoE, mesh |
+| Linux machine                        | Full plan, Wi-Fi, PPPoE, IPv6, port forwards                                                          | Parity with the remaining RouterOS rows above             |
+| OpenWrt                              | -                                                                                                     | Same plan model as Linux; needs a transport               |
+| pfSense, OPNsense                    | -                                                                                                     | Firewall, IDS, aliases, captive portal, gateways          |
+| TP-Link Omada                        | -                                                                                                     | Controller API; mirrors the UniFi path                    |
 
 ---
 
@@ -283,7 +283,7 @@ Worth stating, because the base is wider than the list below suggests:
 | #1707 | No fixed caps, AP groups, IP history tables                | Caps, AP groups, IP history, fleet scale |
 | -     | Starlink integration (in progress, no PR yet)              | Starlink                                 |
 
-Owner asks tracked here: Network filter merged into Router (sections 2, 5);
+Owner asks tracked here: Network filter merged into Router (sections 2, 5; screens moved to Router > Filter);
 Sign in with Polaris on the guest portal with per-guest time, data and device
 limits (section 7); client identification from Places, sessions and Polaris
 apps (section 4); no fixed caps (#1707).
@@ -607,28 +607,24 @@ Each unit is meant to fit one PR. Prefer items that reuse what is already read.
    ping, traceroute, Wake on LAN, interface and queue graphs (M). Done for the tools: Tools screen
    with ping, traceroute, traffic, torch, Wake on LAN and graphing on/off; the log
    viewer and stored interface and queue history remain.
-4. **PPPoE and IPv6 on RouterOS lines** - brings RouterOS to the Linux level (M).
+4. **PPPoE and IPv6 on RouterOS lines** - brings RouterOS to the Linux level (M). Done.
    4a. **WinBox Interfaces and IP gaps, P1** - Ethernet and PoE settings,
    interface enable/disable with counters, address and static-route editors,
    DHCP client options, hotspot walled-garden hostnames (M).
-5. **Port forwards on RouterOS**, same dialog as Linux (M).
+5. **Port forwards on RouterOS**, same dialog as Linux (M). Done.
    5a. **DNS, DDNS and UPnP (WinBox IP, P1)** - static DNS entries, DoH, cache
    flush, IP Cloud/DDNS hostname, UPnP toggle and mappings, live Connections
-   <<<<<<< ours.md
-   table with kill (M).
-   =======
    table with kill (M). **Done**, REST field names not yet checked on a device.
-   > > > > > > > theirs.md
-   > > > > > > > 5b. **Queues (WinBox Queues, P1)** - simple-queue editor per device and network,
-   > > > > > > > smart queue (fq_codel or CAKE) toggle (M).
+   5b. **Queues (WinBox Queues, P1)** - simple-queue editor per device and network,
+   smart queue (fq_codel or CAKE) toggle (M).
 6. **Per-client traffic**: live rate and totals per device from RouterOS
    (accounting or queue counters) and AP bytes (M).
 7. **Clients identified from Polaris**: link a device to a person through
    Places, sessions and apps; show the name and avatar (M).
 8. **Sign in with Polaris on the guest portal**, with per-guest time, data and
    device limits and a per-guest speed cap (L).
-9. **Merge Network filter into Router**: DNS rules per client and policy, one
-   place for schedules (L).
+9. **Merge Network filter into Router**: screens are Router > Filter; still to do: DNS
+   rules per client and policy from the client sheet, one place for schedules (L).
 10. **Per-person profiles and daily time quotas**, on top of 7 and 9 (L).
 11. **Force Polaris DNS and block DoH/DoT bypass** (redirect port 53, deny known
     DoH endpoints) (M).

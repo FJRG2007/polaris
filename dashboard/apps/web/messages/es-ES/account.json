@@ -2247,9 +2247,9 @@
                 "mode": {
                     "label": "Cómo instalarla",
                     "system": "Como sistema de la TV",
-                    "systemHint": "Pasa a ser la pantalla de inicio y recibe cada permiso que la TV permite. La de la TV sigue instalada.",
+                    "systemHint": "Pasa a ser la pantalla de inicio y recibe cada permiso que la TV permite. La de la TV sigue instalada, y se desactiva si recuperaría el botón de inicio.",
                     "app": "Solo como app",
-                    "appHint": "La instala y no cambia nada más en la TV."
+                    "appHint": "La instala y no cambia nada más. Vuelve la pantalla de inicio que una instalación anterior desactivó."
                 },
                 "backupNote": "Primero se guarda en este equipo una copia de los ajustes de la TV. No se desinstala nada y la depuración de red se apaga al final.",
                 "notStarted": "No se pudo iniciar la instalación. Revisa la dirección y vuelve a intentarlo.",
@@ -2295,6 +2295,8 @@
                     "appOnly": "Instalada solo como app. No se cambió nada más en la TV.",
                     "rungs": {
                         "home": "Inicio",
+                        "stock-home": "Desactivar el inicio propio de la TV",
+                        "setup-wizard": "Desactivar el asistente de Google TV",
                         "secure-settings": "Cambiar ajustes del sistema",
                         "notification-listener": "Reabrirse al cerrarla",
                         "install-packages": "Actualizarse sola",
@@ -2303,7 +2305,9 @@
                     "states": {
                         "got": "Permitido",
                         "refused": "Rechazado por la TV",
-                        "skipped": "No probado aquí"
+                        "skipped": "No probado aquí",
+                        "kept": "Sigue activo por la Wi-Fi",
+                        "restored": "Activado de nuevo"
                     }
                 },
                 "outcomes": {
@@ -2587,6 +2591,7 @@
         "asksTo": "Verá",
         "seesName": "Tu nombre",
         "seesCounts": "Cuántas notificaciones tienes pendientes",
+        "worksHouse": "Ver y controlar tu casa en Lugares, hasta donde tu cuenta lo permita. Nunca desbloquea ni abre una puerta.",
         "consent": "Si aceptas, esta TV mostrará tu nombre y cuántas notificaciones tienes pendientes durante un año. No puede leerlas ni hacer nada más.",
         "working": "Trabajando",
         "approve": "Conectarla",
@@ -2608,6 +2613,8 @@
         "updates": {
             "title": "TV conectados",
             "latest": "Versión más nueva: {version}",
+            "autoInstall": "Las TV con la 3.15 o posterior la instalan mientras no se usan, o la ofrecen en su inicio.",
+            "available": "Actualización disponible: {version}",
             "noRelease": "Aún no hay una actualización del TV.",
             "empty": "No hay ningún TV conectado a tu cuenta.",
             "updateAll": "Actualizar todos",
@@ -2632,7 +2639,8 @@
                 "noRelease": "Aún no hay actualización del TV que instalar.",
                 "notATv": "Ese TV no está conectado a tu cuenta.",
                 "tooMany": "Demasiadas solicitudes. Espera un minuto."
-            }
+            },
+            "updateToShow": "Actualiza esta TV para mostrar en ella tu pantalla o archivos."
         },
         "catalog": {
             "title": "Temas y complementos",

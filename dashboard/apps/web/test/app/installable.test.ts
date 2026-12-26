@@ -6,6 +6,7 @@
  */
 
 import { readdirSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 import { isGatewayFailure } from "@polaris/core/instance-fallback";
@@ -137,6 +138,36 @@ describe("the service worker", () => {
             expect(await down.request(path), path).toBe(down.offline);
             expect(tried, path).toBe(2);
         }
+    });
+
+    it("holds no offline state: the load after a failed one goes to the network and is answered", async () => {
+        // The phone of 2026-12-25: a navigation finds no network, then Polaris is back.
+        for (const path of ["/login", "/places/devices"]) {
+            let up = false;
+            const asked: string[] = [];
+            const page = answer(200);
+            const worker = boot(async (url) => {
+                asked.push(url);
+                if (!up) throw new TypeError("Load failed");
+                return page;
+            });
+            expect(await worker.request(path), path).toBe(worker.offline);
+            up = true;
+            asked.length = 0;
+            expect(await worker.request(path), path).toBe(page);
+            expect(asked, path).toEqual([`${ORIGIN}${path}`]);
+        }
+    });
+
+    it("installs again whenever the offline page changes, so a new one reaches every device", () => {
+        // A browser reinstalls a worker only when sw.js itself changes, and the
+        // offline page is cached at install: the cache is named after the page.
+        const page = readFileSync(new URL("../../public/offline.html", import.meta.url), "utf8").replace(
+            /\r\n/g,
+            "\n"
+        );
+        const digest = createHash("sha256").update(page).digest("hex").slice(0, 8);
+        expect(worker).toContain(`const CACHE = "polaris-offline-${digest}";`);
     });
 
     it("answers with the offline page exactly when a gateway speaks for a dead Polaris", async () => {

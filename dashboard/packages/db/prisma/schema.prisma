@@ -10649,6 +10649,13 @@ model AgentRun {
     // that invented its own prompt would be a different piece of work wearing the
     // first one's name.
     prompt      String?
+    // What the issue or pull request was called when the run started, so the
+    // list of runs names it without asking GitHub. Null on a run about neither,
+    // and on older ones until the list fills them in.
+    title       String?
+    // The name of the stored key or sign-in the model was reached with, copied so
+    // the list still says it after the key is renamed or removed.
+    accountName String?
     // The operator's instructions for this run, when an automation step gave
     // them. Null reads the repository's own rules, as runs always have.
     instructions String?
@@ -14985,6 +14992,11 @@ model PlaceDevice {
     /// locked | unlocked | unlatched | jammed | uncalibrated | on | off |
     /// unknown. A device that only measures something is `unknown` here and
     /// carries its reading below instead.
+    // The outage in progress, for the device availability pass: when it went
+    // quiet, when the owner was told, and when it started answering again.
+    offlineSince      DateTime?
+    offlineReportedAt DateTime?
+    backSince         DateTime?
     state          String    @default("unknown")
     /// What a device that measures rather than does last read, as the text to
     /// draw. Text rather than a number because half of them are not numbers: a
@@ -16827,6 +16839,10 @@ model MailRule {
     actions    Json      @default("[]")
     // Whether a match here ends the walk.
     stop       Boolean   @default(false)
+    // Which of the owner's mailboxes it also runs on: "this" (its own only),
+    // "all", "only" or "except" the ones in scopeAccountIds (`MailFilterReach`).
+    scope           String   @default("this")
+    scopeAccountIds String[] @default([]) @db.Uuid
     // The filter as an automation: a trigger, groups of conditions combined
     // all/any, and ordered steps (`MailFilterDefinition` in @polaris/core). Null
     // on a filter nobody has saved since filters became automations; it is read
@@ -16843,6 +16859,7 @@ model MailRule {
     account MailAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
 
     @@index([accountId, position])
+    @@index([accountId, scope])
 }
 
 // Somebody this mailbox has written to or heard from.
@@ -19250,6 +19267,8 @@ model AutomationRun {
     // queued | running | waiting | succeeded | failed | stopped | cancelled | refused | limited | skipped | timedOut
     status        String
     triggerNodeId String
+    // The trigger node's type, for the history's filter and search.
+    triggerType   String?
     cause         Json
     // Unique per automation, so an event or a due time processed twice starts one run.
     firingKey     String
@@ -19278,6 +19297,10 @@ model AutomationRun {
     @@index([automationId, queuedAt])
     @@index([status, dueAt])
     @@index([parentRunId])
+    @@index([queuedAt, id])
+    @@index([test, queuedAt, id])
+    @@index([status, queuedAt, id])
+    @@index([triggerType, queuedAt, id])
 }
 
 model AutomationStep {

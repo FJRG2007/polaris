@@ -130,6 +130,49 @@ describe("Add connection", () => {
         }
     });
 
+    it("keeps the entry a search found once the catalog files it under its maker", async () => {
+        const openai = { ...XAI, slug: "openai", name: "OpenAI", aliases: ["ChatGPT"] };
+        let answer: (page: { items: ProviderRow[]; next: null }) => void = () => undefined;
+        const read = vi.fn<ProviderReader>(
+            () => new Promise((resolve) => (answer = resolve as typeof answer))
+        );
+        render(
+            <MessagesWrapper>
+                <ConnectionHub>
+                    <ModelKeysView
+                        providers={[XAI]}
+                        searchProviders={read}
+                        keys={[]}
+                        actions={actions}
+                        connectOptions={[
+                            {
+                                method: "account",
+                                slug: "signin-codex-chatgpt-auth",
+                                name: "ChatGPT plan",
+                                vendor: "OpenAI"
+                            }
+                        ]}
+                        copy={{ title: "Connections", hint: "", empty: "None", adding: "" }}
+                    />
+                </ConnectionHub>
+            </MessagesWrapper>
+        );
+        fireEvent.click(screen.getByRole("button", { name: "Add connection" }));
+        fireEvent.change(
+            screen.getByRole("searchbox", { name: "Search providers, clouds and agents" }),
+            { target: { value: "chatgpt" } }
+        );
+        const entry = () => screen.getByRole("button", { name: /^ChatGPT plan/ });
+        expect(entry()).toBeTruthy();
+        await vi.waitFor(() =>
+            expect(read.mock.calls.at(-1)?.[0]).toMatchObject({ query: "chatgpt" })
+        );
+        await act(async () => answer({ items: [openai], next: null }));
+        // One entry, still under the searched name, with the key listed in it.
+        expect(entry().textContent).toContain("OpenAI");
+        expect(screen.queryByRole("button", { name: /^OpenAI/ })).toBeNull();
+    });
+
     it("narrows the catalog to a category", () => {
         open(() => new Promise(() => undefined));
         fireEvent.click(screen.getByRole("button", { name: "Add connection" }));
@@ -162,7 +205,8 @@ describe("One connections table", () => {
         enabled: true,
         expiresAt: null,
         lastUsedAt: null,
-        limits: null
+        limits: null,
+        config: {}
     });
 
     function draw(connected: string[] = [CURSOR.env]) {
@@ -204,6 +248,24 @@ describe("One connections table", () => {
         draw([]);
         expect(screen.getAllByRole("row").some((row) => (row.textContent ?? "").includes("Cursor"))).toBe(false);
         expect(screen.queryByRole("button", { name: /Sign in/ })).toBeNull();
+    });
+
+    it("shows a new name as soon as a rename-only save is taken", async () => {
+        actions.update.mockClear();
+        draw([]);
+        fireEvent.click(screen.getByRole("button", { name: "Edit First" }));
+        fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "ChatGPT-Admin" } });
+        await act(async () => {
+            fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        });
+        expect(actions.update).toHaveBeenCalledWith({
+            id: "a",
+            name: "ChatGPT-Admin",
+            expiresAt: null
+        });
+        // The screen's own re-read has not answered (the router is a stub).
+        expect(screen.getByRole("button", { name: "Edit ChatGPT-Admin" })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Edit First" })).toBeNull();
     });
 
     it("turns moving off while another sort is active, and says why", () => {

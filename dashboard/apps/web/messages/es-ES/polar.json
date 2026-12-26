@@ -2811,6 +2811,7 @@
             "down": "Proveedor caído",
             "model": "Modelo no disponible",
             "signin": "Sesión caducada",
+            "spent": "Sin créditos",
             "other": "Falló"
         },
         "admin": {
@@ -4846,7 +4847,11 @@
             "overview": "Resumen",
             "pulls": "Pull requests",
             "repositories": "Repositorios",
+            "runs": "Ejecuciones",
+            "orchestration": "Orquestación",
+            "defaults": "Por defecto",
             "agent": "Agente",
+            "settings": "Ajustes",
             "usage": "Uso",
             "security": "Seguridad"
         },

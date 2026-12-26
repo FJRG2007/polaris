@@ -2247,9 +2247,9 @@
                 "mode": {
                     "label": "How to install it",
                     "system": "As the TV's system",
-                    "systemHint": "Becomes the Home screen and gets every permission this TV allows. The TV's own stays installed.",
+                    "systemHint": "Becomes the Home screen and gets every permission this TV allows. The TV's own stays installed, and is turned off where it would take the Home button back.",
                     "app": "Only as an app",
-                    "appHint": "Installs it and changes nothing else on the TV."
+                    "appHint": "Installs it and changes nothing else. A Home screen an earlier install turned off comes back."
                 },
                 "backupNote": "A backup of the TV's settings is saved on this computer first. Nothing is uninstalled, and network debugging is turned off at the end.",
                 "notStarted": "The install could not start. Check the address and try again.",
@@ -2295,6 +2295,8 @@
                     "appOnly": "Installed only as an app. Nothing else on the TV was changed.",
                     "rungs": {
                         "home": "Home screen",
+                        "stock-home": "Turn off the TV's own Home screen",
+                        "setup-wizard": "Turn off Google TV's setup screen",
                         "secure-settings": "Change system settings",
                         "notification-listener": "Restart itself when closed",
                         "install-packages": "Update itself",
@@ -2303,7 +2305,9 @@
                     "states": {
                         "got": "Allowed",
                         "refused": "Refused by this TV",
-                        "skipped": "Not tried here"
+                        "skipped": "Not tried here",
+                        "kept": "Left on to keep Wi-Fi",
+                        "restored": "Turned back on"
                     }
                 },
                 "outcomes": {
@@ -2587,6 +2591,7 @@
         "asksTo": "It will see",
         "seesName": "Your name",
         "seesCounts": "How many notifications are waiting",
+        "worksHouse": "Show and control your home in Places, as far as your account allows. It never unlocks or opens a door.",
         "consent": "Saying yes lets this TV show your name and how many notifications are waiting, for a year. It cannot read them or do anything else.",
         "working": "Working",
         "approve": "Connect it",
@@ -2608,6 +2613,8 @@
         "updates": {
             "title": "Connected TVs",
             "latest": "Latest version: {version}",
+            "autoInstall": "TVs on 3.15 or newer install it while idle, or offer it on their Home screen.",
+            "available": "Update available: {version}",
             "noRelease": "No TV update is published yet.",
             "empty": "No TV is connected to your account.",
             "updateAll": "Update all TVs",
@@ -2632,7 +2639,8 @@
                 "noRelease": "There is no TV update to install yet.",
                 "notATv": "That TV is not connected to your account.",
                 "tooMany": "Too many update requests. Wait a minute."
-            }
+            },
+            "updateToShow": "Update this TV to show your screen or files on it."
         },
         "catalog": {
             "title": "Themes and add-ons",

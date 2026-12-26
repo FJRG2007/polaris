@@ -279,8 +279,8 @@ vi.mock("@/components/agents/sessions/sessions-polls", () => ({
     )
 }));
 
-vi.mock("@/app/(app)/network-filter/dns-blocker-polls", () => {
-    const actions = () => import("@/app/(app)/network-filter/actions");
+vi.mock("@/app/(app)/router/filter/dns-blocker-polls", () => {
+    const actions = () => import("@/app/(app)/router/filter/actions");
     return {
         dnsInsights: forward(actions, "dnsInsightsAction", 2),
         dnsTail: forward(actions, "dnsTailAction", 1),
@@ -738,16 +738,21 @@ vi.mock("@/app/(app)/telemetry/telemetry-polls", () => ({
     )
 }));
 
-vi.mock("@/app/(app)/automations/code-review/repos-polls", () => ({
+vi.mock("@/app/(app)/polar/code-review/agent-polls", () => ({
     repoAdvice: forward(
-        () => import("@/app/(app)/automations/code-review/actions"),
+        () => import("@/app/(app)/polar/code-review/agent-actions"),
         "adviseRepoAction",
         1
     ),
     repoModels: forward(
-        () => import("@/app/(app)/automations/code-review/actions"),
+        () => import("@/app/(app)/polar/code-review/agent-actions"),
         "repoModelChoicesAction",
         0
+    ),
+    reviewRuns: forward(
+        () => import("@/app/(app)/polar/code-review/agent-actions"),
+        "listReviewRunsAction",
+        1
     )
 }));
 

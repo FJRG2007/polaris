@@ -82,6 +82,7 @@ export const KEY_STATES = [
     "cooling",
     "refused",
     "no_credit",
+    "out_of_credits",
     "limit_day",
     "limit_month"
 ] as const;

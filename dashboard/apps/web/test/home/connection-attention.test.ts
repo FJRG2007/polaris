@@ -28,6 +28,7 @@ vi.mock("@polaris/app-host", () => ({
 vi.mock("@polaris/db", () => ({
     prisma: {
         installedApp: { findFirst: async () => ({ ownerId: "owner-1" }) },
+        userBadgeSeen: { deleteMany: async () => ({ count: 0 }) },
         placeDeviceAccount: {
             findFirst: async () => ({
                 installedAppId: "install-1",

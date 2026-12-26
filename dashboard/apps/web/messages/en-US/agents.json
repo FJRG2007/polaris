@@ -3,7 +3,7 @@
         "execution": {
             "actions": "GitHub Actions",
             "runners": "Polaris runners",
-            "server": "Polaris server"
+            "server": "This server"
         },
         "executionNote": {
             "actions": "Runs on a GitHub-hosted machine. Free on public repositories, billed per minute on private ones.",
@@ -200,6 +200,7 @@
         "reportedFailure": "The run reported a failure without saying why. Its log is on the run in GitHub Actions.",
         "accountSwitched": "Switched to {to} - {from} hit its limit, resets at {at}.",
         "accountSwitchedBack": "Switched to {to} - {from} hit its limit, back in rotation at {at}.",
+        "accountOutOfCredits": "Switched to {to} - {from} is out of credits, tried again at {at}.",
         "accountsCooling": "Every account for this agent is at its limit ({accounts}). The session waits and carries on at {at} on {account}.",
         "accountsOut": "Every account for this agent is at its limit or refused ({accounts}). The session waits until one is linked again or put back in rotation.",
         "accountResumed": "Carrying on with {account} now that its limit has reset.",
@@ -236,7 +237,9 @@
         "githubAppMissing": "Polaris is not installed on {owner} on GitHub, so your account cannot reach this repository. Install it there, then try again.",
         "githubAppPrivate": "Polaris's GitHub app is private, so it cannot be installed on {owner} and your account cannot reach this repository. Make the app public, install it there, then try again.",
         "githubAppPrivateMember": "Polaris's GitHub app is private, so it cannot be installed on {owner} and your account cannot reach this repository. An administrator has to make the app public first.",
-        "githubRepoNotSelected": "{repository} is not one of the repositories Polaris was given on {owner}. Add it to the installation, then try again."
+        "githubRepoNotSelected": "{repository} is not one of the repositories Polaris was given on {owner}. Add it to the installation, then try again.",
+        "runNotOver": "That run is still going",
+        "runTooOld": "That run is too old to repeat. Start a new one."
     },
     "sessions": {
         "errors": {
@@ -307,6 +310,7 @@
             "intro": "The next turn runs on the account you pick and carries on the same conversation.",
             "current": "In use",
             "cooling": "At its limit until {at}",
+            "outOfCredits": "Out of credits, tried again {at}",
             "loadFailed": "Polaris could not list the accounts. Try again.",
             "cancel": "Cancel",
             "errors": {
@@ -877,8 +881,7 @@
     },
     "runs": {
         "start": "Start a run",
-        "none": "Nothing has run yet. Mention the app in an issue or a pull request, add an automation, or start a run here.",
-        "startedBy": "Started by",
+        "none": "Open a pull request in a connected repository, mention the app, or start a run here.",
         "ranOn": "Ran on",
         "state": "State",
         "waitingLimit": "Waiting for the plan limit - starts at {time}",
@@ -899,7 +902,53 @@
         },
         "what": "What should it do?",
         "whatPlaceholder": "Add a regression test for the timezone bug in the report exporter, and open a pull request.",
-        "starting": "Starting..."
+        "starting": "Starting...",
+        "noneTitle": "Nothing has run yet",
+        "gone": "That run is no longer here",
+        "showAll": "Show every run",
+        "search": "Search by title, number or repository",
+        "searchRepos": "Search repositories",
+        "noRepo": "No repository matches",
+        "allRepos": "Every repository",
+        "noMatch": "No run matches",
+        "pull": "Pull request",
+        "issue": "Issue",
+        "showDetails": "Show details",
+        "hideDetails": "Hide details",
+        "group": "{count} runs failed: {cause}",
+        "groupMore": "{count}+ runs failed: {cause}",
+        "column": {
+            "run": "Run",
+            "when": "When",
+            "took": "Took",
+            "model": "Model",
+            "actions": "Actions"
+        },
+        "filter": {
+            "all": "Any state",
+            "active": "In progress",
+            "succeeded": "Succeeded",
+            "failed": "Failed",
+            "cancelled": "Canceled"
+        },
+        "cause": {
+            "provider": "the provider",
+            "credit": "Out of credit on {provider}.",
+            "key": "The key for {provider} was refused.",
+            "model": "{model} is not available to this run.",
+            "busy": "{provider} was limiting requests.",
+            "context": "Too much code at once for {model}.",
+            "credentials": "The model's key could not be read.",
+            "stuck": "It stopped answering.",
+            "other": "It stopped with an error."
+        },
+        "fix": {
+            "credit": "Top up",
+            "key": "Change key",
+            "model": "Change model",
+            "retry": "Retry",
+            "retryLatest": "Retry the last one"
+        }
     },
     "settings": {
         "all": "All your repositories",
@@ -975,14 +1024,11 @@
         }
     },
     "pages": {
-        "orchestrationTitle": "Orchestration",
         "orchestration": "Split one objective across several agents, approve what needs approving, and keep the best version.",
         "compare": "What each agent changed for the same task. Keep one; the others stop.",
         "repos": "Which repositories the agent works in, and where each one's runs happen. Polaris recommends the cheapest option that fits; the choice is yours.",
-        "runsTitle": "Runs",
-        "runs": "Every time an agent ran, what started it, and how it ended.",
+        "runs": "What Polar did in your repositories, what started it, and how it ended.",
         "sessions": "Agents running right now, in a branch of their own. Watch one, answer it, or send it the next thing.",
-        "settingsTitle": "Settings",
         "settings": "What your repositories inherit. Set it once here, narrow it per account, and override it on the repositories that need something different."
     },
     "setup": {
@@ -1002,7 +1048,7 @@
         },
         "theApp": "the app",
         "ready": "Everything is in place. Open an issue in one of your repositories and mention <code>{app}</code> to try it.",
-        "readyHint": "To have it act without being asked, add a rule under Automations."
+        "readyHint": "New pull requests are reviewed as soon as they open. Change it in each repository."
     },
     "defaultsCard": {
         "scopes": {
@@ -1214,6 +1260,11 @@
         "missing": {
             "title": "This repository is not connected",
             "body": "It may have been removed, or it belongs to another account. Connected repositories are on the Code review page."
+        },
+        "eventRules": {
+            "title": "Event rules",
+            "intro": "What else starts work on this repository.",
+            "edit": "Edit"
         }
     },
     "repoModel": {

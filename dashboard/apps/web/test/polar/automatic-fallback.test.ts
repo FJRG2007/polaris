@@ -522,6 +522,37 @@ describe("the models a failed turn lists", () => {
         credential: { provider, source: "own", secret: "x", keyId, keyName }
     });
 
+    it("names the model the turn ended on, not one that answered an earlier step", () => {
+        const bedrock = planned("amazon-bedrock", "ergo", "k1", "aws");
+        const venice = planned("venice", "mistral-small", "k2", "venice");
+        const failed = models.failedTurn({
+            option: bedrock.option,
+            credential: bedrock.credential,
+            routed: {
+                answered: () => bedrock,
+                refusals: () => [
+                    { step: bedrock, kind: "rate" },
+                    { step: venice, kind: "credit" }
+                ]
+            }
+        } as never);
+        expect(failed.option).toBe(venice.option);
+        expect(failed.tried.map((entry) => `${entry.provider}:${entry.kind}`)).toEqual([
+            "amazon-bedrock:rate",
+            "venice:credit"
+        ]);
+    });
+
+    it("still names the answering model when nothing refused after it", () => {
+        const bedrock = planned("amazon-bedrock", "ergo", "k1", "aws");
+        const failed = models.failedTurn({
+            option: bedrock.option,
+            credential: bedrock.credential,
+            routed: { answered: () => bedrock, refusals: () => [] }
+        } as never);
+        expect(failed.option).toBe(bedrock.option);
+    });
+
     it("lists a step refused twice once, and names the key when one model was asked on two", () => {
         const groq = planned("groq", "qwen", "k1", "groq-main");
         const cerebrasA = planned("cerebras", "qwen-3.8", "k2", "work");

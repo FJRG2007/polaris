@@ -65,7 +65,12 @@ export function InternetSection() {
                     routerId={routerId}
                     status={status}
                     uses={uses}
-                    onApplied={(applied) => wan.set({ wan: applied })}
+                    onApplied={(applied) =>
+                        wan.set((current) => ({
+                            pppoeKept: current?.pppoeKept ?? [],
+                            wan: applied
+                        }))
+                    }
                 />
             ) : (
                 <PanelSkeleton />

@@ -203,12 +203,17 @@ function useHandoffChoices() {
             setSources(choices.sources);
             // A source that can sign in first; its own default model.
             const first =
-                choices.sources.find((source) => source.readiness === "ready") ?? choices.sources[0];
+                choices.sources.find((source) => source.readiness === "ready") ??
+                choices.sources[0];
             setPick(
                 (current) =>
                     current ??
                     (first
-                        ? { source: first.key, provider: first.models[0]?.provider ?? "", model: null }
+                        ? {
+                              source: first.key,
+                              provider: first.models[0]?.provider ?? "",
+                              model: null
+                          }
                         : null)
             );
             setRepoId((current) => current || (choices.repos[0]?.id ?? ""));
@@ -267,7 +272,7 @@ function HandoffFields({ choices, busy }: { choices: HandoffChoices; busy: boole
 }
 
 /** Where the runs started from Tasks are watched when no single session is. */
-const RUNS_PAGE = "/automations/code-review/orchestration";
+const RUNS_PAGE = "/polar/code-review/orchestration";
 
 /**
  * Giving a selection of tasks to agents: one coordinator that takes them as its
@@ -327,7 +332,9 @@ export function HandSelectionDialog({
                 ) : (
                     <div className="space-y-3">
                         <div className="space-y-1">
-                            <span className="block text-xs text-muted-foreground">{t("agent.mode")}</span>
+                            <span className="block text-xs text-muted-foreground">
+                                {t("agent.mode")}
+                            </span>
                             <SegmentedControl<"coordinator" | "workers">
                                 size="sm"
                                 aria-label={t("agent.mode")}
@@ -346,7 +353,9 @@ export function HandSelectionDialog({
                         </div>
                         <HandoffFields choices={choices} busy={busy} />
                         <label className="block space-y-1">
-                            <span className="text-xs text-muted-foreground">{t("agent.brief")}</span>
+                            <span className="text-xs text-muted-foreground">
+                                {t("agent.brief")}
+                            </span>
                             <Textarea
                                 value={brief}
                                 onChange={(event) => setBrief(event.target.value)}

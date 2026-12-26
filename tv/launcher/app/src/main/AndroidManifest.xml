@@ -159,6 +159,16 @@
             android:name=".PolarisActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".HouseActivity"
+            android:exported="false" />
+        <!-- What the linked account sends this TV to show (ShowInbox). -->
+        <activity
+            android:name=".ShowActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|navigation"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
         <!-- The installer opens the link screen with its Polaris's address filled in (extra "origin"), over
              adb right after the install. WRITE_SECURE_SETTINGS keeps ordinary apps out, but any app can be
              granted it, so the address is only ever filled in: connecting to it takes a press on the TV. -->
@@ -286,6 +296,12 @@
         <receiver
             android:name=".UpdateStatusReceiver"
             android:exported="false" />
+
+        <!-- The periodic look for a newer build (AutoUpdate). -->
+        <service
+            android:name=".UpdateJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <service
             android:name=".InputKeyService"

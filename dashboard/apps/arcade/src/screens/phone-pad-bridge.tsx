@@ -13,6 +13,7 @@
 
 import { z } from "zod";
 import { fromFrame } from "./game-frame";
+import { answerLink } from "./phone-pad-link";
 import { phonePadLink, svgDataUrl } from "./phone-pad-input";
 import { hostUi } from "@polaris/app-host/client";
 import { useEffect, useRef, useState, type RefObject } from "react";
@@ -38,6 +39,8 @@ const padOpened = z.object({
 /** Tries at reopening a pad the server dropped before the game is told it failed. */
 const REOPEN_TRIES = 5;
 const REOPEN_DELAY_MS = 2_000;
+/** How often a code still waiting for its phone is renewed. */
+const CODE_RENEW_MS = 4 * 60_000;
 
 const padEvent = z.discriminatedUnion("kind", [
     z.object({
@@ -47,7 +50,8 @@ const padEvent = z.discriminatedUnion("kind", [
             buttons: z.array(z.number()).length(17)
         })
     }),
-    z.object({ kind: z.literal("phone"), connected: z.boolean(), name: z.string() })
+    z.object({ kind: z.literal("phone"), connected: z.boolean(), name: z.string() }),
+    z.object({ kind: z.literal("offer"), sdp: z.string().min(1).max(16_000) })
 ]);
 
 export function PhonePadBridge({
@@ -77,7 +81,38 @@ export function PhonePadBridge({
 
     useEffect(() => {
         const post = (message: unknown) => frame.current?.contentWindow?.postMessage(message, "*");
+        // The direct link from the phone, while one holds the pad
+        let link: { close: () => void } | null = null;
+        let linkTry = 0;
+        let held = false;
+        const unlink = () => {
+            linkTry += 1;
+            link?.close();
+            link = null;
+        };
+        const answer = async (id: string, sdp: string) => {
+            unlink();
+            const mine = linkTry;
+            const made = await answerLink(sdp, (input) =>
+                post({ type: "polaris-game:pad-input", ...input })
+            );
+            if (!made) return;
+            if (mine !== linkTry) return made.close();
+            link = made;
+            await fetch(`/api/arcade/pad/${id}`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ answer: made.answer })
+            });
+        };
+        // The code is spent or getting old: the next offer asks the server again
+        const renewCode = () => {
+            if (!pad.current) return;
+            pad.current.coded = false;
+            if (wanted) void offer().catch(() => {});
+        };
         const close = () => {
+            unlink();
             const open = pad.current;
             pad.current = null;
             if (!open) return;
@@ -96,6 +131,9 @@ export function PhonePadBridge({
                 const response = await fetch(`/api/arcade/pad/${current.id}`, { method: "PUT" });
                 if (!response.ok || pad.current !== current) throw new Error("code refused");
                 current.coded = true;
+                // A spent or old code is replaced by the server
+                const renewed = padOpened.safeParse(await response.json().catch(() => null));
+                if (renewed.success) current.code = renewed.data.code;
             }
             // The same link sets no new state, so an offer already drawn is posted straight in;
             // one not drawn yet goes in when its QR is on the page.
@@ -143,12 +181,16 @@ export function PhonePadBridge({
                     if (!event.success) return;
                     if (event.data.kind === "input")
                         post({ type: "polaris-game:pad-input", ...event.data.frame });
-                    else
-                        post({
-                            type: "polaris-game:pad",
-                            connected: event.data.connected,
-                            name: event.data.name
-                        });
+                    else if (event.data.kind === "offer")
+                        // Where it fails the phone keeps sending through the server
+                        void answer(opened.data.id, event.data.sdp).catch(() => unlink());
+                    else {
+                        held = event.data.connected;
+                        post({ type: "polaris-game:pad", connected: held, name: event.data.name });
+                        if (held) return;
+                        unlink();
+                        renewCode();
+                    }
                 };
                 // A stream the server ended (the pad is gone): a new pad, so the phone still finds the game
                 events.onerror = () => {
@@ -156,6 +198,8 @@ export function PhonePadBridge({
                         return;
                     pad.current = null;
                     offered.current = null;
+                    held = false;
+                    unlink();
                     post({ type: "polaris-game:pad", connected: false, name: "" });
                     reopen();
                 };
@@ -198,11 +242,15 @@ export function PhonePadBridge({
             }
         };
         window.addEventListener("message", onMessage);
+        const renew = window.setInterval(() => {
+            if (!held) renewCode();
+        }, CODE_RENEW_MS);
         // Open with the game, so the owner's phone lists it before anyone asks to pair
         void open();
         return () => {
             stopped = true;
             window.clearTimeout(retry);
+            window.clearInterval(renew);
             window.removeEventListener("message", onMessage);
             close();
         };

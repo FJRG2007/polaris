@@ -40,11 +40,14 @@ final class PolarisLink {
     private static final String ASKED_AT = "instanceAskedAt";
     private static final String ACCOUNT_FIRST_NAME = "accountFirstName";
     private static final String ACCOUNT_LOCALE = "accountLocale";
+    private static final String HOUSE = "house";
+    /** A command may wait on a device's cloud. */
+    private static final int COMMAND_TIMEOUT_MS = 15_000;
     private static final String KEYSTORE = "AndroidKeyStore";
     private static final String KEY_ALIAS = "polaris-tv";
     private static final int GCM_IV_BYTES = 12;
     private static final int GCM_TAG_BITS = 128;
-    private static final int MAX_BODY = 64 * 1024;
+    private static final int MAX_BODY = 256 * 1024;
     private static final Pattern UUID = Pattern.compile(
             "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
     /** Home asks at most this often, so a TV left on the launcher is not polling. */
@@ -174,6 +177,7 @@ final class PolarisLink {
     private final PolarisFailover.Instance instance;
     private final PolarisLocalCa.Scope localCa;
     private final PolarisFailover failover;
+    private PolarisFailover waiting;
     private boolean relearned;
 
     private PolarisLink(Context context, String origin, String token, PolarisFailover.Instance instance) {
@@ -235,6 +239,16 @@ final class PolarisLink {
         }
         Weather.remember(edit, answer.optJSONObject("weather"), System.currentTimeMillis());
         edit.apply();
+    }
+
+    /** Whether the linked account had a house to show when Polaris last said. */
+    static boolean hasHouse(Context context) {
+        return prefs(context).getBoolean(HOUSE, false);
+    }
+
+    static void rememberHouse(Context context, boolean available) {
+        SharedPreferences prefs = prefs(context);
+        if (prefs.contains("token")) prefs.edit().putBoolean(HOUSE, available).apply();
     }
 
     static boolean connected(Context context) {
@@ -352,6 +366,8 @@ final class PolarisLink {
             // firstName and locale are newer than the rest: an older instance leaves them out, and either may be null.
             String firstName = LinkedAccount.firstName(text(account, "firstName"), text(account, "name"));
             rememberOutside(context, answer);
+            Object house = answer.opt("house");
+            if (house instanceof Boolean) rememberHouse(context, (Boolean) house);
             boolean localeChanged = rememberAccount(context, firstName, LinkedAccount.locale(text(account, "locale")));
             return new State(instance.optString("name"), account.optString("name"),
                     Math.max(0, answer.optInt("unread")), Math.max(0, answer.optInt("alerts")), requestId,
@@ -361,6 +377,15 @@ final class PolarisLink {
         } catch (JSONException notPolaris) {
             throw new IOException("Not a Polaris", notPolaris);
         }
+    }
+
+    PolarisFailover.Reply house() throws IOException {
+        return failover.request("GET", "/api/tv/house", null, token);
+    }
+
+    /** Sent once, to the address that answered last: a routine sent again to another would run twice. */
+    PolarisFailover.Reply houseCommand(String body) throws IOException {
+        return http(COMMAND_TIMEOUT_MS, localCa).send("POST", failover.origin() + "/api/tv/house", body, token);
     }
 
     /**
@@ -378,6 +403,36 @@ final class PolarisLink {
         } catch (JSONException notPolaris) {
             throw new IOException("Not a Polaris", notPolaris);
         }
+    }
+
+    /** What was sent to this TV to show; the instance holds the answer until something is, or a while passes. */
+    PolarisFailover.Reply inbox() throws IOException {
+        if (waiting == null) {
+            waiting = new PolarisFailover(http(ShowInbox.READ_TIMEOUT_MS, localCa), origin, instance);
+        }
+        return waiting.request("GET", "/api/tv/inbox?wait=" + ShowInbox.WAIT_S, null, token);
+    }
+
+    /** Tells the instance a show is over on this TV, or that it could not be opened. */
+    void closeShow(String id, boolean failed) throws IOException {
+        try {
+            String body = new JSONObject().put("id", id).put("failed", failed).toString();
+            PolarisFailover.Reply reply = failover.request("POST", "/api/tv/inbox", body, token);
+            if (!reply.ok()) throw new IOException("Refused: " + reply.status);
+        } catch (JSONException impossible) {
+            throw new IOException("Could not say the show ended", impossible);
+        }
+    }
+
+    /**
+     * The address a page is opened on: the one the TV was linked to, whose certificate the WebView can check for
+     * itself (a local https one is only trusted by the pin, which a WebView cannot use), or a plain http local one
+     * while that is what answers.
+     */
+    String showOrigin() {
+        String inUse = failover.local() ? failover.origin() : origin;
+        if (waiting != null && waiting.local()) inUse = waiting.origin();
+        return PolarisFailover.plain(inUse) ? inUse : origin;
     }
 
     /** The update routes over this TV's key, reaching the same addresses as the state poll, alternates included. */

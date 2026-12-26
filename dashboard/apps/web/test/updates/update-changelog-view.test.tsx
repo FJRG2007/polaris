@@ -79,3 +79,12 @@ describe("UpdateChangelog", () => {
         expect(scopeLabel("chat,vpn")).toBe("Chat, VPN");
     });
 });
+
+describe("a commit's app mark", () => {
+    it("is the Games app for a games commit, and Game servers for its own", async () => {
+        const { scopeApp } = await import("@/app/(app)/admin/updates/update-changelog");
+        expect(scopeApp("games")).toBe("arcade");
+        expect(scopeApp("game-servers")).not.toBe("arcade");
+        expect(scopeApp("places")).toBe("home");
+    });
+});

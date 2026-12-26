@@ -88,7 +88,8 @@ export const DEVICE_KINDS = [
     "litter",
     "machine",
     "equipment",
-    "tv"
+    "tv",
+    "speaker"
 ] as const;
 
 export type DeviceKind = (typeof DEVICE_KINDS)[number];
@@ -108,7 +109,8 @@ export const DEVICE_KIND_LABELS: Readonly<Record<DeviceKind, string>> = {
     litter: en("devices.kinds.litter"),
     machine: en("devices.kinds.machine"),
     equipment: en("devices.kinds.equipment"),
-    tv: en("devices.kinds.tv")
+    tv: en("devices.kinds.tv"),
+    speaker: en("devices.kinds.speaker")
 };
 
 /** Devices of the same sort, listed together. A place has a handful of doors and
@@ -128,7 +130,8 @@ export const DEVICE_GROUP_LABELS: Readonly<Record<DeviceKind, string>> = {
     litter: en("devices.groups.litter"),
     machine: en("devices.groups.machine"),
     equipment: en("devices.groups.equipment"),
-    tv: en("devices.groups.tv")
+    tv: en("devices.groups.tv"),
+    speaker: en("devices.groups.speaker")
 };
 
 /** Whether a word off a device row is a kind this build knows. A device synced by
@@ -473,7 +476,10 @@ const KIND_ACTIONS: Readonly<Record<DeviceKind, readonly DeviceAction[]>> = {
     equipment: [],
     // A TV is switched, and worked like its remote: keys pressed and apps
     // opened (`tv-kinds`). What a make lacks, its driver refuses.
-    tv: ["turn-on", "turn-off", "press", "launch"]
+    tv: ["turn-on", "turn-off", "press", "launch"],
+    // A speaker is switched where it reports its power; volume, input and the
+    // rest are settings in its panel (`speaker-kinds`).
+    speaker: ["turn-on", "turn-off"]
 };
 
 export function actionsFor(kind: string): readonly DeviceAction[] {

@@ -5,7 +5,10 @@ export const CODE_REVIEW_PAGES = [
     "pulls",
     "security",
     "repositories",
+    "runs",
+    "orchestration",
     "agent",
+    "settings",
     "usage"
 ] as const;
 
