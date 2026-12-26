@@ -4100,5 +4100,17 @@
         "save": "Save",
         "cancel": "Cancel",
         "failed": "Could not save the positions."
+    },
+    "quickActions": {
+        "title": "Selected actions",
+        "count": "{count, plural, one {# action selected} other {# actions selected}}",
+        "runAll": "Run all",
+        "clear": "Clear",
+        "close": "Close",
+        "running": "Running...",
+        "allDone": "All done",
+        "someFailed": "{count} failed",
+        "ok": "ok",
+        "reorder": "Move {name}: drag or use arrow keys"
     }
 }
