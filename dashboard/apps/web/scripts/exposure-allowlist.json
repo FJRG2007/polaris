@@ -26,6 +26,7 @@
     "dashboard/apps/places/src/routes/api/home/keys/[token]/watch/[watch]/stream/route.ts": "Places guest key link: unguessable token in the path, scoped to what the key lends",
     "dashboard/apps/places/src/routes/api/home/keys/[token]/watch/route.ts": "Places guest key link: unguessable token in the path, scoped to what the key lends",
     "dashboard/apps/web/src/app/(public)/about/page.tsx": "public marketing page",
+    "dashboard/apps/web/src/app/(public)/h/page.tsx": "remote-support invite landing page: the invite code stays after # in the fragment, never reaches this server",
     "dashboard/apps/web/src/app/(public)/legal/privacy/page.tsx": "public legal text",
     "dashboard/apps/web/src/app/(public)/legal/terms/page.tsx": "public legal text",
     "dashboard/apps/web/src/app/api/account-recovery/status/route.ts": "recovery page polls with its own ticket; no session exists yet",
