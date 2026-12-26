@@ -32,6 +32,7 @@ import { chatHooks, withChatHooks } from "@/lib/polar/user-hooks/chat";
 import { NO_OUTCOME, type HookOutcome } from "@/lib/polar/user-hooks/outcome";
 import { resolveDisplayPreferencesFor } from "@/lib/display-prefs-service";
 import { isTimeZone } from "@/lib/polar/zones";
+import { ACTING_TOOLS, asksForAutomation, AUTOMATION_TOOLS } from "@/lib/polar/automation-request";
 import { polarUiTools, RENDER_UI_ENTRY } from "@/lib/polar/ui-tool";
 import { RENDER_UI_TOOL, wantsLayout } from "@/lib/polar/ui-tree";
 import {
@@ -460,7 +461,10 @@ export async function POST(request: Request): Promise<Response> {
     // (`agentTurnChoices`); one that keeps to its list goes no further.
     // Every chat turn is offered Polaris's tools, so it never goes to a model
     // too small to call them (`automaticCandidates`).
-    const signals = { ...turnSignals(messages), agentic: true };
+    const building = asksForAutomation(
+        firstText([...messages].reverse().find((message) => message.role === "user"))
+    );
+    const signals = { ...turnSignals(messages), agentic: true, ...(building && { builds: true }) };
     // The thread stays on the model that answered it (`router/sticky.ts`), and
     // an image sent goes only to a model that reads images.
     const planned = await planPolarTurn(user.id, body.data.choice, signals, access, agent, {
@@ -815,9 +819,15 @@ export async function POST(request: Request): Promise<Response> {
             (name) => !isBrowserTool(name) || name === BROWSER_TOOL
         )
     );
-    const activeFor = (found: ReadonlySet<string>) =>
-        activeToolNames(catalog, always, boundedLoad(found, used)) as (keyof typeof tools &
-            string)[];
+    // A turn that builds an automation starts with the tools that write one and
+    // without the ones that operate the house now (`automation-request.ts`).
+    const activeFor = (found: ReadonlySet<string>) => {
+        const loaded = boundedLoad(found, used);
+        if (building) for (const name of AUTOMATION_TOOLS) loaded.add(name);
+        return activeToolNames(catalog, always, loaded).filter(
+            (name) => !(building && ACTING_TOOLS.has(name))
+        ) as (keyof typeof tools & string)[];
+    };
     // A tool that throws is told apart from the provider failing (`tool-failure.ts`).
     // The person's own hooks (`user-hooks/chat.ts`): the account's and the
     // chat's project's. Unreadable is none; a hook never stops a turn by failing.
