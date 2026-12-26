@@ -45,6 +45,8 @@ export interface TvRead {
     readonly apps: readonly string[];
     readonly app: string | null;
     readonly playing: string | null;
+    /** Play or pause, where the TV says; absent or null where it does not. */
+    readonly playback?: "playing" | "paused" | "stopped" | null;
     /** The remote keys this TV acts on. */
     readonly keys: readonly string[];
     /** Whether text can be typed into it. */
@@ -154,10 +156,12 @@ async function visit<T>(
 // --- reading -------------------------------------------------------------------
 
 async function readRoku(target: TvTarget): Promise<TvRead> {
-    const [info, apps, active] = await Promise.all([
+    const [info, apps, active, playback] = await Promise.all([
         roku.info(target.address),
         roku.apps(target.address),
-        roku.active(target.address)
+        roku.active(target.address),
+        // A Roku in limited mode refuses this one and answers the rest.
+        roku.playback(target.address).catch(() => null)
     ]).catch((error: unknown) => rokuRefusal(error));
     if (!info) throw new TvRefusal("That is not a Roku.", "refused");
     const open = apps.find((app) => app.id === active);
@@ -170,6 +174,7 @@ async function readRoku(target: TvTarget): Promise<TvRead> {
         apps: apps.map((app) => app.name),
         app: open?.name ?? null,
         playing: open?.name ?? null,
+        playback,
         keys: Object.keys(ROKU_KEYS).filter(
             (key) =>
                 !key.startsWith("power_") &&

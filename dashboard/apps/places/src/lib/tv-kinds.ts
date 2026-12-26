@@ -108,6 +108,7 @@ export const TV_PROPERTY = {
     muted: "muted",
     app: "app",
     playing: "playing",
+    playback: "playback",
     /** What its remote has: key names, and `text` where it can be typed into. */
     keys: "keys"
 } as const;
@@ -135,6 +136,8 @@ export interface TvReading {
     readonly app: string | null;
     /** What the open app is, in words, when it is not one of `apps`. */
     readonly playing: string | null;
+    /** Play or pause, where the TV says. */
+    readonly playback?: string | null;
     /** The keys it acts on; absent from a dashboard too old to say. */
     readonly keys?: readonly string[];
     /** Whether text can be typed into it. */
@@ -219,6 +222,15 @@ export function tvProfile(reading: TvReading): ProfileView {
                               0,
                               PROFILE_LIMITS.choices
                           )
+                      })
+                  ]
+                : []),
+            ...(reading.playback
+                ? [
+                      property(TV_PROPERTY.playback, "string", {
+                          readable: true,
+                          writable: false,
+                          value: reading.playback
                       })
                   ]
                 : []),
