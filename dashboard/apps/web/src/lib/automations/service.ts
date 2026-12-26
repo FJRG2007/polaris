@@ -178,6 +178,8 @@ export async function load(actor: RunActor, id: string, write: boolean) {
             maxRuns: true,
             rateLimit: true,
             allowLocalNetwork: true,
+            sceneIcon: true,
+            sceneColor: true,
             runAsId: true,
             origin: true,
             originRef: true,
@@ -199,6 +201,8 @@ export async function load(actor: RunActor, id: string, write: boolean) {
 export interface AutomationDetail {
     /** Where installed apps draw their nodes' settings, by app id; filled in by the screen's action. */
     readonly appNodes?: Readonly<Record<string, AppSlot>>;
+    /** Node types a scene can switch off again; filled in by the screen's action. */
+    readonly sceneSteps?: readonly string[];
     /** The apps whose events this viewer may start automations on; filled in by the screen's action. */
     readonly eventApps?: readonly core.AppEventApp[];
     /** The steps installed apps declare in their manifests, this account may add. */
@@ -216,6 +220,9 @@ export interface AutomationDetail {
     readonly maxRuns: number;
     readonly rateLimit: number;
     readonly allowLocalNetwork: boolean;
+    /** The icon it is offered with as a scene in Places; null when it is not one. */
+    readonly sceneIcon: string | null;
+    readonly sceneColor: string | null;
     readonly canEdit: boolean;
     /** Null when this reader may change the local network switch, else why not. */
     readonly localNetworkRefusal: "orgAdminOnly" | "instanceAdminOnly" | null;
@@ -305,6 +312,8 @@ export async function getAutomation(actor: RunActor, id: string): Promise<Automa
         maxRuns: row.maxRuns,
         rateLimit: row.rateLimit,
         allowLocalNetwork: row.allowLocalNetwork,
+        sceneIcon: row.sceneIcon,
+        sceneColor: row.sceneColor,
         canEdit,
         localNetworkRefusal: lanAllowed ? null : row.orgId ? "orgAdminOnly" : "instanceAdminOnly",
         draft,
@@ -556,6 +565,19 @@ export async function updateSettings(
 ): Promise<void> {
     await load(actor, id, true);
     await prisma.automation.update({ where: { id }, data: settings });
+}
+
+/** Whether it is offered as a scene in Places, and how its tile looks; null takes it off. */
+export async function setScene(
+    actor: RunActor,
+    id: string,
+    scene: core.Scene | null
+): Promise<void> {
+    await load(actor, id, true);
+    await prisma.automation.update({
+        where: { id },
+        data: { sceneIcon: scene?.icon ?? null, sceneColor: scene?.color ?? null }
+    });
 }
 
 /** The local network switch: administrators only, and every change is audited. */

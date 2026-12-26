@@ -58,6 +58,10 @@ const deviceRows = z.object({
     )
 });
 
+const sceneRows = z.object({
+    scenes: z.array(z.object({ id: z.string(), name: z.string(), active: z.boolean() }).passthrough())
+});
+
 const routineRows = z.object({
     routines: z.array(z.object({ id: z.string(), name: z.string() }).passthrough())
 });
@@ -1207,6 +1211,61 @@ function everyPlacesAction(): AppDeckAction[] {
                 input: (options) => ({ target: options.target }),
                 pick: privacyState,
                 press: (state, _options, _structured, locale) => privacyPress(state, locale)
+            }
+        },
+        {
+            id: "places.scene",
+            kind: "toggle",
+            area: "places",
+            icon: "play",
+            label: { "en-US": "Scene", "es-ES": "Escena" },
+            scope: "home.control",
+            options: z.object({ scene: z.string().uuid() }),
+            fields: [
+                {
+                    name: "scene",
+                    type: "choice",
+                    label: { "en-US": "Scene", "es-ES": "Escena" },
+                    required: true,
+                    choices: {
+                        tool: "places_scenes",
+                        input: {},
+                        pick: (structured) => {
+                            const parsed = sceneRows.safeParse(structured);
+                            return parsed.success
+                                ? parsed.data.scenes.map((row) => ({
+                                      value: row.id,
+                                      label: row.name
+                                  }))
+                                : [];
+                        }
+                    }
+                }
+            ],
+            run: {
+                tool: "places_scene_set",
+                input: (options, press) => ({
+                    scene: options.scene,
+                    on: press.on ?? !press.current?.on
+                })
+            },
+            read: {
+                tool: "places_scenes",
+                input: () => ({}),
+                pick: (structured, _locale, options) => {
+                    const parsed = sceneRows.safeParse(structured);
+                    const row = parsed.success
+                        ? parsed.data.scenes.find((each) => each.id === options?.scene)
+                        : undefined;
+                    if (!row) return { tone: "idle" as const, icon: "play" };
+                    return row.active
+                        ? { tone: "ok" as const, on: true, icon: "play" }
+                        : { tone: "idle" as const, on: false, icon: "play" };
+                },
+                press: (state) =>
+                    state.on
+                        ? { face: { tone: "idle" as const, on: false, icon: "play" } }
+                        : { face: { tone: "ok" as const, on: true, icon: "play" } }
             }
         },
         {

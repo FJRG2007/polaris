@@ -2799,6 +2799,8 @@
         "missingDevice": "Un dispositivo que ya no está",
         "missingAutomation": "Una automatización que ya no está",
         "toggle": "Cambiar",
+        "backlightOn": "Encender luz LED",
+        "backlightOff": "Apagar luz LED",
         "attributes": {
             "state": "Su estado",
             "door": "Su puerta",
@@ -3212,6 +3214,7 @@
             "triggerMissing": "Disparador que falta. Desmárcalo para quitarlo.",
             "wholePlace": "Todo en este lugar",
             "withLabel": "Todo con la etiqueta {label}",
+            "everyLight": "Cada luz",
             "alsoArea": "Además",
             "addArea": "Añadir sala, planta o etiqueta",
             "removeArea": "Quitar",
@@ -4025,6 +4028,22 @@
             "continuous": "Grabación continua",
             "motion": "Grabada por movimiento",
             "manual": "Grabada a mano"
+        }
+    },
+    "scenes": {
+        "title": "Escenas",
+        "on": "Sí",
+        "off": "No",
+        "empty": "Aún no hay escenas. Marca como escena una automatización manual.",
+        "create": "Crear una escena",
+        "partial": "Escena desactivada. No todo volvió a como estaba:",
+        "reasons": {
+            "offline": "{name} no responde.",
+            "gone": "{name} ya no está aquí.",
+            "notControllable": "{name} está para vigilar, no manejar.",
+            "unknownState": "No se sabe cómo estaba {name} antes.",
+            "leftLocked": "{name} sigue cerrada. Ábrela tú si quieres.",
+            "refused": "{name} no aceptó el cambio."
         }
     },
     "positions": {

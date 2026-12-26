@@ -34,9 +34,18 @@ import {
     Play,
     Plus,
     Trash2,
+    Sparkles,
+    Film,
+    Moon,
+    Sun,
+    BedDouble,
+    House,
+    PartyPopper,
+    Coffee,
     X
 } from "lucide-react";
 import {
+    cn,
     Button,
     Checkbox,
     ConfirmDeleteDialog,
@@ -76,7 +85,8 @@ import {
     appWarningsAction,
     saveDraftAction,
     setLocalNetworkAction,
-    updateSettingsAction
+    updateSettingsAction,
+    setSceneAction
 } from "../actions";
 import { useWide } from "@polaris/ui/automation-blocks";
 import { useDraftHistory } from "@polaris/ui/automation-history";
@@ -440,6 +450,41 @@ function Loaded({
         flow &&
         draft.change((current) => withList(current, { ...flow, ...change }), { group: true });
     const hasManual = graph.nodes.some((node) => node.type === "core.manual");
+    // Offered where there is something to press: run by hand, with a Places step.
+    const sceneable = hasManual && graph.nodes.some((node) => (detail.sceneSteps ?? []).includes(node.type));
+    const storedScene = useMemo(
+        () =>
+            detail.sceneIcon === null
+                ? null
+                : core.sceneSchema.parse({
+                      icon: detail.sceneIcon,
+                      color: detail.sceneColor ?? core.SCENE_COLORS[0]
+                  }),
+        [detail.sceneIcon, detail.sceneColor]
+    );
+    const [scene, setScene] = useState(storedScene);
+    useEffect(() => setScene(storedScene), [storedScene]);
+    /** Shown before the answer, put back when it is refused. */
+    const markScene = async (next: core.Scene | null): Promise<void> => {
+        const before = scene;
+        setScene(next);
+        const answer = await setSceneAction(detail.id, next);
+        if (!answer.ok) {
+            setScene(before);
+            toast.show({ title: answer.error });
+            return;
+        }
+        onChanged();
+    };
+    const sceneRow =
+        sceneable || scene !== null ? (
+            <ScenePicker
+                scene={scene}
+                waiting={!detail.published || !detail.enabled}
+                disabled={readOnly}
+                onChange={(next) => void markScene(next)}
+            />
+        ) : null;
     const differs = core.draftDiffers(graph, detail.publishedVersion?.graph ?? null);
     const stateInput = {
         published: detail.published,
@@ -883,6 +928,7 @@ function Loaded({
                     ) : null}
 
                     <div className="mx-auto w-full max-w-4xl space-y-6">
+                        {sceneRow}
                         {readOnly ? (
                             <AdvancedBox
                                 title={t("editor.advanced")}
@@ -1298,6 +1344,105 @@ function ComparisonList({ comparison }: { comparison: VersionComparison }) {
                 <p className="text-xs text-muted-foreground">{t("versions.rewired")}</p>
             ) : null}
         </div>
+    );
+}
+
+const SCENE_ICON_SHAPES = {
+    sparkles: Sparkles,
+    film: Film,
+    moon: Moon,
+    sun: Sun,
+    bed: BedDouble,
+    house: House,
+    party: PartyPopper,
+    coffee: Coffee
+} as const;
+
+const SCENE_SWATCHES = {
+    primary: "bg-primary",
+    green: "bg-success-solid",
+    amber: "bg-warning-solid",
+    red: "bg-danger-solid",
+    neutral: "bg-foreground"
+} as const;
+
+function ScenePicker({
+    scene,
+    waiting,
+    disabled,
+    onChange
+}: {
+    scene: core.Scene | null;
+    /** Its tile is not drawn yet: unpublished or switched off. */
+    waiting: boolean;
+    disabled: boolean;
+    onChange: (scene: core.Scene | null) => void;
+}) {
+    const t = useTranslations("automations");
+    return (
+        <section className="space-y-3">
+            <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium">{t("editor.scene")}</p>
+                    <p className="text-xs text-muted-foreground">
+                        {scene !== null && waiting
+                            ? t("editor.sceneUnpublished")
+                            : t("editor.sceneHint")}
+                    </p>
+                </div>
+                <Switch
+                    checked={scene !== null}
+                    disabled={disabled}
+                    aria-label={t("editor.scene")}
+                    onChange={(on) =>
+                        onChange(
+                            on ? { icon: core.SCENE_ICONS[0], color: core.SCENE_COLORS[0] } : null
+                        )
+                    }
+                />
+            </div>
+            {scene !== null ? (
+                <div className="flex flex-wrap gap-x-6 gap-y-2">
+                    <div role="group" aria-label={t("editor.sceneIcon")} className="flex flex-wrap gap-1">
+                        {core.SCENE_ICONS.map((icon) => {
+                            const Shape = SCENE_ICON_SHAPES[icon];
+                            return (
+                                <Button
+                                    key={icon}
+                                    type="button"
+                                    variant={scene.icon === icon ? "primary" : "outline"}
+                                    className="size-10 p-0"
+                                    disabled={disabled}
+                                    aria-pressed={scene.icon === icon}
+                                    aria-label={t(`editor.sceneIcons.${icon}`)}
+                                    onClick={() => onChange({ ...scene, icon })}
+                                >
+                                    <Shape className="size-5" aria-hidden />
+                                </Button>
+                            );
+                        })}
+                    </div>
+                    <div role="group" aria-label={t("editor.sceneColor")} className="flex flex-wrap gap-1">
+                        {core.SCENE_COLORS.map((color) => (
+                            <button
+                                key={color}
+                                type="button"
+                                className={cn(
+                                    "flex size-10 items-center justify-center rounded-full border-2",
+                                    scene.color === color ? "border-foreground" : "border-transparent"
+                                )}
+                                disabled={disabled}
+                                aria-pressed={scene.color === color}
+                                aria-label={t(`editor.sceneColors.${color}`)}
+                                onClick={() => onChange({ ...scene, color })}
+                            >
+                                <span className={cn("size-6 rounded-full", SCENE_SWATCHES[color])} />
+                            </button>
+                        ))}
+                    </div>
+                </div>
+            ) : null}
+        </section>
     );
 }
 

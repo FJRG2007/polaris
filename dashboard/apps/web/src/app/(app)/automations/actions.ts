@@ -7,7 +7,7 @@
  */
 
 import type { AddressView } from "@/lib/alerts/addresses";
-import { appAutomationNodeSlots } from "@/lib/app-extensions/registry";
+import { appAutomationNodeSlots, appSceneSteps } from "@/lib/app-extensions/registry";
 import { z } from "zod";
 import * as core from "@polaris/core";
 import { revalidatePath } from "next/cache";
@@ -117,9 +117,10 @@ export async function getAutomationAction(
     if (!parsed.success) return invalid();
     try {
         const who = await actor();
-        const [found, appNodes, eventApps, appSteps, appEventViews] = await Promise.all([
+        const [found, appNodes, sceneSteps, eventApps, appSteps, appEventViews] = await Promise.all([
             service.getAutomation(who, parsed.data),
             appAutomationNodeSlots().catch(() => ({})),
+            appSceneSteps().catch(() => []),
             requirePermissionAny("automations.use").then((user) => appEvents.eventApps(user)),
             requirePermissionAny("automations.use")
                 .then(async (user) => {
@@ -140,6 +141,7 @@ export async function getAutomationAction(
         const automation = {
             ...found,
             appNodes,
+            sceneSteps,
             eventApps,
             appSteps,
             appEvents: appEventViews,
@@ -351,6 +353,18 @@ export async function updateSettingsAction(automationId: unknown, input: unknown
     try {
         await service.updateSettings(await actor(), parsedId.data, parsed.data);
         refresh(parsedId.data);
+        return { ok: true };
+    } catch (caught) {
+        return failure(caught);
+    }
+}
+
+export async function setSceneAction(automationId: unknown, scene: unknown): Promise<Result> {
+    const parsed = z.tuple([id, core.sceneSchema.nullable()]).safeParse([automationId, scene]);
+    if (!parsed.success) return invalid();
+    try {
+        await service.setScene(await actor(), parsed.data[0], parsed.data[1]);
+        refresh(parsed.data[0]);
         return { ok: true };
     } catch (caught) {
         return failure(caught);

@@ -15291,6 +15291,23 @@ model PlaceAutomation {
     @@index([placeId])
 }
 
+// A scene that is on, and what each thing it touches looked like just before:
+// what turning it off puts back. One row per scene; a later scene touching the
+// same things removes it.
+model PlaceSceneActivation {
+    id             String   @id @default(uuid(7)) @db.Uuid
+    installedAppId String   @db.Uuid
+    /// The central automation. No FK: it may be removed alone.
+    automationId   String   @unique @db.Uuid
+    /// Every device and camera it touches.
+    deviceIds      String[]
+    snapshot       Json
+    activatedById  String   @db.Uuid
+    activatedAt    DateTime @default(now())
+
+    @@index([installedAppId])
+}
+
 // One time an automation fired, and how far it got.
 //
 // Also the queue: a run waiting out a delay, or for a door to close, is a row
@@ -19109,6 +19126,9 @@ model Automation {
     originRef          String?
     // "place:<id>", "crm:<id>", ... for a row moved from an app's own engine.
     legacyRef          String?   @unique
+    // Set, it is offered as a scene in Places, drawn with this icon (SCENE_ICONS).
+    sceneIcon          String?
+    sceneColor         String?
     lastRunAt          DateTime?
     lastStatus         String?
     createdAt          DateTime  @default(now())

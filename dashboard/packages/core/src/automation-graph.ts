@@ -2346,6 +2346,26 @@ export const automationCreateSchema = z.object({
     template: z.string().regex(/^[a-zA-Z][a-zA-Z0-9.-]{0,96}$/).optional()
 });
 
+/** The icons a scene's tile can carry; the first is what a new scene gets. */
+export const SCENE_ICONS = [
+    "sparkles",
+    "film",
+    "moon",
+    "sun",
+    "bed",
+    "house",
+    "party",
+    "coffee"
+] as const;
+export type SceneIcon = (typeof SCENE_ICONS)[number];
+export const sceneIconSchema = z.enum(SCENE_ICONS);
+/** A tile's color, each a theme token so it reads in every theme; the first is the default. */
+export const SCENE_COLORS = ["primary", "green", "amber", "red", "neutral"] as const;
+export type SceneColor = (typeof SCENE_COLORS)[number];
+export const sceneColorSchema = z.enum(SCENE_COLORS);
+export const sceneSchema = z.object({ icon: sceneIconSchema, color: sceneColorSchema }).strict();
+export type Scene = z.infer<typeof sceneSchema>;
+
 export const automationSettingsSchema = z
     .object({
         name: automationCreateSchema.shape.name,
