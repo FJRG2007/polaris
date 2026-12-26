@@ -262,7 +262,7 @@ import { UiTreeView } from "@/components/polar/visuals/ui-tree-view";
 import {
     drewWeather,
     isWeatherResult,
-    listTreeOf,
+    drawnLists,
     weatherVisualOf
 } from "@/lib/polar/tool-results";
 import { PolarVisualView, VisualDrawing } from "@/components/polar/visuals/visual-view";
@@ -812,8 +812,15 @@ export function PolarChat({
     const [toSend, setToSend] = useState<string | null>(null);
     // Whether the chat this panel reopens on has arrived.
     const [reopened, setReopened] = useState(false);
+    /** Words were handed to this chat by a screen. */
+    const handed = useRef(false);
     useEffect(() => {
         if (!asked && !drafted) return;
+        // They are for Chat. Left on Code, they filled a new task on the last
+        // repository; on a Code task's conversation, they went out with it.
+        handed.current = true;
+        code.setMode("chat");
+        if (codeTask || inCode) startNew();
         if (asked) setQuote(asked);
         if (drafted) setInput(drafted);
         if (drafted && state?.sendDrafted) setToSend(drafted);
@@ -1341,7 +1348,7 @@ export function PolarChat({
     /** Opens a stored conversation. `show` puts it on screen on its own side -
      *  Code for a Code task, else Chat; a reload behind a Code session named in
      *  the address loads it without taking the screen from that session. */
-    const openThread = async (id: string, show = true) => {
+    const openThread = async (id: string, show = true, restoring = false) => {
         setCodeTask(null);
         const response = await fetch(`/api/polar/threads/${id}`).catch(() => null);
         // A remembered chat that was deleted, or belongs to another account.
@@ -1360,6 +1367,8 @@ export function PolarChat({
         };
         // An answer that is not a chat (a proxy page, an older server) opens nothing.
         if (!Array.isArray(thread?.messages)) return;
+        // A reopened Code task must not take the chat words were handed to.
+        if (restoring && handed.current && thread.code) return;
         // Every stored version goes into the tree; the newest path is shown.
         const next: VersionTree = new Map();
         learnPath(
@@ -1460,7 +1469,7 @@ export function PolarChat({
                 lastThread: readStored(threadKey)
             });
         if (reopen) {
-            void openThread(reopen, named !== null || session === null).finally(() =>
+            void openThread(reopen, named !== null || session === null, true).finally(() =>
                 setReopened(true)
             );
             return;
@@ -1474,7 +1483,7 @@ export function PolarChat({
             if (gone || !settings.reopenLastChat) return;
             if (live.current.threadId !== first || messagesNow.current > 0) return;
             const last = rememberedThread(threadKey);
-            if (last) void openThread(last, session === null);
+            if (last) void openThread(last, session === null, true);
         });
         return () => {
             gone = true;
@@ -3626,6 +3635,7 @@ function MessageView({
     // A result the chat draws as it is (`tool-results.ts`): the forecast, or a
     // list of records. Drawn under its folded step; the model only adds a line.
     const weatherDrawn = drewWeather(message.parts as never);
+    const lists = drawnLists(message.parts as never);
     const resultView = (part: UIMessage["parts"][number], index: number) => {
         const tool = part as unknown as ToolPart;
         if (tool.state !== "output-available") return null;
@@ -3633,7 +3643,7 @@ function MessageView({
             const visual = weatherDrawn ? null : weatherVisualOf(tool.output);
             return visual ? <PolarVisualView key={index} visual={visual} onAsk={onAsk} /> : null;
         }
-        const list = listTreeOf(tool.output);
+        const list = lists.get(part as never);
         return list ? <UiTreeView key={index} input={list} /> : null;
     };
     // A subagent is a card of its own, never one of the folded steps.

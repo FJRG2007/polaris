@@ -220,6 +220,19 @@ describe("a question sent from outside the composer", () => {
 
     const models = () => Response.json({ providers, tools: {}, isAdmin: false });
 
+    it("goes to the chat when Polar was left on Code", async () => {
+        window.localStorage.setItem("polar.mode", "code");
+        window.sessionStorage.setItem(
+            "polar.code.overview.v2",
+            JSON.stringify({ access: "manage", sessions: [] })
+        );
+        drawAsker();
+        fireEvent.click(screen.getByText("Ask"));
+        await waitFor(() => expect(chat.sent.map((one) => one.text)).toEqual(["Hello there"]));
+        expect(window.localStorage.getItem("polar.mode")).toBe("chat");
+    });
+
+
     it("goes as soon as the model list arrives", async () => {
         const list = holdFetch("/api/polar/models", models);
         drawAsker();
