@@ -271,7 +271,7 @@ export function CallControlProvider({ call, children }: { call: CallState; child
             };
             stopBeingControlled();
             const granted = await post<{
-                code: { sessionId: string; rendezvous: string; ticket: SupportTicket };
+                code: { sessionId: string; rendezvous: string; ticket: SupportTicket; binding?: string };
             }>({ op: "grant" }).catch(() => null);
             if (!granted) return refuse(t("control.failed"));
             if (!granted.ok) return refuse(granted.error);
@@ -303,6 +303,7 @@ export function CallControlProvider({ call, children }: { call: CallState; child
                 ticket: granted.code.ticket,
                 code,
                 origin: window.location.origin,
+                binding: granted.code.binding,
                 onInput: (events) => void desktop.input(events).catch(() => undefined),
                 onEnd: () => {
                     if (hosting.current?.session === session)
@@ -461,7 +462,7 @@ export function CallControlProvider({ call, children }: { call: CallState; child
                     return mark(from, "none");
                 }
                 const redeemed = await post<{
-                    session: { sessionId: string; ticket: SupportTicket };
+                    session: { sessionId: string; ticket: SupportTicket; binding?: string };
                 }>({ op: "redeem", rendezvous: code.rendezvous }).catch(() => null);
                 if (!redeemed?.ok) {
                     unused();
@@ -478,6 +479,7 @@ export function CallControlProvider({ call, children }: { call: CallState; child
                     ticket: redeemed.session.ticket,
                     code,
                     origin: window.location.origin,
+                    binding: redeemed.session.binding,
                     onReady: () => {
                         setControlling(from);
                         mark(from, "controlling");

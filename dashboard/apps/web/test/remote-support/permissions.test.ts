@@ -503,7 +503,7 @@ describe("the desktop app's route", () => {
     async function ask(
         who: string | null,
         body: unknown,
-        headers: Record<string, string> = { "x-polaris-support": "1" }
+        headers: Record<string, string> = { "x-polaris-support": "2" }
     ): Promise<{ status: number; json: Record<string, unknown> | null }> {
         state.caller = who ? user(who) : null;
         const response = await POST(
@@ -521,7 +521,7 @@ describe("the desktop app's route", () => {
         const code = { op: "code" };
         expect((await ask(ME, code, {})).status).toBe(403);
         expect(
-            (await ask(ME, code, { "x-polaris-support": "1", "sec-fetch-site": "cross-site" }))
+            (await ask(ME, code, { "x-polaris-support": "2", "sec-fetch-site": "cross-site" }))
                 .status
         ).toBe(403);
         expect((await ask(null, code)).status).toBe(401);
@@ -531,6 +531,13 @@ describe("the desktop app's route", () => {
         state.use = true;
         expect((await ask(ME, { op: "code", role: "viewer" })).status).toBe(400);
         expect((await ask(ME, code)).status).toBe(200);
+    });
+
+    it("tells an app from before the binding change to update", async () => {
+        const { status, json } = await ask(ME, { op: "code" }, { "x-polaris-support": "1" });
+        expect(status).toBe(409);
+        expect(json?.error).toContain("Update Polaris");
+        expect(state.sessions.size).toBe(0);
     });
 
     it("takes the helped end of a code a helper shows", async () => {

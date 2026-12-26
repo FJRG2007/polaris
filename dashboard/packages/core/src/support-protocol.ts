@@ -234,6 +234,22 @@ export function newSupportSecret(): string {
     return randomDigits(SUPPORT_CODE_LIMITS.secretDigits);
 }
 
+// --- Guests ---------------------------------------------------------------------
+
+/**
+ * Somebody being helped who has no account: a random id with the version nibble
+ * of a UUID set to 8, which no account id has, so both the relay's checks and the
+ * server's can tell it apart without a column of its own.
+ */
+export function newSupportGuestId(): string {
+    const id = crypto.randomUUID();
+    return `${id.slice(0, 14)}8${id.slice(15)}`;
+}
+
+export function isSupportGuestId(id: string | null | undefined): boolean {
+    return typeof id === "string" && id.length === 36 && id[14] === "8";
+}
+
 // --- The relay's control messages (text frames) -------------------------------
 
 export const SUPPORT_ROLES = ["host", "viewer"] as const;

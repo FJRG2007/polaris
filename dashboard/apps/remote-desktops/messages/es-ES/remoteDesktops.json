@@ -478,7 +478,64 @@
             "codeNotForHelp": "Ese código no funciona aquí. Revisa los nueve dígitos o pide uno nuevo. Si eres quien ayuda, no lo escribas en Get help: es para quien necesita la ayuda.",
             "ended": "Esta sesión de asistencia ha terminado.",
             "viewingAs": "La asistencia remota no está disponible mientras ves Polaris como otra persona.",
-            "adminOnly": "Solo un administrador puede activar o desactivar la asistencia remota."
+            "adminOnly": "Solo un administrador puede activar o desactivar la asistencia remota.",
+            "updateDesktop": "Actualiza Polaris en este equipo y vuelve a pedir ayuda."
+        }
+    },
+    "help": {
+        "title": "Ayudar",
+        "description": "Mira la pantalla de otra persona cuando lo permita. Antes no se comparte nada.",
+        "invite": {
+            "title": "Envíale un código",
+            "body": "Crea un código y un enlace. Envía cualquiera a quien necesite ayuda.",
+            "create": "Crear un código",
+            "creating": "Creando..."
+        },
+        "join": {
+            "title": "Te dictan un código",
+            "body": "Escribe las nueve cifras que su Polaris muestra en Pedir ayuda.",
+            "label": "Su código *",
+            "submit": "Conectar",
+            "connecting": "Conectando..."
+        },
+        "code": {
+            "send": "Envía este enlace o dicta el código. Sirve una sola vez.",
+            "copyCode": "el código",
+            "copyLink": "el enlace",
+            "expiresIn": "Caduca en {time}"
+        },
+        "view": {
+            "other": "la otra persona",
+            "waiting": "Esperando a que lo abra...",
+            "connecting": "Conectando de forma segura...",
+            "asking": "Esperando que {name} lo permita...",
+            "viewing": "Estás viendo la pantalla de {name}.",
+            "controlling": "Estás controlando el equipo de {name}.",
+            "paused": "{name} pausó la pantalla.",
+            "screen": "Pantalla de {name}",
+            "display": "Pantalla a mostrar",
+            "viewOnly": "Puedes mirar, no hacer clic ni escribir. Lo elige en su equipo.",
+            "undecodable": "Su pantalla no se puede mostrar aquí. Usa Chrome, Edge o Safari actual con https.",
+            "end": "Terminar",
+            "cancel": "Cancelar",
+            "back": "Volver"
+        },
+        "ended": {
+            "stopped": "La sesión ha terminado.",
+            "denied": "No lo permitió. No se compartió nada.",
+            "confirm_failed": "El código no coincide. Revísalo y que su app Polaris esté al día; crea otro.",
+            "peer_left": "Se desconectó.",
+            "expired": "El código caducó. Crea uno nuevo.",
+            "revoked": "Este Polaris terminó la sesión.",
+            "flood": "La conexión no daba abasto.",
+            "slow": "La conexión no daba abasto.",
+            "busy": "Este Polaris está ayudando a todos los que puede. Prueba en unos minutos.",
+            "protocol": "La conexión falló. Prueba con otro código.",
+            "unauthorized": "Este Polaris no aceptó la conexión. Prueba con otro código.",
+            "disabled": "Se desactivó la asistencia remota en este Polaris.",
+            "elsewhere": "La sesión siguió en otro sitio.",
+            "shutdown": "Polaris se reinició. Prueba con otro código.",
+            "lost": "Se perdió la conexión."
         }
     }
 }

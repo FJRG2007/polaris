@@ -25,6 +25,7 @@ import { host } from "@polaris/app-host";
 import { RemoteRefusal } from "./outcome";
 import {
     randomDigits,
+    newSupportGuestId,
     SUPPORT_CODE_LIMITS,
     type SupportRole
 } from "@polaris/core/support-protocol";
@@ -32,6 +33,8 @@ import {
     SUPPORT_LIMITS,
     SUPPORT_SWITCH_KEY,
     SUPPORT_SWITCH_OFF,
+    type GuestSupportSession,
+    type SupportInviteInfo,
     type IssuedSupportCode,
     type RedeemedSupportCode,
     type SupportTicket
@@ -70,6 +73,28 @@ function ticketFor(
     role: SupportRole
 ): Promise<SupportTicket> {
     return host.remoteDesktopsHost.mintSupportTicket({ sid: sessionId, uid: user.id, role });
+}
+
+/** A keyed tag only this server can make, over a purpose and what it is for. */
+function tag(purpose: string, value: string): Promise<string> {
+    return host.remoteDesktopsHost.hashSupportRendezvous(`${purpose}:${value}`);
+}
+
+/**
+ * What both ends bind the handshake to. Derived from this server's own secret
+ * rather than from the address each end happens to use, so a helper on the LAN
+ * address and a helped computer on the public one agree, and two instances never do.
+ */
+async function instanceBinding(): Promise<string> {
+    return `https://${await tag("instance", "binding")}.polaris.invalid`;
+}
+
+/** Constant-time over tags of one fixed length. */
+function sameTag(given: string, expected: string): boolean {
+    if (given.length !== expected.length) return false;
+    let diff = 0;
+    for (let i = 0; i < given.length; i += 1) diff |= given.charCodeAt(i) ^ expected.charCodeAt(i);
+    return diff === 0;
 }
 
 /**
@@ -170,7 +195,12 @@ export async function createSupportCode(
                 sessionId: session.id,
                 rendezvous,
                 expiresAt: expiresAt.getTime(),
-                ticket: await ticketFor(session.id, user, input.role)
+                ticket: await ticketFor(session.id, user, input.role),
+                binding: await instanceBinding(),
+                invite:
+                    input.role === "viewer"
+                        ? `${session.id}.${await tag("invite", session.id)}`
+                        : null
             };
         } catch (caught) {
             if (!isUniqueViolation(caught)) throw caught;
@@ -259,8 +289,172 @@ export async function redeemSupportCode(
         sessionId: code.sessionId,
         role,
         issuerName: issuer?.name ?? "",
-        ticket: await ticketFor(code.sessionId, user, role)
+        ticket: await ticketFor(code.sessionId, user, role),
+        binding: await instanceBinding()
     };
+}
+
+// --- Somebody with no account -----------------------------------------------
+//
+// A guest can only ever be the helped end of a code a helper showed: they can
+// show nothing, see nobody's screen, and hold a key for that one session alone.
+
+async function addressThrottle(bucket: string, limit: number): Promise<string> {
+    const address = (await host.requestContext.clientIp().catch(() => undefined)) ?? "unknown";
+    await throttle(`${bucket}:${address}`, limit, SUPPORT_LIMITS.redeemWindowMs);
+    return address;
+}
+
+/** Who is asking to help, for the page an invite link opens. Null once the code is gone. */
+export async function supportInvite(
+    invite: string,
+    now = new Date()
+): Promise<SupportInviteInfo | null> {
+    if (!(await supportEnabled())) return null;
+    await addressThrottle("remote-support.invite", SUPPORT_LIMITS.invitesPerAddress);
+    const [sessionId = "", given = ""] = invite.split(".");
+    if (!sameTag(given, await tag("invite", sessionId))) return null;
+    const code = await prisma.supportCode.findUnique({
+        where: { sessionId },
+        select: {
+            issuerId: true,
+            issuerRole: true,
+            expiresAt: true,
+            consumedAt: true,
+            revokedAt: true,
+            attempts: true,
+            session: { select: { endedAt: true, hostUserId: true } }
+        }
+    });
+    if (
+        !code ||
+        code.issuerRole !== "viewer" ||
+        code.consumedAt ||
+        code.revokedAt ||
+        code.expiresAt <= now ||
+        code.attempts >= SUPPORT_LIMITS.attemptsPerCode ||
+        code.session.endedAt ||
+        code.session.hostUserId
+    )
+        return null;
+    const issuer = await prisma.user.findUnique({
+        where: { id: code.issuerId },
+        select: { name: true, bannedAt: true }
+    });
+    if (!issuer || issuer.bannedAt) return null;
+    return { helperName: issuer.name, expiresAt: code.expiresAt.getTime() };
+}
+
+/** Take the helped end of a helper's code with no account. */
+export async function redeemSupportCodeAsGuest(
+    rendezvous: string,
+    now = new Date()
+): Promise<GuestSupportSession> {
+    await requireEnabled();
+    const address = await addressThrottle(
+        "remote-support.guest",
+        SUPPORT_LIMITS.guestRedeemsPerAddress
+    );
+    await throttle(
+        "remote-support.guest:all",
+        SUPPORT_LIMITS.guestRedeemsPerInstance,
+        SUPPORT_LIMITS.redeemWindowMs
+    );
+    const invalid = () => new RemoteRefusal("support.errors.codeInvalid");
+    const rendezvousHash = await host.remoteDesktopsHost.hashSupportRendezvous(rendezvous);
+    const code = await prisma.supportCode.findUnique({
+        where: { rendezvousHash },
+        select: { id: true, sessionId: true, issuerRole: true, issuerId: true }
+    });
+    if (!code || code.issuerRole !== "viewer") throw invalid();
+    const counted = await prisma.supportCode.updateMany({
+        where: {
+            id: code.id,
+            attempts: { lt: SUPPORT_LIMITS.attemptsPerCode },
+            consumedAt: null,
+            revokedAt: null,
+            expiresAt: { gt: now }
+        },
+        data: { attempts: { increment: 1 } }
+    });
+    if (counted.count === 0) throw invalid();
+    const issuer = await prisma.user.findUnique({
+        where: { id: code.issuerId },
+        select: { name: true, bannedAt: true }
+    });
+    if (!issuer || issuer.bannedAt) throw invalid();
+    const guestId = newSupportGuestId();
+    const taken = await prisma.supportSession.updateMany({
+        where: { id: code.sessionId, endedAt: null, hostUserId: null },
+        data: { hostUserId: guestId }
+    });
+    if (taken.count === 0) throw invalid();
+    await host.auditService.recordAudit({
+        actorId: code.issuerId,
+        action: "remote-desktops.support.redeem",
+        targetType: "SupportSession",
+        targetId: code.sessionId,
+        metadata: { role: "host", guest: true, address }
+    });
+    return {
+        sessionId: code.sessionId,
+        issuerName: issuer.name,
+        ticket: await host.remoteDesktopsHost.mintSupportTicket({
+            sid: code.sessionId,
+            uid: guestId,
+            role: "host"
+        }),
+        binding: await instanceBinding(),
+        guestKey: await tag("guest", `${code.sessionId}:${guestId}`)
+    };
+}
+
+/** The session a guest's key names, or a refusal that says only that it is over. */
+async function guestSession(sessionId: string, key: string): Promise<{ helperId: string | null }> {
+    const session = await prisma.supportSession.findUnique({
+        where: { id: sessionId },
+        select: { helperId: true, hostUserId: true, endedAt: true }
+    });
+    if (
+        !session?.hostUserId ||
+        session.endedAt ||
+        !sameTag(key, await tag("guest", `${sessionId}:${session.hostUserId}`))
+    )
+        throw new RemoteRefusal("support.errors.ended");
+    return session;
+}
+
+export async function guestSupportHelper(
+    sessionId: string,
+    key: string
+): Promise<{ id: string; name: string } | null> {
+    const { helperId } = await guestSession(sessionId, key);
+    if (!helperId) return null;
+    const helper = await prisma.user.findUnique({
+        where: { id: helperId },
+        select: { name: true }
+    });
+    return helper ? { id: helperId, name: helper.name } : null;
+}
+
+export async function endGuestSupportSession(
+    sessionId: string,
+    key: string,
+    now = new Date()
+): Promise<void> {
+    const { helperId } = await guestSession(sessionId, key);
+    const ended = await prisma.supportSession.updateMany({
+        where: { id: sessionId, endedAt: null },
+        data: { outcome: "ended", reason: "stopped", endedAt: now }
+    });
+    if (ended.count > 0 && helperId)
+        await host.auditService.recordAudit({
+            actorId: helperId,
+            action: "remote-desktops.support.ended",
+            targetType: "SupportSession",
+            targetId: sessionId,
+            metadata: { reason: "stopped", guest: true }
+        });
 }
 
 async function participantRole(user: SessionUser, sessionId: string): Promise<SupportRole> {
