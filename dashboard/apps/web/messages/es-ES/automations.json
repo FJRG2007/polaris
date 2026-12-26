@@ -1573,6 +1573,7 @@
     },
     "transfer": {
         "import": "Importar",
+        "dropFile": "Elige o suelta un archivo JSON",
         "importTitle": "Importar",
         "importHint": "Las importadas llegan como borrador, apagadas.",
         "source": "Desde",

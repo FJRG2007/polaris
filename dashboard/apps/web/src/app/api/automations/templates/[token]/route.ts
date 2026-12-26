@@ -4,13 +4,14 @@
  */
 
 import { clientIp } from "@/lib/request-context";
+import { downloadTicketHeaders } from "@/lib/download-ticket";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { templateByToken } from "@/lib/automations/templates";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(
-    _request: Request,
+    request: Request,
     { params }: { params: Promise<{ token: string }> }
 ): Promise<Response> {
     const limit = await rateLimit(
@@ -26,7 +27,8 @@ export async function GET(
             "content-type": "application/json; charset=utf-8",
             "content-disposition": 'attachment; filename="template.polaris.json"',
             "cache-control": "no-store",
-            "x-content-type-options": "nosniff"
+            "x-content-type-options": "nosniff",
+            ...downloadTicketHeaders(request)
         }
     });
 }

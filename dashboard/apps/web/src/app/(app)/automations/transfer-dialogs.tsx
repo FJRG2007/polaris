@@ -4,12 +4,15 @@
 
 import * as ui from "@polaris/ui";
 import * as core from "@polaris/core";
+import { FileUp } from "lucide-react";
 import { useCachedAction } from "./shared";
 import { useAppUrl } from "@/components/app-url";
 import { useState, useTransition } from "react";
+import { DropZone } from "@/components/drop-zone";
 import { writeClipboardText } from "@polaris/ui/clipboard";
 import type { ImportPreview } from "@/lib/automations/transfer";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { useChooseFiles } from "@/components/file-picker/use-choose-files";
 import {
     deleteTemplateAction,
     importAction,
@@ -46,6 +49,8 @@ export function ImportDialog({
     const [source, setSource] = useState<Source>("file");
     const [text, setText] = useState(initialText ?? "");
     const [url, setUrl] = useState("");
+    const [fileName, setFileName] = useState("");
+    const [chooseFiles, chooser] = useChooseFiles();
     const [error, setError] = useState<string | null>(null);
     const [read, setRead] = useState<{ text: string; preview: ImportPreview } | null>(null);
     const [choices, setChoices] = useState<Record<string, string>>({});
@@ -80,11 +85,14 @@ export function ImportDialog({
         });
 
     const pickFile = async (file: File | undefined) => {
+        if (!file) return;
         setError(null);
-        if (!file) return setText("");
+        setText("");
+        setFileName("");
         if (file.size > core.TRANSFER_LIMITS.characters)
             return setError(t("transfer.refused.tooLarge"));
         setText(await file.text());
+        setFileName(file.name);
     };
 
     const readable = read?.preview.items.filter((item) => item.readable).length ?? 0;
@@ -104,6 +112,7 @@ export function ImportDialog({
                             onValueChange={(next) => {
                                 setSource(next as Source);
                                 setText("");
+                                setFileName("");
                                 setError(null);
                             }}
                             aria-label={t("transfer.source")}
@@ -113,12 +122,24 @@ export function ImportDialog({
                             }))}
                         />
                         {source === "file" ? (
-                            <ui.Input
-                                type="file"
-                                accept=".json,application/json"
-                                aria-label={t("transfer.sources.file")}
-                                onChange={(event) => void pickFile(event.target.files?.[0])}
-                            />
+                            <DropZone
+                                label={fileName || t("transfer.dropFile")}
+                                onChoose={async () => {
+                                    const [file] = await chooseFiles({
+                                        accept: "application/json,.json",
+                                        title: t("transfer.dropFile"),
+                                        onFailed: setError
+                                    });
+                                    void pickFile(file);
+                                }}
+                                onFiles={(files) => void pickFile(files[0])}
+                                className="flex w-full min-w-0 items-center justify-center gap-2 rounded-md border border-dashed border-border p-4"
+                            >
+                                <FileUp className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+                                <span className="min-w-0 truncate text-sm text-muted-foreground">
+                                    {fileName || t("transfer.dropFile")}
+                                </span>
+                            </DropZone>
                         ) : source === "text" ? (
                             <ui.Textarea
                                 rows={8}
@@ -214,6 +235,7 @@ export function ImportDialog({
                         </ui.Button>
                     )}
                 </ui.DialogFooter>
+                {chooser}
             </ui.DialogContent>
         </ui.Dialog>
     );
