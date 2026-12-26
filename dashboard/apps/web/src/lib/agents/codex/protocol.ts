@@ -138,7 +138,7 @@ export const turnCompletedSchema = z.object({
     turn: z.object({
         id: text(256),
         status: z.enum(TURN_STATUSES),
-        error: z.object({ message: text(4_000) }).nullish()
+        error: z.object({ message: text(4_000), codexErrorInfo: z.unknown().optional() }).nullish()
     })
 });
 
