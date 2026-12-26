@@ -24,6 +24,9 @@ const interfaces = vi.fn(() => ({
 vi.mock("@polaris/db", () => ({ prisma: { domain: { findMany } } }));
 vi.mock("@polaris/config", () => ({ loadEnv: () => ({ POLARIS_DATA_DIR: "/var/lib/polaris" }) }));
 vi.mock("@/lib/host-address", () => ({ getHostLanIps: hostLanIps }));
+vi.mock("@/lib/router/equipment/leg-service", () => ({
+    edgeLegAddresses: async () => ["10.99.30.2"]
+}));
 vi.mock("node:os", () => ({ networkInterfaces: interfaces }));
 vi.mock("node:fs/promises", () => ({
     access,
@@ -48,6 +51,10 @@ describe("the local certificate's names", () => {
         expect(names).toContain("DNS:app.plr.local");
         expect(names).toContain("IP:10.0.1.42");
         expect(names).toContain("IP:127.0.0.1");
+    });
+
+    it("names its addresses on the networks whose devices reach it", async () => {
+        expect(await subjectAltNames()).toContain("IP:10.99.30.2");
     });
 
     it("names every address the machine holds now, not the one written at install", async () => {

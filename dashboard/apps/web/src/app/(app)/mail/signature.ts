@@ -110,7 +110,10 @@ export interface SignedSeed {
  */
 export function withSignature(
     seed: SignedSeed,
-    account: Pick<MailAccountView, "signature" | "signatureAuto" | "signatureAboveQuote"> | undefined,
+    account:
+        | (Pick<MailAccountView, "signature" | "signatureAuto" | "signatureAboveQuote"> &
+              Partial<Pick<MailAccountView, "signatureText">>)
+        | undefined,
     identity: Pick<MailIdentityView, "signature"> | undefined
 ): string {
     const body = keepSignatureDelimiter(seed.body ?? "");
@@ -118,7 +121,7 @@ export function withSignature(
     // device as much as one in Drafts.
     if (seed.draftId || seed.kept) return body;
 
-    const signature = (identity?.signature || account?.signature || "").trim();
+    const signature = (identity?.signature || (account?.signatureText ?? account?.signature) || "").trim();
     if (!signature) return body;
 
     const when = account?.signatureAuto ?? "new";

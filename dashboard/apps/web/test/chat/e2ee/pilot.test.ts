@@ -200,7 +200,7 @@ describe("only chosen conversations", () => {
 });
 
 describe("the MLS route", () => {
-    const group = (channelId: string) => ({ op: "create-group", channelId, groupId: "A".repeat(22), ciphersuite: 1, groupInfo: "AAAA" }) as never;
+    const group = (channelId: string) => ({ op: "create-group", channelId, groupId: "A".repeat(22), ciphersuite: 0x004f, groupInfo: "AAAA" }) as never;
 
     it("answers 404 while off, and in a pilot makes a group only for a chosen chat", async () => {
         expect((await answerMls("u1", group(CHOSEN))).status).toBe(404);

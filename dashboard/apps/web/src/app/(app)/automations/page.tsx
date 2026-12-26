@@ -41,7 +41,7 @@ export default async function AutomationsPage({
     if (filter?.ref && app && !app.refName) redirect(core.automationsListHref(filter.app));
 
     return (
-        <div className="mx-auto w-full max-w-4xl">
+        <div className="mx-auto w-full max-w-7xl">
             <PageHeader title={t("title")} description={t("description")} />
             {filter && app ? (
                 <FilterChips

@@ -26,21 +26,27 @@ import {
     type CastState
 } from "@/lib/cast/cast-session";
 
-export type ShowMedia = "image" | "video" | "audio" | "pdf";
+export type ShowMedia = "image" | "video" | "audio" | "pdf" | "slides";
 
 /** Where a shown file's bytes come from: anything a cast can read, or a file sent from a device. */
-export type ShowSource = CastSource | { readonly kind: "upload"; readonly id: string };
+export type ShowSource =
+    | CastSource
+    | { readonly kind: "upload"; readonly id: string }
+    /** A presentation made in Polaris. */
+    | { readonly kind: "office"; readonly documentId: string };
 
 export type ShowContent =
     | { readonly kind: "file"; readonly media: ShowMedia; readonly source: ShowSource }
     | { readonly kind: "screen" };
 export type ShowKind = ShowContent["kind"];
 
-export type ShowCommandName = CastCommand | "next" | "previous";
+export type ShowCommandName = CastCommand | "next" | "previous" | "goto";
 
 export type ShowCommand =
     | { readonly command: "play" | "pause" | "stop" | "next" | "previous" }
     | { readonly command: "seek"; readonly to: number }
+    /** Straight to one slide, counted from 1. */
+    | { readonly command: "goto"; readonly page: number }
     | { readonly command: "volume"; readonly level: number }
     | { readonly command: "mute"; readonly muted: boolean };
 
@@ -55,6 +61,8 @@ export interface ShowReport {
     readonly muted?: boolean | null;
     readonly page?: number | null;
     readonly pages?: number | null;
+    /** How many of a slide's animation steps have played. */
+    readonly step?: number | null;
 }
 
 export interface Show {
@@ -70,6 +78,7 @@ export interface Show {
     reason: ShowReason | null;
     page: number | null;
     pages: number | null;
+    step: number | null;
     offeredAt: number;
     offers: number;
     /** When the TV's page took it; null while it waits. */
@@ -125,6 +134,7 @@ export class ShowRegistry {
             reason: null,
             page: null,
             pages: null,
+            step: null,
             offeredAt: 0,
             offers: 0,
             claimedAt: null,
@@ -213,6 +223,7 @@ export class ShowRegistry {
         if (report) {
             if (report.page !== undefined) show.page = report.page;
             if (report.pages !== undefined) show.pages = report.pages;
+            if (report.step !== undefined) show.step = report.step;
             if (report.phase === "failed") {
                 show.reason = "failed";
                 show.state = reduceCast(show.state, { type: "failed", message: "" });
@@ -314,6 +325,8 @@ export function showCommands(show: Show): readonly ShowCommandName[] {
             return allowedCommands(show.state);
         case "pdf":
             return show.claimedAt === null ? ["stop"] : ["previous", "next", "stop"];
+        case "slides":
+            return show.claimedAt === null ? ["stop"] : ["previous", "next", "goto", "stop"];
         case "image":
             return ["stop"];
     }

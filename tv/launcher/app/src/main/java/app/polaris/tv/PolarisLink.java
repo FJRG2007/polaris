@@ -466,6 +466,19 @@ final class PolarisLink {
         return waiting.request("GET", "/api/tv/inbox?wait=" + ShowInbox.WAIT_S, null, token);
     }
 
+    /** Says what is playing on this TV (NowPlayingRun). */
+    PolarisFailover.Reply reportPlaying(String body) throws IOException {
+        return failover.request("POST", "/api/tv/playing", body, token);
+    }
+
+    /** What was asked of what is playing; held open like {@link #inbox}. */
+    PolarisFailover.Reply playingCommands() throws IOException {
+        if (waiting == null) {
+            waiting = new PolarisFailover(http(ShowInbox.READ_TIMEOUT_MS, localCa), origin, instance);
+        }
+        return waiting.request("GET", "/api/tv/playing?wait=" + ShowInbox.WAIT_S, null, token);
+    }
+
     /** Tells the instance a show is over on this TV, or that it could not be opened. */
     void closeShow(String id, boolean failed) throws IOException {
         try {

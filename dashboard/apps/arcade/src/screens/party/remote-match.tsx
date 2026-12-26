@@ -1,0 +1,80 @@
+"use client";
+
+/** A match held by the server: its view arrives over a stream, actions go back. */
+
+import { call } from "./api";
+import { useArcadeT } from "../i18n";
+import type { Failure } from "./api";
+import { Button, Skeleton } from "@polaris/ui";
+import { MatchBoard } from "./match-view";
+import { followMatch } from "./match-stream";
+import { useEffect, useState } from "react";
+import type { Action } from "../../lib/party/schema";
+import type { MatchView } from "../../lib/party/engine";
+
+type Link = "live" | "reconnecting" | "closed";
+
+export function RemoteMatch({
+    code,
+    token,
+    onClosed
+}: {
+    code: string;
+    token: string;
+    /** The seat is gone: the match ended, or this player was removed. */
+    onClosed?: () => void;
+}) {
+    const t = useArcadeT();
+    const [view, setView] = useState<MatchView | null>(null);
+    const [link, setLink] = useState<Link>("live");
+    const [error, setError] = useState<Failure | null>(null);
+
+    useEffect(() => {
+        return followMatch(
+            { code, token },
+            {
+                view: (next) => {
+                    setLink("live");
+                    setView(next);
+                },
+                lost: () => setLink("reconnecting"),
+                closed: () => {
+                    setLink("closed");
+                    onClosed?.();
+                }
+            }
+        );
+    }, [code, token, onClosed]);
+
+    const send = async (action: Action) => {
+        setError(null);
+        const answer = await call(`party/${code}/act`, "POST", { token, action });
+        // A refused `next` only means the match had already moved on
+        if (!answer.ok && !(action.type === "next" && answer.error === "refused"))
+            setError(answer.error);
+        return answer.ok;
+    };
+
+    if (link === "closed")
+        return (
+            <div className="flex flex-col items-center gap-4 py-12 text-center">
+                <p>{t("party.closed")}</p>
+                {onClosed && (
+                    // A full load: the page it is on is the one it leads to
+                    <Button asChild variant="outline">
+                        <a href="/play">{t("party.joinWithCode")}</a>
+                    </Button>
+                )}
+            </div>
+        );
+    if (!view) return <Skeleton aria-busy="true" className="mx-auto h-64 w-full max-w-md" />;
+    return (
+        <div className="flex w-full min-w-0 flex-col gap-3">
+            <div role="status" className="text-center text-sm text-muted-foreground">
+                {link === "reconnecting" && t("party.reconnecting")}
+                {error && t(`party.errors.${error}`)}
+            </div>
+            <MatchBoard view={view} send={send} code={code} />
+        </div>
+    );
+}

@@ -75,7 +75,8 @@
         "screen": {
             "opening": "Opening...",
             "waiting": "Waiting for the screen...",
-            "failed": "Polaris could not show this. Press Back."
+            "failed": "Polaris could not show this. Press Back.",
+            "end": "End of the presentation"
         },
         "errors": {
             "notYourTv": "That TV is not connected to your account, or needs an update.",
@@ -87,6 +88,14 @@
             "gone": "That is no longer on the TV.",
             "tooLarge": "This file is over 2 GB.",
             "failed": "Could not send it. Try again."
+        },
+        "presenter": {
+            "open": "Presenter view",
+            "leave": "Close view",
+            "stop": "Stop on TV",
+            "waiting": "Waiting for {device}...",
+            "ended": "No longer on the TV.",
+            "unreadable": "Could not load the slides."
         },
         "place": {
             "none": "This TV is not running Polaris TV on your account.",
