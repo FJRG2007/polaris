@@ -60,6 +60,8 @@ export interface CameraPrivacy {
     /** Whether the camera itself stopped (Tapo), not only Polaris. */
     readonly native: boolean;
     readonly failure?: PrivacyFailure;
+    /** False when it switched but did not turn to the chosen position. */
+    readonly moved?: false;
     /** Seconds to wait, on a camera that locked its sign-in. */
     readonly waitSeconds?: number;
 }

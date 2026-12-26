@@ -109,6 +109,7 @@ import {
     nodeTitle,
     portLabel,
     useCachedAction,
+    useRunError,
     when
 } from "../shared";
 import { NodeFields, configValid, newNode } from "./node-fields";
@@ -343,6 +344,10 @@ function Loaded({
         return out;
     }, [testRun]);
     const stepsByNode = useMemo(() => lastStepByNode(testRun?.steps ?? []), [testRun]);
+    const runError = useRunError();
+    const testError = testRun
+        ? runError(testRun.error ?? testRun.steps.find((step) => step.error)?.error ?? null)
+        : null;
     const states = useMemo(() => {
         if (!testRun) return undefined;
         const out: Record<string, string> = {};
@@ -726,6 +731,7 @@ function Loaded({
                             >
                                 <span className="truncate">{t("canvas.lastTest")}</span>
                                 <StatusChip status={testRun.status} />
+                                {testError ? <span className="truncate">{testError}</span> : null}
                             </Link>
                         ) : null}
                         <SegmentedControl

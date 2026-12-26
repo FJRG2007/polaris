@@ -104,7 +104,7 @@ import {
  * verdict because the row it lives on is one this function already reads: an
  * administrator viewing an account must not cost every request a second query.
  */
-export type SessionVerdict = { ok: true; view: ViewAsRow } | { ok: false; redirect: string };
+export type SessionVerdict = { ok: true; view: ViewAsRow } | { ok: false; redirect: string; stale?: boolean };
 
 /** A session that is simply itself. */
 const ALLOWED: SessionVerdict = {
@@ -455,6 +455,21 @@ async function phishingResistantVerdict(
 }
 
 /**
+ * End a session whose browser can only present an outdated rotating token.
+ * Signing in again is the way out, and the screen says why.
+ */
+export async function endStaleSession(userId: string, sessionId: string): Promise<void> {
+    if (!(await revokeSession(sessionId, "stale"))) return;
+    await recordAudit({
+        actorId: userId,
+        action: "account.session.expired",
+        targetType: "session",
+        targetId: sessionId,
+        metadata: { reasons: ["stale-rotor"] }
+    });
+}
+
+/**
  * Decide whether a session may serve this request, creating its Polaris-side
  * state on first sight. Callers redirect on a refusal; the pages that handle a
  * refusal (the lock, approval and enrollment screens) must not call this, or they
@@ -741,9 +756,12 @@ export async function guardSession({
         // The generation just before the newest, late: a phone's request that
         // stalled across a network change. This request is refused; the
         // session, and the browser holding the newest generation, go on.
+        //    The guard never ends it: a redirected page load carries the cookies
+        //    the browser holds now, so only the sign-in screen can tell a late
+        //    request from a browser that never got the newest one.
         if (stolen === "stale") {
             console.warn(`polaris: refused a stale rotating token on session ${sessionId.slice(0, 8)}`);
-            return { ok: false, redirect: "/oauth/login" };
+            return { ok: false, redirect: "/oauth/login", stale: true };
         }
         if (stolen) {
             await endStolenSession({

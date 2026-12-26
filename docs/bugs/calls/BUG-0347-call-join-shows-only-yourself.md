@@ -71,26 +71,51 @@ The owner still saw only their own tile on joining.
 - The first fix could also delay that answer further: `readGate` applied a read
   only if no newer one had been asked. Joining asks again on every roster frame,
   so while frames kept arriving faster than a read answers, none was applied.
+- Nothing was drawn until `startCall` answered, the reader's own tile included:
+  answering from the card navigated to the conversation and then waited.
+- The call screen is fetched apart (BUG-0238), and drew nothing while loading.
+
+- Answering could be refused outright. It goes through `startCall`, which asked
+  whether the reader may ring the other person of a one-to-one, so whoever was
+  called by somebody who does not take calls from them (not a friend) got "This
+  person does not take calls from you" and no call. Found by the two-browser
+  test.
+
+- While the call screen loaded, its stand-in drew only what the conversation had
+  listed, not the roster the call had already read, so a caller on a slow load
+  did not see the person who answered until the screen arrived.
 
 ### What was changed
 
+- `CallRoomFallback` draws the call's own roster as it arrives.
+- `startCallAction` no longer asks `mayRing` when the other person holds a seat
+  in the call running there (`onLiveCall`): answering rings nobody.
 - What the live call and voice presence reads answer is kept by conversation
   (`call-known-roster.ts`). On joining, `useSfuCall` hands it out as the roster
   in the same render as the reader's tile, until the real roster of that call
   arrives. It leaves the reader's own seat out and grants nothing (no host, no
-  moderation). It is dropped when the call is said to have emptied.
+  moderation). It is dropped when the call is said to have emptied. Answering
+  from the ring card adds the caller to it (`noteCaller`).
 - `readGate` applies any answer newer than the one on screen, and refuses reads
   asked about the previous call.
+- A session can be entered pending (`CallSession.pending`): answering, or joining
+  a running call, draws the call at once, `useCall` opens nothing until
+  `startCall` has given the seat, and a refusal lets the pending session go. The
+  reader's own tile says "Connecting..." meanwhile.
+- While the call screen loads, `CallRoomFallback` draws the known people, and the
+  screen is fetched as soon as a call is running in the conversation.
 
 ### Verified
 
-- `test/chat/call-known-roster.test.ts` and the two new cases in
-  `test/chat/call-roster-sync.test.ts`; `call-arrivals`, `call-leave-self-flash`
-  and `call-hook-rides-out-update` pass.
+- `test/chat/call-known-roster.test.ts`, `test/chat/call-roster-sync.test.ts`,
+  `test/chat/call-answer-allowed.test.ts` and
+  `test/chat/call-room-fallback.test.tsx`.
+- `test/e2e/chat-e2ee/call-join.e2e.ts`, in the two-browser chat workflow against a
+  real call server: answering from the card and joining a running group call.
 
 ### Not verified
 
-- Not exercised in a real call or browser.
+- Not exercised on the owner's own instance or over a slow link.
 - Joins from a screen that never read who is in the call (moving a call from
   another device, bringing one back after a reload, a meeting link) still wait
   for the first roster read.

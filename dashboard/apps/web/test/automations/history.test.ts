@@ -17,7 +17,9 @@ vi.mock("@polaris/db", async () => {
     return { prisma: db.current.prisma };
 });
 vi.mock("@/lib/automations/runner", () => ({
-    automationRunner: async () => ({ id: "u1", isAdmin: false }),
+    // As the engine's: nobody to act as means the run is refused.
+    automationRunner: async (automation: { runAsId: string | null }) =>
+        automation.runAsId ? { id: automation.runAsId, isAdmin: false } : null,
     mayReadShelf: async () => true,
     mayEditShelf: async () => access.edit,
     mayAllowLocalNetwork: async () => false
@@ -153,6 +155,14 @@ describe("test runs of the draft", () => {
         expect(sent.requests).toEqual(["https://api.example.test/ada"]);
     });
 
+    it("runs a draft never published as the person testing it", async () => {
+        const id = await seed(graphOf([node("t1", "core.manual"), http("h")], [["t1", "h"]]));
+        const { runId } = (await history.startTestRun(actor, id)) as { runId: string };
+        await settle(runId);
+        const steps = fake().tables.automationStep!.filter((entry) => entry.runId === runId);
+        expect(steps.find((entry) => entry.nodeId === "h")?.status).toBe("ok");
+    });
+
     it("refuses a draft that could not be published, and a reader", async () => {
         const id = await seed(graphOf([say("n")], []));
         const answer = await history.startTestRun(actor, id);
@@ -230,13 +240,13 @@ describe("runs list, one run, running again", () => {
         const first = await history.listRuns(actor, shelf);
         expect(first.rows).toHaveLength(core.AUTOMATION_LIMITS.runsPage);
         expect(first.next).not.toBeNull();
-        const second = await history.listRuns(actor, shelf, undefined, { cursor: first.next! });
+        const second = await history.listRuns(actor, shelf, { cursor: first.next! });
         expect(second.rows).toHaveLength(4);
         expect(second.next).toBeNull();
         const ids = [...first.rows, ...second.rows].map((row) => row.id);
         expect(new Set(ids).size).toBe(54);
         expect(first.rows[0]!.queuedAt > first.rows[1]!.queuedAt).toBe(true);
-        const failed = await history.listRuns(actor, shelf, undefined, { filter: "failed" });
+        const failed = await history.listRuns(actor, shelf, { status: "failures" });
         expect(failed.rows).toEqual([]);
     });
 

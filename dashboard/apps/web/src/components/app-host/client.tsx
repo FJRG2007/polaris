@@ -320,6 +320,19 @@ const AutomationsList = dynamic(
     { ssr: false }
 );
 
+/** "Share screen" and "Show a file" on one TV of an app, which carries the cast
+ *  remote and the file picker, so loaded where a TV's panel draws it. */
+const PlaceTvShow = dynamic(
+    () => import("@/components/cast/place-tv-show").then((module) => module.PlaceTvShow),
+    { ssr: false }
+);
+
+/** The Polaris key on the remote of one TV of an app, drawn only where Polaris TV runs. */
+const PlaceTvOpen = dynamic(
+    () => import("@/components/cast/place-tv-open").then((module) => module.PlaceTvOpen),
+    { ssr: false }
+);
+
 /** Server actions, loaded when first called rather than bundled with every page. */
 type AccessActions = typeof import("@/app/(app)/apps/installed/[id]/access-actions");
 const accessActions = () => import("@/app/(app)/apps/installed/[id]/access-actions");
@@ -395,7 +408,8 @@ export const clientHost = {
     liveRead: { useKeptSnapshot, useLiveRead },
     snapshotCache: { dropSnapshots, readSnapshot, writeSnapshot },
     structuralMerge: { mergeUnchanged },
-    toolbarSwitch: { ToolbarSwitch }
+    toolbarSwitch: { ToolbarSwitch },
+    tvShow: { PlaceTvShow, PlaceTvOpen }
 };
 
 type ClientHost = typeof clientHost;

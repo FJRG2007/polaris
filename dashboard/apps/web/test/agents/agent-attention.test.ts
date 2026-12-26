@@ -104,7 +104,9 @@ vi.mock("@polaris/db", () => {
                         // may point at either of a session's pages.
                         const href = where.href as string | { in: string[] };
                         const matches =
-                            typeof href === "string" ? row.href === href : href.in.includes(row.href);
+                            typeof href === "string"
+                                ? row.href === href
+                                : href.in.includes(row.href);
                         if (row.type !== where.type || !matches) continue;
                         if (where.userId && row.userId !== where.userId) continue;
                         Object.assign(row, data);
@@ -301,7 +303,7 @@ describe("a background run that finished", () => {
             userId: "owner",
             event: "agent.run.succeeded",
             level: "success",
-            href: "/automations/code-review/runs?run=r1"
+            href: "/polar/code-review/runs?run=r1"
         });
         expect(notify.mock.calls[1]![0]).toMatchObject({ event: "agent.run", level: "danger" });
     });

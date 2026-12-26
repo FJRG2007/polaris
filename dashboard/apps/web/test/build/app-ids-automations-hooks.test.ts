@@ -62,6 +62,8 @@ const ALLOWED: Readonly<Record<string, string>> = {
         "one-time carry-over of game-world backups stored before the backup engine, behind a per-owner marker",
     "apps/web/src/lib/backups/manage.ts":
         "applyWorldSchedule is the host API (host.backupsManage) the Game servers World screen calls; kept for bundles built against it",
+    "apps/web/src/app/api/arcade/[...path]/route.ts":
+        "the mount that serves the Games app's own routes: Next needs the folder in the dashboard",
     "packages/core/src/shortcuts.ts":
         "not an app: Tasks' own calendar view (`tasks.calendar.*`) reads like the Calendar app's id; the Calendar and Places keys come from their manifests",
 
@@ -82,6 +84,8 @@ const ALLOWED: Readonly<Record<string, string>> = {
     "apps/web/src/lib/arcade/pad-route.ts": "arcade phone pads, served by core routes until arcade-in-chat moves",
     "apps/web/src/lib/arcade/phone-pads.ts": "arcade phone pads (see pad-route.ts)",
     "apps/web/src/lib/arcade/room-code.ts": "arcade room codes for the lobby, with arcade in chat",
+    "apps/web/src/app/api/arcade/[...path]/route.ts":
+        "the route bridge the image keeps for the app's own routes, which only hands the request to its bundle",
     "apps/web/src/app/api/arcade/pad/route.ts": "arcade phone pads (see pad-route.ts)",
     "apps/web/src/app/api/arcade/pad/claim/route.ts": "arcade phone pads (see pad-route.ts)",
     "apps/web/src/app/api/arcade/pad/[id]/route.ts": "arcade phone pads (see pad-route.ts)",

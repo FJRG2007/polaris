@@ -1654,6 +1654,7 @@
             "cooling": "En pausa",
             "refused": "Rechazada por el proveedor",
             "no_credit": "Sin crédito - solo gratuitos",
+            "out_of_credits": "Sin créditos",
             "limit_day": "Límite del día",
             "limit_month": "Límite del mes",
             "until": "Hasta",

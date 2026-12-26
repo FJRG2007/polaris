@@ -83,6 +83,9 @@ export async function operateDevice(
         });
         throw caught;
     }
+    // Talking to a TV is one use: opening its voice search. The audio after it
+    // and the close are the same request, not more of the grant spent.
+    if (voiceTail(setting)) return device;
     await countDeviceUse(lent);
     if (lent) {
         await host.accessGrants.recordGrantUse({
@@ -111,13 +114,25 @@ export async function operateDevice(
             lent: Boolean(lent),
             // Whether a fenced grant was checked and found near - never where.
             ...(near ? { nearby: true } : {}),
-            // What was typed into a TV may be a password: never written down.
+            // What was typed into a TV may be a password, and what was said to
+            // it is somebody's voice: neither is written down.
             ...(setting
-                ? { setting: "text" in setting ? { action: setting.action } : setting }
+                ? {
+                      setting:
+                          "text" in setting || "voice" in setting
+                              ? { action: setting.action }
+                              : setting
+                  }
                 : {})
         }
     });
     return device;
+}
+
+/** Audio spoken to a TV, or the close of that voice search. */
+function voiceTail(setting: unknown): boolean {
+    if (!setting || typeof setting !== "object") return false;
+    return "audio" in setting || ("voice" in setting && setting.voice === "end");
 }
 
 /** What a screen that pressed something is told. */

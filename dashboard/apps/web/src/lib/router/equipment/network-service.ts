@@ -19,13 +19,15 @@ import { getHostLanIp } from "@/lib/host-address";
 import { controllerAddress, controllerView, unifiControllerWanted } from "./controller-service";
 import { applyLegs, detectServerPort, type LegResult, type ServerPortGuess } from "./leg-service";
 import { getSetting, setSetting } from "@/lib/setting-store";
-import { portsByMac, readPortHosts } from "./legs";
+import { portsByMac, readPortHosts, legSpecs } from "./legs";
 import { carrierOf, keepsPorts } from "./carrier";
 import type { StoredEquipment } from "./schema";
 import { readDevices, UnifiError } from "./unifi";
 import { openText, sealText } from "@/lib/tls/managed-certificates";
 import { RouterOs, type RosRecord } from "./routeros";
 import { syncPortalFiles } from "../portal/files";
+import { preApplyBeyondKept, preApplyStem } from "./system";
+import { loopGuardPorts, loopGuardState } from "./loop-guard";
 import {
     diff,
     batchesOf,
@@ -66,6 +68,7 @@ import {
     dnsServersOf,
     probeOnDns,
     wanPlanSchema,
+    WAN_RENDER_VERSION,
     type WanPlan,
     type WanSecrets
 } from "./wan";
@@ -345,7 +348,9 @@ export async function applyToRouter(
             writable: { ...before.writable, ...next.writable },
             foreign: [...next.foreign, ...released(before, next)]
         },
-        reconnect
+        reconnect,
+        undefined,
+        () => keepCopy(router)
     );
     // Pages of a portal that went away are removed only once the change holds.
     if (routerId) await syncPortalFiles(router, routerId, plan, wasPortal, true).catch(() => "");
@@ -363,14 +368,35 @@ export async function applyDesired(
     router: RouterOs,
     desired: DesiredState,
     reconnect: () => RouterOs = () => router,
-    current?: CurrentState
+    current?: CurrentState,
+    /** Runs once, only when something is about to be written. */
+    beforeWrite?: () => Promise<void>
 ): Promise<RouterApplyOutcome> {
     const ops = diff(desired, current ?? (await readCurrent(router, menusOf(desired))));
     if (ops.length === 0) {
         return "unchanged";
     }
+    await beforeWrite?.();
     for (const batch of batchesOf(ops, desired)) await applyOps(router, batch, reconnect);
     return "applied";
+}
+
+/**
+ * A copy of the router's configuration on the router itself, taken before a
+ * change. A router that cannot write one still gets the change: the undo window
+ * is what protects it.
+ */
+async function keepCopy(router: RouterOs, now = new Date()): Promise<void> {
+    try {
+        await router.command("/system/backup/save", {
+            name: preApplyStem(now),
+            "dont-encrypt": "yes"
+        });
+        for (const file of preApplyBeyondKept(await router.list("/file", [".id", "name"])))
+            if (file[".id"]) await router.remove("/file", file[".id"]);
+    } catch (error) {
+        console.error("polaris: a copy of the router could not be kept before a change:", error);
+    }
 }
 
 /** Makes `ops` under one undo window. */
@@ -447,6 +473,10 @@ function placement(
     return {};
 }
 
+/** Management frame protection each security mode needs: WPA3 requires it, the
+ *  mixed mode offers it, and plain WPA2 is most compatible without it. */
+const PMF_BY_SECURITY = { wpa2: "disabled", wpa2wpa3: "optional", wpa3: "required" } as const;
+
 function wlanBody(
     network: RouterNetwork,
     networkconfId: string,
@@ -463,7 +493,12 @@ function wlanBody(
                   security: "wpapsk",
                   wpa_mode: "wpa2",
                   wpa3_support: security !== "wpa2",
-                  wpa3_transition: security === "wpa2wpa3"
+                  wpa3_transition: security === "wpa2wpa3",
+                  // Sent every time rather than left to the controller, which keeps
+                  // whatever an earlier WPA3 mode set: a WPA2 network left on
+                  // "optional" management frame protection is what drops Apple
+                  // phones and many smart-home devices.
+                  pmf_mode: PMF_BY_SECURITY[security]
               };
     return {
         ...where,
@@ -749,6 +784,15 @@ export async function applyNetworkPlan(
         await setSetting(planKey(stored.id), JSON.stringify(plan));
         await setSetting(wifiKey(stored.id), sealText(JSON.stringify(passwords)));
         const legs = await applyLegs(plan, previous);
+        // The local certificate names the server's addresses on these networks.
+        const doorsOf = (one: NetworkPlan) =>
+            legSpecs(one)
+                .flatMap((leg) => (leg.edge ? [leg.address] : []))
+                .join();
+        if (doorsOf(plan) !== doorsOf(previous))
+            void import("@/lib/local-ca-service")
+                .then((ca) => ca.ensureLocalCa())
+                .catch((error) => console.error("polaris: local certificate not reissued:", error));
 
         const wifiFailed: string[] = [];
         let controllers = (await storedEquipment()).filter((one) => one.kind === "unifi");
@@ -861,10 +905,12 @@ async function applyWanIn(
     allowFiltering: boolean,
     transport?: Transport,
     /** PPPoE passwords typed now, by line id; a line left out keeps the stored one. */
-    typedPasswords: Readonly<Record<string, string>> = {}
+    typedPasswords: Readonly<Record<string, string>> = {},
+    linesAlone = false
 ): Promise<RouterApplyOutcome | null> {
-    const leaveNetworks = await unreadable(planKey(stored.id), networkPlanSchema);
-    if (leaveNetworks && !(await unreadable(wanKey(stored.id), wanPlanSchema)))
+    const unread = await unreadable(planKey(stored.id), networkPlanSchema);
+    const leaveNetworks = unread || linesAlone;
+    if (unread && !(await unreadable(wanKey(stored.id), wanPlanSchema)))
         throw new EquipmentRefusal("networksUnreadable");
     return holdingRouter(stored.id, async () => {
         const [plan, previous] = await Promise.all([storedPlan(stored.id), storedWan(stored.id)]);
@@ -883,7 +929,9 @@ async function applyWanIn(
         }
         let outcome: RouterApplyOutcome;
         try {
-            await keepsFiltering(routerOf(stored, transport), plan, plan, allowFiltering);
+            // Lines on their own never touch the bridge's filtering.
+            if (!linesAlone)
+                await keepsFiltering(routerOf(stored, transport), plan, plan, allowFiltering);
             outcome = await applyToRouter(
                 routerOf(stored, transport),
                 plan,
@@ -902,6 +950,7 @@ async function applyWanIn(
         await setSetting(wanKey(stored.id), JSON.stringify(wan));
         await setSetting(pppoeKey(stored.id), sealText(JSON.stringify(passwords)));
         await setSetting(wanMakerKey(stored.id), JSON.stringify(maker));
+        await setSetting(wanRenderKey(stored.id), WAN_RENDER_VERSION);
         return outcome;
     });
 }
@@ -979,6 +1028,70 @@ export async function adoptLines(
         console.error("polaris: internet lines could not be set up on their own:", error);
         return null;
     }
+}
+
+const wanRenderKey = (routerId: string) => `router.wan.render.${routerId}`;
+
+/**
+ * Brings a router already running a saved plan to what Polaris renders now, and
+ * guards its access ports against loops when it runs no spanning tree. Only the
+ * internet lines' records are written, under the router's own undo, once per
+ * version.
+ */
+export async function refreshLines(
+    routerId: string,
+    transport?: Transport,
+    now = Date.now()
+): Promise<void> {
+    const stored = await findEquipment(routerId);
+    if (stored.kind !== "routeros") return;
+    if ((await getSetting(wanRenderKey(stored.id))) === WAN_RENDER_VERSION) return;
+    const saved = await storedWan(stored.id);
+    if (saved.lines.length < 2) return;
+    const key = `refresh:${stored.id}`;
+    if (now - (tried.get(key) ?? 0) < AUTO_RETRY_MS) return;
+    tried.set(key, now);
+    try {
+        const maker = parsePlanMaker(await getSetting(wanMakerKey(stored.id)));
+        await guardLoops(stored, saved, transport);
+        await applyWanIn(
+            stored,
+            (current) => current,
+            maker ?? { by: "user" },
+            false,
+            transport,
+            {},
+            true
+        );
+    } catch (error) {
+        console.error("polaris: the internet lines could not be brought up to date:", error);
+    }
+}
+
+async function guardLoops(
+    stored: StoredEquipment,
+    wan: WanPlan,
+    transport?: Transport
+): Promise<void> {
+    await holdingRouter(stored.id, async () => {
+        const router = routerOf(stored, transport);
+        const [plan, bridges, members, ethernets] = await Promise.all([
+            storedPlan(stored.id),
+            router.list("/interface/bridge"),
+            router.list("/interface/bridge/port"),
+            router.list("/interface/ethernet", [".id", "name", "loop-protect"])
+        ]);
+        const keep = new Set([
+            ...wan.lines.map((one) => one.interface),
+            ...plan.trunkPorts,
+            ...(plan.serverPort ? [plan.serverPort] : [])
+        ]);
+        const ports = loopGuardPorts(bridges, members, ethernets, keep);
+        if (ports.length > 0)
+            await applyDesired(router, loopGuardState(ports), () =>
+                routerOf(stored, transport, true)
+            );
+    });
 }
 
 export async function readWanPlan(routerId: string): Promise<WanPlan> {

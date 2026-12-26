@@ -1829,6 +1829,19 @@ export async function queueTurnAgain(sessionId: string, text: string): Promise<b
 }
 
 /**
+ * A turn sent again to a session held in Chat, on the account its row now
+ * names: the driver is closed so the next agent reads those credentials.
+ * Null for a session that is not in Chat.
+ */
+export async function promptChatAgain(sessionId: string, text: string): Promise<boolean | null> {
+    const placement = await sessionPlacement(sessionId);
+    if (!placement || !acpProviders.usesAcp(placement)) return null;
+    acpDrivers.closeAcpDriver(sessionId);
+    await promptSession(sessionId, text, { fromChat: true });
+    return true;
+}
+
+/**
  * The prompt somebody started a session with, delivered once there is an agent to
  * deliver it to.
  *
@@ -2283,11 +2296,7 @@ async function remoteTurn(
         // No Codex on the machine: the terminal has nothing to run either.
         if (error instanceof CodexNotInstalled) return refuseUninstalled(sessionId, placement);
         // A turn still running in Chat is the person's to wait for or stop.
-        if (
-            route === "chat" &&
-            error instanceof AcpRefusal &&
-            acpDrivers.acpDriver(sessionId, placement.cli).busy
-        )
+        if (error instanceof AcpRefusal && acpDrivers.acpDriver(sessionId, placement.cli).busy)
             throw new SessionRefusal(error.message);
         // A key in the terminal between the check and the launch: nothing is
         // wrong with Chat, the terminal simply has the session.

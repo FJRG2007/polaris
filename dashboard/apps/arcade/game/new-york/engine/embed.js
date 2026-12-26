@@ -13,13 +13,15 @@
 //      polaris-game:call-action { action: 'mic' | 'leave-game' | 'leave-call' }   (a call control in the menu)
 //      polaris-game:rooms                                      (the reader chose Play with others on the start screen)
 // In:  polaris-game:setup { locale, messages, exit, rooms? }    (the reader's words; whether Exit game is offered;
-//                                                              rooms: 'on' | 'denied' | 'off', Play with others; screen: 'tv' on a TV)
+//                                                              rooms: 'on' | 'denied' | 'off', Play with others; screen: 'tv' on a TV;
+//                                                              controllers: the player's button remapping)
 //      polaris-game:join { self: { id, name } }
 //      polaris-game:players { players: [{ id, name, x, y, z, heading, mode, lamps? }] }   (everyone else, replaces the last list)
 //      polaris-game:leave
 //      polaris-game:call { controls, micOn }                  (whether the menu offers the call's controls)
 
 import { applyCatalog, keepFallback, readCatalog } from './i18n.js';
+import { DEFAULT_SETTINGS, sanitizeSettings } from '../../../src/lib/controllers/input.ts';
 
 const embedded = window.parent !== window;
 const MODES = new Set(['person', 'car', 'cyclist', 'helicopter']);
@@ -38,6 +40,7 @@ const exitListeners = new Set();
 const ROOM_STATES = new Set(['on', 'denied', 'off']);
 let rooms = 'off';
 let tv = false;
+let controllers = DEFAULT_SETTINGS;
 const roomListeners = new Set();
 let call = null;
 const callListeners = new Set();
@@ -98,6 +101,11 @@ export function onRoomsChange(listener) {
 /** Whether the page was opened for a TV (`?screen=tv`). */
 export function onTv() {
   return tv;
+}
+
+/** The player's controller remapping, as the host sends it. */
+export function controllerSettings() {
+  return controllers;
 }
 
 /** Ask the host to show its rooms for this game over the page. */
@@ -178,6 +186,7 @@ window.addEventListener('message', (event) => {
     else keepFallback();
     canExit = data.exit === true;
     tv = data.screen === 'tv';
+    controllers = sanitizeSettings(data.controllers);
     for (const listener of exitListeners) listener(canExit);
     rooms = ROOM_STATES.has(data.rooms) ? data.rooms : 'off';
     for (const listener of roomListeners) listener(rooms);

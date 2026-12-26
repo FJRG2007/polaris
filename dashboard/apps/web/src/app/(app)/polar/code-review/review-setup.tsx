@@ -17,7 +17,7 @@ import { Badge, Card, CardBody, CardHeader, CardTitle, cn, settingType } from "@
 import {
     agentModelChoices,
     saveAgentDefaultsAction
-} from "@/app/(app)/automations/code-review/actions";
+} from "@/app/(app)/polar/code-review/agent-actions";
 
 export interface ExecutionNote {
     readonly visibility: "private" | "public";

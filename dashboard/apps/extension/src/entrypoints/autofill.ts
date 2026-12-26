@@ -380,13 +380,21 @@ async function start(): Promise<void> {
      * picked a login on the first page, and picking it again on the second was
      * a step for nothing. The worker remembered the pick for this tab and site
      * and fills it itself, so nothing about the login crosses to this script.
-     * Asked once per box, and never over something already typed.
+     * Asked once per box until the form is pressed again, and never over
+     * something already typed: the box can sit in the page, unseen, from before
+     * anything was picked, and the press is what makes there be a step to ask for.
      */
-    const passwordAsked = new WeakSet<HTMLInputElement>();
+    const passwordAsked = new WeakMap<HTMLInputElement, number>();
+    /** When the login's boxes were last pressed or sent. */
+    let pressedAt = 0;
+    const askedSincePress = (
+        asked: WeakMap<HTMLInputElement, number>,
+        box: HTMLInputElement
+    ): boolean => (asked.get(box) ?? -1) >= pressedAt;
     const claimPassword = (): void => {
         const box = onTop(at(seen.fields.password));
-        if (!box || passwordAsked.has(box) || box.value !== "") return;
-        passwordAsked.add(box);
+        if (!box || askedSincePress(passwordAsked, box) || box.value !== "") return;
+        passwordAsked.set(box, Date.now());
         // The fill puts the cursor in the box as it types, and the list must not
         // drop down there to offer what is being typed.
         const offered = offeredOn.has(box);
@@ -405,9 +413,10 @@ async function start(): Promise<void> {
      * tab, and the first code box that appears on the same site gets that
      * login's code, worked out and typed by the worker - so the code never
      * passes through this script - and submitted, like the steps before it.
-     * Asked once per box, and never over something already typed.
+     * Asked once per box until the form is pressed again, like the password
+     * above, and never over something already typed.
      */
-    const claimed = new WeakSet<HTMLInputElement>();
+    const claimed = new WeakMap<HTMLInputElement, number>();
     const claimCode = (): void => {
         const boxes = seen.fields.oneTimeCodeBoxes
             .map((index) => at(index))
@@ -416,11 +425,11 @@ async function start(): Promise<void> {
         if (
             !onTop(first ?? null) ||
             !first ||
-            claimed.has(first) ||
+            askedSincePress(claimed, first) ||
             boxes.some((box) => box.value !== "")
         )
             return;
-        claimed.add(first);
+        claimed.set(first, Date.now());
         const fresh = boxes.filter((box) => !offeredOn.has(box));
         for (const box of fresh) offeredOn.add(box);
         void askBackground({ kind: "secondStepCode" }).then((reply) => {
@@ -508,7 +517,11 @@ async function start(): Promise<void> {
                         const box = at(index);
                         if (box) offeredOn.add(box);
                     }
-                    void askBackground({ kind: "fill", id: item.id });
+                    void askBackground({ kind: "fill", id: item.id }).then((filled) => {
+                        // Said where it was asked for: a pick that fails in
+                        // silence reads as autofill being broken.
+                        if (!filled.ok && field.isConnected) list(field, [], filled.error);
+                    });
                 })
             );
             list(field, [...logins, ...fresh], t("inline.nothingSaved"));
@@ -527,37 +540,52 @@ async function start(): Promise<void> {
     };
 
     // Dropped down under the box as somebody clicks or tabs into it, once per box
-    // per page: closing it is an answer, and reopening it on every focus would be
-    // arguing with that answer. The mark is still there for a second look.
+    // until it is emptied: closing it is an answer, and reopening it on every
+    // focus would be arguing with that answer. The mark is still there for a
+    // second look.
     const offeredOn = new WeakSet<HTMLInputElement>();
+    const offerOn = (field: HTMLInputElement): void => {
+        if (offeredOn.has(field)) return;
+        for (const role of ["login", "code"] as const) {
+            const held = marks.get(role);
+            // The login is offered on the password box as well as the one the
+            // mark sits on, because either is where somebody starts.
+            const own =
+                held?.field === field || (role === "login" && field === at(seen.fields.password));
+            if (!own) continue;
+            offeredOn.add(field);
+            void show(role, field, true);
+            return;
+        }
+        // A box of somebody's name, contact or address that no mark sits on - a
+        // checkout's address, a profile's phone - drops the identities down the
+        // way a browser offers its saved addresses. The username box is the
+        // login mark's, above.
+        const slot = slotOf(field);
+        if (slot === null || slot === "login") return;
+        offeredOn.add(field);
+        void showIdentities(field);
+    };
     document.addEventListener(
         "focusin",
         (event) => {
             const field = origin(event);
-            if (!isInput(field) || offeredOn.has(field)) return;
-            for (const role of ["login", "code"] as const) {
-                const held = marks.get(role);
-                // The login is offered on the password box as well as the one the
-                // mark sits on, because either is where somebody starts.
-                const own =
-                    held?.field === field ||
-                    (role === "login" && field === at(seen.fields.password));
-                if (!own) continue;
-                offeredOn.add(field);
-                void show(role, field, true);
-                return;
-            }
-            // A box of somebody's name, contact or address that no mark sits
-            // on - a checkout's address, a profile's phone - drops the
-            // identities down the way a browser offers its saved addresses.
-            // The username box is the login mark's, above.
-            const slot = slotOf(field);
-            if (slot === null || slot === "login") return;
-            offeredOn.add(field);
-            void showIdentities(field);
+            if (isInput(field)) offerOn(field);
         },
         true
     );
+    /**
+     * A box somebody emptied by hand is one they are starting over on, so what
+     * was offered on it is offered again. Typing before the list came, or
+     * closing it, would otherwise leave the box without it until a reload.
+     * Told apart from a fill by `inputType`, which only an edit carries.
+     */
+    const offerAgain = (event: Event): void => {
+        const field = origin(event);
+        if (!isInput(field) || field.value !== "" || !(event as InputEvent).inputType) return;
+        offeredOn.delete(field);
+        if (floatingClose === null) offerOn(field);
+    };
 
     /** What the box asks for, as an identity fills it, or null for a box that
      *  is no part of one. */
@@ -950,6 +978,7 @@ async function start(): Promise<void> {
         (at(seen.fields.username)?.value ?? "").trim() || identifierIn(seen.inputs);
 
     const submitted = (): void => {
+        pressedAt = Date.now();
         // Looked at again first: the box read must be the one in the page now. A
         // "show password" eye or a re-render swaps it, and the one remembered from
         // the last look holds what was typed before the swap - a password cut short.
@@ -1041,7 +1070,6 @@ async function start(): Promise<void> {
     let typed: { username: string; password: string; newAccount: boolean } | null = null;
     /** When the login's boxes were last typed into. */
     let typedAt = 0;
-    let pressedAt = 0;
     /** The last press that belongs with the login's boxes, which is all a
      *  request the page sends after it can be taken as the form going. */
     let formPressedAt = 0;
@@ -1197,6 +1225,7 @@ async function start(): Promise<void> {
         doc.addEventListener("click", onClick, true);
         doc.addEventListener("keydown", onKey, true);
         doc.addEventListener("input", remember, true);
+        doc.addEventListener("input", offerAgain, true);
         if (doc !== document)
             doc.addEventListener("scroll", place, { passive: true, capture: true });
     }

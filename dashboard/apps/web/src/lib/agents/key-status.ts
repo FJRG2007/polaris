@@ -7,6 +7,7 @@
  * in `key-status-read.ts`.
  */
 
+import { OUT_OF_CREDITS_REASON } from "@/lib/agents/out-of-credits";
 import type { KeyHealthView, KeyProbeView, KeyState } from "@/lib/agents/key-limits";
 
 /** What one key spent, as `keySpend` counts it. */
@@ -26,6 +27,7 @@ function coolingState(reason: string | null): KeyState {
     // (`SIGNIN_EXPIRED_REASON`), which reads as refused until it is signed in again.
     if (reason === "key" || reason === "signin") return "refused";
     if (reason === "credit" || reason === "paid") return "no_credit";
+    if (reason === OUT_OF_CREDITS_REASON) return "out_of_credits";
     return "cooling";
 }
 
@@ -64,5 +66,5 @@ export function revivedStatus(view: KeyHealthView): KeyHealthView {
 
 /** Whether a state is one "Put back in rotation" ends. Pure. */
 export function isCoolingState(state: KeyState): boolean {
-    return state === "cooling" || state === "refused" || state === "no_credit";
+    return state === "cooling" || state === "refused" || state === "no_credit" || state === "out_of_credits";
 }

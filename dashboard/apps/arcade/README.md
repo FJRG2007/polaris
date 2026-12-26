@@ -13,6 +13,18 @@ from a game is loaded until a frame opens it. The page's other files are named b
 their content hash and cached for good; the page itself is checked again on every
 load.
 
+## Party games
+
+Quiz, Three in a row, Four in a row and Sea battle are the app's own screens
+(`screens/party`), not framed pages. One state machine (`lib/party/engine.ts`)
+runs them all: the server holds it for games across devices
+(`lib/party/match-store.ts`, in memory, so a restart ends the games in progress)
+and the screen runs it for pass-and-play and against the computer. Phones join at
+`/play/<code>`; the host chooses whether somebody without an account may.
+
+Keyboard and gamepad go through `lib/party/input.ts`: a controller's own button
+mapping is another `InputMapping` passed to `useGameInput`.
+
 ## Embed contract
 
 A game runs in an `<iframe>`. In a call it is sandboxed with `allow-scripts`
@@ -74,3 +86,13 @@ menu or list elsewhere on the page; the first driving key does the same later. A
 catalog is the namespace named by its id in `messages/<locale>/`. A call screen that runs a game inside a
 call draws the app's `call-activity` slot (`{ gameId }`), then relays `join`,
 `players` and `state` between that frame and the call.
+
+## Controllers
+
+USB and Bluetooth controllers are read through one module,
+`src/lib/controllers/input.ts` (its header documents the API), by New York and
+any other game. The family (Xbox, PlayStation, Nintendo, a single Joy-Con,
+other) comes from `Gamepad.id` and picks the button labels and which button
+confirms. Players remap at `/games/controllers`; the result is saved to their
+account (`/api/arcade/controllers`), cached in the browser, and sent to a game's
+page with `polaris-game:setup`.

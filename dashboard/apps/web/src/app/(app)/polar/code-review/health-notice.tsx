@@ -168,7 +168,7 @@ export function CodeReviewHealth({
                                         {
                                             count: issue.count,
                                             reason: issue.reason ?? "",
-                                            ...link("/automations/code-review/runs")
+                                            ...link("/polar/code-review/runs")
                                         }
                                     )}
                                 </Row>

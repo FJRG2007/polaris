@@ -15,6 +15,7 @@
 import { prisma } from "@polaris/db";
 import { compatModelOf } from "@/lib/agents/repo-model";
 import { limitOf } from "@/lib/agents/account-rotation";
+import { forgetOutOfCredits, OUT_OF_CREDITS_REASON } from "@/lib/agents/out-of-credits";
 import { startableRuns } from "@/lib/agents/run-startable";
 import { isPlanProvider } from "@/lib/polar/chatgpt-plan/accounts";
 import { forgetKeyLimit, limitedUntil } from "@/lib/polar/router/health";
@@ -323,9 +324,12 @@ export async function holdRefusedRun(
  *  refused key or an empty account stays as it is. */
 export async function liftPlanLimit(keyIds: readonly string[]): Promise<void> {
     if (keyIds.length === 0) return;
-    for (const id of keyIds) forgetKeyLimit(id);
+    for (const id of keyIds) {
+        forgetKeyLimit(id);
+        forgetOutOfCredits(id);
+    }
     await prisma.userModelKey.updateMany({
-        where: { id: { in: [...keyIds] }, coolingReason: "rate" },
+        where: { id: { in: [...keyIds] }, coolingReason: { in: ["rate", OUT_OF_CREDITS_REASON] } },
         data: { coolingUntil: null, coolingReason: null }
     });
 }

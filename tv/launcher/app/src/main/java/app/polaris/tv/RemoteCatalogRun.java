@@ -38,13 +38,14 @@ final class RemoteCatalogRun {
     private RemoteCatalogRun() {
     }
 
-    private static SharedPreferences prefs(Context context) {
-        return context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    private static SharedPreferences prefs(Context context, String slot) {
+        return context.getApplicationContext().getSharedPreferences(TvAccounts.scoped(PREFS, slot),
+                Context.MODE_PRIVATE);
     }
 
     /** {@code path} with what to tell the instance about the theme and add-ons on this poll. */
-    static String withReport(Context context, String path) {
-        SharedPreferences prefs = prefs(context);
+    static String withReport(Context context, String slot, String path) {
+        SharedPreferences prefs = prefs(context, slot);
         String addons = RemoteCatalog.currentAddons(prefs.getString(ADDONS_REPORT, null),
                 allInstalled(context, prefs.getString(ADDONS_ASKED, "")));
         String themed = RemoteCatalog.withReport(path, "theme", prefs.getString(THEME_REPORT, null),
@@ -64,8 +65,9 @@ final class RemoteCatalogRun {
      * Carries out the theme and add-ons picks from a state answer, each once per choice. A catalog this TV cannot
      * reach right now leaves both for the next poll rather than reporting a failure.
      */
-    static synchronized Applied apply(Context context, RemoteCatalog.Pick theme, RemoteCatalog.Pick addons) {
-        SharedPreferences prefs = prefs(context);
+    static synchronized Applied apply(Context context, String slot, RemoteCatalog.Pick theme,
+            RemoteCatalog.Pick addons) {
+        SharedPreferences prefs = prefs(context, slot);
         boolean themeDue = RemoteCatalog.due(theme, prefs.getString(THEME_CHOICE, null));
         boolean addonsDue = RemoteCatalog.due(addons, prefs.getString(ADDONS_CHOICE, null));
         if (!themeDue && !addonsDue) return Applied.NOTHING;

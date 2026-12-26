@@ -35,6 +35,7 @@ import { useArcadeT } from "./i18n";
 import { hostUi } from "@polaris/app-host/client";
 import { gameMessages } from "../../messages";
 import { isDrivingKey, mayTakeFocus } from "./frame-focus";
+import { useControllerSettings } from "../lib/controllers/client";
 import { Button } from "@polaris/ui";
 import { gameFrameSrc } from "../games/registry";
 import { useEffect, useRef, useState } from "react";
@@ -133,6 +134,7 @@ export function GameFrame({
     const silence = useRef<number | undefined>(undefined);
     const stall = useRef<number | undefined>(undefined);
     const name = t(`games.${game.id}.name` as never);
+    const { settings: controllers } = useControllerSettings();
     const host = useRef(call);
     host.current = call;
     const exit = useRef(onExit);
@@ -152,7 +154,8 @@ export function GameFrame({
                 messages: gameMessages(locale, game.id),
                 exit: canExit,
                 rooms: roomsOffer,
-                screen
+                screen,
+                controllers
             },
             // The sandboxed page's origin is opaque, so no origin names it: the
             // message goes to that one window, whatever it is showing.
@@ -213,7 +216,7 @@ export function GameFrame({
     // A change of language while the game is open reaches it too
     useEffect(() => {
         setup.current();
-    }, [locale, canExit, roomsOffer]);
+    }, [locale, canExit, roomsOffer, controllers]);
 
     // In a call, once the city is up: join, then draw the others wherever the
     // call says they are.

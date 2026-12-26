@@ -2,7 +2,7 @@
 
 - Reported: 2026-12-03 (owner, plugin 0.1.30; "works terribly")
 - Area: Device plugins - Hercules Stream 100
-- Status: Fixed, watching (not seen on the device: no device on the development machine)
+- Status: Fixed, watching (reopened 2026-12-26 for the lines, see the last section; not seen on the device)
 
 ## What was seen
 
@@ -102,3 +102,31 @@ Polaris does not set.
 
 Collect a photo or video of the panel during a turn, the plugin version, and
 whether the Hercules driver or Polaris' driver is bound.
+
+## 2026-12-26: lines still on the screen (plugin 0.1.49)
+
+The owner still saw black lines. BUG-0393 and BUG-0400 had only recolored the
+firmware's separators and laid the page out around the line at `y = 208`,
+because what the action-zone styles draw had not been read.
+
+Cause, read from the firmware itself (1.42, renderer at `0x0800c5f0`): Polaris
+asked for action-zone style 0, which is a whole frame: the line across at
+`y = 208`, one-pixel borders down both screen edges, three dividers, a bottom
+border and black rounded corners. The preview carried only the line across and
+the dividers, so the rest showed on the device alone. Over a picture the line's
+average tone stands out as a dark line.
+
+Fix (plugin 0.1.50): style 1 (`display::ACTION_ZONE_STYLE`), the only one that
+keeps the host's background and draws no line across: three short marks at
+`x = 120, 240, 360`, `y = 223..256`. The frame carries exactly those pixels.
+Styles table: `docs/devices/hercules-stream100.md`.
+
+Test: `crates/polaris-stream100/tests/screen.rs`,
+`the_configuration_asks_for_the_style_that_draws_no_line_across` (exact
+configuration bytes in the first transfer, and the pixels the firmware paints
+for them against the ones the frame carries).
+
+Not verified on a device. If a line is still there, a photo is needed to place
+it: the panel also has the firmware's own meter, icon and label layers, which
+Stream Control may leave set until the controller is unplugged, and an
+isochronous write that fails is not retried.

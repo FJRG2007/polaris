@@ -211,6 +211,10 @@ export function automationEngine(): AutomationEngine {
             const privacy = await import("./privacy");
             return privacy.switchPrivacy(installedAppId, parsed, on);
         },
+        async moveCamera(installedAppId, cameraId, preset) {
+            const ptz = await import("./ptz");
+            await ptz.goTo(installedAppId, cameraId, preset);
+        },
         async notify(automation, message, runId, delivery) {
             const t = await placesTFor(automation.ownerId);
             await deliverAutomationNotice({

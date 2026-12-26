@@ -574,6 +574,11 @@ export function DeviceReplica({
             : String(knob.turn.default ?? "")
         : "";
     const programScope = knob?.turn ? programRules.scopeFor(knobAction, knobIndex) : null;
+    // A knob on a Polaris device: which one, picked right under what the knob turns.
+    const dialSetting =
+        knobAction === "polaris"
+            ? (manifest.settings.find((setting) => setting.key === `dial${knobIndex + 1}`) ?? null)
+            : null;
     const programsSetting =
         manifest.settings.find(
             (setting) => setting.key === "programs" && setting.kind === "text"
@@ -858,6 +863,7 @@ export function DeviceReplica({
                                     {extras.map((setting) => field(setting, control(setting)))}
                                 </div>
                             ) : null}
+                            {dialSetting ? field(dialSetting, control(dialSetting)) : null}
                             {programScope && programsSetting ? (
                                 <KnobPrograms
                                     scope={programScope}

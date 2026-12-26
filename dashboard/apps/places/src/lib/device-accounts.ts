@@ -544,12 +544,30 @@ export async function reconnectAccount(
     if (identityKey) {
         const other = await prisma.placeDeviceAccount.findFirst({
             where: { installedAppId, connection: connection.id, identityKey, id: { not: id } },
-            select: { label: true }
+            select: { id: true, label: true }
         });
         if (other) {
-            throw new HomeError(
-                `That sign-in is already connected here as ${other.label}. Remove one of the two first.`
-            );
+            // A connection holding nothing is only the duplicate of the other:
+            // the sign-in goes to that one and this row goes away.
+            const holds = await prisma.placeDevice.count({ where: { accountId: id } });
+            const kept =
+                holds === 0
+                    ? await joinSameAccount(
+                          installedAppId,
+                          connection.id,
+                          identityKey,
+                          paired ?? input.fields
+                      )
+                    : null;
+            if (!kept) {
+                throw new HomeError(
+                    `That sign-in is already connected here as ${other.label}. Remove one of the two first.`
+                );
+            }
+            await repointMoves(installedAppId, id, other.id);
+            await prisma.placeDeviceAccount.deleteMany({ where: { id, installedAppId } });
+            await forgetDismissals(id);
+            return kept;
         }
     }
     const previous = readCredentials(existing.secret);

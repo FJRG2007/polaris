@@ -29,6 +29,9 @@ import {
  *  a free runner well beyond that. */
 const RUN_STALE_MS = 6 * 60 * 60 * 1000;
 
+/** The most of a pull request's title kept on its run. */
+export const RUN_TITLE_MAX = 300;
+
 export interface AgentRunView {
     id: string;
     repoId: string;
@@ -103,30 +106,6 @@ function toView(row: RunRow): AgentRunView {
     };
 }
 
-export interface ListRunsInput {
-    repoFullName?: string | undefined;
-    state?: AgentRunState | undefined;
-    trigger?: AgentTrigger | undefined;
-    limit?: number | undefined;
-}
-
-export async function listAgentRuns(
-    ownerId: string,
-    input: ListRunsInput = {}
-): Promise<AgentRunView[]> {
-    const rows = await prisma.agentRun.findMany({
-        where: {
-            repo: { ownerId, ...(input.repoFullName ? { repoFullName: input.repoFullName } : {}) },
-            ...(input.state ? { state: input.state } : {}),
-            ...(input.trigger ? { trigger: input.trigger } : {})
-        },
-        orderBy: { createdAt: "desc" },
-        take: Math.min(input.limit ?? 50, 200),
-        include: { repo: { select: { repoFullName: true } } }
-    });
-    return rows.map(toView);
-}
-
 export async function getAgentRun(ownerId: string, runId: string): Promise<AgentRunView | null> {
     const row = await prisma.agentRun.findFirst({
         where: { id: runId, repo: { ownerId } },
@@ -136,6 +115,8 @@ export async function getAgentRun(ownerId: string, runId: string): Promise<Agent
 }
 
 export interface CreateRunInput {
+    /** The id to open it under, when what asks for it can ask twice. */
+    id?: string | null;
     repoId: string;
     trigger: AgentTrigger;
     execution: AgentExecution;
@@ -149,6 +130,10 @@ export interface CreateRunInput {
     /** What the agent is being asked to do, kept so a retry on the next model in
      *  the fallback chain asks the same thing. */
     prompt?: string | null;
+    /** What the issue or pull request is called, for the list of runs. */
+    title?: string | null;
+    /** The name of the stored key or sign-in the model is reached with. */
+    accountName?: string | null;
     /** The operator's instructions from an automation step; null reads the
      *  repository's own rules. */
     instructions?: string | null;
@@ -170,13 +155,16 @@ export class RunOpenError extends Error {}
  * The raw token is returned here and nowhere else. Callers hand it straight to
  * whatever is about to run and never store it; what survives is the hash, so a
  * database dump cannot be replayed as a live run credential.
+ *
+ * Null when a run with the given `id` is already there.
  */
 export async function createAgentRun(
     input: CreateRunInput
-): Promise<{ id: string; token: string }> {
+): Promise<{ id: string; token: string } | null> {
     const token = generateToken();
     const create = {
         data: {
+            ...(input.id ? { id: input.id } : {}),
             repoId: input.repoId,
             trigger: input.trigger,
             execution: input.execution,
@@ -187,6 +175,8 @@ export async function createAgentRun(
             headSha: input.headSha ?? null,
             startedById: input.startedById ?? null,
             prompt: input.prompt ?? null,
+            title: input.title?.trim().slice(0, RUN_TITLE_MAX) || null,
+            accountName: input.accountName ?? null,
             instructions: input.instructions ?? null,
             attempt: input.attempt ?? 1,
             parentRunId: input.parentRunId ?? null,
@@ -197,20 +187,26 @@ export async function createAgentRun(
         select: { id: true }
     } as const;
     const { repoId, prNumber } = input;
-    const row =
-        input.onePerPull && prNumber
-            ? // The repository row is the lock: two requests for one pull request
-              // take turns, and the second sees the first one's run.
-              await prisma.$transaction(async (tx) => {
-                  await tx.$queryRaw`SELECT "id" FROM "AgentRepo" WHERE "id" = ${repoId}::uuid FOR UPDATE`;
-                  const open = await tx.agentRun.findFirst({
-                      where: { repoId, prNumber, state: { in: ["queued", "running"] } },
-                      select: { id: true }
-                  });
-                  if (open) throw new RunOpenError();
-                  return tx.agentRun.create(create);
-              })
-            : await prisma.agentRun.create(create);
+    let row: { id: string };
+    try {
+        row =
+            input.onePerPull && prNumber
+                ? // The repository row is the lock: two requests for one pull request
+                  // take turns, and the second sees the first one's run.
+                  await prisma.$transaction(async (tx) => {
+                      await tx.$queryRaw`SELECT "id" FROM "AgentRepo" WHERE "id" = ${repoId}::uuid FOR UPDATE`;
+                      const open = await tx.agentRun.findFirst({
+                          where: { repoId, prNumber, state: { in: ["queued", "running"] } },
+                          select: { id: true }
+                      });
+                      if (open) throw new RunOpenError();
+                      return tx.agentRun.create(create);
+                  })
+                : await prisma.agentRun.create(create);
+    } catch (caught) {
+        if (input.id && (caught as { code?: string } | null)?.code === "P2002") return null;
+        throw caught;
+    }
     if (input.execution === "server" && input.prNumber) void reportStatus(row.id);
     return { id: row.id, token };
 }

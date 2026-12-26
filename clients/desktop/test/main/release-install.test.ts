@@ -32,6 +32,7 @@ vi.mock("node:child_process", () => ({
 }));
 
 const { installRelease } = await import("../../src/main/release-install");
+const { githubApi } = await import("../../src/main/release-lookup");
 
 const URL_EXE = "https://github.com/FJRG2007/polaris/releases/download/terminal-v0.2026.12.01.10.30.oss_01/PolarisTerminalSetup.exe";
 const BODY = new TextEncoder().encode("an installer");
@@ -52,6 +53,7 @@ const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
 const arch = Object.getOwnPropertyDescriptor(process, "arch")!;
 
 beforeEach(() => {
+    githubApi.reset();
     downloads = mkdtempSync(join(tmpdir(), "release-install-"));
     spawned.length = 0;
     exitCode = 0;
@@ -113,6 +115,24 @@ describe("installing a release file", () => {
         const result = await installRelease({ url: "https://evil.example/PolarisTerminalSetup.exe" }, () => undefined);
         expect(result).toEqual({ ok: false, reason: "unsupported" });
         expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it("installs from the release's list of files when the API refuses, checking its digest", async () => {
+        const path = new URL(URL_EXE).pathname;
+        for (const [digest, outcome] of [[DIGEST, "installed"], ["b".repeat(64), "checksum"]] as const) {
+            githubApi.reset();
+            vi.stubGlobal("fetch", vi.fn(async (input: string | URL, init?: RequestInit) => {
+                const url = String(input);
+                if (url.startsWith("https://api.github.com/")) return new Response("", { status: 403 });
+                if (url.includes("/releases/expanded_assets/")) return new Response(`<a href="${path}">file</a> sha256:${digest}`);
+                if (init?.method === "HEAD") return new Response(null, { headers: { "content-length": String(BODY.byteLength) } });
+                const res = new Response(BODY);
+                Object.defineProperty(res, "url", { value: "https://release-assets.githubusercontent.com/file" });
+                return res;
+            }));
+            const result = await installRelease({ url: URL_EXE }, () => undefined);
+            expect(result.ok ? result.outcome : result.reason).toBe(outcome);
+        }
     });
 
     it("answers offline when the release cannot be looked up", async () => {

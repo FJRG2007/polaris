@@ -99,6 +99,8 @@ into a group and Left comes back to it.
 **System**:
 
 - **Updates**: the version installed and, linked to a Polaris, the newest one and the way to install it.
+- **Now playing**, on a linked TV: shows what is playing in your Polaris and controls it from there. The first press
+  asks for notification access.
 - **Block ads and trackers**: this TV's private DNS, on or off.
 - **TV system settings**, the TV's own settings app, and **Choose default home**, Android's home picker.
 

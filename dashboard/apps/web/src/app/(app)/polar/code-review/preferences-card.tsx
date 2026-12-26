@@ -117,7 +117,7 @@ export function PreferencesCard({
                     />
                 </SettingRow>
                 <Link
-                    href="/automations/code-review/settings"
+                    href="/polar/code-review/settings"
                     className={cn(settingType.small, "text-primary hover:underline")}
                 >
                     {t("codeReview.prefs.more")}

@@ -1,6 +1,16 @@
 /** The pages of the Code review section, in the order they are listed. */
 
-export const CODE_REVIEW_PAGES = ["overview", "pulls", "repositories", "agent", "usage"] as const;
+export const CODE_REVIEW_PAGES = [
+    "overview",
+    "pulls",
+    "security",
+    "repositories",
+    "runs",
+    "orchestration",
+    "agent",
+    "settings",
+    "usage"
+] as const;
 
 export type CodeReviewPage = (typeof CODE_REVIEW_PAGES)[number];
 

@@ -1,6 +1,8 @@
 import { StdioPipe } from "./stdio-pipe";
 import type * as core from "@polaris/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { CodexRpcError } from "@/lib/agents/codex/rpc";
+import { codexFailureOf, FAILURE_SENTENCES, isMissingThread } from "@/lib/agents/codex/failure";
 import { CodexNormalizer } from "@/lib/agents/codex/normalize";
 import type { HistoryRow } from "@/lib/agents/transcript-decoders";
 import type { PermissionStatus } from "@/lib/agents/session-permissions";
@@ -22,8 +24,10 @@ function harness(options: {
     answer?: PermissionStatus;
     help?: string | null;
     resumeRefused?: CodexDriverDeps["resumeRefused"];
+    env?: Record<string, string>;
+    timeouts?: CodexDriverDeps["timeouts"];
 } = {}) {
-    const pipe = new StdioPipe();
+    const pipe = new StdioPipe(options.env);
     pipes.push(pipe);
     const rows: HistoryRow[] = [];
     const events: { kind: string; detail: string; subject: string }[] = [];
@@ -32,6 +36,7 @@ function harness(options: {
     const started: (readonly string[])[] = [];
     const drafts: (readonly [string, string] | "end")[] = [];
     const ended: string[] = [];
+    const failures: string[] = [];
     const deps: CodexDriverDeps = {
         session: async () => ({
             workdir: "/work",
@@ -40,6 +45,7 @@ function harness(options: {
         }),
         help: async () => (options.help === undefined ? NEW_HELP : options.help),
         resumeRefused: options.resumeRefused,
+        timeouts: options.timeouts,
         start: async (_id, argv) => {
             started.push(argv);
         },
@@ -60,6 +66,9 @@ function harness(options: {
         turnEnded: async (id) => {
             ended.push(id);
         },
+        turnFailed: async (_id, message) => {
+            failures.push(message);
+        },
         touch: () => undefined,
         drafts: () => ({ set: (id, text) => drafts.push([id, text]), end: () => drafts.push("end") }),
         log: () => undefined,
@@ -67,7 +76,7 @@ function harness(options: {
         sleep: (ms) => new Promise((resolve) => setTimeout(resolve, Math.min(ms, 10)))
     };
     const driver = new CodexSessionDriver("session-1", deps);
-    return { driver, pipe, rows, events, asked, vendorIds, started, drafts, ended };
+    return { driver, pipe, rows, events, asked, vendorIds, started, drafts, ended, failures };
 }
 
 async function until(check: () => boolean, ms = 8_000): Promise<void> {
@@ -297,11 +306,13 @@ describe("CodexSessionDriver against a fake app-server on stdio", () => {
     });
 
     it("reports a failed turn in Polaris's words", async () => {
-        const { driver, events } = harness();
+        const { driver, events, failures } = harness();
         await driver.prompt("break");
         await until(() => !driver.busy);
         await driver.settled();
-        expect(events.at(-1)).toEqual({ kind: "turn.failed", detail: "The agent stopped before it answered.", subject: "" });
+        expect(events.at(-1)).toEqual({ kind: "turn.failed", detail: FAILURE_SENTENCES.usage, subject: "" });
+        // Codex's own words reach the account rotation.
+        await until(() => failures.length === 1);
         driver.close();
     });
 
@@ -331,6 +342,115 @@ describe("CodexSessionDriver against a fake app-server on stdio", () => {
         expect(started).toEqual([]);
         const unreadable = harness({ help: null });
         await expect(unreadable.driver.prompt("hello")).rejects.toBeInstanceOf(CodexAppServerMissing);
+    });
+});
+
+describe("CodexSessionDriver when Codex stops answering", () => {
+    const sent = (pipe: StdioPipe, method: string) => pipe.received().filter((frame) => frame.method === method);
+
+    it("gives up on a silent initialize with a reason the person can read", async () => {
+        const { driver } = harness({ env: { FAKE_SILENT: "initialize" }, timeouts: { initialize: 50 } });
+        await expect(driver.prompt("hello")).rejects.toMatchObject({
+            name: "AcpRefusal",
+            message: FAILURE_SENTENCES.timeout
+        });
+        expect(driver.busy).toBe(false);
+        driver.close();
+    });
+
+    it("fails the turn when turn/start is never answered", async () => {
+        const { driver, events } = harness({ env: { FAKE_SILENT: "turn/start" }, timeouts: { turnStart: 100 } });
+        await driver.prompt("hello");
+        expect(driver.busy).toBe(false);
+        expect(events.at(-1)).toEqual({ kind: "turn.failed", detail: FAILURE_SENTENCES.timeout, subject: "" });
+        driver.close();
+    });
+
+    it("stops a session that is still starting", async () => {
+        const { driver, pipe, events } = harness({ env: { FAKE_SILENT: "initialize" } });
+        const sending = driver.prompt("hello");
+        await until(() => sent(pipe, "initialize").length > 0);
+        expect(await driver.cancel()).toBe(true);
+        await sending;
+        expect(driver.busy).toBe(false);
+        expect(events.map((event) => event.kind)).toEqual(["prompt", "turn.end"]);
+        expect(sent(pipe, "turn/start")).toEqual([]);
+        driver.close();
+    });
+
+    it("interrupts a turn stopped before Codex named it", async () => {
+        const { driver, pipe, events } = harness({ env: { FAKE_TURN_DELAY_MS: "200" } });
+        const sending = driver.prompt("hold");
+        await until(() => sent(pipe, "turn/start").length > 0);
+        expect(await driver.cancel()).toBe(true);
+        await sending;
+        await until(() => !driver.busy);
+        expect(sent(pipe, "turn/interrupt")[0]?.params).toEqual({ threadId: "thr_123", turnId: "turn_1" });
+        expect(events.at(-1)?.kind).toBe("turn.end");
+        driver.close();
+    });
+
+    it("ends a stopped turn whose id never arrives", async () => {
+        const { driver, pipe, events } = harness({ env: { FAKE_SILENT: "turn/start" }, timeouts: { stop: 50 } });
+        const sending = driver.prompt("hello");
+        await until(() => sent(pipe, "turn/start").length > 0);
+        expect(await driver.cancel()).toBe(true);
+        await sending;
+        expect(driver.busy).toBe(false);
+        expect(events.at(-1)?.kind).toBe("turn.end");
+        driver.close();
+    });
+
+    it("ends the turn when the interrupt is never answered", async () => {
+        const { driver, events } = harness({ env: { FAKE_SILENT: "turn/interrupt" }, timeouts: { interrupt: 50 } });
+        await driver.prompt("hold");
+        expect(await driver.cancel()).toBe(true);
+        await until(() => !driver.busy);
+        expect(events.at(-1)?.kind).toBe("turn.end");
+        driver.close();
+    });
+
+    it("starts one turn for two sends at once", async () => {
+        const { driver, pipe } = harness();
+        const results = await Promise.allSettled([driver.prompt("hold"), driver.prompt("again")]);
+        expect(results.map((result) => result.status)).toEqual(["fulfilled", "rejected"]);
+        expect(sent(pipe, "turn/start")).toHaveLength(1);
+        await driver.cancel();
+        driver.close();
+    });
+});
+
+describe("CodexSessionDriver reopening a thread", () => {
+    it("retries a passing failure and keeps the thread", async () => {
+        const { driver, pipe } = harness({ vendorSessionId: "thr_123", env: { FAKE_RESUME_FAILS: "1" } });
+        await driver.prompt("hello");
+        expect(methods(pipe).filter((method) => method === "thread/resume")).toHaveLength(2);
+        expect(methods(pipe)).not.toContain("thread/start");
+        driver.close();
+    });
+
+    it("fails visibly instead of starting a new thread when it keeps failing", async () => {
+        const { driver, pipe, vendorIds } = harness({ vendorSessionId: "thr_123", env: { FAKE_RESUME_FAILS: "9" } });
+        await expect(driver.prompt("hello")).rejects.toMatchObject({ name: "AcpRefusal" });
+        expect(methods(pipe)).not.toContain("thread/start");
+        expect(vendorIds).toEqual([]);
+        driver.close();
+    });
+});
+
+describe("why Codex failed", () => {
+    it("reads a reason without repeating what Codex said", () => {
+        expect(codexFailureOf("unexpected status 401 Unauthorized")).toBe("auth");
+        expect(codexFailureOf("The model `x` does not exist")).toBe("model");
+        expect(codexFailureOf('failed "serverOverloaded"')).toBe("provider");
+        expect(codexFailureOf("stream disconnected before completion")).toBe("connection");
+        expect(codexFailureOf(new CodexRpcError(-32603, "/root/.codex: denied"))).toBe("unknown");
+    });
+
+    it("takes only Codex's own words for a missing thread", () => {
+        expect(isMissingThread(new CodexRpcError(-32600, "no rollout found for thread id abc"))).toBe(true);
+        expect(isMissingThread(new CodexRpcError(-32603, "failed to read thread: busy"))).toBe(false);
+        expect(isMissingThread(new Error("thread not found"))).toBe(false);
     });
 });
 

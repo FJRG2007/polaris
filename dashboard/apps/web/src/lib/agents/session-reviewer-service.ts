@@ -323,6 +323,10 @@ function defaultDeps(): ReviewerDeps {
             if (account && !(await keys.secretForAccount(ownerId, account))) account = null;
             if (!account && cli.id === "codex" && model)
                 account = await plans.planAccountForModel(ownerId, model).catch(() => null);
+            // A stored account that is cooling down gives way to another that
+            // lists the model; the listing puts the ready ones first.
+            else if (account && cli.id === "codex" && model && (await keys.accountCooling(account)))
+                account = (await plans.planAccountForModel(ownerId, model).catch(() => null)) ?? account;
             await readiness.keepPlanLoginFresh(ownerId, cli, account ?? undefined);
             const chosen = account ? await keys.secretForAccount(ownerId, account) : null;
             const available = await keys.sessionSecretsFor(ownerId);

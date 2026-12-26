@@ -8,6 +8,8 @@ import { loadRepo } from "./repo-data";
 import { RepoOverview } from "./overview";
 import { agentWord } from "@/lib/agents/words";
 import { getTranslations } from "@/lib/i18n/request";
+import { listRepoRules } from "@/lib/agents/repo-rules";
+import { sessionCan } from "@/lib/session";
 import { repoPath, type RepoSection } from "./sections";
 import { repoModelNames } from "@/lib/code-review/model-names";
 import { failureSentence, repoFailure } from "@/lib/code-review/run-problem";
@@ -27,9 +29,11 @@ export default async function Page({ params }: { params: Promise<{ repoId: strin
         loadRepo(repoId),
         getTranslations("agents")
     ]);
-    const [pullRequestsOf, names] = await Promise.all([
+    const [pullRequestsOf, names, rules, canAutomate] = await Promise.all([
         githubPullRequestsResolver(user.id),
-        repoModelNames(user.id, [repo.model])
+        repoModelNames(user.id, [repo.model]),
+        listRepoRules(repo.id, user.id),
+        sessionCan(user, "automations.use")
     ]);
     const on = repo.enabled && pullRequestsOf(repo.repoFullName, repo.pullRequests);
     const model = isAutomaticRepoModel(repo.model)
@@ -48,6 +52,12 @@ export default async function Page({ params }: { params: Promise<{ repoId: strin
             repo={{ ...repo, latestRun: null, error: failure ? failureSentence(t, failure) : null }}
             canManage={canManage}
             on={on}
+            rules={rules.map((rule) => ({
+                id: rule.automationId,
+                label: agentWord(t, "trigger", rule.trigger),
+                enabled: rule.enabled,
+                href: canAutomate && rule.own ? `/automations/${rule.automationId}` : null
+            }))}
             rows={[
                 row(
                     "runs-on",

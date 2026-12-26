@@ -139,6 +139,10 @@ const codexDeps: CodexDriverDeps = {
         return (await awaitPermission(id, sessionId, undefined, signal)).status;
     },
     turnEnded: afterTurnEnd,
+    async turnFailed(sessionId, message) {
+        const { handleTurnFailure } = await import("../account-rotation");
+        await handleTurnFailure(sessionId, { error: "", message }, null);
+    },
     touch: touchSession,
     drafts: sessionDrafts,
     log: deps.log

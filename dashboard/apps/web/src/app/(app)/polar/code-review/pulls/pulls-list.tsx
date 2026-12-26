@@ -428,7 +428,7 @@ function PullRow({
                         ) : null}
                         {row.run ? (
                             <Link
-                                href={`/automations/code-review/runs?run=${row.run.id}`}
+                                href={`/polar/code-review/runs?run=${row.run.id}`}
                                 prefetch={false}
                                 className={cn(settingType.small, "text-primary hover:underline")}
                             >

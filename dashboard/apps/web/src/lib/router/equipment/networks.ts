@@ -507,7 +507,7 @@ export function blankNetwork(
         role: "trusted",
         internet: true,
         accessPorts: [],
-        wifi: withWifi ? newWifi("", "wpa2wpa3") : null,
+        wifi: withWifi ? newWifi("", "wpa2") : null,
         homeAutomation: false,
         polarisReach: false,
         polarisAddress: null,

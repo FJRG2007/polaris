@@ -30,7 +30,7 @@ import { forgetPickerCache, RepoPicker, type PickerRepo } from "@/components/rep
 import {
     listAgentRepoChoices,
     searchAgentRepoChoices
-} from "@/app/(app)/automations/code-review/actions";
+} from "@/app/(app)/polar/code-review/agent-actions";
 import { codeReviewRepos } from "./repos-poll";
 import { setCodeReviewRepoAction } from "./actions";
 

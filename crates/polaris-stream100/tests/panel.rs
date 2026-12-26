@@ -167,6 +167,7 @@ fn knob(label: &str, volume: Option<u8>, muted: bool) -> Knob {
         label: label.to_owned(),
         volume,
         muted,
+        degrees: false,
     }
 }
 

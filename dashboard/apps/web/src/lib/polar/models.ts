@@ -1030,8 +1030,8 @@ export interface TriedModel {
 }
 
 /**
- * Who a failed turn names, and what it tried. The step that answered last
- * when one did (its stream broke later); otherwise the last one refused,
+ * Who a failed turn names, and what it tried. The last one refused after
+ * the last answer; otherwise the step that answered (its stream broke later),
  * never the chosen model by default - a turn that walked seven steps and
  * ended on Cerebras's refusal must not say Mistral refused. `tried` lists
  * every refusal when more than one model was asked, so the reader sees the
@@ -1042,7 +1042,11 @@ export function failedTurn(
 ): { option: PolarModelOption; credential: ChatCredential; tried: TriedModel[] } {
     const routed = resolved.routed;
     const refusals = routed?.refusals() ?? [];
-    const named = routed?.answered() ?? refusals.at(-1)?.step ?? resolved;
+    // `refusals` holds only what refused after the last answer, so when there
+    // is one, the turn ended on it: the step that answered earlier (a tool
+    // loop's first step) did not fail. Naming it put Bedrock's name on
+    // Venice's "out of credit".
+    const named = refusals.at(-1)?.step ?? routed?.answered() ?? resolved;
     const asked = new Set(refusals.map((entry) => entry.step));
     // One step refused twice for the same reason is one entry; the same model
     // on two keys is two, each named by its key.
@@ -1170,7 +1174,10 @@ export async function resolvePolarModel(
     }
     // The same model on the person's other ChatGPT accounts, as a provider's
     // other keys are walked: one account at its limit does not end a run.
-    if (options.planAccounts && isChatgptPlanProvider(wanted)) {
+    // And whenever the picked account is cooling down, so the model moves to one
+    // that is ready.
+    const pickedOut = credentials.some((key) => (key.coolingUntil?.getTime() ?? 0) > Date.now());
+    if ((options.planAccounts || pickedOut) && isChatgptPlanProvider(wanted)) {
         for (const other of catalogue) {
             if (other.provider === wanted || !isChatgptPlanProvider(other.provider)) continue;
             const same = other.models.find((model) => model.model === choice.model);

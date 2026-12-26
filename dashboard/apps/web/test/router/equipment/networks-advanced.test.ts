@@ -314,7 +314,8 @@ describe("the Wi-Fi network sent to the controller", () => {
             hide_ssid: true,
             l2_isolation: true,
             wpa3_support: true,
-            wpa3_transition: false
+            wpa3_transition: false,
+            pmf_mode: "required"
         });
     });
 });

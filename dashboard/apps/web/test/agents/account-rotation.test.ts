@@ -86,6 +86,7 @@ vi.mock("@/lib/agents/session-runtime", () => ({
 vi.mock("@/lib/agents/model-keys", () => ({ instanceKeysAreShared: async () => false }));
 
 const rotation = await import("@/lib/agents/account-rotation");
+const credits = await import("@/lib/agents/out-of-credits");
 
 function key(id: string, name: string, priority: number, cooling: Partial<KeyRow> = {}): KeyRow {
     return {
@@ -139,7 +140,7 @@ describe("limitOf", () => {
         expect(rotation.limitOf({ error: "rate_limit", text: "" }, NOW).kind).toBe("rate_limit");
         expect(rotation.limitOf({ error: "overloaded", text: "" }, NOW).kind).toBe("overloaded");
         expect(rotation.limitOf({ error: "authentication_failed", text: "401" }, NOW).kind).toBe("other");
-        expect(rotation.limitOf({ error: "billing_error", text: "" }, NOW).kind).toBe("other");
+        expect(rotation.limitOf({ error: "billing_error", text: "" }, NOW).kind).toBe("out_of_credits");
     });
 
     it("reads the words when no type is named", () => {
@@ -338,5 +339,72 @@ describe("a turn that cannot be queued again", () => {
         expect(await rotation.handleTurnFailure(SESSION, LIMITED, 9n, refusing, NOW)).toBe("rotated");
         expect(db.session!.accountId).toBe(B);
         expect(seen.notices.at(-1)).toBe(rotation.RESEND_YOURSELF);
+    });
+});
+
+describe("an account out of credits", () => {
+    const BROKE = { error: "", message: "Your workspace is out of credits. Add credits to continue." };
+    const HOUR = 3_600_000;
+
+    beforeEach(() => {
+        rotation.resetCoolingLevels();
+        credits.forgetOutOfCredits(A);
+        db.prompt = "Fix the flaky test";
+        db.keys = [key(A, "first", 0), key(B, "second", 1)];
+        db.session = {
+            id: SESSION,
+            startedById: OWNER,
+            cli: "codex",
+            accountId: A,
+            useMachineLogin: false,
+            state: "idle",
+            limitSeq: null,
+            limitWaitUntil: null,
+            limitRetries: 0
+        };
+        for (const row of db.keys) row.provider = "agent-signin-codex-auth-json";
+    });
+
+    it("is read from the words Codex and the APIs use", () => {
+        for (const text of [
+            BROKE.message,
+            "Your workspace is out of credits. Ask your workspace owner to refill in order to continue.",
+            "You hit your spend cap set in your workspace. Increase your spend cap to continue.",
+            "Quota exceeded. Check your plan and billing details.",
+            '{"error":{"code":"insufficient_quota"}}',
+            "Billing hard limit has been reached"
+        ])
+            expect(rotation.limitOf({ text }, NOW).kind, text).toBe("out_of_credits");
+        // A usage limit that offers to sell credits is still a limit.
+        expect(
+            rotation.limitOf({ text: "You've hit your usage limit. Visit the page to purchase more credits." }, NOW).kind
+        ).toBe("rate_limit");
+    });
+
+    it("backs off 1 h doubling to 24 h, once per cool-down", () => {
+        let at = NOW;
+        const waits: number[] = [];
+        for (let step = 0; step < 7; step += 1) {
+            const until = credits.outOfCreditsUntil(A, null, at);
+            expect(credits.outOfCreditsUntil(A, null, at)).toBe(until);
+            waits.push((until - at) / HOUR);
+            at = until + 1;
+        }
+        expect(waits).toEqual([1, 2, 4, 8, 16, 24, 24]);
+        expect(credits.outOfCreditsUntil(A, NOW + 5 * HOUR, NOW)).toBe(NOW + 5 * HOUR);
+    });
+
+    it("is cooled with its reason, skipped, and cleared by the next answer", async () => {
+        const seen = ports();
+        expect(await rotation.handleTurnFailure(SESSION, BROKE, null, seen.ports, NOW)).toBe("rotated");
+        expect(db.session!.accountId).toBe(B);
+        expect(db.keys[0]).toMatchObject({ coolingReason: "spent", coolingUntil: new Date(NOW + HOUR) });
+        expect(seen.notices[0]).toContain("is out of credits");
+        const accounts = await rotation.rotationAccounts(OWNER, "codex", B);
+        expect(rotation.nextAccount(accounts, B, NOW)).toBeNull();
+
+        db.session!.accountId = A;
+        await rotation.noteTurnFinished(SESSION);
+        expect(db.keys[0]).toMatchObject({ coolingReason: null, coolingUntil: null });
     });
 });

@@ -25,6 +25,9 @@ a backup of the TV's settings on the computer, installs Polaris TV and turns deb
 
 ## What the app decides for you
 
+- **Google TV and Android TV**: their own Home screen can take the Home button back, so installing as the
+  TV's system also turns it off (nothing is uninstalled), and turns it on again at once if Home does not
+  move to Polaris TV. To bring it back later, install again with **Only as an app** from the same computer.
 - **Fire TV** (Fire OS 6 or newer): Polaris TV is an app you open, because Amazon keeps the Home button.
   The 2015 Fire TV box on Fire OS 5 cannot install it.
 - **Huawei (HarmonyOS) and Kalley**: Polaris TV is not made the Home screen. On one of each, that left

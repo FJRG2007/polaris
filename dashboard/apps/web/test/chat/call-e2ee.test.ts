@@ -45,7 +45,7 @@ describe("wrapping a call key", () => {
         const bob = await e2ee.makeCallKeyPair();
         const key = e2ee.makeCallKey();
         for (const bind of [null, { epoch: "7", secret: new Uint8Array(32).fill(9) }]) {
-            const message = await e2ee.wrapCallKey(key, leader.pair, leader.pub, bob.pub, { room, gen: 3, leader: "a", to: "b", bind });
+            const message = await e2ee.wrapCallKey(key, leader.pub, bob.pub, { room, gen: 3, leader: "a", to: "b", bind });
             expect(e2ee.callKeyMessageSchema.safeParse(message).success).toBe(true);
             const opened = await e2ee.unwrapCallKey(message, bob.pair, { room, leader: "a", self: "b", bind });
             expect(opened).toEqual(key);
@@ -57,7 +57,7 @@ describe("wrapping a call key", () => {
         const bob = await e2ee.makeCallKeyPair();
         const eve = await e2ee.makeCallKeyPair();
         const bind = { epoch: "7", secret: new Uint8Array(32).fill(9) };
-        const message = await e2ee.wrapCallKey(e2ee.makeCallKey(), leader.pair, leader.pub, bob.pub, { room, gen: 1, leader: "a", to: "b", bind });
+        const message = await e2ee.wrapCallKey(e2ee.makeCallKey(), leader.pub, bob.pub, { room, gen: 1, leader: "a", to: "b", bind });
         expect(await e2ee.unwrapCallKey(message, eve.pair, { room, leader: "a", self: "b", bind })).toBeNull();
         expect(await e2ee.unwrapCallKey({ ...message, to: "e" }, eve.pair, { room, leader: "a", self: "e", bind })).toBeNull();
         expect(await e2ee.unwrapCallKey(message, bob.pair, { room: "other", leader: "a", self: "b", bind })).toBeNull();
@@ -75,11 +75,36 @@ describe("wrapping a call key", () => {
         ).toBeNull();
     });
 
+    it("is the hybrid post-quantum envelope, and in a bound call nobody without the conversation's secret can make one that opens", async () => {
+        const leader = await e2ee.makeCallKeyPair();
+        const bob = await e2ee.makeCallKeyPair();
+        // An X-Wing public key: ML-KEM-768 (1184 bytes) and X25519 (32).
+        expect(e2ee.fromBase64(bob.pub)).toHaveLength(1216);
+        const bind = { epoch: "7", secret: new Uint8Array(32).fill(9) };
+        const message = await e2ee.wrapCallKey(e2ee.makeCallKey(), leader.pub, bob.pub, { room, gen: 1, leader: "a", to: "b", bind });
+        const wrapped = e2ee.fromBase64(message.wrapped);
+        // Header (version, KEM 0x647a = X-Wing, HKDF-SHA256, AES-256-GCM), encapsulation, key, tag.
+        expect([...wrapped.subarray(0, 7)]).toEqual([1, 0x64, 0x7a, 0, 1, 0, 2]);
+        expect(wrapped).toHaveLength(7 + 1120 + 32 + 16);
+        // A relay that names the leader's announced key but lacks the MLS secret.
+        const forged = await e2ee.wrapCallKey(e2ee.makeCallKey(), leader.pub, bob.pub, {
+            room,
+            gen: 2,
+            leader: "a",
+            to: "b",
+            bind: { epoch: "7", secret: new Uint8Array(32).fill(1) }
+        });
+        expect(await e2ee.unwrapCallKey(forged, bob.pair, { room, leader: "a", self: "b", bind })).toBeNull();
+    });
+
     it("drops what does not fit the message shape", () => {
         expect(e2ee.readKeyMessage(new TextEncoder().encode("not json"))).toBeNull();
         expect(e2ee.readKeyMessage(new TextEncoder().encode(JSON.stringify({ v: 1, gen: 0 })))).toBeNull();
-        expect(e2ee.readAnnounce('{"v":1,"pub":"AAAA","epoch":null}')).toEqual({ v: 1, pub: "AAAA", epoch: null });
+        expect(e2ee.readAnnounce('{"v":2,"pub":"AAAA","epoch":null}')).toEqual({ v: 2, pub: "AAAA", epoch: null });
         expect(e2ee.readAnnounce('{"v":2}')).toBeNull();
+        // Version 1 wrapped with ECDH on P-256: not post-quantum, so it is not read at all.
+        expect(e2ee.readAnnounce('{"v":1,"pub":"AAAA","epoch":null}')).toBeNull();
+        expect(e2ee.readKeyMessage(new TextEncoder().encode(JSON.stringify({ v: 1, gen: 1, to: "b", pub: "AAAA", epoch: null, iv: "AAAA", wrapped: "AAAA" })))).toBeNull();
         expect(e2ee.readAnnounce(undefined)).toBeNull();
     });
 });

@@ -88,6 +88,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Map;
 import java.util.Set;
 
@@ -235,10 +236,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private TextView btnVpn;
     /** Shown only on a TV connected to a Polaris, with what is unread there. */
     private TextView btnPolaris;
+    private TextView btnHouse;
     /** Shown only while a newer build waits or goes in ({@link AutoUpdate.Notice}). */
     private TextView btnUpdate;
     /** When Home last asked the Polaris, so a TV left on Home is not polling (PolarisLink.STATE_MS). */
     private long polarisAskedAt;
+    /** The link {@link #polarisAskedAt} and the pill's count belong to. */
+    private String polarisSlot;
     /** The VpnBadge pill state btnVpn shows, so a refresh that changes nothing does not restyle it. */
     private int vpnPillState = VpnBadge.PILL_HIDDEN;
     /** icon_only_vpn: the VPN pill is a round lock button; off, it keeps the plain glass look saved here. */
@@ -675,6 +679,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         vpnPill = cfg.vpnPill && !cfg.topMenu;
         btnVpn = findViewById(R.id.btnVpn);
         btnPolaris = findViewById(R.id.btnPolaris);
+        btnHouse = findViewById(R.id.btnHouse);
         btnUpdate = findViewById(R.id.btnUpdate);
         AutoUpdate.schedule(this);
         moduleCards = cfg.moduleCards;
@@ -905,6 +910,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         btnWifi.setOnClickListener(v -> openNetworkPill());
         btnVpn.setOnClickListener(v -> openVpnPill());
         btnPolaris.setOnClickListener(v -> startActivity(new Intent(this, PolarisActivity.class)));
+        btnHouse.setOnClickListener(v -> startActivity(new Intent(this, HouseActivity.class)));
         btnUpdate.setOnClickListener(v -> {
             SelfUpdateRun.start(this, null, result -> AutoUpdate.changed());
             showUpdateNotice();
@@ -1027,6 +1033,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         btnWifi.setOnKeyListener(pillKeys);
         btnVpn.setOnKeyListener(pillKeys);
         btnPolaris.setOnKeyListener(pillKeys);
+        btnHouse.setOnKeyListener(pillKeys);
         btnUpdate.setOnKeyListener(pillKeys);
         btnSettings.setOnKeyListener(pillKeys);
         btnReorder.setOnKeyListener(pillKeys);
@@ -1216,6 +1223,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         tileRefresh.onStart();
     }
 
+    /** The way into the house, only while the linked account has one to show. */
+    private void showHousePill() {
+        btnHouse.setVisibility(PolarisLink.connected(this) && PolarisLink.hasHouse(this) ? View.VISIBLE : View.GONE);
+    }
+
     private void showUpdateNotice() {
         AutoUpdate.Notice notice = AutoUpdate.notice(this);
         if (notice == AutoUpdate.Notice.NONE) {
@@ -1247,8 +1259,18 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      * happens then: no thread, no socket.
      */
     private void refreshPolaris() {
-        btnPolaris.setVisibility(View.VISIBLE);
-        if (!PolarisLink.connected(this)) {
+        String slot = TvAccounts.activeSlot(this);
+        if (!Objects.equals(slot, polarisSlot)) {
+            // Somebody else's count and answer: ask again for whoever is watching now.
+            polarisSlot = slot;
+            polarisAskedAt = 0;
+            btnPolaris.setText(R.string.polaris_title);
+        }
+        // A profile with no account has nothing of Polaris to show.
+        btnPolaris.setVisibility(slot == null ? View.GONE : View.VISIBLE);
+        showHousePill();
+        if (slot == null) return;
+        if (!PolarisLink.connected(this, slot)) {
             btnPolaris.setText(R.string.polaris_link_pill);
             return;
         }
@@ -1260,7 +1282,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (polarisAskedAt != 0 && now - polarisAskedAt < PolarisLink.STATE_MS) return;
         polarisAskedAt = now;
         new Thread(() -> {
-            PolarisLink link = PolarisLink.load(this);
+            PolarisLink link = PolarisLink.load(this, slot);
             if (link == null) return;
             try {
                 PolarisLink.State state = link.state();
@@ -1268,18 +1290,24 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     // The account's language changed: rebuild in it (an explicit choice on the TV still wins).
                     if (state.localeChanged && resumed && !isFinishing()) recreate();
                     else greetWith(greetingNameNow());
+                    showHousePill();
                     Weather.show(findViewById(R.id.weather));
                 });
+                // Somebody else is watching by now: what this account asked for waits until it is watched again.
+                if (!slot.equals(TvAccounts.activeSlot(this))) return;
                 // An update asked for from Polaris starts the same flow as Update now, once per request.
-                if (state != null && state.updateRequestId != null) SelfUpdateRun.onRequest(this, state.updateRequestId);
+                if (state != null && state.updateRequestId != null) SelfUpdateRun.onRequest(this, slot, state.updateRequestId);
                 int count = state == null ? 0 : state.unread + state.alerts;
-                runOnUiThread(() -> btnPolaris.setText(count > 0
-                        ? getString(R.string.polaris_title) + " " + count : getString(R.string.polaris_title)));
+                runOnUiThread(() -> {
+                    if (!slot.equals(polarisSlot)) return;   // another profile since: this count is not theirs
+                    btnPolaris.setText(count > 0
+                            ? getString(R.string.polaris_title) + " " + count : getString(R.string.polaris_title));
+                });
                 // Block ads and trackers, the theme and the add-ons as asked from Polaris; the outcome goes back at
                 // once, or on the next poll.
                 if (state == null) return;
                 boolean blocked = RemoteBlockingRun.apply(this, link, state.desiredBlocking, state.desiredChoice);
-                RemoteCatalogRun.Applied picked = RemoteCatalogRun.apply(this, state.desiredTheme, state.desiredAddons);
+                RemoteCatalogRun.Applied picked = RemoteCatalogRun.apply(this, slot, state.desiredTheme, state.desiredAddons);
                 if (blocked || picked.acted) {
                     try {
                         link.state();
@@ -2186,8 +2214,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // Scrolled past the dock, the first tile on screen is another row's.
         if (grid.getChildAdapterPosition(tile) >= COLUMNS) top = -pad * 100;
         int[] at = new int[2];
-        btnPolaris.getLocationInWindow(at);
-        int buttons = at[1] + btnPolaris.getHeight();
+        // Settings shares the row and, unlike the Polaris pill, is never hidden.
+        View settings = findViewById(R.id.btnSettings);
+        settings.getLocationInWindow(at);
+        int buttons = at[1] + settings.getHeight();
         root.getLocationInWindow(at);
         season.standOn(top, 58 * density, root.getWidth() - 58 * density, buttons - at[1]);
     }
@@ -3054,9 +3084,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      */
     private String greetingNameNow() {
         Profiles.Profile profile = ProfileSession.active(this);
-        String linkedId = Profiles.linkedId(this);
-        return Profiles.greetingName(profile, Profiles.linkedHere(profile, linkedId), themeGreetingName,
-                PolarisLink.accountFirstName(this));
+        // With an account of their own, the theme's name (the TV owner's) is not theirs and the account's is.
+        boolean own = TvAccounts.mode(this, profile) == TvAccounts.Mode.OWN;
+        return Profiles.greetingName(profile, own || Profiles.linkedHere(profile, Profiles.linkedId(this)),
+                own ? "" : themeGreetingName, PolarisLink.accountFirstName(this));
     }
 
     /** "Who's watching?" when it is owed: a cold start or a long screen-off, and only with two or more profiles. */
@@ -3079,12 +3110,17 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             public void onPicked(Profiles.Profile profile) {
                 profilePicker = null;
                 ProfileSession.choose(MainActivity.this, profile.id);
-                if (kidsChanged()) {
-                    recreate();   // into or out of a kids profile, or another list: Home is built again for it
+                showInbox.stop();   // whatever the previous profile's account was sent is no longer for this screen
+                // Into or out of a kids profile, another list, or an account in another language: built again.
+                if (kidsChanged() || !accountLocaleShown.equals(PolarisLink.accountLocale(MainActivity.this))) {
+                    recreate();
                     return;
                 }
                 greetWith(greetingNameNow());
                 refreshProfileAvatar();
+                // The pills and what may be sent to the screen follow the account of whoever was picked.
+                refreshPolaris();
+                showInbox.start(MainActivity.this);
             }
 
             @Override

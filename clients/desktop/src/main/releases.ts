@@ -37,12 +37,16 @@ function compare(a: Version, b: Version): number {
  *  `repository`. Null when that is not a GitHub repository. */
 export function releaseSource(
     repository: string
-): { readonly api: string; readonly page: (tag: string) => string; readonly download: (tag: string) => string; } | null {
+): { readonly api: string; readonly git: string; readonly files: (tag: string) => string; readonly page: (tag: string) => string; readonly download: (tag: string) => string; } | null {
     const match = /^(?:git\+)?https:\/\/github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(repository);
     if (!match) return null;
     const [, owner, repo] = match;
     return {
         api: `https://api.github.com/repos/${owner}/${repo}/releases?per_page=100`,
+        /** The repository's git endpoint, which answers which tags exist without the API. */
+        git: `https://github.com/${owner}/${repo}.git/git-upload-pack`,
+        /** A release's files with their SHA-256, as its page loads them, outside the API. */
+        files: (tag) => `https://github.com/${owner}/${repo}/releases/expanded_assets/${encodeURIComponent(tag)}`,
         page: (tag) => `https://github.com/${owner}/${repo}/releases/tag/${encodeURIComponent(tag)}`,
         /** Where a release's files are, as the folder Squirrel reads `RELEASES`
          *  and the package from. */

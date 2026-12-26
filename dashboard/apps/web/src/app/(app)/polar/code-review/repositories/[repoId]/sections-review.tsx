@@ -15,9 +15,9 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { AgentRepoView } from "@/lib/agents/agent-repo-service";
 import { InheritedSwitch } from "@/components/agents/inherited-choice";
 import { PREVIEW_COMMAND_MAX } from "@/lib/agents/session-preview-command";
-import { RepoMemorySection } from "@/app/(app)/automations/code-review/repo-memory-section";
+import { RepoMemorySection } from "@/app/(app)/polar/code-review/repo-memory-section";
 import { AGENT_LEARNINGS_MAX, DEFAULT_AGENT_POLICY, type ReviewSettings } from "@polaris/core";
-import { RepoSchedulesSection } from "@/app/(app)/automations/code-review/repo-schedules-section";
+import { RepoSchedulesSection } from "@/app/(app)/polar/code-review/repo-schedules-section";
 import {
     ReviewOutputFields,
     type ReviewOutputPart

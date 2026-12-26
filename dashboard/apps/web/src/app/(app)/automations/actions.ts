@@ -10,6 +10,9 @@ import type { AddressView } from "@/lib/alerts/addresses";
 import { appAutomationNodeSlots, appSceneSteps } from "@/lib/app-extensions/registry";
 import { z } from "zod";
 import * as core from "@polaris/core";
+import { prisma } from "@polaris/db";
+import { runBulk } from "@/lib/automations/bulk";
+import * as list from "@/lib/automations/list";
 import { revalidatePath } from "next/cache";
 import { requirePermission, requirePermissionAny, sessionCan } from "@/lib/session";
 import * as access from "@/lib/automations/access";
@@ -17,6 +20,7 @@ import { getTranslations } from "@/lib/i18n/request";
 import { translate } from "@/lib/i18n/translate";
 import * as service from "@/lib/automations/service";
 import * as history from "@/lib/automations/history";
+import { runPageQuerySchema } from "@/lib/automations/run-query";
 import * as hooks from "@/lib/automations/webhook-service";
 import { stepUpGranted } from "@/lib/step-up-grant";
 import * as secrets from "@/lib/automations/secrets";
@@ -89,21 +93,64 @@ const originFilter = z
     })
     .strict();
 
-export async function listAutomationsAction(
+/** The folders and what the table's filters offer, read once per visit. */
+export async function automationShelfAction(
     from?: unknown
-): Promise<
-    Result<{ rows: service.AutomationRow[]; canEdit: boolean; folders: organize.FolderRow[] }>
-> {
+): Promise<Result<list.AutomationFacets & { folders: organize.FolderRow[] }>> {
     const filter = originFilter.optional().safeParse(from ?? undefined);
     if (!filter.success) return invalid();
     try {
         const who = await actor();
         const shelf = await openShelf(who);
-        const [list, folders] = await Promise.all([
-            service.listAutomations(who, shelf, filter.data),
+        const [facets, folders] = await Promise.all([
+            list.automationFacets(who, shelf, filter.data),
             organize.listFolders(who, shelf)
         ]);
-        return { ok: true, ...list, folders };
+        return { ok: true, ...facets, folders };
+    } catch (caught) {
+        return failure(caught);
+    }
+}
+
+/** One page of the table. */
+export async function automationPageAction(
+    query: unknown,
+    from?: unknown
+): Promise<Result<list.AutomationPage>> {
+    const asked = core.automationPageQuerySchema.safeParse(query);
+    const filter = originFilter.optional().safeParse(from ?? undefined);
+    if (!asked.success || !filter.success) return invalid();
+    try {
+        const who = await actor();
+        const shelf = await openShelf(who);
+        return { ok: true, ...(await list.automationPage(who, shelf, asked.data, filter.data)) };
+    } catch (caught) {
+        return failure(caught);
+    }
+}
+
+/** One action over the chosen rows; says which were refused and why. */
+export async function bulkAutomationsAction(
+    input: unknown
+): Promise<Result<{ done: readonly string[]; failed: number; reason: string | null }>> {
+    const parsed = core.automationBulkSchema.safeParse(input);
+    if (!parsed.success) return invalid();
+    try {
+        const who = await actor();
+        const t = await getTranslations("automations");
+        const outcome = await runBulk(who, parsed.data, (name) => t("list.copyName", { name }));
+        const code = outcome.failed[0]?.code;
+        refresh();
+        return {
+            ok: true,
+            done: outcome.done,
+            failed: outcome.failed.length,
+            reason: outcome.failed.length
+                ? code
+                    ? t(`errors.${code}`)
+                    : t("errors.generic")
+                : null
+        };
     } catch (caught) {
         return failure(caught);
     }
@@ -203,11 +250,22 @@ export async function creatableShelvesAction(): Promise<
 > {
     try {
         const who = await actor();
-        const [orgs, openOrgId, templates] = await Promise.all([
+        const [administered, openOrgId, templates] = await Promise.all([
             listAdministeredOrgs(who),
             scopeOrgIdFor(who.id),
             availableTemplates()
         ]);
+        // A role that may edit the open organization's automations starts one there too.
+        const orgs = administered.map(({ id, name }) => ({ id, name }));
+        if (openOrgId && !orgs.some((org) => org.id === openOrgId)) {
+            const open = (await mayEditShelf(who, { orgId: openOrgId, userId: null }))
+                ? await prisma.organization.findUnique({
+                      where: { id: openOrgId },
+                      select: { id: true, name: true }
+                  })
+                : null;
+            if (open) orgs.push(open);
+        }
         const locale = await getLocale();
         // The ones an installed app builds itself, only for somebody who may use that app.
         const user = await requirePermission("automations.use");
@@ -569,27 +627,35 @@ export async function runNowAction(automationId: unknown): Promise<Result> {
     }
 }
 
-const runsPageInput = z.object({
-    automationId: id.optional(),
-    cursor: z.string().max(120).optional(),
-    filter: z.enum(history.RUN_FILTERS).default("all")
-});
-
-export async function listRunsAction(
-    automationId: unknown,
-    page: unknown = {}
-): Promise<Result<history.RunsPage>> {
-    const parsed = runsPageInput.safeParse({
-        ...(page && typeof page === "object" ? page : {}),
-        automationId: automationId ?? undefined
-    });
+export async function listRunsAction(input: unknown = {}): Promise<Result<history.RunsPage>> {
+    const parsed = runPageQuerySchema.safeParse(input);
     if (!parsed.success) return invalid();
     try {
         const who = await actor();
-        const { automationId: one, cursor, filter } = parsed.data;
+        return { ok: true, ...(await history.listRuns(who, await openShelf(who), parsed.data)) };
+    } catch (caught) {
+        return failure(caught);
+    }
+}
+
+const runAutomationsInput = z
+    .object({
+        search: z.string().trim().max(120).optional(),
+        cursor: id.optional(),
+        id: id.optional()
+    })
+    .strict();
+
+export async function searchRunAutomationsAction(
+    input: unknown
+): Promise<Result<{ items: history.RunAutomationOption[]; next: string | null }>> {
+    const parsed = runAutomationsInput.safeParse(input);
+    if (!parsed.success) return invalid();
+    try {
+        const who = await actor();
         return {
             ok: true,
-            ...(await history.listRuns(who, await openShelf(who), one, { cursor, filter }))
+            ...(await history.runAutomations(who, await openShelf(who), parsed.data))
         };
     } catch (caught) {
         return failure(caught);

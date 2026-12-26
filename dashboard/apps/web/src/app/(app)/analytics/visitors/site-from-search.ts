@@ -5,11 +5,8 @@
  */
 
 import { cookies } from "next/headers";
-import { userHasManage } from "@/lib/session";
-import { grantedSubjects } from "@/lib/access/grants";
 import { requireInstalledApp } from "@/lib/apps/require-installed";
-import { holdsPolarisSite } from "@/lib/analytics-service";
-import { requireAnalyticsReader } from "../reader";
+import { operatesAnalytics, requireAnalyticsReader, seesPolarisSite } from "../reader";
 import { isAnalyticsScope, type AnalyticsScope } from "../site-catalog";
 import { ANALYTICS_SITE_COOKIE, parseSiteCookie } from "../analytics-tabs";
 
@@ -18,18 +15,23 @@ export interface VisitorsSearch {
     id?: string;
 }
 
-export async function siteFromSearch(searchParams: Promise<VisitorsSearch>): Promise<{ scope: AnalyticsScope; siteId: string }> {
+export async function siteFromSearch(
+    searchParams: Promise<VisitorsSearch>
+): Promise<{ scope: AnalyticsScope; siteId: string }> {
     const { scope, id } = await searchParams;
-    const { user, lent } = await requireAnalyticsReader();
+    const { user } = await requireAnalyticsReader();
     await requireInstalledApp("analytics", user);
-    const canOperate = await userHasManage(user, "system.manage");
-    const seesPolaris =
-        canOperate || (await holdsPolarisSite(lent ?? new Set((await grantedSubjects(user.id, "analytics.site")).keys())));
-    const remembered = scope ? null : parseSiteCookie((await cookies()).get(ANALYTICS_SITE_COOKIE)?.value);
+    const canOperate = await operatesAnalytics(user);
+    const seesPolaris = await seesPolarisSite(user.id, canOperate);
+    const remembered = scope
+        ? null
+        : parseSiteCookie((await cookies()).get(ANALYTICS_SITE_COOKIE)?.value);
     const named = scope ?? remembered?.scope;
     const requested = isAnalyticsScope(named) ? named : null;
     let kind: AnalyticsScope = requested ?? (canOperate ? "polaris" : "application");
     if (!seesPolaris && kind === "polaris") kind = "application";
-    const siteId = (id ?? (requested === remembered?.scope ? remembered?.id : "") ?? "").trim().slice(0, 64);
+    const siteId = (id ?? (requested === remembered?.scope ? remembered?.id : "") ?? "")
+        .trim()
+        .slice(0, 64);
     return { scope: kind, siteId };
 }

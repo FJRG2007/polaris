@@ -13,24 +13,12 @@
  */
 
 import * as core from "@polaris/core";
+import { movedHref } from "@/lib/moved-pages";
 
 export const STORE_KEY = "polaris.search.recent";
 
-/** Pages that changed address. A remembered search still holding the old one
- *  is pointed at the new one, so it never opens a page that is gone. */
-const MOVED: ReadonlyArray<readonly [RegExp, string]> = [
-    [
-        /^\/polar\/settings\/code-review\/([0-9a-f-]{36})(?=$|[/?#])/i,
-        "/polar/code-review/repositories/$1"
-    ],
-    [/^\/polar\/settings\/code-review(?=\?repo=)/, "/polar/code-review/repositories"],
-    [/^\/polar\/settings\/code-review(?=$|[/?#])/, "/polar/code-review"]
-];
-
 function current<T extends { href: string | null }>(entry: T): T {
-    const { href } = entry;
-    const moved = href ? MOVED.find(([old]) => old.test(href)) : undefined;
-    return href && moved ? { ...entry, href: href.replace(moved[0], moved[1]) } : entry;
+    return entry.href ? { ...entry, href: movedHref(entry.href) } : entry;
 }
 
 function readStore(): core.RecentSearch[] {

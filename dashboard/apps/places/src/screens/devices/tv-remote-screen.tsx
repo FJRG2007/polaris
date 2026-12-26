@@ -8,6 +8,8 @@
 
 import { ArrowLeft } from "lucide-react";
 import { TvRemote } from "./tv-remote";
+import { hostUi } from "@polaris/app-host/client";
+import { controlReason } from "./device-switch";
 import { useLentActions } from "./lent-actions";
 import { operateRemote, readRemote } from "./remote-requests";
 import { useDeviceAct } from "./use-device-act";
@@ -107,6 +109,14 @@ export function TvRemoteScreen({
                     shortcuts
                     large
                     className="my-auto"
+                    polaris={
+                        <hostUi.tvShow.PlaceTvOpen
+                            deviceId={device.id}
+                            large
+                            disabled={controlReason(device, canControl, t) !== ""}
+                            onOpen={() => void onAct("launch", { action: "launch", app: "Polaris TV" })}
+                        />
+                    }
                 />
                 <p className="hidden text-center text-xs text-muted-foreground lg:block">
                     {t("devicePanel.tv.shortcuts")}
