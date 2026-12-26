@@ -806,7 +806,10 @@ export const serverHost = {
     // The country an address is in, for a screen that shows a reference to an
     // address instead of the address.
     geoip: {
-        countryForAddress: later(load.geoip, "countryForAddress")
+        countryForAddress: later(load.geoip, "countryForAddress"),
+        // Where an address is, down to the town: the server's own, for the
+        // weather when no place in Places has coordinates.
+        locate: later(load.geoip, "locate")
     },
     settingStore: {
         getSetting: later(load.settingStore, "getSetting"),

@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const places = vi.fn();
 const weatherAt = vi.fn();
-const detectPublicIp = vi.fn();
+const networkPublicIp = vi.fn();
 const locate = vi.fn();
 const searchPlaces = vi.fn();
 let lives = true;
@@ -18,7 +18,7 @@ vi.mock("@polaris/db", () => ({ prisma: { place: { findMany: places } } }));
 vi.mock("@polaris/app-host", () => ({
     host: {
         session: { sessionCan: async () => lives },
-        networkService: { detectPublicIp },
+        networkService: { networkPublicIp },
         geoip: { locate }
     }
 }));
@@ -50,7 +50,7 @@ beforeEach(() => {
     places.mockReset().mockResolvedValue([office, house]);
     weatherAt.mockReset().mockResolvedValue({ temperature: 2.4, code: 71, high: 5, low: -1 });
     forgetServerSpot();
-    detectPublicIp.mockReset().mockResolvedValue(null);
+    networkPublicIp.mockReset().mockResolvedValue(null);
     locate.mockReset().mockResolvedValue(town);
     searchPlaces.mockReset().mockResolvedValue([]);
 });
@@ -93,7 +93,7 @@ describe("the weather outside", () => {
 
     it("is where the server is when no place has a location, looked up once", async () => {
         places.mockResolvedValue([]);
-        detectPublicIp.mockResolvedValue("203.0.113.7");
+        networkPublicIp.mockResolvedValue("203.0.113.7");
         searchPlaces.mockResolvedValue([
             { countryCode: "CA", detail: "North", latitude: 1, longitude: 2 },
             { countryCode: "US", detail: "South, United States", latitude: 3, longitude: 4 },
@@ -107,7 +107,7 @@ describe("the weather outside", () => {
 
     it("takes the location answer's own coordinates, with no name when it has none", async () => {
         places.mockResolvedValue([]);
-        detectPublicIp.mockResolvedValue("203.0.113.7");
+        networkPublicIp.mockResolvedValue("203.0.113.7");
         locate.mockResolvedValue({ ...town, city: null, latitude: 7, longitude: 8 });
         expect(await outsideWeather(user)).toMatchObject({ place: "" });
         expect(weatherAt).toHaveBeenCalledWith(7, 8);
@@ -116,15 +116,15 @@ describe("the weather outside", () => {
 
     it("is nothing when the server cannot be located, and never a visitor's", async () => {
         places.mockResolvedValue([]);
-        detectPublicIp.mockResolvedValue("203.0.113.7");
+        networkPublicIp.mockResolvedValue("203.0.113.7");
         locate.mockRejectedValueOnce(new Error("down"));
         const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
         expect(await outsideWeather(user)).toBeNull();
         quiet.mockRestore();
         lives = false;
         lent = ["p9"];
-        detectPublicIp.mockClear();
+        networkPublicIp.mockClear();
         expect(await outsideWeather(user)).toBeNull();
-        expect(detectPublicIp).not.toHaveBeenCalled();
+        expect(networkPublicIp).not.toHaveBeenCalled();
     });
 });

@@ -16,7 +16,7 @@ import { callServerUrl } from "@/app/(app)/chat/call-address";
 import { MeetingRoom, type MeetingWords } from "./meeting-view";
 import type { Player } from "./player";
 import { TvSlides } from "./tv-slides";
-import type { ShowCommand, ShowKind, ShowMedia, ShowReport } from "@/lib/tv/show/shows";
+import type { ShowCommand, ShowKind, ShowMedia } from "@/lib/tv/show/shows";
 
 interface Words {
     readonly opening: string;

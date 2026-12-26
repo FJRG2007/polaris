@@ -45,10 +45,11 @@ async function find(ip: string): Promise<ServerSpot | null> {
 /** The server's approximate location, or null when it cannot be told. */
 export async function serverSpot(now = Date.now()): Promise<ServerSpot | null> {
     try {
-        const ip = await host.networkService.detectPublicIp();
+        const ip = await host.networkService.networkPublicIp();
         if (!ip) return null;
-        if (kept?.ip === ip && now - kept.at < (kept.spot ? KEEP_MS : KEEP_FAILED_MS)) {
-            return kept.spot;
+        const last = kept;
+        if (last && last.ip === ip && now - last.at < (last.spot ? KEEP_MS : KEEP_FAILED_MS)) {
+            return last.spot;
         }
         const spot = await find(ip);
         kept = { ip, at: now, spot };
