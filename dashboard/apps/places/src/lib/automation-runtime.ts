@@ -324,6 +324,9 @@ export async function tickAutomations(): Promise<void> {
     await import("./automation-move")
         .then((module) => module.movePlaceAutomations())
         .catch((error) => console.error("places: automations could not be moved yet:", error));
+    await import("./scene-tv")
+        .then((module) => module.watchSceneTvs(install.id))
+        .catch((error) => console.error("places: scenes could not watch their TVs:", error));
     const running = automationEngine();
     const automations = await prismaAutomationStore.enabledAutomations(install.id);
     // Central runs waiting on a device read it from its row, which the sync keeps current.

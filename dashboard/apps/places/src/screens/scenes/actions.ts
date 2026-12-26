@@ -8,6 +8,8 @@
 import { z } from "zod";
 import { host } from "@polaris/app-host";
 import { guard } from "../../lib/action-guard";
+import * as tv from "../../lib/scene-tv";
+import { HomeError } from "../../lib/home-error";
 import { currentPlace } from "../../lib/current-place";
 import { requireHome, requireHomeReach } from "../../lib/access";
 import { scenes, type RestoreProblem, type SceneView } from "../../lib/scenes";
@@ -54,4 +56,44 @@ export async function setSceneActiveAction(
         targetId: sceneId
     });
     return { problems: result.value };
+}
+
+export async function sceneTvAction(
+    id: unknown
+): Promise<{ data?: tv.SceneTvSetup; error?: string }> {
+    const { user, install } = await requireHome("home.manage");
+    const sceneId = z.string().uuid().safeParse(id);
+    if (!sceneId.success) return {};
+    const result = await guard(() => tv.sceneTvSetup(install.id, user.id, sceneId.data));
+    return result.value ? { data: result.value } : { error: result.error };
+}
+
+const link = z
+    .object({
+        deviceId: z.string().uuid(),
+        apps: z.array(z.string().trim().min(1).max(80)).min(1).max(40)
+    })
+    .strict();
+
+export async function saveSceneTvAction(
+    id: unknown,
+    value: unknown
+): Promise<{ error?: string }> {
+    const { user, install } = await requireHome("home.manage");
+    const parsed = z.tuple([z.string().uuid(), link.nullable()]).safeParse([id, value]);
+    if (!parsed.success) return {};
+    const [sceneId, chosen] = parsed.data;
+    const result = await guard(async () => {
+        if (!(await host.session.sessionCan(user, "home.control")))
+            throw new HomeError("That automation is not here");
+        await tv.saveSceneTv(install.id, user.id, sceneId, chosen);
+    });
+    if (result.error) return { error: result.error };
+    await host.auditService.recordAudit({
+        actorId: user.id,
+        action: "places.scene.tv",
+        targetType: "placeAutomation",
+        targetId: sceneId
+    });
+    return {};
 }
