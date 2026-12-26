@@ -8,6 +8,7 @@
  */
 
 import { prisma } from "@polaris/db";
+import { switchSettingsView } from "./switch-kinds";
 import type { TargetScope } from "./automation-kinds";
 
 export async function targetScope(installedAppId: string, placeId: string): Promise<TargetScope> {
@@ -19,6 +20,7 @@ export async function targetScope(installedAppId: string, placeId: string): Prom
                 kind: true,
                 controllable: true,
                 roomId: true,
+                switchSettings: true,
                 labels: { select: { labelId: true } }
             },
             orderBy: { id: "asc" },
@@ -32,8 +34,9 @@ export async function targetScope(installedAppId: string, placeId: string): Prom
         })
     ]);
     return {
-        devices: devices.map(({ labels, ...device }) => ({
+        devices: devices.map(({ labels, switchSettings, ...device }) => ({
             ...device,
+            switchSettings: switchSettingsView(switchSettings),
             labelIds: labels.map((label) => label.labelId)
         })),
         rooms: rooms.map((room) => ({ id: room.id, floorId: room.floorId ?? "" }))

@@ -32,6 +32,7 @@ import {
 } from "./device-kinds";
 import { prismaAutomationStore } from "./automation-store";
 import { targetScope } from "./automation-scope";
+import { switchSettingsView } from "./switch-kinds";
 import { parseTarget } from "./privacy-kinds";
 import {
     createEngine,
@@ -57,6 +58,7 @@ export interface ObservedRow {
     readonly state: string;
     readonly doorState: string;
     readonly value: string | null;
+    readonly switchSettings?: unknown;
     readonly online: boolean;
     /** Its battery, where it reports one. Absent reads as none. */
     readonly batteryPercent?: number | null;
@@ -93,6 +95,7 @@ function readout(row: ObservedRow): DeviceReadout {
     const figures = figuresOf(air);
     // The reading decides a smoke or leak sensor's line, so it goes in too.
     const battery = batteryWord({ ...row, reading: row.value ? { value: row.value } : null });
+    const indicators = switchSettingsView(row.switchSettings)?.indicators;
     return {
         id: row.id,
         kind: row.kind,
@@ -104,6 +107,7 @@ function readout(row: ObservedRow): DeviceReadout {
         ...(filter ? { filter } : {}),
         ...(figures ? { figures } : {}),
         ...(battery ? { battery } : {}),
+        ...(indicators?.length ? { indicators } : {}),
         online: row.online
     };
 }
@@ -156,6 +160,7 @@ export function automationEngine(): AutomationEngine {
                         value: true,
                         climate: true,
                         air: true,
+                        switchSettings: true,
                         online: true,
                         batteryPercent: true,
                         batteryCritical: true,

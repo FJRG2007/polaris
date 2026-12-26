@@ -36,7 +36,7 @@
 
 import * as auto from "./automation-kinds";
 import type { NoticeDelivery } from "@polaris/core";
-import type { DeviceAction, DeviceCommand } from "./device-kinds";
+import type { DeviceAction, DeviceCommand, IndicatorMode } from "./device-kinds";
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
     durationSeconds,
@@ -241,6 +241,8 @@ export interface DeviceReadout {
     readonly online: boolean;
     /** Its battery as `batteryWord` reads it (low, ok), or absent for none. */
     readonly battery?: string;
+    /** A switch's or socket's indicator modes, or absent for none. */
+    readonly indicators?: readonly IndicatorMode[];
 }
 
 export interface AutomationStore {
@@ -1630,6 +1632,7 @@ export function createEngine(ports: EnginePorts) {
         forced?: DeviceAction
     ): Promise<{ outcome: auto.StepOutcome; code?: string; said?: string }> {
         let action: DeviceAction;
+        let setting: DeviceCommand | undefined = step.setting;
         if (forced) {
             action = forced;
         } else if (step.do === auto.MIRROR) {
@@ -1640,6 +1643,16 @@ export function createEngine(ports: EnginePorts) {
             if (device.state !== "on" && device.state !== "off")
                 return { outcome: "failed", code: "toggleUnknown" };
             action = device.state === "on" ? "turn-off" : "turn-on";
+        } else if (step.do === auto.BACKLIGHT_ON || step.do === auto.BACKLIGHT_OFF) {
+            const device = await ports.devices.read(automation.installedAppId, deviceId);
+            if (!device) return { outcome: "failed", code: "deviceGone" };
+            action = "set-option";
+            // A unit with no backlight is refused by the device service, in its words.
+            setting = {
+                action,
+                setting: "indicator",
+                value: auto.backlightMode(step.do, device.indicators ?? [])
+            };
         } else {
             action = step.do;
         }
@@ -1660,7 +1673,7 @@ export function createEngine(ports: EnginePorts) {
                             automationId: automation.id,
                             automationName: automation.name
                         },
-                        step.setting
+                        setting
                     )
             );
             return { outcome: "ok" };
