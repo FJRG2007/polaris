@@ -2806,8 +2806,37 @@
             "figure": "Lectura: {measure}",
             "number": "Su lectura como número",
             "online": "Si responde",
-            "battery": "Su batería"
+            "battery": "Su batería",
+            "tankFull": "Depósito de agua",
+            "filterReminder": "Limpieza del filtro",
+            "binFull": "Cajón de residuos",
+            "litterLow": "Nivel de arena",
+            "fault": "Averías",
+            "status": "Lo que está haciendo"
         },
+        "flags": {
+            "tankFull": {
+                "yes": "Tanque lleno",
+                "no": "Tanque no lleno"
+            },
+            "filterReminder": {
+                "yes": "Hay que limpiar el filtro",
+                "no": "Filtro en buen estado"
+            },
+            "binFull": {
+                "yes": "Cajón lleno",
+                "no": "Cajón no lleno"
+            },
+            "litterLow": {
+                "yes": "Queda poca arena",
+                "no": "Arena suficiente"
+            },
+            "fault": {
+                "yes": "Indica una avería",
+                "no": "Sin averías"
+            }
+        },
+        "propertyValue": "{name}: {value}",
         "triggers": {
             "change": "Un aparato cambia",
             "stays": "Sigue en un estado",

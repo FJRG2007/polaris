@@ -15,6 +15,7 @@
  */
 
 import { z } from "zod";
+import * as reported from "./reported-states";
 import * as kinds from "./device-kinds";
 import { parseTarget } from "./privacy-kinds";
 import { PRESS_KINDS, parsePressWord } from "./matter-devices";
@@ -47,9 +48,18 @@ export const AUTOMATION_ATTRIBUTES = [
     "mode",
     "filter",
     "online",
-    "battery"
+    "battery",
+    ...reported.FLAG_ATTRIBUTES,
+    "status"
 ] as const;
-export type AutomationAttribute = (typeof AUTOMATION_ATTRIBUTES)[number];
+/** One of those, or a maker's own property (`property:<id>`). */
+export type AutomationAttribute =
+    | (typeof AUTOMATION_ATTRIBUTES)[number]
+    | reported.PropertyAttribute;
+export const attributeSchema = z.union([
+    z.enum(AUTOMATION_ATTRIBUTES),
+    reported.propertyAttributeSchema
+]);
 
 /** Whether a device is answering. Every device has this, whatever it does. */
 export const AVAILABILITY_WORDS = ["online", "offline"] as const;
@@ -197,10 +207,26 @@ function ownAttributes(kind: string): readonly AutomationAttribute[] {
  */
 export function attributesFor(
     kind: string,
-    device?: BatteryReport
+    device?: BatteryReport & reported.ReportedSource
 ): readonly AutomationAttribute[] {
     const battery = device === undefined || hasBattery(device);
-    return [...ownAttributes(kind), "online", ...(battery ? (["battery"] as const) : [])];
+    const states = device
+        ? (Object.keys(reported.reportedStates(device)) as AutomationAttribute[])
+        : [];
+    return [
+        ...ownAttributes(kind),
+        ...states,
+        "online",
+        ...(battery ? (["battery"] as const) : [])
+    ];
+}
+
+/** Whether a block may be saved on this attribute of this kind of device. */
+export function allowsAttribute(kind: string, attribute: AutomationAttribute): boolean {
+    return (
+        attributesFor(kind).includes(attribute) ||
+        reported.kindReports(kinds.deviceKind(kind), attribute)
+    );
 }
 
 /**
@@ -453,7 +479,7 @@ function answersBlock(block: TargetBlock, device: TargetScope["devices"][number]
     if (asked.do !== undefined) {
         return device.controllable !== false && stepAllowed(device.kind, asked.do);
     }
-    return attributesFor(device.kind).includes(asked.attribute ?? "state");
+    return allowsAttribute(device.kind, asked.attribute ?? "state");
 }
 
 /** Whether a device is in an area: its room, its room's floor, a label it
@@ -629,7 +655,7 @@ const deviceRef = z
     .string({ required_error: "automations.errors.device" })
     .min(1, "automations.errors.device")
     .max(64);
-const attribute = z.enum(AUTOMATION_ATTRIBUTES);
+const attribute = attributeSchema;
 const word = z.string().max(LIMITS.word, "automations.errors.tooLong");
 const needed = word.min(1, "automations.errors.state");
 
@@ -1189,7 +1215,11 @@ function checkWord(
                     ? (AVAILABILITY_WORDS as readonly string[]).includes(value)
                     : attribute === "battery"
                       ? (BATTERY_WORDS as readonly string[]).includes(value)
-                      : true;
+                      : reported.isFlag(attribute)
+                        ? (reported.FLAG_WORDS as readonly string[]).includes(value)
+                        : attribute === "status"
+                          ? reported.STATUS_WORDS.includes(value)
+                          : true;
     if (!known) context.addIssue({ code: "custom", path, message: "automations.errors.state" });
 }
 
@@ -1470,7 +1500,7 @@ export function deviceIssues(
             });
             return;
         }
-        if (!attributesFor(device.kind).includes(which)) {
+        if (!allowsAttribute(device.kind, which)) {
             issues.push({ path: [...path, "attribute"], message: "automations.errors.attribute" });
         }
     };

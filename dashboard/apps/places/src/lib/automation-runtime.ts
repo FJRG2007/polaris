@@ -15,6 +15,10 @@
  * Server-only.
  */
 
+import { litterView } from "./litter-kinds";
+import { profileView } from "./profile-kinds";
+import { applianceView } from "./appliance-kinds";
+import { reportedStates } from "./reported-states";
 import { placesTFor } from "./i18n";
 import { prisma } from "@polaris/db";
 import { homeInstall } from "./access";
@@ -67,6 +71,10 @@ export interface ObservedRow {
     readonly climate?: unknown;
     /** A purifier's settings and readings, as stored. */
     readonly air?: unknown;
+    /** A litter box's, an appliance's and a profiled unit's stored documents. */
+    readonly litter?: unknown;
+    readonly appliance?: unknown;
+    readonly profile?: unknown;
 }
 
 /** A purifier's figures as the engine compares them: each measure it reports,
@@ -93,6 +101,12 @@ function readout(row: ObservedRow): DeviceReadout {
     const figures = figuresOf(air);
     // The reading decides a smoke or leak sensor's line, so it goes in too.
     const battery = batteryWord({ ...row, reading: row.value ? { value: row.value } : null });
+    const states = reportedStates({
+        air,
+        litter: litterView(row.litter),
+        appliance: applianceView(row.appliance),
+        profile: profileView(row.profile)
+    });
     return {
         id: row.id,
         kind: row.kind,
@@ -104,6 +118,7 @@ function readout(row: ObservedRow): DeviceReadout {
         ...(filter ? { filter } : {}),
         ...(figures ? { figures } : {}),
         ...(battery ? { battery } : {}),
+        ...(Object.keys(states).length > 0 ? { states } : {}),
         online: row.online
     };
 }
@@ -156,6 +171,9 @@ export function automationEngine(): AutomationEngine {
                         value: true,
                         climate: true,
                         air: true,
+                        litter: true,
+                        appliance: true,
+                        profile: true,
                         online: true,
                         batteryPercent: true,
                         batteryCritical: true,

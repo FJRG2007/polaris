@@ -11,6 +11,8 @@
  */
 
 import * as kinds from "./device-kinds";
+import * as reported from "./reported-states";
+import { LITTER_STATUSES } from "./litter-kinds";
 import * as auto from "./automation-kinds";
 import { blockTitle, durationSeconds, weekdayNames, type Offset } from "@polaris/core";
 import type { PlacesTranslator } from "./i18n";
@@ -68,7 +70,20 @@ export function stepKindText(kind: auto.StepKind, t: PlacesTranslator): string {
     return t(`automations.steps.${kind}`);
 }
 
+/** A maker's property named from its id (`[sub/][location@]resource.key`), so
+ *  a sentence reads the same without the device to hand. */
+function propertyName(attribute: reported.PropertyAttribute, t: PlacesTranslator): string {
+    const id = attribute.slice(reported.PROPERTY_PREFIX.length);
+    const [, sub, location, path = ""] = /^(?:([^/]*)\/)?(?:([^@]*)@)?(.*)$/.exec(id) ?? [];
+    const key = path.slice(path.indexOf(".") + 1);
+    return [sub, location, key]
+        .filter((part): part is string => Boolean(part))
+        .map((part) => kinds.profileWord(part, t))
+        .join(" - ");
+}
+
 export function attributeText(attribute: auto.AutomationAttribute, t: PlacesTranslator): string {
+    if (reported.isProperty(attribute)) return propertyName(attribute, t);
     return t(`automations.attributes.${attribute}`);
 }
 
@@ -98,6 +113,23 @@ export function valueText(
     t: PlacesTranslator
 ): string {
     if (!value) return t("automations.anyValue");
+    if (reported.isFlag(attribute)) {
+        const word = reported.FLAG_WORDS.find((entry) => entry === value);
+        return word ? t(`automations.flags.${attribute}.${word}`) : value;
+    }
+    if (attribute === "status") {
+        const litter = LITTER_STATUSES.find((entry) => entry === value);
+        if (litter && kind === "litter") return kinds.litterStatusText(litter, t);
+        const appliance = kinds.applianceStatus(value);
+        return appliance ? kinds.applianceStatusText(appliance, t) : value;
+    }
+    if (reported.isProperty(attribute)) {
+        const yesNo = reported.FLAG_WORDS.find((entry) => entry === value);
+        return t("automations.propertyValue", {
+            name: propertyName(attribute, t),
+            value: yesNo ? t(`devices.profile.${yesNo}`) : kinds.profileWord(value, t)
+        });
+    }
     if (attribute === "state") return kinds.stateLabel(kind, kinds.deviceState(value), t);
     if (attribute === "door") return kinds.doorText(kinds.doorState(value), t) || value;
     if (attribute === "mode") {
