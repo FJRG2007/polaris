@@ -8,6 +8,7 @@
 
 import { describe, expect, it } from "vitest";
 import {
+    addressFacing,
     defaultRouteInterfaces,
     defaultRouteInterfaces6,
     globalIpv6,
@@ -147,5 +148,25 @@ describe("the global IPv6", () => {
     it("ignores an address on another interface or a container bridge", () => {
         const table = [addr6(STABLE, "wlan0"), addr6(STABLE, "docker0")].join("\n");
         expect(globalIpv6(table, route6("eth0"))).toBeNull();
+    });
+});
+
+describe("the address a querier is told", () => {
+    const host = {
+        eth0: [{ address: "192.168.1.10", netmask: "255.255.255.0", family: "IPv4", internal: false }],
+        "plg30": [{ address: "10.30.0.2", netmask: "255.255.255.0", family: "IPv4", internal: false }],
+        docker0: [{ address: "172.17.0.1", netmask: "255.255.0.0", family: "IPv4", internal: false }]
+    };
+
+    it("is the one on the querier's own network", () => {
+        expect(addressFacing(host, "10.30.0.57")).toBe("10.30.0.2");
+        expect(addressFacing(host, "192.168.1.44")).toBe("192.168.1.10");
+    });
+
+    it("is none for a stranger, a container bridge or something that is not an address", () => {
+        expect(addressFacing(host, "10.99.0.1")).toBeNull();
+        expect(addressFacing(host, "172.17.0.5")).toBeNull();
+        expect(addressFacing(host, "fe80::1")).toBeNull();
+        expect(addressFacing(host, undefined)).toBeNull();
     });
 });

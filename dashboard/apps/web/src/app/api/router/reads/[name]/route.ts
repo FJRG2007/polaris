@@ -10,6 +10,8 @@ import { routerLockRefusal } from "@/lib/router/app-lock-gate";
 import { readerWords } from "@/lib/i18n/reader-words";
 import * as equipment from "@/app/(app)/router/equipment/actions";
 import * as ip from "@/app/(app)/router/equipment/ip-actions";
+import * as queues from "@/app/(app)/router/equipment/queue-actions";
+import * as wireguard from "@/app/(app)/router/equipment/wireguard-actions";
 import * as system from "@/app/(app)/router/equipment/system-actions";
 import * as sites from "@/app/(app)/router/sites/actions";
 import * as machines from "@/app/(app)/router/actions";
@@ -37,6 +39,8 @@ const READS: Readonly<Record<string, (input: unknown) => Promise<unknown>>> = {
     readUpdateAction: system.readUpdateAction,
     listBackupsAction: system.listBackupsAction,
     readSitesAction: sites.readSitesAction,
+    readQueuesAction: queues.readQueuesAction,
+    readWireguardAction: wireguard.readWireguardAction,
     readCardAction: overview.readCardAction,
     listMachinesAction: machines.listMachinesAction,
     readRouterAction: machines.readRouterAction,

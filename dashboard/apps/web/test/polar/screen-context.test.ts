@@ -51,9 +51,10 @@ const signedIn = routesUnder(join(WEB, "src", "app", "(app)"));
 registerPackageIntegrations();
 const bundles = appPackages()
     .flatMap((app) => routesUnder(join(app.dir, "src", "routes")))
-    // Public pages of a bundle (a booking link, a status page, a lent door)
+    // Public pages of a bundle (a booking link, a status page, a lent door, joining a
+    // party game)
     // have no Polar.
-    .filter((route) => !/^\/(cal|status|k|hospitality-link)\//.test(route));
+    .filter((route) => !/^\/(cal|status|k|hospitality-link|play)\//.test(route));
 
 describe("screen descriptor", () => {
     it("knows what every dynamic screen's id is", () => {

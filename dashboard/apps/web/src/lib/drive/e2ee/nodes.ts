@@ -130,23 +130,41 @@ export async function getNode(userId: string, id: string): Promise<NodeRow | nul
     return row && toRow(row);
 }
 
+/** The client a tree change reads and writes through: the transaction holding the account's tree lock. */
+type TreeClient = Pick<typeof prisma, "driveE2eeNode" | "$executeRaw">;
+
+/**
+ * Run a change to the shape of an account's tree under a transaction lock on
+ * the account, so the checks it makes (the parent is a folder, a move makes
+ * no cycle, every child of a deleted folder is found) still hold when it
+ * writes. Without it two devices moving two folders into each other at once
+ * each saw no cycle and both landed, cutting both off from the root, and a
+ * folder made inside one being deleted was left with no parent.
+ */
+function withTree<T>(userId: string, work: (tx: TreeClient) => Promise<T>): Promise<T> {
+    return prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`polaris.drive.e2ee.tree:${userId}`}))`;
+        return work(tx);
+    });
+}
+
 /** Whether `parentId` is the root or one of this account's folders. */
-async function folderExists(userId: string, parentId: string): Promise<boolean> {
+async function folderExists(db: TreeClient, userId: string, parentId: string): Promise<boolean> {
     if (parentId === ROOT) return true;
     return (
-        (await prisma.driveE2eeNode.count({ where: { id: parentId, userId, kind: "folder" } })) ===
+        (await db.driveE2eeNode.count({ where: { id: parentId, userId, kind: "folder" } })) ===
         1
     );
 }
 
 /** The ids from `id` up to the root, nearest first, bounded; null when the chain is broken or too deep. */
-async function ancestry(userId: string, id: string): Promise<string[] | null> {
+async function ancestry(db: TreeClient, userId: string, id: string): Promise<string[] | null> {
     const chain: string[] = [];
     let at = id;
     while (at !== ROOT) {
         if (chain.length >= MAX_DEPTH || chain.includes(at)) return null;
         chain.push(at);
-        const row = await prisma.driveE2eeNode.findFirst({
+        const row = await db.driveE2eeNode.findFirst({
             where: { id: at, userId },
             select: { parentId: true }
         });
@@ -232,23 +250,20 @@ async function insertNode(
     },
     lockBlob?: string
 ): Promise<CreateResult> {
-    if (!(await folderExists(userId, input.parentId))) return "no-parent";
-    if (input.parentId !== ROOT) {
-        const chain = await ancestry(userId, input.parentId);
-        if (!chain) return "no-parent";
-        if (chain.length >= MAX_DEPTH) return "too-deep";
-    }
     try {
-        if (!lockBlob) {
-            await prisma.driveE2eeNode.create({ data: { userId, ...input } });
-            return "created";
-        }
-        return await prisma.$transaction(async (tx) => {
-            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`polaris.drive.e2ee.blob:${lockBlob}`}))`;
-            if ((await tx.driveE2eeNode.count({ where: { blobId: lockBlob } })) > 0)
-                return "blob-taken" as const;
+        return await withTree(userId, async (tx): Promise<CreateResult> => {
+            if (!(await folderExists(tx, userId, input.parentId))) return "no-parent";
+            if (input.parentId !== ROOT) {
+                const chain = await ancestry(tx, userId, input.parentId);
+                if (!chain) return "no-parent";
+                if (chain.length >= MAX_DEPTH) return "too-deep";
+            }
+            if (lockBlob) {
+                await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`polaris.drive.e2ee.blob:${lockBlob}`}))`;
+                if ((await tx.driveE2eeNode.count({ where: { blobId: lockBlob } })) > 0) return "blob-taken";
+            }
             await tx.driveE2eeNode.create({ data: { userId, ...input } });
-            return "created" as const;
+            return "created";
         });
     } catch (caught) {
         if (!isUniqueViolation(caught)) throw caught;
@@ -266,33 +281,35 @@ export type UpdateResult = "updated" | "not-found" | "name-taken" | "no-parent" 
  * the node's key rewrapped under it. A folder cannot move into its own subtree.
  */
 export async function updateNode(userId: string, input: NodeInput): Promise<UpdateResult> {
-    const node = await prisma.driveE2eeNode.findFirst({
-        where: { id: input.id, userId },
-        select: { parentId: true }
-    });
-    if (!node) return "not-found";
-    if (input.parentId !== node.parentId) {
-        if (input.parentId === input.id || !(await folderExists(userId, input.parentId)))
-            return "no-parent";
-        if (input.parentId !== ROOT) {
-            const chain = await ancestry(userId, input.parentId);
-            if (!chain) return "no-parent";
-            if (chain.includes(input.id)) return "cycle";
-        }
-    }
     try {
-        const moved = await prisma.driveE2eeNode.updateMany({
-            where: { id: input.id, userId },
-            data: {
-                parentId: input.parentId,
-                keyVersion: input.keyVersion,
-                wrappedKey: input.wrappedKey,
-                metadata: input.metadata,
-                nameTag: input.nameTag,
-                signature: input.signature
+        return await withTree(userId, async (tx): Promise<UpdateResult> => {
+            const node = await tx.driveE2eeNode.findFirst({
+                where: { id: input.id, userId },
+                select: { parentId: true }
+            });
+            if (!node) return "not-found";
+            if (input.parentId !== node.parentId) {
+                if (input.parentId === input.id || !(await folderExists(tx, userId, input.parentId)))
+                    return "no-parent";
+                if (input.parentId !== ROOT) {
+                    const chain = await ancestry(tx, userId, input.parentId);
+                    if (!chain) return "no-parent";
+                    if (chain.includes(input.id)) return "cycle";
+                }
             }
+            const moved = await tx.driveE2eeNode.updateMany({
+                where: { id: input.id, userId },
+                data: {
+                    parentId: input.parentId,
+                    keyVersion: input.keyVersion,
+                    wrappedKey: input.wrappedKey,
+                    metadata: input.metadata,
+                    nameTag: input.nameTag,
+                    signature: input.signature
+                }
+            });
+            return moved.count === 1 ? "updated" : "not-found";
         });
-        return moved.count === 1 ? "updated" : "not-found";
     } catch (caught) {
         if (isUniqueViolation(caught)) return "name-taken";
         throw caught;
@@ -308,28 +325,33 @@ export type DeleteResult = "deleted" | "not-found" | "too-big";
  * be a file that no longer opens.
  */
 export async function deleteNode(userId: string, id: string): Promise<DeleteResult> {
-    const root = await prisma.driveE2eeNode.findFirst({
-        where: { id, userId },
-        select: { id: true, kind: true, blobId: true }
-    });
-    if (!root) return "not-found";
-    const ids = [root.id];
-    const blobs = root.blobId ? [root.blobId] : [];
-    let frontier = root.kind === "folder" ? [root.id] : [];
-    while (frontier.length > 0) {
-        const children = await prisma.driveE2eeNode.findMany({
-            where: { userId, parentId: { in: frontier } },
-            select: { id: true, kind: true, blobId: true },
-            take: DELETE_MAX + 1 - ids.length
+    const blobs: string[] = [];
+    const removed = await withTree(userId, async (tx): Promise<DeleteResult> => {
+        const root = await tx.driveE2eeNode.findFirst({
+            where: { id, userId },
+            select: { id: true, kind: true, blobId: true }
         });
-        for (const child of children) {
-            ids.push(child.id);
-            if (child.blobId) blobs.push(child.blobId);
+        if (!root) return "not-found";
+        const ids = [root.id];
+        if (root.blobId) blobs.push(root.blobId);
+        let frontier = root.kind === "folder" ? [root.id] : [];
+        while (frontier.length > 0) {
+            const children = await tx.driveE2eeNode.findMany({
+                where: { userId, parentId: { in: frontier } },
+                select: { id: true, kind: true, blobId: true },
+                take: DELETE_MAX + 1 - ids.length
+            });
+            for (const child of children) {
+                ids.push(child.id);
+                if (child.blobId) blobs.push(child.blobId);
+            }
+            if (ids.length > DELETE_MAX) return "too-big";
+            frontier = children.filter((child) => child.kind === "folder").map((child) => child.id);
         }
-        if (ids.length > DELETE_MAX) return "too-big";
-        frontier = children.filter((child) => child.kind === "folder").map((child) => child.id);
-    }
-    await prisma.driveE2eeNode.deleteMany({ where: { userId, id: { in: ids } } });
+        await tx.driveE2eeNode.deleteMany({ where: { userId, id: { in: ids } } });
+        return "deleted";
+    });
+    if (removed !== "deleted") return removed;
     // The rows are gone, so the delete happened: a storage that fails to take
     // the blobs now leaves them to the orphan sweep, never to the answer.
     if (blobs.length > 0)

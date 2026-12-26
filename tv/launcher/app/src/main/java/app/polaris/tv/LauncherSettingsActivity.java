@@ -58,6 +58,7 @@ public final class LauncherSettingsActivity extends Activity {
     private SettingRow openOnStartChoice;
     private SettingRow dnsChoice;
     private SettingRow updatesChoice;
+    private SettingRow nowPlayingChoice;
     private SettingRow languageChoice;
     private SettingRow seasonChoice;
     private SettingRow weatherChoice;
@@ -132,6 +133,8 @@ public final class LauncherSettingsActivity extends Activity {
                 open(SystemSettings.intent(this, Settings.ACTION_SETTINGS)));
         dnsChoice = findViewById(R.id.dnsChoice);
         dnsChoice.setOnClickListener(v -> openDns());
+        nowPlayingChoice = findViewById(R.id.nowPlayingChoice);
+        nowPlayingChoice.setOnClickListener(v -> chooseNowPlaying());
         updatesChoice = findViewById(R.id.updatesChoice);
         updatesChoice.setOnClickListener(v -> openUpdates());
         SettingRow catalogChoice = findViewById(R.id.catalogChoice);
@@ -770,6 +773,7 @@ public final class LauncherSettingsActivity extends Activity {
         languageChoice.name(label(R.string.language_row), null);
         languageChoice.value(followsAccount()
                 ? accountLanguageLabel() : languageLabel(Config.load(this).locale));
+        refreshNowPlayingRow();
         String dnsHost = PrivateDnsSwitch.of(this).ours();
         dnsChoice.name(label(R.string.dns_row), dnsHost);
         dnsChoice.on(dnsHost != null);
@@ -777,6 +781,29 @@ public final class LauncherSettingsActivity extends Activity {
         updatesChoice.name(label(R.string.update_row), null);
         updatesChoice.value(newest != null && SelfUpdate.compare(newest, BuildConfig.VERSION_NAME) > 0
                 ? BuildConfig.VERSION_NAME + " -> " + newest : BuildConfig.VERSION_NAME);
+    }
+
+    /** Only on a TV with a Polaris to tell. Says when Android's access is still missing. */
+    private void refreshNowPlayingRow() {
+        boolean linked = PolarisLink.connected(this);
+        nowPlayingChoice.setVisibility(linked ? View.VISIBLE : View.GONE);
+        if (!linked) return;
+        boolean granted = NowPlayingRun.granted(this);
+        nowPlayingChoice.name(label(R.string.now_playing_row),
+                getString(granted ? R.string.now_playing_about : R.string.now_playing_needs_access));
+        nowPlayingChoice.on(granted && NowPlayingRun.enabled(this));
+    }
+
+    /** Switches it off or on; without the access, opens Android's screen that grants it. */
+    private void chooseNowPlaying() {
+        if (NowPlayingRun.granted(this)) {
+            NowPlayingRun.setEnabled(this, !NowPlayingRun.enabled(this));
+            refreshNowPlayingRow();
+            return;
+        }
+        Intent screen = new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS");
+        if (screen.resolveActivity(getPackageManager()) != null) open(screen);
+        else say(getString(R.string.now_playing_no_screen));
     }
 
     /** Installed and newest, with Update now once the newest is known to be newer. */

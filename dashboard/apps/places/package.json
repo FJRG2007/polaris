@@ -1090,6 +1090,15 @@
                         "en-US": "Places: camera privacy",
                         "es-ES": "Lugares: privacidad"
                     }
+                },
+                {
+                    "type": "home.action.move",
+                    "kind": "action",
+                    "icon": "Move",
+                    "label": {
+                        "en-US": "Places: turn a camera",
+                        "es-ES": "Lugares: girar una cámara"
+                    }
                 }
             ],
             "automationRunErrors": {
@@ -1100,6 +1109,10 @@
                 "camerasGone": {
                     "en-US": "Those cameras are no longer here",
                     "es-ES": "Esas cámaras ya no están"
+                },
+                "moveFailed": {
+                    "en-US": "The camera did not turn",
+                    "es-ES": "La cámara no giró"
                 }
             },
             "keywords": [],
@@ -1155,7 +1168,8 @@
                     "home.action.wait",
                     "home.action.notify",
                     "home.action.run",
-                    "home.action.privacy"
+                    "home.action.privacy",
+                    "home.action.move"
                 ],
                 "backupSources": [],
                 "favorites": false,

@@ -1,217 +1,226 @@
 /**
- * Answering a call, and joining one already running, draws everybody at once
- * (BUG-0347).
+ * An end-to-end encrypted call between real browsers, through a real media
+ * server (livekit-server in dev mode, started by the workflow) with Chromium's
+ * fake camera and microphone, muted:
  *
- * Two and three real accounts in real browsers, against a production build and
- * a real call server: Una calls Vic, Vic answers from the ring card, and both
- * screens hold both people within a second - the faces first, saying they are
- * connecting, and the sound attached after. Then, in a group, Wes walks into a
- * call Una and Vic are already in and finds both of them there on arrival.
+ * a. Cal starts a video call in a sealed one-to-one and Dan answers with
+ *    video: both say the call is encrypted with the conversation's own keys,
+ *    each decodes the other's video, and the media server reports every track
+ *    it relays as encrypted (GCM) - it only ever carries ciphertext;
+ * b-c. Dan's phone joins mid-call and, one seat per account, takes his place
+ *    from the computer: it joins the conversation's group, the call moves to
+ *    the new epoch and key, and the phone and Cal decode each other under it.
  *
- * Fake devices only and the sound muted: nothing here plays out of a speaker.
+ * A frame that does not decrypt is dropped by the frame cryptor, so a video
+ * whose decoded frame count keeps rising is a video whose key was right.
+ *
+ * Accounts of its own (seed.mjs): Cal and Dan. Skipped where no media server
+ * was given (E2E_CALL_SERVER_URL), with that said in the output.
  */
 
 import { join } from "node:path";
 import { mkdirSync } from "node:fs";
 import * as server from "./support/server";
 import * as session from "./support/session";
+import { RoomServiceClient } from "livekit-server-sdk";
+import { CALL_KEY_ATTRIBUTE } from "../../../src/lib/chat/call-e2ee";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright";
+import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 
-const componentText = session.componentText;
+const CALL_SERVER = process.env.E2E_CALL_SERVER_URL ?? "";
+const CALL_KEY = process.env.POLARIS_CALL_SERVER_API_KEY ?? "";
+const CALL_SECRET = process.env.POLARIS_CALL_SERVER_API_SECRET ?? "";
+const ARTIFACTS = process.env.E2E_ARTIFACTS_DIR ?? join(process.cwd(), "e2e-artifacts");
+const JOIN_MS = 60_000;
+const seed = session.readSeed();
 
 const WORDS = {
-    startCall: session.text("channelHeader.startACall"),
-    join: session.text("callPreview.join"),
+    startVideo: session.text("channelHeader.startAVideoCall"),
+    joinCall: session.text("channelHeader.joinTheCall"),
+    joinWithVideo: session.text("callStage.joinWithVideo"),
+    cameraOn: session.text("callRoom.startVideo"),
     leave: session.text("callRoom.leaveTheCall"),
-    you: session.text("callRoom.you"),
-    answer: componentText("calls.answer")
+    encrypted: session.text("callRoom.lock.bound"),
+    boundHint: session.text("callRoom.lock.boundHint"),
+    onHint: session.text("callRoom.lock.onHint")
 };
-
-/** How soon everybody has to be on screen once the room opens. */
-const SHOWN_MS = 1_000;
-/** How long the sound may take to arrive after that: a real connection. */
-const MEDIA_MS = 60_000;
-
-const ARTIFACTS = process.env.E2E_ARTIFACTS_DIR ?? join(process.cwd(), "e2e-artifacts");
-const seed = session.readSeed();
 
 let browser: Browser;
 const contexts: BrowserContext[] = [];
 const pages = new Map<string, Page>();
 
-async function as(username: keyof typeof seed.users): Promise<Page> {
-    const open = pages.get(username);
-    if (open && !open.isClosed()) return open;
-    const context = await session.personContext(browser);
-    await context.grantPermissions(["microphone", "camera"]);
+async function device(label: string, username: keyof typeof seed.users, phone = false): Promise<Page> {
+    const context = phone ? await session.phoneContext(browser) : await session.personContext(browser);
+    await context.grantPermissions(["camera", "microphone"]);
     await context.tracing.start({ screenshots: true, snapshots: true });
     contexts.push(context);
     const page = await session.signIn(context, username);
-    pages.set(username, page);
+    pages.set(label, page);
     return page;
 }
 
-/** A person's tile or face in the call, by what its plate says. */
-function tile(page: Page, label: string): Locator {
-    return page.locator("[data-call-tile]").filter({ hasText: label }).first();
+/** The call's lock: its words, and the hint that says whose keys. */
+async function lockOf(page: Page): Promise<{ words: string; hint: string }> {
+    const status = page.getByRole("status").filter({ hasText: WORDS.encrypted }).first();
+    await status.waitFor({ state: "visible", timeout: JOIN_MS });
+    return { words: (await status.innerText()).trim(), hint: (await status.getAttribute("title")) ?? "" };
 }
 
-/** What the call screen draws right now, for the log when a wait runs long. */
-async function drawn(page: Page): Promise<string> {
-    const tiles = await page
-        .locator("[data-call-tile]")
-        .evaluateAll((nodes) => nodes.map((node) => `${node.getAttribute("data-call-tile")}:${(node.textContent ?? "").trim().slice(0, 40)}`))
-        .catch(() => []);
-    return tiles.length > 0 ? tiles.join(" | ") : "(no call tiles)";
-}
-
-/** Wait until every label has a tile; how long it took, from `since`. */
-async function allShown(page: Page, labels: readonly string[], since: number): Promise<number> {
-    await Promise.all(labels.map((label) => tile(page, label).waitFor({ state: "visible", timeout: 30_000 })));
-    return Date.now() - since;
-}
-
-/** The sound of somebody else playing: an audio element holding a live track. */
-async function soundAttached(page: Page): Promise<void> {
-    await page.waitForFunction(
-        () =>
-            [...document.querySelectorAll("audio")].some((element) => {
-                const stream = element.srcObject as MediaStream | null;
-                return stream?.getAudioTracks().some((track) => track.readyState === "live") ?? false;
-            }),
-        undefined,
-        { timeout: MEDIA_MS, polling: 250 }
+/** Decoded frames of every video playing a remote track on `page` (local previews are mirrored and muted). */
+async function remoteFrames(page: Page): Promise<number[]> {
+    return page.evaluate(() =>
+        [...document.querySelectorAll("video")]
+            .filter((video) => video.srcObject instanceof MediaStream && !video.srcObject.getTracks().some((track) => track.label.toLowerCase().includes("fake")))
+            .map((video) => video.getVideoPlaybackQuality().totalVideoFrames)
     );
 }
 
-async function leave(page: Page): Promise<void> {
-    await page.getByRole("button", { name: WORDS.leave }).first().click();
-    await page.locator("[data-call-tile]").first().waitFor({ state: "detached", timeout: 30_000 });
+/** Some remote video on `page` keeps decoding new frames: its key is right. */
+async function decodes(page: Page, who: string): Promise<void> {
+    let first: number[] = [];
+    await expect
+        .poll(
+            async () => {
+                first = await remoteFrames(page);
+                return first.some((count) => count > 0);
+            },
+            { timeout: JOIN_MS, message: `${who}: a remote video decoding frames` }
+        )
+        .toBe(true);
+    await page.waitForTimeout(2_000);
+    const later = await remoteFrames(page);
+    expect(
+        later.some((count, index) => count > (first[index] ?? 0)),
+        `${who}: decoded frames still rising (${first.join(",")} -> ${later.join(",")})`
+    ).toBe(true);
+}
+
+/** What the media server says of every track in the call's room: all encrypted. */
+async function tracksEncrypted(expectedParticipants: number): Promise<void> {
+    const http = CALL_SERVER.replace(/^ws/, "http");
+    const rooms = new RoomServiceClient(http, CALL_KEY, CALL_SECRET);
+    await expect
+        .poll(
+            async () => {
+                const all = await rooms.listRooms();
+                for (const room of all) {
+                    const people = await rooms.listParticipants(room.name);
+                    if (people.length !== expectedParticipants) continue;
+                    const tracks = people.flatMap((person) => person.tracks);
+                    if (!tracks.length) continue;
+                    return tracks.every((track) => track.encryption === 1) ? "all encrypted" : `clear: ${tracks.filter((t) => t.encryption !== 1).map((t) => t.sid).join(",")}`;
+                }
+                return "no room with that many people yet";
+            },
+            { timeout: JOIN_MS, message: "the media server's view of the tracks" }
+        )
+        .toBe("all encrypted");
+}
+
+/** Each participant's announced call key epoch, as the media server holds it: printed while the call binds. */
+async function announcedEpochs(): Promise<string> {
+    const rooms = new RoomServiceClient(CALL_SERVER.replace(/^ws/, "http"), CALL_KEY, CALL_SECRET);
+    const said: string[] = [];
+    for (const room of await rooms.listRooms().catch(() => [])) {
+        for (const person of await rooms.listParticipants(room.name).catch(() => [])) {
+            const announce = person.attributes?.[CALL_KEY_ATTRIBUTE];
+            let epoch = "none";
+            try {
+                epoch = String((JSON.parse(announce ?? "null") as { epoch?: string | null } | null)?.epoch ?? "null");
+            } catch {
+                epoch = "unreadable";
+            }
+            said.push(`${person.identity.slice(-6)}=${epoch}`);
+        }
+    }
+    return said.join(" ") || "nobody";
 }
 
 beforeAll(async () => {
     mkdirSync(ARTIFACTS, { recursive: true });
     browser = await chromium.launch({
         headless: true,
-        args: ["--mute-audio", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"]
+        args: ["--mute-audio", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"]
     });
 }, 120_000);
 
 afterEach(async (context) => {
     if (context.task.result?.state !== "fail") return;
     const name = context.task.name.replace(/[^a-z0-9]+/gi, "-").slice(0, 60);
-    for (const [username, page] of pages) {
+    for (const [label, page] of pages) {
         if (page.isClosed()) continue;
-        await page.screenshot({ path: join(ARTIFACTS, `calls-${name}-${username}.png`), fullPage: true }).catch(() => {});
+        await page.screenshot({ path: join(ARTIFACTS, `call-${name}-${label}.png`), fullPage: true }).catch(() => {});
     }
 });
 
 afterAll(async () => {
     for (const [index, context] of contexts.entries()) {
-        await context.tracing.stop({ path: join(ARTIFACTS, `trace-calls-${index}.zip`) }).catch(() => {});
+        await context.tracing.stop({ path: join(ARTIFACTS, `trace-call-${index}.zip`) }).catch(() => {});
         await context.close().catch(() => {});
     }
     await browser?.close();
     await server.closeDatabase().catch(() => {});
 }, 120_000);
 
-describe("a call answered or joined shows everybody at once", () => {
-    it("a. Una calls Vic, Vic answers from the card: both see both tiles within a second, the sound after", async () => {
-        const channel = seed.channels.callDirect;
-        const una = await as("una");
-        const vic = await as("vic");
-        // Vic is somewhere else in Polaris, so the call reaches him as the card.
-        await vic.goto("/chat");
-        await session.openChat(una, channel);
+describe.skipIf(!CALL_SERVER)("an end-to-end encrypted call between devices", () => {
+    it("a-c. answered with video, joined mid-call by a phone, then switched to the phone: encrypted and decoding throughout", async () => {
+        const channel = seed.channels.call;
+        const cal = await device("cal", "cal");
+        const dan = await device("dan-desk", "dan");
+        await session.openChat(cal, channel);
+        await session.openChat(dan, channel);
+        // The conversation is sealed before the call, so the call can be bound to its keys.
+        const tag = session.tag("ca");
+        await session.send(cal, `${tag} before the call`);
+        await session.seen(dan, `${tag} before the call`, 30_000);
 
-        await una.getByRole("button", { name: WORDS.startCall, exact: true }).first().click();
-        // The caller's own room is there while it rings.
-        await tile(una, WORDS.you)
-            .waitFor({ state: "visible", timeout: 30_000 })
-            .catch(async (error: unknown) => {
-                const alerts = await una.getByRole("alert").allTextContents().catch(() => []);
-                throw new Error(`Una's call never opened: ${await drawn(una)}; on screen: ${alerts.join(" / ")}`, { cause: error });
-            });
+        await cal.getByRole("button", { name: WORDS.startVideo, exact: true }).first().click();
+        const answer = dan.getByRole("button", { name: WORDS.joinWithVideo, exact: true });
+        await answer.first().waitFor({ state: "visible", timeout: JOIN_MS });
+        await answer.first().click();
 
-        const answer = vic.getByRole("link", { name: WORDS.answer, exact: true }).first();
-        await answer.waitFor({ state: "visible", timeout: 60_000 });
-        const pressed = Date.now();
-        await answer.click();
-        setTimeout(() => void drawn(vic).then((now) => console.log(`[calls] Vic 300 ms after answering: ${now}`)), 300);
-        await vic.waitForURL((url) => url.pathname === `/chat/c/${channel}`, { timeout: 30_000 });
-        const opened = Date.now();
-
-        // Vic: himself and Una, from the moment the conversation opens.
-        const vicShown = await allShown(vic, [WORDS.you, "Una"], opened);
-        // Una: Vic arrives on her screen once his seat exists.
-        const unaShown = await allShown(una, [WORDS.you, "Vic"], pressed);
-        console.log(
-            `[calls] answer -> conversation ${opened - pressed} ms; conversation -> both tiles on Vic ${vicShown} ms; answer -> Vic on Una ${unaShown} ms`
-        );
-        expect(vicShown, "Vic sees himself and Una within a second of the conversation opening").toBeLessThanOrEqual(SHOWN_MS);
-        expect(unaShown, "Una sees Vic within a second of his answer reaching the conversation").toBeLessThanOrEqual(
-            SHOWN_MS + (opened - pressed)
-        );
-
-        // The media comes after, and the faces stop saying they are connecting.
-        await Promise.all([soundAttached(vic), soundAttached(una)]);
-        for (const page of [una, vic]) {
+        for (const [page, who] of [
+            [cal, "Cal"],
+            [dan, "Dan"]
+        ] as const) {
+            // Bound once the leader has wrapped for everybody at one epoch, which may take an exchange.
+            let last = "";
             await expect
-                .poll(() => page.locator('[data-call-tile="connecting"]').count(), { timeout: MEDIA_MS })
-                .toBe(0);
+                .poll(
+                    async () => {
+                        const hint = (await lockOf(page)).hint;
+                        const epochs = await announcedEpochs();
+                        if (epochs !== last) console.log(`${who}: lock "${hint === WORDS.boundHint ? "bound" : hint === WORDS.onHint ? "on" : hint}", announced epochs ${epochs}`);
+                        last = epochs;
+                        return hint;
+                    },
+                    { timeout: 30_000, interval: 500, message: `${who}: the call bound to the conversation's own keys` }
+                )
+                .toBe(WORDS.boundHint);
         }
-        // Nobody vanished on the way: each still holds the other.
-        await expect(tile(vic, "Una").isVisible()).resolves.toBe(true);
-        await expect(tile(una, "Vic").isVisible()).resolves.toBe(true);
+        await decodes(cal, "Cal sees Dan");
+        await session.uxShot(cal, "call-lock-desktop");
+        await decodes(dan, "Dan sees Cal");
+        await tracksEncrypted(2);
 
-        await leave(vic);
-        await leave(una);
-    });
-
-    it("b. Wes joins a group call Una and Vic are in: everybody is there on arrival", async () => {
-        const channel = seed.channels.callGroup;
-        const una = await as("una");
-        const vic = await as("vic");
-        const wes = await as("wes");
-        await vic.goto("/chat");
-        await session.openChat(una, channel);
-
-        await una.getByRole("button", { name: WORDS.startCall, exact: true }).first().click();
-        const answer = vic.getByRole("link", { name: WORDS.answer, exact: true }).first();
-        await answer.waitFor({ state: "visible", timeout: 60_000 });
-        await answer.click();
-        await allShown(una, [WORDS.you, "Vic"], Date.now());
-        await allShown(vic, [WORDS.you, "Una"], Date.now());
-        await Promise.all([soundAttached(vic), soundAttached(una)]);
-
-        // Wes opens the group and sees the call running with both of them in it.
-        await session.openChat(wes, channel);
-        const join = wes.getByRole("button", { name: WORDS.join, exact: true }).first();
-        await join.waitFor({ state: "visible", timeout: 60_000 });
-        await expect.poll(async () => (await wes.getByText("Vic").count()) > 0 && (await wes.getByText("Una").count()) > 0, { timeout: 30_000 }).toBe(true);
-
-        await join.click();
-        // From the press having landed: the click itself waits for the button
-        // to be still, which is the test's time, not the screen's.
-        const pressed = Date.now();
-        setTimeout(() => void drawn(wes).then((now) => console.log(`[calls] Wes 300 ms after joining: ${now}`)), 300);
-        const wesShown = await allShown(wes, [WORDS.you, "Una", "Vic"], pressed);
-        console.log(`[calls] join -> everybody on Wes ${wesShown} ms`);
-        expect(wesShown, "Wes sees himself, Una and Vic within a second of pressing Join").toBeLessThanOrEqual(SHOWN_MS);
-
-        // And the two already there see him arrive.
-        await allShown(una, ["Wes"], pressed);
-        await allShown(vic, ["Wes"], pressed);
-        await soundAttached(wes);
+        // b. Dan's phone joins mid-call.
+        const phone = await device("dan-phone", "dan", true);
+        await session.openChat(phone, channel);
+        await phone.getByRole("button", { name: WORDS.joinCall }).first().click();
+        // Encrypted once its key arrives: bound when it joined the group on
+        // opening, exchanged between the people in the call otherwise.
         await expect
-            .poll(() => wes.locator('[data-call-tile="connecting"]').count(), { timeout: MEDIA_MS })
-            .toBe(0);
-        await expect(tile(wes, "Una").isVisible()).resolves.toBe(true);
-        await expect(tile(wes, "Vic").isVisible()).resolves.toBe(true);
-
-        await leave(wes);
-        await leave(vic);
-        await leave(una);
-    });
+            .poll(async () => [WORDS.boundHint, WORDS.onHint].includes((await lockOf(phone)).hint), { timeout: 30_000, interval: 500, message: "the phone's lock" })
+            .toBe(true);
+        console.log(`Phone: lock "${(await lockOf(phone)).hint === WORDS.boundHint ? "bound" : "on"}", announced epochs ${await announcedEpochs()}`);
+        // Joining a running call opens no camera (channel-header.tsx): the
+        // phone turns its own on, so there is a picture of it for Cal to decode.
+        await phone.getByRole("button", { name: WORDS.cameraOn, exact: true }).first().click();
+        // b-c. One seat per account: the phone joining takes Dan's place in the
+        // call from the computer (the switch), under the key drawn for it.
+        await decodes(phone, "Dan's phone sees Cal");
+        await decodes(cal, "Cal sees Dan's phone");
+        await session.uxShot(phone, "call-lock-phone");
+        await tracksEncrypted(2);
+    }, 900_000);
 });

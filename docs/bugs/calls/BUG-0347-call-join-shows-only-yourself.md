@@ -110,7 +110,7 @@ The owner still saw only their own tile on joining.
 - `test/chat/call-known-roster.test.ts`, `test/chat/call-roster-sync.test.ts`,
   `test/chat/call-answer-allowed.test.ts` and
   `test/chat/call-room-fallback.test.tsx`.
-- `test/e2e/chat-e2ee/calls.e2e.ts`, in the two-browser chat workflow against a
+- `test/e2e/chat-e2ee/call-join.e2e.ts`, in the two-browser chat workflow against a
   real call server: answering from the card and joining a running group call.
 
 ### Not verified

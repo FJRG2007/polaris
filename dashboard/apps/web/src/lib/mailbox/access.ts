@@ -84,6 +84,8 @@ export const ACCOUNT_COLUMNS = {
     answerReceipts: true,
     cleanLinks: true,
     signatureAuto: true,
+    signatureFormat: true,
+    signatureHtml: true,
     securityKeepMinutes: true,
     spamFilter: true,
     trashKeepDays: true,

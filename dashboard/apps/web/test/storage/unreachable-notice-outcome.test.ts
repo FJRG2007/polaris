@@ -78,6 +78,13 @@ describe("the unreachable notice", () => {
         expect(said().body).toContain("It answers at 10.0.1.129, but would not take the file");
     });
 
+    it("says it was slow, not to check the sign-in, when it timed out and answers again", async () => {
+        outcome = { kind: "answering", address: "10.0.1.129" };
+        await alert.reportStorageUnreachable({ id: ID, name: "Office NAS", stalled: true });
+        expect(said().body).toContain("it answers at 10.0.1.129, but took too long to take the file");
+        expect(said().body).not.toMatch(/sign-in/);
+    });
+
     it("names the device that holds the address when the storage is not found elsewhere", async () => {
         outcome = { kind: "impostor", address: "10.0.1.129", label: "DESKTOP-7" };
         await alert.reportStorageUnreachable({ id: ID, name: "Office NAS" });
