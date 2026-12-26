@@ -831,10 +831,12 @@ export function PolarChat({
     // every check a typed one does; one it refuses stays typed, nothing lost, and
     // one edited while it waited is the person's again.
     useEffect(() => {
-        if (toSend === null || providers === null || !reopened) return;
+        // Sent before a model was chosen, the composer's form drops it without
+        // a word and the person has to press Enter for it.
+        if (toSend === null || providers === null || !reopened || !choice) return;
         setToSend(null);
         if (input === toSend) textarea.current?.form?.requestSubmit();
-    }, [toSend, providers, reopened]);
+    }, [toSend, providers, reopened, choice]);
     const threadKey = scopedThreadKey(chatScope);
     const drawerButton = useRef<HTMLButtonElement>(null);
     // On a narrow full page the chat list opens from the top bar's menu button,

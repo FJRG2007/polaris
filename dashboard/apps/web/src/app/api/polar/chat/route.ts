@@ -32,7 +32,7 @@ import { chatHooks, withChatHooks } from "@/lib/polar/user-hooks/chat";
 import { NO_OUTCOME, type HookOutcome } from "@/lib/polar/user-hooks/outcome";
 import { resolveDisplayPreferencesFor } from "@/lib/display-prefs-service";
 import { isTimeZone } from "@/lib/polar/zones";
-import { ACTING_TOOLS, asksForAutomation, AUTOMATION_TOOLS } from "@/lib/polar/automation-request";
+import { ACTING_TOOLS, asksForAutomation, AUTOMATION_TOOLS, SEARCH_TOOLS } from "@/lib/polar/automation-request";
 import { polarUiTools, RENDER_UI_ENTRY } from "@/lib/polar/ui-tool";
 import { RENDER_UI_TOOL, wantsLayout } from "@/lib/polar/ui-tree";
 import {
@@ -825,7 +825,7 @@ export async function POST(request: Request): Promise<Response> {
         const loaded = boundedLoad(found, used);
         if (building) for (const name of AUTOMATION_TOOLS) loaded.add(name);
         return activeToolNames(catalog, always, loaded).filter(
-            (name) => !(building && ACTING_TOOLS.has(name))
+            (name) => !(building && (ACTING_TOOLS.has(name) || SEARCH_TOOLS.has(name)))
         ) as (keyof typeof tools & string)[];
     };
     // A tool that throws is told apart from the provider failing (`tool-failure.ts`).

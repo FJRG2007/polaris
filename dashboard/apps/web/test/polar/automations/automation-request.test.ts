@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { drawnLists } from "@/lib/polar/tool-results";
 import { autoRoute, turnSignals } from "@/lib/polar/automatic";
-import { ACTING_TOOLS, asksForAutomation } from "@/lib/polar/automation-request";
+import { ACTING_TOOLS, asksForAutomation, SEARCH_TOOLS } from "@/lib/polar/automation-request";
 
 describe("asksForAutomation", () => {
     it("knows a request to build one, in both languages", () => {
@@ -36,6 +36,8 @@ describe("asksForAutomation", () => {
         expect(autoRoute({ ...signals, builds: true })).toBe("reasoning");
         expect(ACTING_TOOLS.has("places_devices_switch")).toBe(true);
         expect(ACTING_TOOLS.has("automations_create")).toBe(false);
+        // Mail and tasks are not read to build one.
+        expect(SEARCH_TOOLS.has("polaris_search")).toBe(true);
     });
 });
 
