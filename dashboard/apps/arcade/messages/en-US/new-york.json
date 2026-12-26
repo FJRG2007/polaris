@@ -220,7 +220,19 @@
         "padAim": "Aim",
         "padFire": "Fire",
         "padReload": "Reload",
-        "padWeapon": "Change weapon"
+        "padWeapon": "Change weapon",
+        "shape": {
+            "cross": "Cross",
+            "circle": "Circle",
+            "square": "Square",
+            "triangle": "Triangle"
+        },
+        "position": {
+            "up": "Top",
+            "down": "Bottom",
+            "left": "Left side",
+            "right": "Right"
+        }
     },
     "menu": {
         "title": "Paused",

@@ -35,6 +35,7 @@ const { accessibilityEntries, alreadyLinked, apkNameOf, batteryWhitelisted, conn
     await import(
     "../../src/main/tv-install"
 );
+const { githubApi } = await import("../../src/main/release-lookup");
 
 const CNXN = 0x4e584e43;
 const AUTH = 0x48545541;
@@ -408,6 +409,19 @@ describe("finding the release", () => {
         expect(apkNameOf("home-key")).toBe("polaris-tv-home-key.apk");
         expect(await latestApk("home-key")).toMatchObject({ version: "1.2.3" });
         expect(asked).toContain("https://files.example/home-key/apk");
+    });
+
+    it("finds the newest TV release by its tag when the API refuses", async () => {
+        githubApi.reset();
+        vi.stubGlobal("fetch", async (url: string) => {
+            if (url.startsWith("https://api.github.com/")) return new Response("", { status: 403 });
+            if (url.endsWith("/git-upload-pack")) return new Response(`${"c".repeat(40)} refs/tags/tv-v1.2\n${"c".repeat(40)} refs/tags/tv-v1.10\n0000`);
+            if (url.endsWith("/tv-v1.10/SHA256SUMS")) return new Response(`${digest}  polaris-tv.apk\n`);
+            if (url.endsWith("/tv-v1.10/polaris-tv.apk")) return new Response(apk);
+            return new Response("", { status: 404 });
+        });
+        expect(await latestApk()).toMatchObject({ version: "1.10" });
+        githubApi.reset();
     });
 
     it("reports the Home key edition unreleased when the newest release lacks it", async () => {

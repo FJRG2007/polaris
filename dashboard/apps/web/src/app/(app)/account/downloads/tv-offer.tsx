@@ -89,12 +89,14 @@ const STEPS = new Set([
 ]);
 const RUNGS = new Set([
     "home",
+    "stock-home",
+    "setup-wizard",
     "secure-settings",
     "notification-listener",
     "install-packages",
     "battery"
 ]);
-const CONTROL_STATES = new Set(["got", "refused", "skipped"]);
+const CONTROL_STATES = new Set(["got", "refused", "skipped", "kept", "restored"]);
 
 /** The levels this page can name; one a newer app added is left out rather than shown as a raw code. */
 function knownControl(control: readonly DesktopTvControl[]): DesktopTvControl[] {
