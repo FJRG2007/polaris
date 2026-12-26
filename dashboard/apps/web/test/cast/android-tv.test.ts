@@ -10,6 +10,7 @@ import { resolve } from "node:path";
 import {
     ANDROID_APPS,
     ANDROID_KEYS,
+    androidScreenName,
     POLARIS_TV_APP,
     pairing,
     pairingSecret,
@@ -197,5 +198,17 @@ describe("vocabulary", () => {
         expect(gradle).toContain(`getOrElse('${POLARIS_TV_APP.pkg}')`);
         expect(POLARIS_TV_APP.link).toBe(`market://launch?id=${POLARIS_TV_APP.pkg}`);
         expect(ANDROID_APPS.some((app) => app.pkg === POLARIS_TV_APP.pkg)).toBe(false);
+    });
+});
+
+describe("the screen a TV has in front", () => {
+    it("names the screensaver and the home screen instead of their packages", () => {
+        expect(androidScreenName("com.google.android.apps.tv.dreamx")).toBe("Screensaver");
+        expect(androidScreenName("com.google.android.apps.tv.launcherx")).toBe("Home screen");
+    });
+
+    it("keeps the package of an app nothing names", () => {
+        expect(androidScreenName("org.example.player")).toBe("org.example.player");
+        expect(androidScreenName("constructor")).toBe("constructor");
     });
 });
