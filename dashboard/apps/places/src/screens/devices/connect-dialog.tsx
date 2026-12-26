@@ -69,6 +69,7 @@ import {
     justCompleted
 } from "@polaris/ui";
 import { FoundUnits } from "./found-units";
+import { LgSpeakers } from "./lg-speakers";
 import { usePlacesT } from "../use-places-t";
 import { MatterScan } from "../matter-scan";
 import { AddressInput } from "./address-input";
@@ -330,9 +331,15 @@ export function ConnectDialog({
     reconnect,
     start = null,
     onClose,
-    onConnected
+    onConnected,
+    accounts = [],
+    onAdded = () => undefined
 }: {
     open: boolean;
+    /** The house's connections, so a speaker already added is not offered. */
+    accounts?: readonly DeviceAccountView[];
+    /** A speaker added from inside the dialog, which stays open. */
+    onAdded?: (result: Connected) => void;
     /** The way in to open on rather than the list of makes: the one a failing
      *  account is being switched to. */
     start?: string | null;
@@ -1416,6 +1423,10 @@ export function ConnectDialog({
                                         }
                                     />
                                 ))}
+
+                            {!pairing && connection?.id === "lg-thinq" && (
+                                <LgSpeakers accounts={accounts} onAdded={onAdded} />
+                            )}
 
                             {!pairing &&
                                 !choosing &&
