@@ -5,7 +5,7 @@
  * view in every follow camera and pauses only when the browser takes it away.
  */
 
-import * as THREE from "three/webgpu";
+import * as THREE from "../../../arcade/node_modules/three/build/three.webgpu.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { WEAPONS, createWeaponState } from "../../../arcade/game/new-york/engine/weapons.js";
