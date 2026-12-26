@@ -61,6 +61,7 @@ export const OUTSIDE_APP_PREFIXES: readonly string[] = [
     "/edge",
     "/f",
     "/forms",
+    "/h",
     "/hospitality-link",
     "/k",
     "/launcher",
