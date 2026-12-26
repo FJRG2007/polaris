@@ -95,6 +95,11 @@
             "alone": "Nobody else is in the call yet.",
             "reconnecting": "Reconnecting...",
             "screenOf": "{name}'s screen"
+        },
+        "place": {
+            "none": "This TV is not running Polaris TV on your account.",
+            "install": "Get Polaris TV",
+            "open": "Open Polaris TV"
         }
     }
 }

@@ -30,6 +30,7 @@ import type { AccountNetwork } from "../../lib/network-details";
 import { DeviceDialog } from "./device-dialog";
 import { LightGroups } from "./light-groups";
 import { ConnectDialog, type Connected } from "./connect-dialog";
+import { LgSpeakers } from "./lg-speakers";
 import { NukiLocalDialog } from "./nuki-local-dialog";
 import { RoomsDialog } from "./rooms-dialog";
 import { AccountOptionsDialog } from "./account-options-dialog";
@@ -592,6 +593,8 @@ export function DevicesView({
             open={connecting || reconnecting !== null}
             reconnect={reconnecting}
             start={startOn}
+            accounts={accounts}
+            onAdded={take}
             onClose={closeConnect}
             onConnected={settleConnection}
         />
@@ -715,6 +718,12 @@ export function DevicesView({
                 />
             )}
 
+            {onAccounts &&
+                canManage &&
+                accounts.some(
+                    (each) => each.connection === "lg-thinq" && each.deviceCount === 0
+                ) && <LgSpeakers accounts={accounts} onAdded={take} quiet />}
+
             {!onAccounts && accountShown && (
                 <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
                     <span className="min-w-0 truncate font-medium" title={accountShown.label}>
@@ -804,6 +813,25 @@ export function DevicesView({
                                     {t("devicesView.reconnect")}
                                 </Button>
                             )}
+                            {/* Refused, holding nothing, and another of the same
+                                kind works: a leftover to delete. */}
+                            {canManage &&
+                                account.status === "unauthorized" &&
+                                own.length === 0 &&
+                                accounts.some(
+                                    (other) =>
+                                        other.id !== account.id &&
+                                        other.connection === account.connection &&
+                                        other.status === "ok"
+                                ) && (
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        onClick={() => setDisconnecting(account)}
+                                    >
+                                        {t("devicesView.disconnectTitle")}
+                                    </Button>
+                                )}
                             {/* A plan extended at the maker, or a cloud back
                                 up, is noticed by the next background read;
                                 this is that read now, for somebody who has

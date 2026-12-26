@@ -652,10 +652,10 @@
         "templates": {
             "button": "Desde una plantilla",
             "names": {
-                "legal-updates": "Avisos legales",
-                "mailing-lists": "Listas de correo",
-                "auto-replies": "Respuestas automáticas",
-                "failed-ci": "Fallos de GitHub"
+                "legal-updates": "Avisos legales a la papelera",
+                "mailing-lists": "Archivar listas de correo",
+                "auto-replies": "Leer y archivar respuestas automáticas",
+                "failed-ci": "Fallos de GitHub a la papelera"
             },
             "hints": {
                 "legal-updates": "Políticas de privacidad y términos nuevos, a la papelera.",

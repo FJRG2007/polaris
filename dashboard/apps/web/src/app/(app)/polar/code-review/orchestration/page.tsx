@@ -1,4 +1,4 @@
-import { PageHeader } from "@polaris/ui";
+import { settingType } from "@polaris/ui";
 import { requirePermission } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
 import { OrchestrationView } from "./orchestration-view";
@@ -13,10 +13,7 @@ export default async function AgentOrchestrationPage() {
 
     return (
         <>
-            <PageHeader
-                title={t("pages.orchestrationTitle")}
-                description={t("pages.orchestration")}
-            />
+            <p className={settingType.hint}>{t("pages.orchestration")}</p>
             <OrchestrationView overview={overview} />
         </>
     );

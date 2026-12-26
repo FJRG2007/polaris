@@ -6,7 +6,7 @@
  */
 
 import { readPoll } from "@/lib/poll-fetch";
-import type * as agentsActionsModule from "@/app/(app)/automations/code-review/actions";
+import type * as agentsActionsModule from "@/app/(app)/polar/code-review/agent-actions";
 
 type Answer<F extends (...args: never[]) => Promise<unknown>> = Awaited<ReturnType<F>>;
 
