@@ -748,6 +748,11 @@ vi.mock("@/app/(app)/polar/code-review/agent-polls", () => ({
         () => import("@/app/(app)/polar/code-review/agent-actions"),
         "repoModelChoicesAction",
         0
+    ),
+    reviewRuns: forward(
+        () => import("@/app/(app)/polar/code-review/agent-actions"),
+        "listReviewRunsAction",
+        1
     )
 }));
 

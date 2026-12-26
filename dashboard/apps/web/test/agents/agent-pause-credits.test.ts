@@ -53,6 +53,7 @@ function failedRun(failureKind: string) {
         issueNumber: null,
         prNumber: 3,
         startedById: null,
+        createdAt: new Date("2026-01-02T00:00:00.000Z"),
         parentRunId: null,
         prompt: "A pull request",
         repo: {
@@ -101,6 +102,17 @@ describe("running out of credit", () => {
         const outcome = await considerFallback("run-1");
         expect(outcome.runId).toBe("next");
         expect(pauseAgentRuns).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["goes on down the chain for a run pressed for during a pause", "2026-01-01", true],
+        ["leaves a run from before the pause to the pause", "2026-01-03", false]
+    ])("%s", async (_what, paused, byHand) => {
+        state.held = { reason: "credits", since: `${paused}T00:00:00.000Z` };
+        state.chain = ["openrouter/model", "anthropic/model"];
+        state.run = failedRun("provider-billing");
+        await considerFallback("run-1");
+        expect(dispatchRun).toHaveBeenCalledWith(expect.objectContaining({ byHand }));
     });
 
     it("pauses when no model left in the chain has a usable provider key", async () => {

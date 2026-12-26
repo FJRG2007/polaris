@@ -23,7 +23,9 @@ type ImageLoader = ReturnType<typeof import("@polaris/genoffice-slides/images").
  * Loaded across the whole deck rather than per page: a template's logo is on
  * every page, and the alternative is decoding it again on each one.
  */
-export function useDeckImages(slides: readonly RenderSlide[] | null): Map<string, HTMLImageElement> {
+export function useDeckImages(
+    slides: readonly RenderSlide[] | null
+): Map<string, HTMLImageElement> {
     const [images, setImages] = useState<Map<string, HTMLImageElement>>(new Map());
 
     useEffect(() => {

@@ -288,7 +288,12 @@
 
                 // The same move lib/local-address.ts makes: signed in with a ticket,
                 // a plain visit to the same page without one.
+                // Once: a second probe that lands while the first move is under way
+                // would post the same single-use ticket again.
+                var movedAway = false;
                 function move(origin) {
+                    if (movedAway) return;
+                    movedAway = true;
                     // Where it came from rides in the fragment (never sent to a server),
                     // so the page there goes back by itself once this address answers
                     // again: the same marker lib/local-address.ts moveFragment writes.

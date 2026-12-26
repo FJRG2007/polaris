@@ -40,6 +40,12 @@ export function polarSystemPrompt(
         .join("\n\n");
 }
 
+/** The person's time zone, so "at 8" and "tonight" mean their clock. Its own
+ *  line, after the fixed prompt: it changes only when they move. */
+export function timeZoneLine(zone: string): string {
+    return `The person's time zone is ${zone}. Times they give are in it, and times you write for them are too.`;
+}
+
 /** How an answer asked again from its row should change. */
 export const POLAR_REFINES = ["longer", "shorter"] as const;
 export type PolarRefine = (typeof POLAR_REFINES)[number];

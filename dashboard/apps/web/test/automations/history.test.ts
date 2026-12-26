@@ -230,13 +230,13 @@ describe("runs list, one run, running again", () => {
         const first = await history.listRuns(actor, shelf);
         expect(first.rows).toHaveLength(core.AUTOMATION_LIMITS.runsPage);
         expect(first.next).not.toBeNull();
-        const second = await history.listRuns(actor, shelf, undefined, { cursor: first.next! });
+        const second = await history.listRuns(actor, shelf, { cursor: first.next! });
         expect(second.rows).toHaveLength(4);
         expect(second.next).toBeNull();
         const ids = [...first.rows, ...second.rows].map((row) => row.id);
         expect(new Set(ids).size).toBe(54);
         expect(first.rows[0]!.queuedAt > first.rows[1]!.queuedAt).toBe(true);
-        const failed = await history.listRuns(actor, shelf, undefined, { filter: "failed" });
+        const failed = await history.listRuns(actor, shelf, { status: "failures" });
         expect(failed.rows).toEqual([]);
     });
 
