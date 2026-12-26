@@ -227,6 +227,9 @@ describe("DnsBlockerView today", () => {
         });
         await shown(DnsLogSection);
         fireEvent.click(await screen.findByRole("button", { name: "Force the Polaris filter" }));
+        // Every device's DNS changes, so it is asked first.
+        expect(forceDnsAction).not.toHaveBeenCalled();
+        fireEvent.click(await screen.findByRole("button", { name: "Force the filter" }));
         await waitFor(() =>
             expect(forceDnsAction).toHaveBeenCalledWith({
                 routerId: "r1",

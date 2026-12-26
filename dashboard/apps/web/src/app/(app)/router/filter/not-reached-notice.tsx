@@ -13,12 +13,15 @@ import { Button, CopyButton } from "@polaris/ui";
 import { dnsFilterRouteAction } from "./actions";
 import { useEffect, useState, useTransition } from "react";
 import { useDnsBlocker } from "./dns-blocker-context";
+import { useConfirm } from "@/components/confirm-dialog";
 import { forceDnsAction } from "../equipment/ip-actions";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { notReached, type FilterReach } from "@/lib/dns-blocker/not-reached";
 
 export function FilterNotReachedNotice({ onForced }: { onForced: () => void }) {
     const t = useTranslations("dnsBlocker");
+    const words = useTranslations("router");
+    const [confirm, confirmElement] = useConfirm();
     const address = useDnsBlocker().status?.address ?? null;
     const [reach, setReach] = useState<FilterReach | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -44,7 +47,16 @@ export function FilterNotReachedNotice({ onForced }: { onForced: () => void }) {
     const found = reach ? notReached(reach) : null;
     if (!found || (found.kind === "address" && !address)) return null;
 
-    const force = (routerIds: readonly string[]) =>
+    // Every device's DNS changes: asked first, as on the router's DNS screen.
+    const force = async (routerIds: readonly string[]) => {
+        const yes = await confirm({
+            title: words("ipServices.forceFilter.confirmTitle"),
+            description: words("ipServices.forceFilter.confirmBody"),
+            confirmLabel: words("ipServices.forceFilter.confirm")
+        });
+        if (yes) forceNow(routerIds);
+    };
+    const forceNow = (routerIds: readonly string[]) =>
         startForcing(async () => {
             setError(null);
             for (const routerId of routerIds) {
@@ -85,7 +97,7 @@ export function FilterNotReachedNotice({ onForced }: { onForced: () => void }) {
                         className="ms-auto shrink-0"
                         variant="secondary"
                         disabled={forcing}
-                        onClick={() => force(found.routerIds)}
+                        onClick={() => void force(found.routerIds)}
                     >
                         {forcing ? <Loader2 className="size-4 shrink-0 animate-spin" /> : null}
                         {t("notReached.force")}
@@ -96,6 +108,7 @@ export function FilterNotReachedNotice({ onForced }: { onForced: () => void }) {
                     </Button>
                 )}
             </div>
+            {confirmElement}
             {error ? (
                 <p role="alert" className="text-sm text-danger-ink">
                     {error}
