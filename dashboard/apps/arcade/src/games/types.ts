@@ -7,6 +7,12 @@ export interface GameDefinition {
     /** Whether people in a call can play it together. */
     readonly multiplayer: boolean;
     /**
+     * A party game: the app's own screens (`screens/party`) rather than a page
+     * in a frame, played on a shared screen with phones, online, on one device
+     * or against the computer.
+     */
+    readonly party?: "quiz" | "three" | "four" | "sea";
+    /**
      * Rooms: opened from the game's own page and joined by a code, an invite
      * or the public list, and how many may play in one. Declaring it is all a
      * game does to have them; a game without it shows nothing of rooms.

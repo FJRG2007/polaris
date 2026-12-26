@@ -33,7 +33,8 @@ const config: Config = {
         "../hospitality/src/**/*.{ts,tsx}",
         "../translate/src/**/*.{ts,tsx}",
         "../security-scans/src/**/*.{ts,tsx}",
-        "../cloud-servers/src/**/*.{ts,tsx}"
+        "../cloud-servers/src/**/*.{ts,tsx}",
+        "../arcade/src/**/*.{ts,tsx}"
     ]
 };
 

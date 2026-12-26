@@ -78,6 +78,7 @@ export const POLARIS_ROUTE_ROOTS: readonly string[] = [
     "p",
     "pdfjs",
     "places",
+    "play",
     "polar",
     "polaris-fingerprint.js",
     "polaris-mark-128.png",

@@ -83,6 +83,7 @@ export const TOKEN_PATH_PREFIXES = [
     "hospitality-link",
     "k",
     "m",
+    "play",
     "n",
     "od",
     "p",

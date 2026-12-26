@@ -539,6 +539,7 @@ model User {
 
     // The @ picker in a large room walks people in name order up to its limit.
     @@index([name])
+    arcadeQuizzes ArcadeQuiz[]
 }
 
 // What somebody last searched for, so the panel opens on their own work.
@@ -20585,6 +20586,21 @@ model ArcadeInvite {
 
     @@id([sessionId, userId])
     @@index([userId, expiresAt])
+}
+
+// A quiz somebody saved in Games, to run again. Its questions, with their
+// options, right answers and images, are one document read and written whole.
+model ArcadeQuiz {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    ownerId   String   @db.Uuid
+    title     String
+    questions Json
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+    @@index([ownerId, updatedAt])
 }
 
 // One person in a session. Playing while `seenAt` is within a pass's life
