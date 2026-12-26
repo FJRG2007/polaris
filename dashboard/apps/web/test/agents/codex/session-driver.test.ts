@@ -36,6 +36,7 @@ function harness(options: {
     const started: (readonly string[])[] = [];
     const drafts: (readonly [string, string] | "end")[] = [];
     const ended: string[] = [];
+    const failures: string[] = [];
     const deps: CodexDriverDeps = {
         session: async () => ({
             workdir: "/work",
@@ -65,6 +66,9 @@ function harness(options: {
         turnEnded: async (id) => {
             ended.push(id);
         },
+        turnFailed: async (_id, message) => {
+            failures.push(message);
+        },
         touch: () => undefined,
         drafts: () => ({ set: (id, text) => drafts.push([id, text]), end: () => drafts.push("end") }),
         log: () => undefined,
@@ -72,7 +76,7 @@ function harness(options: {
         sleep: (ms) => new Promise((resolve) => setTimeout(resolve, Math.min(ms, 10)))
     };
     const driver = new CodexSessionDriver("session-1", deps);
-    return { driver, pipe, rows, events, asked, vendorIds, started, drafts, ended };
+    return { driver, pipe, rows, events, asked, vendorIds, started, drafts, ended, failures };
 }
 
 async function until(check: () => boolean, ms = 8_000): Promise<void> {
@@ -302,11 +306,13 @@ describe("CodexSessionDriver against a fake app-server on stdio", () => {
     });
 
     it("reports a failed turn in Polaris's words", async () => {
-        const { driver, events } = harness();
+        const { driver, events, failures } = harness();
         await driver.prompt("break");
         await until(() => !driver.busy);
         await driver.settled();
         expect(events.at(-1)).toEqual({ kind: "turn.failed", detail: FAILURE_SENTENCES.usage, subject: "" });
+        // Codex's own words reach the account rotation.
+        await until(() => failures.length === 1);
         driver.close();
     });
 

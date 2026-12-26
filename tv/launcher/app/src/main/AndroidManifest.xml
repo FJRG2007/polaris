@@ -159,6 +159,9 @@
             android:name=".PolarisActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".HouseActivity"
+            android:exported="false" />
         <!-- What the linked account sends this TV to show (ShowInbox). -->
         <activity
             android:name=".ShowActivity"
@@ -293,6 +296,12 @@
         <receiver
             android:name=".UpdateStatusReceiver"
             android:exported="false" />
+
+        <!-- The periodic look for a newer build (AutoUpdate). -->
+        <service
+            android:name=".UpdateJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <service
             android:name=".InputKeyService"
