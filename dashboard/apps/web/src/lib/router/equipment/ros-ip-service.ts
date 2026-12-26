@@ -17,7 +17,8 @@ import type { Transport } from "./transport";
 import { X509Certificate } from "node:crypto";
 import { storedPlan } from "./network-service";
 import { readClients } from "./clients/service";
-import { findRouter, routerOf } from "./service";
+import { findRouter, listEquipment, routerOf } from "./service";
+import type { FilterReach } from "@/lib/dns-blocker/not-reached";
 import { RouterOsError, type RouterOs, type RosRecord } from "./routeros";
 
 export type IpRefusalCode =
@@ -178,6 +179,36 @@ export async function readDns(
             filterPaused: sent.paused
         },
         authorities: dns.hasTrustedAuthorities(certificates)
+    };
+}
+
+/** Whether any managed router already sends DNS to the filter, and which ones could. */
+export async function readFilterReach(transport?: Transport): Promise<FilterReach> {
+    const kept = (await listEquipment()).filter((one) => one.kind === "routeros");
+    const read = await Promise.all(
+        kept.map(async ({ id }) => {
+            try {
+                const router = await open(id, transport);
+                const [networks, nat, supported] = await Promise.all([
+                    lanOf(router, id),
+                    router.list("/ip/firewall/nat", NAT_FIELDS, { chain: "dstnat" }),
+                    watchesFilter(router)
+                ]);
+                const forced = dns.filteredNetworks(nat).ids.length > 0;
+                return { id, supported, forced, networks: networks.length };
+            } catch (error) {
+                console.error("polaris: a router's DNS forcing could not be read:", error);
+                return null;
+            }
+        })
+    );
+    const answered = read.filter((one) => one !== null);
+    return {
+        forced: answered.some((one) => one.forced),
+        routers: answered
+            .filter((one) => one.networks > 0)
+            .map(({ id, supported }) => ({ id, supported })),
+        unread: answered.length < kept.length
     };
 }
 
