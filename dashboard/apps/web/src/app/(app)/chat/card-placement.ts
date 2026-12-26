@@ -9,6 +9,8 @@
  * buttons, which are the part anybody opened it for.
  */
 
+import { windowControlsHeight } from "@polaris/ui";
+
 export interface Box {
     readonly left: number;
     readonly top: number;
@@ -27,20 +29,22 @@ const GAP = 8;
 const MARGIN = 8;
 
 export function placeCard(anchor: Box, card: Size, view: Size): { left: number; top: number } {
+    // The desktop app's window buttons are drawn over the top of the window.
+    const highest = windowControlsHeight() + MARGIN;
     const fitsRight = anchor.right + GAP + card.width <= view.width - MARGIN;
     const fitsLeft = anchor.left - GAP - card.width >= MARGIN;
 
     if (fitsRight || fitsLeft) {
         const left = fitsRight ? anchor.right + GAP : anchor.left - GAP - card.width;
-        return { left, top: clamp(anchor.top, MARGIN, view.height - MARGIN - card.height) };
+        return { left, top: clamp(anchor.top, highest, view.height - MARGIN - card.height) };
     }
 
     // Neither side: under it, or over it when there is more room above.
     const left = clamp(anchor.left, MARGIN, view.width - MARGIN - card.width);
     const below = anchor.bottom + GAP;
     const above = anchor.top - GAP - card.height;
-    const top = below + card.height <= view.height - MARGIN || above < MARGIN ? below : above;
-    return { left, top: clamp(top, MARGIN, view.height - MARGIN - card.height) };
+    const top = below + card.height <= view.height - MARGIN || above < highest ? below : above;
+    return { left, top: clamp(top, highest, view.height - MARGIN - card.height) };
 }
 
 /** Within the bounds, and at the low one when the two cross - a card taller than

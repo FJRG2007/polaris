@@ -10,7 +10,7 @@
  * under it is the thing to press.
  */
 
-import { cn } from "@polaris/ui";
+import { cn, windowControlsHeight } from "@polaris/ui";
 import { createPortal } from "react-dom";
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
@@ -44,7 +44,7 @@ export function placeHint(
         Math.min(button.left + button.width / 2 - width / 2, window.width - width - EDGE)
     );
     const above = button.top - GAP - hint.height;
-    const top = above >= EDGE ? above : button.bottom + GAP;
+    const top = above >= windowControlsHeight() + EDGE ? above : button.bottom + GAP;
     return { left, top };
 }
 

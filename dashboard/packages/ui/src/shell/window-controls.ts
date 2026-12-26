@@ -17,6 +17,9 @@
  */
 
 import { cn } from "../lib/cn";
+import { windowControlsHeight } from "../lib/window-controls-height";
+
+export { windowControlsHeight };
 
 /** The widths a surface is pinned to the top at. Written out in full, since
  *  Tailwind only generates the classes it finds in the source. */
@@ -92,17 +95,6 @@ type Side = "top" | "right" | "bottom" | "left";
 /** A popper's collision padding, as Radix takes it. */
 export type CollisionPadding = number | Partial<Record<Side, number>>;
 
-type WindowControlsOverlay = { visible: boolean; getTitlebarAreaRect(): { height: number; }; };
-
-/** The height of the band the desktop app's window buttons take, in px - the
- *  `--window-controls-height` the page's CSS reads, for code that positions in
- *  numbers. 0 in a browser and while the app's overlay is off. */
-export function windowControlsHeight(): number {
-    if (typeof navigator === "undefined") return 0;
-    const overlay = (navigator as { windowControlsOverlay?: WindowControlsOverlay; }).windowControlsOverlay;
-    return overlay?.visible ? Math.max(0, overlay.getTitlebarAreaRect().height) : 0;
-}
-
 /**
  * A popper's collision padding with the window buttons' band added at the top,
  * so a menu, a list or a calendar that would reach the top edge of the window
@@ -115,3 +107,16 @@ export function clearOfWindowControls(padding: CollisionPadding): CollisionPaddi
     const sides = typeof padding === "number" ? { top: padding, right: padding, bottom: padding, left: padding } : padding;
     return { ...sides, top: (sides.top ?? 0) + band };
 }
+
+/**
+ * For a popup placed by Floating UI outside Radix (the editor's `@`, `/` and
+ * `:` lists): a middleware that never lets it start inside the band. Listed
+ * last, so it applies after the popup has flipped.
+ */
+export const belowWindowControls = {
+    name: "belowWindowControls",
+    fn: ({ y }: { y: number; }): { y: number; } => {
+        const band = windowControlsHeight();
+        return { y: band === 0 ? y : Math.max(y, band + 4) };
+    }
+};
