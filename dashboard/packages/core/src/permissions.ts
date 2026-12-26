@@ -380,7 +380,7 @@ export const PERMISSION_META: Readonly<Record<Permission, PermissionMeta>> = {
     "polar.servers": { area: "Polar", label: "Use the models on this deployment's servers" },
     // Only the account's own terminals, or ones shared with it: a grant to
     // control somebody else's is never implied by this.
-    "terminal.control": { area: "Terminal", label: "Control your terminals from another device" },
+    "terminal.control": { area: "Account", label: "Control your terminals from another device" },
     "home.read": { area: "Home", app: "home", label: "Watch the cameras and read what they saw" },
     // Pointing a camera somewhere is not the same decision as being allowed to
     // look at where it already points, and neither is silencing an alert.
@@ -405,9 +405,9 @@ export const PERMISSION_META: Readonly<Record<Permission, PermissionMeta>> = {
     },
     "tasks.read": { area: "Tasks", label: "See spaces, lists and tasks" },
     "tasks.manage": { area: "Tasks", label: "Create and change tasks" },
-    "inbox.read": { area: "Inbox", label: "Read conversations" },
-    "inbox.manage": { area: "Inbox", label: "Reply and manage channels" },
-    "family.manage": { area: "Family", label: "Create and look after children's accounts" },
+    "inbox.read": { area: "Management", label: "Read conversations" },
+    "inbox.manage": { area: "Management", label: "Reply and manage channels" },
+    "family.manage": { area: "Account", label: "Create and look after children's accounts" },
     "users.manage": { area: "Management", label: "Invite people and change accounts" },
     "settings.manage": { area: "Management", label: "Change instance settings" },
     "system.manage": { area: "Management", label: "Updates, backups and maintenance" }

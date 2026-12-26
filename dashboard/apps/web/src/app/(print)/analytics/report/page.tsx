@@ -46,7 +46,7 @@ export default async function AnalyticsReportPage({
     if (!query.success) notFound();
     const isOperator = await userHasManage(user, "system.manage");
     const access = await siteAccess(user.id, isOperator, query.data.scopeType, query.data.scopeId);
-    if (!access) notFound();
+    if (!access?.canExport) notFound();
     const filters = core.parseVisitFilters(query.data.filters);
     const [view, display] = await Promise.all([
         readAnalytics(access.site, query.data.range, Date.now(), filters),

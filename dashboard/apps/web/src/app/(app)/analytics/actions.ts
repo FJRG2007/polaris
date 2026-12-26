@@ -17,8 +17,9 @@ import { requireApplicationAccess } from "@/lib/deploy-project-access";
 import { type SiteOption } from "./site-catalog";
 import { requirePermission, userHasManage } from "@/lib/session";
 import { grantedSubjects } from "@/lib/access/grants";
-import { requireAnalyticsReader } from "./reader";
-import { allows, siteAccess, type SiteAccess, type SiteLevel } from "./site-access";
+import { scopeFor } from "@polaris/auth";
+import { requireAnalyticsReader, seesPolarisSite } from "./reader";
+import { allows, siteAccess, siteScopeKey, type SiteAccess, type SiteLevel } from "./site-access";
 import * as core from "@polaris/core";
 import {
     getAnalyticsSettings,
@@ -45,7 +46,6 @@ import {
     deleteExternalSite,
     externalSiteOwner,
     firstRecorded,
-    holdsPolarisSite,
     ownedExternalSites,
     updateExternalSite
 } from "@/lib/analytics-service";
@@ -99,6 +99,8 @@ export interface AnalyticsOverview {
     readonly canShare: boolean;
     /** The site was shared with this reader. */
     readonly shared: boolean;
+    /** Whether this reader may take the numbers out. */
+    readonly canExport: boolean;
     /** Notes pinned inside the window, for the traffic chart. */
     readonly annotations: readonly annotations.AnnotationView[];
 }
@@ -113,6 +115,8 @@ export interface AnalyticsOverview {
  */
 export async function listAnalyticsSitesAction(): Promise<{ sites: SiteOption[] }> {
     const { user, lent } = await requireAnalyticsReader();
+    const limit = await scopeFor(user.id, "analytics");
+    if (limit) return { sites: await limitedSiteOptions([...limit.keys()]) };
     const held = lent ?? new Set((await grantedSubjects(user.id, "analytics.site")).keys());
     const sites: SiteOption[] = [];
     const seen = new Set<string>();
@@ -141,6 +145,29 @@ export async function listAnalyticsSitesAction(): Promise<{ sites: SiteOption[] 
         for (const row of rows) sites.push({ id: row.id, label: row.name });
     }
     return { sites: [...sites, ...external] };
+}
+
+/** The sites a limit names, as the picker lists them. Polaris's own is added by
+ *  the screens that ask `seesPolarisSite`. */
+async function limitedSiteOptions(keys: readonly string[]): Promise<SiteOption[]> {
+    const idsOf = (prefix: string) =>
+        keys.filter((key) => key.startsWith(prefix)).map((key) => key.slice(prefix.length));
+    const [services, external] = await Promise.all([
+        prisma.application.findMany({
+            where: { id: { in: idsOf("application:") } },
+            orderBy: { name: "asc" },
+            select: { id: true, name: true }
+        }),
+        prisma.analyticsSite.findMany({
+            where: { scopeType: "external", scopeId: { in: idsOf("external:") } },
+            orderBy: { name: "asc" },
+            select: { scopeId: true, name: true }
+        })
+    ]);
+    return [
+        ...services.map((row) => ({ id: row.id, label: row.name })),
+        ...external.map((row) => ({ id: row.scopeId, label: row.name, scope: "external" as const }))
+    ];
 }
 
 /** The sites run elsewhere this account owns, and the ones shared with it. */
@@ -192,11 +219,7 @@ export async function pageAnalyticsSitesAction(
         scope: site.scope ?? "application"
     }));
     const isOperator = await userHasManage(user, "system.manage");
-    const seesPolaris =
-        isOperator ||
-        (await holdsPolarisSite(
-            new Set((await grantedSubjects(user.id, "analytics.site")).keys())
-        ));
+    const seesPolaris = await seesPolarisSite(user.id, isOperator);
     // i18n-ignore the product's name
     if (seesPolaris) rows.push({ id: "", label: "Polaris", scope: "polaris" });
     const page = lists.pageSites(rows, { cursor: parsed.data.cursor, query: parsed.data.query });
@@ -300,6 +323,7 @@ async function siteTableRows(
     const visitors = new Map(seen.map((row) => [row.siteId, row._count._all]));
     const platforms = await servicePlatforms(services);
     const owners = new Set(configurable.filter((id): id is string => id !== null));
+    const limit = await scopeFor(userId, "analytics");
     return page.map((row) => {
         const record = records.find(
             (one) =>
@@ -316,6 +340,15 @@ async function siteTableRows(
         const ownsExternal =
             row.scope === "external" &&
             (isOperator || externalSiteOwner(row.id) === userId.toLowerCase());
+        // A limit decides on its own who may change or share a site it names.
+        const manages = limit
+            ?.get(siteScopeKey(row.scope, row.scope === "polaris" ? "" : row.id))
+            ?.has("manage");
+        const shareable = limit
+            ? manages === true && record !== undefined
+            : (row.scope === "application" && owners.has(row.id)) ||
+              (row.scope === "external" && ownsExternal && record !== undefined) ||
+              (row.scope === "polaris" && isOperator && record !== undefined);
         return {
             ...row,
             platform: platforms.get(row.id) ?? null,
@@ -324,11 +357,8 @@ async function siteTableRows(
             createdAt: record?.createdAt.toISOString() ?? null,
             visitors: record ? (visitors.get(record.id) ?? 0) : 0,
             publicKey: record?.publicKey ?? null,
-            canEdit: ownsExternal,
-            canShare:
-                (row.scope === "application" && owners.has(row.id)) ||
-                (row.scope === "external" && ownsExternal && record !== undefined) ||
-                (row.scope === "polaris" && isOperator && record !== undefined),
+            canEdit: limit ? row.scope === "external" && manages === true : ownsExternal,
+            canShare: shareable,
             grantId: row.scope === "application" ? row.id : (record?.id ?? null)
         };
     });
@@ -524,6 +554,7 @@ export async function getAnalyticsOverviewAction(input: {
         // Whoever owns a site may hand it on: a service's configurer, a site's
         // author, an operator for Polaris's own. A grant is never passed on.
         canShare: access.level === "own",
+        canExport: access.canExport,
         shared: access.shared,
         annotations: notes
     };

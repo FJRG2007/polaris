@@ -139,7 +139,11 @@
             "maxMode": {
                 "label": "Lo máximo que Polar hace sin preguntar",
                 "hint": "Nadie puede elegir un modo de permisos por encima de este.",
-                "modes": { "ask": "Manual", "auto": "Auto", "bypass": "Sin pedir" }
+                "modes": {
+                    "ask": "Manual",
+                    "auto": "Auto",
+                    "bypass": "Sin pedir"
+                }
             }
         }
     },
@@ -3269,8 +3273,6 @@
             "home": "Casa",
             "tools": "Útiles",
             "tasks": "Tareas",
-            "inbox": "Correo y SMS",
-            "family": "Familia",
             "management": "Gestión",
             "crm": "CRM",
             "automations": "Automatizaciones",
@@ -3278,9 +3280,9 @@
             "games": "Juegos",
             "translate": "Traductor",
             "polar": "Polar",
-            "terminal": "Terminal",
             "hospitality": "Hostelería",
-            "remoteDesktops": "Escritorios remotos"
+            "remoteDesktops": "Escritorios remotos",
+            "account": "Cuenta"
         },
         "permissions": {
             "drive": {
@@ -4859,5 +4861,29 @@
         "title": "Eres responsable de esta instancia",
         "body": "Polaris viene con actualizaciones automáticas y protecciones fuertes, como el inicio de sesión en dos pasos para todos, y no necesita nada de ti si las dejas como están. Polaris sigue corrigiendo vulnerabilidades en cuanto se encuentran.",
         "lowering": "Rebajar una protección - desactivar el inicio en dos pasos o las actualizaciones, o quedarte en una versión antigua - aumenta el riesgo. Ese riesgo es tuyo como administrador, según los términos de esta instancia."
+    },
+    "accessLimits": {
+        "title": "Límites",
+        "hint": "Solo lo elegido de cada app, permita lo que permita el rol. Los administradores no tienen.",
+        "all": "Sin límite",
+        "some": "Solo elegidos",
+        "none": "Nada elegido: aquí no accede a nada.",
+        "search": "Añadir un sitio...",
+        "noMatch": "Sin resultados.",
+        "gone": "Ya no existe",
+        "remove": "Quitar {name}",
+        "save": "Guardar",
+        "discard": "Descartar",
+        "failed": "No ha funcionado. Reintenta.",
+        "modeLabel": "Límite de {app}",
+        "apps": {
+            "analytics": "Analytics"
+        },
+        "features": {
+            "view": "Ver",
+            "export": "Exportar",
+            "edit": "Editar",
+            "manage": "Compartir y borrar"
+        }
     }
 }

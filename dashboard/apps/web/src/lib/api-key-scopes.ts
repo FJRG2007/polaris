@@ -201,6 +201,7 @@ export const SCOPE_GROUPS: readonly ScopeGroup[] = [
         // i18n-ignore said in the reader's words by account/api-keys/scope-picker
         title: "Deployments",
         scopes: ["deploy.read", "deploy.manage"],
+        app: "apps",
         levels: { read: ["deploy.read"], write: ["deploy.read", "deploy.manage"] }
     },
     {
@@ -223,12 +224,11 @@ export const SCOPE_GROUPS: readonly ScopeGroup[] = [
         // i18n-ignore said in the reader's words by account/api-keys/scope-picker
         title: "Agents",
         scopes: ["agents.read", "agents.manage", "agents.environments"],
+        app: "apps",
         levels: { read: ["agents.read"], write: ["agents.read", "agents.manage"] }
     },
     // i18n-ignore said in the reader's words by account/api-keys/scope-picker
     { title: "Polar", scopes: ["polar.use", "polar.spend", "polar.servers"], app: "polar" },
-    // i18n-ignore said in the reader's words by account/api-keys/scope-picker
-    { title: "Terminal", scopes: ["terminal.control"] },
     {
         // i18n-ignore said in the reader's words by account/api-keys/scope-picker
         title: "Home",
@@ -247,12 +247,6 @@ export const SCOPE_GROUPS: readonly ScopeGroup[] = [
     },
     {
         // i18n-ignore said in the reader's words by account/api-keys/scope-picker
-        title: "Inbox",
-        scopes: ["inbox.read", "inbox.manage"],
-        levels: { read: ["inbox.read"], write: ["inbox.read", "inbox.manage"] }
-    },
-    {
-        // i18n-ignore said in the reader's words by account/api-keys/scope-picker
         title: "Automations",
         scopes: ["automations.use", "automations.secrets", "alerts.topics"],
         app: "automations"
@@ -266,11 +260,17 @@ export const SCOPE_GROUPS: readonly ScopeGroup[] = [
     // i18n-ignore said in the reader's words by account/api-keys/scope-picker
     { title: "Games", scopes: ["arcade.open", "arcade.calls"], app: "arcade" },
     // i18n-ignore said in the reader's words by account/api-keys/scope-picker
-    { title: "Family", scopes: ["family.manage"] },
+    { title: "Account", scopes: ["terminal.control", "family.manage"], app: "account" },
     {
         // i18n-ignore said in the reader's words by account/api-keys/scope-picker
         title: "Administration",
-        scopes: ["users.manage", "settings.manage", "system.manage"],
+        scopes: [
+            "users.manage",
+            "settings.manage",
+            "system.manage",
+            "inbox.read",
+            "inbox.manage"
+        ],
         app: "admin"
     }
 ];

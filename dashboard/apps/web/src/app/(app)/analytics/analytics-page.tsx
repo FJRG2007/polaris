@@ -17,11 +17,9 @@
 import { cookies } from "next/headers";
 import { AnalyticsView } from "./analytics-view";
 import { userHasManage } from "@/lib/session";
-import { grantedSubjects } from "@/lib/access/grants";
-import { requireAnalyticsReader } from "./reader";
+import { requireAnalyticsReader, seesPolarisSite } from "./reader";
 import { requireInstalledApp } from "@/lib/apps/require-installed";
 import { visitRangeSchema, type VisitRange } from "@polaris/core";
-import { holdsPolarisSite } from "@/lib/analytics-service";
 import { isAnalyticsScope, type AnalyticsScope } from "./site-catalog";
 import { ANALYTICS_SITE_COOKIE, parseSiteCookie, type AnalyticsTab } from "./analytics-tabs";
 
@@ -38,9 +36,7 @@ export async function renderAnalyticsPage(searchParams: Promise<AnalyticsSearch>
     await requireInstalledApp("analytics", user);
     const canOperate = await userHasManage(user, "system.manage");
     // Polaris's own traffic: an operator's, or handed to this reader by one.
-    const seesPolaris =
-        canOperate ||
-        (await holdsPolarisSite(lent ?? new Set((await grantedSubjects(user.id, "analytics.site")).keys())));
+    const seesPolaris = await seesPolarisSite(user.id, canOperate);
 
     // Nothing named in the address: the site last open, if there was one.
     const remembered = scope ? null : parseSiteCookie((await cookies()).get(ANALYTICS_SITE_COOKIE)?.value);

@@ -12,6 +12,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { setUserRoleAction } from "../actions";
 import { CapabilitiesCard } from "./capabilities-card";
+import { AccessLimits } from "@/components/access-limits";
 import { useConfirm } from "@/components/confirm-dialog";
 import { ExternalLink, Loader2, Trash2 } from "lucide-react";
 import { useDisplayFormat } from "@/components/display-format";
@@ -95,6 +96,11 @@ export function UserAccessView({
 
             <RoleCard userId={userId} role={role} roles={roles} onSaved={load} />
             <CapabilitiesCard userId={userId} onSaved={load} />
+            <Card>
+                <CardBody>
+                    <AccessLimits type="user" id={userId} />
+                </CardBody>
+            </Card>
             <MembershipCard
                 title={t("usersDetail.accessView.groups.title")}
                 hint={t("usersDetail.accessView.groups.hint")}

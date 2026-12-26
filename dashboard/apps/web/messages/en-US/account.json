@@ -471,17 +471,15 @@
                 "home": "Home",
                 "tools": "Tools",
                 "tasks": "Tasks",
-                "inbox": "Email & SMS",
-                "family": "Family",
                 "administration": "Administration",
                 "polar": "Polar",
-                "terminal": "Terminal",
                 "automations": "Automations",
                 "translate": "Translate",
                 "statusPages": "Status pages",
                 "hospitality": "Hospitality",
                 "games": "Games",
-                "databases": "Databases"
+                "databases": "Databases",
+                "account": "Account"
             },
             "levelOf": "Access to {group}",
             "level": {

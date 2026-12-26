@@ -1154,44 +1154,46 @@ function SitePanel(props: PanelProps) {
                     <CardTitle className="text-sm">{t("site.dataTitle")}</CardTitle>
                 </CardHeader>
                 <CardBody className="flex flex-col gap-3 pt-0">
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                        <p className="text-sm text-muted-foreground">{t("site.exportHint")}</p>
-                        {/* Plain anchors, never a router Link: a prefetch would start the download. */}
-                        <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                                <Button size="sm" variant="outline" className="shrink-0 self-start">
-                                    <Download aria-hidden /> {t("site.export")}
-                                    <ChevronDown aria-hidden />
-                                </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-52">
-                                {(
-                                    [
-                                        ["csv", "site.exportCsv"],
-                                        ["json", "site.exportJson"],
-                                        ["xlsx", "site.exportXlsx"]
-                                    ] as const
-                                ).map(([format, label]) => (
-                                    <DropdownMenuItem key={format} asChild>
-                                        <a href={exportHref(format)} download className="no-underline">
-                                            {t(label)}
+                    {props.data.canExport ? (
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                            <p className="text-sm text-muted-foreground">{t("site.exportHint")}</p>
+                            {/* Plain anchors, never a router Link: a prefetch would start the download. */}
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <Button size="sm" variant="outline" className="shrink-0 self-start">
+                                        <Download aria-hidden /> {t("site.export")}
+                                        <ChevronDown aria-hidden />
+                                    </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" className="w-52">
+                                    {(
+                                        [
+                                            ["csv", "site.exportCsv"],
+                                            ["json", "site.exportJson"],
+                                            ["xlsx", "site.exportXlsx"]
+                                        ] as const
+                                    ).map(([format, label]) => (
+                                        <DropdownMenuItem key={format} asChild>
+                                            <a href={exportHref(format)} download className="no-underline">
+                                                {t(label)}
+                                            </a>
+                                        </DropdownMenuItem>
+                                    ))}
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem asChild>
+                                        <a
+                                            href={`/analytics/report?${exportQuery}`}
+                                            target="_blank"
+                                            rel="noopener"
+                                            className="no-underline"
+                                        >
+                                            {t("site.exportPdf")}
                                         </a>
                                     </DropdownMenuItem>
-                                ))}
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem asChild>
-                                    <a
-                                        href={`/analytics/report?${exportQuery}`}
-                                        target="_blank"
-                                        rel="noopener"
-                                        className="no-underline"
-                                    >
-                                        {t("site.exportPdf")}
-                                    </a>
-                                </DropdownMenuItem>
-                            </DropdownMenuContent>
-                        </DropdownMenu>
-                    </div>
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                        </div>
+                    ) : null}
                     {canEdit ? (
                         <div className="flex flex-col gap-2 border-t border-border pt-3 sm:flex-row sm:items-center sm:justify-between">
                             <p className="text-sm text-muted-foreground">{t("site.resetHint")}</p>

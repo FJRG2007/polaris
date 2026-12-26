@@ -17,6 +17,10 @@ const state = vi.hoisted(() => ({
     record: null as { scopeType: string; scopeId: string } | null
 }));
 
+vi.mock("@polaris/auth", async (original) => ({
+    ...(await original<typeof import("@polaris/auth")>()),
+    scopeFor: vi.fn(async () => null)
+}));
 vi.mock("@polaris/db", () => ({
     prisma: {
         application: {

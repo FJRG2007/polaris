@@ -47,6 +47,8 @@ export async function GET(request: Request): Promise<Response> {
     const access = await siteAccess(user.id, isOperator, query.data.scopeType, query.data.scopeId);
     // i18n-ignore: status bodies no screen shows
     if (!access) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    // i18n-ignore: status bodies no screen shows
+    if (!access.canExport) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const filters = core.parseVisitFilters(query.data.filters);
     const to = Date.now();

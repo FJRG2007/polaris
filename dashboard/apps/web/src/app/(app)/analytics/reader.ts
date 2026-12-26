@@ -3,21 +3,39 @@
  * an action a browser could call.
  */
 
+import { scopeFor } from "@polaris/auth";
 import { grantedSubjects } from "@/lib/access/grants";
+import { holdsPolarisSite } from "@/lib/analytics-service";
 import { requirePermission, requireUser, sessionCan, type SessionUser } from "@/lib/session";
 
 /**
  * Who may read Analytics: whoever runs services, or somebody a service's site
- * was shared with, who reads only those. Anybody else is turned away as before.
+ * was shared with, who reads only those. Somebody limited to some sites reads
+ * those, whatever else they hold. Anybody else is turned away as before.
  */
 export async function requireAnalyticsReader(): Promise<{
     user: SessionUser;
-    /** The services shared with a reader who does not run services; null for one who does. */
+    /** What a reader who does not run services was given; null for one who does. */
     lent: ReadonlySet<string> | null;
 }> {
     const user = await requireUser();
+    const limit = await scopeFor(user.id, "analytics");
+    if (limit) {
+        if (limit.size === 0) await requirePermission("deploy.manage");
+        const prefix = "application:";
+        const services = [...limit.keys()].filter((key) => key.startsWith(prefix));
+        return { user, lent: new Set(services.map((key) => key.slice(prefix.length))) };
+    }
     if (await sessionCan(user, "deploy.manage")) return { user, lent: null };
     const held = await grantedSubjects(user.id, "analytics.site");
     if (held.size === 0) await requirePermission("deploy.manage");
     return { user, lent: new Set(held.keys()) };
+}
+
+/** Whether Polaris's own traffic is on this reader's list. */
+export async function seesPolarisSite(userId: string, isOperator: boolean): Promise<boolean> {
+    const limit = await scopeFor(userId, "analytics");
+    if (limit) return limit.has("polaris");
+    if (isOperator) return true;
+    return holdsPolarisSite(new Set((await grantedSubjects(userId, "analytics.site")).keys()));
 }

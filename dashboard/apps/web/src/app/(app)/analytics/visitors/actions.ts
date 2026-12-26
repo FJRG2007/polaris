@@ -59,7 +59,7 @@ export async function getVisitorAction(input: {
     scopeType: string;
     scopeId: string;
     visitorId: string;
-}): Promise<{ data?: reads.VisitorProfile; error?: string; canEdit?: boolean }> {
+}): Promise<{ data?: reads.VisitorProfile; error?: string; canEdit?: boolean; canExport?: boolean }> {
     const reached = await reach(input, "view");
     if ("error" in reached) return reached;
     const id = z.string().uuid().safeParse(input.visitorId);
@@ -67,7 +67,11 @@ export async function getVisitorAction(input: {
     if (!id.success) return { error: words("visitors.missing") };
     const profile = await reads.readVisitor(reached.access.site.id, id.data);
     if (!profile) return { error: words("visitors.missing") };
-    return { data: profile, canEdit: allows(reached.access.level, "edit") };
+    return {
+        data: profile,
+        canEdit: allows(reached.access.level, "edit"),
+        canExport: reached.access.canExport
+    };
 }
 
 const editSchema = z.object({

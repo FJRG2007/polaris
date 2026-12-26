@@ -30,6 +30,8 @@ export async function GET(request: Request, context: { params: Promise<{ visitor
     const access = await siteAccess(user.id, await userHasManage(user, "system.manage"), query.data.scopeType, query.data.scopeId);
     // i18n-ignore: status bodies no screen shows
     if (!access) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    // i18n-ignore: status bodies no screen shows
+    if (!access.canExport) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     const record = await exportVisitor(access.site.id, id.data);
     // i18n-ignore: status bodies no screen shows
     if (!record) return NextResponse.json({ error: "Not found" }, { status: 404 });

@@ -12,7 +12,7 @@ const REPORT = "0192f0aa-0000-7000-8000-0000000000e1";
 /** The record Polaris's own numbers live under, which a grant on them names. */
 const POLARIS_RECORD = "0192f0aa-0000-7000-8000-0000000000a1";
 
-const state = vi.hoisted(() => ({ granted: new Map<string, string>(), configures: false, manages: false, operator: false }));
+const state = vi.hoisted(() => ({ limit: null as Map<string, Set<string>> | null, granted: new Map<string, string>(), configures: false, manages: false, operator: false }));
 const service = vi.hoisted(() => ({
     setTrackerEnabled: vi.fn(async () => undefined),
     rotateTrackerKey: vi.fn(async () => "new-key"),
@@ -27,6 +27,7 @@ const reports = vi.hoisted(() => ({
     funnel: vi.fn(async () => [])
 }));
 
+vi.mock("@polaris/auth", () => ({ scopeFor: vi.fn(async () => state.limit) }));
 vi.mock("@polaris/db", () => ({
     prisma: {
         application: {
@@ -34,7 +35,9 @@ vi.mock("@polaris/db", () => ({
             findMany: vi.fn(async () => [{ id: APP, name: "shop" }])
         },
         domain: { findMany: vi.fn(async () => []) },
-        analyticsSite: { findMany: vi.fn(async () => []) }
+        analyticsSite: { findMany: vi.fn(async () => []) },
+        analyticsSession: { groupBy: vi.fn(async () => []) },
+        telemetryProject: { findMany: vi.fn(async () => []) }
     }
 }));
 vi.mock("@/lib/access/grants", () => ({
@@ -116,6 +119,7 @@ beforeEach(() => {
     state.configures = false;
     state.manages = false;
     state.operator = false;
+    state.limit = null;
 });
 
 describe("analytics per-site access", () => {
@@ -228,5 +232,74 @@ describe("analytics per-site access", () => {
         );
         // Asked of the site's access like any other, not refused as a malformed request.
         expect(response.status).toBe(404);
+    });
+});
+
+describe("analytics limited to some sites", () => {
+    const OTHER = "0192f0aa-0000-7000-8000-0000000000d2";
+    const exportUrl = (id: string) =>
+        `https://polaris.test/api/analytics/export?scopeType=application&scopeId=${id}&range=24h&format=csv`;
+    const limit = (...features: string[]) =>
+        new Map([[`application:${APP}`, new Set(features)]]);
+
+    beforeEach(() => {
+        // Everything else would let them in: the limit has to be what refuses.
+        state.configures = true;
+        state.manages = true;
+        state.operator = true;
+    });
+
+    it("opens the allowed site and refuses every other, whatever else they hold", async () => {
+        state.limit = limit("view");
+        expect(await actions.getAnalyticsOverviewAction({ ...scope, range: "24h" })).toMatchObject({
+            level: "view",
+            canShare: false,
+            canExport: false
+        });
+        const refused = { error: "errors.notYoursToSee" };
+        const other = { scopeType: "application", scopeId: OTHER };
+        expect(await actions.getAnalyticsOverviewAction({ ...other, range: "24h" })).toEqual(refused);
+        expect(await actions.setTrackerEnabledAction({ ...other, enabled: true })).toEqual(refused);
+        expect(
+            await actions.getAnalyticsOverviewAction({ scopeType: "polaris", scopeId: "", range: "24h" })
+        ).toEqual(refused);
+        for (const result of await writes()) expect(result.error).toBe("errors.notYoursToChange");
+        expect(service.setTrackerEnabled).not.toHaveBeenCalled();
+    });
+
+    it("exports only where export was given", async () => {
+        const { GET } = await import("@/app/api/analytics/export/route");
+        state.limit = limit("view", "edit");
+        expect((await GET(new Request(exportUrl(APP)))).status).toBe(403);
+        expect((await GET(new Request(exportUrl(OTHER)))).status).toBe(404);
+    });
+
+    it("lists only the sites the limit names", async () => {
+        state.limit = limit("view");
+        const { prisma } = await import("@polaris/db");
+        const { listProjectScopes } = await import("@/lib/deploy-service");
+        expect((await actions.listAnalyticsSitesAction()).sites).toEqual([{ id: APP, label: "shop" }]);
+        expect(listProjectScopes).not.toHaveBeenCalled();
+        expect(prisma.application.findMany).toHaveBeenCalledWith(
+            expect.objectContaining({ where: { id: { in: [APP] } } })
+        );
+    });
+
+    it("shows the Websites list without the sites left out, Polaris included", async () => {
+        state.limit = limit("view");
+        const { prisma } = await import("@polaris/db");
+        vi.mocked(prisma.application.findMany).mockResolvedValue([
+            { id: APP, name: "shop", environment: { projectId: "project" } }
+        ] as never);
+        const page = await actions.pageAnalyticsSitesAction({});
+        expect(page).toMatchObject({ rows: [{ id: APP, canShare: false, canEdit: false }] });
+        expect("rows" in page && page.rows).toHaveLength(1);
+    });
+
+    it("adds no site of their own", async () => {
+        state.limit = limit("view", "edit", "manage");
+        expect(await actions.createExternalSiteAction({ name: "x", hostname: "x.test" })).toEqual({
+            error: "errors.notYoursToChange"
+        });
     });
 });

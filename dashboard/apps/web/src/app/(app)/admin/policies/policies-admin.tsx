@@ -29,6 +29,7 @@ import {
     type PolicyTemplateKey
 } from "@polaris/core";
 import { PeoplePicker } from "@/components/people-picker";
+import { AccessLimits } from "@/components/access-limits";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
@@ -413,6 +414,7 @@ function PolicyCard({
 
                 {open ? (
                     <div className="flex flex-col gap-3 border-t border-border pt-3">
+                        <AccessLimits type="policy" id={policy.id} />
                         {!policy.isSystem ? (
                             <>
                                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

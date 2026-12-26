@@ -11,6 +11,7 @@ import { describe, expect, it, vi } from "vitest";
 import { withMessages } from "../setup/i18n";
 import { renderToStaticMarkup } from "react-dom/server";
 
+vi.mock("@/components/access-limits", () => ({ AccessLimits: () => null }));
 vi.mock("next/navigation", () => ({
     useRouter: () => ({ push: () => undefined, refresh: () => undefined })
 }));

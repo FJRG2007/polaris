@@ -9,7 +9,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const site = { id: "site-1", name: "Shop", publicKey: "key", trackerEnabled: true };
-let access: { site: typeof site } | null = { site };
+let access: { site: typeof site; canExport: boolean } | null = { site, canExport: true };
 const siteAccess = vi.fn(async () => access);
 const dayRows = vi.fn(async () => [
     { siteId: "site-1", day: new Date(Date.now() - 40 * 86_400_000), dimension: "total", value: "", views: 30, visitors: 12, bounces: 3, durationSec: 600, measured: 10 }
@@ -43,7 +43,7 @@ const ask = (query: string) =>
     (GET as (request: Request) => Promise<Response>)(new Request(`http://polaris.test/api/v1/analytics/stats?${query}`));
 
 beforeEach(() => {
-    access = { site };
+    access = { site, canExport: true };
     siteAccess.mockClear();
 });
 

@@ -67,6 +67,8 @@ export const GET = withKeyUsage(async (request: Request): Promise<Response> => {
         query.scopeId
     );
     if (!access) return Response.json({ error: words("errors.notFound") }, { status: 404 });
+    // i18n-ignore: an API status body
+    if (!access.canExport) return Response.json({ error: "Forbidden" }, { status: 403 });
 
     const filters = core.parseVisitFilters(query.filters);
     const view = await readAnalytics(access.site, query.range, Date.now(), filters);

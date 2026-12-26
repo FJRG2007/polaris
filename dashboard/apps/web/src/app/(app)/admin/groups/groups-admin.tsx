@@ -28,6 +28,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useEffect, useMemo, useState, useTransition, type FormEvent, type UIEvent } from "react";
 import type { Page } from "@/lib/pagination/cursor";
 import { PeoplePicker } from "@/components/people-picker";
+import { AccessLimits } from "@/components/access-limits";
 import { usePagedList } from "@/components/paged-list/use-paged-list";
 import {
     addGroupMemberAction,
@@ -371,7 +372,7 @@ function GroupDialog({
 
     return (
         <Dialog open onOpenChange={(next) => !next && onClose()}>
-            <DialogContent className="max-w-md">
+            <DialogContent className="max-h-[90dvh] max-w-md overflow-y-auto">
                 <DialogHeader>
                     {/* Padded on the right so a long name does not run under the
                         dialog's own close button. */}
@@ -458,6 +459,10 @@ function GroupDialog({
                             }}
                         />
                     </div>
+                </div>
+
+                <div className="mt-3 border-t border-border pt-3">
+                    <AccessLimits type="group" id={group.id} />
                 </div>
 
                 <DialogFooter className={cn(!group.isSystem && "justify-between")}>

@@ -102,7 +102,9 @@ export async function updatePolicy(
 
 /** Delete a policy (its attachments cascade). System policies are protected. */
 export async function deletePolicy(id: string): Promise<void> {
-    await prisma.policy.deleteMany({ where: { id, isSystem: false } });
+    const removed = await prisma.policy.deleteMany({ where: { id, isSystem: false } });
+    if (removed.count > 0)
+        await prisma.resourceScope.deleteMany({ where: { principalType: "policy", principalId: id } });
 }
 
 /** All policies with attachment counts, alphabetical. */

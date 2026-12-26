@@ -59,6 +59,8 @@ export async function deleteGroup(id: string): Promise<void> {
     // nothing left to say whose membership just changed.
     const members = await prisma.groupMember.findMany({ where: { groupId: id }, select: { userId: true } });
     const removed = await prisma.group.deleteMany({ where: { id, isSystem: false } });
+    if (removed.count > 0)
+        await prisma.resourceScope.deleteMany({ where: { principalType: "group", principalId: id } });
     if (removed.count > 0) await markPrincipalsMoved(members.map((member) => member.userId));
 }
 

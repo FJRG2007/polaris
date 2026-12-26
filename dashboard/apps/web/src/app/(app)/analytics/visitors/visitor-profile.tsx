@@ -41,6 +41,7 @@ export function VisitorProfileView({ scope, siteId, visitorId }: { scope: Analyt
     const key = `${scope}:${siteId}:${visitorId}`;
     const [profile, setProfile] = useState<VisitorProfile | null>(() => kept.get(key) ?? null);
     const [canEdit, setCanEdit] = useState(false);
+    const [canExport, setCanExport] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const site = `scope=${scope}&id=${encodeURIComponent(siteId)}`;
 
@@ -52,6 +53,7 @@ export function VisitorProfileView({ scope, siteId, visitorId }: { scope: Analyt
                 kept.set(key, result.data);
                 setProfile(result.data);
                 setCanEdit(result.canEdit === true);
+                setCanExport(result.canExport === true);
                 setError(null);
             } else if (!kept.has(key)) {
                 setError(result.error ?? t("visitors.failed"));
@@ -106,12 +108,14 @@ export function VisitorProfileView({ scope, siteId, visitorId }: { scope: Analyt
                                 )}
                             </div>
                         </div>
-                        <Button asChild size="sm" variant="secondary">
-                            <a href={`/api/analytics/visitors/${visitorId}/export?${site}`} download>
-                                <Download className="size-3.5" aria-hidden />
-                                {t("visitors.export")}
-                            </a>
-                        </Button>
+                        {canExport ? (
+                            <Button asChild size="sm" variant="secondary">
+                                <a href={`/api/analytics/visitors/${visitorId}/export?${site}`} download>
+                                    <Download className="size-3.5" aria-hidden />
+                                    {t("visitors.export")}
+                                </a>
+                            </Button>
+                        ) : null}
                     </div>
 
                     <Facts profile={profile} />
