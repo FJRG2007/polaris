@@ -25,7 +25,7 @@ use serde_json::{json, Map, Value};
 
 /// What a knob can follow from a plain choice.
 pub const KNOB_CHOICES: &[&str] = &[
-    "calls", "music", "games", "browser", "system", "other", "apps", "output", "none",
+    "calls", "music", "games", "browser", "system", "other", "apps", "output", "polaris", "none",
 ];
 pub const DISPLAY_CHOICES: &[&str] = &["mixer", "call", "nowPlaying", "off"];
 
@@ -106,6 +106,7 @@ pub fn screen_name(value: &str) -> (&'static str, &'static str) {
         "output" => ("Output", "Salida"),
         "apps" => ("Programs", "Programas"),
         "none" => ("", ""),
+        "polaris" => ("Polaris", "Polaris"),
         other => choice_label(other),
     }
 }
@@ -120,6 +121,7 @@ fn choice_label(value: &str) -> (&'static str, &'static str) {
         "other" => ("Other apps", "Otras apps"),
         "output" => ("Whole output", "Toda la salida"),
         "none" => ("Nothing", "Nada"),
+        "polaris" => ("A Polaris device", "Un aparato de Polaris"),
         "apps" => ("Programs I pick", "Programas que elijo"),
         "same" => ("Same as page 1", "Igual que la página 1"),
         "mixer" => ("Volume of each knob", "Volumen de cada rueda"),
@@ -152,6 +154,7 @@ pub(crate) fn knob_value(target: &Target) -> &'static str {
             Category::Other => "other",
         },
         Target::Output => "output",
+        Target::Device => "polaris",
         Target::Apps { .. } => "apps",
         Target::None | Target::Program { .. } => "none",
     }
@@ -172,6 +175,7 @@ fn knob_target(value: &str, apps: &[String]) -> Option<Target> {
         "system" => Category::System,
         "other" => Category::Other,
         "output" => return Some(Target::Output),
+        "polaris" => return Some(Target::Device),
         "none" => return Some(Target::None),
         _ => return None,
     };
@@ -225,6 +229,21 @@ pub fn plugin_settings() -> Value {
             "default": knob_value(target),
             "paged": true,
             "formerly": { "2": format!("page2Knob{}", index + 1) },
+        }));
+    }
+    // What each knob set to a Polaris device controls, as `<action>:<field>=<id>`.
+    // `picker` makes the page offer the devices instead of a text box.
+    for index in 0..4 {
+        list.push(json!({
+            "kind": "text",
+            "key": format!("dial{}", index + 1),
+            "group": "knobs",
+            "label": label(&format!("Knob {} device", index + 1), &format!("Aparato de la rueda {}", index + 1)),
+            "hint": label("Turning changes its value; pressing switches or mutes it.", "Girar cambia su valor; pulsar lo enciende, apaga o silencia."),
+            "picker": "polarisDial",
+            "maxLength": 100,
+            "default": "",
+            "paged": true,
         }));
     }
     for index in 0..4 {

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_row">Tài khoản Polaris: %1$s</string>
+    <string name="account_own">Tài khoản riêng</string>
+    <string name="account_shared">Tài khoản của TV</string>
+    <string name="account_none">Không có tài khoản</string>
+    <string name="account_title">Tài khoản Polaris của %1$s</string>
+    <string name="account_remove_confirm">Xóa tài khoản của %1$s khỏi TV này? Các tài khoản khác vẫn được kết nối.</string>
+</resources>

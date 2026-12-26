@@ -40,6 +40,7 @@ vi.mock("@/lib/i18n/translate", () => ({ translatorFor: () => (key: string) => k
 vi.mock("@/lib/rate-limit-service", () => ({
     rateLimit: async () => ({ ok: true, retryAfterMs: 0 })
 }));
+vi.mock("@/lib/tv/house", () => ({ tvHouse: async () => null }));
 vi.mock("@/lib/host-address", () => ({ getHostLanIp: async () => "192.168.1.10" }));
 vi.mock("@/lib/dns-blocker/service", () => ({
     readSettings: async () => ({}),
@@ -187,6 +188,7 @@ describe("the state and update routes", () => {
             "account",
             "alerts",
             "desired",
+            "house",
             "instance",
             "season",
             "unread",

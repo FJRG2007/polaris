@@ -12,7 +12,12 @@ import { prisma } from "@polaris/db";
 import { recordAudit } from "@/lib/audit-service";
 import { endedTerminalAccounts } from "@/lib/terminal-sessions";
 import { readSupportTicket, spendSupportTicket } from "./ticket";
-import type { SupportEndReason, SupportMode, SupportRole } from "@polaris/core/support-protocol";
+import {
+    isSupportGuestId,
+    type SupportEndReason,
+    type SupportMode,
+    type SupportRole
+} from "@polaris/core/support-protocol";
 
 /** A session is live in these; any other outcome is final. */
 export const SUPPORT_LIVE_OUTCOMES = ["waiting", "joined", "connected"] as const;
@@ -73,7 +78,9 @@ export async function admitSupportSocket(
         });
         return null;
     }
-    if ((await endedTerminalAccounts([claims.uid])).length > 0) return null;
+    // A guest has no account to be banned: the session row is their whole standing.
+    const guest = input.role === "host" && isSupportGuestId(claims.uid);
+    if (!guest && (await endedTerminalAccounts([claims.uid])).length > 0) return null;
     await prisma.supportSession.updateMany({
         where: { id: claims.sid, endedAt: null },
         data:
@@ -202,9 +209,8 @@ export async function endedSupportSessions(
         select: { id: true }
     });
     const live = new Set(rows.map((row) => row.id));
-    const banned = new Set(
-        await endedTerminalAccounts([...new Set(held.flatMap((entry) => entry.userIds))])
-    );
+    const accounts = held.flatMap((entry) => entry.userIds).filter((id) => !isSupportGuestId(id));
+    const banned = new Set(await endedTerminalAccounts([...new Set(accounts)]));
     return held
         .filter(
             (entry) =>

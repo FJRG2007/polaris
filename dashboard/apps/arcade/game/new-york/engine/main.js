@@ -423,7 +423,8 @@ async function initApp() {
         colliders: allColliders,
         canvas: renderer.domElement,
         damage: colorGrade.damage,
-        soundOn: () => audioSystem.enabled
+        soundOn: () => audioSystem.enabled,
+        quality
     });
     await stepDone("postFX");
 
@@ -498,12 +499,18 @@ async function initApp() {
             [["W", "A", "S", "D"], "move"],
             [["Shift"], "sprint"],
             [["Space"], "up"],
+            [["C", "Ctrl"], "crouch"],
+            [["RightClick"], "aim"],
+            [["Click"], "fire"],
             [["Click"], "lock"],
             [["Drag"], "orbit"]
         ],
         car: [
             [["W", "S"], "move"],
             [["A", "D"], "turn"],
+            [["Space"], "handbrake"],
+            [["RightClick"], "aim"],
+            [["Click"], "fire"],
             [["B"], "horn"],
             [["Q", "E"], "signal"],
             [["X"], "hazard"],
@@ -512,6 +519,7 @@ async function initApp() {
         cyclist: [
             [["W", "S"], "move"],
             [["A", "D"], "turn"],
+            [["Space"], "handbrake"],
             [["Drag"], "orbit"]
         ],
         helicopter: [
@@ -519,11 +527,19 @@ async function initApp() {
             [["A", "D"], "turn"],
             [["Space", "E"], "up"],
             [["Q", "C"], "down"],
-            [["Shift"], "turbo"]
+            [["Shift"], "turbo"],
+            [["Click"], "lock"],
+            [["Drag"], "orbit"]
         ]
     };
     const keyName = (key) =>
-        key === "Drag" ? t("controls.drag") : key === "Click" ? t("controls.click") : key;
+        key === "Drag"
+            ? t("controls.drag")
+            : key === "Click"
+              ? t("controls.click")
+              : key === "RightClick"
+                ? t("controls.rightClick")
+                : key;
     const modeHints = (mode) =>
         (controlHints[mode] || []).map(([keys, action]) => [
             keys.map(keyName),
@@ -564,7 +580,12 @@ async function initApp() {
             rows: [
                 [[t("controls.leftStick")], t("controls.padMove")],
                 [[t("controls.rightStick")], t("controls.padLook")],
-                ...(driving ? [[[b(7), b(6)], t("controls.padThrottle")]] : []),
+                ...(driving
+                    ? [
+                          [[b(7), b(6)], t("controls.padThrottle")],
+                          [[b(0)], t(`controls.${mode}.handbrake`)]
+                      ]
+                    : []),
                 ...(mode === "helicopter"
                     ? [
                           [[b(7), b(0)], t("controls.helicopter.up")],
@@ -579,6 +600,7 @@ async function initApp() {
                           [[b(2)], t("controls.padReload")],
                           [[t("controls.dpadSides")], t("controls.padWeapon")],
                           [[b(0)], t("controls.padJump")],
+                          [[b(1)], t("controls.person.crouch")],
                           [[b(10)], t("controls.person.sprint")]
                       ]
                     : []),
@@ -898,7 +920,9 @@ async function initApp() {
         onOpenChange: setPaused,
         look: {
             get: () => cameraSystem.lookSensitivity,
-            set: (value) => cameraSystem.setLookSensitivity(value)
+            set: (value) => cameraSystem.setLookSensitivity(value),
+            inverted: () => cameraSystem.invertY,
+            setInverted: (value) => cameraSystem.setInvertY(value)
         }
     });
     gamepadControls.callbacks.menu = gameMenu;
@@ -912,8 +936,12 @@ async function initApp() {
         audioSystem.setPaused(open);
         // A frame that ran before the pause must not count the menu's time as one long step
         lastTime = performance.now();
-        if (open && document.pointerLockElement) document.exitPointerLock?.();
+        // Resume and Play are clicks, so the mouse goes straight back to looking around
+        if (open) cameraSystem.releaseLock();
+        else cameraSystem.requestLock();
     }
+    // Esc under the pointer lock is the browser's: losing the lock is what pauses the game
+    cameraSystem.onLockLost = () => gameMenu.openFromLockLoss();
     // The mouse is captured for on-foot look only while nothing else on screen needs the pointer
     cameraSystem.lockAllowed = () =>
         playing && !paused && !startScreen?.isOpen && !mapSystem.isFullMapOpen;

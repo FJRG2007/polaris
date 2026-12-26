@@ -44,6 +44,7 @@ const CAR_DRIVE = {
   speed: 36, reverseSpeed: 10.5, acceleration: 4.5,
   powerSpeed: 14.5, // Above 52 km/h, engine power limits acceleration.
   rolling: 0.18, drag: 0.0012, coast: 0.6, brake: 9,
+  handbrake: 6, // m/s² the locked rear wheels take off
   wheelbase: 2.76, grip: 9.5, cornering: 10.5 // Wheelbase (m), tire and steering acceleration limits (m/s²).
 };
 const BICYCLE_DRIVE = {
@@ -210,7 +211,8 @@ class ThirdPersonControllerManager {
       right: false,
       up: false,
       down: false,
-      turbo: false
+      turbo: false,
+      handbrake: false
     };
 
     this.entities = {
@@ -264,7 +266,25 @@ class ThirdPersonControllerManager {
     this._touchKeys = {};
     this._gamepadKeys = {};
 
+    // Ctrl crouches on a tap of its own, never held: a key held with Ctrl is the browser's (Ctrl+W closes the tab)
+    let ctrlAlone = false;
     const onKey = (e, isDown) => {
+      if (e.code === 'ControlLeft' || e.code === 'ControlRight') {
+        if (isDown) ctrlAlone = !isTypingInField(e);
+        else {
+          if (ctrlAlone) this.toggleCrouch();
+          ctrlAlone = false;
+        }
+        return;
+      }
+      ctrlAlone = false;
+      const typed = isDown && (e.ctrlKey || e.metaKey || isTypingInField(e));
+      if (e.code === 'KeyC' && isDown && !e.repeat && !typed) this.toggleCrouch();
+      // Space is also the handbrake; E climbs and signals, so the handbrake is Space alone
+      if (e.code === 'Space' && !typed) {
+        this._keyboardKeys.handbrake = isDown;
+        this._blendInput('handbrake');
+      }
       const action = actionsByCode.get(e.code);
       // A key pressed with Ctrl or Cmd is the browser's shortcut, not a move: Ctrl+W must not also drive forward while
       // the tab asks whether to close.
@@ -285,6 +305,13 @@ class ThirdPersonControllerManager {
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.resetInput();
     });
+  }
+
+  /** Crouches or stands the player on foot; nothing in a vehicle. */
+  toggleCrouch() {
+    if (this.activeMode !== 'person') return;
+    const p = this.entities.person;
+    p.crouching = !p.crouching;
   }
 
   _blendInput(action) {
@@ -417,6 +444,8 @@ class ThirdPersonControllerManager {
       ent.verticalVel = 0;
       ent.vx = 0;
       ent.vz = 0;
+      ent.crouching = false;
+      ent.crouch = ent.rig.crouch = 0;
       ent._charHidden = false;
       if (ent.mesh) ent.mesh.visible = true;
       ent.rig.reset(ent.position.x, ent.position.z, ent.heading, personGround, this);
@@ -1140,6 +1169,9 @@ class ThirdPersonControllerManager {
       const p = this.entities.person;
       const walkSpeed = 1.48;
       p.speed = walkSpeed;
+      p.crouching = false;
+      p.crouch = 0;
+      if (p.rig) p.rig.crouch = 0;
       p.vx = 0;
       p.vz = 0;
       p.position.x += Math.sin(p.heading) * walkSpeed * dt;
@@ -1191,7 +1223,11 @@ class ThirdPersonControllerManager {
     const k = this.keys;
     const yaw = Number.isFinite(this.viewYaw) ? this.viewYaw : p.heading;
     const move = cameraRelativeMove(Number(k.forward || 0) - Number(k.backward || 0), Number(k.right || 0) - Number(k.left || 0), yaw);
-    const top = k.turbo ? PERSON_MOVE.sprint : PERSON_MOVE.run;
+    // Sprinting stands up; aiming or firing (shooter.js sets `aiming`) holds the pace to a run
+    if (k.turbo && move.amount > 0.05) p.crouching = false;
+    const top = p.crouching ? PERSON_MOVE.crouch : k.turbo && !this.aiming ? PERSON_MOVE.sprint : PERSON_MOVE.run;
+    p.crouch = (p.crouch || 0) + (Number(Boolean(p.crouching)) - (p.crouch || 0)) * (1 - Math.exp(-PERSON_MOVE.crouchRate * dt));
+    if (p.rig) p.rig.crouch = p.crouch;
 
     const groundBefore = this.getGroundHeight(p.position.x, p.position.z, 'person');
     const grounded = p.position.y <= groundBefore + 0.02 && p.verticalVel <= 0;
@@ -1202,6 +1238,7 @@ class ThirdPersonControllerManager {
     p.speed = Math.hypot(p.vx, p.vz);
 
     if (this.personView === 'first') p.heading = yaw;
+    else if (this.aiming) p.heading = turnToward(p.heading, yaw, dt, PERSON_MOVE.aimTurnRate, PERSON_MOVE.aimTurnRate);
     else if (move.amount > 0.05) p.heading = turnToward(p.heading, Math.atan2(move.x, move.z), dt);
     p.heading = wrapAngle(p.heading);
 
@@ -1217,7 +1254,11 @@ class ThirdPersonControllerManager {
 
     const groundY = this.getGroundHeight(p.position.x, p.position.z, 'person');
     p.jump ??= createJumpState();
-    if (stepJump(p.jump, grounded, !!k.up, dt)) p.verticalVel = PERSON_MOVE.jumpSpeed;
+    if (stepJump(p.jump, grounded, !!k.up, dt)) {
+      // Jumping from a crouch stands up first, as in most third-person games
+      if (p.crouching) p.crouching = false;
+      else p.verticalVel = PERSON_MOVE.jumpSpeed;
+    }
     p.verticalVel -= PERSON_MOVE.gravity * dt;
     p.position.y += p.verticalVel * dt;
     if (p.position.y < groundY) {
@@ -1234,7 +1275,9 @@ class ThirdPersonControllerManager {
     if (this.keys.forward) throttle = this.keys.forward;
     else if (this.keys.backward) throttle = -this.keys.backward;
 
-    const braking = c.speed * throttle < 0;
+    const pulled = Number(this.keys.handbrake || 0);
+    // The handbrake cuts the drive
+    if (pulled) throttle = 0;
 
     let steerInput = 0;
     if (this.keys.left) steerInput = this.keys.left;
@@ -1255,13 +1298,15 @@ class ThirdPersonControllerManager {
       const vx = sin * c.speed + c.vx, vz = cos * c.speed + c.vz;
       const forward = vx * sin + vz * cos;
       const sideways = vx * cos - vz * sin;
-      const speed = driveSpeed(forward, throttle, step, CAR_DRIVE);
+      let speed = driveSpeed(forward, throttle, step, CAR_DRIVE);
+      if (pulled) speed = Math.sign(speed) * Math.max(0, Math.abs(speed) - CAR_DRIVE.handbrake * pulled * step);
       const acceleration = (speed - forward) / step;
       // Braking and cornering share tire grip; air resistance does not use it.
       const tireAcceleration = acceleration + CAR_DRIVE.drag * forward * Math.abs(forward);
       const grip = Math.sqrt(Math.max(0, CAR_DRIVE.grip ** 2 - tireAcceleration ** 2));
       // A handbrake slide preserves steering while reducing lateral grip; fade it out at low speed.
-      const handbrake = forward * throttle < 0 ? Math.abs(throttle) * Math.min(1, Math.abs(forward) / 5) : 0;
+      const braked = forward * throttle < 0 ? Math.abs(throttle) : pulled;
+      const handbrake = braked * Math.min(1, Math.abs(forward) / 5);
       const lateralGrip = grip * (1 - 0.7 * handbrake);
       const steeringGrip = grip + (CAR_DRIVE.grip - grip) * handbrake;
 
@@ -1304,7 +1349,7 @@ class ThirdPersonControllerManager {
 
     if (c.carState) {
       // Lit only while braking, as in the reference game (playerBrakeLamp in player-rules.js)
-      c.carState.value.x = playerBrakeLamp(c.speed, throttle);
+      c.carState.value.x = playerBrakeLamp(c.speed, pulled ? -Math.sign(c.speed) : throttle);
       c.carState.value.w = c.speed < -0.2 ? 1 : 0;
       // Indicators from the steering held (stepTurnSignal in player-rules.js)
       c.turnSignal ??= createTurnSignal();
@@ -1332,7 +1377,9 @@ class ThirdPersonControllerManager {
     if (this.keys.forward) throttle = this.keys.forward;
     else if (this.keys.backward) throttle = -0.6 * this.keys.backward;
 
+    if (this.keys.handbrake) throttle = 0;
     b.speed = driveSpeed(b.speed, throttle, dt, BICYCLE_DRIVE);
+    if (this.keys.handbrake) b.speed = Math.sign(b.speed) * Math.max(0, Math.abs(b.speed) - BICYCLE_DRIVE.brake * dt);
 
     let turnInput = 0;
     if (this.keys.left) turnInput = this.keys.left;

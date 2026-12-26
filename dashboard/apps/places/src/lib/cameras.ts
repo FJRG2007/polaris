@@ -95,6 +95,8 @@ export interface CameraView {
     readonly privacyNative: boolean;
     /** The preset a pan-tilt camera is pointed at when it goes private, or "". */
     readonly privacyPreset: string;
+    /** The preset it returns to when privacy goes off, or "". */
+    readonly publicPreset: string;
     /** Whether a voice can be played on its speaker from here. */
     readonly talk: TalkSupport;
 }
@@ -171,6 +173,7 @@ function toView(row: NonNullable<CameraRow>): CameraView {
         privacy: row.privacy,
         privacyNative: hasNativePrivacy(row.vendor),
         privacyPreset: row.privacyPreset ?? "",
+        publicPreset: row.publicPreset ?? "",
         talk: talkSupport(row.vendor)
     };
 }

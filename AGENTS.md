@@ -121,7 +121,9 @@ they do not answer on it, which its one-host rule keeps from reaching any other
 name), 102 the desktop-gateway service's `/api/deploy/ws/desktop` (present only
 while that container is healthy, so desktop sessions fall back to the 100 below
 when it is not), 100 path prefixes with no host of their own (`/api/deploy/ws`, `/livekit`,
-the router app's `/inform` for an access point or switch it manages natively), 60 the tailnet app paths
+the router app's `/inform` for an access point or switch it manages natively), 99
+everything an isolated network's subnet asks for on 443, sent to the dashboard
+(`ClientIP`, `leg-edge.ts`: above every router an app has here), 60 the tailnet app paths
 (`/.polaris-ts/<port>/` on the machine's ts.net name), 50 the dashboard's public hostnames and an
 installed app's own custom-domain routes, 20-45 a deployed app's routers (40 for
 a hostname, +5 under a path prefix, -20 for a wildcard, +1 for a path-scoped
@@ -212,7 +214,8 @@ sourced mark instead of a redrawn icon - see `docs/notes/brand-pickers.md`.
 ## An add dialog refuses a repeat, not just its own save
 
 Every "add" screen that keeps a list - hosts, servers, router equipment,
-router sites, VPN servers, email senders, mail-server domains, NAS shares,
+router sites, router queues, WireGuard
+interfaces and peers, VPN servers, email senders, mail-server domains, NAS shares,
 network-filter devices, external analytics sites, notification destinations,
 task statuses, project and signed webhooks, and Drive limit overrides -
 shares one comparison instead of each writing its own:
@@ -226,7 +229,8 @@ there. An email compares trimmed and lowercased.
   keeps Add disabled on a match; `AlreadyListed`
   (`apps/web/src/components/already-listed.tsx`) names the existing entry with
   a "Show it" link that closes the dialog with focus on that entry's own row
-  (`listedRowId` plus `useRevealListed`), never back on the Add button.
+  (`listedRowId` plus `useRevealListed`), never back on the Add button. The
+  router's queue and WireGuard dialogs compare against the page's own list.
 - **A list whose values the page never holds asks the server instead, while
   typing.** Notification destinations and both kinds of webhooks store their
   target encrypted, so the dialog has nothing local to compare against;
@@ -257,7 +261,8 @@ there. An email compares trimmed and lowercased.
   `lib/drive/limits-service.ts`) inserts instead of upserting, and leans on
   the scope/subject unique index itself - a clash raises
   `DriveLimitRefused("listed")` from the constraint (Prisma code `P2002`),
-  never a scan.
+  never a scan. Router queues and WireGuard are re-read from the router itself
+  (`queue-service.ts`, `wireguard-service.ts`), the source of truth there.
 - **Adding or renaming an external analytics site runs inside a transaction
   under a per-owner `pg_advisory_xact_lock`** (`analytics-service.ts`), with
   the hostname check inside that lock, so two requests racing at once cannot

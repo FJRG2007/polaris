@@ -92,11 +92,13 @@ final class ShowInbox {
                     Show show = parse(reply.body);
                     if (show != null) {
                         String url = link.showOrigin() + show.path;
+                        String slot = link.slot;
                         home.runOnUiThread(() -> {
                             if (cancelled.get() || home.isFinishing()) return;
                             home.startActivity(new Intent(home, ShowActivity.class)
                                     .putExtra(ShowActivity.EXTRA_ID, show.id)
-                                    .putExtra(ShowActivity.EXTRA_URL, url));
+                                    .putExtra(ShowActivity.EXTRA_URL, url)
+                                    .putExtra(ShowActivity.EXTRA_SLOT, slot));
                         });
                     }
                 }

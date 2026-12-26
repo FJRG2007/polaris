@@ -49,7 +49,7 @@ export const StepSelectionContext = createContext<StepSelection>({
 
 export type StepTab = "input" | "settings" | "output";
 
-/** One side of a step's data, or the reason there is none. */
+/** One side of a step's data, or that the step was not reached. */
 export function StepData({
     step,
     side,
@@ -73,11 +73,7 @@ export function StepData({
                 <JsonView className="max-h-96" label={label} value={JSON.stringify(value)} />
             ) : (
                 <p className="text-xs text-muted-foreground">
-                    {!step
-                        ? side === "input"
-                            ? t("stepPanel.noInput")
-                            : t("stepPanel.noOutput")
-                        : t("stepPanel.notReached")}
+                    {t("stepPanel.notReached")}
                 </p>
             )}
         </div>

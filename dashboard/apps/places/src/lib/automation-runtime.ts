@@ -19,6 +19,7 @@ import { litterView } from "./litter-kinds";
 import { profileView } from "./profile-kinds";
 import { applianceView } from "./appliance-kinds";
 import { reportedStates } from "./reported-states";
+import { switchSettingsView } from "./switch-kinds";
 import { placesTFor } from "./i18n";
 import { prisma } from "@polaris/db";
 import { homeInstall } from "./access";
@@ -177,10 +178,13 @@ export function automationEngine(): AutomationEngine {
                         online: true,
                         batteryPercent: true,
                         batteryCritical: true,
-                        batteryLowPercent: true
+                        batteryLowPercent: true,
+                        switchSettings: true
                     }
                 });
-                return row ? readout(row) : null;
+                if (!row) return null;
+                const modes = switchSettingsView(row.switchSettings)?.indicators ?? [];
+                return { ...readout(row), ...(modes.length > 0 ? { indicators: modes } : {}) };
             },
             async act(installedAppId, deviceId, action, by, setting) {
                 // The same service as the button on the screen: the same four
@@ -224,6 +228,10 @@ export function automationEngine(): AutomationEngine {
             if (!parsed) return [];
             const privacy = await import("./privacy");
             return privacy.switchPrivacy(installedAppId, parsed, on);
+        },
+        async moveCamera(installedAppId, cameraId, preset) {
+            const ptz = await import("./ptz");
+            await ptz.goTo(installedAppId, cameraId, preset);
         },
         async notify(automation, message, runId, delivery) {
             const t = await placesTFor(automation.ownerId);

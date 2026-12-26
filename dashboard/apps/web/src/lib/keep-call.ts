@@ -72,6 +72,7 @@ export const OUTSIDE_APP_PREFIXES: readonly string[] = [
     "/od",
     "/office/show",
     "/p",
+    "/play",
     "/polar/embed",
     "/r",
     "/s",

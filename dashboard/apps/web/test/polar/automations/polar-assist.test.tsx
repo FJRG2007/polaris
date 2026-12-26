@@ -68,6 +68,22 @@ describe("Build with Polar", () => {
         expect(draft).toContain("wait five minutes");
     });
 
+    it("asks for a draft on the chosen shelf, once, even for words copied from an earlier ask", async () => {
+        render(
+            <MessagesWrapper>
+                <PolarAssist target={{ kind: "create", orgId: null }} />
+            </MessagesWrapper>
+        );
+        fireEvent.click(screen.getByRole("button", { name: "Build with Polar" }));
+        const lead = "Create an automation in my personal space, as a draft:";
+        fireEvent.change(screen.getByRole("textbox"), {
+            target: { value: `${lead} cinema mode` }
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Ask Polar" }));
+        await vi.waitFor(() => expect(polar.ask).toHaveBeenCalled());
+        expect(polar.ask.mock.calls[0]).toEqual(["", `${lead} cinema mode`, true]);
+    });
+
     it("sends nothing for an empty request", () => {
         draw();
         fireEvent.click(screen.getByRole("button", { name: "Build with Polar" }));

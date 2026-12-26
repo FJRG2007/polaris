@@ -50,9 +50,33 @@ describe("copyText", () => {
         expect(writeText).not.toHaveBeenCalled();
     });
 
-    it("writes a plain value with writeText", async () => {
+    it("writes a plain value with writeText where there is no ClipboardItem", async () => {
         const writeText = vi.fn(() => Promise.resolve());
         setClipboard({ writeText } as unknown as Clipboard);
+        await expect(copyText("secret")).resolves.toBe(true);
+        expect(writeText).toHaveBeenCalledWith("secret");
+    });
+
+    it("writes a plain value as a ClipboardItem during the tap, the write that works on an iPhone", async () => {
+        vi.stubGlobal("ClipboardItem", FakeClipboardItem);
+        const write = vi.fn((_items: FakeClipboardItem[]) => Promise.resolve());
+        const writeText = vi.fn(() => Promise.resolve());
+        setClipboard({ write, writeText } as unknown as Clipboard);
+
+        const copied = copyText("secret");
+        // Started before anything was awaited, so it is still inside the tap.
+        expect(write).toHaveBeenCalledTimes(1);
+        await expect(copied).resolves.toBe(true);
+        expect(writeText).not.toHaveBeenCalled();
+        const blob = await write.mock.calls[0]![0][0]!.items["text/plain"];
+        await expect((blob as Blob).text()).resolves.toBe("secret");
+    });
+
+    it("falls back to writeText when the ClipboardItem write of a plain value is refused", async () => {
+        vi.stubGlobal("ClipboardItem", FakeClipboardItem);
+        const write = vi.fn(() => Promise.reject(new Error("NotAllowedError")));
+        const writeText = vi.fn(() => Promise.resolve());
+        setClipboard({ write, writeText } as unknown as Clipboard);
         await expect(copyText("secret")).resolves.toBe(true);
         expect(writeText).toHaveBeenCalledWith("secret");
     });

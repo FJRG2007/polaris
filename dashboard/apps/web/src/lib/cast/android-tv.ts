@@ -102,8 +102,18 @@ export function pairingSecret(client: RsaKey, server: RsaKey, code: string): Buf
 
 // --- remote messages -----------------------------------------------------------
 
-/** The features this client asks for: ping, keys, text input, power, volume, app links. */
-const WANTED_FEATURES = 1 | 2 | 4 | 32 | 64 | 512;
+/** The features this client asks for: ping, keys, text input, voice, power,
+ *  volume, app links. Voice (8) makes the TV answer a search key with a voice
+ *  session the phone's microphone can talk into. */
+const WANTED_FEATURES = 1 | 2 | 4 | 8 | 32 | 64 | 512;
+
+/** Feature bits a TV reports, for what the remote offers. */
+export const FEATURE = { text: 4, voice: 8, volume: 64 } as const;
+
+/** Audio a voice session takes: 16-bit PCM, 8 kHz, mono. The TV closes the
+ *  connection on a payload over 20 KiB, and some (Shield) drop one under 8 KiB. */
+export const VOICE_CHUNK_MAX = 20 * 1024;
+export const VOICE_CHUNK_MIN = 8 * 1024;
 
 export const remoteMessage = {
     configure: (supported: number): Buffer =>
@@ -126,6 +136,11 @@ export const remoteMessage = {
     key: (code: number): Buffer =>
         delimited(enc.message(10, [...enc.uint(1, code), ...enc.uint(2, 3)])),
     appLink: (link: string): Buffer => delimited(enc.message(90, enc.string(1, link))),
+    /** Accepts the voice session the TV opened after a search key. */
+    voiceBegin: (session: number): Buffer => delimited(enc.message(30, enc.uint(1, session))),
+    voicePayload: (session: number, samples: Uint8Array): Buffer =>
+        delimited(enc.message(31, [...enc.uint(1, session), ...enc.bytes(2, samples)])),
+    voiceEnd: (session: number): Buffer => delimited(enc.message(32, enc.uint(1, session))),
     /** Types `text` at the cursor of the focused field (`remote_ime_batch_edit`).
      *  The counters are the field's, as the TV last reported them. */
     text: (text: string, imeCounter: number, fieldCounter: number): Buffer => {
@@ -172,6 +187,7 @@ export type RemoteEvent =
           readonly imeCounter: number | null;
           readonly fieldCounter: number | null;
       }
+    | { readonly type: "voice"; readonly session: number }
     | { readonly type: "error" }
     | { readonly type: "other" };
 
@@ -223,6 +239,8 @@ export function readRemoteEvent(message: Uint8Array): RemoteEvent {
         const status = decode(firstBytes(decode(show), 2) ?? new Uint8Array());
         return { type: "ime", imeCounter: null, fieldCounter: firstUint(status, 1) };
     }
+    const voice = firstBytes(fields, 30);
+    if (voice) return { type: "voice", session: firstUint(decode(voice), 1) ?? 0 };
     const batch = firstBytes(fields, 21);
     if (batch) {
         const inner = decode(batch);
@@ -274,6 +292,7 @@ export const ANDROID_KEYS: Readonly<Record<string, number>> = {
     enter: 66,
     backspace: 67,
     search: 84,
+    assistant: 219,
     info: 165,
     guide: 172,
     captions: 175,
@@ -320,6 +339,23 @@ export const ANDROID_APPS: ReadonlyArray<{
         pkg: "com.android.tv.settings"
     }
 ];
+
+/**
+ * The system's own screens, by package, under the names a person knows them by:
+ * a TV on its screensaver reports the screensaver's package as the app in front,
+ * and that package means nothing to whoever reads it.
+ */
+const ANDROID_SYSTEM_SCREENS: Readonly<Record<string, string>> = {
+    "com.google.android.apps.tv.dreamx": "Screensaver",
+    "com.google.android.backdrop": "Screensaver",
+    "com.google.android.apps.tv.launcherx": "Home screen",
+    "com.google.android.tvlauncher": "Home screen"
+};
+
+/** The name of what a TV has in front, or its package when nothing names it. */
+export function androidScreenName(pkg: string): string {
+    return Object.hasOwn(ANDROID_SYSTEM_SCREENS, pkg) ? ANDROID_SYSTEM_SCREENS[pkg]! : pkg;
+}
 
 // --- sockets ---------------------------------------------------------------------
 
@@ -444,6 +480,36 @@ export interface RemoteLink {
     status(): RemoteStatus;
     /** The feature bits the TV said it supports, 0 before it said. */
     features(): number;
+    /** Opens a voice session: a search key, then the TV's answer accepted.
+     *  Rejects when the TV opened none. One at a time; a new one ends the last. */
+    voiceStart(): Promise<number>;
+    /** PCM for the open session, cut and padded to what the TV takes. */
+    voiceSend(session: number, samples: Uint8Array): void;
+    voiceEnd(session: number): void;
+    /** The open voice session, or null. */
+    voiceSession(): number | null;
+}
+
+/** How long a TV gets to answer a search key with a voice session. */
+const VOICE_BEGIN_MS = 2_500;
+/** An int32 session id read as a varint: a negative one (-1, "none") comes
+ *  back as a number past this. */
+const SESSION_MAX = 2 ** 31 - 1;
+
+/** `samples` as payloads the TV takes: at most `VOICE_CHUNK_MAX`, the last
+ *  padded with silence to `VOICE_CHUNK_MIN`. */
+export function voicePieces(samples: Uint8Array): Uint8Array[] {
+    const pieces: Uint8Array[] = [];
+    for (let at = 0; at < samples.length; at += VOICE_CHUNK_MAX) {
+        const piece = samples.subarray(at, at + VOICE_CHUNK_MAX);
+        if (piece.length >= VOICE_CHUNK_MIN) pieces.push(piece);
+        else {
+            const padded = new Uint8Array(VOICE_CHUNK_MIN);
+            padded.set(piece);
+            pieces.push(padded);
+        }
+    }
+    return pieces;
 }
 
 /** A remote connection kept open, for as long as somebody is using it. */
@@ -478,6 +544,8 @@ export async function openRemote(
     let fieldCounter = 0;
     let refused = false;
     let dropped = false;
+    let voice: number | null = null;
+    let voiceWaiter: ((session: number | null) => void) | null = null;
     let heard = Date.now();
     let ready: () => void = () => undefined;
     const settled = new Promise<void>((resolve) => (ready = resolve));
@@ -517,12 +585,16 @@ export async function openRemote(
                 imeCounter = event.imeCounter || imeCounter;
                 fieldCounter = event.fieldCounter || fieldCounter;
                 break;
+            case "voice":
+                if (voiceWaiter) voiceWaiter(event.session <= SESSION_MAX ? event.session : null);
+                break;
             case "error":
                 refused = true;
                 ready();
                 break;
         }
     });
+    socket.on("close", () => voiceWaiter?.(null));
     const limit = setTimeout(ready, listenMs);
     await settled;
     clearTimeout(limit);
@@ -546,6 +618,38 @@ export async function openRemote(
         text: (text) => write(remoteMessage.text(text, imeCounter, fieldCounter)),
         status: () => ({ on, volume, app, model, vendor }),
         features: () => features,
+        voiceStart: async () => {
+            if (voice !== null) {
+                write(remoteMessage.voiceEnd(voice));
+                voice = null;
+            }
+            voiceWaiter?.(null);
+            const answered = new Promise<number | null>((resolve) => {
+                const timer = setTimeout(() => resolve(null), VOICE_BEGIN_MS);
+                timer.unref?.();
+                voiceWaiter = (session) => {
+                    clearTimeout(timer);
+                    voiceWaiter = null;
+                    resolve(session);
+                };
+            });
+            write(remoteMessage.key(ANDROID_KEYS.search!));
+            const session = await answered;
+            if (session === null) throw new Error("The TV did not start listening");
+            write(remoteMessage.voiceBegin(session));
+            voice = session;
+            return session;
+        },
+        voiceSend: (session, samples) => {
+            if (voice !== session) throw new Error("That voice session is over");
+            for (const piece of voicePieces(samples)) write(remoteMessage.voicePayload(session, piece));
+        },
+        voiceEnd: (session) => {
+            if (voice !== session) return;
+            voice = null;
+            write(remoteMessage.voiceEnd(session));
+        },
+        voiceSession: () => voice,
         alive,
         close: () => socket.destroy()
     };

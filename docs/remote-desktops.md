@@ -288,8 +288,9 @@ Later phases:
    relay and the DB/permissions groundwork are built (P0-P1). The first
    visible path to it is controlling a screen shared in a chat call (consent,
    always-visible indicator and Stop, control), reusing these same sessions,
-   permissions and audit with `origin: "call"`; the app's own code-entry
-   screen ("Get help") is not built yet.
+   permissions and audit with `origin: "call"`. Helping somebody by code or
+   link is in the app (Help someone) and in Polaris desktop (Get help), with
+   no account needed to be helped; see section 13 of that plan.
 2. **Other mesh connectors**: plain WireGuard, NetBird or ZeroTier, the same
    way the tailnet connector works. Not built.
 

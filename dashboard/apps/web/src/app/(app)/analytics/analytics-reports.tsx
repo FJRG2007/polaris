@@ -24,8 +24,26 @@ import { AlertSettingsCard } from "./alert-settings";
 import { ShareLinksCard } from "./share-links";
 import { TrackerOptionsCard } from "./tracker-options";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Download, Filter, Plus, Trash2, X } from "lucide-react";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, useTransition } from "react";
+import {
+    ArrowDown,
+    ArrowUp,
+    ChevronDown,
+    ChevronRight,
+    Download,
+    Filter,
+    Plus,
+    Trash2,
+    X
+} from "lucide-react";
+import {
+    createContext,
+    useCallback,
+    useContext,
+    useEffect,
+    useMemo,
+    useState,
+    useTransition
+} from "react";
 import {
     Button,
     Card,
@@ -61,7 +79,6 @@ import { SessionsPanel } from "./sessions-panel";
 import { HeatmapsPanel } from "./heatmaps-panel";
 import { grouped } from "./analytics-format";
 
-
 function share(part: number, whole: number): string {
     return whole > 0 ? `${Math.round((part / whole) * 1000) / 10}%` : "-";
 }
@@ -94,7 +111,9 @@ export function useFilterNav() {
         (dimension: core.VisitFilterDimension, value: string, negate = false) => {
             const parsed = core.visitFilterSchema.safeParse({ dimension, value, negate });
             if (!parsed.success) return;
-            const rest = filters.filter((one) => one.dimension !== dimension || one.value !== parsed.data.value);
+            const rest = filters.filter(
+                (one) => one.dimension !== dimension || one.value !== parsed.data.value
+            );
             set([...rest, parsed.data].slice(-10));
         },
         [filters, set]
@@ -105,9 +124,7 @@ export function useFilterNav() {
 /** What a breakdown row calls when it is picked: narrow everything to it. */
 export const FilterPick = createContext<
     ((dimension: core.VisitFilterDimension, value: string, negate?: boolean) => void) | null
->(
-    null
-);
+>(null);
 export const useFilterPick = () => useContext(FilterPick);
 
 /** The breakdown each list answers, as the filter that narrows to one of its rows. */
@@ -178,14 +195,21 @@ export function Delta({
 }) {
     const t = useTranslations("analytics");
     if (current === null || previous === null || previous === undefined) return null;
-    if (previous === 0) return current === 0 ? null : <span className="text-xs text-muted-foreground">{t("compare.new")}</span>;
+    if (previous === 0)
+        return current === 0 ? null : (
+            <span className="text-xs text-muted-foreground">{t("compare.new")}</span>
+        );
     const change = (current - previous) / previous;
-    if (Math.abs(change) < 0.005) return <span className="text-xs text-muted-foreground">{t("compare.same")}</span>;
+    if (Math.abs(change) < 0.005)
+        return <span className="text-xs text-muted-foreground">{t("compare.same")}</span>;
     const good = lowerIsBetter ? change < 0 : change > 0;
     const Icon = change > 0 ? ArrowUp : ArrowDown;
     return (
         <span
-            className={cn("inline-flex items-center gap-0.5 text-xs font-medium", good ? "text-success-ink" : "text-danger-ink")}
+            className={cn(
+                "inline-flex items-center gap-0.5 text-xs font-medium",
+                good ? "text-success-ink" : "text-danger-ink"
+            )}
             title={t(year ? "compare.hintYear" : "compare.hint")}
         >
             <Icon className="size-3 shrink-0" aria-hidden />
@@ -226,9 +250,14 @@ export function FilterBar({
     const valueProblem = value.trim() && !candidate.success ? t("filters.tooLong") : null;
     const segments = (data?.reports ?? []).filter((report) => report.kind === "segment");
     const canEdit = data ? may(data.level, "edit") : false;
-    const nameOk = core.analyticsReportSchema.safeParse({ kind: "segment", name, definition: { filters } }).success;
+    const nameOk = core.analyticsReportSchema.safeParse({
+        kind: "segment",
+        name,
+        definition: { filters }
+    }).success;
 
-    const label = (one: core.VisitFilterDimension) => t(`filters.dims.${one}` as NamespaceKey<"analytics">);
+    const label = (one: core.VisitFilterDimension) =>
+        t(`filters.dims.${one}` as NamespaceKey<"analytics">);
 
     return (
         <div className="flex flex-col gap-2">
@@ -260,7 +289,12 @@ export function FilterBar({
                         </span>
                     ))
                 )}
-                <Button size="sm" variant="ghost" onClick={() => setAdding((open) => !open)} aria-expanded={adding}>
+                <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setAdding((open) => !open)}
+                    aria-expanded={adding}
+                >
                     <Plus aria-hidden /> {t("filters.add")}
                 </Button>
                 {filters.length ? (
@@ -300,7 +334,10 @@ export function FilterBar({
                         value={dimension}
                         aria-label={t("filters.dimension")}
                         className="h-8 sm:w-40"
-                        options={core.VISIT_FILTER_DIMENSIONS.map((one) => ({ value: one, label: label(one) }))}
+                        options={core.VISIT_FILTER_DIMENSIONS.map((one) => ({
+                            value: one,
+                            label: label(one)
+                        }))}
                         onValueChange={(next) => setDimension(next as core.VisitFilterDimension)}
                     />
                     <Select
@@ -310,7 +347,9 @@ export function FilterBar({
                         options={FILTER_VERBS.map((verb) => ({ value: verb, label: t(verb) }))}
                         onValueChange={(next) => {
                             setNegate(next === "filters.isNot" || next === "filters.notContains");
-                            setContains(next === "filters.contains" || next === "filters.notContains");
+                            setContains(
+                                next === "filters.contains" || next === "filters.notContains"
+                            );
                         }}
                     />
                     <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -322,9 +361,16 @@ export function FilterBar({
                             aria-invalid={valueProblem ? true : undefined}
                             className="h-8"
                         />
-                        {valueProblem ? <span className="text-xs text-danger-ink">{valueProblem}</span> : null}
+                        {valueProblem ? (
+                            <span className="text-xs text-danger-ink">{valueProblem}</span>
+                        ) : null}
                     </div>
-                    <Button type="submit" size="sm" aria-disabled={!candidate.success} disabled={!candidate.success}>
+                    <Button
+                        type="submit"
+                        size="sm"
+                        aria-disabled={!candidate.success}
+                        disabled={!candidate.success}
+                    >
                         {t("filters.apply")}
                     </Button>
                 </form>
@@ -358,10 +404,20 @@ export function FilterBar({
                         className="h-8 sm:w-64"
                     />
                     <div className="flex gap-2">
-                        <Button type="submit" size="sm" disabled={!nameOk || saving} aria-disabled={!nameOk || saving}>
+                        <Button
+                            type="submit"
+                            size="sm"
+                            disabled={!nameOk || saving}
+                            aria-disabled={!nameOk || saving}
+                        >
                             {t("reports.save")}
                         </Button>
-                        <Button type="button" size="sm" variant="ghost" onClick={() => setNaming(false)}>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setNaming(false)}
+                        >
                             {t("reports.cancel")}
                         </Button>
                     </div>
@@ -378,9 +434,17 @@ export function FilterBar({
 // --- one panel's answer -------------------------------------------------------------
 
 /** How a filter compares, as the key of its words. */
-export const FILTER_VERBS = ["filters.is", "filters.isNot", "filters.contains", "filters.notContains"] as const;
+export const FILTER_VERBS = [
+    "filters.is",
+    "filters.isNot",
+    "filters.contains",
+    "filters.notContains"
+] as const;
 
-export function filterVerb(filter: { negate?: boolean; contains?: boolean }): (typeof FILTER_VERBS)[number] {
+export function filterVerb(filter: {
+    negate?: boolean;
+    contains?: boolean;
+}): (typeof FILTER_VERBS)[number] {
     if (filter.contains) return filter.negate ? "filters.notContains" : "filters.contains";
     return filter.negate ? "filters.isNot" : "filters.is";
 }
@@ -398,7 +462,11 @@ export function useReport<K extends AnalyticsReportAnswer["kind"]>(
     request: AnalyticsReportRequest | null,
     /** Anything else that makes the answer stale, such as the saved goals changing. */
     nonce: string | number = ""
-): { answer: Extract<AnalyticsReportAnswer, { kind: K }> | null; error: string | null; loading: boolean } {
+): {
+    answer: Extract<AnalyticsReportAnswer, { kind: K }> | null;
+    error: string | null;
+    loading: boolean;
+} {
     const [answer, setAnswer] = useState<AnalyticsReportAnswer | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
@@ -410,7 +478,10 @@ export function useReport<K extends AnalyticsReportAnswer["kind"]>(
         const controller = new AbortController();
         setLoading(true);
         polls
-            .analyticsReport({ scopeType: scope, scopeId: siteId, range, filters: filtersParam, request: key }, controller.signal)
+            .analyticsReport(
+                { scopeType: scope, scopeId: siteId, range, filters: filtersParam, request: key },
+                controller.signal
+            )
             .then((result) => {
                 if ("error" in result) {
                     setError(result.error);
@@ -450,7 +521,11 @@ export function Failure({ message }: { message: string | null }) {
 }
 
 /** A bar list: the shape every ranked answer here takes. */
-export function BarList({ rows }: { rows: readonly { key: string; label: React.ReactNode; value: number; note?: string }[] }) {
+export function BarList({
+    rows
+}: {
+    rows: readonly { key: string; label: React.ReactNode; value: number; note?: string }[];
+}) {
     const top = rows.reduce((best, row) => Math.max(best, row.value), 0);
     return (
         <ul className="flex flex-col">
@@ -463,9 +538,13 @@ export function BarList({ rows }: { rows: readonly { key: string; label: React.R
                     />
                     <span className="relative min-w-0 flex-1 truncate ps-2">{row.label}</span>
                     {row.note ? (
-                        <span className="relative shrink-0 text-xs text-muted-foreground tabular-nums">{row.note}</span>
+                        <span className="relative shrink-0 text-xs text-muted-foreground tabular-nums">
+                            {row.note}
+                        </span>
                     ) : null}
-                    <span className="relative shrink-0 pe-2 tabular-nums">{grouped(row.value)}</span>
+                    <span className="relative shrink-0 pe-2 tabular-nums">
+                        {grouped(row.value)}
+                    </span>
                 </li>
             ))}
         </ul>
@@ -502,12 +581,16 @@ export function ReportPanel(props: PanelProps & { tab: Exclude<AnalyticsTab, "ov
 function EventsPanel(props: PanelProps) {
     const t = useTranslations("analytics");
     const [chosen, setChosen] = useState<string | null>(null);
-    const properties = useReport<"properties">(props, chosen ? { kind: "properties", name: chosen } : null);
+    const properties = useReport<"properties">(
+        props,
+        chosen ? { kind: "properties", name: chosen } : null
+    );
     const byKey = useMemo(() => {
         const map = new Map<string, { key: string; label: string; value: number }[]>();
         for (const row of properties.answer?.rows ?? []) {
             const list = map.get(row.key) ?? [];
-            if (list.length < 10) list.push({ key: `${row.key}=${row.value}`, label: row.value, value: row.events });
+            if (list.length < 10)
+                list.push({ key: `${row.key}=${row.value}`, label: row.value, value: row.events });
             map.set(row.key, list);
         }
         return [...map];
@@ -532,7 +615,9 @@ function EventsPanel(props: PanelProps) {
             <Card>
                 <CardHeader>
                     <CardTitle className="min-w-0 truncate text-sm">
-                        {chosen ? t("events.propertiesOf", { name: chosen }) : t("events.properties")}
+                        {chosen
+                            ? t("events.propertiesOf", { name: chosen })
+                            : t("events.properties")}
                     </CardTitle>
                 </CardHeader>
                 <CardBody className="flex flex-col gap-4 pt-0">
@@ -546,7 +631,9 @@ function EventsPanel(props: PanelProps) {
                     ) : (
                         byKey.map(([key, rows]) => (
                             <div key={key} className="flex flex-col gap-1">
-                                <span className="font-mono text-xs text-muted-foreground">{key}</span>
+                                <span className="font-mono text-xs text-muted-foreground">
+                                    {key}
+                                </span>
                                 <BarList rows={rows} />
                             </div>
                         ))
@@ -570,7 +657,12 @@ function MatchFields({
 }) {
     const t = useTranslations("analytics");
     const parsed = core.visitMatchSchema.safeParse(match);
-    const problem = match.value.trim() && !parsed.success ? (match.type === "path" ? t("reports.pathHint") : t("filters.tooLong")) : null;
+    const problem =
+        match.value.trim() && !parsed.success
+            ? match.type === "path"
+                ? t("reports.pathHint")
+                : t("filters.tooLong")
+            : null;
     return (
         <div className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-start sm:gap-2">
             <Select
@@ -619,8 +711,16 @@ function SavedList({
             <span className="text-xs font-medium text-muted-foreground">{t("reports.saved")}</span>
             <div className="flex flex-wrap gap-1.5">
                 {saved.map((report) => (
-                    <span key={report.id} className="inline-flex max-w-full items-center gap-1 rounded-md border border-border ps-2 pe-1 text-xs">
-                        <button type="button" className="min-w-0 truncate py-1 hover:underline" title={report.name} onClick={() => onLoad(report.definition)}>
+                    <span
+                        key={report.id}
+                        className="inline-flex max-w-full items-center gap-1 rounded-md border border-border ps-2 pe-1 text-xs"
+                    >
+                        <button
+                            type="button"
+                            className="min-w-0 truncate py-1 hover:underline"
+                            title={report.name}
+                            onClick={() => onLoad(report.definition)}
+                        >
                             {report.name}
                         </button>
                         {canEdit ? (
@@ -636,7 +736,11 @@ function SavedList({
                                         danger: true
                                     });
                                     if (!ok) return;
-                                    const result = await deleteAnalyticsReportAction({ scopeType: props.scope, scopeId: props.siteId, id: report.id });
+                                    const result = await deleteAnalyticsReportAction({
+                                        scopeType: props.scope,
+                                        scopeId: props.siteId,
+                                        id: report.id
+                                    });
                                     if (result.error) return setFailure(result.error);
                                     props.onSaved();
                                 }}
@@ -654,7 +758,13 @@ function SavedList({
 }
 
 /** Name the report on screen and keep it. Only offered to whoever may edit the site. */
-function SaveForm({ props, report }: { props: PanelProps; report: { kind: core.AnalyticsReportKind; definition: unknown } }) {
+function SaveForm({
+    props,
+    report
+}: {
+    props: PanelProps;
+    report: { kind: core.AnalyticsReportKind; definition: unknown };
+}) {
     const t = useTranslations("analytics");
     const [name, setName] = useState("");
     const [failure, setFailure] = useState<string | null>(null);
@@ -680,8 +790,21 @@ function SaveForm({ props, report }: { props: PanelProps; report: { kind: core.A
                 });
             }}
         >
-            <Input value={name} onChange={(event) => setName(event.target.value)} aria-label={t("reports.name")} placeholder={t("reports.name")} maxLength={80} className="h-8 sm:w-64" />
-            <Button type="submit" size="sm" variant="outline" disabled={!ok || saving} aria-disabled={!ok || saving}>
+            <Input
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                aria-label={t("reports.name")}
+                placeholder={t("reports.name")}
+                maxLength={80}
+                className="h-8 sm:w-64"
+            />
+            <Button
+                type="submit"
+                size="sm"
+                variant="outline"
+                disabled={!ok || saving}
+                aria-disabled={!ok || saving}
+            >
                 {t("reports.save")}
             </Button>
             <Failure message={failure} />
@@ -699,9 +822,17 @@ function FunnelsPanel(props: PanelProps) {
     ]);
     const [windowText, setWindowText] = useState("60");
     const [asked, setAsked] = useState<core.FunnelDefinition | null>(null);
-    const definition = core.funnelDefinitionSchema.safeParse({ steps, windowMinutes: Number(windowText) });
-    const windowProblem = windowText && !core.funnelDefinitionSchema.shape.windowMinutes.safeParse(Number(windowText)).success;
-    const { answer, error, loading } = useReport<"funnel">(props, asked ? { kind: "funnel", definition: asked } : null);
+    const definition = core.funnelDefinitionSchema.safeParse({
+        steps,
+        windowMinutes: Number(windowText)
+    });
+    const windowProblem =
+        windowText &&
+        !core.funnelDefinitionSchema.shape.windowMinutes.safeParse(Number(windowText)).success;
+    const { answer, error, loading } = useReport<"funnel">(
+        props,
+        asked ? { kind: "funnel", definition: asked } : null
+    );
     const first = answer?.steps[0]?.visitors ?? 0;
 
     return (
@@ -725,11 +856,15 @@ function FunnelsPanel(props: PanelProps) {
                 <ol className="flex flex-col gap-2">
                     {steps.map((step, index) => (
                         <li key={index} className="flex items-start gap-2">
-                            <span className="mt-1.5 w-5 shrink-0 text-end text-xs text-muted-foreground tabular-nums">{index + 1}</span>
+                            <span className="mt-1.5 w-5 shrink-0 text-end text-xs text-muted-foreground tabular-nums">
+                                {index + 1}
+                            </span>
                             <MatchFields
                                 match={step}
                                 label={t("funnels.step", { n: String(index + 1) })}
-                                onChange={(next) => setSteps(steps.map((one, at) => (at === index ? next : one)))}
+                                onChange={(next) =>
+                                    setSteps(steps.map((one, at) => (at === index ? next : one)))
+                                }
                             />
                             <Button
                                 size="icon-sm"
@@ -745,7 +880,12 @@ function FunnelsPanel(props: PanelProps) {
                     ))}
                 </ol>
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                    <Button size="sm" variant="ghost" disabled={steps.length >= 8} onClick={() => setSteps([...steps, { type: "path", value: "" }])}>
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={steps.length >= 8}
+                        onClick={() => setSteps([...steps, { type: "path", value: "" }])}
+                    >
                         <Plus aria-hidden /> {t("funnels.addStep")}
                     </Button>
                     <label className="flex items-center gap-2 text-sm">
@@ -753,39 +893,68 @@ function FunnelsPanel(props: PanelProps) {
                         <Input
                             value={windowText}
                             inputMode="numeric"
-                            onChange={(event) => setWindowText(event.target.value.replace(/\D/g, "").slice(0, 5))}
+                            onChange={(event) =>
+                                setWindowText(event.target.value.replace(/\D/g, "").slice(0, 5))
+                            }
                             aria-invalid={windowProblem ? true : undefined}
                             className="h-8 w-20"
                         />
                         <span className="text-muted-foreground">{t("funnels.minutes")}</span>
                     </label>
-                    <Button size="sm" className="sm:ms-auto" disabled={!definition.success} aria-disabled={!definition.success} onClick={() => definition.success && setAsked(definition.data)}>
+                    <Button
+                        size="sm"
+                        className="sm:ms-auto"
+                        disabled={!definition.success}
+                        aria-disabled={!definition.success}
+                        onClick={() => definition.success && setAsked(definition.data)}
+                    >
                         {t("reports.run")}
                     </Button>
                 </div>
-                {windowProblem ? <span className="text-xs text-danger-ink">{t("funnels.windowHint")}</span> : null}
+                {windowProblem ? (
+                    <span className="text-xs text-danger-ink">{t("funnels.windowHint")}</span>
+                ) : null}
                 <Failure message={error} />
                 {loading && !answer ? <Rows count={3} /> : null}
                 {answer ? (
                     <ol className="flex flex-col gap-2">
                         {answer.steps.map((step, index) => {
-                            const prior = index === 0 ? step.visitors : answer.steps[index - 1]!.visitors;
+                            const prior =
+                                index === 0 ? step.visitors : answer.steps[index - 1]!.visitors;
                             return (
                                 <li key={index} className="flex flex-col gap-1">
                                     <div className="flex min-w-0 items-center gap-2 text-sm">
-                                        <span className="min-w-0 flex-1 truncate" title={step.step.value}>
-                                            {index + 1}. {step.step.type === "event" ? `${t("reports.event")}: ` : ""}
+                                        <span
+                                            className="min-w-0 flex-1 truncate"
+                                            title={step.step.value}
+                                        >
+                                            {index + 1}.{" "}
+                                            {step.step.type === "event"
+                                                ? `${t("reports.event")}: `
+                                                : ""}
                                             {step.step.value}
                                         </span>
-                                        <span className="shrink-0 tabular-nums">{grouped(step.visitors)}</span>
-                                        <span className="w-14 shrink-0 text-end text-xs text-muted-foreground tabular-nums">{share(step.visitors, first)}</span>
+                                        <span className="shrink-0 tabular-nums">
+                                            {grouped(step.visitors)}
+                                        </span>
+                                        <span className="w-14 shrink-0 text-end text-xs text-muted-foreground tabular-nums">
+                                            {share(step.visitors, first)}
+                                        </span>
                                     </div>
                                     <div className="h-2 overflow-hidden rounded bg-muted">
-                                        <div className="h-full rounded bg-primary" style={{ width: `${first > 0 ? (step.visitors / first) * 100 : 0}%` }} />
+                                        <div
+                                            className="h-full rounded bg-primary"
+                                            style={{
+                                                width: `${first > 0 ? (step.visitors / first) * 100 : 0}%`
+                                            }}
+                                        />
                                     </div>
                                     {index > 0 && prior > step.visitors ? (
                                         <span className="text-xs text-muted-foreground">
-                                            {t("funnels.dropped", { count: grouped(prior - step.visitors), share: share(prior - step.visitors, prior) })}
+                                            {t("funnels.dropped", {
+                                                count: grouped(prior - step.visitors),
+                                                share: share(prior - step.visitors, prior)
+                                            })}
                                         </span>
                                     ) : null}
                                 </li>
@@ -793,7 +962,9 @@ function FunnelsPanel(props: PanelProps) {
                         })}
                     </ol>
                 ) : null}
-                {asked ? <SaveForm props={props} report={{ kind: "funnel", definition: asked }} /> : null}
+                {asked ? (
+                    <SaveForm props={props} report={{ kind: "funnel", definition: asked }} />
+                ) : null}
             </CardBody>
         </Card>
     );
@@ -806,8 +977,14 @@ function JourneysPanel(props: PanelProps) {
     const [steps, setSteps] = useState("4");
     const [start, setStart] = useState("");
     const [asked, setAsked] = useState<core.JourneyDefinition>({ steps: 4 });
-    const definition = core.journeyDefinitionSchema.safeParse({ steps: Number(steps), start: start.trim() || undefined });
-    const { answer, error, loading } = useReport<"journey">(props, { kind: "journey", definition: asked });
+    const definition = core.journeyDefinitionSchema.safeParse({
+        steps: Number(steps),
+        start: start.trim() || undefined
+    });
+    const { answer, error, loading } = useReport<"journey">(props, {
+        kind: "journey",
+        definition: asked
+    });
 
     return (
         <Card>
@@ -832,11 +1009,26 @@ function JourneysPanel(props: PanelProps) {
                         value={steps}
                         aria-label={t("journeys.steps")}
                         className="h-8 sm:w-36"
-                        options={[2, 3, 4, 5, 6, 7].map((n) => ({ value: String(n), label: t("journeys.stepCount", { count: String(n) }) }))}
+                        options={[2, 3, 4, 5, 6, 7].map((n) => ({
+                            value: String(n),
+                            label: t("journeys.stepCount", { count: String(n) })
+                        }))}
                         onValueChange={setSteps}
                     />
-                    <Input value={start} onChange={(event) => setStart(event.target.value)} aria-label={t("journeys.start")} placeholder={t("journeys.start")} maxLength={240} className="h-8 sm:w-64" />
-                    <Button size="sm" disabled={!definition.success} aria-disabled={!definition.success} onClick={() => definition.success && setAsked(definition.data)}>
+                    <Input
+                        value={start}
+                        onChange={(event) => setStart(event.target.value)}
+                        aria-label={t("journeys.start")}
+                        placeholder={t("journeys.start")}
+                        maxLength={240}
+                        className="h-8 sm:w-64"
+                    />
+                    <Button
+                        size="sm"
+                        disabled={!definition.success}
+                        aria-disabled={!definition.success}
+                        onClick={() => definition.success && setAsked(definition.data)}
+                    >
                         {t("reports.run")}
                     </Button>
                 </div>
@@ -851,10 +1043,21 @@ function JourneysPanel(props: PanelProps) {
                             key: row.paths.join("\u0000"),
                             value: row.visits,
                             label: (
-                                <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-1" title={row.paths.join(" > ")}>
+                                <span
+                                    className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-1"
+                                    title={row.paths.join(" > ")}
+                                >
                                     {row.paths.map((path, index) => (
-                                        <span key={index} className="inline-flex min-w-0 items-center gap-1">
-                                            {index > 0 ? <ChevronRight className="size-3 shrink-0 text-muted-foreground" aria-hidden /> : null}
+                                        <span
+                                            key={index}
+                                            className="inline-flex min-w-0 items-center gap-1"
+                                        >
+                                            {index > 0 ? (
+                                                <ChevronRight
+                                                    className="size-3 shrink-0 text-muted-foreground"
+                                                    aria-hidden
+                                                />
+                                            ) : null}
                                             <span className="min-w-0 truncate">{path}</span>
                                         </span>
                                     ))}
@@ -873,7 +1076,10 @@ function JourneysPanel(props: PanelProps) {
 
 function GoalsPanel(props: PanelProps) {
     const t = useTranslations("analytics");
-    const [goal, setGoal] = useState<{ type: "path" | "event"; value: string }>({ type: "event", value: "" });
+    const [goal, setGoal] = useState<{ type: "path" | "event"; value: string }>({
+        type: "event",
+        value: ""
+    });
     const [name, setName] = useState("");
     const [failure, setFailure] = useState<string | null>(null);
     const [saving, startSave] = useTransition();
@@ -885,7 +1091,11 @@ function GoalsPanel(props: PanelProps) {
             .map((report) => `${report.id}:${report.updatedAt}`)
             .join(",")
     );
-    const ok = core.analyticsReportSchema.safeParse({ kind: "goal", name, definition: goal }).success;
+    const ok = core.analyticsReportSchema.safeParse({
+        kind: "goal",
+        name,
+        definition: goal
+    }).success;
     const canEdit = may(props.data.level, "edit");
     const [confirm, confirmDialog] = useConfirm();
 
@@ -904,17 +1114,30 @@ function GoalsPanel(props: PanelProps) {
                 ) : (
                     <ul className="flex flex-col divide-y divide-border">
                         {answer.results.map((result) => (
-                            <li key={result.id} className="flex min-w-0 items-center gap-3 py-2 text-sm">
+                            <li
+                                key={result.id}
+                                className="flex min-w-0 items-center gap-3 py-2 text-sm"
+                            >
                                 <div className="flex min-w-0 flex-1 flex-col">
                                     <span className="truncate font-medium" title={result.name}>
                                         {result.name}
                                     </span>
-                                    <span className="truncate text-xs text-muted-foreground" title={result.goal.value}>
-                                        {result.goal.type === "event" ? t("reports.event") : t("reports.page")}: {result.goal.value}
+                                    <span
+                                        className="truncate text-xs text-muted-foreground"
+                                        title={result.goal.value}
+                                    >
+                                        {result.goal.type === "event"
+                                            ? t("reports.event")
+                                            : t("reports.page")}
+                                        : {result.goal.value}
                                     </span>
                                 </div>
-                                <span className="shrink-0 tabular-nums">{grouped(result.visitors)}</span>
-                                <span className="w-14 shrink-0 text-end text-xs font-medium tabular-nums">{share(result.visitors, answer.total)}</span>
+                                <span className="shrink-0 tabular-nums">
+                                    {grouped(result.visitors)}
+                                </span>
+                                <span className="w-14 shrink-0 text-end text-xs font-medium tabular-nums">
+                                    {share(result.visitors, answer.total)}
+                                </span>
                                 {canEdit ? (
                                     <Button
                                         size="icon-sm"
@@ -922,9 +1145,19 @@ function GoalsPanel(props: PanelProps) {
                                         aria-label={t("reports.delete")}
                                         title={t("reports.delete")}
                                         onClick={async () => {
-                                            const yes = await confirm({ title: t("reports.deleteTitle", { name: result.name }), confirmLabel: t("reports.delete"), danger: true });
+                                            const yes = await confirm({
+                                                title: t("reports.deleteTitle", {
+                                                    name: result.name
+                                                }),
+                                                confirmLabel: t("reports.delete"),
+                                                danger: true
+                                            });
                                             if (!yes) return;
-                                            const done = await deleteAnalyticsReportAction({ scopeType: props.scope, scopeId: props.siteId, id: result.id });
+                                            const done = await deleteAnalyticsReportAction({
+                                                scopeType: props.scope,
+                                                scopeId: props.siteId,
+                                                id: result.id
+                                            });
                                             if (done.error) return setFailure(done.error);
                                             props.onSaved();
                                         }}
@@ -956,11 +1189,29 @@ function GoalsPanel(props: PanelProps) {
                             });
                         }}
                     >
-                        <span className="text-xs font-medium text-muted-foreground">{t("goals.add")}</span>
+                        <span className="text-xs font-medium text-muted-foreground">
+                            {t("goals.add")}
+                        </span>
                         <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
-                            <Input value={name} onChange={(event) => setName(event.target.value)} aria-label={t("reports.name")} placeholder={t("reports.name")} maxLength={80} className="h-8 sm:w-48" />
-                            <MatchFields match={goal} onChange={setGoal} label={t("goals.target")} />
-                            <Button type="submit" size="sm" disabled={!ok || saving} aria-disabled={!ok || saving}>
+                            <Input
+                                value={name}
+                                onChange={(event) => setName(event.target.value)}
+                                aria-label={t("reports.name")}
+                                placeholder={t("reports.name")}
+                                maxLength={80}
+                                className="h-8 sm:w-48"
+                            />
+                            <MatchFields
+                                match={goal}
+                                onChange={setGoal}
+                                label={t("goals.target")}
+                            />
+                            <Button
+                                type="submit"
+                                size="sm"
+                                disabled={!ok || saving}
+                                aria-disabled={!ok || saving}
+                            >
                                 {t("reports.save")}
                             </Button>
                         </div>
@@ -985,7 +1236,10 @@ function RetentionPanel(props: PanelProps) {
             row.set(cell.offset, cell.visitors);
             cohorts.set(cell.cohort, row);
         }
-        const width = Math.min(15, 1 + Math.max(0, ...(answer?.cells ?? []).map((cell) => cell.offset)));
+        const width = Math.min(
+            15,
+            1 + Math.max(0, ...(answer?.cells ?? []).map((cell) => cell.offset))
+        );
         return { rows: [...cohorts].sort((a, b) => a[0] - b[0]), width };
     }, [answer]);
 
@@ -1006,10 +1260,17 @@ function RetentionPanel(props: PanelProps) {
                         <table className="w-max min-w-full border-separate border-spacing-0.5 text-xs">
                             <thead>
                                 <tr>
-                                    <th className="sticky start-0 z-[1] bg-card px-2 py-1 text-start font-medium text-muted-foreground">{t("retention.cohort")}</th>
-                                    <th className="px-2 py-1 text-end font-medium text-muted-foreground">{t("retention.people")}</th>
+                                    <th className="sticky start-0 z-[1] bg-card px-2 py-1 text-start font-medium text-muted-foreground">
+                                        {t("retention.cohort")}
+                                    </th>
+                                    <th className="px-2 py-1 text-end font-medium text-muted-foreground">
+                                        {t("retention.people")}
+                                    </th>
                                     {Array.from({ length: grid.width }, (_, day) => (
-                                        <th key={day} className="px-2 py-1 text-end font-medium text-muted-foreground">
+                                        <th
+                                            key={day}
+                                            className="px-2 py-1 text-end font-medium text-muted-foreground"
+                                        >
                                             {t("retention.day", { n: String(day) })}
                                         </th>
                                     ))}
@@ -1020,8 +1281,12 @@ function RetentionPanel(props: PanelProps) {
                                     const size = row.get(0) ?? 0;
                                     return (
                                         <tr key={cohort}>
-                                            <td className="sticky start-0 z-[1] bg-card whitespace-nowrap px-2 py-1">{format.date(cohort)}</td>
-                                            <td className="px-2 py-1 text-end tabular-nums">{grouped(size)}</td>
+                                            <td className="sticky start-0 z-[1] bg-card whitespace-nowrap px-2 py-1">
+                                                {format.date(cohort)}
+                                            </td>
+                                            <td className="px-2 py-1 text-end tabular-nums">
+                                                {grouped(size)}
+                                            </td>
                                             {Array.from({ length: grid.width }, (_, day) => {
                                                 const value = row.get(day);
                                                 const ratio = value && size ? value / size : 0;
@@ -1029,8 +1294,16 @@ function RetentionPanel(props: PanelProps) {
                                                     <td
                                                         key={day}
                                                         className="rounded px-2 py-1 text-end tabular-nums"
-                                                        style={{ background: value ? `color-mix(in oklab, var(--color-primary) ${Math.round(ratio * 60) + 8}%, transparent)` : undefined }}
-                                                        title={value ? `${grouped(value)} (${share(value, size)})` : undefined}
+                                                        style={{
+                                                            background: value
+                                                                ? `color-mix(in oklab, var(--color-primary) ${Math.round(ratio * 60) + 8}%, transparent)`
+                                                                : undefined
+                                                        }}
+                                                        title={
+                                                            value
+                                                                ? `${grouped(value)} (${share(value, size)})`
+                                                                : undefined
+                                                        }
                                                     >
                                                         {value ? share(value, size) : ""}
                                                     </td>
@@ -1054,7 +1327,11 @@ function money(numberLocale: string, total: string, currency: string): string {
     const amount = Number(total);
     if (/^[A-Z]{3}$/.test(currency)) {
         try {
-            return new Intl.NumberFormat(numberLocale, { style: "currency", currency, maximumFractionDigits: 2 }).format(amount);
+            return new Intl.NumberFormat(numberLocale, {
+                style: "currency",
+                currency,
+                maximumFractionDigits: 2
+            }).format(amount);
         } catch {
             /* an unknown code: shown as written */
         }
@@ -1082,11 +1359,21 @@ function RevenuePanel(props: PanelProps) {
                     <>
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                             {answer.report.totals.map((row) => (
-                                <div key={row.currency} className="flex flex-col gap-0.5 rounded-md border border-border p-3">
-                                    <span className="text-xs text-muted-foreground">{row.currency || t("revenue.noCurrency")}</span>
-                                    <span className="truncate text-xl font-semibold tabular-nums">{money(numberLocale, row.total, row.currency)}</span>
+                                <div
+                                    key={row.currency}
+                                    className="flex flex-col gap-0.5 rounded-md border border-border p-3"
+                                >
                                     <span className="text-xs text-muted-foreground">
-                                        {t("revenue.counts", { events: grouped(row.events), visitors: grouped(row.visitors) })}
+                                        {row.currency || t("revenue.noCurrency")}
+                                    </span>
+                                    <span className="truncate text-xl font-semibold tabular-nums">
+                                        {money(numberLocale, row.total, row.currency)}
+                                    </span>
+                                    <span className="text-xs text-muted-foreground">
+                                        {t("revenue.counts", {
+                                            events: grouped(row.events),
+                                            visitors: grouped(row.visitors)
+                                        })}
                                     </span>
                                 </div>
                             ))}
@@ -1120,140 +1407,176 @@ function SitePanel(props: PanelProps) {
         range: props.data.range,
         ...(props.filtersParam ? { filters: props.filtersParam } : {})
     }).toString();
-    const exportHref = (format: "csv" | "json" | "xlsx") => `/api/analytics/export?${exportQuery}&format=${format}`;
+    const exportHref = (format: "csv" | "json" | "xlsx") =>
+        `/api/analytics/export?${exportQuery}&format=${format}`;
 
     return (
         <div className="flex flex-col gap-6">
             <AnalyticsSection title={t("groups.collection")}>
-            <IgnoredTraffic
-                rules={rules}
-                canEdit={canEdit}
-                save={async (next) => {
-                    const result = await setSiteRulesAction({ scopeType: props.scope, scopeId: props.siteId, rules: next });
-                    if (result.error) return result.error;
-                    props.onSaved();
-                    return null;
-                }}
-            />
+                <IgnoredTraffic
+                    rules={rules}
+                    canEdit={canEdit}
+                    save={async (next) => {
+                        const result = await setSiteRulesAction({
+                            scopeType: props.scope,
+                            scopeId: props.siteId,
+                            rules: next
+                        });
+                        if (result.error) return result.error;
+                        props.onSaved();
+                        return null;
+                    }}
+                />
 
-            <TrackerOptionsCard scope={props.scope} siteId={props.siteId} canEdit={canEdit} />
+                <TrackerOptionsCard scope={props.scope} siteId={props.siteId} canEdit={canEdit} />
 
-            <RejectionsCard scope={props.scope} siteId={props.siteId} />
-
+                <RejectionsCard scope={props.scope} siteId={props.siteId} />
             </AnalyticsSection>
 
             <AnalyticsSection title={t("groups.alerts")}>
-            <AlertSettingsCard scope={props.scope} siteId={props.siteId} />
+                <AlertSettingsCard scope={props.scope} siteId={props.siteId} />
 
-            {may(props.data.level, "own") && <ShareLinksCard scope={props.scope} siteId={props.siteId} />}
+                {may(props.data.level, "own") && (
+                    <ShareLinksCard scope={props.scope} siteId={props.siteId} />
+                )}
             </AnalyticsSection>
 
             <AnalyticsSection title={t("groups.data")}>
-            <Card>
-                <CardHeader>
-                    <CardTitle className="text-sm">{t("site.dataTitle")}</CardTitle>
-                </CardHeader>
-                <CardBody className="flex flex-col gap-3 pt-0">
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                        <p className="text-sm text-muted-foreground">{t("site.exportHint")}</p>
-                        {/* Plain anchors, never a router Link: a prefetch would start the download. */}
-                        <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                                <Button size="sm" variant="outline" className="shrink-0 self-start">
-                                    <Download aria-hidden /> {t("site.export")}
-                                    <ChevronDown aria-hidden />
+                <Card>
+                    <CardHeader>
+                        <CardTitle className="text-sm">{t("site.dataTitle")}</CardTitle>
+                    </CardHeader>
+                    <CardBody className="flex flex-col gap-3 pt-0">
+                        {props.data.canExport ? (
+                            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                                <p className="text-sm text-muted-foreground">
+                                    {t("site.exportHint")}
+                                </p>
+                                {/* Plain anchors, never a router Link: a prefetch would start the download. */}
+                                <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                        <Button
+                                            size="sm"
+                                            variant="outline"
+                                            className="shrink-0 self-start"
+                                        >
+                                            <Download aria-hidden /> {t("site.export")}
+                                            <ChevronDown aria-hidden />
+                                        </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end" className="w-52">
+                                        {(
+                                            [
+                                                ["csv", "site.exportCsv"],
+                                                ["json", "site.exportJson"],
+                                                ["xlsx", "site.exportXlsx"]
+                                            ] as const
+                                        ).map(([format, label]) => (
+                                            <DropdownMenuItem key={format} asChild>
+                                                <a
+                                                    href={exportHref(format)}
+                                                    download
+                                                    className="no-underline"
+                                                >
+                                                    {t(label)}
+                                                </a>
+                                            </DropdownMenuItem>
+                                        ))}
+                                        <DropdownMenuSeparator />
+                                        <DropdownMenuItem asChild>
+                                            <a
+                                                href={`/analytics/report?${exportQuery}`}
+                                                target="_blank"
+                                                rel="noopener"
+                                                className="no-underline"
+                                            >
+                                                {t("site.exportPdf")}
+                                            </a>
+                                        </DropdownMenuItem>
+                                    </DropdownMenuContent>
+                                </DropdownMenu>
+                            </div>
+                        ) : null}
+                        {canEdit ? (
+                            <div className="flex flex-col gap-2 border-t border-border pt-3 sm:flex-row sm:items-center sm:justify-between">
+                                <p className="text-sm text-muted-foreground">
+                                    {t("site.resetHint")}
+                                </p>
+                                <Button
+                                    size="sm"
+                                    variant="danger"
+                                    className="shrink-0 self-start"
+                                    onClick={async () => {
+                                        const yes = await confirm({
+                                            title: t("site.resetTitle", {
+                                                name: props.data.site.name
+                                            }),
+                                            description: t("site.resetBody"),
+                                            confirmLabel: t("site.reset"),
+                                            danger: true
+                                        });
+                                        if (!yes) return;
+                                        const result = await resetSiteDataAction({
+                                            scopeType: props.scope,
+                                            scopeId: props.siteId
+                                        });
+                                        if (result.error) return setFailure(result.error);
+                                        props.onSaved();
+                                    }}
+                                >
+                                    <Trash2 aria-hidden /> {t("site.reset")}
                                 </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-52">
-                                {(
-                                    [
-                                        ["csv", "site.exportCsv"],
-                                        ["json", "site.exportJson"],
-                                        ["xlsx", "site.exportXlsx"]
-                                    ] as const
-                                ).map(([format, label]) => (
-                                    <DropdownMenuItem key={format} asChild>
-                                        <a href={exportHref(format)} download className="no-underline">
-                                            {t(label)}
-                                        </a>
-                                    </DropdownMenuItem>
-                                ))}
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem asChild>
-                                    <a
-                                        href={`/analytics/report?${exportQuery}`}
-                                        target="_blank"
-                                        rel="noopener"
-                                        className="no-underline"
-                                    >
-                                        {t("site.exportPdf")}
-                                    </a>
-                                </DropdownMenuItem>
-                            </DropdownMenuContent>
-                        </DropdownMenu>
-                    </div>
-                    {canEdit ? (
-                        <div className="flex flex-col gap-2 border-t border-border pt-3 sm:flex-row sm:items-center sm:justify-between">
-                            <p className="text-sm text-muted-foreground">{t("site.resetHint")}</p>
-                            <Button
-                                size="sm"
-                                variant="danger"
-                                className="shrink-0 self-start"
-                                onClick={async () => {
-                                    const yes = await confirm({
-                                        title: t("site.resetTitle", { name: props.data.site.name }),
-                                        description: t("site.resetBody"),
-                                        confirmLabel: t("site.reset"),
-                                        danger: true
-                                    });
-                                    if (!yes) return;
-                                    const result = await resetSiteDataAction({ scopeType: props.scope, scopeId: props.siteId });
-                                    if (result.error) return setFailure(result.error);
-                                    props.onSaved();
-                                }}
-                            >
-                                <Trash2 aria-hidden /> {t("site.reset")}
-                            </Button>
-                        </div>
-                    ) : null}
-                    <Failure message={failure} />
-                </CardBody>
-            </Card>
+                            </div>
+                        ) : null}
+                        <Failure message={failure} />
+                    </CardBody>
+                </Card>
 
-            <Card>
-                <CardHeader>
-                    <CardTitle className="text-sm">{t("site.trackerTitle")}</CardTitle>
-                </CardHeader>
-                <CardBody className="flex flex-col gap-2 pt-0 text-sm">
-                    {(
-                        [
-                            ["polaris.event(\"signup\", { plan: \"pro\" })", "site.apiEvent"],
-                            ["polaris.event(\"purchase\", { revenue: 19.9, currency: \"EUR\" })", "site.apiRevenue"],
-                            ["polaris.identify(\"user-42\", { plan: \"pro\" })", "site.apiIdentify"],
-                            ["<button data-polaris-event=\"signup\" data-polaris-event-plan=\"pro\">", "site.apiAttr"],
-                            ["data-outbound=\"true\"", "site.apiOutbound"],
-                            ["data-domains=\"example.com\"", "site.apiDomains"],
-                            ["data-do-not-track=\"true\"", "site.apiDnt"],
-                            ["data-exclude-search=\"true\"", "site.apiSearch"],
-                            ["data-before-send=\"beforeSend\"", "site.apiBefore"],
-                            ["localStorage.setItem(\"polaris.disabled\", \"1\")", "site.apiOptOut"],
-                            ["?polaris-ignore=on", "site.apiOptOutLink"]
-                        ] as const
-                    ).map(([code, key]) => (
-                        <div key={key} className="flex min-w-0 flex-col gap-0.5">
-                            <CodeLine
-                                value={code}
-                                // A tag is HTML. A lone attribute has no tag for the HTML
-                                // grammar to find it in, so it is painted as the
-                                // script grammar paints a name and its quoted value.
-                                language={code.startsWith("<") ? "html" : "javascript"}
-                                className="max-w-full overflow-x-auto whitespace-nowrap rounded bg-muted px-1.5 py-0.5 text-xs"
-                            />
-                            <span className="text-xs text-muted-foreground">{t(key as NamespaceKey<"analytics">)}</span>
-                        </div>
-                    ))}
-                </CardBody>
-            </Card>
+                <Card>
+                    <CardHeader>
+                        <CardTitle className="text-sm">{t("site.trackerTitle")}</CardTitle>
+                    </CardHeader>
+                    <CardBody className="flex flex-col gap-2 pt-0 text-sm">
+                        {(
+                            [
+                                ['polaris.event("signup", { plan: "pro" })', "site.apiEvent"],
+                                [
+                                    'polaris.event("purchase", { revenue: 19.9, currency: "EUR" })',
+                                    "site.apiRevenue"
+                                ],
+                                [
+                                    'polaris.identify("user-42", { plan: "pro" })',
+                                    "site.apiIdentify"
+                                ],
+                                [
+                                    '<button data-polaris-event="signup" data-polaris-event-plan="pro">',
+                                    "site.apiAttr"
+                                ],
+                                ['data-outbound="true"', "site.apiOutbound"],
+                                ['data-domains="example.com"', "site.apiDomains"],
+                                ['data-do-not-track="true"', "site.apiDnt"],
+                                ['data-exclude-search="true"', "site.apiSearch"],
+                                ['data-before-send="beforeSend"', "site.apiBefore"],
+                                ['localStorage.setItem("polaris.disabled", "1")', "site.apiOptOut"],
+                                ["?polaris-ignore=on", "site.apiOptOutLink"]
+                            ] as const
+                        ).map(([code, key]) => (
+                            <div key={key} className="flex min-w-0 flex-col gap-0.5">
+                                <CodeLine
+                                    value={code}
+                                    // A tag is HTML. A lone attribute has no tag for the HTML
+                                    // grammar to find it in, so it is painted as the
+                                    // script grammar paints a name and its quoted value.
+                                    language={code.startsWith("<") ? "html" : "javascript"}
+                                    className="max-w-full overflow-x-auto whitespace-nowrap rounded bg-muted px-1.5 py-0.5 text-xs"
+                                />
+                                <span className="text-xs text-muted-foreground">
+                                    {t(key as NamespaceKey<"analytics">)}
+                                </span>
+                            </div>
+                        ))}
+                    </CardBody>
+                </Card>
             </AnalyticsSection>
             {confirmDialog}
         </div>

@@ -173,7 +173,10 @@ export function PermissionModeSwitch({
                 <DropdownMenuTrigger asChild disabled={disabled}>
                     <PromptInputButton
                         label={t("permissionMode.switch")}
-                        className={state.mode === "bypass" ? "text-warning-ink" : undefined}
+                        // As wide as its word: the icon square cut it to a letter.
+                        size="sm"
+                        title={`${t(`permissionMode.modes.${state.mode}`)} - ${t("permissionMode.switch")}`}
+                        className={`min-w-0 gap-1 px-2 ${state.mode === "bypass" ? "text-warning-ink" : ""}`}
                     >
                         <Icon />
                         <span className="max-w-[8rem] truncate text-xs">

@@ -384,7 +384,7 @@ describe("a storage that is switched off", () => {
         await openForWriting(nas, "chat");
 
         await vi.waitFor(() =>
-            expect(reportStorageUnreachable).toHaveBeenCalledWith({ id: NAS, name: "The NAS" })
+            expect(reportStorageUnreachable).toHaveBeenCalledWith({ id: NAS, name: "The NAS", stalled: true })
         );
     });
 
@@ -474,7 +474,7 @@ describe("streaming a file to a storage that stops answering", () => {
 
         await stream().catch(() => undefined);
         await vi.waitFor(() =>
-            expect(reportStorageUnreachable).toHaveBeenCalledWith({ id: NAS, name: "The NAS" })
+            expect(reportStorageUnreachable).toHaveBeenCalledWith({ id: NAS, name: "The NAS", stalled: true })
         );
         getDriverForConnection.mockClear();
         const again = await stream();
@@ -532,7 +532,7 @@ describe("placing a file on a storage that goes away mid-write", () => {
         expect(second.targetId).toBe(LOCAL_TARGET);
         expect(getDriverForConnection).not.toHaveBeenCalled();
         await vi.waitFor(() =>
-            expect(reportStorageUnreachable).toHaveBeenCalledWith({ id: NAS, name: "The NAS" })
+            expect(reportStorageUnreachable).toHaveBeenCalledWith({ id: NAS, name: "The NAS", stalled: true })
         );
     });
 });

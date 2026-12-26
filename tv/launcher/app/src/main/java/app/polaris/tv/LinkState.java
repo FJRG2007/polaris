@@ -11,6 +11,6 @@ import android.content.Intent;
 public class LinkState extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
-        setResultData("linked=" + PolarisLink.connected(context));
+        setResultData("linked=" + PolarisLink.anyConnected(context));
     }
 }
