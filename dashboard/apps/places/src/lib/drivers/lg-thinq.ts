@@ -172,6 +172,15 @@ export function thinqSnapshot(
 export const lgThinqDriver: DeviceDriver = {
     connection: LG_THINQ,
 
+    /** ThinQ Connect names no account, so the token is what tells two
+     *  connections apart: the same one twice is one LG account twice. Hashed,
+     *  since this is stored beside the sealed secret, not inside it. */
+    identity(credentials) {
+        const token = credentials.token?.trim();
+        const country = credentials.country?.trim().toUpperCase();
+        return token && country ? `token:${keyOf({ token, country })}` : null;
+    },
+
     /** Whether the token works for that country. Read fresh, never held. */
     async verify(credentials) {
         const keys = credentialsOf(credentials);

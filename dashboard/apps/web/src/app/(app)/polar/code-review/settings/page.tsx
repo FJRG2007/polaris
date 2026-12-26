@@ -1,5 +1,5 @@
 import { prisma } from "@polaris/db";
-import { PageHeader } from "@polaris/ui";
+import { settingType } from "@polaris/ui";
 import { SettingsView } from "./settings-view";
 import { requirePermission } from "@/lib/session";
 import { providersFor } from "@/lib/agents/model-keys";
@@ -33,7 +33,7 @@ export default async function AgentSettingsPage() {
 
     return (
         <>
-            <PageHeader title={t("pages.settingsTitle")} description={t("pages.settings")} />
+            <p className={settingType.hint}>{t("pages.settings")}</p>
             <SettingsView
                 tiers={tiers}
                 owners={owners}
