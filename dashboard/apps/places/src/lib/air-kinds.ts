@@ -179,7 +179,10 @@ export const airSettingsSchema = z.object({
     filters: z.array(filterSchema).max(MAX_FILTERS),
     /** A dehumidifier whose water tank is full, which stops it until it is
      *  emptied. Absent on a unit that does not say. */
-    tankFull: z.boolean().optional()
+    tankFull: z.boolean().optional(),
+    /** The unit asking for its filter to be cleaned. Absent on one that does
+     *  not say. */
+    filterReminder: z.boolean().optional()
 });
 
 export type AirSettings = z.infer<typeof airSettingsSchema>;
