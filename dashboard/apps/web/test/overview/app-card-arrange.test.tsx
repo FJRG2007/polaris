@@ -97,25 +97,20 @@ function draw(preferences: OverviewPreferences = PREFERENCES) {
 
 /** The cards on the grid, in the order they are drawn. */
 function drawn(container: HTMLElement): string[] {
-    return [...container.querySelectorAll(".overview-grid > [data-widget]")].map((cell) =>
-        cell.getAttribute("data-widget")!
+    return [...container.querySelectorAll(".overview-grid > [data-widget]")].map(
+        (cell) => cell.getAttribute("data-widget")!
     );
 }
 
 /** Drag one card's handle onto another card. */
 function drag(container: HTMLElement, from: string, onto: string): void {
-    const handle = container.querySelector(`[data-widget="${from}"] [draggable]`)!;
+    const handle = container.querySelector(`[data-widget="${from}"] button[aria-label^="Move"]`)!;
     const target = container.querySelector(`[data-widget="${onto}"]`)!;
-    const dataTransfer = {
-        setData: vi.fn(),
-        setDragImage: vi.fn(),
-        effectAllowed: "",
-        dropEffect: ""
-    };
-    fireEvent.dragStart(handle, { dataTransfer });
-    fireEvent.dragOver(target, { dataTransfer });
-    fireEvent.drop(target, { dataTransfer });
-    fireEvent.dragEnd(handle, { dataTransfer });
+    document.elementFromPoint = () => target;
+    const at = { pointerId: 1, button: 0, pointerType: "mouse" };
+    fireEvent.pointerDown(handle, { ...at, clientX: 0, clientY: 200 });
+    fireEvent.pointerMove(handle, { ...at, clientX: 50, clientY: 200 });
+    fireEvent.pointerUp(handle, { ...at, clientX: 50, clientY: 200 });
 }
 
 beforeEach(() => {
@@ -207,7 +202,9 @@ describe("an app card on the Overview", () => {
         const { container } = draw();
         expect(drawn(container)).toEqual(["shortcuts", "apps", "app:card0001"]);
         // The same handle every card has.
-        expect(container.querySelector('[data-widget="app:card0001"] [draggable]')).toBeTruthy();
+        expect(
+            container.querySelector('[data-widget="app:card0001"] button[aria-label^="Move"]')
+        ).toBeTruthy();
     });
 
     it("can be dropped onto one of the Overview's own cards, and that is saved", async () => {

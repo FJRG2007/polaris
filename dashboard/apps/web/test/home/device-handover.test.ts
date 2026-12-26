@@ -96,6 +96,7 @@ vi.mock("@polaris/db", () => ({
     prisma: {
         $transaction: async (run: (tx: unknown) => Promise<unknown>) =>
             run((await import("@polaris/db")).prisma),
+        placeDeviceOrder: { findMany: async () => [], update: async () => ({}) },
         placeFavorite: { deleteMany: async () => ({ count: 0 }) },
         placeDeviceAccount: {
             findFirst: async ({ where }: { where: Row }) =>

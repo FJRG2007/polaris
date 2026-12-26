@@ -33,7 +33,9 @@ const NOT_A_SAVE_BAR = new Set([
     // The "jump to the latest message" button over a conversation.
     "apps/web/src/app/(app)/chat/channel-view.tsx",
     // The POS quantity strip (1-9) floating over the product grid.
-    "apps/hospitality/src/screens/pda-browse.tsx"
+    "apps/hospitality/src/screens/pda-browse.tsx",
+    // The bar that runs one control on several selected devices: nothing to save.
+    "apps/places/src/screens/devices/quick-batch.tsx"
 ]);
 
 const STICKY_BOTTOM = /\bsticky\b[^"`]*\bbottom-/;

@@ -118,6 +118,7 @@ export {
     type ConfirmDeleteDialogProps
 } from "./components/confirm-delete-dialog";
 export { Switch } from "./components/switch";
+export { ReorderHandle, reorderItem, REORDER_ITEM_CLASS } from "./components/reorder-handle";
 export {
     VirtualKeyboard,
     type VirtualKeyboardLabels,

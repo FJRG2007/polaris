@@ -112,6 +112,8 @@ import type {
 import { placesRefusalText } from "../lib/refusal-text";
 import { guard } from "../lib/action-guard";
 import * as favorites from "../lib/favorites";
+import { ORDER_LIMIT } from "../lib/device-order";
+import * as deviceOrder from "../lib/device-order-store";
 import { connectionWords } from "../lib/device-connections";
 
 const { requireUser } = host.session;
@@ -1745,6 +1747,82 @@ export async function setFavoriteAction(input: unknown): Promise<{ error?: strin
         await favorites.setFavorite(user.id, install.id, `${kind}:${id}`, favorite);
     });
     return result.error ? { error: result.error } : {};
+}
+
+const orderSchema = zod.object({
+    keys: zod
+        .array(zod.string().regex(/^(device|camera|ups|nas):[0-9a-f-]{36}$/i))
+        .min(1)
+        .max(ORDER_LIMIT)
+});
+
+/** The order this person put the current place's devices in. */
+export async function listDeviceOrderAction(): Promise<{ keys?: string[]; error?: string }> {
+    const { user, install } = await requireHomeShared();
+    const result = await guard(async () => {
+        const { current } = await currentPlace(install.id);
+        return deviceOrder.readDeviceOrder({
+            userId: user.id,
+            installedAppId: install.id,
+            placeId: current.id
+        });
+    });
+    return result.error ? { error: result.error } : { keys: result.value };
+}
+
+/** Keep the new order of one room or tab. This person's own screen only, so a
+ *  visitor may arrange what they were lent. */
+export async function saveDeviceOrderAction(input: unknown): Promise<{ error?: string }> {
+    const { user, install } = await requireHomeShared();
+    const parsed = orderSchema.safeParse(input);
+    if (!parsed.success) return { error: await schemaSay(undefined, "actions.checkDetails") };
+    const result = await guard(async () => {
+        const { current } = await currentPlace(install.id);
+        await deviceOrder.saveDeviceOrder(
+            { userId: user.id, installedAppId: install.id, placeId: current.id },
+            parsed.data.keys
+        );
+    });
+    return result.error ? { error: result.error } : {};
+}
+
+const batchSchema = zod.object({
+    presses: zod
+        .array(
+            zod.object({
+                deviceId: zod.string().min(1).max(64),
+                action: zod.string().max(32),
+                command: zod.unknown().optional(),
+                where: zod.unknown().optional()
+            })
+        )
+        .min(1)
+        .max(200)
+});
+
+/**
+ * Several presses in one call, run at once: server actions from one tab are
+ * answered one after another, so sending them one by one would not be. Each is
+ * checked and audited as a single press is.
+ */
+export async function operateDevicesAction(input: unknown): Promise<{ answers: OperateAnswer[] }> {
+    const user = await requireUser();
+    const install = await requireHomeInstall();
+    const parsed = batchSchema.safeParse(input);
+    if (!parsed.success) return { answers: [] };
+    const answers = await Promise.all(
+        parsed.data.presses.map((press) =>
+            operateFromBrowser(
+                user,
+                install.id,
+                press.deviceId,
+                press.action,
+                press.command,
+                press.where
+            )
+        )
+    );
+    return { answers };
 }
 
 /** The devices at this place, and how the accounts they are on are doing. */

@@ -58,6 +58,9 @@ import {
     ContextMenuSubContent,
     ContextMenuSubTrigger,
     ContextMenuTrigger,
+    ReorderHandle,
+    REORDER_ITEM_CLASS,
+    reorderItem,
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
@@ -106,9 +109,22 @@ interface CardProps {
     favorite: boolean;
     onFavorite: (keys: readonly string[], favorite: boolean) => void;
     onAssign: (entry: ListEntry, roomId: string | null) => void;
+    /** Moving this card among those on screen; absent where the screen is not one
+     *  the reader arranges, such as a search. */
+    reorder?: CardReorder;
 }
 
+export interface CardReorder {
+    move: (key: string, delta: -1 | 1) => void;
+    drop: (from: string, to: string) => void;
+}
+
+/** The group every card of the grid is reordered in. */
+const CARD_GROUP = "device-cards";
+
 interface DeviceCardProps extends CardProps {
+    /** Whether one of its controls is collected to run with others. */
+    picked?: boolean;
     /** One device, or the channels of one unit. */
     entries: readonly cards.DeviceEntry[];
     canControl: boolean;
@@ -131,7 +147,7 @@ function sameCard(before: DeviceCardProps, after: DeviceCardProps): boolean {
 
 export const DeviceCard = memo(function DeviceCard(props: DeviceCardProps) {
     const { entries, canControl, canManage, placeId, rooms, favorite, busy } = props;
-    const { onOpen, onAct, onAssign, onFavorite } = props;
+    const { onOpen, onAct, onAssign, onFavorite, reorder, picked } = props;
     const t = usePlacesT();
     const devices = entries.map((entry) => entry.device);
     const device = devices[0]!;
@@ -192,14 +208,15 @@ export const DeviceCard = memo(function DeviceCard(props: DeviceCardProps) {
         </button>
     );
     const icon = (
-        <span
-            className={cn(
-                "inline-flex size-11 shrink-0 items-center justify-center rounded-xl bg-muted",
-                dimmed ? "text-muted-foreground" : "text-foreground"
-            )}
+        <CardIcon
+            cardKey={entry.key}
+            name={title}
+            reorder={reorder}
+            onOpen={() => onOpen(device)}
+            className={dimmed ? "text-muted-foreground" : "text-foreground"}
         >
             <DeviceIcon kind={device.kind} className="size-6" />
-        </span>
+        </CardIcon>
     );
     const master = multi ? (
         <PowerButton
@@ -246,24 +263,28 @@ export const DeviceCard = memo(function DeviceCard(props: DeviceCardProps) {
     ) : null;
 
     return (
-        <CardShell actions={actions} wide={multi || controls}>
+        <CardShell actions={actions} wide={multi || controls} cardKey={entry.key} picked={picked}>
             {multi ? (
                 <div className="flex min-w-0 items-center gap-3">
                     {icon}
                     <span className="flex min-w-0 flex-1 flex-col">{name}</span>
-                    {master}
+                    <span className="contents" data-quick-action="">
+                        {master}
+                    </span>
                 </div>
             ) : (
                 <>
                     <div className="flex min-w-0 items-start justify-between gap-2">
                         {icon}
-                        {master}
+                        <span className="contents" data-quick-action="">
+                            {master}
+                        </span>
                     </div>
                     {name}
                 </>
             )}
             {multi && (
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-2" data-quick-action="">
                     {devices.map((item, index) => {
                         const on = item.online && item.state === "on";
                         return (
@@ -354,7 +375,7 @@ export const DeviceCard = memo(function DeviceCard(props: DeviceCardProps) {
                 <CardMenu actions={actions} />
             </div>
             {controls && (
-                <div className="relative z-10 min-w-0 empty:hidden">
+                <div className="relative z-10 min-w-0 empty:hidden" data-quick-action="">
                     <SwitchShownElsewhere.Provider value={cards.hasPowerButton(device)}>
                         <DeviceControls
                             device={device}
@@ -459,7 +480,8 @@ export function HardwareCard({
     roomName,
     favorite,
     onFavorite,
-    onAssign
+    onAssign,
+    reorder
 }: CardProps & {
     entry: Extract<ListEntry, { type: "hardware" }>;
     roomName: string | undefined;
@@ -486,10 +508,10 @@ export function HardwareCard({
     };
     const nameClass = "line-clamp-2 min-w-0 break-words text-sm font-medium";
     return (
-        <CardShell actions={actions} wide={false}>
-            <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl bg-muted">
+        <CardShell actions={actions} wide={false} cardKey={entry.key}>
+            <CardIcon cardKey={entry.key} name={hardware.name} reorder={reorder} onOpen={open}>
                 <Icon className="size-6" />
-            </span>
+            </CardIcon>
             {href ? (
                 <Link href={href} title={hardware.name} className={cn(nameClass, STRETCH)}>
                     {hardware.name}
@@ -649,20 +671,71 @@ function CardMenu({ actions }: { actions: CardActions }) {
     );
 }
 
+/** A card's icon, which is also what it is dragged by. */
+function CardIcon({
+    cardKey,
+    name,
+    reorder,
+    onOpen,
+    className,
+    children
+}: {
+    cardKey: string;
+    name: string;
+    reorder: CardReorder | undefined;
+    onOpen: () => void;
+    className?: string;
+    children: ReactNode;
+}) {
+    const t = usePlacesT();
+    const box = cn("size-11 shrink-0 rounded-xl bg-muted", className);
+    if (!reorder)
+        return (
+            <span className={cn("inline-flex items-center justify-center", box)}>{children}</span>
+        );
+    return (
+        <ReorderHandle
+            group={CARD_GROUP}
+            id={cardKey}
+            label={t("quickActions.reorder", { name })}
+            onMove={(delta) => reorder.move(cardKey, delta)}
+            onDrop={(to) => reorder.drop(cardKey, to)}
+            onActivate={onOpen}
+            className={cn("z-10", box)}
+        >
+            {children}
+        </ReorderHandle>
+    );
+}
+
 /** A card that also answers a right-click with the same menu as its dots. */
 function CardShell({
     actions,
     wide,
+    cardKey,
+    picked,
     children
 }: {
     actions: CardActions;
     wide: boolean;
+    cardKey: string;
+    picked?: boolean;
     children: ReactNode;
 }) {
     return (
         <ContextMenu>
             <ContextMenuTrigger asChild>
-                <li className={cn(CARD_CLASS, wide && "col-span-2")}>{children}</li>
+                <li
+                    {...reorderItem(CARD_GROUP, cardKey)}
+                    className={cn(
+                        CARD_CLASS,
+                        REORDER_ITEM_CLASS,
+                        wide && "col-span-2",
+                        picked && "ring-2 ring-primary"
+                    )}
+                >
+                    {children}
+                </li>
             </ContextMenuTrigger>
             <ContextMenuContent>
                 <CardMenuItems actions={actions} parts={CONTEXT_PARTS} />

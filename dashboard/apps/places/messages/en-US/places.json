@@ -4025,5 +4025,17 @@
             "leftLocked": "{name} stays locked. Unlock it yourself if you want.",
             "refused": "{name} did not accept the change."
         }
+    },
+    "quickActions": {
+        "title": "Selected actions",
+        "count": "{count, plural, one {# action selected} other {# actions selected}}",
+        "runAll": "Run all",
+        "clear": "Clear",
+        "close": "Close",
+        "running": "Running...",
+        "allDone": "All done",
+        "someFailed": "{count} failed",
+        "ok": "ok",
+        "reorder": "Move {name}: drag or use arrow keys"
     }
 }

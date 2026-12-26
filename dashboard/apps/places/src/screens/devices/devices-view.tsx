@@ -41,6 +41,9 @@ import type { DeviceAccountView } from "../../lib/device-accounts";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as registry from "../../lib/device-connections";
 import * as cards from "../../lib/device-cards";
+import * as order from "../../lib/device-order";
+import { useQuickBatch } from "./quick-batch";
+import { useDeviceOrder } from "./use-device-order";
 import { DeviceCard, DeviceGridSkeleton, GRID_CLASS, HardwareCard } from "./device-cards";
 import { DoorOpen, Link2, Plus, RefreshCw, X } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -204,7 +207,13 @@ export function DevicesView({
     const tabbed = !searching;
     // What the tabs and the cards under them are made of. Until all of it is
     // known the grid waits: a card drawn early would move from under the finger.
-    const settled = devices !== null && hardware !== null && rooms !== null && favorites !== null;
+    const arrangement = useDeviceOrder(placeId, setError);
+    const settled =
+        devices !== null &&
+        hardware !== null &&
+        rooms !== null &&
+        favorites !== null &&
+        arrangement.keys !== null;
     const onScreen = useMemo(
         () => (tabbed ? cards.tabEntries(filtered, tab, starred, roomIds) : filtered),
         [tabbed, filtered, tab, starred, roomIds]
@@ -212,9 +221,15 @@ export function DevicesView({
     const shownCards = useMemo(
         () =>
             cards.cardEntries(
-                list.groupEntries(onScreen.slice(0, limit), t).flatMap((group) => group.entries)
+                order
+                    .applyOrder(
+                        list.groupEntries(onScreen, t).flatMap((group) => group.entries),
+                        (entry) => entry.key,
+                        arrangement.keys ?? []
+                    )
+                    .slice(0, limit)
             ),
-        [onScreen, limit, t]
+        [onScreen, limit, t, arrangement.keys]
     );
     // A new search or tab starts from the top rather than deep in it.
     useEffect(() => setLimit(PAGE), [query, kindsShown, accountPicked, picked]);
@@ -479,14 +494,36 @@ export function DevicesView({
     // redrawn because the screen around it was.
     const latestAct = useRef(act);
     latestAct.current = act;
+    const quick = useQuickBatch(act, placeId, here);
     const actOnRow = useCallback(
         (device: DeviceView, action: DeviceAction, command?: DeviceCommand) => {
+            if (quick.collect(device, action, command)) return;
             // Thrown by `act` so the panel can show it; on the row the line above
             // the list already has.
             void latestAct.current(device, action, command).catch(() => undefined);
         },
-        []
+        [quick.collect]
     );
+    // Stable for the same reason: a card is moved among what is on screen now.
+    const onScreenKeys = useRef<{ card: string; entries: string[] }[]>([]);
+    onScreenKeys.current = shownCards.map((card) => ({
+        card: card.key,
+        entries: card.type === "devices" ? card.entries.map((entry) => entry.key) : [card.key]
+    }));
+    const { arrange } = arrangement;
+    const reorder = useMemo(() => {
+        const apply = (move: (keys: string[]) => string[]) => {
+            const shown = onScreenKeys.current;
+            const next = move(shown.map((item) => item.card));
+            if (next.every((key, index) => key === shown[index]!.card)) return;
+            const entries = new Map(shown.map((item) => [item.card, item.entries]));
+            void arrange(next.flatMap((key) => entries.get(key) ?? []));
+        };
+        return {
+            move: (key: string, delta: -1 | 1) => apply((keys) => order.stepKey(keys, key, delta)),
+            drop: (from: string, to: string) => apply((keys) => order.moveKey(keys, from, to))
+        };
+    }, [arrange]);
     const openDevice = useCallback((device: DeviceView) => setOpened(device), []);
     const linked = useRef(initialDevice);
     useEffect(() => {
@@ -957,7 +994,7 @@ export function DevicesView({
                             description={t("devicesView.noMatchBody")}
                         />
                     ) : (
-                        <div className="flex flex-col gap-4">
+                        <div className="flex flex-col gap-4" {...quick.areaProps}>
                             {shownCards.length === 0 ? (
                                 <EmptyState
                                     title={t(
@@ -996,6 +1033,10 @@ export function DevicesView({
                                                 onAct={actOnRow}
                                                 onAssign={assign}
                                                 onFavorite={setFavorite}
+                                                reorder={tabbed ? reorder : undefined}
+                                                picked={card.entries.some((entry) =>
+                                                    quick.picked.has(entry.device.id)
+                                                )}
                                             />
                                         ) : (
                                             <HardwareCard
@@ -1012,6 +1053,7 @@ export function DevicesView({
                                                 favorite={starred.has(card.key)}
                                                 onFavorite={setFavorite}
                                                 onAssign={assign}
+                                                reorder={tabbed ? reorder : undefined}
                                             />
                                         )
                                     )}
@@ -1033,6 +1075,7 @@ export function DevicesView({
                     )}
                 </>
             )}
+            {quick.bar}
             <DevicePanel
                 device={opened}
                 canControl={canControl}

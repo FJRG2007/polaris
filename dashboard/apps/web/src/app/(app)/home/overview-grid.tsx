@@ -29,7 +29,7 @@ import { clearRecentPlaces } from "@/lib/overview/recent-places";
 import { overviewRequestGroups } from "@/lib/overview/request-groups";
 import { emptyOverviewCards, writeEmptyCardsCookie } from "@/lib/overview/empty-cards";
 import { ActivityWidget, SessionsWidget } from "./widgets/account";
-import { useToast } from "@polaris/ui";
+import { REORDER_ITEM_CLASS, ReorderHandle, reorderItem, useToast } from "@polaris/ui";
 import { CalendarWidget } from "./widgets/calendar";
 import { PolarWidget } from "./widgets/polar";
 import { DnsBlockerWidget } from "./widgets/dns-blocker";
@@ -42,7 +42,7 @@ import {
 } from "./app-widgets";
 import type { AppWidgetKind } from "@/lib/overview/app-widgets";
 import type { OverviewData } from "@/lib/overview/overview-service";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { overviewSize, overviewWidget, overviewWidgetApp } from "@/lib/overview/catalog";
 import { AppsWidget, NotificationsWidget, RecentWidget, ShortcutsWidget } from "./widgets/personal";
 import {
@@ -58,7 +58,6 @@ import {
     ArrowUp,
     Blocks,
     EyeOff,
-    GripVertical,
     LayoutGrid,
     MoreVertical,
     RefreshCw,
@@ -237,12 +236,6 @@ export function OverviewGrid({
     const [pending, setPending] = useState<ReadonlySet<string> | null>(null);
     const [customizing, setCustomizing] = useState(false);
     const [picking, setPicking] = useState(false);
-    // The card being dragged, and the one it is currently over. Dragging is the
-    // gesture most people reach for; it is not the only one, because it does not
-    // exist for a keyboard and does not fire on a touch screen - the same moves
-    // are on every card's own menu and in the customize panel.
-    const [dragged, setDragged] = useState<OverviewCardKey | null>(null);
-    const [over, setOver] = useState<OverviewCardKey | null>(null);
     const [failure, setFailure] = useState<string | null>(null);
     const [nonce, setNonce] = useState(0);
     // Bumped when the visit history is thrown away, so the card that reads it out
@@ -635,28 +628,33 @@ export function OverviewGrid({
     }, [visible, columns]);
 
     /** Every card as the Customize panel lists it, in the grid's order. */
-    const rows = cards.map((card): CustomizeRow =>
-        card.app
-            ? {
-                  key: card.key,
-                  label: card.kind.label,
-                  description: card.kind.hint,
-                  icon: Blocks,
-                  appId: card.kind.app,
-                  sizes: OVERVIEW_WIDGET_SIZES,
-                  size: card.app.size,
-                  hidden: card.app.hidden
-              }
-            : {
-                  key: card.key,
-                  label: widgetLabel(t, card.key, overviewWidget(card.key).label),
-                  description: widgetDescription(t, card.key, overviewWidget(card.key).description),
-                  icon: overviewWidget(card.key).icon,
-                  appId: overviewWidgetApp(card.key),
-                  sizes: overviewWidget(card.key).sizes,
-                  size: card.widget.size,
-                  hidden: card.widget.hidden
-              }
+    const rows = cards.map(
+        (card): CustomizeRow =>
+            card.app
+                ? {
+                      key: card.key,
+                      label: card.kind.label,
+                      description: card.kind.hint,
+                      icon: Blocks,
+                      appId: card.kind.app,
+                      sizes: OVERVIEW_WIDGET_SIZES,
+                      size: card.app.size,
+                      hidden: card.app.hidden
+                  }
+                : {
+                      key: card.key,
+                      label: widgetLabel(t, card.key, overviewWidget(card.key).label),
+                      description: widgetDescription(
+                          t,
+                          card.key,
+                          overviewWidget(card.key).description
+                      ),
+                      icon: overviewWidget(card.key).icon,
+                      appId: overviewWidgetApp(card.key),
+                      sizes: overviewWidget(card.key).sizes,
+                      size: card.widget.size,
+                      hidden: card.widget.hidden
+                  }
     );
 
     return (
@@ -720,15 +718,17 @@ export function OverviewGrid({
                             ? card.kind.label
                             : widgetLabel(t, card.key, entry!.label);
                         const size = drawnSize(card);
-                        const grip = (
-                            <WidgetGrip
-                                label={label}
-                                onStart={() => setDragged(card.key)}
-                                onEnd={() => {
-                                    setDragged(null);
-                                    setOver(null);
-                                }}
-                            />
+                        const grip = (icon: ReactNode) => (
+                            <ReorderHandle
+                                group={GRID_GROUP}
+                                id={card.key}
+                                label={t("card.drag", { name: label })}
+                                onMove={(direction) => move(card.key, direction)}
+                                onDrop={(target) => moveOnto(card.key, target as OverviewCardKey)}
+                                className="-m-1 size-6"
+                            >
+                                {icon}
+                            </ReorderHandle>
                         );
                         const menu = (
                             <WidgetMenu
@@ -759,32 +759,13 @@ export function OverviewGrid({
                             <div
                                 key={card.key}
                                 data-widget={card.key}
+                                {...reorderItem(GRID_GROUP, card.key)}
                                 style={spans ? { gridColumn: `span ${spans[index]}` } : undefined}
                                 className={cn(
                                     "min-w-0 rounded-lg transition-opacity",
                                     SPAN[size],
-                                    dragged === card.key && "opacity-40",
-                                    over === card.key &&
-                                        dragged !== card.key &&
-                                        "ring-2 ring-primary"
+                                    REORDER_ITEM_CLASS
                                 )}
-                                onDragOver={(event) => {
-                                    if (!dragged) return;
-                                    // Without this the drop never happens: the
-                                    // default for a dragover is "not a target".
-                                    event.preventDefault();
-                                    event.dataTransfer.dropEffect = "move";
-                                    setOver(card.key);
-                                }}
-                                onDragLeave={() =>
-                                    setOver((held) => (held === card.key ? null : held))
-                                }
-                                onDrop={(event) => {
-                                    event.preventDefault();
-                                    if (dragged) moveOnto(dragged, card.key);
-                                    setDragged(null);
-                                    setOver(null);
-                                }}
                             >
                                 {card.app ? (
                                     <AppWidgetItem
@@ -850,6 +831,9 @@ export function OverviewGrid({
     );
 }
 
+/** The group the grid's cards are reordered in. */
+const GRID_GROUP = "overview";
+
 /** What one card draws. Separated so the grid above stays about arrangement. */
 function WidgetBody({
     id,
@@ -914,47 +898,6 @@ function WidgetBody({
         case "mail":
             return <MailWidget data={data === undefined ? undefined : (data.mail ?? null)} />;
     }
-}
-
-/**
- * The handle a card is dragged by.
- *
- * Deliberately not a button. There is nothing here for a keyboard to press - the
- * same two moves are on the card's own menu and in the customize panel, which is
- * where anybody not using a mouse arranges the grid - and a focusable control
- * that does nothing when it is pressed is worse than no control at all.
- */
-function WidgetGrip({
-    label,
-    onStart,
-    onEnd
-}: {
-    label: string;
-    onStart: () => void;
-    onEnd: () => void;
-}) {
-    const t = useTranslations("home");
-    return (
-        <span
-            draggable
-            title={t("card.drag", { name: label })}
-            aria-hidden="true"
-            onDragStart={(event) => {
-                // Firefox starts no drag at all unless something is on the
-                // transfer, and the drag image defaults to the handle - a 24px
-                // smudge - unless it is told to use the card.
-                event.dataTransfer.setData("text/plain", label);
-                event.dataTransfer.effectAllowed = "move";
-                const card = event.currentTarget.closest("[data-widget]");
-                if (card instanceof HTMLElement) event.dataTransfer.setDragImage(card, 24, 24);
-                onStart();
-            }}
-            onDragEnd={onEnd}
-            className="grid size-6 shrink-0 cursor-grab place-items-center rounded text-muted-foreground/50 transition-colors hover:text-foreground active:cursor-grabbing"
-        >
-            <GripVertical className="size-4" aria-hidden="true" />
-        </span>
-    );
 }
 
 /** Arranging one card from the card itself: the gestures somebody reaches for
