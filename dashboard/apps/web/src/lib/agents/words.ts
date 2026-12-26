@@ -267,6 +267,11 @@ const SHAPED: readonly (readonly [RegExp, NamespaceKey<"agents">, readonly strin
         ["to", "from", "at"]
     ],
     [
+        /^Switched to (.+) - (.+) is out of credits, tried again at (\S+)\.$/,
+        "text.accountOutOfCredits",
+        ["to", "from", "at"]
+    ],
+    [
         /^Every account for this agent is at its limit \((.+)\)\. The session waits and carries on at (\S+) on (.+)\.$/,
         "text.accountsCooling",
         ["accounts", "at", "account"]

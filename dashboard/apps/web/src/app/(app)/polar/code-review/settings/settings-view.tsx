@@ -14,7 +14,7 @@
 
 import { Plus } from "lucide-react";
 import { useState } from "react";
-import { agentModelChoices, saveAgentDefaultsAction } from "../actions";
+import { agentModelChoices, saveAgentDefaultsAction } from "../agent-actions";
 import { Button, Card, CardBody, cn, Select, settingType } from "@polaris/ui";
 import * as core from "@polaris/core";
 import { resolveAgentPolicy, type AgentPolicy } from "@polaris/core";

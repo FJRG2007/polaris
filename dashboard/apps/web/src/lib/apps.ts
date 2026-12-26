@@ -686,7 +686,6 @@ export function guestFace(
  * (`test/navigation/rail-group-sizes.test.ts`).
  */
 const DEVELOPMENT_GROUP = "Development";
-const CODE_REVIEW_GROUP = "Code review";
 const MACHINES_GROUP = "Machines";
 const DATA_GROUP = "Data & services";
 
@@ -1892,51 +1891,6 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             href: "/automations/secrets",
             icon: KeyRound,
             keywords: ["tokens", "webhook urls", "credentials", "passwords"]
-        },
-        // The repository bot: an agent that reviews pull requests and works
-        // issues when GitHub says something happened. Which repositories it is
-        // on moved to Polar's settings (the "Code review" entry under Polar);
-        // its runs and detailed settings stay here.
-        {
-            label: "Agent runs", // i18n-ignore
-            href: "/automations/code-review/runs",
-            needs: "agents.read",
-            icon: History,
-            group: CODE_REVIEW_GROUP,
-            keywords: ["code review", "history", "logs", "failed", "what happened"]
-        },
-        {
-            label: "Orchestration", // i18n-ignore
-            href: "/automations/code-review/orchestration",
-            needs: "agents.read",
-            icon: Network,
-            group: CODE_REVIEW_GROUP,
-            keywords: ["tasks", "coordinator", "approve", "compare", "fan out", "needs you"]
-        },
-        {
-            label: "Review settings", // i18n-ignore
-            href: "/automations/code-review/settings",
-            needs: "agents.read",
-            icon: SlidersHorizontal,
-            group: CODE_REVIEW_GROUP,
-            keywords: [
-                "code review",
-                "defaults",
-                "organization",
-                "public",
-                "private",
-                "quality gate",
-                "enigma"
-            ]
-        },
-        {
-            label: "Set up", // i18n-ignore
-            href: "/automations/code-review/setup",
-            needs: "agents.read",
-            icon: BookOpen,
-            group: CODE_REVIEW_GROUP,
-            hidden: true,
-            keywords: ["code review", "wizard", "getting started", "connect", "install"]
         }
     ],
     /**
@@ -1977,6 +1931,47 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
                 "github",
                 "gitlab"
             ]
+        },
+        // The section's other pages, so search finds them by name.
+        {
+            label: "Agent runs", // i18n-ignore
+            href: "/polar/code-review/runs",
+            needs: "agents.read",
+            icon: History,
+            hidden: true,
+            keywords: ["code review", "history", "logs", "failed", "what happened"]
+        },
+        {
+            label: "Orchestration", // i18n-ignore
+            href: "/polar/code-review/orchestration",
+            needs: "agents.read",
+            icon: Network,
+            hidden: true,
+            keywords: ["tasks", "coordinator", "approve", "compare", "fan out", "needs you"]
+        },
+        {
+            label: "Review settings", // i18n-ignore
+            href: "/polar/code-review/settings",
+            needs: "agents.read",
+            icon: SlidersHorizontal,
+            hidden: true,
+            keywords: [
+                "code review",
+                "defaults",
+                "organization",
+                "public",
+                "private",
+                "quality gate",
+                "enigma"
+            ]
+        },
+        {
+            label: "Set up", // i18n-ignore
+            href: "/polar/code-review/setup",
+            needs: "agents.read",
+            icon: BookOpen,
+            hidden: true,
+            keywords: ["code review", "wizard", "getting started", "connect", "install"]
         },
         // What Polar may do without asking first: the "Always allow" answers
         // from its approval card, each with Revoke.
