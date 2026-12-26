@@ -13,7 +13,7 @@ Security findings are not kept here; they live in
 To file a report, add one file and nothing else:
 
 1. Pick the folder it belongs to: `accounts-and-security`, `calls`, `cameras`, `chat`, `ci-and-releases`, `dashboard`, `desktop-and-clients`, `device-plugins`, `game-servers`, `hospitality`, `infrastructure`, `mail`, `polar`, `terminal-and-remote-desktops`. A report goes where its subject is, not where it was seen; with two areas, the first is the subject.
-2. Name it `docs/bugs/<folder>/BUG-NNNN-<slug>.md` with the next free number, which is **BUG-0470** on main. A pull request open at the same time may have taken it: look at the open ones first, and take the next if it did. A number is used once: a second report with the same one gets no row until it is renumbered.
+2. Name it `docs/bugs/<folder>/BUG-NNNN-<slug>.md` with the next free number, which is **BUG-0479** on main. A pull request open at the same time may have taken it: look at the open ones first, and take the next if it did. A number is used once: a second report with the same one gets no row until it is renumbered.
 3. Start it with the header the row is written from: `# BUG-NNNN: <title>`, then `- Area:`, `- Status:`, `- Reported:` and `- Where:` lines. A field left out is shown as `-`.
 
 The row is written once, on main. When a report's status changes, change its row by hand too.
@@ -458,6 +458,9 @@ A new folder is for a subject with several reports, never for one. A report left
 | [BUG-0464](cameras/BUG-0464-camera-pan-tilt-fails-lags-and-zooms.md) | Camera pan and tilt failed, lagged, stopped and zoomed | cameras | Places, cameras | Fixed, watching | dashboard/apps/places/src/screens/ptz-pad.tsx | 2026-12-25 |
 | [BUG-0466](infrastructure/BUG-0466-lg-speakers-never-appear-in-places.md) | LG speakers never appear in Places | infrastructure | Places | Fixed, not verified on a speaker | dashboard/apps/places/src/lib/drivers/lg-speaker.ts | 2026-12-25 |
 | [BUG-0469](polar/BUG-0469-requeued-review-lost-its-plan-model.md) | A review that waited for its turn failed asking for gateway settings | polar | Code review (repository runs on a ChatGPT plan) | Fixed, watching | dashboard/apps/web/src/app/api/agents/workflow-run/[runId]/route.ts | 2026-12-25 |
+| [BUG-0467](polar/BUG-0467-code-review-pages-left-under-automations.md) | Code review pages and rules stayed under Automations | polar | Polar, Code review | Fixed, not verified on a deployment | dashboard/apps/web/src/app/(app)/polar/code-review, lib/automations/service.ts | 2026-12-25 |
+| [BUG-0475](polar/BUG-0475-out-of-credits-account-picked-again.md) | An account out of credits was picked again by the rotation | polar | Polar (Code, chat, code review) | Fixed, watching | dashboard/apps/web/src/lib/agents/account-rotation.ts | 2026-12-25 |
+| [BUG-0478](accounts-and-security/BUG-0478-lg-thinq-duplicate-and-missing-speakers.md) | LG speakers were not offered with the LG ThinQ account | accounts-and-security | Places device connections (`lg-thinq`, `lg-speaker`) | Fixed, watching | dashboard/apps/places/src/screens/devices/lg-speakers.tsx, lib/drivers/lg-thinq.ts, lib/device-accounts.ts | 2026-12-25 |
 | ID | Title | Category | Area | Status | Location | Reported |
 | -- | ----- | -------- | ---- | ------ | -------- | -------- |
 | [BUG-0433](desktop-and-clients/BUG-0433-comet-opens-off-center-on-a-wide-display.md) | Comet sometimes opened far to the right of the screen, over another app | desktop-and-clients | Desktop app | Fixed, watching (reopened 2026-12-25) | clients/desktop/src/main/launcher.ts, clients/desktop/src/main/launcher-placement.ts | 2026-12-20 |
