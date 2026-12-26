@@ -42,10 +42,10 @@ export async function tvsAt(address: string): Promise<TvAtAddress[]> {
 }
 
 /** What a TV is playing. The picture is left out when the reader already holds it. */
-export function readPlaying(
+export async function readPlaying(
     keyId: string,
     heldArtworkId: string | null
-): (TvPlaying & { artwork: string | null }) | null {
+): Promise<(TvPlaying & { artwork: string | null }) | null> {
     const playing = tvPlaying.read(keyId);
     if (!playing) return null;
     const { artworkId } = playing;
@@ -54,7 +54,7 @@ export function readPlaying(
     return { ...playing, artwork: data ? `data:image/jpeg;base64,${data}` : null };
 }
 
-export function sendPlaybackCommand(keyId: string, command: unknown): boolean {
+export async function sendPlaybackCommand(keyId: string, command: unknown): Promise<boolean> {
     const parsed = commandSchema.safeParse(command);
     return parsed.success && tvPlaying.send(keyId, parsed.data);
 }
