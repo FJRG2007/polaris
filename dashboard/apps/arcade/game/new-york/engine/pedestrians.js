@@ -26,6 +26,7 @@ import {
   smoothstep
 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { PERSON_MOVE } from './player-rules.js';
 
 // Skinned characters for pedestrian-system.js and the player controllers.
 // Each crowd level uses one instanced draw, with 15-bone poses in a storage buffer and seeded appearance.
@@ -1442,7 +1443,7 @@ class PersonRig {
     this.sway += (swayTarget - this.sway) * _e12;
     this.pelvisYaw = clampAbs(-0.13 * spreadF * g, 0.13);
     this.pelvisRoll = 0.045 * g * (left.contact - right.contact) * (1 - run * 0.5) + IDLE.roll * this.lean * idle;
-    this.pelvisTilt = 0.035 + 0.035 * g + 0.12 * run;
+    this.pelvisTilt = 0.035 + 0.035 * g + 0.12 * run + 0.3 * (this.crouch || 0);
     this.spreadF = spreadF;
     this.arm += (spreadF - this.arm) * _e07;
     this.setPelvisRotation();
@@ -1455,7 +1456,9 @@ class PersonRig {
     const stepRatio = f > 0 ? Math.min(1.3, speed / (2 * f * 0.72 * s)) : 0;
     const walkDrop = s * g * GAIT.bob * stepRatio * (0.5 - 0.5 * Math.cos(4 * Math.PI * (this.phase - duty * 0.5)));
     const runDrop = this.legLength * 0.032 + s * (0.075 * Math.max(left.stance, right.stance) - 0.015);
-    let y = this.standY - lerp(walkDrop, runDrop, run) - IDLE.drop * s * Math.abs(this.lean) * idle;
+    // A crouch lowers the hips and the planted feet bend the knees to meet them (`crouch` 0..1, the player only)
+    let y = this.standY - lerp(walkDrop, runDrop, run) - IDLE.drop * s * Math.abs(this.lean) * idle
+      - PERSON_MOVE.crouchDrop * s * (this.crouch || 0);
 
     // ...never higher than the legs reach: planted feet hold the hips down (yet they slip rather than pull them below
     // maxDrop); a swinging leg lets go gradually after toe-off and draws them down ahead of its landing
