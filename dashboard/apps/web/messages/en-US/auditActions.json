@@ -439,6 +439,8 @@
     "deploy.volume.update": "Changed a volume",
     "deploy.volume.wipe": "Wiped a volume",
     "deploy.waf.closeDirectAccess": "Closed direct access around the firewall",
+    "deploy.waf.dismissDirectAccess": "Dismissed a direct access warning",
+    "deploy.waf.restoreDirectAccess": "Restored a direct access warning",
     "deploy.waf.set": "Changed an app's web firewall",
     "firewall.site.create": "Added a protected site",
     "firewall.site.update": "Changed a protected site",
