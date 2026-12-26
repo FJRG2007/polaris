@@ -6,6 +6,7 @@
  * this is what is registered there.
  */
 
+import { stepNodeType } from "./automation-nodes";
 import "./org-permissions";
 import type { AppHostTypes } from "@polaris/app-host";
 
@@ -111,6 +112,7 @@ export const placesExtension: AppExtension = {
 
     // Its triggers, conditions and steps in the central automations engine. The
     // triggers fire through the Places engine's own rules (automation-central).
+    sceneSteps: [stepNodeType("device"), stepNodeType("privacy"), stepNodeType("run")],
     automationNodes: async () => (await import("./automation-central")).placesAutomationNodes(),
     // What a moved automation ran before the move, read from the Places tables.
     automationHistory: async (legacyRef) =>

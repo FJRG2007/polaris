@@ -79,17 +79,14 @@ the same dashboard runs fine.
 - **A release is the pushed `desktop-v<version>` tag**, after the version bump
   is on main. Without the tag nobody gets the change.
 - **`BrowserWindow.setBounds` can report the asked size while Windows drew the
-  window by another display's scale factor** (electron/electron#10862): the
-  launcher's own panel, centered by the page inside, then sat off to the right
-  and down of the screen's real middle. The page reports its own `innerWidth`/
-  `innerHeight` back to the main process after every show and resize
-  (`src/preload/launcher.ts`); when that disagrees with the bounds the window
-  was given (`viewportOff` in `src/main/launcher-placement.ts`), `launcher.ts`'s
-  `reseat` puts the window small on its target point first - so Windows picks up
-  that display's scale factor - then back to its full bounds, capped at two
-  re-placements per show so a page that never agrees cannot loop.
-  `clients/desktop/test/main/launcher-placement.test.ts` and
-  `clients/desktop/test/main/launcher-warm.test.ts` cover it.
+  window by another display's scale factor** (electron/electron#10862), so
+  nothing the launcher shows may depend on its window's size. The window is only
+  the size of the panel (`launcherBounds` in
+  `src/main/launcher-placement.ts`), centered on the display under the pointer a
+  fifth of the way down, and `LAUNCHER_PANEL_CSS`, injected into whatever page
+  loads (older hosts included), pins the panel to its top and to a fixed
+  distance from its left. Each show leaves a `launcher-show` line in `perf.log`
+  (display, work area, scale, asked and actual bounds, the page's size).
 - **`desktopCapturer.getSources` runs on the main process, and two overlapping
   calls land on it at the same moment.** The share picker refreshes window
   pictures every 10 s while it is open; on a Windows machine with software

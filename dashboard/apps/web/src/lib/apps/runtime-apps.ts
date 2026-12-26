@@ -74,6 +74,7 @@ export function registerRuntimeApps(views: readonly RuntimeAppView[]): void {
                 notificationChannels: _channels,
                 automationSteps: _steps,
                 automationNodes: _nodes,
+                sceneSteps: _sceneSteps,
                 feeds: _feeds,
                 mcpTools: _tools,
                 mcpSearch: _search,

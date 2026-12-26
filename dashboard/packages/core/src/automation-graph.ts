@@ -2353,7 +2353,7 @@ export const SCENE_ICONS = [
     "moon",
     "sun",
     "bed",
-    "home",
+    "house",
     "party",
     "coffee"
 ] as const;

@@ -28,7 +28,7 @@ const ICONS = {
     moon: Moon,
     sun: Sun,
     bed: BedDouble,
-    home: House,
+    house: House,
     party: PartyPopper,
     coffee: Coffee
 } as const;
@@ -143,7 +143,7 @@ export function SceneStrip({ placeId, cacheKey }: { placeId: string; cacheKey: s
                 )
             ) : data.scenes.length === 0 ? (
                 <Card className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-                    <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+                    <p className="min-w-0 flex-[1_1_16rem] text-sm text-muted-foreground">
                         {t("scenes.empty")}
                     </p>
                     <Button asChild variant="outline">
@@ -207,7 +207,7 @@ export function SceneStrip({ placeId, cacheKey }: { placeId: string; cacheKey: s
                 <SceneTvDialog scene={linking} onClose={() => setLinking(null)} />
             ) : null}
             {error ? (
-                <p role="alert" className="text-sm text-destructive">
+                <p role="alert" className="text-sm text-danger-ink">
                     {error}
                 </p>
             ) : null}
