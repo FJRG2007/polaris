@@ -14,6 +14,7 @@
  * sentences: the editor and the action translate them for whoever is reading.
  */
 
+import { isSwitchSettingsKind, switchSettingsView } from "./switch-kinds";
 import { z } from "zod";
 import * as kinds from "./device-kinds";
 import { parseTarget } from "./privacy-kinds";
@@ -258,7 +259,16 @@ export const TOGGLE = "toggle";
  *  just did - on or off. Never offered in the action list: only the "keep in
  *  sync" template writes it. */
 export const MIRROR = "mirror";
-export const STEP_DEVICE_ACTIONS = [...kinds.DEVICE_ACTIONS, TOGGLE, MIRROR] as const;
+/** A switch's or an outlet's backlight (its indicator light), where it has one. */
+export const BACKLIGHT_ON = "backlight-on";
+export const BACKLIGHT_OFF = "backlight-off";
+export const STEP_DEVICE_ACTIONS = [
+    ...kinds.DEVICE_ACTIONS,
+    TOGGLE,
+    MIRROR,
+    BACKLIGHT_ON,
+    BACKLIGHT_OFF
+] as const;
 export type StepDeviceAction = (typeof STEP_DEVICE_ACTIONS)[number];
 
 /** Whether a kind of device can be told this step: a mirror needs both ends of
@@ -272,7 +282,22 @@ export function stepAllowed(kind: string, action: StepDeviceAction): boolean {
 
 export function stepActionsFor(kind: string): readonly StepDeviceAction[] {
     const own = kinds.actionsFor(kind).filter((action) => !kinds.LIGHT_ACTIONS.includes(action));
-    return own.includes("turn-on") && own.includes("turn-off") ? [...own, TOGGLE] : own;
+    const all: StepDeviceAction[] =
+        own.includes("turn-on") && own.includes("turn-off") ? [...own, TOGGLE] : [...own];
+    return isSwitchSettingsKind(kinds.deviceKind(kind))
+        ? [...all, BACKLIGHT_ON, BACKLIGHT_OFF]
+        : all;
+}
+
+export function isBacklightStep(
+    action: StepDeviceAction
+): action is typeof BACKLIGHT_ON | typeof BACKLIGHT_OFF {
+    return action === BACKLIGHT_ON || action === BACKLIGHT_OFF;
+}
+
+/** Whether this one device reports a backlight that can be worked. */
+export function hasBacklight(device: { readonly switchSettings?: unknown }): boolean {
+    return (switchSettingsView(device.switchSettings)?.indicators.length ?? 0) > 0;
 }
 
 /** What a door or window sensor reads, and a motion sensor: open first, then
@@ -424,6 +449,8 @@ export interface TargetScope {
         readonly roomId?: string | null;
         /** The labels it carries. Absent is none. */
         readonly labelIds?: readonly string[];
+        /** Its stored switch settings: whether it has a backlight. */
+        readonly switchSettings?: unknown;
     }[];
     readonly rooms: readonly { readonly id: string; readonly floorId?: string }[];
 }
@@ -451,6 +478,7 @@ function answersBlock(block: TargetBlock, device: TargetScope["devices"][number]
         );
     }
     if (asked.do !== undefined) {
+        if (isBacklightStep(asked.do) && !hasBacklight(device)) return false;
         return device.controllable !== false && stepAllowed(device.kind, asked.do);
     }
     return attributesFor(device.kind).includes(asked.attribute ?? "state");
@@ -1116,7 +1144,10 @@ export const definitionSchema = z
             }
             if (action.kind === "device") {
                 const needs =
-                    action.do !== TOGGLE && action.do !== MIRROR && kinds.needsCommand(action.do);
+                    action.do !== TOGGLE &&
+                    action.do !== MIRROR &&
+                    !isBacklightStep(action.do) &&
+                    kinds.needsCommand(action.do);
                 // A setting goes with the action that sets it, and only there:
                 // "set the mode" with no mode, or a temperature riding on "turn
                 // off", is a step that cannot say what it does.

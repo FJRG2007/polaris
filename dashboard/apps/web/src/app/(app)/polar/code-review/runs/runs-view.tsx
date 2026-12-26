@@ -186,7 +186,9 @@ export function RunsView({
     const state = {
         narrowed: table.narrowed,
         settled: table.settled || quiet,
-        list: { ...list, items: entries, loading: list.loading && !quiet }
+        // Rows are grouped from the runs here, so a change made ahead of the
+        // server goes to the runs list (`list.update`), never to these rows.
+        list: { ...list, items: entries, loading: list.loading && !quiet, update: () => undefined }
     };
     const now = Date.now();
 
@@ -299,7 +301,7 @@ export function RunsView({
                 </PagedTableToolbar>
             )}
 
-            <PagedTable
+            <PagedTable<RunEntry>
                 state={state}
                 columns={columns}
                 estimate={ROW_ESTIMATE}

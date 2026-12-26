@@ -21,6 +21,7 @@ import Link from "next/link";
 import * as actions from "./actions";
 import type { ReactNode } from "react";
 import { usePlacesT } from "../use-places-t";
+import { SceneStrip } from "../scenes/scene-strip";
 import * as overview from "../../lib/overview";
 import { kindLabel } from "../detection-label";
 import type { LucideIcon } from "lucide-react";
@@ -183,6 +184,7 @@ export function OverviewView({
 
     return (
         <div className="flex flex-col gap-6">
+            {resident ? <SceneStrip placeId={placeId} cacheKey={placeId} /> : null}
             {error ? (
                 <p
                     role="alert"
@@ -438,7 +440,7 @@ function SummaryTiles({
     return (
         <section
             aria-label={t("placeOverview.summary.label")}
-            className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6"
+            className="grid grid-cols-2 gap-3 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2 sm:grid-cols-3 lg:grid-cols-6"
         >
             {tiles.map((tile) => (
                 <Link

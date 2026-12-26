@@ -63,7 +63,7 @@ impl Level {
                     && apps.len() <= crate::audio::MAX_KNOB_APPS
                     && apps.iter().all(|app| app.chars().count() <= MAX_PROGRAM)
             }
-            Target::Output | Target::None => false,
+            Target::Output | Target::None | Target::Device => false,
         };
         (kept && self.volume <= 100).then_some(self)
     }

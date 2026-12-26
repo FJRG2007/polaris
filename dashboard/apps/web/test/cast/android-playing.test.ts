@@ -8,8 +8,8 @@ import { androidPlaying } from "@/lib/cast/tv-control";
 
 describe("androidPlaying", () => {
     it("names the system screens", () => {
-        expect(androidPlaying("com.google.android.apps.tv.dreamx")).toBe("screensaver");
-        expect(androidPlaying("com.google.android.tvlauncher")).toBe("home_screen");
+        expect(androidPlaying("com.google.android.apps.tv.dreamx")).toBe("Screensaver");
+        expect(androidPlaying("com.google.android.tvlauncher")).toBe("Home screen");
         expect(androidPlaying("com.android.tv.settings")).toBe("settings");
     });
 

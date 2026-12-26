@@ -30,6 +30,7 @@ import { sweepDueSends } from "@/lib/mailbox/compose";
 import { pruneOrphanDelegateDrafts } from "@/lib/mailbox/delegate-act";
 import { pruneTelemetry } from "@/lib/telemetry/store";
 import { pruneRiskDevices } from "@/lib/session-risk/prune";
+import { rescoreStoredSessions } from "@/lib/session-risk/engine";
 import { runPerformanceJob } from "@/lib/telemetry/performance-store";
 import { runAutoscale } from "@/lib/deploy/autoscaler";
 import { appJobs } from "@/lib/app-extensions/registry";
@@ -447,6 +448,14 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // Unleased. Two runners delete the same rows and one of them counts zero.
         leaseMs: null,
         run: () => pruneRiskDevices()
+    },
+    {
+        key: "session-risk-rescore",
+        // Hourly, so an update corrects idle sessions soon after it lands.
+        everyMs: HOUR,
+        // Unleased. A second runner finds the rows already corrected.
+        leaseMs: null,
+        run: rescoreStoredSessions
     },
     {
         key: "drive-invites-prune",

@@ -73,14 +73,38 @@ export type TextDirection = "ltr" | "rtl";
  * browsers still send.
  */
 const RTL_LANGUAGES: ReadonlySet<string> = new Set([
-    "ar", "arc", "ckb", "dv", "fa", "he", "iw", "ji", "ks", "nqo", "pnb", "prs",
-    "ps", "sd", "syr", "ug", "ur", "yi"
+    "ar",
+    "arc",
+    "ckb",
+    "dv",
+    "fa",
+    "he",
+    "iw",
+    "ji",
+    "ks",
+    "nqo",
+    "pnb",
+    "prs",
+    "ps",
+    "sd",
+    "syr",
+    "ug",
+    "ur",
+    "yi"
 ]);
 
 /** Scripts written right to left: a script subtag decides over the language,
  *  so `az-Arab` is right to left and `ku-Latn` is not. */
 const RTL_SCRIPTS: ReadonlySet<string> = new Set([
-    "adlm", "arab", "hebr", "mand", "nkoo", "rohg", "samr", "syrc", "thaa"
+    "adlm",
+    "arab",
+    "hebr",
+    "mand",
+    "nkoo",
+    "rohg",
+    "samr",
+    "syrc",
+    "thaa"
 ]);
 
 /** What `Intl.Locale` reports where it can: `getTextInfo()` in current engines,
@@ -91,21 +115,25 @@ interface LocaleTextInfo {
 }
 
 /**
- * The direction of a BCP 47 tag's script. `Intl.Locale` answers when the
- * runtime has text info; otherwise the script subtag, then the language, are
- * looked up in the lists above. Anything unparseable is left to right.
+ * The direction of a BCP 47 tag's script. An explicit script subtag decides
+ * first, since `Intl.Locale`'s own text info falls back to the language's
+ * default script for a combination it has no layout data for - `az-Arab`
+ * reports `ltr` there, the direction of Azerbaijani's usual Latin script,
+ * silently dropping the override. Lacking a script subtag, `Intl.Locale`
+ * answers when the runtime has text info; otherwise the language list below
+ * decides. Anything unparseable is left to right.
  */
 export function scriptDirection(tag: string): TextDirection {
+    const [language = "", ...rest] = tag.toLowerCase().split(/[-_]/);
+    const script = rest.find((part) => part.length === 4 && /^[a-z]{4}$/.test(part));
+    if (script) return RTL_SCRIPTS.has(script) ? "rtl" : "ltr";
     try {
         const intl = new Intl.Locale(tag) as Intl.Locale & LocaleTextInfo;
         const direction = intl.getTextInfo?.().direction ?? intl.textInfo?.direction;
         if (direction === "rtl" || direction === "ltr") return direction;
     } catch {
-        // An invalid tag or no `Intl.Locale`: the static lists decide.
+        // An invalid tag or no `Intl.Locale`: the language list decides.
     }
-    const [language = "", ...rest] = tag.toLowerCase().split(/[-_]/);
-    const script = rest.find((part) => part.length === 4 && /^[a-z]{4}$/.test(part));
-    if (script) return RTL_SCRIPTS.has(script) ? "rtl" : "ltr";
     return RTL_LANGUAGES.has(language) ? "rtl" : "ltr";
 }
 
@@ -124,15 +152,38 @@ const INFO = {
         // Every country where Spanish is the language most people speak, and
         // Andorra, where it is the one most visitors share with Catalan.
         countries: [
-            "AD", "AR", "BO", "CL", "CO", "CR", "CU", "DO", "EC", "ES", "GQ",
-            "GT", "HN", "MX", "NI", "PA", "PE", "PR", "PY", "SV", "UY", "VE"
+            "AD",
+            "AR",
+            "BO",
+            "CL",
+            "CO",
+            "CR",
+            "CU",
+            "DO",
+            "EC",
+            "ES",
+            "GQ",
+            "GT",
+            "HN",
+            "MX",
+            "NI",
+            "PA",
+            "PE",
+            "PR",
+            "PY",
+            "SV",
+            "UY",
+            "VE"
         ],
         formats: { dateOrder: "dmy", weekStart: "mon", clock: "24h" }
     }
 } as const satisfies Record<Locale, Omit<LocaleInfo, "direction">>;
 
 export const LOCALE_INFO: Readonly<Record<Locale, LocaleInfo>> = Object.fromEntries(
-    LOCALES.map((locale): [Locale, LocaleInfo] => [locale, { ...INFO[locale], direction: scriptDirection(locale) }])
+    LOCALES.map((locale): [Locale, LocaleInfo] => [
+        locale,
+        { ...INFO[locale], direction: scriptDirection(locale) }
+    ])
 ) as Record<Locale, LocaleInfo>;
 
 /** The locales marked complete, as a type: their catalogs must match the
@@ -144,7 +195,9 @@ export type CompleteLocale = {
 /** Whether a locale carries every key. Anything not in the registry - a locale
  *  a test registers in memory - is treated as partial. */
 export function isCompleteLocale(locale: string): boolean {
-    return (LOCALE_INFO as Readonly<Record<string, LocaleInfo | undefined>>)[locale]?.complete === true;
+    return (
+        (LOCALE_INFO as Readonly<Record<string, LocaleInfo | undefined>>)[locale]?.complete === true
+    );
 }
 
 /**
@@ -163,7 +216,10 @@ export function wordsFor(words: LocaleWords, locale: Locale): string {
 /** Which way a locale's interface runs - the value of `<html dir>`. A locale
  *  not in the registry (one a test registers in memory) is read from its tag. */
 export function localeDirection(locale: Locale): TextDirection {
-    return (LOCALE_INFO as Readonly<Record<string, LocaleInfo | undefined>>)[locale]?.direction ?? scriptDirection(locale);
+    return (
+        (LOCALE_INFO as Readonly<Record<string, LocaleInfo | undefined>>)[locale]?.direction ??
+        scriptDirection(locale)
+    );
 }
 
 /** Whether a value names a locale Polaris has catalogs for. Exact and

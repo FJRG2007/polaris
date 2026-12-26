@@ -120,6 +120,11 @@ export async function subjectAltNames(): Promise<string[]> {
     const configuredIp = process.env.POLARIS_PUBLIC_IP;
     if (lanIps.length === 0 && configuredIp && /^\d{1,3}(\.\d{1,3}){3}$/.test(configuredIp))
         ips.add(configuredIp);
+    // Its addresses on the isolated networks, which devices there reach it on.
+    const legIps = await import("@/lib/router/equipment/leg-service")
+        .then((legs) => legs.edgeLegAddresses())
+        .catch((): string[] => []);
+    for (const ip of legIps) ips.add(ip);
     // Only when Polaris runs on the machine directly: there its own interfaces are
     // the ones a browser connects to. In a container they are docker bridges, whose
     // addresses no client can use and which change on every recreate.

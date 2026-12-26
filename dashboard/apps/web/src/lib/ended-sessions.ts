@@ -35,7 +35,9 @@ export const ENDED_REASONS = [
     // Signed out to make room for a newer sign-in under the signed-in cap.
     "replaced",
     // A sign-in from a device the account never used, under a rule that refuses one.
-    "new-device"
+    "new-device",
+    // The browser kept presenting an outdated copy of its rotating cookie.
+    "stale"
 ] as const;
 export type EndedReason = (typeof ENDED_REASONS)[number];
 
