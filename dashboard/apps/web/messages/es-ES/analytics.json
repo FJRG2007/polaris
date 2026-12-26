@@ -403,7 +403,10 @@
         "more": "Ver más",
         "editTitle": "Editar sitio",
         "cancel": "Cancelar",
-        "save": "Guardar"
+        "save": "Guardar",
+        "visit": "Abrir el sitio web",
+        "copyAddress": "Copiar URL",
+        "copyKey": "Copiar clave"
     },
     "add": {
         "title": "Nuevo sitio web",
@@ -438,7 +441,11 @@
             "vue": "Vue",
             "astro": "Astro",
             "wordpress": "WordPress",
-            "gtm": "Tag Manager"
+            "gtm": "Tag Manager",
+            "nuxt": "Nuxt",
+            "sveltekit": "SvelteKit",
+            "remix": "Remix",
+            "angular": "Angular"
         },
         "where": {
             "html": "Pégala en el head de cada página.",
@@ -447,7 +454,11 @@
             "vue": "Pégala en el head de index.html.",
             "astro": "Añádela al layout que usan todas las páginas.",
             "wordpress": "Añádela a tu tema o a un plugin de fragmentos.",
-            "gtm": "Crea una etiqueta HTML propia para todas las páginas."
+            "gtm": "Crea una etiqueta HTML propia para todas las páginas.",
+            "nuxt": "Añádelo al head de la app en nuxt.config.ts.",
+            "sveltekit": "Pégalo en el head de src/app.html.",
+            "remix": "Pégalo dentro del head en app/root.tsx.",
+            "angular": "Pégalo en el head de src/index.html."
         },
         "checkTitle": "Comprobar la instalación",
         "checking": "Comprobando...",
@@ -456,7 +467,21 @@
         "arrived": "Primera visita registrada, en {path}.",
         "arrivedTracker": "La etiqueta funciona: primera visita en {path}.",
         "open": "Ver sus datos",
-        "toSites": "Ver sitios"
+        "toSites": "Ver sitios",
+        "method": "Cómo instalarlo",
+        "byHand": "A mano",
+        "byAgent": "Con un agente",
+        "byPolar": "Con Polar",
+        "detected": "Se detectó {name} en el repositorio del servicio.",
+        "stepPaste": "Añade el código a {file}.",
+        "stepPasteGtm": "Crea una etiqueta HTML personalizada con el código.",
+        "stepDeploy": "Publica el cambio.",
+        "stepVisit": "Abre el sitio una vez. La comprobación lo confirma.",
+        "agentHint": "Pégalo en Claude Code, Codex u otro agente de código.",
+        "copyPrompt": "Copiar prompt",
+        "polarHint": "Polar abre un chat nuevo con las instrucciones escritas. Revísalas y envía.",
+        "askPolar": "Usar Polar",
+        "prompt": "Instala la etiqueta de Polaris Analytics en este sitio web.\n\nEtiqueta (deja src y data-key tal cual):\n{tag}\n\nClave del sitio: {key}\n\nDónde va, según la tecnología:\n{places}\n\nReglas: añádela una sola vez, en todas las páginas, sin quitar otros scripts. Si hay una Content Security Policy, permite {origin} en script-src y connect-src.\n\nVerifica: compila el proyecto, comprueba que el HTML servido contiene data-key=\"{key}\" y que {origin}/analytics.js carga."
     },
     "ignore": {
         "add": "Añadir",
@@ -833,13 +858,11 @@
     },
     "heatmaps": {
         "pages": "Páginas",
-        "pick": "Elige una página para ver dónde hicieron clic las visitas.",
         "none": "Aún no hay datos. Las páginas aparecen cuando una visita se queda en ellas un momento.",
         "off": "Mapas de calor desactivados",
         "offHint": "Actívalos para contar clics y profundidad de scroll. No se guarda nada de lo que escriben las visitas.",
         "turnOn": "Activar",
         "failed": "No se pudieron cargar los mapas de calor.",
-        "views": "{count} vistas",
         "viewport": {
             "mobile": "Móvil",
             "tablet": "Tableta",
@@ -855,7 +878,28 @@
         "summary": "{views} vistas, {clicks} clics",
         "blocked": "Esta página no se puede mostrar aquí. Puede rechazar marcos, pedir inicio de sesión o no tener el rastreador. Los recuentos se dibujan sobre una página vacía.",
         "noAddress": "Polaris no conoce la dirección de este sitio, así que no puede mostrar la página. Los recuentos se dibujan sobre una página vacía.",
-        "targets": "Elementos más pulsados"
+        "targets": "Elementos más pulsados",
+        "search": "Buscar páginas",
+        "noMatch": "Ninguna página coincide.",
+        "emptyTitle": "Sin mapas aún",
+        "device": "Equipo",
+        "zoom": "Zoom",
+        "fit": "Auto",
+        "overlay": "Capa de calor",
+        "statViews": "Vistas",
+        "statClicks": "Clics",
+        "statDepth": "Scroll medio",
+        "statHalf": "La mitad llega al",
+        "noDevice": "Sin datos del equipo",
+        "noDeviceHint": "Prueba otro dispositivo o un periodo más largo.",
+        "noMoves": "No hay movimientos del puntero en esta página.",
+        "noTargets": "Sin elementos pulsados en este periodo.",
+        "reached": "El {share}% llegó al {depth}%",
+        "reachTitle": "Alcance",
+        "legendLow": "Menos",
+        "legendHigh": "Más (hasta {count})",
+        "legendFewViews": "Pocas vistas",
+        "legendAllViews": "Todas"
     },
     "recording": {
         "turningOn": "Activando...",
@@ -873,7 +917,7 @@
         "noneFiltered": "Ninguna grabación coincide con estos filtros",
         "failed": "No se pudieron cargar las grabaciones.",
         "country": "País",
-        "device": "Dispositivo",
+        "device": "Equipo",
         "referrer": "Referencia",
         "allCountries": "Todos los países",
         "allDevices": "Cualquier equipo",
@@ -905,5 +949,36 @@
         "cancel": "Cancelar",
         "gone": "Esta grabación ya no está almacenada.",
         "playerFailed": "No se pudo reproducir la grabación."
+    },
+    "sectionHints": {
+        "overview": "Visitas, orígenes y páginas del periodo elegido.",
+        "realtime": "Lo que ocurre en el sitio ahora mismo.",
+        "pages": "Qué páginas se leen, con qué y cuánto tardan.",
+        "sources": "De dónde llegan tus visitas.",
+        "geography": "En qué parte del mundo están tus visitas.",
+        "heatmaps": "Dónde hacen clic, se mueven y hasta dónde bajan.",
+        "sessions": "Cada visita, una a una.",
+        "events": "Acciones que envía tu sitio, con sus datos.",
+        "reports": "Embudos, recorridos, objetivos, retención e ingresos.",
+        "site": "Cómo se mide este sitio y quién puede verlo."
+    },
+    "groups": {
+        "traffic": "Tráfico",
+        "content": "Contenido y orígenes",
+        "audience": "Audiencia",
+        "activity": "Actividad",
+        "pagesAndVisitors": "Páginas y visitantes",
+        "performance": "Rendimiento",
+        "engagement": "Interacción",
+        "sources": "Orígenes",
+        "map": "Mapa mundial",
+        "places": "Países e idiomas",
+        "timing": "Horas punta",
+        "now": "Ahora mismo",
+        "liveActivity": "En directo",
+        "topNow": "Top ahora",
+        "collection": "Recogida de datos",
+        "alerts": "Alertas y accesos",
+        "data": "Datos y código"
     }
 }

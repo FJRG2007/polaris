@@ -67,6 +67,8 @@ import {
     type AnalyticsOverview
 } from "./actions";
 import * as polls from "./analytics-polls";
+import { AnalyticsSection } from "./analytics-section";
+import { ClientMark } from "./client-mark";
 import { AnalyticsGuideLink } from "./guide-link";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -275,6 +277,9 @@ export function AnalyticsView({
                 ) : null}
                 </div>
                 </div>
+                <p className="text-sm text-muted-foreground">
+                    {t(`sectionHints.${isReportTab(tab) ? "reports" : tab}` as NamespaceKey<"analytics">)}
+                </p>
                 {/* In the app bar from md up; its own full-width row below that. */}
                 <SitePicker
                     scope={scope}
@@ -328,7 +333,9 @@ export function AnalyticsView({
                 <FilterPick.Provider value={addFilter}>
                     {tab === "overview" ? (
                         <>
-                            <Overview data={data} range={range} compare={compare} onCompare={setCompare} onReload={load} />
+                            <AnalyticsSection title={t("groups.traffic")}>
+                                <Overview data={data} range={range} compare={compare} onCompare={setCompare} onReload={load} />
+                            </AnalyticsSection>
                             <Breakdowns data={data} />
                             <Card className="min-w-0">
                                 <CardHeader className="pb-2">
@@ -761,7 +768,9 @@ function Breakdowns({ data }: { data: AnalyticsOverview | null }) {
         unavailable.has(dimension) ? t("breakdowns.notKept") : otherwise;
 
     return (
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <>
+            <AnalyticsSection title={t("groups.content")}>
+                <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             <BreakdownCard
                 panels={[
                     {
@@ -806,6 +815,10 @@ function Breakdowns({ data }: { data: AnalyticsOverview | null }) {
                     }
                 ]}
             />
+                </div>
+            </AnalyticsSection>
+            <AnalyticsSection title={t("groups.audience")}>
+                <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             <BreakdownCard
                 icon={MonitorSmartphone}
                 panels={[
@@ -813,24 +826,28 @@ function Breakdowns({ data }: { data: AnalyticsOverview | null }) {
                         label: t("breakdowns.browsers"),
                         rows: rows?.browser ?? null,
                         dimension: "browser",
+                        render: (value) => <RowLabel dimension="browser" value={value} />,
                         empty: t("breakdowns.nothing")
                     },
                     {
                         label: t("breakdowns.systems"),
                         rows: rows?.os ?? null,
                         dimension: "os",
+                        render: (value) => <RowLabel dimension="os" value={value} />,
                         empty: t("breakdowns.nothing")
                     },
                     {
                         label: t("breakdowns.devices"),
                         rows: rows?.device ?? null,
                         dimension: "device",
+                        render: (value) => <RowLabel dimension="device" value={value} />,
                         empty: t("breakdowns.nothing")
                     },
                     {
                         label: t("breakdowns.screens"),
                         rows: rows?.screen ?? null,
                         dimension: "screen",
+                        render: (value) => <RowLabel dimension="screen" value={value} />,
                         empty: why("screen", t("breakdowns.noScreens"))
                     }
                 ]}
@@ -864,6 +881,10 @@ function Breakdowns({ data }: { data: AnalyticsOverview | null }) {
                     }
                 ]}
             />
+                </div>
+            </AnalyticsSection>
+            <AnalyticsSection title={t("groups.activity")}>
+                <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             <BreakdownCard
                 panels={[
                     {
@@ -874,7 +895,9 @@ function Breakdowns({ data }: { data: AnalyticsOverview | null }) {
                     }
                 ]}
             />
-        </div>
+                </div>
+            </AnalyticsSection>
+        </>
     );
 }
 
@@ -940,6 +963,9 @@ function Recent({ data }: { data: AnalyticsOverview | null }) {
                                         {visit.country ? <CountryFlag code={visit.country} className="me-1.5 align-middle" /> : null}
                                         {visit.referrerSource ?? t("recent.direct")}
                                         {" - "}
+                                        <span className="me-1.5 inline-block align-middle">
+                                            <ClientMark type="browser" value={visit.browser} />
+                                        </span>
                                         {t("recent.clientOn", { browser: visit.browser, os: visit.os })}
                                     </span>
                                     <span className="shrink-0 tabular-nums">

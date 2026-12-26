@@ -19,6 +19,7 @@ import {
     ANDROID_APPS,
     ANDROID_KEYS,
     FEATURE,
+    POLARIS_TV_APP,
     PairingCodeError,
     PAIRING_PORT,
     openRemote,
@@ -189,7 +190,7 @@ async function readAndroid(target: TvTarget): Promise<TvRead> {
         // but voice, which needs the TV's own answer to a search key.
         const features = link.features();
         const has = (bit: number): boolean => features === 0 || (features & bit) !== 0;
-        const known = ANDROID_APPS.find((app) => app.pkg === status.app);
+        const known = [...ANDROID_APPS, POLARIS_TV_APP].find((app) => app.pkg === status.app);
         return {
             name: status.model || "TV",
             model: status.model,
@@ -295,7 +296,7 @@ export async function tvLaunch(target: TvTarget, app: string): Promise<void> {
             .catch((error: unknown) => rokuRefusal(error, "The TV did not open that app."));
         return;
     }
-    const found = ANDROID_APPS.find((entry) => slug(entry.name) === slug(app));
+    const found = [...ANDROID_APPS, POLARIS_TV_APP].find((entry) => slug(entry.name) === slug(app));
     if (!found) throw new TvRefusal("This TV does not have that app.");
     await visit(target, 600, (link) => link.appLink(found.link));
 }

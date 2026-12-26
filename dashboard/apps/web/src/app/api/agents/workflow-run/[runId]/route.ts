@@ -23,6 +23,7 @@ import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { AGENT_RUN_MODES } from "@polaris/core";
 import { authenticateRun } from "@/lib/agents/agent-auth";
+import { isInstanceModel } from "@/lib/agents/repo-model";
 import { parseReport } from "@/lib/agents/run-report";
 import { PLAN_LIMIT_MESSAGE } from "@/lib/polar/provider-failure";
 
@@ -92,7 +93,7 @@ export async function PATCH(
     // the caller's own row, which would let a job report another's numbers.
     const row = await prisma.agentRun.findUnique({
         where: { id: caller.runId },
-        select: { githubRunId: true, error: true, report: true, mode: true, prNumber: true }
+        select: { githubRunId: true, error: true, report: true, mode: true, prNumber: true, model: true }
     });
     // i18n-ignore read by a machine, not shown to a person
     if (!row) return Response.json({ error: "not that run" }, { status: 404 });
@@ -113,7 +114,13 @@ export async function PATCH(
 
     const data = {
         ...(report ? { report: JSON.stringify(report) } : {}),
-        ...(parsed.data.model ? { model: parsed.data.model } : {}),
+        // A model this instance serves stays as it was stored. The runtime names
+        // it by the endpoint it reached (`openai-compatible/...`), and a run put
+        // back in the queue - after a plan's limit, say - reads its model from
+        // this row: told the endpoint's name, it is no longer recognized as one
+        // of this instance's models, gets no endpoint, and fails asking for
+        // settings nobody can give it.
+        ...(parsed.data.model && !isInstanceModel(row.model) ? { model: parsed.data.model } : {}),
         ...(parsed.data.inputTokens === undefined ? {} : { tokensIn: parsed.data.inputTokens }),
         ...(parsed.data.outputTokens === undefined ? {} : { tokensOut: parsed.data.outputTokens }),
         // The gateway's plan-limit reason says more than the run's own account.

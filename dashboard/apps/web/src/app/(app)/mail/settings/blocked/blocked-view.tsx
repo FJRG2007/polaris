@@ -16,6 +16,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AccountPicker } from "../account-picker";
 import { refusalOf } from "@/app/(app)/mail/refusal";
 import { SenderFace } from "@/app/(app)/mail/sender-face";
+import { PickFace } from "@/components/pick-face";
 import { parseCsv } from "@/lib/vault/portability";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useChooseFiles } from "@/components/file-picker/use-choose-files";
@@ -364,18 +365,21 @@ function BlockedRow({
     const t = useTranslations("mailSettings");
     return (
         <li className="flex min-w-0 items-center gap-3 px-3 py-2">
-            <Checkbox
-                checked={checked}
-                onChange={(event) => onCheck(event.target.checked)}
-                aria-label={t("blocked.selectOne", { value: one.value })}
+            {/* The face is the box, as in the inbox. */}
+            <PickFace
+                face={
+                    one.kind === "domain" ? (
+                        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted">
+                            <Globe className="size-4 shrink-0 text-foreground-subtle" aria-hidden />
+                        </span>
+                    ) : (
+                        <SenderFace name={one.name} address={one.value} size={28} className="shrink-0" />
+                    )
+                }
+                picked={checked}
+                label={t("blocked.selectOne", { value: one.value })}
+                onToggle={() => onCheck(!checked)}
             />
-            {one.kind === "domain" ? (
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted">
-                    <Globe className="size-4 shrink-0 text-foreground-subtle" aria-hidden />
-                </span>
-            ) : (
-                <SenderFace name={one.name} address={one.value} size={28} className="shrink-0" />
-            )}
             <span className="min-w-0 flex-1">
                 <span className={cn(settingType.body, "block truncate")} title={one.value}>
                     {one.name ? `${one.name} ` : ""}

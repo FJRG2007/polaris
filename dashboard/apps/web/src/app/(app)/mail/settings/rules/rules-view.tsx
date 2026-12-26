@@ -19,7 +19,18 @@ import Link from "next/link";
 import * as core from "@polaris/core";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Copy, MoreHorizontal, Pencil, Play, Plus, Trash2 } from "lucide-react";
+import {
+    ArrowDown,
+    ArrowUp,
+    ChevronDown,
+    Copy,
+    LayoutTemplate,
+    MoreHorizontal,
+    Pencil,
+    Play,
+    Plus,
+    Trash2
+} from "lucide-react";
 import {
     Button,
     cn,
@@ -50,6 +61,7 @@ import {
 } from "@/app/(app)/mail/actions";
 import { FilterEditor, Saving, draftOf, type FilterDraft, type FilterIssue } from "./filter-editor";
 import * as words from "./filter-words";
+import { FILTER_TEMPLATES, templateDefinition } from "./filter-templates";
 
 /** What "Filter messages like this" asked for, from the address that opened
  *  this screen - read once, when it opens. */
@@ -87,13 +99,17 @@ export function RulesView({
     folders,
     labels,
     rules,
-    forwardTargets
+    forwardTargets,
+    shelfOf = {}
 }: {
     accounts: MailAccountView[];
     folders: MailFolderView[];
     labels: MailLabelView[];
     rules: Record<string, MailRuleView[]>;
     forwardTargets: string[];
+    /** Each mailbox's shelf (its organization, or "" for the person's own): a
+     *  filter reaches only the mailboxes on its own one. */
+    shelfOf?: Record<string, string>;
 }) {
     const router = useRouter();
     const toast = useToast();
@@ -115,6 +131,20 @@ export function RulesView({
     const [byAccount, setByAccount] = useState<Record<string, Pending[]>>(rules);
     useEffect(() => setByAccount(rules), [rules]);
     const mine = byAccount[account.id] ?? [];
+    const full = mine.length >= core.MAIL_FILTER_LIMITS.filters;
+    const siblings = accounts.filter(
+        (one) => one.id !== account.id && (shelfOf[one.id] ?? "") === (shelfOf[account.id] ?? "")
+    );
+    // Filters kept on the other mailboxes that also run on this one.
+    const reachingHere = siblings.flatMap((home) =>
+        (byAccount[home.id] ?? [])
+            .filter(
+                (rule) =>
+                    core.mailFilterReaches(rule.reach ?? core.MAIL_FILTER_HOME_ONLY, home.id, account.id) &&
+                    core.mailFilterIsPortable(rule.definition)
+            )
+            .map((rule) => ({ rule, home }))
+    );
     const setMine = (change: (current: Pending[]) => Pending[]) =>
         setByAccount((current) => ({
             ...current,
@@ -194,6 +224,7 @@ export function RulesView({
                                 name: draft.name,
                                 enabled: draft.enabled,
                                 definition,
+                                reach: draft.reach ?? core.MAIL_FILTER_HOME_ONLY,
                                 saving: true
                             }
                           : row
@@ -205,6 +236,7 @@ export function RulesView({
                           name: draft.name,
                           enabled: draft.enabled,
                           definition,
+                          reach: draft.reach ?? core.MAIL_FILTER_HOME_ONLY,
                           position: current.length,
                           matchCount: 0,
                           lastRunAt: null,
@@ -378,6 +410,7 @@ export function RulesView({
                     labels={labels}
                     forwardTargets={forwardTargets}
                     mailboxAddresses={accounts.map((one) => one.address)}
+                    otherMailboxes={siblings.map((one) => ({ id: one.id, address: one.address }))}
                     serverIssues={editing.issues}
                     serverError={editing.error}
                     onSave={(draft) => save(editing.id, draft)}
@@ -404,32 +437,69 @@ export function RulesView({
                     </h2>
                     <p className={settingType.hint}>{t("rules.hint")}</p>
                 </div>
-                <Button
-                    className="ms-auto"
-                    variant="secondary"
-                    disabled={mine.length >= core.MAIL_FILTER_LIMITS.filters}
-                    title={
-                        mine.length >= core.MAIL_FILTER_LIMITS.filters
-                            ? t("rules.list.full")
-                            : undefined
-                    }
-                    onClick={() =>
-                        setEditing({
-                            id: null,
-                            draft: {
-                                name: "",
-                                enabled: true,
-                                definition: words.blankDefinition(),
-                                applyToExisting: true
-                            },
-                            issues: [],
-                            error: ""
-                        })
-                    }
-                >
-                    <Plus className="size-4 shrink-0" aria-hidden />
-                    {t("rules.new")}
-                </Button>
+                <div className="ms-auto flex flex-wrap gap-2">
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" disabled={full} title={full ? t("rules.list.full") : undefined}>
+                                <LayoutTemplate className="size-4 shrink-0" aria-hidden />
+                                {t("rules.templates.button")}
+                                <ChevronDown className="size-4 shrink-0" aria-hidden />
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="max-w-80">
+                            {FILTER_TEMPLATES.map((template) => (
+                                <DropdownMenuItem
+                                    key={template}
+                                    onSelect={() =>
+                                        setEditing({
+                                            id: null,
+                                            draft: {
+                                                name: t(`rules.templates.names.${template}`),
+                                                enabled: true,
+                                                definition: templateDefinition(template),
+                                                applyToExisting: false
+                                            },
+                                            issues: [],
+                                            error: ""
+                                        })
+                                    }
+                                >
+                                    <span className="flex min-w-0 flex-col">
+                                        <span className="truncate">{t(`rules.templates.names.${template}`)}</span>
+                                        <span className={cn(settingType.hint, "whitespace-normal")}>
+                                            {t(`rules.templates.hints.${template}`)}
+                                        </span>
+                                    </span>
+                                </DropdownMenuItem>
+                            ))}
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                    <Button
+                        variant="secondary"
+                        disabled={mine.length >= core.MAIL_FILTER_LIMITS.filters}
+                        title={
+                            mine.length >= core.MAIL_FILTER_LIMITS.filters
+                                ? t("rules.list.full")
+                                : undefined
+                        }
+                        onClick={() =>
+                            setEditing({
+                                id: null,
+                                draft: {
+                                    name: "",
+                                    enabled: true,
+                                    definition: words.blankDefinition(),
+                                    applyToExisting: true
+                                },
+                                issues: [],
+                                error: ""
+                            })
+                        }
+                    >
+                        <Plus className="size-4 shrink-0" aria-hidden />
+                        {t("rules.new")}
+                    </Button>
+                </div>
             </div>
 
             {mine.length === 0 ? (
@@ -497,6 +567,11 @@ export function RulesView({
                                         {rule.matchCount > 0
                                             ? t("rules.matched", { count: rule.matchCount })
                                             : ""}
+                                        {!rule.reach || rule.reach.scope === "this"
+                                            ? ""
+                                            : t(`rules.reach.row.${rule.reach.scope}`, {
+                                                  count: rule.reach.accounts.length
+                                              })}
                                     </p>
                                     {unverified.length > 0 ? (
                                         <p
@@ -625,6 +700,32 @@ export function RulesView({
                     );
                 })}
             </ol>
+
+            {reachingHere.length > 0 ? (
+                <section className="mt-4 flex min-w-0 flex-col gap-1">
+                    <h3 className={cn(settingType.body, "font-medium")}>{t("rules.reach.here")}</h3>
+                    <ul className="flex min-w-0 flex-col gap-1">
+                        {reachingHere.map(({ rule, home }) => (
+                            <li key={rule.id} className="flex min-w-0 flex-wrap items-center gap-x-2">
+                                <button
+                                    type="button"
+                                    className={cn(settingType.body, "min-w-0 truncate text-start hover:underline")}
+                                    title={t("rules.list.editNamed", { name: rule.name })}
+                                    onClick={() => {
+                                        setAccountId(home.id);
+                                        setEditing({ id: rule.id, draft: draftOf(rule), issues: [], error: "" });
+                                    }}
+                                >
+                                    {rule.name}
+                                </button>
+                                <span className={cn(settingType.hint, "min-w-0 truncate")} title={home.address}>
+                                    {t("rules.reach.from", { address: home.address })}
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+            ) : null}
         </div>
     );
 }

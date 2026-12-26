@@ -10,7 +10,7 @@ import * as parse from "./parse";
 import * as shapes from "./shapes";
 import * as service from "../equipment/service";
 import type { Transport } from "../equipment/transport";
-import { PRIVATE_RANGES } from "../equipment/clients/rules";
+import { PRIVATE_RANGES } from "../equipment/clients/shapes";
 import { readClients } from "../equipment/clients/service";
 import type { RouterOs, RosRecord } from "../equipment/routeros";
 
