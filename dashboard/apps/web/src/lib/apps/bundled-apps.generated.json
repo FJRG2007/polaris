@@ -2389,7 +2389,7 @@
     },
     {
         "id": "remote-desktops",
-        "version": "0.1.4",
+        "version": "0.1.5",
         "name": {
             "en-US": "Remote desktops",
             "es-ES": "Escritorios remotos"

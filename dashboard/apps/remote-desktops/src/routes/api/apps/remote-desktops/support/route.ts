@@ -36,7 +36,9 @@ function answer(status: number, body: object): Response {
 }
 
 function foreignPage(request: Request): boolean {
-    if (request.headers.get("x-polaris-support") !== "1") return true;
+    // "1" is a build from before the handshake was bound to the instance; it is told to update.
+    const version = request.headers.get("x-polaris-support");
+    if (version !== "1" && version !== "2") return true;
     const site = request.headers.get("sec-fetch-site");
     return site !== null && site !== "same-origin" && site !== "none";
 }
@@ -52,6 +54,12 @@ export async function POST(request: Request): Promise<Response> {
     const parsed = bodySchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return answer(400, { error: t("errors.checkInput") });
     const body = parsed.data;
+    // An older app binds its own address, which a helper's screen no longer does.
+    if (
+        request.headers.get("x-polaris-support") === "1" &&
+        (body.op === "code" || body.op === "redeem")
+    )
+        return answer(409, { error: t("support.errors.updateDesktop") });
     try {
         switch (body.op) {
             case "code":
