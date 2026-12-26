@@ -1271,7 +1271,7 @@
         "cancel": "Cancel",
         "shelfPersonal": "my personal space",
         "shelfOrg": "the organization {name} ({id})",
-        "draftCreate": "Create an automation in {shelf}, as a draft: {words}\n(Time zone: {zone})",
+        "draftCreate": "Create an automation in {shelf}, as a draft: {words}",
         "draftNodes": "Add steps to the automation {id}: {words}",
         "draftNodesAt": "Add steps to the automation {id}, on the connection {from} ({port}) to {to}: {words}",
         "menu": "Ask Polar about this automation",

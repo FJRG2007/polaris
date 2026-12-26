@@ -209,6 +209,18 @@ describe("a turn that offers tools", () => {
         expect(list.some((model) => model.model === LLAMA_8B.model)).toBe(false);
     });
 
+    it("keeps a micro or nano tier off a turn with tools, though its name states no size", () => {
+        const NOVA_MICRO = option("amazon-bedrock", "eu.amazon.nova-micro-v1:0", {
+            name: "Nova Micro (EU)",
+            costInput: 0.035
+        });
+        const NANO = option("openai", "gpt-fixture-nano", { costInput: 0.05 });
+        expect(names(automaticCandidates(providers(NOVA_MICRO, NANO, MINI), TOOLED))).toEqual(["mini"]);
+        expect(names(automaticCandidates(providers(NOVA_MICRO, MINI), PLAIN_TURN))[0]).toBe(
+            "eu.amazon.nova-micro-v1:0"
+        );
+    });
+
     it("keeps the small models when they are all there is", () => {
         expect(names(automaticCandidates(providers(LLAMA_8B, GEMMA_4B), TOOLED))).toEqual([
             "meta/llama-3.1-8b-instruct",
