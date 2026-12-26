@@ -147,6 +147,8 @@ export interface BundledApp {
         /** The switcher entry it follows, so the switcher keeps the order people know. */
         readonly after?: string;
         readonly notificationGroups?: readonly string[];
+        /** Commit scopes in Polaris's own history that mean this app where they are not its id (the update changelog's logo). */
+        readonly scopes?: readonly string[];
         readonly favorites?: boolean;
     };
     /** Its screens, for its rail and for search. */
