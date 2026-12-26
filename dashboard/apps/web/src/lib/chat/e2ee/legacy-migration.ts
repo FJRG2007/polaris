@@ -36,6 +36,11 @@ import { chatE2eeAccounts, chatE2eeRollout, sealingAllowed } from "./flag";
 import { announceSealing } from "./sealing-notice";
 import { prisma, Prisma } from "@polaris/db";
 import { conversationAudience } from "@/lib/chat/access";
+import {
+    generateEd25519KeyPair,
+    signEd25519,
+    type Ed25519PrivateKey
+} from "@polaris/chat-crypto/ed25519";
 import * as content from "@polaris/chat-crypto/message-content";
 import { accountPublicKeys, putHistoryKeys } from "./mls-delivery";
 import { encodeSealedContent, decodeSealedContent, type SealedContent } from "./sealed-chat";
@@ -53,11 +58,13 @@ const KEY_PAGE = 100;
 /** Rounds of "seal what arrived since" before a conversation is left for the next run. */
 const CATCH_UP_ROUNDS = 5;
 /** What the binding's `signContent` puts in front of the payload (polaris_core::mls::CONTENT_SIGNATURE_LABEL, `message-content.ts`). */
-const CONTENT_SIGNATURE_LABEL = new TextEncoder().encode("polaris/chat-e2ee/content-signature/v1\u0000");
+const CONTENT_SIGNATURE_LABEL = new TextEncoder().encode(
+    "polaris/chat-e2ee/content-signature/v1\u0000"
+);
 
 export type MigrationOutcome = "cut" | "pending" | "failed" | "off";
 
-type Signer = { readonly privateKey: CryptoKey; readonly publicKey: Uint8Array };
+type Signer = { readonly privateKey: Ed25519PrivateKey; readonly publicKey: Uint8Array };
 
 type PlainRow = {
     id: string;
@@ -87,15 +94,22 @@ export function contentOf(body: string, translation: Prisma.JsonValue): SealedCo
 }
 
 export async function newSigner(): Promise<Signer> {
-    const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, false, ["sign", "verify"])) as CryptoKeyPair;
-    return { privateKey: pair.privateKey, publicKey: new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey)) };
+    return generateEd25519KeyPair();
 }
 
 /** Seal and sign one version of a migrated message. */
-export async function sealVersion(historyKey: Uint8Array, signer: Signer, binding: content.MessageBinding, version: SealedContent) {
+export async function sealVersion(
+    historyKey: Uint8Array,
+    signer: Signer,
+    binding: content.MessageBinding,
+    version: SealedContent
+) {
     const ciphertext = await content.sealMessage(historyKey, binding, encodeSealedContent(version));
     const payload = await content.messageSignaturePayload(binding, ciphertext);
-    const signed = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, signer.privateKey, owned(new Uint8Array([...CONTENT_SIGNATURE_LABEL, ...payload]))));
+    const signed = await signEd25519(
+        signer.privateKey,
+        new Uint8Array([...CONTENT_SIGNATURE_LABEL, ...payload])
+    );
     return {
         e2eeCiphertext: owned(ciphertext),
         e2eeEpoch: LEGACY_EPOCH,
@@ -109,23 +123,39 @@ export async function sealVersion(historyKey: Uint8Array, signer: Signer, bindin
 
 /** The people the conversation is said to; null when nobody is left to ask on behalf of. */
 export async function audienceOf(channelId: string): Promise<string[] | null> {
-    const member = await prisma.chatChannelMember.findFirst({ where: { channelId }, select: { userId: true }, orderBy: { userId: "asc" } });
+    const member = await prisma.chatChannelMember.findFirst({
+        where: { channelId },
+        select: { userId: true },
+        orderBy: { userId: "asc" }
+    });
     const owner = member
         ? null
-        : await prisma.chatChannel.findUnique({ where: { id: channelId }, select: { space: { select: { ownerId: true } } } });
+        : await prisma.chatChannel.findUnique({
+              where: { id: channelId },
+              select: { space: { select: { ownerId: true } } }
+          });
     const actor = member?.userId ?? owner?.space?.ownerId;
     return actor ? await conversationAudience({ id: actor }, channelId) : null;
 }
 
 /** Seal `HK` (of `epoch`, the legacy one by default) to every member account that has a key; how many it was sealed to. */
-export async function sealToMembers(channelId: string, audience: readonly string[], historyKey: Uint8Array, epoch: bigint = LEGACY_EPOCH): Promise<number> {
+export async function sealToMembers(
+    channelId: string,
+    audience: readonly string[],
+    historyKey: Uint8Array,
+    epoch: bigint = LEGACY_EPOCH
+): Promise<number> {
     let sealedTo = 0;
     for (let at = 0; at < audience.length; at += KEY_PAGE) {
         const keys = await accountPublicKeys(audience.slice(at, at + KEY_PAGE));
         const envelopes = await Promise.all(
             keys.map(async (key) => ({
                 recipient: key.userId,
-                envelope: await content.sealHistoryKey(new Uint8Array(key.hpkePublicKey), historyKey, { recipient: key.userId, conversationId: channelId, epoch })
+                envelope: await content.sealHistoryKey(
+                    new Uint8Array(key.hpkePublicKey),
+                    historyKey,
+                    { recipient: key.userId, conversationId: channelId, epoch }
+                )
             }))
         );
         if (envelopes.length) await putHistoryKeys(channelId, epoch, envelopes);
@@ -136,10 +166,24 @@ export async function sealToMembers(channelId: string, audience: readonly string
 
 /** Undo an interrupted run: its rows still hold their plain text, so clearing the seal loses nothing. */
 async function clearHalfDone(channelId: string): Promise<void> {
-    const cleared = { e2eeCiphertext: null, e2eeEpoch: null, e2eeSenderLeaf: null, e2eeDevice: null, e2eeSignature: null, e2eeSignatureKey: null, e2eeRevision: null };
+    const cleared = {
+        e2eeCiphertext: null,
+        e2eeEpoch: null,
+        e2eeSenderLeaf: null,
+        e2eeDevice: null,
+        e2eeSignature: null,
+        e2eeSignatureKey: null,
+        e2eeRevision: null
+    };
     await prisma.$transaction([
-        prisma.chatMessageEdit.updateMany({ where: { message: { channelId }, e2eeDevice: MIGRATION_DEVICE, body: { not: "" } }, data: cleared }),
-        prisma.chatMessage.updateMany({ where: { channelId, e2eeDevice: MIGRATION_DEVICE, body: { not: "" } }, data: cleared }),
+        prisma.chatMessageEdit.updateMany({
+            where: { message: { channelId }, e2eeDevice: MIGRATION_DEVICE, body: { not: "" } },
+            data: cleared
+        }),
+        prisma.chatMessage.updateMany({
+            where: { channelId, e2eeDevice: MIGRATION_DEVICE, body: { not: "" } },
+            data: cleared
+        }),
         prisma.chatHistoryKey.deleteMany({ where: { channelId, epoch: LEGACY_EPOCH } })
     ]);
 }
@@ -157,27 +201,61 @@ const plainSelect = {
  * order they were replaced, the message as it stands is revision n. Null when
  * a version is not one a reader could open.
  */
-async function sealRow(channelId: string, row: PlainRow, historyKey: Uint8Array, signer: Signer): Promise<Prisma.PrismaPromise<unknown>[] | null> {
+async function sealRow(
+    channelId: string,
+    row: PlainRow,
+    historyKey: Uint8Array,
+    signer: Signer
+): Promise<Prisma.PrismaPromise<unknown>[] | null> {
     const messageId = row.clientKey ?? row.id;
     const writes: Prisma.PrismaPromise<unknown>[] = [];
     for (const [revision, edit] of row.edits.entries()) {
         const version = contentOf(edit.body, null);
         if (!version) return null;
-        const sealed = await sealVersion(historyKey, signer, { conversationId: channelId, epoch: LEGACY_EPOCH, messageId, senderLeaf: LEGACY_LEAF, revision }, version);
+        const sealed = await sealVersion(
+            historyKey,
+            signer,
+            {
+                conversationId: channelId,
+                epoch: LEGACY_EPOCH,
+                messageId,
+                senderLeaf: LEGACY_LEAF,
+                revision
+            },
+            version
+        );
         writes.push(prisma.chatMessageEdit.update({ where: { id: edit.id }, data: sealed }));
     }
     const version = contentOf(row.body, row.translation);
     if (!version) return null;
-    const binding = { conversationId: channelId, epoch: LEGACY_EPOCH, messageId, senderLeaf: LEGACY_LEAF, revision: row.edits.length };
+    const binding = {
+        conversationId: channelId,
+        epoch: LEGACY_EPOCH,
+        messageId,
+        senderLeaf: LEGACY_LEAF,
+        revision: row.edits.length
+    };
     const sealed = await sealVersion(historyKey, signer, binding, version);
-    writes.push(prisma.chatMessage.update({ where: { id: row.id }, data: { ...sealed, clientKey: messageId } }));
+    writes.push(
+        prisma.chatMessage.update({
+            where: { id: row.id },
+            data: { ...sealed, clientKey: messageId }
+        })
+    );
     return writes;
 }
 
 /** Whether a sealed version opens under `HK` to exactly the plain text it came from. */
-async function opensTo(historyKey: Uint8Array, binding: content.MessageBinding, sealed: Uint8Array | null, expected: SealedContent | null): Promise<boolean> {
+async function opensTo(
+    historyKey: Uint8Array,
+    binding: content.MessageBinding,
+    sealed: Uint8Array | null,
+    expected: SealedContent | null
+): Promise<boolean> {
     if (!sealed || !expected) return false;
-    const opened = await content.openMessage(historyKey, binding, new Uint8Array(sealed)).catch(() => null);
+    const opened = await content
+        .openMessage(historyKey, binding, new Uint8Array(sealed))
+        .catch(() => null);
     const decoded = opened ? decodeSealedContent(opened) : null;
     return decoded !== null && JSON.stringify(decoded) === JSON.stringify(expected);
 }
@@ -189,22 +267,52 @@ const verifySelect = {
     translation: true,
     e2eeCiphertext: true,
     e2eeDevice: true,
-    edits: { select: { id: true, body: true, e2eeCiphertext: true, e2eeDevice: true }, orderBy: [{ replacedAt: "asc" }, { id: "asc" }] }
+    edits: {
+        select: { id: true, body: true, e2eeCiphertext: true, e2eeDevice: true },
+        orderBy: [{ replacedAt: "asc" }, { id: "asc" }]
+    }
 } satisfies Prisma.ChatMessageSelect;
 
 type VerifyRow = Prisma.ChatMessageGetPayload<{ select: typeof verifySelect }>;
 
 /** Whether every version of a migrated row opens to its plain text (M3). */
-async function rowVerifies(channelId: string, row: VerifyRow, historyKey: Uint8Array): Promise<boolean> {
+async function rowVerifies(
+    channelId: string,
+    row: VerifyRow,
+    historyKey: Uint8Array
+): Promise<boolean> {
     if (!row.clientKey || row.e2eeDevice !== MIGRATION_DEVICE) return false;
-    const base = { conversationId: channelId, epoch: LEGACY_EPOCH, messageId: row.clientKey, senderLeaf: LEGACY_LEAF };
+    const base = {
+        conversationId: channelId,
+        epoch: LEGACY_EPOCH,
+        messageId: row.clientKey,
+        senderLeaf: LEGACY_LEAF
+    };
     for (const [revision, edit] of row.edits.entries())
-        if (edit.e2eeDevice !== MIGRATION_DEVICE || !(await opensTo(historyKey, { ...base, revision }, edit.e2eeCiphertext, contentOf(edit.body, null)))) return false;
-    return opensTo(historyKey, { ...base, revision: row.edits.length }, row.e2eeCiphertext, contentOf(row.body, row.translation));
+        if (
+            edit.e2eeDevice !== MIGRATION_DEVICE ||
+            !(await opensTo(
+                historyKey,
+                { ...base, revision },
+                edit.e2eeCiphertext,
+                contentOf(edit.body, null)
+            ))
+        )
+            return false;
+    return opensTo(
+        historyKey,
+        { ...base, revision: row.edits.length },
+        row.e2eeCiphertext,
+        contentOf(row.body, row.translation)
+    );
 }
 
 /** Seal every plain row not sealed yet; false when one cannot be sealed. */
-async function sealPending(channelId: string, historyKey: Uint8Array, signer: Signer): Promise<boolean> {
+async function sealPending(
+    channelId: string,
+    historyKey: Uint8Array,
+    signer: Signer
+): Promise<boolean> {
     for (;;) {
         const rows = await prisma.chatMessage.findMany({
             where: { ...plainWhere(channelId), e2eeCiphertext: null },
@@ -227,12 +335,21 @@ async function sealPending(channelId: string, historyKey: Uint8Array, signer: Si
  * rollback copy and empty it, guarded on the text still being what was
  * verified. A row whose text changed meanwhile is sealed again ("again").
  */
-async function verifyRows(channelId: string, historyKey: Uint8Array, signer: Signer, empty: boolean): Promise<"done" | "again" | "mismatch"> {
+async function verifyRows(
+    channelId: string,
+    historyKey: Uint8Array,
+    signer: Signer,
+    empty: boolean
+): Promise<"done" | "again" | "mismatch"> {
     let after: string | undefined;
     let again = false;
     for (;;) {
         const rows: VerifyRow[] = await prisma.chatMessage.findMany({
-            where: { ...plainWhere(channelId), e2eeDevice: MIGRATION_DEVICE, ...(after ? { id: { gt: after } } : {}) },
+            where: {
+                ...plainWhere(channelId),
+                e2eeDevice: MIGRATION_DEVICE,
+                ...(after ? { id: { gt: after } } : {})
+            },
             select: verifySelect,
             orderBy: { id: "asc" },
             take: BATCH
@@ -242,7 +359,10 @@ async function verifyRows(channelId: string, historyKey: Uint8Array, signer: Sig
         for (const row of rows) {
             if (!(await rowVerifies(channelId, row, historyKey))) {
                 // The text moved since it was sealed (a plain edit before the cut): seal it again.
-                const fresh = await prisma.chatMessage.findUnique({ where: { id: row.id }, select: plainSelect });
+                const fresh = await prisma.chatMessage.findUnique({
+                    where: { id: row.id },
+                    select: plainSelect
+                });
                 const writes = fresh ? await sealRow(channelId, fresh, historyKey, signer) : null;
                 if (!writes) return "mismatch";
                 await prisma.$transaction(writes);
@@ -252,18 +372,39 @@ async function verifyRows(channelId: string, historyKey: Uint8Array, signer: Sig
             if (!empty) continue;
             const emptied = await prisma.$transaction(async (tx) => {
                 const done = await tx.chatMessage.updateMany({
-                    where: { id: row.id, body: row.body, e2eeCiphertext: { equals: row.e2eeCiphertext ?? undefined } },
+                    where: {
+                        id: row.id,
+                        body: row.body,
+                        e2eeCiphertext: { equals: row.e2eeCiphertext ?? undefined }
+                    },
                     data: { body: "", translation: Prisma.DbNull }
                 });
                 if (!done.count) return false;
                 await tx.chatMigrationRollback.createMany({
                     data: [
-                        { kind: "message", id: row.id, messageId: row.id, channelId, body: row.body, translation: row.translation ?? Prisma.DbNull },
-                        ...row.edits.map((edit) => ({ kind: "edit", id: edit.id, messageId: row.id, channelId, body: edit.body }))
+                        {
+                            kind: "message",
+                            id: row.id,
+                            messageId: row.id,
+                            channelId,
+                            body: row.body,
+                            translation: row.translation ?? Prisma.DbNull
+                        },
+                        ...row.edits.map((edit) => ({
+                            kind: "edit",
+                            id: edit.id,
+                            messageId: row.id,
+                            channelId,
+                            body: edit.body
+                        }))
                     ],
                     skipDuplicates: true
                 });
-                if (row.edits.length) await tx.chatMessageEdit.updateMany({ where: { id: { in: row.edits.map((edit) => edit.id) } }, data: { body: "" } });
+                if (row.edits.length)
+                    await tx.chatMessageEdit.updateMany({
+                        where: { id: { in: row.edits.map((edit) => edit.id) } },
+                        data: { body: "" }
+                    });
                 return true;
             });
             if (!emptied) again = true;
@@ -279,15 +420,26 @@ async function verifyRows(channelId: string, historyKey: Uint8Array, signer: Sig
  */
 export async function migrateConversation(channelId: string): Promise<MigrationOutcome> {
     if (!(await sealingAllowed(channelId))) return "off";
-    const state = await prisma.chatMigration.upsert({ where: { channelId }, create: { channelId }, update: {}, select: { state: true } });
+    const state = await prisma.chatMigration.upsert({
+        where: { channelId },
+        create: { channelId },
+        update: {},
+        select: { state: true }
+    });
     // A cut never goes back: its history key is gone, so nothing could seal under it again.
     if (state.state === "cut") return "cut";
     // Not cut means nothing was emptied: whatever an earlier run sealed still has its plain text.
     await clearHalfDone(channelId);
 
-    const settle = async (outcome: "pending" | "failed", reason: string): Promise<MigrationOutcome> => {
+    const settle = async (
+        outcome: "pending" | "failed",
+        reason: string
+    ): Promise<MigrationOutcome> => {
         await clearHalfDone(channelId);
-        await prisma.chatMigration.update({ where: { channelId }, data: { state: outcome, reason, signKey: null } });
+        await prisma.chatMigration.update({
+            where: { channelId },
+            data: { state: outcome, reason, signKey: null }
+        });
         return outcome;
     };
 
@@ -296,39 +448,61 @@ export async function migrateConversation(channelId: string): Promise<MigrationO
     const historyKey = content.newHistoryKey();
     try {
         // Sealed to the members before anything is sealed under it: a crash in between leaves envelopes, never orphaned rows.
-        if (!(await sealToMembers(channelId, audience, historyKey))) return settle("pending", "noAccountKey");
+        if (!(await sealToMembers(channelId, audience, historyKey)))
+            return settle("pending", "noAccountKey");
         const signer = await newSigner();
-        await prisma.chatMigration.update({ where: { channelId }, data: { state: "converting", reason: null, signKey: owned(signer.publicKey) } });
+        await prisma.chatMigration.update({
+            where: { channelId },
+            data: { state: "converting", reason: null, signKey: owned(signer.publicKey) }
+        });
 
         // M2 and M3 with nothing emptied: any failure here leaves the conversation exactly as it was.
         for (let round = 0; ; round++) {
-            if (!(await sealPending(channelId, historyKey, signer))) return settle("failed", "unsealable");
+            if (!(await sealPending(channelId, historyKey, signer)))
+                return settle("failed", "unsealable");
             const outcome = await verifyRows(channelId, historyKey, signer, false);
             if (outcome === "mismatch") return settle("failed", "mismatch");
             if (outcome === "done") break;
             if (round >= CATCH_UP_ROUNDS) return settle("pending", "busy");
         }
         // M4: from here plain writes are refused (`conversationSealed`); what slipped in before is sealed below.
-        await prisma.chatMigration.update({ where: { channelId }, data: { state: "cut", cutAt: new Date() } });
+        await prisma.chatMigration.update({
+            where: { channelId },
+            data: { state: "cut", cutAt: new Date() }
+        });
         await announceSealing(channelId, "on");
         let reason: string | null = "stragglers";
         for (let round = 0; round <= CATCH_UP_ROUNDS; round++) {
             if (!(await sealPending(channelId, historyKey, signer))) break;
             const outcome = await verifyRows(channelId, historyKey, signer, true);
             if (outcome === "mismatch") break;
-            if (outcome === "done" && !(await prisma.chatMessage.count({ where: plainWhere(channelId), take: 1 }))) {
+            if (
+                outcome === "done" &&
+                !(await prisma.chatMessage.count({ where: plainWhere(channelId), take: 1 }))
+            ) {
                 reason = null;
                 break;
             }
         }
         // A row left plain here raced the cut and did not settle: it stays readable as it was, and the line says so.
-        if (reason) console.error("polaris: a migrated conversation kept plain rows after its cut:", channelId);
-        const sealed = await prisma.chatMessage.count({ where: { channelId, e2eeDevice: MIGRATION_DEVICE } });
+        if (reason)
+            console.error(
+                "polaris: a migrated conversation kept plain rows after its cut:",
+                channelId
+            );
+        const sealed = await prisma.chatMessage.count({
+            where: { channelId, e2eeDevice: MIGRATION_DEVICE }
+        });
         await prisma.chatMigration.update({ where: { channelId }, data: { reason, sealed } });
         // Its words are searchable from every member's browser, not only one that opened them (a failure costs only that).
         await import("./search-segments-service")
             .then((segments) => segments.indexMigrated(channelId, LEGACY_EPOCH, historyKey, signer))
-            .catch((caught: unknown) => console.error("polaris: a migrated conversation's search segments could not be written:", caught));
+            .catch((caught: unknown) =>
+                console.error(
+                    "polaris: a migrated conversation's search segments could not be written:",
+                    caught
+                )
+            );
         return "cut";
     } finally {
         historyKey.fill(0);
@@ -343,7 +517,11 @@ export async function migrateConversation(channelId: string): Promise<MigrationO
 export async function backupReady(now = new Date()): Promise<boolean> {
     const since = new Date(now.getTime() - 24 * 60 * 60 * 1000);
     const point = await prisma.recoveryPoint.findFirst({
-        where: { status: "available", takenAt: { gte: since }, resource: { kind: "polaris-database" } },
+        where: {
+            status: "available",
+            takenAt: { gte: since },
+            resource: { kind: "polaris-database" }
+        },
         select: { id: true }
     });
     return Boolean(point);
@@ -353,11 +531,17 @@ export async function backupReady(now = new Date()): Promise<boolean> {
  * Conversations with plain history the migrator has not cut, a page at a time;
  * in a pilot (`scope`), only the chats under test - no other one is read.
  */
-async function nextConversations(after: string | null, take: number, scope: readonly string[] | null): Promise<string[]> {
+async function nextConversations(
+    after: string | null,
+    take: number,
+    scope: readonly string[] | null
+): Promise<string[]> {
     const open = openChannelWhere();
     const rows = await prisma.chatChannel.findMany({
         where: {
-            ...(after || scope ? { id: { ...(after ? { gt: after } : {}), ...(scope ? { in: [...scope] } : {}) } } : {}),
+            ...(after || scope
+                ? { id: { ...(after ? { gt: after } : {}), ...(scope ? { in: [...scope] } : {}) } }
+                : {}),
             messages: { some: { kind: "text", body: { not: "" }, e2eeCiphertext: null } },
             // A cut conversation's history key is gone; one kept with stragglers is reported, not retried.
             // One rolled back stays plain until an admin migrates it again.
@@ -377,7 +561,9 @@ async function nextConversations(after: string | null, take: number, scope: read
  * sealed chat is off or held, or there is no recent backup; in a pilot, only
  * the chats under test are taken.
  */
-export async function runLegacyMigration(options: { pauseMs?: number; sleep?: (ms: number) => Promise<void> } = {}): Promise<Record<MigrationOutcome, number>> {
+export async function runLegacyMigration(
+    options: { pauseMs?: number; sleep?: (ms: number) => Promise<void> } = {}
+): Promise<Record<MigrationOutcome, number>> {
     const counts: Record<MigrationOutcome, number> = { cut: 0, pending: 0, failed: 0, off: 0 };
     if (!(await chatE2eeAccounts())) return counts;
     await purgeRollbackCopies();
@@ -385,7 +571,8 @@ export async function runLegacyMigration(options: { pauseMs?: number; sleep?: (m
     const scope = rollout.state === "pilot" ? [...rollout.pilot] : null;
     if (scope && !scope.length) return counts;
     if (!(await backupReady())) return counts;
-    const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+    const sleep =
+        options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
     let after: string | null = null;
     for (;;) {
         const page = await nextConversations(after, 50, scope);
@@ -396,7 +583,11 @@ export async function runLegacyMigration(options: { pauseMs?: number; sleep?: (m
             } catch (caught) {
                 // One conversation's failure never stops the rest; it is tried again on the next pass.
                 counts.failed++;
-                console.error("polaris: a conversation could not be migrated to sealed:", channelId, caught);
+                console.error(
+                    "polaris: a conversation could not be migrated to sealed:",
+                    channelId,
+                    caught
+                );
             }
             await sleep(options.pauseMs ?? 250);
         }
@@ -408,7 +599,13 @@ export async function runLegacyMigration(options: { pauseMs?: number; sleep?: (m
  * What the admin line shows: how many conversations with history are cut, and
  * why the rest are not - in a pilot, counted over the chats under test only.
  */
-export async function migrationProgress(): Promise<{ cut: number; remaining: number; failed: number; rolledBack: number; waitingOnBackup: boolean }> {
+export async function migrationProgress(): Promise<{
+    cut: number;
+    remaining: number;
+    failed: number;
+    rolledBack: number;
+    waitingOnBackup: boolean;
+}> {
     const rollout = await chatE2eeRollout();
     const scope = rollout.state === "pilot" ? [...rollout.pilot] : null;
     const inScope = scope ? { channelId: { in: scope } } : {};
@@ -445,7 +642,8 @@ export async function purgeRollbackCopies(now = new Date()): Promise<number> {
     const before = rollbackSince(now);
     let purged = 0;
     for (;;) {
-        const gone = await prisma.$executeRaw`DELETE FROM "ChatMigrationRollback" WHERE ctid IN (SELECT ctid FROM "ChatMigrationRollback" WHERE "createdAt" < ${before} LIMIT ${PURGE_BATCH})`;
+        const gone =
+            await prisma.$executeRaw`DELETE FROM "ChatMigrationRollback" WHERE ctid IN (SELECT ctid FROM "ChatMigrationRollback" WHERE "createdAt" < ${before} LIMIT ${PURGE_BATCH})`;
         purged += gone;
         if (gone < PURGE_BATCH) return purged;
     }
@@ -453,7 +651,15 @@ export async function purgeRollbackCopies(now = new Date()): Promise<number> {
 
 export type RollbackOutcome = { restored: number; kept: number } | "notCut" | "expired";
 
-const unsealed = { e2eeCiphertext: null, e2eeEpoch: null, e2eeSenderLeaf: null, e2eeDevice: null, e2eeSignature: null, e2eeSignatureKey: null, e2eeRevision: null };
+const unsealed = {
+    e2eeCiphertext: null,
+    e2eeEpoch: null,
+    e2eeSenderLeaf: null,
+    e2eeDevice: null,
+    e2eeSignature: null,
+    e2eeSignatureKey: null,
+    e2eeRevision: null
+};
 
 /**
  * Put a cut conversation's history back as it was before the migration, from
@@ -467,8 +673,14 @@ const unsealed = { e2eeCiphertext: null, e2eeEpoch: null, e2eeSenderLeaf: null, 
  * them. A conversation with its own MLS group stays sealed only for new
  * writes: only the migrated past becomes plain.
  */
-export async function rollBackConversation(channelId: string, now = new Date()): Promise<RollbackOutcome> {
-    const migration = await prisma.chatMigration.findUnique({ where: { channelId }, select: { state: true, cutAt: true } });
+export async function rollBackConversation(
+    channelId: string,
+    now = new Date()
+): Promise<RollbackOutcome> {
+    const migration = await prisma.chatMigration.findUnique({
+        where: { channelId },
+        select: { state: true, cutAt: true }
+    });
     if (migration?.state !== "cut") return "notCut";
     if (!migration.cutAt || migration.cutAt < rollbackSince(now)) return "expired";
     let restored = 0;
@@ -494,13 +706,22 @@ export async function rollBackConversation(channelId: string, now = new Date()):
             const done = await prisma.$transaction(async (tx) => {
                 const back = await tx.chatMessage.updateMany({
                     where: { id: messageId, channelId, e2eeDevice: MIGRATION_DEVICE, body: "" },
-                    data: { ...unsealed, body: message.body, translation: message.translation ?? Prisma.DbNull }
+                    data: {
+                        ...unsealed,
+                        body: message.body,
+                        translation: message.translation ?? Prisma.DbNull
+                    }
                 });
                 if (!back.count) return false;
                 for (const edit of own.filter((copy) => copy.kind === "edit"))
-                    await tx.chatMessageEdit.updateMany({ where: { id: edit.id, messageId, e2eeDevice: MIGRATION_DEVICE, body: "" }, data: { ...unsealed, body: edit.body } });
+                    await tx.chatMessageEdit.updateMany({
+                        where: { id: edit.id, messageId, e2eeDevice: MIGRATION_DEVICE, body: "" },
+                        data: { ...unsealed, body: edit.body }
+                    });
                 // The message's own copies only: its swept reactions and votes are put back below.
-                await tx.chatMigrationRollback.deleteMany({ where: { messageId, kind: { in: ["message", "edit"] } } });
+                await tx.chatMigrationRollback.deleteMany({
+                    where: { messageId, kind: { in: ["message", "edit"] } }
+                });
                 return true;
             });
             if (done) restored++;
@@ -509,17 +730,31 @@ export async function rollBackConversation(channelId: string, now = new Date()):
     }
     // The reactions and votes the sweep sealed, back in the clear where nobody has changed them since.
     await restoreAnnotations(channelId);
-    const stillSealed = await prisma.chatMessage.count({ where: { channelId, e2eeDevice: MIGRATION_DEVICE }, take: 1 });
-    if (!stillSealed) await prisma.chatHistoryKey.deleteMany({ where: { channelId, epoch: LEGACY_EPOCH } });
-    await prisma.chatMigration.update({ where: { channelId }, data: { state: "rolledBack", reason: kept ? "keptEdited" : null, signKey: null } });
+    const stillSealed = await prisma.chatMessage.count({
+        where: { channelId, e2eeDevice: MIGRATION_DEVICE },
+        take: 1
+    });
+    if (!stillSealed)
+        await prisma.chatHistoryKey.deleteMany({ where: { channelId, epoch: LEGACY_EPOCH } });
+    await prisma.chatMigration.update({
+        where: { channelId },
+        data: { state: "rolledBack", reason: kept ? "keptEdited" : null, signKey: null }
+    });
     // Nothing sealed is left and no group seals what comes next: the conversation is in the clear again.
-    if (!kept && !(await prisma.mlsGroup.findUnique({ where: { channelId }, select: { channelId: true } }))) await announceSealing(channelId, "off");
+    if (
+        !kept &&
+        !(await prisma.mlsGroup.findUnique({ where: { channelId }, select: { channelId: true } }))
+    )
+        await announceSealing(channelId, "off");
     return { restored, kept };
 }
 
 /** Let the migrator take a rolled-back conversation again on its next pass. */
 export async function migrateAgain(channelId: string): Promise<boolean> {
-    const moved = await prisma.chatMigration.updateMany({ where: { channelId, state: "rolledBack" }, data: { state: "pending", reason: null, cutAt: null } });
+    const moved = await prisma.chatMigration.updateMany({
+        where: { channelId, state: "rolledBack" },
+        data: { state: "pending", reason: null, cutAt: null }
+    });
     return moved.count > 0;
 }
 
@@ -536,11 +771,25 @@ export type MigratedConversation = {
 };
 
 /** The conversations an admin can act on, latest first: cut (rollback), rolled back (migrate again) and failed. */
-export async function migratedConversations(now = new Date(), take = 20): Promise<MigratedConversation[]> {
+export async function migratedConversations(
+    now = new Date(),
+    take = 20
+): Promise<MigratedConversation[]> {
     const since = rollbackSince(now);
     const rows = await prisma.chatMigration.findMany({
-        where: { OR: [{ state: "cut", cutAt: { gte: since } }, { state: { in: ["failed", "rolledBack"] } }] },
-        select: { channelId: true, state: true, reason: true, cutAt: true, channel: { select: { name: true, dmKey: true, space: { select: { name: true } } } } },
+        where: {
+            OR: [
+                { state: "cut", cutAt: { gte: since } },
+                { state: { in: ["failed", "rolledBack"] } }
+            ]
+        },
+        select: {
+            channelId: true,
+            state: true,
+            reason: true,
+            cutAt: true,
+            channel: { select: { name: true, dmKey: true, space: { select: { name: true } } } }
+        },
         orderBy: { updatedAt: "desc" },
         take
     });

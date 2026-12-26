@@ -28,6 +28,7 @@
 import * as drive from "@/lib/drive/e2ee/key-client";
 import type { KeysBody } from "@/lib/chat/e2ee/schemas";
 import * as keys from "@/lib/chat/e2ee/account-key-client";
+import { signEd25519 } from "@polaris/chat-crypto/ed25519";
 import * as account from "@polaris/chat-crypto/account-key";
 import { toText } from "@/lib/chat/e2ee/base64url";
 import * as deviceLock from "@polaris/chat-crypto/device-lock";
@@ -58,7 +59,9 @@ export interface RotationStatus {
     readonly pending: { readonly toVersion: number; readonly hasPasswordLock: boolean } | null;
 }
 
-async function post<T>(body: KeysBody): Promise<{ status: number; data: T | null; error: string | null }> {
+async function post<T>(
+    body: KeysBody
+): Promise<{ status: number; data: T | null; error: string | null }> {
     try {
         const response = await fetch(ROUTE, {
             method: "POST",
@@ -67,7 +70,11 @@ async function post<T>(body: KeysBody): Promise<{ status: number; data: T | null
             body: JSON.stringify(body)
         });
         const data = (await response.json().catch(() => null)) as (T & { error?: string }) | null;
-        return { status: response.status, data: response.ok ? data : null, error: response.ok ? null : (data?.error ?? "failed") };
+        return {
+            status: response.status,
+            data: response.ok ? data : null,
+            error: response.ok ? null : (data?.error ?? "failed")
+        };
     } catch {
         return { status: 0, data: null, error: "failed" };
     }
@@ -79,7 +86,7 @@ export async function rotationStatus(): Promise<RotationStatus | null> {
 
 async function sign(accountKey: Uint8Array, message: Uint8Array): Promise<Uint8Array> {
     const { privateKey } = await account.accountSigningKeyPair(accountKey);
-    return new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, privateKey, new Uint8Array(message)));
+    return signEd25519(privateKey, message);
 }
 
 /** The next generation this browser kept for `toVersion`, or a brand-new one kept now. */
@@ -110,14 +117,24 @@ export async function rotateAccountKey(input: { password?: string } = {}): Promi
         const toVersion = fromVersion + 1;
         next = await nextKey(state.userId, toVersion);
         const nextPublic = await account.accountPublicKeys(next);
-        const statement = generations.rotationStatement({ userId: state.userId, fromVersion, toVersion, next: nextPublic });
+        const statement = generations.rotationStatement({
+            userId: state.userId,
+            fromVersion,
+            toVersion,
+            next: nextPublic
+        });
 
         let driveProposal: drive.DriveGenerationProposal | undefined;
         const driveState = await drive.driveState();
         if (driveState?.key) {
             driveOpen = await drive.openDriveKeys(driveState);
             if (!driveOpen) return "drive-locked";
-            driveProposal = await drive.nextDriveGeneration(driveOpen, driveState.key.dkVersion, next, toVersion);
+            driveProposal = await drive.nextDriveGeneration(
+                driveOpen,
+                driveState.key.dkVersion,
+                next,
+                toVersion
+            );
         }
 
         const started = await post<{ started: true }>({
@@ -126,7 +143,14 @@ export async function rotateAccountKey(input: { password?: string } = {}): Promi
             toVersion,
             signPublicKey: toText(nextPublic.signPublicKey),
             hpkePublicKey: toText(nextPublic.hpkePublicKey),
-            sealedUnderNext: toText(await generations.sealPreviousGeneration(next, current.accountKey, state.userId, fromVersion)),
+            sealedUnderNext: toText(
+                await generations.sealPreviousGeneration(
+                    next,
+                    current.accountKey,
+                    state.userId,
+                    fromVersion
+                )
+            ),
             handoverSignature: toText(await sign(current.accountKey, statement)),
             ...(driveProposal ? { drive: driveProposal } : {})
         });
@@ -137,12 +161,22 @@ export async function rotateAccountKey(input: { password?: string } = {}): Promi
         if (state.accountKey.hasPasswordLock) {
             await keys.sealPasswordLock(password, { accountKey: next, akVersion: toVersion });
             const status = await rotationStatus();
-            if (status?.pending?.toVersion !== toVersion || !status.pending.hasPasswordLock) return "wrong-password";
+            if (status?.pending?.toVersion !== toVersion || !status.pending.hasPasswordLock)
+                return "wrong-password";
         }
 
-        const committed = await post<{ committed: true }>({ op: "rotate-commit", toVersion, confirmation: toText(await sign(next, statement)) });
+        const committed = await post<{ committed: true }>({
+            op: "rotate-commit",
+            toVersion,
+            confirmation: toText(await sign(next, statement))
+        });
         if (committed.status === 429) return "busy";
-        if (!committed.data) return committed.error === "password-needed" ? "password-needed" : committed.error === "drive-stale" ? "drive-locked" : "failed";
+        if (!committed.data)
+            return committed.error === "password-needed"
+                ? "password-needed"
+                : committed.error === "drive-stale"
+                  ? "drive-locked"
+                  : "failed";
         return (await finishOnThisBrowser()) ? "rotated" : "failed";
     } catch {
         return "failed";

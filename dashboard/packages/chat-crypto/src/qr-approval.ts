@@ -31,6 +31,7 @@
  * refuses without a verifier's yes - there is no path that skips the check.
  */
 
+import { signEd25519, verifyEd25519 } from "./ed25519";
 import { XWing } from "@hpke/hybridkem-x-wing";
 import { openHybrid, sealHybrid } from "./hybrid-envelope";
 import { canonical, fromBase64Url, owned, randomBytes, toBase64Url } from "./bytes";
@@ -83,7 +84,11 @@ export async function createQrOffer(): Promise<QrOffer> {
     const kem = new XWing();
     const pair = await kem.generateKeyPair();
     const publicKey = new Uint8Array(await kem.serializePublicKey(pair.publicKey));
-    return { privateKey: pair.privateKey, publicKey, newDeviceId: toBase64Url(randomBytes(DEVICE_ID_BYTES)) };
+    return {
+        privateKey: pair.privateKey,
+        publicKey,
+        newDeviceId: toBase64Url(randomBytes(DEVICE_ID_BYTES))
+    };
 }
 
 function requireId(value: string): string {
@@ -111,7 +116,9 @@ export async function offerFragment(flowId: string, offer: QrOffer): Promise<str
 }
 
 /** The commitment and device id out of a scanned fragment, or null. */
-export function readOfferFragment(fragment: string): { commitment: Uint8Array; newDeviceId: string } | null {
+export function readOfferFragment(
+    fragment: string
+): { commitment: Uint8Array; newDeviceId: string } | null {
     const match = FRAGMENT.exec(fragment);
     if (!match) return null;
     try {
@@ -171,7 +178,11 @@ export async function sealQrApproval(input: {
     scanned: { commitment: Uint8Array; newDeviceId: string };
 }): Promise<QrApproval> {
     if (input.accountKey.length !== ACCOUNT_KEY_BYTES) throw new QrApprovalError();
-    const expected = await offerCommitment(input.flowId, input.scanned.newDeviceId, input.offerPublicKey);
+    const expected = await offerCommitment(
+        input.flowId,
+        input.scanned.newDeviceId,
+        input.offerPublicKey
+    );
     if (!sameBytes(expected, input.scanned.commitment)) throw new QrApprovalError();
     const plaintext = new Uint8Array(PLAINTEXT_BYTES);
     plaintext[0] = QR_APPROVAL_VERSION;
@@ -194,8 +205,13 @@ export async function sealQrApproval(input: {
             commitment: expected,
             envelope
         });
-        const signature = new Uint8Array(await crypto.subtle.sign("Ed25519", privateKey, message));
-        return { akVersion: input.akVersion, approverDeviceId: input.approverDeviceId, envelope, signature };
+        const signature = await signEd25519(privateKey, message);
+        return {
+            akVersion: input.akVersion,
+            approverDeviceId: input.approverDeviceId,
+            envelope,
+            signature
+        };
     } finally {
         plaintext.fill(0);
     }
@@ -243,14 +259,7 @@ export async function openQrApproval(input: {
             envelope: approval.envelope
         });
         const published = await accountPublicKeys(accountKey);
-        const verifyKey = await crypto.subtle.importKey(
-            "raw",
-            owned(published.signPublicKey),
-            "Ed25519",
-            false,
-            ["verify"]
-        );
-        const signed = await crypto.subtle.verify("Ed25519", verifyKey, owned(approval.signature), message);
+        const signed = await verifyEd25519(published.signPublicKey, approval.signature, message);
         if (!signed) throw new QrApprovalError();
         // enigma: phase 3 replaces the server-published key behind this
         // interface with the key transparency log (design 4.6). Never skipped:

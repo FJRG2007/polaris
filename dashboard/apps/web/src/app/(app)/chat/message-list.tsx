@@ -27,7 +27,7 @@ import {
     sealedKeyMissingHere,
     sealedStuckHere
 } from "@/lib/chat/e2ee/sealed-chat";
-import { sealedCryptoAvailable } from "@/lib/chat/e2ee/secure-origin";
+import { sealedCryptoAvailable, sealedRuntimeSupported } from "@/lib/chat/e2ee/secure-origin";
 import { sealedRowShell } from "./sealed-receipts";
 import { prefetchMedia } from "./media-download";
 import { rewritable } from "./rewritable";
@@ -1275,7 +1275,7 @@ const Message = memo(function Message({
         unopened: "messageList.sealedUnopened",
         noKey: "messageList.sealedNoKey",
         stuck: "messageList.sealedStuck",
-        insecure: "sealedHere.insecureRow"
+        insecure: sealedRuntimeSupported() ? "sealedHere.insecureRow" : "sealedHere.unsupportedRow"
     } as const;
     const bodyText = sealedShell ? (
         <p

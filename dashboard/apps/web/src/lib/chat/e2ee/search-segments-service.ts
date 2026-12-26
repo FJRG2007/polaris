@@ -15,9 +15,15 @@
  * a segment outlives neither's rules on its own.
  */
 
+import { signEd25519, type Ed25519PrivateKey } from "@polaris/chat-crypto/ed25519";
 import { prisma } from "@polaris/db";
 import * as segment from "./search-segment";
-import { SEGMENT_MAX_BYTES, SEGMENT_MESSAGES, SEGMENT_MIN_BYTES, verifySegmentSignature } from "./search-segment";
+import {
+    SEGMENT_MAX_BYTES,
+    SEGMENT_MESSAGES,
+    SEGMENT_MIN_BYTES,
+    verifySegmentSignature
+} from "./search-segment";
 
 /** How long a build lease holds. */
 export const LEASE_MS = 10 * 60 * 1000;
@@ -29,7 +35,16 @@ const SCAN = 200;
 const TAG_BYTES = 16;
 
 export class SearchSegmentRefusal extends Error {
-    constructor(readonly reason: "noHistoryKey" | "notLeased" | "badSignature" | "badSize" | "stale" | "gap" | "unknownDevice") {
+    constructor(
+        readonly reason:
+            | "noHistoryKey"
+            | "notLeased"
+            | "badSignature"
+            | "badSize"
+            | "stale"
+            | "gap"
+            | "unknownDevice"
+    ) {
         super(`search segment refused: ${reason}`);
         this.name = "SearchSegmentRefusal";
     }
@@ -38,19 +53,36 @@ export class SearchSegmentRefusal extends Error {
 const address = (userId: string, device: string) => `${userId}/${device}`;
 
 /** Whether the account holds the epoch's history key. */
-export async function holdsHistoryKey(userId: string, channelId: string, epoch: bigint): Promise<boolean> {
-    return Boolean(await prisma.chatHistoryKey.findFirst({ where: { channelId, epoch, recipient: userId }, select: { epoch: true } }));
+export async function holdsHistoryKey(
+    userId: string,
+    channelId: string,
+    epoch: bigint
+): Promise<boolean> {
+    return Boolean(
+        await prisma.chatHistoryKey.findFirst({
+            where: { channelId, epoch, recipient: userId },
+            select: { epoch: true }
+        })
+    );
 }
 
 async function mustHold(userId: string, channelId: string, epoch: bigint): Promise<void> {
-    if (!(await holdsHistoryKey(userId, channelId, epoch))) throw new SearchSegmentRefusal("noHistoryKey");
+    if (!(await holdsHistoryKey(userId, channelId, epoch)))
+        throw new SearchSegmentRefusal("noHistoryKey");
 }
 
 /**
  * Hand the build of one stretch to this device for `LEASE_MS`, unless another
  * device holds it (compare-and-set: one of two racing devices wins).
  */
-export async function claimIndexBuild(userId: string, device: string, channelId: string, epoch: bigint, seq: number, now = new Date()): Promise<{ granted: boolean; until: Date }> {
+export async function claimIndexBuild(
+    userId: string,
+    device: string,
+    channelId: string,
+    epoch: bigint,
+    seq: number,
+    now = new Date()
+): Promise<{ granted: boolean; until: Date }> {
     await mustHold(userId, channelId, epoch);
     const holder = address(userId, device);
     const until = new Date(now.getTime() + LEASE_MS);
@@ -63,7 +95,10 @@ export async function claimIndexBuild(userId: string, device: string, channelId:
         await prisma.chatSearchLease.create({ data: { channelId, epoch, seq, holder, until } });
         return { granted: true, until };
     } catch {
-        const held = await prisma.chatSearchLease.findFirst({ where: { channelId, epoch, seq }, select: { until: true } });
+        const held = await prisma.chatSearchLease.findFirst({
+            where: { channelId, epoch, seq },
+            select: { until: true }
+        });
         return { granted: false, until: held?.until ?? until };
     }
 }
@@ -73,7 +108,12 @@ export async function claimIndexBuild(userId: string, device: string, channelId:
  * oldest first, at most `SEGMENT_MESSAGES`, with each one's last edit, and
  * whether there are more.
  */
-export async function indexStretch(userId: string, channelId: string, epoch: bigint, afterId: string | null) {
+export async function indexStretch(
+    userId: string,
+    channelId: string,
+    epoch: bigint,
+    afterId: string | null
+) {
     await mustHold(userId, channelId, epoch);
     const rows = await prisma.chatMessage.findMany({
         where: {
@@ -90,7 +130,10 @@ export async function indexStretch(userId: string, channelId: string, epoch: big
     });
     const more = rows.length > SEGMENT_MESSAGES;
     return {
-        messages: rows.slice(0, SEGMENT_MESSAGES).map((row) => ({ id: row.id, ...(row.editedAt ? { editedAt: row.editedAt.toISOString() } : {}) })),
+        messages: rows.slice(0, SEGMENT_MESSAGES).map((row) => ({
+            id: row.id,
+            ...(row.editedAt ? { editedAt: row.editedAt.toISOString() } : {})
+        })),
         more
     };
 }
@@ -120,24 +163,52 @@ export function wellSized(length: number): boolean {
  * generation below it; a correction needs only to be newer than what is
  * kept. Either is refused unless the device's signature checks.
  */
-export async function putIndexSegment(userId: string, input: SegmentUpload, now = new Date()): Promise<void> {
+export async function putIndexSegment(
+    userId: string,
+    input: SegmentUpload,
+    now = new Date()
+): Promise<void> {
     const { channelId, epoch, seq, generation } = input;
     await mustHold(userId, channelId, epoch);
-    if (!wellSized(input.ciphertext.length) || input.messages < 1 || input.messages > SEGMENT_MESSAGES) throw new SearchSegmentRefusal("badSize");
-    const device = await prisma.mlsDevice.findFirst({ where: { userId, device: input.device }, select: { signatureKey: true } });
+    if (
+        !wellSized(input.ciphertext.length) ||
+        input.messages < 1 ||
+        input.messages > SEGMENT_MESSAGES
+    )
+        throw new SearchSegmentRefusal("badSize");
+    const device = await prisma.mlsDevice.findFirst({
+        where: { userId, device: input.device },
+        select: { signatureKey: true }
+    });
     if (!device) throw new SearchSegmentRefusal("unknownDevice");
     const binding = { channelId, epoch, seq, generation };
-    if (!(await verifySegmentSignature(new Uint8Array(device.signatureKey), binding, input.nonce, input.ciphertext, input.signature)))
+    if (
+        !(await verifySegmentSignature(
+            new Uint8Array(device.signatureKey),
+            binding,
+            input.nonce,
+            input.ciphertext,
+            input.signature
+        ))
+    )
         throw new SearchSegmentRefusal("badSignature");
     const builder = address(userId, input.device);
     await prisma.$transaction(async (tx) => {
-        const kept = await tx.chatSearchSegment.findMany({ where: { channelId, epoch }, select: { seq: true, generation: true } });
+        const kept = await tx.chatSearchSegment.findMany({
+            where: { channelId, epoch },
+            select: { seq: true, generation: true }
+        });
         const highestSeq = kept.reduce((top, row) => Math.max(top, row.seq), -1);
         if (seq > highestSeq + 1) throw new SearchSegmentRefusal("gap");
-        if (kept.some((row) => row.seq === seq && row.generation >= generation)) throw new SearchSegmentRefusal("stale");
+        if (kept.some((row) => row.seq === seq && row.generation >= generation))
+            throw new SearchSegmentRefusal("stale");
         if (input.base) {
-            const lease = await tx.chatSearchLease.findFirst({ where: { channelId, epoch, seq }, select: { holder: true, until: true } });
-            if (!lease || lease.holder !== builder || lease.until.getTime() <= now.getTime()) throw new SearchSegmentRefusal("notLeased");
+            const lease = await tx.chatSearchLease.findFirst({
+                where: { channelId, epoch, seq },
+                select: { holder: true, until: true }
+            });
+            if (!lease || lease.holder !== builder || lease.until.getTime() <= now.getTime())
+                throw new SearchSegmentRefusal("notLeased");
         }
         await tx.chatSearchSegment.create({
             data: {
@@ -155,7 +226,9 @@ export async function putIndexSegment(userId: string, input: SegmentUpload, now 
             }
         });
         if (input.base) {
-            await tx.chatSearchSegment.deleteMany({ where: { channelId, epoch, seq, generation: { lt: generation } } });
+            await tx.chatSearchSegment.deleteMany({
+                where: { channelId, epoch, seq, generation: { lt: generation } }
+            });
             await tx.chatSearchLease.deleteMany({ where: { channelId, epoch, seq } });
         }
     });
@@ -191,33 +264,84 @@ export async function listIndexSegments(
         },
         orderBy: { createdAt: "desc" },
         take: SCAN,
-        select: { channelId: true, epoch: true, seq: true, generation: true, base: true, messages: true, lastId: true, ciphertext: true, createdAt: true }
+        select: {
+            channelId: true,
+            epoch: true,
+            seq: true,
+            generation: true,
+            base: true,
+            messages: true,
+            lastId: true,
+            ciphertext: true,
+            createdAt: true
+        }
     });
-    const pairs = [...new Map(rows.map((row) => [`${row.channelId}/${row.epoch}`, { channelId: row.channelId, epoch: row.epoch }])).values()];
+    const pairs = [
+        ...new Map(
+            rows.map((row) => [
+                `${row.channelId}/${row.epoch}`,
+                { channelId: row.channelId, epoch: row.epoch }
+            ])
+        ).values()
+    ];
     const held = pairs.length
-        ? await prisma.chatHistoryKey.findMany({ where: { recipient: userId, OR: pairs }, select: { channelId: true, epoch: true } })
+        ? await prisma.chatHistoryKey.findMany({
+              where: { recipient: userId, OR: pairs },
+              select: { channelId: true, epoch: true }
+          })
         : [];
     const heldKeys = new Set(held.map((row) => `${row.channelId}/${row.epoch}`));
     const channels = [...new Set(rows.map((row) => row.channelId))];
-    const reached = new Set((await Promise.all(channels.map(async (id) => ((await reaches(id)) ? id : null)))).filter(Boolean));
+    const reached = new Set(
+        (await Promise.all(channels.map(async (id) => ((await reaches(id)) ? id : null)))).filter(
+            Boolean
+        )
+    );
     const segments: SegmentListing[] = [];
     let last: Date | null = null;
     for (const row of [...rows].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())) {
         last = row.createdAt;
         if (!heldKeys.has(`${row.channelId}/${row.epoch}`) || !reached.has(row.channelId)) continue;
         const { channelId, epoch, seq, generation, base, messages, lastId, createdAt } = row;
-        segments.push({ channelId, epoch, seq, generation, base, messages, lastId, bytes: row.ciphertext.length, createdAt });
+        segments.push({
+            channelId,
+            epoch,
+            seq,
+            generation,
+            base,
+            messages,
+            lastId,
+            bytes: row.ciphertext.length,
+            createdAt
+        });
         if (segments.length >= SEGMENT_PAGE) break;
     }
-    return { segments, next: rows.length === SCAN || segments.length >= SEGMENT_PAGE ? last : null };
+    return {
+        segments,
+        next: rows.length === SCAN || segments.length >= SEGMENT_PAGE ? last : null
+    };
 }
 
 /** One segment, sealed as kept, to an account holding its epoch's key. */
-export async function readIndexSegment(userId: string, channelId: string, epoch: bigint, seq: number, generation: number) {
+export async function readIndexSegment(
+    userId: string,
+    channelId: string,
+    epoch: bigint,
+    seq: number,
+    generation: number
+) {
     await mustHold(userId, channelId, epoch);
     const row = await prisma.chatSearchSegment.findFirst({
         where: { channelId, epoch, seq, generation },
-        select: { nonce: true, ciphertext: true, builder: true, signature: true, base: true, messages: true, lastId: true }
+        select: {
+            nonce: true,
+            ciphertext: true,
+            builder: true,
+            signature: true,
+            base: true,
+            messages: true,
+            lastId: true
+        }
     });
     if (!row) return null;
     const { builder, base, messages, lastId } = row;
@@ -242,22 +366,30 @@ export async function readIndexSegment(userId: string, channelId: string, epoch:
  */
 async function builderKey(channelId: string, builder: string): Promise<Uint8Array | null> {
     if (builder === segment.MIGRATION_BUILDER) {
-        const run = await prisma.chatMigration.findUnique({ where: { channelId }, select: { signKey: true } });
+        const run = await prisma.chatMigration.findUnique({
+            where: { channelId },
+            select: { signKey: true }
+        });
         return run?.signKey ? new Uint8Array(run.signKey) : null;
     }
     const slash = builder.indexOf("/");
     if (slash < 0) return null;
-    const device = await prisma.mlsDevice.findFirst({ where: { userId: builder.slice(0, slash), device: builder.slice(slash + 1) }, select: { signatureKey: true } });
+    const device = await prisma.mlsDevice.findFirst({
+        where: { userId: builder.slice(0, slash), device: builder.slice(slash + 1) },
+        select: { signatureKey: true }
+    });
     return device ? new Uint8Array(device.signatureKey) : null;
 }
 
 /** What the migrator signs segments with: its run's own Ed25519 key (`ChatMigration.signKey`). */
 export interface MigrationSigner {
-    readonly privateKey: CryptoKey;
+    readonly privateKey: Ed25519PrivateKey;
 }
 
 /** What the binding's `signContent` puts in front of the payload (polaris_core::mls::CONTENT_SIGNATURE_LABEL). */
-const CONTENT_SIGNATURE_LABEL = new TextEncoder().encode("polaris/chat-e2ee/content-signature/v1\u0000");
+const CONTENT_SIGNATURE_LABEL = new TextEncoder().encode(
+    "polaris/chat-e2ee/content-signature/v1\u0000"
+);
 
 /**
  * Index a conversation's migrated history (`legacy-migration.ts`), which the
@@ -265,14 +397,26 @@ const CONTENT_SIGNATURE_LABEL = new TextEncoder().encode("polaris/chat-e2ee/cont
  * rollback. Segments of the legacy epoch, under `IK(c, legacy)`, signed by
  * the run's key and named as built by `migration`. Answers how many it wrote.
  */
-export async function indexMigrated(channelId: string, epoch: bigint, historyKey: Uint8Array, signer: MigrationSigner): Promise<number> {
+export async function indexMigrated(
+    channelId: string,
+    epoch: bigint,
+    historyKey: Uint8Array,
+    signer: MigrationSigner
+): Promise<number> {
     const key = await segment.indexKey(historyKey, channelId, epoch);
     await prisma.chatSearchSegment.deleteMany({ where: { channelId, epoch } });
     let after: string | null = null;
     let seq = 0;
     for (;;) {
         const rows: { id: string; editedAt: Date | null }[] = await prisma.chatMessage.findMany({
-            where: { channelId, e2eeEpoch: epoch, deletedAt: null, expiresAt: null, audience: { isEmpty: true }, ...(after ? { id: { gt: after } } : {}) },
+            where: {
+                channelId,
+                e2eeEpoch: epoch,
+                deletedAt: null,
+                expiresAt: null,
+                audience: { isEmpty: true },
+                ...(after ? { id: { gt: after } } : {})
+            },
             orderBy: { id: "asc" },
             take: SEGMENT_MESSAGES,
             select: { id: true, editedAt: true }
@@ -282,10 +426,20 @@ export async function indexMigrated(channelId: string, epoch: bigint, historyKey
             where: { channelId, kind: "message", messageId: { in: rows.map((row) => row.id) } },
             select: { messageId: true, body: true }
         });
-        const words = new Map<string, string>(copies.map((copy: { messageId: string; body: string }) => [copy.messageId, copy.body]));
+        const words = new Map<string, string>(
+            copies.map((copy: { messageId: string; body: string }) => [copy.messageId, copy.body])
+        );
         let entries: segment.SegmentEntry[] = rows.flatMap((row) => {
             const body = words.get(row.id);
-            return body ? [{ id: row.id, ...(row.editedAt ? { editedAt: row.editedAt.toISOString() } : {}), body }] : [];
+            return body
+                ? [
+                      {
+                          id: row.id,
+                          ...(row.editedAt ? { editedAt: row.editedAt.toISOString() } : {}),
+                          body
+                      }
+                  ]
+                : [];
         });
         let lastId: string = rows[rows.length - 1]!.id;
         for (;;) {
@@ -295,7 +449,10 @@ export async function indexMigrated(channelId: string, epoch: bigint, historyKey
             try {
                 const { nonce, ciphertext } = await segment.sealSegment(key, binding, index);
                 const payload = await segment.segmentSignaturePayload(binding, nonce, ciphertext);
-                const signed = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, signer.privateKey, Buffer.concat([CONTENT_SIGNATURE_LABEL, payload])));
+                const signed = await signEd25519(
+                    signer.privateKey,
+                    Buffer.concat([CONTENT_SIGNATURE_LABEL, payload])
+                );
                 await prisma.chatSearchSegment.create({
                     data: {
                         channelId,
@@ -314,7 +471,8 @@ export async function indexMigrated(channelId: string, epoch: bigint, historyKey
                 seq += 1;
                 break;
             } catch (caught) {
-                if (!(caught instanceof segment.SegmentTooLarge) || entries.length <= 1) throw caught;
+                if (!(caught instanceof segment.SegmentTooLarge) || entries.length <= 1)
+                    throw caught;
                 entries = entries.slice(0, Math.ceil(entries.length / 2));
                 lastId = entries[entries.length - 1]!.id;
             }

@@ -47,7 +47,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { MessagesSkeleton } from "./messages-skeleton";
 import { knownPeopleOf } from "./known-people";
 import { reactedByMe } from "./sealed-reactions";
-import { refusalWords } from "./refusal-words";
+import { cannotSealWords, refusalWords } from "./refusal-words";
 
 /**
  * What the thread may be narrowed and widened to.
@@ -401,7 +401,7 @@ export function ThreadPanel({
                                             notSent: t("channelView.fileNotSent", { name })
                                         }),
                                     notSent: t("errors.notSent"),
-                                    cannotSeal: t("sealedHere.insecureNotSent")
+                                    cannotSeal: cannotSealWords(t)
                                 });
                                 if (answered !== "sent") return answered;
                             } else {
