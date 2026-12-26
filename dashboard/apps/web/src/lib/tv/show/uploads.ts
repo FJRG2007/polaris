@@ -4,8 +4,9 @@
  * It is written to this server's own disk, never to somebody's storage: it is
  * not a file they are keeping, and it goes the moment its show ends. A restart
  * forgets the shows, so anything left behind is removed by age. The name on disk
- * is a random id and the type comes from the file's name, so nothing the sender
- * says reaches a path or a response header as written.
+ * is a random id and the type comes from the file's name, or else from the type
+ * the browser gave, checked to be a plain `family/subtype` an image, video, audio
+ * or PDF player takes: nothing the sender says reaches a path as written.
  *
  * Server-only.
  */
@@ -60,9 +61,12 @@ export async function sweepTvUploads(now = Date.now()): Promise<void> {
 export async function saveUpload(
     name: string,
     body: ReadableStream<Uint8Array>,
-    max = MAX_UPLOAD_BYTES
+    max = MAX_UPLOAD_BYTES,
+    sentType = ""
 ): Promise<TvUpload | null> {
-    const mime = mimeForName(name) ?? "";
+    // The name first; a file whose name says nothing (a phone's export, a name
+    // with no extension) is taken at the type the sender's browser gave it.
+    const mime = mimeForName(name) ?? sentType;
     const media = showMedia(mime);
     if (!media) return null;
     await mkdir(folder(), { recursive: true, mode: 0o700 });

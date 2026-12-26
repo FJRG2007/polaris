@@ -31,9 +31,9 @@ import {
 export async function platformModelChoices(): Promise<PickerModel[]> {
     await requireAdmin();
     const providers = await connectedProviders();
-    const prefixes = modelProviders().filter((provider) => providers.includes(provider.slug)).map(
-        (provider) => provider.modelPrefix
-    );
+    const prefixes = modelProviders()
+        .filter((provider) => providers.includes(provider.slug))
+        .map((provider) => provider.modelPrefix);
     if (prefixes.length === 0) return [];
     const models = await listCatalogModels(prefixes);
     return models.map((model) => ({
@@ -199,6 +199,6 @@ export async function savePlatformAgentDefaultsAction(input: unknown): Promise<{
     await savePlatformAgentDefaults(parsed.data);
     await recordAudit({ actorId: admin.id, action: "agents.defaults.updated" });
     revalidatePath("/admin/apps/polar/settings");
-    revalidatePath("/automations/code-review/settings");
+    revalidatePath("/polar/code-review/settings");
     return {};
 }

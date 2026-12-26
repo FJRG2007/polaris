@@ -1,7 +1,6 @@
 /**
- * Code review is a section of Polar, moved out of Automations and Polar's settings: no redirect and no
- * page is left behind, search still finds it, and its runs, orchestration and
- * detailed settings stay where they were.
+ * Code review is a section of Polar: runs, orchestration, settings and setup
+ * included. Nothing is left under Automations, and no redirect.
  */
 
 import { join } from "node:path";
@@ -30,15 +29,16 @@ describe("code review as a Polar section", () => {
             const path = codeReviewPagePath(page).slice(1);
             expect(existsSync(join(app, path, "page.tsx"))).toBe(true);
         }
-        for (const kept of ["runs", "orchestration", "settings", "setup"])
-            expect(existsSync(join(app, "automations/code-review", kept, "page.tsx"))).toBe(true);
+        expect(existsSync(join(app, "automations/code-review"))).toBe(false);
+        expect(existsSync(join(app, "polar/code-review/setup/page.tsx"))).toBe(true);
     });
 
-    it("is found by search, and the screens beside it stay in Automations", () => {
+    it("is found by search, and no longer listed under Automations", () => {
         expect(POLAR_SETTINGS_SECTIONS).not.toContain("code-review");
-        expect(APP_SECTIONS.polar?.map((section) => section.href)).toContain("/polar/code-review");
-        const hrefs = APP_SECTIONS.automations?.map((section) => section.href) ?? [];
-        expect(hrefs).not.toContain("/automations/code-review");
-        expect(hrefs).toContain("/automations/code-review/runs");
+        const polar = APP_SECTIONS.polar?.map((section) => section.href) ?? [];
+        for (const path of ["", "/runs", "/orchestration", "/settings", "/setup"])
+            expect(polar).toContain(`/polar/code-review${path}`);
+        const automations = APP_SECTIONS.automations?.map((section) => section.href) ?? [];
+        expect(automations.filter((href) => href.includes("code-review"))).toEqual([]);
     });
 });

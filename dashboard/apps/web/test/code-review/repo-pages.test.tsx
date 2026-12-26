@@ -30,10 +30,10 @@ vi.mock("next/navigation", () => ({
         throw new Error("NEXT_NOT_FOUND");
     }
 }));
-vi.mock("@/app/(app)/automations/code-review/actions", () => ({
+vi.mock("@/app/(app)/polar/code-review/agent-actions", () => ({
     updateRepoConfigAction: mocks.update
 }));
-vi.mock("@/app/(app)/automations/code-review/repos-polls", () => ({
+vi.mock("@/app/(app)/polar/code-review/agent-polls", () => ({
     repoModels: mocks.models,
     repoAdvice: mocks.advice
 }));

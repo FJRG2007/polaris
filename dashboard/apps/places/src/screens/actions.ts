@@ -1510,6 +1510,28 @@ export async function savePrivacyPositionAction(
     return { privacyPreset: result.value };
 }
 
+/** Where a camera turns as its privacy goes on and off. */
+export async function setPrivacyPositionsAction(input: {
+    cameraId: string;
+    on: string | null;
+    off: string | null;
+}): Promise<{ error?: string }> {
+    const { user, install } = await requireHome("home.control");
+    const parsed = schemas.privacyPositionsSchema.safeParse(input);
+    if (!parsed.success) return { error: await say("actions.someWrong") };
+    const { cameraId, on, off } = parsed.data;
+    const result = await guard(() => ptz.setPrivacyPositions(install.id, cameraId, on, off));
+    if (result.error) return { error: result.error };
+    await recordAudit({
+        actorId: user.id,
+        action: "places.camera.privacyPositions",
+        targetType: "camera",
+        targetId: cameraId
+    });
+    revalidatePath(PATH);
+    return {};
+}
+
 export async function clearPrivacyPositionAction(cameraId: string): Promise<{ error?: string }> {
     const { install } = await requireHome("home.control");
     const result = await guard(() => ptz.clearPrivacyPosition(install.id, String(cameraId)));

@@ -447,6 +447,10 @@ function placement(
     return {};
 }
 
+/** Management frame protection each security mode needs: WPA3 requires it, the
+ *  mixed mode offers it, and plain WPA2 is most compatible without it. */
+const PMF_BY_SECURITY = { wpa2: "disabled", wpa2wpa3: "optional", wpa3: "required" } as const;
+
 function wlanBody(
     network: RouterNetwork,
     networkconfId: string,
@@ -463,7 +467,12 @@ function wlanBody(
                   security: "wpapsk",
                   wpa_mode: "wpa2",
                   wpa3_support: security !== "wpa2",
-                  wpa3_transition: security === "wpa2wpa3"
+                  wpa3_transition: security === "wpa2wpa3",
+                  // Sent every time rather than left to the controller, which keeps
+                  // whatever an earlier WPA3 mode set: a WPA2 network left on
+                  // "optional" management frame protection is what drops Apple
+                  // phones and many smart-home devices.
+                  pmf_mode: PMF_BY_SECURITY[security]
               };
     return {
         ...where,

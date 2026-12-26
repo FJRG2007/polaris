@@ -54,6 +54,9 @@ public final class QuickSettingsActivity extends Activity {
             rows.getChildAt(0).requestFocus();
             return;
         }
+        if (PolarisLink.connected(this) && PolarisLink.hasHouse(this)) {
+            addRow(rows, R.drawable.ic_home_settings, R.string.house, 0, new Intent(this, HouseActivity.class));
+        }
         addRow(rows, R.drawable.ic_settings, R.string.tv_settings, 0, SystemSettings.intent(this, Settings.ACTION_SETTINGS));
         addRow(rows, R.drawable.ic_picture, R.string.quick_picture, 0, SystemSettings.displayIntent(this));
         addRow(rows, R.drawable.ic_wifi, R.string.quick_network, 0, SystemSettings.intent(this, Settings.ACTION_WIFI_SETTINGS));
