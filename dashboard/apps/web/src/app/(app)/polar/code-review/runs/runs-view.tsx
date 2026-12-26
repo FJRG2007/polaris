@@ -4,7 +4,7 @@ import { RunState } from "../run-state";
 import { useRouter } from "next/navigation";
 import { runAction } from "@/lib/run-action";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { cancelRunAction, setAgentPauseAction, startRunAction, tryRunNowAction } from "../actions";
+import { cancelRunAction, setAgentPauseAction, startRunAction, tryRunNowAction } from "../agent-actions";
 import type { AgentPause } from "@/lib/agents/agent-pause";
 import type { GithubInstallGap } from "@/lib/github-app-reach";
 import { GithubAppGapNotice } from "@/components/github-app-gap";

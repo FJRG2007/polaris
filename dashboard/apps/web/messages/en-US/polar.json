@@ -4846,7 +4846,10 @@
             "overview": "Overview",
             "pulls": "Pull requests",
             "repositories": "Repositories",
+            "runs": "Run history",
+            "orchestration": "Orchestration",
             "agent": "Agent",
+            "settings": "Settings",
             "usage": "Usage"
         },
         "overview": {

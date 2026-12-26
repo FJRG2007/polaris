@@ -975,14 +975,11 @@
         }
     },
     "pages": {
-        "orchestrationTitle": "Orchestration",
         "orchestration": "Split one objective across several agents, approve what needs approving, and keep the best version.",
         "compare": "What each agent changed for the same task. Keep one; the others stop.",
         "repos": "Which repositories the agent works in, and where each one's runs happen. Polaris recommends the cheapest option that fits; the choice is yours.",
-        "runsTitle": "Runs",
         "runs": "Every time an agent ran, what started it, and how it ended.",
         "sessions": "Agents running right now, in a branch of their own. Watch one, answer it, or send it the next thing.",
-        "settingsTitle": "Settings",
         "settings": "What your repositories inherit. Set it once here, narrow it per account, and override it on the repositories that need something different."
     },
     "setup": {
@@ -1214,6 +1211,11 @@
         "missing": {
             "title": "This repository is not connected",
             "body": "It may have been removed, or it belongs to another account. Connected repositories are on the Code review page."
+        },
+        "eventRules": {
+            "title": "Event rules",
+            "intro": "What else starts work on this repository.",
+            "edit": "Edit"
         }
     },
     "repoModel": {
