@@ -72,6 +72,7 @@ import * as catalog from "./node-catalog";
 import { AddBlockDialog, type AddGroup } from "@polaris/ui/automation-add";
 import { PolarAssist, assistEdgeOf } from "../polar-assist";
 import { FailureFields, WhenFields } from "./flow-fields";
+import { StepAdvanced } from "./step-advanced";
 import { NodeIcon, nodeHint, nodeTitle, type NodeIssue } from "../shared";
 import { scheduleSummary } from "./schedule-words";
 import {
@@ -1047,16 +1048,7 @@ function NodePanel({
 
     return (
         <>
-            <fieldset disabled={readOnly} className="space-y-3">
-                <label className="block space-y-1 text-sm">
-                    <span>{t("canvas.alias")}</span>
-                    <Input
-                        value={node.alias ?? ""}
-                        maxLength={80}
-                        placeholder={nodeTitle(t, node.type)}
-                        onChange={(event) => set({ alias: event.target.value || undefined })}
-                    />
-                </label>
+            <fieldset disabled={readOnly} className="min-w-0 space-y-3">
                 <ReferenceScope nodeId={node.id}>
                     <NodeFields
                         node={node}
@@ -1066,7 +1058,6 @@ function NodePanel({
                         onChanged={onChanged}
                     />
                 </ReferenceScope>
-                <FailureFields node={node} onChange={set} allowPort />
                 {role === "trigger" ? (
                     <WhenFields
                         when={graph.when}
@@ -1075,208 +1066,223 @@ function NodePanel({
                         onChange={(when) => change((current) => ({ ...current, when }))}
                     />
                 ) : null}
-                {role !== "trigger" ? (
-                    <label className="flex items-center justify-between gap-2 text-sm">
-                        <span className="min-w-0">{t("canvas.enabled")}</span>
-                        <Switch
-                            checked={node.enabled !== false}
-                            aria-label={t("canvas.enabled")}
-                            onChange={(on: boolean) => set({ enabled: on ? undefined : false })}
-                        />
-                    </label>
-                ) : null}
-                <label className="block space-y-1 text-sm">
-                    <span>{t("canvas.note")}</span>
-                    <Textarea
-                        rows={2}
-                        maxLength={250}
-                        value={node.note ?? ""}
-                        onChange={(event) => set({ note: event.target.value || undefined })}
-                    />
-                </label>
             </fieldset>
 
-            <section className="space-y-2">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-foreground-subtle">
-                    {t("canvas.connections")}
-                </h3>
-                {ports.map((port) => {
-                    const targets = graph.edges.filter(
-                        (edge) => edge.from.node === node.id && edge.from.port === port
-                    );
-                    const options = graph.nodes
-                        .filter(
-                            (entry) =>
-                                core.connectRefusal(graph, { node: node.id, port }, entry.id) ===
-                                null
-                        )
-                        .map((entry) => ({ value: entry.id, label: nodeLabel(t, entry) }));
-                    return (
-                        <div key={port} className="space-y-1">
-                            {ports.length > 1 ? (
-                                <p className="text-xs text-muted-foreground">
-                                    {t(
-                                        `canvas.ports.${port === "then" ? "then" : port === "else" ? "else" : "next"}`
-                                    )}
-                                </p>
-                            ) : null}
-                            {targets.map((edge) => (
-                                <div
-                                    key={core.edgeKey(edge)}
-                                    className="flex min-w-0 items-center gap-2 text-sm"
-                                >
-                                    <span
-                                        className="min-w-0 flex-1 truncate"
-                                        title={nodeLabel(t, byId.get(edge.to.node))}
+            <StepAdvanced defaultOpen={node.enabled === false}>
+                <fieldset disabled={readOnly} className="min-w-0 space-y-3">
+                    <label className="block space-y-1 text-sm">
+                        <span>{t("canvas.alias")}</span>
+                        <Input
+                            value={node.alias ?? ""}
+                            maxLength={80}
+                            placeholder={nodeTitle(t, node.type)}
+                            onChange={(event) => set({ alias: event.target.value || undefined })}
+                        />
+                    </label>
+                    <FailureFields node={node} onChange={set} allowPort />
+                    {role !== "trigger" ? (
+                        <label className="flex items-center justify-between gap-2 text-sm">
+                            <span className="min-w-0">{t("canvas.enabled")}</span>
+                            <Switch
+                                checked={node.enabled !== false}
+                                aria-label={t("canvas.enabled")}
+                                onChange={(on: boolean) => set({ enabled: on ? undefined : false })}
+                            />
+                        </label>
+                    ) : null}
+                    <label className="block space-y-1 text-sm">
+                        <span>{t("canvas.note")}</span>
+                        <Textarea
+                            rows={2}
+                            maxLength={250}
+                            value={node.note ?? ""}
+                            onChange={(event) => set({ note: event.target.value || undefined })}
+                        />
+                    </label>
+                </fieldset>
+
+                <section className="space-y-2">
+                    <h3 className="text-xs font-semibold uppercase tracking-wide text-foreground-subtle">
+                        {t("canvas.connections")}
+                    </h3>
+                    {ports.map((port) => {
+                        const targets = graph.edges.filter(
+                            (edge) => edge.from.node === node.id && edge.from.port === port
+                        );
+                        const options = graph.nodes
+                            .filter(
+                                (entry) =>
+                                    core.connectRefusal(graph, { node: node.id, port }, entry.id) ===
+                                    null
+                            )
+                            .map((entry) => ({ value: entry.id, label: nodeLabel(t, entry) }));
+                        return (
+                            <div key={port} className="space-y-1">
+                                {ports.length > 1 ? (
+                                    <p className="text-xs text-muted-foreground">
+                                        {t(
+                                            `canvas.ports.${port === "then" ? "then" : port === "else" ? "else" : "next"}`
+                                        )}
+                                    </p>
+                                ) : null}
+                                {targets.map((edge) => (
+                                    <div
+                                        key={core.edgeKey(edge)}
+                                        className="flex min-w-0 items-center gap-2 text-sm"
                                     >
-                                        {nodeLabel(t, byId.get(edge.to.node))}
-                                    </span>
-                                    {!readOnly ? (
-                                        <Button
-                                            variant="ghost"
-                                            size="icon-sm"
-                                            aria-label={t("canvas.removeEdge")}
-                                            title={t("canvas.removeEdge")}
-                                            onClick={() =>
+                                        <span
+                                            className="min-w-0 flex-1 truncate"
+                                            title={nodeLabel(t, byId.get(edge.to.node))}
+                                        >
+                                            {nodeLabel(t, byId.get(edge.to.node))}
+                                        </span>
+                                        {!readOnly ? (
+                                            <Button
+                                                variant="ghost"
+                                                size="icon-sm"
+                                                aria-label={t("canvas.removeEdge")}
+                                                title={t("canvas.removeEdge")}
+                                                onClick={() =>
+                                                    change(
+                                                        (current) =>
+                                                            core.disconnect(
+                                                                current,
+                                                                core.edgeKey(edge)
+                                                            ),
+                                                        { group: false }
+                                                    )
+                                                }
+                                            >
+                                                <X aria-hidden="true" />
+                                            </Button>
+                                        ) : null}
+                                    </div>
+                                ))}
+                                {!readOnly ? (
+                                    options.length ? (
+                                        <Select
+                                            value=""
+                                            placeholder={t("canvas.connectTo")}
+                                            options={options}
+                                            aria-label={t("canvas.connectTo")}
+                                            onValueChange={(target) =>
                                                 change(
                                                     (current) =>
-                                                        core.disconnect(
+                                                        core.connect(
                                                             current,
-                                                            core.edgeKey(edge)
+                                                            { node: node.id, port },
+                                                            target
                                                         ),
                                                     { group: false }
                                                 )
                                             }
-                                        >
-                                            <X aria-hidden="true" />
-                                        </Button>
-                                    ) : null}
-                                </div>
-                            ))}
-                            {!readOnly ? (
-                                options.length ? (
-                                    <Select
-                                        value=""
-                                        placeholder={t("canvas.connectTo")}
-                                        options={options}
-                                        aria-label={t("canvas.connectTo")}
-                                        onValueChange={(target) =>
-                                            change(
-                                                (current) =>
-                                                    core.connect(
-                                                        current,
-                                                        { node: node.id, port },
-                                                        target
-                                                    ),
-                                                { group: false }
-                                            )
-                                        }
-                                    />
-                                ) : (
-                                    <p className="text-xs text-foreground-subtle">
-                                        {t("canvas.noTargets")}
-                                    </p>
-                                )
-                            ) : null}
-                        </div>
-                    );
-                })}
-            </section>
-
-            {!readOnly && role !== "trigger" ? (
-                <AlwaysLane node={node} graph={graph} change={change} />
-            ) : null}
-
-            {core.canPin(node.type) ? (
-                <section className="space-y-2">
-                    <h3 className="text-xs font-semibold uppercase tracking-wide text-foreground-subtle">
-                        {node.pinned !== undefined
-                            ? t("canvas.pinnedSample")
-                            : t("canvas.lastOutput")}
-                    </h3>
-                    {pinText !== null ? (
-                        <>
-                            <JsonEditor
-                                className="max-h-64"
-                                label={t("canvas.editPin")}
-                                value={pinText}
-                                onChange={setPinText}
-                                error={
-                                    pinJson === undefined
-                                        ? t("canvas.pinInvalid")
-                                        : pinTooLarge
-                                          ? t("canvas.pinTooLarge")
-                                          : null
-                                }
-                            />
-                            <div className="flex flex-wrap justify-end gap-2">
-                                <Button variant="ghost" size="sm" onClick={() => setPinText(null)}>
-                                    {t("canvas.cancel")}
-                                </Button>
-                                <Button
-                                    size="sm"
-                                    disabled={pinJson === undefined || pinTooLarge || pinUnchanged}
-                                    onClick={() => {
-                                        set({ pinned: pinJson });
-                                        setPinText(null);
-                                        toast.show({ title: t("canvas.pinSaved") });
-                                    }}
-                                >
-                                    {t("canvas.savePin")}
-                                </Button>
+                                        />
+                                    ) : (
+                                        <p className="text-xs text-foreground-subtle">
+                                            {t("canvas.noTargets")}
+                                        </p>
+                                    )
+                                ) : null}
                             </div>
-                        </>
-                    ) : shownSample !== undefined && shownSample !== null ? (
-                        <JsonView
-                            className="max-h-64"
-                            label={
-                                node.pinned !== undefined
-                                    ? t("canvas.pinnedSample")
-                                    : t("canvas.lastOutput")
-                            }
-                            value={JSON.stringify(shownSample)}
-                        />
-                    ) : (
-                        <p className="text-xs text-muted-foreground">{t("canvas.noOutput")}</p>
-                    )}
-                    {!readOnly && pinText === null ? (
-                        <div className="flex flex-wrap gap-2">
-                            {node.pinned === undefined &&
-                            sample !== undefined &&
-                            sample !== null ? (
+                        );
+                    })}
+                </section>
+
+                {!readOnly && role !== "trigger" ? (
+                    <AlwaysLane node={node} graph={graph} change={change} />
+                ) : null}
+
+                {core.canPin(node.type) ? (
+                    <section className="space-y-2">
+                        <h3 className="text-xs font-semibold uppercase tracking-wide text-foreground-subtle">
+                            {node.pinned !== undefined
+                                ? t("canvas.pinnedSample")
+                                : t("canvas.lastOutput")}
+                        </h3>
+                        {pinText !== null ? (
+                            <>
+                                <JsonEditor
+                                    className="max-h-64"
+                                    label={t("canvas.editPin")}
+                                    value={pinText}
+                                    onChange={setPinText}
+                                    error={
+                                        pinJson === undefined
+                                            ? t("canvas.pinInvalid")
+                                            : pinTooLarge
+                                              ? t("canvas.pinTooLarge")
+                                              : null
+                                    }
+                                />
+                                <div className="flex flex-wrap justify-end gap-2">
+                                    <Button variant="ghost" size="sm" onClick={() => setPinText(null)}>
+                                        {t("canvas.cancel")}
+                                    </Button>
+                                    <Button
+                                        size="sm"
+                                        disabled={pinJson === undefined || pinTooLarge || pinUnchanged}
+                                        onClick={() => {
+                                            set({ pinned: pinJson });
+                                            setPinText(null);
+                                            toast.show({ title: t("canvas.pinSaved") });
+                                        }}
+                                    >
+                                        {t("canvas.savePin")}
+                                    </Button>
+                                </div>
+                            </>
+                        ) : shownSample !== undefined && shownSample !== null ? (
+                            <JsonView
+                                className="max-h-64"
+                                label={
+                                    node.pinned !== undefined
+                                        ? t("canvas.pinnedSample")
+                                        : t("canvas.lastOutput")
+                                }
+                                value={JSON.stringify(shownSample)}
+                            />
+                        ) : (
+                            <p className="text-xs text-muted-foreground">{t("canvas.noOutput")}</p>
+                        )}
+                        {!readOnly && pinText === null ? (
+                            <div className="flex flex-wrap gap-2">
+                                {node.pinned === undefined &&
+                                sample !== undefined &&
+                                sample !== null ? (
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => set({ pinned: sample })}
+                                    >
+                                        <Pin aria-hidden="true" />
+                                        {t("canvas.pin")}
+                                    </Button>
+                                ) : null}
                                 <Button
                                     variant="outline"
                                     size="sm"
-                                    onClick={() => set({ pinned: sample })}
+                                    onClick={() =>
+                                        setPinText(JSON.stringify(shownSample ?? {}, null, 2))
+                                    }
                                 >
-                                    <Pin aria-hidden="true" />
-                                    {t("canvas.pin")}
+                                    {t("canvas.editPin")}
                                 </Button>
-                            ) : null}
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() =>
-                                    setPinText(JSON.stringify(shownSample ?? {}, null, 2))
-                                }
-                            >
-                                {t("canvas.editPin")}
-                            </Button>
-                            {node.pinned !== undefined ? (
-                                <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() => set({ pinned: undefined })}
-                                >
-                                    <PinOff aria-hidden="true" />
-                                    {t("canvas.unpin")}
-                                </Button>
-                            ) : null}
-                        </div>
-                    ) : null}
-                    <p className="text-xs text-foreground-subtle">{t("canvas.pinHint")}</p>
-                </section>
-            ) : null}
+                                {node.pinned !== undefined ? (
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={() => set({ pinned: undefined })}
+                                    >
+                                        <PinOff aria-hidden="true" />
+                                        {t("canvas.unpin")}
+                                    </Button>
+                                ) : null}
+                            </div>
+                        ) : null}
+                        <p className="text-xs text-foreground-subtle">{t("canvas.pinHint")}</p>
+                    </section>
+                ) : null}
+            </StepAdvanced>
 
             {!readOnly ? (
                 <Button variant="outline" size="sm" className="w-full" onClick={onRemove}>

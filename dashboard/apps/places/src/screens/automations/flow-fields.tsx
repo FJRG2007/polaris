@@ -49,7 +49,7 @@ export function DevicePicker({
         options.unshift({ value, label: t("automations.missingDevice"), disabled: true });
     }
     return (
-        <Field label={label} path={[...path, "deviceId"]} required>
+        <Field label={label} path={[...path, "deviceId"]} required={!value}>
             {(id, invalid) =>
                 devices.length === 0 && !value ? (
                     <p id={id} className="text-xs text-muted-foreground">
@@ -752,7 +752,6 @@ export function WatchPicker({
         <Field
             label={t("automations.fields.watch")}
             path={[...path, figure ? "measure" : "attribute"]}
-            required={figure}
         >
             {(id, invalid) => (
                 <Select
@@ -1012,7 +1011,7 @@ export function NumberField({
     disabled?: boolean;
 }) {
     return (
-        <Field label={label} path={[...path, field]} required>
+        <Field label={label} path={[...path, field]} required={!Number.isFinite(value)}>
             {(id, invalid) => (
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
                     <Input
@@ -1081,7 +1080,7 @@ export function FigureField({
     }
     const level = kinds.airQualityAt(value);
     return (
-        <Field label={label} path={[...path, field]} required>
+        <Field label={label} path={[...path, field]} required={!Number.isFinite(value)}>
             {(id, invalid) => (
                 <Select
                     id={id}
