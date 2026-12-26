@@ -4849,6 +4849,7 @@
             "repositories": "Repositorios",
             "runs": "Ejecuciones",
             "orchestration": "Orquestación",
+            "defaults": "Por defecto",
             "agent": "Agente",
             "settings": "Ajustes",
             "usage": "Uso"

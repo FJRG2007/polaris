@@ -107,6 +107,7 @@ import {
     Timer,
     Trash2,
     Trophy,
+    Tv,
     UserCog,
     BadgeCheck,
     Users,
@@ -2127,6 +2128,14 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
                 "command line",
                 "tunnel"
             ]
+        },
+        // The TVs this account connected: linking a new one, their updates, and
+        // sending them the screen or a file. Only a QR code led here before.
+        {
+            label: "TV", // i18n-ignore
+            href: "/account/tv",
+            icon: Tv,
+            keywords: ["television", "polaris tv", "connect", "link", "share screen", "show a file", "cast"]
         },
         // The microphone, the camera and everything around them. Its own screen
         // rather than a card under Preferences: what is answered here is a fact

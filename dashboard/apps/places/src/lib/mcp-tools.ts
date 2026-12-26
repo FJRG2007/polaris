@@ -124,6 +124,7 @@ function deviceRow(
         reading: device.reading,
         climate: device.climate ?? null,
         air: device.air ?? null,
+        light: device.light ?? null,
         stateAt: device.stateAt,
         ageSeconds: device.stateAt
             ? Math.max(0, Math.round((now - Date.parse(device.stateAt)) / 1000))
