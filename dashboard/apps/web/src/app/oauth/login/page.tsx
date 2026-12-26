@@ -12,7 +12,8 @@ import { CONNECTION_PROVIDERS } from "@polaris/core";
 import { MAX_DEVICE_ACCOUNTS, deviceAccountRoom, listDeviceAccounts } from "@polaris/auth";
 import { safeRedirect } from "./post-login-target";
 import { withReturn } from "@/lib/safe-redirect";
-import { guardSession } from "@/lib/session-guard";
+import { endSessionAtSignIn, guardSession } from "@/lib/session-guard";
+import { LOGIN_LOOP_HEADER, isPageLoad } from "@/lib/login-loop";
 import { LoginForm, type SignInProvider } from "./login-form";
 import { passwordLockEnabled, sealedChatServed } from "@/lib/chat/e2ee/flag";
 import { connectionSignInOffered } from "@/lib/connections/oauth";
@@ -136,7 +137,10 @@ export default async function LoginPage({
     // challenge first so this does not bounce them straight into it again.
     const params = await searchParams;
     // The destination goes with it, or the second factor ends on the dashboard.
-    if (await pendingTwoFactorUserId()) {
+    const sent = await headers();
+    // Caught going round (lib/login-loop): this screen sends nobody anywhere.
+    const loop = sent.get(LOGIN_LOOP_HEADER);
+    if (!loop && (await pendingTwoFactorUserId())) {
         redirect(
             typeof params.redirect === "string"
                 ? `/oauth/2fa?redirect=${encodeURIComponent(safeRedirect(params.redirect))}`
@@ -161,6 +165,11 @@ export default async function LoginPage({
     let session = await resolveSession().catch(() => null);
     // The session being turned away here, when there is one.
     let refused: string | null = null;
+    if (session && !adding && loop) {
+        if (loop === "end") await endSessionAtSignIn(session.id, session.sessionId, "loop");
+        refused = session.sessionId;
+        session = null;
+    }
     if (session && !adding) {
         const back = safeRedirect(typeof params.redirect === "string" ? params.redirect : null);
         // Asked of the guard, not only of the cookie: sending a session it
@@ -175,6 +184,14 @@ export default async function LoginPage({
         // Held at a gate: that screen, which brings them on to `back`.
         if (!/^\/oauth\/login(\?|$)/.test(verdict.redirect))
             redirect(withReturn(verdict.redirect, back));
+        // An outdated rotating token on a page load. A request that merely
+        // arrived late is answered by the next one, which carries what the
+        // browser holds now; still outdated then, the session is over.
+        if (verdict.stale && isPageLoad(sent)) {
+            if (params.fresh !== "1")
+                redirect(`/oauth/login?fresh=1&redirect=${encodeURIComponent(back)}`);
+            await endSessionAtSignIn(session.id, session.sessionId, "stale");
+        }
         refused = session.sessionId;
         session = null;
     }

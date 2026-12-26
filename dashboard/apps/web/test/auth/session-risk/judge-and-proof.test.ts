@@ -71,7 +71,7 @@ const prisma = {
             rows.get(where.sessionId) ?? null,
         create: async ({ data }: { data: Row }) => data,
         count: async () => 0,
-        findMany: async () => [],
+        findMany: async () => [...rows.values()],
         update: async ({
             where,
             data
@@ -109,6 +109,7 @@ const prisma = {
         }
     },
     userSecurity: { findUnique: async () => null },
+    session: { findUnique: async () => ({ createdAt: new Date() }) },
     sessionState: {
         findUnique: async ({ where }: { where: { sessionId: string } }) =>
             marks.get(where.sessionId) ?? null
@@ -174,7 +175,7 @@ vi.mock("@/lib/same-origin", () => ({ sameOrigin: () => true }));
 vi.mock("@/lib/request-context", () => ({ clientUserAgentPlatform: async () => request.platform }));
 vi.mock("@/lib/session-risk/extension", () => ({ attestationValid: async () => false }));
 
-const { applyRiskReport, judgeSessionRisk } = await import("../../../src/lib/session-risk/engine");
+const { applyRiskReport, judgeSessionRisk, rescoreStoredSessions, resetComparedNetworksForTests } = await import("../../../src/lib/session-risk/engine");
 const { rotorValue } = await import("../../../src/lib/session-risk/cookies");
 const keys = await import("../../../src/lib/session-risk/keys");
 const route = await import("../../../src/app/api/session/risk/route");
@@ -235,6 +236,7 @@ beforeEach(() => {
     request.cookie = "";
     request.platform = "Windows";
     operators.clear();
+    resetComparedNetworksForTests();
 });
 
 describe("signals that are no evidence", () => {
@@ -277,6 +279,71 @@ describe("signals that are no evidence", () => {
         rows.set("session-a", risk);
         expect(await judge(risk, "Windows", "198.51.100.9")).toBeNull();
         expect(codes()).toEqual(["network-jump"]);
+    });
+
+    const flagged = (from: string, to: string, overrides: Partial<Row> = {}) =>
+        row({
+            score: 40,
+            level: "elevated",
+            reasons: [
+                { code: "network-jump", weight: 10 },
+                { code: "concurrent-use", weight: 30 }
+            ],
+            addressTrail: [
+                { ip: from, at: Date.now() - 60_000 },
+                { ip: to, at: Date.now() - 30_000 }
+            ],
+            ...overrides
+        });
+
+    it("clears a same-operator move across blocks without waiting for another", async () => {
+        operators.set("203.0.113.7", "Carrier Fixture");
+        operators.set("198.51.100.9", "Carrier Fixture");
+        const risk = flagged("203.0.113.7", "198.51.100.9");
+        rows.set("session-a", risk);
+        expect(await judge(risk, "Windows", "198.51.100.9")).toBeNull();
+        expect(codes()).toEqual([]);
+    });
+
+    it("does not call a carrier flipping between two addresses two places", async () => {
+        operators.set("203.0.113.7", "Carrier Fixture");
+        operators.set("198.51.100.9", "Carrier Fixture");
+        const risk = row({
+            addressTrail: [
+                { ip: "203.0.113.7", at: Date.now() - 60_000 },
+                { ip: "198.51.100.9", at: Date.now() - 30_000 }
+            ]
+        });
+        rows.set("session-a", risk);
+        expect(await judge(risk, "Windows", "203.0.113.7")).toBeNull();
+        expect(codes()).toEqual([]);
+    });
+
+    it.each([
+        ["does not call", 1, ["network-jump"]],
+        ["calls", 0, ["concurrent-use", "network-jump"]]
+    ])("%s Wi-Fi and mobile data alternating two places (token %i)", async (_n, held, expected) => {
+        if (held) request.cookie = `polaris.session_rotor=${rotorValue("session-a", held)}`;
+        const risk = row({
+            rotorIssued: held,
+            rotorSeen: held,
+            rotorSeenAt: held ? new Date() : null,
+            addressTrail: [
+                { ip: "203.0.113.7", at: Date.now() - 60_000 },
+                { ip: "198.51.100.9", at: Date.now() - 30_000 }
+            ]
+        });
+        rows.set("session-a", risk);
+        expect(await judge(risk, "Windows", "203.0.113.7")).toBeNull();
+        expect(codes().sort()).toEqual(expected);
+    });
+
+    it("corrects idle sessions in one sweep, and leaves real moves", async () => {
+        rows.set("session-a", flagged("198.51.100.7", "198.51.200.9"));
+        rows.set("session-b", { ...flagged("203.0.113.7", "198.51.100.9"), sessionId: "session-b" });
+        expect(await rescoreStoredSessions()).toEqual({ corrected: 1 });
+        expect(rows.get("session-a")).toMatchObject({ score: 0, level: "low" });
+        expect(rows.get("session-b")).toMatchObject({ score: 40 });
     });
 
     it("re-scores a stored session that was flagged by them", async () => {

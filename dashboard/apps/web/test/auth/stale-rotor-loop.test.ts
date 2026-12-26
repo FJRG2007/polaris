@@ -180,35 +180,66 @@ beforeEach(() => {
 });
 
 describe("a browser left holding the previous rotating token", () => {
+    const refused = { ok: false, redirect: "/oauth/login", stale: true };
+    const again = () =>
+        LoginPage({ searchParams: Promise.resolve({ redirect: "/drive", fresh: "1" }) });
+
     it("is only refused on background requests, however many stall together", async () => {
         sent.headers = script();
-        for (let attempt = 0; attempt < 5; attempt++)
-            expect(await guard()).toEqual({ ok: false, redirect: "/oauth/login" });
+        for (let attempt = 0; attempt < 5; attempt++) expect(await guard()).toEqual(refused);
         expect(db.session.deleteMany).not.toHaveBeenCalled();
     });
 
-    it("is signed out on a page load, and the sign-in page renders", async () => {
+    it("is never signed out by the guard, only asked to sign in", async () => {
         sent.headers = page();
-        expect(await guard()).toEqual({ ok: false, redirect: "/oauth/login" });
+        expect(await guard()).toEqual(refused);
+        expect(alive).toBe(true);
+    });
+
+    it("keeps a page load that stalled across a rotation signed in", async () => {
+        sent.headers = page();
+        expect(await guard()).toEqual(refused);
+        // The redirected request carries the cookies the browser holds now.
+        rotor.verdict = null;
+        await expect(signInPage()).rejects.toThrow("redirect:/drive");
+        expect(alive).toBe(true);
+    });
+
+    it("is signed out once a fresh page load is still outdated", async () => {
+        sent.headers = page();
+        await expect(signInPage()).rejects.toThrow("redirect:/oauth/login?fresh=1&redirect=%2Fdrive");
+        expect(alive).toBe(true);
+        await expect(again()).resolves.toBeTruthy();
         expect(alive).toBe(false);
         expect(db.endedSession.upsert.mock.calls[0]![0].create).toMatchObject({ reason: "stale" });
-        await expect(signInPage()).resolves.toBeTruthy();
     });
 
     it("is signed out without fetch metadata too (a plain-HTTP address)", async () => {
         sent.headers = new Headers({ accept: "text/html,application/xhtml+xml" });
-        await guard();
+        await expect(again()).resolves.toBeTruthy();
         expect(alive).toBe(false);
     });
 
-    it("never gets sent back into the app by the sign-in page", async () => {
-        // A client-side transition: not a page load, so the session stays.
+    it("never gets sent back into the app on a client-side transition", async () => {
         sent.headers = script();
         await expect(signInPage()).resolves.toBeTruthy();
         expect(alive).toBe(true);
+    });
+
+    it("is signed out and shown the form once the loop breaker trips", async () => {
+        rotor.verdict = null;
         sent.headers = page();
+        sent.headers.set("x-polaris-login-loop", "end");
         await expect(signInPage()).resolves.toBeTruthy();
-        expect(alive).toBe(false);
+        expect(db.endedSession.upsert.mock.calls[0]![0].create).toMatchObject({ reason: "loop" });
+    });
+
+    it("is shown the form and kept when another site started the loop", async () => {
+        rotor.verdict = null;
+        sent.headers = page();
+        sent.headers.set("x-polaris-login-loop", "show");
+        await expect(signInPage()).resolves.toBeTruthy();
+        expect(alive).toBe(true);
     });
 
     it("still sends a session in good standing on to where it was going", async () => {

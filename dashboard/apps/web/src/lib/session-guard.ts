@@ -19,7 +19,6 @@
  * it the moment the rules underneath it move.
  */
 
-import { headers } from "next/headers";
 import { prisma } from "@polaris/db";
 import { recordAudit } from "@/lib/audit-service";
 import { recordEndedSession, type EndedReason } from "@/lib/ended-sessions";
@@ -105,7 +104,7 @@ import {
  * verdict because the row it lives on is one this function already reads: an
  * administrator viewing an account must not cost every request a second query.
  */
-export type SessionVerdict = { ok: true; view: ViewAsRow } | { ok: false; redirect: string };
+export type SessionVerdict = { ok: true; view: ViewAsRow } | { ok: false; redirect: string; stale?: boolean };
 
 /** A session that is simply itself. */
 const ALLOWED: SessionVerdict = {
@@ -455,17 +454,24 @@ async function phishingResistantVerdict(
         : null;
 }
 
-/** Whether the browser is loading a whole page, rather than a script asking. A
- *  plain-HTTP address sends no fetch metadata, so what it accepts is read. */
-async function isPageLoad(): Promise<boolean> {
-    try {
-        const sent = await headers();
-        const mode = sent.get("sec-fetch-mode");
-        if (mode) return mode === "navigate" && sent.get("sec-fetch-dest") === "document";
-        return sent.get("accept")?.includes("text/html") === true;
-    } catch {
-        return false;
-    }
+/**
+ * End a session at the sign-in screen: one whose browser can only present an
+ * outdated rotating token, or one caught in a redirect loop. Signing in again is
+ * the way out, and the screen says why.
+ */
+export async function endSessionAtSignIn(
+    userId: string,
+    sessionId: string,
+    reason: "stale" | "loop"
+): Promise<void> {
+    if (!(await revokeSession(sessionId, reason))) return;
+    await recordAudit({
+        actorId: userId,
+        action: "account.session.expired",
+        targetType: "session",
+        targetId: sessionId,
+        metadata: { reasons: [reason === "stale" ? "stale-rotor" : "redirect-loop"] }
+    });
 }
 
 /**
@@ -755,21 +761,12 @@ export async function guardSession({
         // The generation just before the newest, late: a phone's request that
         // stalled across a network change. This request is refused; the
         // session, and the browser holding the newest generation, go on.
-        //    A page load is not that request: the browser builds it from the
-        //    cookies it holds now, so it never got (or lost) the newest one and
-        //    would be refused for good. That session is over, and said so.
+        //    The guard never ends it: a redirected page load carries the cookies
+        //    the browser holds now, so only the sign-in screen can tell a late
+        //    request from a browser that never got the newest one.
         if (stolen === "stale") {
             console.warn(`polaris: refused a stale rotating token on session ${sessionId.slice(0, 8)}`);
-            if ((await isPageLoad()) && (await revokeSession(sessionId, "stale"))) {
-                await recordAudit({
-                    actorId: userId,
-                    action: "account.session.expired",
-                    targetType: "session",
-                    targetId: sessionId,
-                    metadata: { reasons: ["stale-rotor"], ip: ip ?? null }
-                });
-            }
-            return { ok: false, redirect: "/oauth/login" };
+            return { ok: false, redirect: "/oauth/login", stale: true };
         }
         if (stolen) {
             await endStolenSession({

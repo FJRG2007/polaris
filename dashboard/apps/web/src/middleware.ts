@@ -65,6 +65,14 @@ import {
     refusedLanguage,
     signIpAccess
 } from "@/lib/public-ip-access-token";
+import {
+    LOGIN_LOOP_COOKIE,
+    LOGIN_LOOP_HEADER,
+    LOGIN_LOOP_WINDOW_S,
+    isPageLoad,
+    loginHit,
+    type LoginHit
+} from "@/lib/login-loop";
 
 const PATH_HEADER = "x-polaris-path";
 /** The query of that path, kept apart: readers of the path compare it bare, and
@@ -287,12 +295,23 @@ function pass(request: NextRequest): NextResponse {
     );
     headers.set(PATH_HEADER, request.nextUrl.pathname);
     headers.set(QUERY_HEADER, request.nextUrl.search);
+    headers.delete(LOGIN_LOOP_HEADER);
+    const hit = signInHit(request);
+    if (hit?.loop) headers.set(LOGIN_LOOP_HEADER, hit.loop);
     // The strict script policy, report-only (lib/integrity/csp). On the request
     // too, which is where Next.js reads the nonce it puts on its own scripts.
     const policy = strictCsp(cspNonce());
     headers.set("content-security-policy-report-only", policy);
     const response = NextResponse.next({ request: { headers } });
     response.headers.set("Content-Security-Policy-Report-Only", policy);
+    if (hit) {
+        response.cookies.set(LOGIN_LOOP_COOKIE, hit.cookie ?? "", {
+            httpOnly: true,
+            sameSite: "lax",
+            path: "/",
+            maxAge: hit.cookie ? LOGIN_LOOP_WINDOW_S : 0
+        });
+    }
     if (minted) {
         const cookie = {
             name: BROWSER_MARK_COOKIE,
@@ -308,6 +327,22 @@ function pass(request: NextRequest): NextResponse {
             response.cookies.set(wire.name, wire.value, wire.options);
     }
     return response;
+}
+
+/** This request against the sign-in screen's loop breaker, where it counts. */
+function signInHit(request: NextRequest): LoginHit | null {
+    const { pathname, searchParams } = request.nextUrl;
+    if (pathname !== "/oauth/login" || request.method !== "GET") return null;
+    const headers = request.headers;
+    const ahead = `${headers.get("sec-purpose") ?? ""}${headers.get("purpose") ?? ""}`;
+    if (searchParams.get("add") === "1" || ahead.includes("prefetch") || !isPageLoad(headers))
+        return null;
+    return loginHit(
+        request.cookies.get(LOGIN_LOOP_COOKIE)?.value,
+        searchParams.get("redirect") ?? "",
+        headers.get("sec-fetch-site"),
+        Date.now()
+    );
 }
 
 /** A Cookie header's parts, each with the stem of its name ("" for a part with no name). */
