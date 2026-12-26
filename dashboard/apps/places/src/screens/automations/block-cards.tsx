@@ -1000,7 +1000,15 @@ export function StepCard({
                                     disabled={disabled || !device}
                                     className={invalid ? "border-danger-edge" : undefined}
                                     options={(device
-                                        ? auto.stepActionsFor(device.kind)
+                                        ? auto
+                                              .stepActionsFor(device.kind)
+                                              // Over a room, the set keeps only those with one.
+                                              .filter(
+                                                  (action) =>
+                                                      !auto.isBacklightStep(action) ||
+                                                      auto.hasBacklight(device) ||
+                                                      auto.placeTargets(step).length > 0
+                                              )
                                         : [step.do]
                                     ).map((action) => ({
                                         value: action,

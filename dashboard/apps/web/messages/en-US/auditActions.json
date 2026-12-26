@@ -807,6 +807,8 @@
     "places.room.assign": "Assigned a device to a room",
     "places.room.create": "Added a room",
     "places.room.delete": "Deleted a room",
+    "places.scene.activate": "Turned a scene on",
+    "places.scene.deactivate": "Turned a scene off",
     "places.room.update": "Changed a room",
     "polar.access.update": "Changed who can use Polar",
     "polar.code.update": "Changed Polar's code access",
