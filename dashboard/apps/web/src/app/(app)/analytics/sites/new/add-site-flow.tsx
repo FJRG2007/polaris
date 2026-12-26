@@ -12,28 +12,19 @@
  *   waits until the first visit proves the tag is in place.
  */
 
+import { InstallGuide } from "./install-guide";
 import Link from "next/link";
 import * as polls from "@/app/(app)/analytics/analytics-polls";
-import { useAppUrl } from "@/components/app-url";
-import type { NamespaceKey } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
-import { CodeView } from "@/components/json-view";
 import { AlreadyListed } from "@/components/already-listed";
-import { AnalyticsGuideLink } from "@/app/(app)/analytics/guide-link";
-import { Check, CheckCircle2, Copy, Globe, Loader2, Server } from "lucide-react";
+import { Check, CheckCircle2, Globe, Loader2, Server } from "lucide-react";
 import {
     createExternalSiteAction,
     setTrackerEnabledAction,
     type HostedService
 } from "@/app/(app)/analytics/actions";
-import {
-    TRACKER_FRAMEWORKS,
-    TRACKER_LANGUAGE,
-    externalSiteSchema,
-    trackerSnippet,
-    type TrackerFramework
-} from "@/app/(app)/analytics/site-input";
+import { externalSiteSchema } from "@/app/(app)/analytics/site-input";
 import {
     Badge,
     Button,
@@ -42,12 +33,10 @@ import {
     CardHeader,
     CardTitle,
     Input,
-    Select,
     Skeleton,
     Switch,
     cn
 } from "@polaris/ui";
-import { writeClipboardText } from "@polaris/ui/clipboard";
 
 type Road = "hosted" | "external";
 
@@ -420,9 +409,6 @@ const CHECK_EVERY_MS = 5_000;
 
 function Install({ site, onChange }: { site: Created; onChange: (site: Created) => void }) {
     const t = useTranslations("analytics");
-    const baseUrl = useAppUrl();
-    const [framework, setFramework] = useState<TrackerFramework>("html");
-    const [copied, setCopied] = useState(false);
     const [first, setFirst] = useState<{ at: string; path: string; tracker: boolean } | null>(null);
     const [key, setKey] = useState<string | null>(site.publicKey);
     const [failure, setFailure] = useState<string | null>(null);
@@ -473,7 +459,6 @@ function Install({ site, onChange }: { site: Created; onChange: (site: Created) 
         };
     }, [site.scope, site.id, first]);
 
-    const snippet = key ? trackerSnippet(framework, baseUrl, key) : "";
     const open = `/analytics?scope=${site.scope}&id=${encodeURIComponent(site.id)}`;
 
     return (
@@ -512,61 +497,7 @@ function Install({ site, onChange }: { site: Created; onChange: (site: Created) 
                 </Card>
             ) : null}
 
-            {site.trackerEnabled ? (
-                <Card>
-                    <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-                        <CardTitle className="text-sm">{t("add.snippetTitle")}</CardTitle>
-                        <Select
-                            value={framework}
-                            aria-label={t("add.framework")}
-                            className="h-8 w-44"
-                            options={TRACKER_FRAMEWORKS.map((value) => ({
-                                value,
-                                label: t(`add.frameworks.${value}` as NamespaceKey<"analytics">)
-                            }))}
-                            onValueChange={(value) => setFramework(value as TrackerFramework)}
-                        />
-                    </CardHeader>
-                    <CardBody className="flex flex-col gap-2">
-                        <p className="text-xs text-muted-foreground">
-                            {t(`add.where.${framework}` as NamespaceKey<"analytics">)}
-                        </p>
-                        <AnalyticsGuideLink />
-                        {snippet ? (
-                            <CodeView
-                                value={snippet}
-                                language={TRACKER_LANGUAGE[framework]}
-                                label={t("add.snippetTitle")}
-                                copyable={false}
-                                className="max-w-full"
-                            />
-                        ) : (
-                            <Skeleton className="h-16 w-full" />
-                        )}
-                        <div>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                disabled={!snippet}
-                                onClick={() => {
-                                    void writeClipboardText(snippet).then(() => {
-                                        setCopied(true);
-                                        setTimeout(() => setCopied(false), 1500);
-                                    });
-                                }}
-                            >
-                                {copied ? (
-                                    <Check className="size-4" />
-                                ) : (
-                                    <Copy className="size-4" />
-                                )}
-                                {copied ? t("tracker.copied") : t("tracker.copy")}
-                            </Button>
-                        </div>
-                    </CardBody>
-                </Card>
-            ) : null}
+            {site.trackerEnabled ? <InstallGuide scope={site.scope} siteId={site.id} publicKey={key} /> : null}
 
             <Card>
                 <CardHeader>

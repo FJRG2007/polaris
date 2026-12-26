@@ -22,8 +22,7 @@ export const LAUNCHER_CHANNELS = {
     act: "launcher:act",
     paste: "launcher:paste",
     hotkeys: "launcher:hotkeys",
-    openLink: "launcher:open-link",
-    viewport: "launcher:viewport"
+    openLink: "launcher:open-link"
 } as const;
 
 /** A key the account bound to a launcher row: pressed anywhere, it opens the row's page. */

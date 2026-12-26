@@ -48,8 +48,11 @@ describe("the mark drawn in the tables", () => {
 
     it("draws a known browser's logo, and the globe for one with none", () => {
         const known = render(<ClientMark type="browser" value="Firefox" />);
-        expect(known.container.querySelector("img")?.getAttribute("src")).toBe("/analytics-marks/browser/firefox.svg");
+        expect(known.container.querySelector('path[fill="#FF7139"]')).not.toBeNull();
         known.unmount();
+        const own = render(<ClientMark type="browser" value="Samsung Internet" />);
+        expect(own.container.querySelector("img")?.getAttribute("src")).toBe("/analytics-marks/browser/samsung.svg");
+        own.unmount();
         const unknown = render(<ClientMark type="browser" value="Unknown" />);
         expect(unknown.container.querySelector("img")).toBeNull();
         expect(unknown.container.querySelector(`path[d="${STAR}"]`)).toBeNull();

@@ -56,6 +56,13 @@ export const placesExtension: AppExtension = {
             run: async () => (await import("./reachability")).sweepCameraReachability()
         },
         {
+            key: "home-device-availability",
+            everyMs: MINUTE,
+            // Leased: it reads the accounts, and two runners would read each twice.
+            leaseMs: 5 * MINUTE,
+            run: async () => (await import("./device-outage")).sweepDeviceAvailability()
+        },
+        {
             key: "home-warm",
             // A minute. It only tops up and lets go - a relay already holding
             // the right cameras is asked one question and told nothing - and it

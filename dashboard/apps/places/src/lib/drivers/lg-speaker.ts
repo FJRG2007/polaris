@@ -1,0 +1,235 @@
+/**
+ * LG speakers and soundbars on the same network, as devices.
+ *
+ * One connection is one speaker. Where it answers LG's local protocol
+ * (`integrations/lg-speaker`) it gives volume, mute, input, sound mode and,
+ * on the units that report it, power. Where it does not but is a Google Cast
+ * receiver, the dashboard's Cast sender (`host.tvControl`) gives volume, mute
+ * and play or pause.
+ *
+ * LG's ThinQ Connect API lists no audio product, so this is the only way in.
+ *
+ * Server-only.
+ */
+
+import { host } from "@polaris/app-host";
+import type { DeviceAction } from "../device-kinds";
+import { POWER_OFF, POWER_ON, profileCommandSchema } from "../profile-kinds";
+import { LG_SPEAKER_INPUTS, LG_SPEAKER_MODES, speakerProfile } from "../speaker-kinds";
+import {
+    EQ_INFO,
+    FUNC_INFO,
+    PRODUCT_INFO,
+    SETTING_INFO,
+    SPEAKER_INFO,
+    lgExchange,
+    type LgAnswers,
+    type LgMessage
+} from "../integrations/lg-speaker";
+import { DriverError, type Credentials, type DeviceDriver, type DeviceSnapshot } from "./contract";
+
+export const LG_SPEAKER = "lg-speaker";
+
+/** The one device a connection holds. */
+const EXTERNAL_ID = "speaker";
+
+const READ: readonly LgMessage[] = [
+    SPEAKER_INFO,
+    FUNC_INFO,
+    EQ_INFO,
+    SETTING_INFO,
+    PRODUCT_INFO
+].map((msg) => ({ cmd: "get", msg }));
+
+const CANNOT = "A speaker cannot be told to do that.";
+
+function addressOf(credentials: Credentials): string {
+    const address = credentials.host?.trim() ?? "";
+    if (!address) throw new DriverError("Enter the speaker's address.", "refused");
+    return address;
+}
+
+const number = (value: unknown): number | null =>
+    typeof value === "number" && Number.isFinite(value) ? value : null;
+const flag = (value: unknown): boolean | null => (typeof value === "boolean" ? value : null);
+const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
+const numbers = (value: unknown): number[] =>
+    Array.isArray(value) ? value.filter((item): item is number => Number.isInteger(item)) : [];
+
+function snapshot(
+    name: string,
+    model: string,
+    state: DeviceSnapshot["state"],
+    profile: DeviceSnapshot["profile"]
+): DeviceSnapshot {
+    return {
+        externalId: EXTERNAL_ID,
+        kind: "speaker",
+        name: name || "LG speaker",
+        model: model || null,
+        firmware: null,
+        state,
+        doorState: "none",
+        batteryPercent: null,
+        batteryCritical: false,
+        online: true,
+        profile
+    };
+}
+
+/** What the local protocol's answers say, as the device everything else reads. */
+export function lgSnapshot(answers: LgAnswers): DeviceSnapshot {
+    const speaker = answers.get(SPEAKER_INFO) ?? {};
+    const func = answers.get(FUNC_INFO) ?? {};
+    const eq = answers.get(EQ_INFO) ?? {};
+    const setting = answers.get(SETTING_INFO) ?? {};
+    const product = answers.get(PRODUCT_INFO) ?? {};
+    const level = number(speaker.i_vol);
+    const power = flag(speaker.b_powerstatus);
+    return snapshot(
+        text(speaker.s_user_name) || text(setting.s_user_name),
+        text(product.s_model_name),
+        power === null ? "unknown" : power ? "on" : "off",
+        speakerProfile({
+            power,
+            volume: level === null ? null : { level, max: number(speaker.i_vol_max) ?? 100 },
+            muted: flag(speaker.b_mute),
+            input: number(func.i_curr_func),
+            inputs: numbers(func.ai_func_list),
+            mode: number(eq.i_curr_eq),
+            modes: numbers(eq.ai_eq_list),
+            playback: false
+        })
+    );
+}
+
+async function castSnapshot(address: string): Promise<DeviceSnapshot | null> {
+    // Absent on a Polaris older than this app.
+    const read = await host.tvControl.castRead?.(address);
+    if (!read) return null;
+    return snapshot(
+        read.name,
+        read.model,
+        "unknown",
+        speakerProfile({
+            power: null,
+            volume: read.volume === null ? null : { level: read.volume, max: 100 },
+            muted: read.muted,
+            input: null,
+            inputs: [],
+            mode: null,
+            modes: [],
+            playback: read.playing
+        })
+    );
+}
+
+/** The speaker by whichever way it answers. */
+async function read(address: string): Promise<{ cast: boolean; device: DeviceSnapshot }> {
+    try {
+        return { cast: false, device: lgSnapshot(await lgExchange(address, READ, SPEAKER_INFO)) };
+    } catch (error) {
+        if (!(error instanceof DriverError) || error.kind !== "unreachable") throw error;
+        const device = await castSnapshot(address);
+        if (!device) throw error;
+        return { cast: true, device };
+    }
+}
+
+/** The number a choice word stands for: a known name, or `INPUT_23`. */
+function indexOf(names: Readonly<Record<number, string>>, word: string): number | null {
+    const known = Object.keys(names).find((key) => names[Number(key)] === word);
+    if (known !== undefined) return Number(known);
+    const numbered = /_(\d+)$/.exec(word);
+    return numbered ? Number(numbered[1]) : null;
+}
+
+/** The `set` a change to one property is, on the local protocol. */
+export function lgChange(property: string, value: unknown): LgMessage | null {
+    const set = (msg: string, data: Record<string, unknown>): LgMessage => ({
+        cmd: "set",
+        msg,
+        data
+    });
+    if (property === "volume" && typeof value === "number") {
+        return set(SPEAKER_INFO, { i_vol: value });
+    }
+    if (property === "muted" && typeof value === "boolean") {
+        return set(SPEAKER_INFO, { b_mute: value });
+    }
+    if (property === "power" && (value === POWER_ON || value === POWER_OFF)) {
+        return set(SPEAKER_INFO, { b_powerkey: value === POWER_ON });
+    }
+    if (property === "source" && typeof value === "string") {
+        const index = indexOf(LG_SPEAKER_INPUTS, value);
+        return index === null ? null : set(FUNC_INFO, { i_curr_func: index });
+    }
+    if (property === "sound_mode" && typeof value === "string") {
+        const index = indexOf(LG_SPEAKER_MODES, value);
+        return index === null ? null : set(EQ_INFO, { i_curr_eq: index });
+    }
+    return null;
+}
+
+async function act(
+    credentials: Credentials,
+    action: DeviceAction,
+    command: unknown
+): Promise<void> {
+    const address = addressOf(credentials);
+    const parsed = profileCommandSchema.safeParse(command);
+    const change =
+        action === "turn-on" || action === "turn-off"
+            ? { property: "power", value: action === "turn-on" ? POWER_ON : POWER_OFF }
+            : action === "set-option" && parsed.success
+              ? parsed.data
+              : null;
+    if (!change) throw new DriverError(CANNOT, "refused");
+
+    const { cast, device } = await read(address);
+    const known = device.profile?.properties.find((entry) => entry.id === change.property);
+    if (!known?.writable) {
+        throw new DriverError(
+            change.property === "power"
+                ? "This speaker cannot be switched on or off over the network."
+                : CANNOT,
+            "refused"
+        );
+    }
+    if (cast) {
+        await host.tvControl.castSet?.(address, {
+            ...(change.property === "volume" ? { volume: Number(change.value) } : {}),
+            ...(change.property === "muted" ? { muted: change.value === true } : {}),
+            ...(change.property === "playback"
+                ? { playback: change.value === "PAUSE" ? "pause" : "play" }
+                : {})
+        });
+        return;
+    }
+    const message = lgChange(change.property, change.value);
+    if (!message) throw new DriverError(CANNOT, "refused");
+    // The state is asked for after, so the connection stays open until the
+    // speaker has taken the change.
+    await lgExchange(address, [message, { cmd: "get", msg: SPEAKER_INFO }], SPEAKER_INFO);
+}
+
+export const lgSpeakerDriver: DeviceDriver = {
+    connection: LG_SPEAKER,
+    async verify(credentials) {
+        await read(addressOf(credentials));
+    },
+    async list(credentials) {
+        return [(await read(addressOf(credentials))).device];
+    },
+    silentWhenOff: true,
+    act: (credentials, _device, action, command) => act(credentials, action, command),
+    async discover() {
+        // Absent on a Polaris older than this app.
+        return ((await host.tvControl.speakerFound?.()) ?? []).map((unit) => ({
+            name: unit.name,
+            model: unit.model,
+            mac: null,
+            address: unit.address
+        }));
+    }
+};
