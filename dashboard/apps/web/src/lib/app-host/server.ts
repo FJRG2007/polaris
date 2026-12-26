@@ -745,7 +745,7 @@ export const serverHost = {
         rateLimit: later(load.rateLimitService, "rateLimit"),
         resetRateLimit: later(load.rateLimitService, "resetRateLimit")
     },
-    // Host API 1.27: a public route's body, read no further than its own limit.
+    // Host API 1.28: a public route's body, read no further than its own limit.
     requestBody: {
         readCappedBody: later(load.requestBody, "readCappedBody")
     },
