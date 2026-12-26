@@ -54,7 +54,9 @@ export interface BedrockCatalog {
 export class BedrockListError extends Error {
     constructor(
         readonly reason: "permission" | "failed",
-        readonly status: number | null
+        readonly status: number | null,
+        /** AWS's own name for the error (`x-amzn-ErrorType`), when it sent one. */
+        readonly type: string | null = null
     ) {
         super(`Bedrock answered ${status ?? "nothing"}`);
         this.name = "BedrockListError";
@@ -205,7 +207,8 @@ async function get(credential: Bedrock, path: string): Promise<unknown> {
     if (!response.ok) {
         throw new BedrockListError(
             response.status === 401 || response.status === 403 ? "permission" : "failed",
-            response.status
+            response.status,
+            response.headers?.get("x-amzn-errortype") ?? null
         );
     }
     return response.json();
