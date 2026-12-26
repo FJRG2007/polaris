@@ -923,6 +923,8 @@ export function PolarChat({
                     return {
                         body: {
                             threadId: live.current.threadId,
+                            // The clock this browser runs on, for a person on the automatic zone.
+                            timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || null,
                             messages: sendableMessages(messages),
                             // A command's model answers its own turn only; the
                             // thread stays on the chosen one.

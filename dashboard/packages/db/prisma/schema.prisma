@@ -19257,6 +19257,8 @@ model AutomationRun {
     // queued | running | waiting | succeeded | failed | stopped | cancelled | refused | limited | skipped | timedOut
     status        String
     triggerNodeId String
+    // The trigger node's type, for the history's filter and search.
+    triggerType   String?
     cause         Json
     // Unique per automation, so an event or a due time processed twice starts one run.
     firingKey     String
@@ -19285,6 +19287,10 @@ model AutomationRun {
     @@index([automationId, queuedAt])
     @@index([status, dueAt])
     @@index([parentRunId])
+    @@index([queuedAt, id])
+    @@index([test, queuedAt, id])
+    @@index([status, queuedAt, id])
+    @@index([triggerType, queuedAt, id])
 }
 
 model AutomationStep {

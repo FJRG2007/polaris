@@ -18,7 +18,7 @@ import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import * as actions from "@/app/(app)/router/access-actions";
 import { DAYS } from "@/lib/router/equipment/clients/shapes";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import type { GrantView } from "@/lib/router/equipment/access/service";
+import type { GrantView, NetworkAccessView } from "@/lib/router/equipment/access/service";
 import { grantInputSchema } from "@/lib/router/equipment/access/shapes";
 
 type Day = (typeof DAYS)[number];
@@ -43,7 +43,7 @@ export function TimedAccess({ routerId, networkId }: { routerId: string; network
         () => reads.listGrantsAction(routerId),
         t("errors.generic")
     );
-    const known = useVpnRead(
+    const known = useVpnRead<NetworkAccessView>(
         `router:access:${routerId}:${networkId}`,
         () => reads.readNetworkAccessAction({ routerId, networkId }),
         t("errors.generic")

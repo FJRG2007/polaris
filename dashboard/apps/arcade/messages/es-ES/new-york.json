@@ -220,7 +220,19 @@
         "padAim": "Mira",
         "padFire": "Tiro",
         "padReload": "Recargar",
-        "padWeapon": "Cambiar de arma"
+        "padWeapon": "Cambiar de arma",
+        "shape": {
+            "cross": "Cruz",
+            "circle": "Círculo",
+            "square": "Cuadrado",
+            "triangle": "Triángulo"
+        },
+        "position": {
+            "up": "Arriba",
+            "down": "Abajo",
+            "left": "Izquierda",
+            "right": "Derecha"
+        }
     },
     "menu": {
         "title": "En pausa",

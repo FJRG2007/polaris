@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/SettingsRow"
+    android:layout_marginBottom="6dp"
+    android:orientation="horizontal">
+
+    <TextView
+        android:id="@+id/houseName"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:duplicateParentState="true"
+        android:ellipsize="end"
+        android:fontFamily="@string/font_regular"
+        android:maxLines="1"
+        android:textColor="@color/settings_row_text"
+        android:textSize="17sp" />
+
+    <TextView
+        android:id="@+id/houseValue"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:duplicateParentState="true"
+        android:fontFamily="@string/font_regular"
+        android:maxLines="1"
+        android:textColor="@color/settings_row_text"
+        android:textSize="17sp" />
+</LinearLayout>
