@@ -10,7 +10,7 @@ declare global {
             onChanged(listener: (view: HelpView) => void): void;
             offer(): void;
             enter(text: string): void;
-            allow(): void;
+            allow(mode: "view" | "control"): void;
             deny(): void;
             pause(paused: boolean): void;
             stop(): void;
@@ -58,12 +58,24 @@ function draw(next: HelpView): void {
     const picture = byId<HTMLImageElement>("picture");
     picture.hidden = !next.helper?.picture;
     if (next.helper?.picture) picture.src = next.helper.picture;
+    const control = byId<HTMLInputElement>("mode-control");
+    control.disabled = !next.controllable;
+    // Every prompt starts on the safe choice.
+    if (phase === "asking" && before !== "asking") byId<HTMLInputElement>("mode-view").checked = true;
+    byId("mode-hint").textContent = next.controllable
+        ? "Control lets them click and type as you. Choose it only if you trust them."
+        : "Control is only available on Windows. They can only look.";
     // The safe button is the one the keyboard lands on.
     if (phase === "asking" && before !== "asking") byId("deny").focus();
 
-    byId("running-title").textContent = phase === "paused" ? "Paused" : `${name} is viewing your screen`;
+    byId("running-title").textContent =
+        phase === "paused" ? "Paused" : next.control ? `${name} is controlling your computer` : `${name} is viewing your screen`;
     byId("running-note").textContent =
-        phase === "paused" ? "They see the last picture from before you paused." : "They can see everything on the screen, but cannot click or type.";
+        phase === "paused"
+            ? "They see the last picture from before you paused."
+            : next.control
+              ? "They can see the screen and use your mouse and keyboard. Press Ctrl+Alt+End or Stop to end it."
+              : "They can see everything on the screen, but cannot click or type.";
     byId("pause").textContent = phase === "paused" ? "Resume" : "Pause";
 }
 
@@ -76,7 +88,7 @@ byId<HTMLFormElement>("join").addEventListener("submit", (event) => {
 });
 byId("offer").addEventListener("click", () => bridge.offer());
 byId("cancel").addEventListener("click", () => bridge.stop());
-byId("allow").addEventListener("click", () => bridge.allow());
+byId("allow").addEventListener("click", () => bridge.allow(byId<HTMLInputElement>("mode-control").checked ? "control" : "view"));
 byId("deny").addEventListener("click", () => bridge.deny());
 byId("pause").addEventListener("click", () => bridge.pause(view?.phase !== "paused"));
 byId("stop").addEventListener("click", () => bridge.stop());

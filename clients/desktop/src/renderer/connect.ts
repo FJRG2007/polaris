@@ -35,6 +35,7 @@ import { HOST_UPDATE_PATH, type LocalSettingsState } from "@/shared/settings-rou
 dressMark(window.polarisLocal.season);
 
 const form = byId<HTMLFormElement>("form");
+byId("get-help").addEventListener("click", () => void window.polarisLocal.connect.getHelp());
 const input = byId<HTMLInputElement>("address");
 const nameInput = byId<HTMLInputElement>("name");
 const submit = byId<HTMLButtonElement>("submit");

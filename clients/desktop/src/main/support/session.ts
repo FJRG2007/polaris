@@ -26,15 +26,15 @@ export interface SupportTicket {
 }
 
 export interface SupportApi {
-    code(): Promise<{ sessionId: string; rendezvous: string; ticket: SupportTicket; }>;
-    redeem(rendezvous: string): Promise<{ sessionId: string; issuerName: string; ticket: SupportTicket; }>;
+    code(): Promise<{ sessionId: string; rendezvous: string; ticket: SupportTicket; binding?: string; }>;
+    redeem(rendezvous: string): Promise<{ sessionId: string; issuerName: string; ticket: SupportTicket; binding?: string; }>;
     helper(sessionId: string): Promise<{ name: string; picture: string | null; } | null>;
     end(sessionId: string): Promise<void>;
 }
 
 export interface SupportStream {
     start(config: StreamConfig): Promise<void>;
-    consent(decision: "allow" | "deny"): void;
+    consent(decision: "allow" | "deny", mode?: "view" | "control"): void;
     capture(): Promise<void>;
     pause(paused: boolean): void;
     stop(reason: SupportEndReason): void;
@@ -47,8 +47,20 @@ export interface SupportIndicator {
     hide(): void;
 }
 
+/** Typing for the helper, on the screen being shown. */
+export interface SupportInput {
+    readonly available: boolean;
+    /** False when this computer cannot be typed on now; `lost` is called once if it stops being able to. */
+    start(lost: (reason: "hotkey" | "helper-failed") => void): boolean;
+    apply(events: unknown): void;
+    release(): void;
+    stop(): void;
+}
+
 export interface SupportDeps {
-    readonly api: (origin: string) => SupportApi;
+    /** `guest` asks without this app's sign-in: another Polaris, or nobody signed in. */
+    readonly api: (origin: string, guest: boolean) => SupportApi;
+    readonly input: SupportInput;
     readonly stream: (heard: (event: StreamEvent) => void) => SupportStream;
     readonly indicator: SupportIndicator;
     /** The Polaris in use, or null before one is set. */
@@ -73,6 +85,8 @@ interface Live {
     readonly id: string;
     readonly origin: string;
     readonly issuer: string;
+    /** The Polaris in use when it began. */
+    readonly home: string | null;
 }
 
 export class SupportSession {
@@ -87,6 +101,7 @@ export class SupportSession {
     /** Set while Allow waits for the indicator. */
     #allowing = false;
     /** Bumped on every start and end, so an answer for an old session is dropped. */
+    #control = false;
     #turn = 0;
     /** Bumped when the other end leaves, so a prompt is never about somebody already gone. */
     #pairing = 0;
@@ -99,6 +114,8 @@ export class SupportSession {
             code: this.#phase === "waiting" ? this.#code : null,
             instance: this.#instance,
             helper: this.#helper,
+            controllable: this.deps.input.available,
+            control: this.#control,
             message: this.#message,
             screenBlocked: this.deps.screenBlocked(),
             prefill: this.#prefill
@@ -119,6 +136,11 @@ export class SupportSession {
         return this.#live?.origin ?? null;
     }
 
+    /** Whether this app moved to another Polaris since a session began. */
+    get movedAway(): boolean {
+        return this.#live !== null && this.#live.home !== this.deps.server();
+    }
+
     /** A link's code is only filled in: connecting takes a press. */
     prefill(text: string): void {
         this.#prefill = text;
@@ -127,7 +149,9 @@ export class SupportSession {
 
     /** Show a code from this computer. */
     async offer(): Promise<void> {
-        await this.#begin(async (api) => {
+        const home = this.deps.server();
+        if (!home) return this.#say("To show a code of your own, sign in to your Polaris first. Or paste the link your helper sent.");
+        await this.#begin(home, false, async (api) => {
             const issued = await api.code();
             const secret = newSupportSecret();
             return {
@@ -135,34 +159,37 @@ export class SupportSession {
                 ticket: issued.ticket,
                 rendezvous: issued.rendezvous,
                 secret,
+                binding: issued.binding,
                 issuer: "",
                 shown: formatSupportCode({ rendezvous: issued.rendezvous, secret })
             };
         });
     }
 
-    /** Join with the code or link the helper gave. */
+    /** Join with the code or link the helper gave, with or without an account. */
     async enter(typed: string): Promise<void> {
         if (this.active) return;
-        const input = readHelpInput(typed, this.deps.server());
-        if (!input) return this.#say("Type the nine digits your helper gave you, or paste their link.");
-        if (input.kind === "elsewhere") {
-            return this.#say(`That link is for ${input.host}. Open that Polaris here first, then try again.`);
-        }
-        await this.#begin(async (api) => {
+        const home = this.deps.server();
+        const input = readHelpInput(typed, home);
+        if (!input) return this.#say("Type the nine digits your helper gave you, or paste their https link.");
+        const origin = input.origin ?? home;
+        if (!origin) return this.#say("Paste the whole link your helper sent, so Polaris knows where to connect.");
+        const open = async (api: SupportApi) => {
             const redeemed = await api.redeem(input.code.rendezvous);
             return {
                 id: redeemed.sessionId,
                 ticket: redeemed.ticket,
                 rendezvous: input.code.rendezvous,
                 secret: input.code.secret,
+                binding: redeemed.binding,
                 issuer: redeemed.issuerName,
                 shown: null
             };
-        });
+        };
+        await this.#begin(origin, origin !== home, open);
     }
 
-    async allow(): Promise<void> {
+    async allow(mode: "view" | "control" = "view"): Promise<void> {
         const live = this.#live;
         if (this.#phase !== "asking" || !live || this.#allowing) return;
         this.#clearTimer();
@@ -177,8 +204,13 @@ export class SupportSession {
             this.stop("stopped", "Polaris could not show the sharing indicator, so nothing was shared.");
             return;
         }
+        // Never more than was asked here, and only where this computer can be typed on.
+        this.#control = mode === "control" && this.deps.input.available && this.deps.input.start((reason) => {
+            if (turn !== this.#turn) return;
+            this.stop("stopped", reason === "hotkey" ? endedWords("stopped") : "Polaris could not keep typing for your helper, so the session ended.");
+        });
         this.#phase = "sharing";
-        live.stream.consent("allow");
+        live.stream.consent("allow", this.#control ? "control" : "view");
         this.#changed();
         void live.stream.capture().catch(() => this.#captureFailed());
     }
@@ -192,6 +224,7 @@ export class SupportSession {
     pause(paused: boolean): void {
         if (!this.mayCapture || !this.#live) return;
         this.#phase = paused ? "paused" : "sharing";
+        if (paused) this.deps.input.release();
         this.#live.stream.pause(paused);
         this.deps.indicator.pause(paused);
         this.#changed();
@@ -213,28 +246,39 @@ export class SupportSession {
     }
 
     async #begin(
+        origin: string,
+        guest: boolean,
         open: (api: SupportApi) => Promise<{
             id: string;
             ticket: SupportTicket;
             rendezvous: string;
             secret: string;
+            binding: string | undefined;
             issuer: string;
             shown: string | null;
         }>
     ): Promise<void> {
         if (this.active) return;
-        const origin = this.deps.server();
-        if (!origin) return this.#say("Open your Polaris and sign in first, then ask for help from here.");
+        const home = this.deps.server();
         const turn = ++this.#turn;
-        const api = this.deps.api(origin);
+        let api = this.deps.api(origin, guest);
         this.#phase = "starting";
         this.#instance = new URL(origin).host;
         this.#message = null;
         this.#helper = null;
+        this.#control = false;
         this.#prefill = null;
         this.#changed();
         try {
-            const opened = await open(api);
+            let opened;
+            try {
+                opened = await open(api);
+            } catch (caught) {
+                // Signed out on this Polaris: a helper's code still works as a guest.
+                if (guest || !(caught instanceof Error && "signedOut" in caught) || turn !== this.#turn) throw caught;
+                api = this.deps.api(origin, true);
+                opened = await open(api);
+            }
             if (turn !== this.#turn) {
                 // Stopped while the server was answering.
                 await api.end(opened.id).catch(() => undefined);
@@ -243,7 +287,7 @@ export class SupportSession {
             const stream = this.deps.stream((event) => {
                 if (turn === this.#turn) this.#heard(event);
             });
-            this.#live = { api, stream, id: opened.id, origin, issuer: opened.issuer };
+            this.#live = { api, stream, id: opened.id, origin, issuer: opened.issuer, home };
             this.#code = opened.shown;
             this.#phase = "waiting";
             // Counted from here: this computer's clock and the server's may disagree.
@@ -255,7 +299,7 @@ export class SupportSession {
                 secret: opened.secret,
                 rendezvous: opened.rendezvous,
                 session: opened.id,
-                origin,
+                origin: opened.binding ?? origin,
                 ...this.deps.device()
             });
         } catch (caught) {
@@ -284,6 +328,9 @@ export class SupportSession {
                 this.#captureFailed();
                 return;
             case "display":
+                return;
+            case "input":
+                if (this.#control && this.#phase === "sharing") this.deps.input.apply(event.events);
                 return;
         }
     }
@@ -316,6 +363,8 @@ export class SupportSession {
         this.#phase = "ended";
         this.#code = null;
         this.#message = message;
+        this.#control = false;
+        this.deps.input.stop();
         this.deps.indicator.hide();
         if (live) {
             live.stream.stop(reason);

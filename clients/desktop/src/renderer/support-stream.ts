@@ -174,7 +174,7 @@ bridge.onCommand((command) => {
         return;
     }
     if (!wire) return;
-    if (command.type === "consent") wire.consent(command.decision);
+    if (command.type === "consent") wire.consent(command.decision, command.mode);
     else if (command.type === "displays") wire.setDisplays(command.displays);
     else if (command.type === "pause") wire.pause(command.paused);
     else {

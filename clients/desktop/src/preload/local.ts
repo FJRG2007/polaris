@@ -20,6 +20,7 @@ const bridge: PolarisLocal = {
         check: (address) => ipcRenderer.invoke(CHANNELS.connectCheck, address),
         switchTo: (origin) => ipcRenderer.invoke(CHANNELS.connectSwitch, origin),
         close: () => ipcRenderer.invoke(CHANNELS.connectClose),
+        getHelp: () => ipcRenderer.invoke(CHANNELS.connectGetHelp),
         onShown: (listener) => {
             const heard = () => listener();
             ipcRenderer.on(CHANNELS.connectShown, heard);

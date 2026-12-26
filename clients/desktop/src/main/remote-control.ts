@@ -31,6 +31,7 @@ import {
     indicatorHtml,
     parseControlBatch,
     parseControlStart,
+    type ControlInput,
     type ControlStopReason,
     type PixelRect
 } from "@/shared/remote-control";
@@ -70,14 +71,70 @@ export function inputHelperScript(): string {
 export const STOP_ACCELERATOR = "CommandOrControl+Alt+End";
 export const STOP_KEYS = "Ctrl+Alt+End";
 
+/** The helper process and what it holds down, for whoever is allowed to type. */
+export interface InputDriver {
+    apply(events: readonly ControlInput[], screen: PixelRect): void;
+    /** Let go of every key and button still held. */
+    release(screen: PixelRect): void;
+    close(screen: PixelRect): void;
+}
+
+/**
+ * Start typing for a remote controller, with Ctrl+Alt+End held as the way out.
+ * Null when the key cannot be held; `ended` is called once if the key is pressed
+ * or the helper dies.
+ */
+export function startInputDriver(ended: (reason: "hotkey" | "helper-failed") => void, start: SpawnTracker = spawnPowerShell): InputDriver | null {
+    let closed = false;
+    const fail = (reason: "hotkey" | "helper-failed") => {
+        if (!closed) ended(reason);
+    };
+    const releaseKey = holdGlobalKey(STOP_ACCELERATOR, () => fail("hotkey"));
+    if (!releaseKey) return null;
+    const helper = start(inputHelperScript());
+    const lines = createInterface({ input: helper.stdout });
+    lines.on("line", (line) => {
+        if (line.trim() === "failed") fail("helper-failed");
+    });
+    helper.stdin.on("error", () => undefined);
+    helper.once("exit", () => fail("helper-failed"));
+    helper.once("error", () => fail("helper-failed"));
+    const held = new HeldInput();
+    const write = (event: ControlInput, area: PixelRect) => {
+        if (helper.stdin.writable) helper.stdin.write(`${helperLine(event, area)}\n`);
+    };
+    const release = (area: PixelRect) => {
+        for (const up of held.release()) write(up, area);
+    };
+    return {
+        apply(events, area) {
+            if (closed) return;
+            for (const event of events) {
+                held.note(event);
+                write(event, area);
+            }
+        },
+        release,
+        close(area) {
+            if (closed) return;
+            release(area);
+            closed = true;
+            lines.close();
+            releaseKey();
+            helper.stdin.end();
+            setTimeout(() => {
+                if (helper.exitCode === null) helper.kill();
+            }, 2_000).unref?.();
+        }
+    };
+}
+
 interface Control {
     readonly sender: WebContents;
     readonly sourceId: string;
     readonly screen: PixelRect;
-    readonly held: HeldInput;
-    readonly helper: ReturnType<SpawnTracker>;
+    readonly driver: InputDriver;
     readonly indicator: BrowserWindow | null;
-    readonly releaseKey: () => void;
     readonly detach: () => void;
 }
 
@@ -93,22 +150,13 @@ function sharedScreen(): { sourceId: string; rect: PixelRect; dip: Electron.Rect
     return { sourceId: source.id, rect, dip: display.bounds };
 }
 
-function send(control: Control, line: string): void {
-    if (control.helper.stdin.writable) control.helper.stdin.write(`${line}\n`);
-}
-
 /** End control, letting go of everything held first, and tell the page why. */
 export function stopControl(reason: ControlStopReason): void {
     const control = active;
     if (!control) return;
     active = null;
-    for (const up of control.held.release()) send(control, helperLine(up, control.screen));
+    control.driver.close(control.screen);
     control.detach();
-    control.releaseKey();
-    control.helper.stdin.end();
-    setTimeout(() => {
-        if (control.helper.exitCode === null) control.helper.kill();
-    }, 2_000).unref?.();
     if (control.indicator && !control.indicator.isDestroyed()) control.indicator.destroy();
     if (!control.sender.isDestroyed()) control.sender.send(CHANNELS.remoteControlStopped, reason);
 }
@@ -152,19 +200,8 @@ export function startControl(sender: WebContents, raw: unknown, start: SpawnTrac
     const shared = sharedScreen();
     if (!text || !shared || process.platform !== "win32") return false;
     if (active) stopControl("stopped");
-    const releaseKey = holdGlobalKey(STOP_ACCELERATOR, () => stopControl("hotkey"));
-    if (!releaseKey) return false;
-    const helper = start(inputHelperScript());
-    const lines = createInterface({ input: helper.stdout });
-    lines.on("line", (line) => {
-        if (line.trim() === "failed") stopControl("helper-failed");
-    });
-    helper.stdin.on("error", () => undefined);
-    const ended = () => {
-        if (active?.helper === helper) stopControl("helper-failed");
-    };
-    helper.once("exit", ended);
-    helper.once("error", ended);
+    const driver = startInputDriver((reason) => stopControl(reason), start);
+    if (!driver) return false;
     const gone = () => stopControl("stopped");
     const navigated = (_event: unknown, _url: string, isInPlace: boolean, isMainFrame: boolean) => {
         if (isMainFrame && !isInPlace) stopControl("stopped");
@@ -175,12 +212,9 @@ export function startControl(sender: WebContents, raw: unknown, start: SpawnTrac
         sender,
         sourceId: shared.sourceId,
         screen: shared.rect,
-        held: new HeldInput(),
-        helper,
+        driver,
         indicator: showIndicator(text, shared.dip, STOP_KEYS),
-        releaseKey,
         detach: () => {
-            lines.close();
             if (sender.isDestroyed()) return;
             sender.off("destroyed", gone);
             sender.off("did-start-navigation", navigated);
@@ -200,10 +234,7 @@ export function controlInput(sender: WebContents, raw: unknown): boolean {
     }
     const events = parseControlBatch(raw);
     if (!events) return false;
-    for (const event of events) {
-        control.held.note(event);
-        send(control, helperLine(event, control.screen));
-    }
+    control.driver.apply(events, control.screen);
     return true;
 }
 

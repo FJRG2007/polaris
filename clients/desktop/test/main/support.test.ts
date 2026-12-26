@@ -26,9 +26,11 @@ function harness(overrides: { server?: string | null; indicatorShows?: boolean; 
         pause: vi.fn(),
         hide: vi.fn()
     };
+    const input = { available: true, start: vi.fn(() => true), apply: vi.fn(), release: vi.fn(), stop: vi.fn() };
     const views: HelpView[] = [];
     const deps: SupportDeps = {
         api: () => api,
+        input,
         stream: (listener) => {
             heard = listener;
             return stream;
@@ -41,7 +43,7 @@ function harness(overrides: { server?: string | null; indicatorShows?: boolean; 
         ask: vi.fn()
     };
     const session = new SupportSession(deps);
-    return { session, api, stream, indicator, deps, emit: (event: StreamEvent) => heard(event), loseIndicator: () => lost() };
+    return { session, api, stream, indicator, input, deps, emit: (event: StreamEvent) => heard(event), loseIndicator: () => lost() };
 }
 
 async function asked(h: ReturnType<typeof harness>) {
@@ -80,8 +82,9 @@ describe("the code", () => {
         expect(none.session.view().message).toContain("sign in");
         const bad = harness();
         await bad.session.enter("12");
-        await bad.session.enter("https://other.example/h/123456789");
-        expect(bad.session.view().message).toContain("other.example");
+        // A plain http link to another Polaris is not one it connects to.
+        await bad.session.enter("http://other.example/h/123456789");
+        expect(bad.session.view().message).toContain("https link");
         expect(bad.api.redeem).not.toHaveBeenCalled();
     });
 
@@ -135,7 +138,7 @@ describe("consent", () => {
         await asked(h);
         await h.session.allow();
         expect(h.indicator.show.mock.invocationCallOrder[0]).toBeLessThan(h.stream.capture.mock.invocationCallOrder[0]!);
-        expect(h.stream.consent).toHaveBeenCalledWith("allow");
+        expect(h.stream.consent).toHaveBeenCalledWith("allow", "view");
         expect(h.session.mayCapture).toBe(true);
     });
 
@@ -252,7 +255,11 @@ describe("links", () => {
     it("reads codes and links for this Polaris only", () => {
         expect(readHelpInput("polaris://help/polaris.example/123456789", ORIGIN)).toMatchObject({ kind: "code" });
         expect(readHelpInput("https://polaris.example/h/123456789", ORIGIN)).toMatchObject({ kind: "code" });
-        expect(readHelpInput("polaris://help/evil.example/123456789", ORIGIN)).toEqual({ kind: "elsewhere", host: "evil.example" });
+        // Another Polaris is followed over https, and its address is the one shown.
+        expect(readHelpInput("polaris://help/other.example/123456789", ORIGIN)).toMatchObject({ origin: "https://other.example" });
+        expect(readHelpInput("https://other.example/h?i=x.y#123456789", null)).toMatchObject({ origin: "https://other.example", code: { rendezvous: "1234", secret: "56789" } });
+        expect(readHelpInput("http://other.example/h#123456789", ORIGIN)).toBeNull();
+        expect(readHelpInput("https://user@other.example/h#123456789", ORIGIN)).toBeNull();
         expect(readHelpInput("javascript:alert(1)", ORIGIN)).toBeNull();
         expect(helpLinkIn(["app", "polaris://help/polaris.example/123456789"])).toBeTruthy();
         expect(helpLinkIn(["polaris://open?server=x"])).toBeNull();
@@ -268,12 +275,60 @@ describe("the server", () => {
         const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
         expect(url).toBe(`${ORIGIN}/api/apps/remote-desktops/support`);
         expect(init.credentials).toBe("include");
-        expect((init.headers as Record<string, string>)["x-polaris-support"]).toBe("1");
+        expect((init.headers as Record<string, string>)["x-polaris-support"]).toBe("2");
     });
 
     it("turns refusals into sentences", async () => {
         await expect(createSupportApi(ORIGIN, answering(409, { error: "Remote support is off." })).code()).rejects.toThrow("Remote support is off.");
         await expect(createSupportApi(ORIGIN, answering(401, {})).code()).rejects.toThrow("Sign in");
         await expect(createSupportApi(ORIGIN, answering(404, "Not found")).code()).rejects.toThrow("update Polaris");
+    });
+});
+
+describe("with no account, and control", () => {
+    it("takes a helper's link with no Polaris set up, as a guest", async () => {
+        const h = harness({ server: null });
+        const asked: [string, boolean][] = [];
+        (h.deps as { api: SupportDeps["api"]; }).api = (origin, guest) => {
+            asked.push([origin, guest]);
+            return h.api;
+        };
+        await h.session.enter("https://other.example/h#123456789");
+        expect(asked).toEqual([["https://other.example", true]]);
+        expect(h.stream.start).toHaveBeenCalled();
+    });
+
+    it("asks again as a guest when nobody is signed in here", async () => {
+        const h = harness();
+        h.api.redeem.mockRejectedValueOnce(Object.assign(new Error("Sign in"), { name: "SupportRefusal", signedOut: true }));
+        await h.session.enter("123456789");
+        expect(h.api.redeem).toHaveBeenCalledTimes(2);
+        expect(h.session.view().phase).toBe("waiting");
+    });
+
+    it("types only after control was allowed, and lets go on pause and stop", async () => {
+        const h = harness();
+        await asked(h);
+        h.emit({ type: "input", events: [] });
+        expect(h.input.apply).not.toHaveBeenCalled();
+        await h.session.allow("control");
+        expect(h.stream.consent).toHaveBeenCalledWith("allow", "control");
+        h.emit({ type: "input", events: [1] });
+        expect(h.input.apply).toHaveBeenCalledWith([1]);
+        h.session.pause(true);
+        expect(h.input.release).toHaveBeenCalled();
+        h.emit({ type: "input", events: [2] });
+        expect(h.input.apply).toHaveBeenCalledTimes(1);
+        h.session.stop();
+        expect(h.input.stop).toHaveBeenCalled();
+    });
+
+    it("never types when only viewing was allowed", async () => {
+        const h = harness();
+        await asked(h);
+        await h.session.allow("view");
+        h.emit({ type: "input", events: [1] });
+        expect(h.input.start).not.toHaveBeenCalled();
+        expect(h.input.apply).not.toHaveBeenCalled();
     });
 });

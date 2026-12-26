@@ -107,6 +107,7 @@ import { launcherQuery } from "@/shared/launcher";
 import { clearClipboardHistory, followClipboardKeep, launcherStatus, recordLauncherKey, setLauncherBinding, showLauncher } from "./launcher";
 import { APP_SETTING_FEATURES, appKeyPressSchema, appOverlayGameChangeSchema, readAppSettingChange, type AppSettingChange } from "@polaris/core/app-settings";
 import { bindingFromPress } from "@/shared/launcher-hotkey";
+import { openHelp } from "./support/electron";
 
 export interface IpcHost extends PushHost {
     /** Start signing the main window in through the system browser. */
@@ -1082,6 +1083,9 @@ export function registerIpc(host: IpcHost): void {
     });
     ipcMain.handle(CHANNELS.connectClose, (event) => {
         if (from(event, "connect")) host.closeConnect();
+    });
+    ipcMain.handle(CHANNELS.connectGetHelp, (event) => {
+        if (from(event, "connect")) openHelp();
     });
 
     ipcMain.handle(CHANNELS.keyState, (event) => (from(event, "api-key") ? keyFormState() : null));
