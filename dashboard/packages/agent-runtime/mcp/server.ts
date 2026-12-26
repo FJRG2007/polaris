@@ -46,6 +46,7 @@ import {
   ListPullRequestReviewsTool,
   ResolveReviewThreadTool,
 } from "./reviewComments.ts";
+import { ReportSecurityFindingsTool } from "./securityFindings.ts";
 import { RunScannersTool } from "./scan.ts";
 import { SelectModeTool } from "./selectMode.ts";
 import { addTools, type PolarisTool } from "./shared.ts";
@@ -168,6 +169,7 @@ function buildCommonTools(ctx: ToolContext, outputSchema?: JsonSchema): PolarisT
     UploadFileTool(ctx),
     // read-only and shell-free, so offered whatever the shell permission is
     RunScannersTool(ctx),
+    ReportSecurityFindingsTool(ctx),
   ];
 
   // cross-repo tools only surface on --xrepo runs (keeps the single-repo tool

@@ -3,6 +3,7 @@
 export const CODE_REVIEW_PAGES = [
     "overview",
     "pulls",
+    "security",
     "repositories",
     "runs",
     "orchestration",
