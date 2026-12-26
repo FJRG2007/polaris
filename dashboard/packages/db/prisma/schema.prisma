@@ -14657,6 +14657,8 @@ model Camera {
     /// An ONVIF preset to point a pan-tilt camera at when it goes private, for
     /// cameras with no privacy mode of their own. Null sends nothing.
     privacyPreset    String?
+    /// The preset to return to when privacy goes off. Null leaves it where it is.
+    publicPreset     String?
     /// SHA-256 fingerprint of the certificate the camera's own control API
     /// presented on the first privacy call; later calls must present the same.
     controlPin       String?
@@ -14706,7 +14708,8 @@ model CameraEvent {
     id        String    @id @default(uuid(7)) @db.Uuid
     cameraId  String    @db.Uuid
     at        DateTime  @default(now())
-    /// motion | person | vehicle | animal | package | face | offline | tamper -
+    /// motion | person | vehicle | animal | package | face | offline | tamper |
+    /// certificate (a camera's new certificate was taken) -
     /// what was seen, at the most specific stage that ran.
     kind      String
     /// Who or what, when the stage that ran can say: the name of a known face,

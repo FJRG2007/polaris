@@ -204,8 +204,8 @@ describe("the fixture", () => {
             }
         };
         expect(auto.definitionSchema.safeParse(added).success).toBe(true);
-        // Camera privacy is newer than the fixture too; its step is kept whole below.
-        expect(new Set([...EVERYTHING.actions.map((node) => node.kind), "privacy"])).toEqual(
+        // Camera privacy and turning are newer than the fixture too.
+        expect(new Set([...EVERYTHING.actions.map((node) => node.kind), "privacy", "move"])).toEqual(
             new Set(auto.STEP_KINDS)
         );
     });
