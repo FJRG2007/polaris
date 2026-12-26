@@ -1252,10 +1252,10 @@ function everyPlacesAction(): AppDeckAction[] {
             read: {
                 tool: "places_scenes",
                 input: () => ({}),
-                pick: (structured, options) => {
+                pick: (structured, _locale, options) => {
                     const parsed = sceneRows.safeParse(structured);
                     const row = parsed.success
-                        ? parsed.data.scenes.find((each) => each.id === options.scene)
+                        ? parsed.data.scenes.find((each) => each.id === options?.scene)
                         : undefined;
                     if (!row) return { tone: "idle" as const, icon: "play" };
                     return row.active

@@ -141,7 +141,10 @@ export function createScenes(ports: ScenePorts) {
             const calls: string[] = [];
             for (const step of graphs.flatMap(placeSteps)) {
                 if (step.type === DEVICE_NODE) {
-                    const block = step.config as unknown as Parameters<typeof auto.deviceTargets>[0];
+                    const block = { ...step.config, kind: "device" } as unknown as Extract<
+                        auto.Step,
+                        { kind: "device" }
+                    >;
                     const scope = await ports.scope(installedAppId, step.config.placeId);
                     const resolved = auto.resolveTargets(block, scope);
                     for (const id of auto.deviceTargets(resolved)) devices.add(id);

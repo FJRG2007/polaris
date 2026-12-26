@@ -451,8 +451,8 @@ function Loaded({
         draft.change((current) => withList(current, { ...flow, ...change }), { group: true });
     const hasManual = graph.nodes.some((node) => node.type === "core.manual");
     // Offered where there is something to press: run by hand, with a Places step.
-    const sceneable = hasManual && graph.nodes.some((node) => SCENE_STEPS.includes(node.type));
-    const saved = useMemo(
+    const sceneable = hasManual && graph.nodes.some((node) => (detail.sceneSteps ?? []).includes(node.type));
+    const storedScene = useMemo(
         () =>
             detail.sceneIcon === null
                 ? null
@@ -462,8 +462,8 @@ function Loaded({
                   }),
         [detail.sceneIcon, detail.sceneColor]
     );
-    const [scene, setScene] = useState(saved);
-    useEffect(() => setScene(saved), [saved]);
+    const [scene, setScene] = useState(storedScene);
+    useEffect(() => setScene(storedScene), [storedScene]);
     /** Shown before the answer, put back when it is refused. */
     const markScene = async (next: core.Scene | null): Promise<void> => {
         const before = scene;
@@ -1347,16 +1347,13 @@ function ComparisonList({ comparison }: { comparison: VersionComparison }) {
     );
 }
 
-/** The steps a scene can undo: the ones that work Places devices and cameras. */
-const SCENE_STEPS = ["home.action.device", "home.action.privacy", "home.action.run"];
-
 const SCENE_ICON_SHAPES = {
     sparkles: Sparkles,
     film: Film,
     moon: Moon,
     sun: Sun,
     bed: BedDouble,
-    home: House,
+    house: House,
     party: PartyPopper,
     coffee: Coffee
 } as const;
