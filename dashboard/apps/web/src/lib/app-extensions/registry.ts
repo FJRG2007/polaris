@@ -9,6 +9,7 @@
  * Server-only.
  */
 
+import type { PartyMatchFacts } from "@/lib/app-extensions/types";
 import type { GamePlayerJoinFrom } from "@/lib/chat/game-server-card";
 import type { ServerNode as AutomationServerNode } from "@/lib/automations/types";
 import { bundleClientUrl, withBundleSlot } from "@/lib/app-bundles/code";
@@ -421,6 +422,18 @@ export async function gameServerCardFacts(
 ): Promise<GameServerCardFacts | null> {
     for (const extension of extensions()) {
         const facts = await extension.gameServerCard?.(ownerId, installedAppId);
+        if (facts) return facts;
+    }
+    return null;
+}
+
+/** One open party match, from whichever app runs it, or null once it ended. */
+export async function partyMatchFacts(
+    code: string,
+    locale: Locale
+): Promise<PartyMatchFacts | null> {
+    for (const extension of extensions()) {
+        const facts = await extension.partyMatch?.(code, locale);
         if (facts) return facts;
     }
     return null;
