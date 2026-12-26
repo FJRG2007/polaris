@@ -1,5 +1,5 @@
 -- CreateTable
-CREATE TABLE "PlaceDeviceOrder" (
+CREATE TABLE IF NOT EXISTS "PlaceDeviceOrder" (
     "userId" UUID NOT NULL,
     "installedAppId" UUID NOT NULL,
     "placeId" UUID NOT NULL,
@@ -10,13 +10,15 @@ CREATE TABLE "PlaceDeviceOrder" (
 );
 
 -- CreateIndex
-CREATE INDEX "PlaceDeviceOrder_installedAppId_idx" ON "PlaceDeviceOrder"("installedAppId");
+CREATE INDEX IF NOT EXISTS "PlaceDeviceOrder_installedAppId_idx" ON "PlaceDeviceOrder"("installedAppId");
 
 -- CreateIndex
-CREATE INDEX "PlaceDeviceOrder_placeId_idx" ON "PlaceDeviceOrder"("placeId");
+CREATE INDEX IF NOT EXISTS "PlaceDeviceOrder_placeId_idx" ON "PlaceDeviceOrder"("placeId");
 
 -- AddForeignKey
+ALTER TABLE "PlaceDeviceOrder" DROP CONSTRAINT IF EXISTS "PlaceDeviceOrder_userId_fkey";
 ALTER TABLE "PlaceDeviceOrder" ADD CONSTRAINT "PlaceDeviceOrder_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "PlaceDeviceOrder" DROP CONSTRAINT IF EXISTS "PlaceDeviceOrder_placeId_fkey";
 ALTER TABLE "PlaceDeviceOrder" ADD CONSTRAINT "PlaceDeviceOrder_placeId_fkey" FOREIGN KEY ("placeId") REFERENCES "Place"("id") ON DELETE CASCADE ON UPDATE CASCADE;

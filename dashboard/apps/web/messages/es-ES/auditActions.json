@@ -14,6 +14,8 @@
     "access.changed": "Cambió quién tiene acceso",
     "access.linkAudience": "Cambió para quién está abierto un enlace",
     "access.linked": "Vinculó el acceso a otro elemento",
+    "access.limit.lift": "Quitó un límite de acceso",
+    "access.limit.set": "Limitó el acceso a parte de una app",
     "access.revoked": "Retiró el acceso a alguien",
     "access.shared": "Compartió el acceso",
     "account.*.approved": "Aprobó una solicitud de acceso ({what})",
