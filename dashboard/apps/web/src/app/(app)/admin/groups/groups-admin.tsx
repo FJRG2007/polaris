@@ -390,7 +390,7 @@ function GroupDialog({
 
     return (
         <Dialog open onOpenChange={(next) => !next && onClose()}>
-            <DialogContent className="max-h-[90dvh] max-w-md overflow-y-auto">
+            <DialogContent className="max-h-[90dvh] max-w-md overflow-y-auto overscroll-contain">
                 <DialogHeader>
                     {/* Padded on the right so a long name does not run under the
                         dialog's own close button. */}
