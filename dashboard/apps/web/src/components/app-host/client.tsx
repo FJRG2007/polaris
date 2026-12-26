@@ -19,6 +19,7 @@
  * docs/i18n.md.
  */
 
+import { PartyInviteButton } from "@/components/party-invite-button";
 import { useAppUrl } from "@/components/app-url";
 import dynamic from "next/dynamic";
 import type { ComponentProps } from "react";
@@ -394,6 +395,7 @@ export const clientHost = {
         discard: discardAppAction
     },
     pagedPicker: { PagedPicker },
+    partyInvite: { PartyInviteButton },
     polar: { usePolarAllowed },
     qrCode: { QRCodeSVG },
     qrScan: { QrScanPanel },

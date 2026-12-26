@@ -13,14 +13,21 @@
 
 import { activityIdIn } from "./activity-card";
 import { gameInviteIn, gameServerIdIn } from "./game-server-card";
+import { partyInviteIn } from "./party-invite-card";
 
 /** Whether a message with this body is a private invitation, never forwarded. */
 export function isPrivateInvitation(body: string): boolean {
-    return gameInviteIn(body) !== null || gameServerIdIn(body) !== null || activityIdIn(body) !== null;
+    return (
+        gameInviteIn(body) !== null ||
+        gameServerIdIn(body) !== null ||
+        activityIdIn(body) !== null ||
+        partyInviteIn(body) !== null
+    );
 }
 
 /** Why a message may never be forwarded; each has its own sentence (`errors.<reason>NotForwarded`). */
-export type ForwardBlock = "invitation" | "liveLocation" | "locationRequest" | "notice" | "interactive";
+export type ForwardBlock =
+    "invitation" | "liveLocation" | "locationRequest" | "notice" | "interactive";
 
 /**
  * Why a message may never be forwarded, or null when nothing about it forbids
