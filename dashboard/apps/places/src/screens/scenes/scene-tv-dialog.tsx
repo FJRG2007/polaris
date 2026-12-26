@@ -164,7 +164,7 @@ export function SceneTvDialog({ scene, onClose }: { scene: SceneView; onClose: (
                         </>
                     )}
                     {error ? (
-                        <p role="alert" className="text-sm text-destructive">
+                        <p role="alert" className="text-sm text-danger-ink">
                             {error}
                         </p>
                     ) : null}

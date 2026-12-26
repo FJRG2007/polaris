@@ -807,6 +807,7 @@
     "places.room.delete": "Deleted a room",
     "places.scene.activate": "Turned a scene on",
     "places.scene.deactivate": "Turned a scene off",
+    "places.scene.tv": "Changed what a scene plays on a TV",
     "places.room.update": "Changed a room",
     "polar.access.update": "Changed who can use Polar",
     "polar.code.update": "Changed Polar's code access",
