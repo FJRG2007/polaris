@@ -1237,7 +1237,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "A background run failed",
         description: "An agent run started by a trigger or from Polaris failed.",
         level: "danger",
-        target: "/automations/code-review/runs",
+        target: "/polar/code-review/runs",
         defaults: { inapp: true, email: false }
     },
     {
@@ -1247,7 +1247,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         description:
             "An agent run started by a trigger or from Polaris finished without a problem.",
         level: "success",
-        target: "/automations/code-review/runs",
+        target: "/polar/code-review/runs",
         // Off: a trigger fires on every pull request, and a bell row for each one
         // that went fine is noise. The run is still listed under Agents.
         defaults: { inapp: false, email: false }

@@ -34,6 +34,7 @@ import {
 import * as words from "./filter-words";
 import { GroupCard, StepCard, TriggerCard } from "./filter-cards";
 import { FilterExplain } from "./filter-explain";
+import { FilterReach } from "./filter-reach";
 
 /** A filter while it is being edited: the input the server takes. */
 export interface FilterDraft {
@@ -41,6 +42,8 @@ export interface FilterDraft {
     readonly enabled: boolean;
     readonly definition: core.MailFilterDefinition;
     readonly applyToExisting: boolean;
+    /** Which of the owner's mailboxes it also runs on; absent is this one only. */
+    readonly reach?: core.MailFilterReach;
 }
 
 /** A complaint at a place in the draft. */
@@ -63,7 +66,8 @@ const UNFINISHED = new Set([
     "Choose where to send it",
     "A group needs a condition",
     "Add something to match on",
-    "Say what should happen"
+    "Say what should happen",
+    "Pick the mailboxes"
 ]);
 
 /** What `rules.ts` refuses a forward with, as the catalog's key for it. */
@@ -82,7 +86,8 @@ function snapshot(draft: FilterDraft): string {
         name: core.normalizeMailName(draft.name),
         enabled: draft.enabled,
         definition: draft.definition,
-        applyToExisting: draft.applyToExisting
+        applyToExisting: draft.applyToExisting,
+        reach: draft.reach ?? core.MAIL_FILTER_HOME_ONLY
     });
 }
 
@@ -91,6 +96,7 @@ export function draftOf(rule: MailRuleView): FilterDraft {
         name: rule.name,
         enabled: rule.enabled,
         definition: rule.definition,
+        reach: rule.reach,
         // Off when an existing filter is opened, as in Gmail: a change to a
         // filter is not a request to run it over the inbox again. Turning it on
         // is something to save on its own.
@@ -108,6 +114,7 @@ export function FilterEditor({
     mailboxAddresses,
     serverIssues,
     serverError,
+    otherMailboxes = [],
     onSave,
     onClose
 }: {
@@ -125,6 +132,8 @@ export function FilterEditor({
     /** What the server said about the last save, when it refused it. */
     serverIssues: readonly FilterIssue[];
     serverError: string;
+    /** The owner's other mailboxes on this shelf, which the filter can also run on. */
+    otherMailboxes?: readonly { readonly id: string; readonly address: string }[];
     onSave: (draft: FilterDraft) => void;
     onClose: () => void;
 }) {
@@ -161,6 +170,11 @@ export function FilterEditor({
                   : FORWARD_UNVERIFIED;
             if (message) found.push({ path, message });
         });
+        const reachIssue = core.mailFilterReachIssue({
+            reach: draft.reach ?? core.MAIL_FILTER_HOME_ONLY,
+            definition: draft.definition
+        });
+        if (reachIssue) found.push({ path: ["reach"], message: reachIssue });
         return found;
     }, [draft, forwardTargets, mailboxAddresses]);
 
@@ -508,6 +522,13 @@ export function FilterEditor({
                         {t("rules.save")}
                     </Button>
                 </div>
+
+                <FilterReach
+                    reach={draft.reach ?? core.MAIL_FILTER_HOME_ONLY}
+                    portable={core.mailFilterIsPortable(draft.definition)}
+                    others={otherMailboxes}
+                    onChange={(reach) => edit((current) => ({ ...current, reach }))}
+                />
 
                 {draft.enabled ? (
                     <label className={cn(settingType.body, "flex min-w-0 items-start gap-2")}>

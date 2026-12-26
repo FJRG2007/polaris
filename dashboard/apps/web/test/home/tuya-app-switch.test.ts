@@ -123,6 +123,7 @@ vi.mock("@polaris/db", () => ({
     Prisma: { DbNull: null },
     prisma: {
         setting: { findUnique: async () => null, deleteMany: async () => ({ count: 0 }) },
+        userBadgeSeen: { deleteMany: async () => ({ count: 0 }) },
         placeDeviceAccount: {
             findFirst: async ({ where }: { where: Row }) => {
                 const row = tables.accounts.find((each) => matches(each, where));

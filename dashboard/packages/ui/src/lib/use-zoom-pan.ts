@@ -74,6 +74,9 @@ export interface ZoomPanOptions {
      * also a trackpad pinch) still zooms. Keep the function stable.
      */
     readonly plainWheel?: () => boolean;
+    /** Whether a double press or double tap zooms (the default). Off where the
+     *  picture has controls on it that are pressed twice in a row. */
+    readonly doubleToZoom?: boolean;
 }
 
 export interface ZoomPan {
@@ -123,6 +126,7 @@ export function useZoomPan(options: ZoomPanOptions = {}): ZoomPan {
     const idleTouch = options.idleTouchAction ?? "none";
     const looseAtFit = options.looseAtFit === true;
     const plainWheel = options.plainWheel;
+    const doubleToZoom = options.doubleToZoom !== false;
     const [zoom, setZoom] = useState<Zoom>(geometry.NO_ZOOM);
     const live = useRef<Zoom>(geometry.NO_ZOOM);
     const frame = useRef<HTMLElement | null>(null);
@@ -328,7 +332,7 @@ export function useZoomPan(options: ZoomPanOptions = {}): ZoomPan {
             if (!event) pointers.current.clear();
             else pointers.current.delete(event.pointerId);
             const pressed = tap.current;
-            if (event && event.pointerType === "touch" && pressed && !pressed.moved) {
+            if (doubleToZoom && event?.pointerType === "touch" && pressed && !pressed.moved) {
                 const now = performance.now();
                 const before = lastTap.current;
                 if (
@@ -349,7 +353,7 @@ export function useZoomPan(options: ZoomPanOptions = {}): ZoomPan {
                 settle();
             }
         },
-        [settle, toggleAt, pointAt]
+        [settle, toggleAt, pointAt, doubleToZoom]
     );
 
     const zoomIn = useCallback(
@@ -386,7 +390,7 @@ export function useZoomPan(options: ZoomPanOptions = {}): ZoomPan {
             // way out has to be as easy as the way in. A double-tap already did
             // it, and the browser may follow that with a dblclick of its own.
             onDoubleClick: (event) => {
-                if (performance.now() - toggledAt.current < 500) return;
+                if (!doubleToZoom || performance.now() - toggledAt.current < 500) return;
                 measureFrame();
                 toggleAt(pointAt(event));
             },

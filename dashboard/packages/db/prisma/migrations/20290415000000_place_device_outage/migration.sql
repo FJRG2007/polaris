@@ -1,0 +1,4 @@
+-- AlterTable
+ALTER TABLE "PlaceDevice" ADD COLUMN IF NOT EXISTS "offlineSince" TIMESTAMP(3),
+ADD COLUMN IF NOT EXISTS "offlineReportedAt" TIMESTAMP(3),
+ADD COLUMN IF NOT EXISTS "backSince" TIMESTAMP(3);

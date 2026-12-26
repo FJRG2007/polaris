@@ -42,6 +42,7 @@ import * as files from "@/lib/agents/session-files";
 import * as artifacts from "@/lib/agents/session-artifacts";
 import * as preview from "@/lib/agents/session-preview";
 import * as history from "@/lib/agents/session-history";
+import { OUT_OF_CREDITS_REASON } from "@/lib/agents/out-of-credits";
 import * as rotation from "@/lib/agents/account-rotation";
 import { appBaseUrl } from "@/lib/domain-service";
 import { safeChangePath } from "@/lib/agents/session-changes";
@@ -1304,6 +1305,8 @@ export interface SessionAccountChoice {
     readonly name: string;
     /** Until when it is at its limit or refused, ISO, or null when ready. */
     readonly coolingUntil: string | null;
+    /** Cooling because it cannot pay, not because of a limit. */
+    readonly outOfCredits: boolean;
 }
 
 /** The accounts a running session could move to, and the one it is on. */
@@ -1322,6 +1325,7 @@ export async function sessionAccountsAction(
         accounts: found.accounts.map((account) => ({
             id: account.id,
             name: account.name,
+            outOfCredits: account.coolingReason === OUT_OF_CREDITS_REASON,
             coolingUntil:
                 account.coolingUntil && account.coolingUntil > now ? new Date(account.coolingUntil).toISOString() : null
         }))

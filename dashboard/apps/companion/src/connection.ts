@@ -173,12 +173,13 @@ export class Connection {
     async run(
         action: string,
         options: Record<string, unknown>,
-        step?: number
+        step?: number,
+        on?: boolean
     ): Promise<RunResult | null> {
         const credentials = this.credentials;
         if (!credentials || this.current.phase === "unauthorized") return null;
         try {
-            const result = await this.client.run(credentials, action, options, step);
+            const result = await this.client.run(credentials, action, options, step, false, on);
             if (this.current.phase !== "online") this.#set({ phase: "online" });
             if (!result.ok) this.host.log("info", `Polaris refused ${action}: ${result.message}`);
             return result;

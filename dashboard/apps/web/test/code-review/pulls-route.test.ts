@@ -27,11 +27,11 @@ vi.mock("@/lib/agents/agent-pause", () => ({ readAgentPause: async () => null })
 vi.mock("@/lib/agents/agent-repo-service", () => ({ listAgentRepos: async () => [] }));
 vi.mock("@/lib/polar/shelf", () => ({ polarShelfOrg: async () => null, polarScope: () => ({}) }));
 vi.mock("@/lib/i18n/request", () => ({ getTranslations: async () => (key: string) => key }));
-vi.mock("@/app/(app)/automations/code-review/runs/runs-view", () => ({ RunsView: () => null }));
+vi.mock("@/app/(app)/polar/code-review/runs/runs-view", () => ({ RunsView: () => null }));
 
 import { GET } from "@/app/api/code-review/pulls/route";
-import AgentRunsPage from "@/app/(app)/automations/code-review/runs/page";
-import { RunsView } from "@/app/(app)/automations/code-review/runs/runs-view";
+import AgentRunsPage from "@/app/(app)/polar/code-review/runs/page";
+import { RunsView } from "@/app/(app)/polar/code-review/runs/runs-view";
 
 const ID = "4f0c1c6e-6f0e-4d2a-9a51-2a3f1f6c9d10";
 const ask = (pulls: string) =>

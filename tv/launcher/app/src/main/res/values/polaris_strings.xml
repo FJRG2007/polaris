@@ -58,7 +58,10 @@
     <string name="update_mismatch">The download did not match its checksum, so nothing was installed.</string>
     <string name="update_refused">That build is not newer than this one, so nothing was installed.</string>
     <string name="update_failed">The update did not finish: %1$s</string>
-    <string name="update_notice">Polaris TV %1$s is ready. Install it from Launcher settings, Updates.</string>
+    <string name="update_pill_available">Update available</string>
+    <string name="update_pill_install">Install update</string>
+    <string name="update_pill_updating">Updating...</string>
+    <string name="update_done">Polaris TV updated to %1$s.</string>
     <string name="update_not_connected">Polaris TV %1$s. Connect this TV to your Polaris under Polaris account to update it from there.</string>
     <string name="update_why_release_mismatch">the release on your Polaris did not match its checksum.</string>
     <string name="update_why_release_too_large">the release is larger than your Polaris accepts.</string>

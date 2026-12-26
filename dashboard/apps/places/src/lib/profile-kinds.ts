@@ -28,7 +28,7 @@ import type { PlacesTranslator } from "./i18n";
 import { englishPlaces as en, type PlacesKey } from "../../messages";
 
 /** The kinds that carry a profile. */
-export const PROFILE_KINDS = ["machine", "equipment", "tv"] as const;
+export const PROFILE_KINDS = ["machine", "equipment", "tv", "speaker"] as const;
 export type ProfileKind = (typeof PROFILE_KINDS)[number];
 
 export function isProfileKind(kind: string): kind is ProfileKind {
