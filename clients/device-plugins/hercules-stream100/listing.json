@@ -3,6 +3,10 @@
     "pictureSource": "https://www.hercules.com/en/product/stream-100",
     "releases": [
         {
+            "version": "0.1.50",
+            "notes": "No more line across the screen: the controller now draws only three short marks between the buttons, in the color of what is behind them, and no frame around the bottom of the screen."
+        },
+        {
             "version": "0.1.49",
             "notes": "A knob can control a Polaris device: a TV's volume, an air conditioner's temperature, a light's brightness and more. Turn it to change the value, press it to switch or mute, and the screen shows where it is. Needs the latest Polaris on this computer and on the server."
         },
