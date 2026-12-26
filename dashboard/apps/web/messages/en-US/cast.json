@@ -83,11 +83,19 @@
             "tooMany": "Too many at once. Stop one and try again.",
             "cannotRead": "Polaris could not read this file.",
             "cannotShow": "A TV cannot show this kind of file.",
-            "noCallServer": "The call server is not answering, so the screen cannot be shared.",
+            "noCallServer": "The call server is not answering. Try again.",
             "notNow": "That is not possible right now.",
             "gone": "That is no longer on the TV.",
             "tooLarge": "This file is over 2 GB.",
-            "failed": "Could not send it. Try again."
+            "failed": "Could not send it. Try again.",
+            "notInCall": "Join the call first, then put it on the TV."
+        },
+        "meeting": {
+            "title": "Call",
+            "joining": "Joining the call...",
+            "alone": "Nobody else is in the call yet.",
+            "reconnecting": "Reconnecting...",
+            "screenOf": "{name}'s screen"
         },
         "presenter": {
             "open": "Presenter view",

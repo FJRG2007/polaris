@@ -15,6 +15,8 @@ import { prisma } from "@polaris/db";
 import { createHmac } from "node:crypto";
 import { loadEnv } from "@polaris/config";
 import type { CastSource } from "@/lib/cast/grant";
+import { tvIdentity, type RoomLayout } from "./room";
+import { roomEncrypted, roomSeat } from "./room-seat";
 import { readSource } from "@/lib/cast/cast-service";
 import { tvTakesShows } from "@/lib/tv/version-order";
 import { connectedTvWhere } from "@/lib/tv/preferences";
@@ -22,7 +24,7 @@ import { AccessToken, TrackSource } from "livekit-server-sdk";
 import { showMedia, TV_PREFIX } from "./media";
 import { mimeForName } from "@/lib/mime";
 import { readUpload, removeUpload, sweepTvUploads } from "./uploads";
-import { callServer, type CallServerEndpoint } from "@/lib/chat/call-server";
+import { applyToSeat, callServer, type CallServerEndpoint } from "@/lib/chat/call-server";
 import { OPEN_TICKET_MS, signTicket, verifyTicket, type TicketUse } from "./ticket";
 import {
     ShowRegistry,
@@ -39,6 +41,7 @@ export type ShowRefusalCode =
     | "cannotRead"
     | "cannotShow"
     | "noCallServer"
+    | "notInCall"
     | "notNow"
     | "gone";
 
@@ -55,6 +58,13 @@ if (!shared.polarisTvShows) void sweepTvUploads().catch(() => undefined);
 export const tvShows = (shared.polarisTvShows ??= new ShowRegistry((show) => {
     if (show.content.kind === "file" && show.content.source.kind === "upload") {
         void removeUpload(show.content.source.id);
+    }
+    // A connection to a call outlives its ticket, so it is closed from here
+    // rather than left to the page.
+    if (show.content.kind === "meeting") {
+        void applyToSeat(show.content.meetingId, tvIdentity(show.id), { kind: "remove" }).catch(
+            () => false
+        );
     }
 }));
 
@@ -109,6 +119,9 @@ export interface ShowView {
     readonly reason: Show["reason"];
     readonly page: number | null;
     readonly pages: number | null;
+    /** The call on the TV, and how it is laid out; null for anything else. */
+    readonly meetingId: string | null;
+    readonly layout: RoomLayout | null;
     readonly media: ShowMedia | null;
     readonly step: number | null;
     /** Controls the TV has not collected and applied yet. */
@@ -124,13 +137,15 @@ export function showView(show: Show): ShowView {
         deviceId: `${TV_PREFIX}${show.keyId}`,
         deviceName: show.tvName,
         title: show.title,
-        live: show.content.kind === "screen",
+        live: show.content.kind !== "file",
         state: show.state,
         allowed: showCommands(show),
         kind: show.content.kind,
         reason: show.reason,
         page: show.page,
         pages: show.pages,
+        meetingId: show.content.kind === "meeting" ? show.content.meetingId : null,
+        layout: show.content.kind === "meeting" ? show.layout : null,
         media: show.content.kind === "file" ? show.content.media : null,
         step: show.step,
         pending: show.pending.length,
@@ -266,6 +281,65 @@ export async function shareScreen(input: {
     return { session, call: await screenTicket(endpoint, show, "sender") };
 }
 
+/** Puts a call the person is in on one of their TVs. */
+export async function showMeeting(input: {
+    readonly userId: string;
+    readonly keyId: string;
+    readonly meetingId: string;
+    /** What it is called where the meeting has no name of its own. */
+    readonly fallbackTitle: string;
+}): Promise<ShowView> {
+    const tv = await ownTv(input.userId, input.keyId);
+    const seat = await roomSeat(input.userId, input.meetingId);
+    if (!seat) throw new ShowRefusal("notInCall");
+    if (!(await callServer())) throw new ShowRefusal("noCallServer");
+    return put(input.userId, tv, seat.title || input.fallbackTitle, {
+        kind: "meeting",
+        meetingId: input.meetingId
+    });
+}
+
+export interface RoomTicket {
+    readonly url: string;
+    readonly token: string;
+    /** The room's name, which the call's key exchange is bound to. */
+    readonly room: string;
+    readonly encrypted: boolean;
+}
+
+/**
+ * The TV's connection to a call: it receives, and publishes nothing but its own
+ * public key for the call's encryption. Only for a show already checked.
+ */
+export async function meetingTicket(
+    endpoint: CallServerEndpoint,
+    show: Show
+): Promise<RoomTicket | null> {
+    if (show.content.kind !== "meeting") return null;
+    const room = show.content.meetingId;
+    const token = new AccessToken(endpoint.apiKey, endpoint.apiSecret, {
+        identity: tvIdentity(show.id),
+        name: show.tvName,
+        // Only long enough to connect: a rejoin asks for another, so a copy of
+        // this one is no way back into the call.
+        ttl: "1m"
+    });
+    token.addGrant({
+        room,
+        roomJoin: true,
+        canPublish: false,
+        canSubscribe: true,
+        canPublishData: false,
+        canUpdateOwnMetadata: true
+    });
+    return {
+        url: endpoint.url,
+        token: await token.toJwt(),
+        room,
+        encrypted: await roomEncrypted(room)
+    };
+}
+
 export function controlShow(userId: string, id: string, command: ShowCommand): ShowView {
     const show = tvShows.get(id);
     if (!show || show.userId !== userId) throw new ShowRefusal("gone");
@@ -293,12 +367,22 @@ function cookieOf(request: Request, name: string): string | null {
     return null;
 }
 
+/** Whether a running show may go on: its TV still connected and, for a call, its
+ *  sender still in it. Ends it otherwise. */
+async function stillAllowed(show: Show): Promise<boolean> {
+    if (!(await tvStillConnected(show))) return false;
+    if (show.content.kind !== "meeting") return true;
+    if (await roomSeat(show.userId, show.content.meetingId)) return true;
+    tvShows.finish(show);
+    return false;
+}
+
 /** The running show this request's cookie is for, or null. */
 export async function viewedShow(request: Request): Promise<Show | null> {
     const held = verifyTicket(cookieOf(request, VIEW_COOKIE) ?? "", "view", ticketKey());
     if (!held) return null;
     const show = tvShows.live(held.show, held.tv);
-    return show && (await tvStillConnected(show)) ? show : null;
+    return show && (await stillAllowed(show)) ? show : null;
 }
 
 /** Exchanges the ticket in the TV's address for its cookie, once. */
@@ -311,7 +395,7 @@ export async function openShow(
     if (!held) return null;
     // Checked before the ticket is spent, so a database hiccup does not waste it.
     const waiting = tvShows.live(held.show, held.tv);
-    if (!waiting || !(await tvStillConnected(waiting))) return null;
+    if (!waiting || !(await stillAllowed(waiting))) return null;
     const show = tvShows.claim(held.show, held.tv);
     if (!show) return null;
     const view = signTicket({ show: show.id, tv: show.keyId, until: show.until }, "view", ticketKey());

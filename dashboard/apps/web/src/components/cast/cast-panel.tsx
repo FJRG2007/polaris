@@ -12,6 +12,7 @@
  * (`lib/cast/cast-service`, `lib/tv/show/service`).
  */
 
+import type { RoomLayout } from "@/lib/tv/show/room";
 import type { ShowableSource } from "@/lib/tv/show/media";
 import type { ShowKind, ShowMedia, ShowReason, ShowCommandName } from "@/lib/tv/show/shows";
 import { useCallback, useEffect, useState } from "react";
@@ -55,6 +56,9 @@ export interface CastSession {
     reason?: ShowReason | null;
     page?: number | null;
     pages?: number | null;
+    /** Set while a call is on the TV. */
+    meetingId?: string | null;
+    layout?: RoomLayout | null;
     media?: ShowMedia | null;
     step?: number | null;
     pending?: number;

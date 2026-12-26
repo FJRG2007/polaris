@@ -3480,5 +3480,23 @@
         "helperFailed": "El control se detuvo porque este equipo no pudo recibir la entrada.",
         "stopKeyTaken": "No se pudo iniciar el control porque otra aplicación usa {keys}. Ciérrala y vuelve a intentarlo.",
         "failed": "No se pudo iniciar el control. Inténtalo de nuevo."
+    },
+    "roomTv": {
+        "join": "Unirse desde la TV de la sala",
+        "onTv": "En {device}",
+        "title": "TV sala",
+        "intro": "La TV muestra la llamada. Este dispositivo sigue siendo la cámara, el micrófono y el mando de la sala.",
+        "waiting": "Esperando a {device}. Deja abierta su pantalla de inicio.",
+        "layout": "Vista",
+        "layouts": {
+            "auto": "Automática",
+            "grid": "Mosaico",
+            "screen": "Solo pantalla"
+        },
+        "sound": "Sonido en la TV",
+        "soundHint": "Los demás pueden oír eco. Desactivado, suena en este dispositivo.",
+        "remove": "Quitar de la TV",
+        "dropped": "{device} ha dejado de mostrar la llamada.",
+        "failed": "No se pudo conectar con la TV. Inténtalo de nuevo."
     }
 }

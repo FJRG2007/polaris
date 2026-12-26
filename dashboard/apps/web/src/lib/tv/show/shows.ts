@@ -2,9 +2,9 @@
  * What is being shown on connected Polaris TVs right now.
  *
  * A show is one thing on one TV, owned by the person who sent it. Its content's
- * `kind` says what the TV's page does with it: a file and a shared screen today;
- * a presentation or a meeting call later are further kinds over the same
- * lifecycle: waiting for the TV, open on it, ended.
+ * `kind` says what the TV's page does with it: a file, a shared screen, or a
+ * call the sender is in (`./room`), all over the same lifecycle: waiting for the
+ * TV, open on it, ended.
  *
  * Shows live in this process, like casts (`lib/cast/cast-service`): a restart
  * ends them, and the TV's page closes on its next check-in. One live show per TV
@@ -15,6 +15,7 @@
  */
 
 import { randomUUID } from "node:crypto";
+import type { RoomLayout } from "./room";
 import type { CastSource } from "@/lib/cast/grant";
 import {
     allowedCommands,
@@ -37,10 +38,11 @@ export type ShowSource =
 
 export type ShowContent =
     | { readonly kind: "file"; readonly media: ShowMedia; readonly source: ShowSource }
-    | { readonly kind: "screen" };
+    | { readonly kind: "screen" }
+    | { readonly kind: "meeting"; readonly meetingId: string };
 export type ShowKind = ShowContent["kind"];
 
-export type ShowCommandName = CastCommand | "next" | "previous" | "goto";
+export type ShowCommandName = CastCommand | "next" | "previous" | "goto" | "layout";
 
 export type ShowCommand =
     | { readonly command: "play" | "pause" | "stop" | "next" | "previous" }
@@ -48,7 +50,8 @@ export type ShowCommand =
     /** Straight to one slide, counted from 1. */
     | { readonly command: "goto"; readonly page: number }
     | { readonly command: "volume"; readonly level: number }
-    | { readonly command: "mute"; readonly muted: boolean };
+    | { readonly command: "mute"; readonly muted: boolean }
+    | { readonly command: "layout"; readonly layout: RoomLayout };
 
 /** Why a show that did not finish by itself ended. */
 export type ShowReason = "notOpened" | "lost" | "failed";
@@ -61,6 +64,8 @@ export interface ShowReport {
     readonly muted?: boolean | null;
     readonly page?: number | null;
     readonly pages?: number | null;
+    /** How a call is laid out, which the TV's own remote changes too. */
+    readonly layout?: RoomLayout;
     /** How many of a slide's animation steps have played. */
     readonly step?: number | null;
 }
@@ -78,6 +83,9 @@ export interface Show {
     reason: ShowReason | null;
     page: number | null;
     pages: number | null;
+    layout: RoomLayout;
+    /** The command that last set the layout; 0 before any. */
+    layoutSeq: number;
     step: number | null;
     offeredAt: number;
     offers: number;
@@ -134,6 +142,8 @@ export class ShowRegistry {
             reason: null,
             page: null,
             pages: null,
+            layout: "auto",
+            layoutSeq: 0,
             step: null,
             offeredAt: 0,
             offers: 0,
@@ -223,6 +233,10 @@ export class ShowRegistry {
         if (report) {
             if (report.page !== undefined) show.page = report.page;
             if (report.pages !== undefined) show.pages = report.pages;
+            // A TV that has not collected the sender's layout still reports the old one.
+            if (report.layout !== undefined && input.ack >= show.layoutSeq) {
+                show.layout = report.layout;
+            }
             if (report.step !== undefined) show.step = report.step;
             if (report.phase === "failed") {
                 show.reason = "failed";
@@ -268,6 +282,10 @@ export class ShowRegistry {
         // Refused rather than dropping one already accepted.
         if (show.pending.length >= MAX_PENDING) return false;
         show.seq += 1;
+        if (asked.command === "layout") {
+            show.layout = asked.layout;
+            show.layoutSeq = show.seq;
+        }
         show.pending = [...show.pending, { seq: show.seq, command: asked }];
         return true;
     }
@@ -319,6 +337,10 @@ export class ShowRegistry {
 /** The controls that mean something for this show as it is now. */
 export function showCommands(show: Show): readonly ShowCommandName[] {
     if (isOver(show.state) || show.content.kind === "screen") return ["stop"];
+    if (show.content.kind === "meeting") {
+        // The TV's sound and the layout; the call itself is the sender's seat's.
+        return show.claimedAt === null ? ["stop"] : ["mute", "layout", "stop"];
+    }
     switch (show.content.media) {
         case "video":
         case "audio":

@@ -31,7 +31,14 @@ export default async function TvShowPage({
                     opening: t("tv.screen.opening"),
                     waiting: t("tv.screen.waiting"),
                     failed: t("tv.screen.failed"),
-                    end: t("tv.screen.end")
+                    end: t("tv.screen.end"),
+                    meeting: {
+                        joining: t("tv.meeting.joining"),
+                        alone: t("tv.meeting.alone"),
+                        reconnecting: t("tv.meeting.reconnecting"),
+                        // The name is put in on the TV, once it knows who shares.
+                        screenOf: t("tv.meeting.screenOf", { name: "{name}" })
+                    }
                 }}
             />
         </Messages>
