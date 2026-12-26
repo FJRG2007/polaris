@@ -22,6 +22,8 @@ import { useCameraPrivacy } from "../use-camera-privacy";
 import { BrandMark } from "./model-picker";
 import { CameraDialog } from "./camera-dialog";
 import { ZonesDialog } from "./zones-dialog";
+import { PositionsDialog } from "./positions-dialog";
+import { usePhone } from "../use-phone";
 import { usePlacesT } from "../use-places-t";
 import type { PlacesKey } from "../../../messages";
 import { cameraVendor, usesAccountPassword, vendorLabel } from "../../lib/vendors";
@@ -150,6 +152,7 @@ export function CamerasView({
     switcher?: ReactNode;
 }) {
     const t = usePlacesT();
+    const phone = usePhone();
     const [cameras, setCameras] = useState<CameraView[] | null>(null);
     /** Which cameras the relay is serving, which only the wall reads. */
     const [live, setLive] = useState<ReadonlySet<string>>(() => new Set());
@@ -177,6 +180,7 @@ export function CamerasView({
     const [sharing, setSharing] = useState<CameraView | null>(null);
     /** The camera whose areas are being drawn. */
     const [drawing, setDrawing] = useState<CameraView | null>(null);
+    const [positioning, setPositioning] = useState<CameraView | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [listFailed, setListFailed] = useState(false);
     // The row the keyboard is on. One at a time: there is no action here that
@@ -368,6 +372,7 @@ export function CamerasView({
     const manage: CameraManagement = {
         edit: setEditing,
         drawAreas: setDrawing,
+        positions: setPositioning,
         share: setSharing,
         remove: setRemoving,
         switchCamera
@@ -604,10 +609,10 @@ export function CamerasView({
                                 <th className="w-full max-w-0 px-3 py-2 text-left">
                                     {t("cameras.columns.camera")}
                                 </th>
-                                <th className="whitespace-nowrap px-3 py-2 text-left">
+                                <th className="hidden whitespace-nowrap px-3 py-2 text-left md:table-cell">
                                     {t("cameras.columns.notices")}
                                 </th>
-                                <th className="whitespace-nowrap px-3 py-2 text-left">
+                                <th className="hidden whitespace-nowrap px-3 py-2 text-left md:table-cell">
                                     {t("cameras.columns.keeps")}
                                 </th>
                                 {canManage || canControl ? <th className="px-3 py-2" /> : null}
@@ -658,14 +663,14 @@ export function CamerasView({
                                                 </div>
                                                 <Subtitle camera={camera} />
                                             </td>
-                                            <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">
+                                            <td className="hidden whitespace-nowrap px-3 py-2 text-muted-foreground md:table-cell">
                                                 {t.has(`detectors.${camera.detector}.label`)
                                                     ? t(
                                                           `detectors.${camera.detector}.label` as PlacesKey
                                                       )
                                                     : camera.detector}
                                             </td>
-                                            <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">
+                                            <td className="hidden whitespace-nowrap px-3 py-2 text-muted-foreground md:table-cell">
                                                 {t.has(`cameras.keeps.${camera.recording}`)
                                                     ? t(
                                                           `cameras.keeps.${camera.recording}` as PlacesKey
@@ -699,74 +704,80 @@ export function CamerasView({
                                                         ) : null}
                                                         {canManage ? (
                                                             <>
-                                                                <Button
-                                                                    variant="ghost"
-                                                                    size="icon"
-                                                                    aria-label={t(
-                                                                        "cameras.changeName",
-                                                                        {
-                                                                            name: camera.name
-                                                                        }
-                                                                    )}
-                                                                    title={t("cameras.change")}
-                                                                    onClick={() =>
-                                                                        setEditing(camera)
-                                                                    }
-                                                                >
-                                                                    <Pencil className="size-4 shrink-0" />
-                                                                </Button>
-                                                                <Button
-                                                                    variant="ghost"
-                                                                    size="icon"
-                                                                    aria-label={t(
-                                                                        "cameras.drawAreasOn",
-                                                                        {
-                                                                            name: camera.name
-                                                                        }
-                                                                    )}
-                                                                    title={t("cameras.areas")}
-                                                                    onClick={() =>
-                                                                        setDrawing(camera)
-                                                                    }
-                                                                >
-                                                                    <Shapes className="size-4 shrink-0" />
-                                                                </Button>
-                                                                <Button
-                                                                    variant="ghost"
-                                                                    size="icon"
-                                                                    aria-label={t(
-                                                                        "cameras.shareName",
-                                                                        {
-                                                                            name: camera.name
-                                                                        }
-                                                                    )}
-                                                                    title={t("cameras.share")}
-                                                                    onClick={() =>
-                                                                        setSharing(camera)
-                                                                    }
-                                                                >
-                                                                    <Share2 className="size-4 shrink-0" />
-                                                                </Button>
-                                                                <Button
-                                                                    variant="ghost"
-                                                                    size="icon"
-                                                                    aria-label={t(
-                                                                        "cameras.removeName",
-                                                                        {
-                                                                            name: camera.name
-                                                                        }
-                                                                    )}
-                                                                    title={t("cameras.remove")}
-                                                                    onClick={() =>
-                                                                        setRemoving(camera)
-                                                                    }
-                                                                >
-                                                                    <Trash2 className="size-4 shrink-0" />
-                                                                </Button>
+                                                                {/* A phone keeps one menu: a row of icons would
+                                                                    leave no room for the camera's name. */}
+                                                                {phone ? null : (
+                                                                    <>
+                                                                        <Button
+                                                                            variant="ghost"
+                                                                            size="icon"
+                                                                            aria-label={t(
+                                                                                "cameras.changeName",
+                                                                                {
+                                                                                    name: camera.name
+                                                                                }
+                                                                            )}
+                                                                            title={t("cameras.change")}
+                                                                            onClick={() =>
+                                                                                setEditing(camera)
+                                                                            }
+                                                                        >
+                                                                            <Pencil className="size-4 shrink-0" />
+                                                                        </Button>
+                                                                        <Button
+                                                                            variant="ghost"
+                                                                            size="icon"
+                                                                            aria-label={t(
+                                                                                "cameras.drawAreasOn",
+                                                                                {
+                                                                                    name: camera.name
+                                                                                }
+                                                                            )}
+                                                                            title={t("cameras.areas")}
+                                                                            onClick={() =>
+                                                                                setDrawing(camera)
+                                                                            }
+                                                                        >
+                                                                            <Shapes className="size-4 shrink-0" />
+                                                                        </Button>
+                                                                        <Button
+                                                                            variant="ghost"
+                                                                            size="icon"
+                                                                            aria-label={t(
+                                                                                "cameras.shareName",
+                                                                                {
+                                                                                    name: camera.name
+                                                                                }
+                                                                            )}
+                                                                            title={t("cameras.share")}
+                                                                            onClick={() =>
+                                                                                setSharing(camera)
+                                                                            }
+                                                                        >
+                                                                            <Share2 className="size-4 shrink-0" />
+                                                                        </Button>
+                                                                        <Button
+                                                                            variant="ghost"
+                                                                            size="icon"
+                                                                            aria-label={t(
+                                                                                "cameras.removeName",
+                                                                                {
+                                                                                    name: camera.name
+                                                                                }
+                                                                            )}
+                                                                            title={t("cameras.remove")}
+                                                                            onClick={() =>
+                                                                                setRemoving(camera)
+                                                                            }
+                                                                        >
+                                                                            <Trash2 className="size-4 shrink-0" />
+                                                                        </Button>
+                                                                    </>
+                                                                )}
                                                                 <CameraMenu
                                                                     camera={camera}
                                                                     manage={manage}
-                                                                    full={false}
+                                                                    full={phone}
                                                                 />
                                                             </>
                                                         ) : null}
@@ -822,6 +833,21 @@ export function CamerasView({
             )}
 
             {drawing ? <ZonesDialog camera={drawing} onClose={() => setDrawing(null)} /> : null}
+            {positioning ? (
+                <PositionsDialog
+                    camera={positioning}
+                    onClose={() => setPositioning(null)}
+                    onSaved={(privacyPreset, publicPreset) =>
+                        setCameras((current) =>
+                            (current ?? []).map((camera) =>
+                                camera.id === positioning.id
+                                    ? { ...camera, privacyPreset, publicPreset }
+                                    : camera
+                            )
+                        )
+                    }
+                />
+            ) : null}
 
             {ready && (editing || adding) ? (
                 <CameraDialog

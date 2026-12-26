@@ -206,6 +206,7 @@ describe("every tool against the table", () => {
             "calendar_events",
             "places_devices",
             "places_routines",
+            "places_scenes",
             "games_servers",
             "games_server_status",
             "games_player_inventory"
@@ -218,6 +219,7 @@ describe("every tool against the table", () => {
             "places_device_control",
             "places_devices_switch",
             "places_routine_run",
+            "places_scene_set",
             "games_server_power",
             "games_console"
         ])

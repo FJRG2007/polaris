@@ -22,7 +22,7 @@ import { getUserLocale } from "@/lib/i18n/locale-service";
 import { sessionCan, type SessionUser } from "@/lib/session";
 import type { PolarisStep } from "@polaris/core/device-plugins";
 import type { DeckActionKind, DeckActionView, DeckCaller } from "./types";
-import { deckCatalogue, runDeckAction, type DeckWords } from "./deck-service";
+import { deckCatalogue, runDeckAction, turnDial, type DeckWords, type DialTurn } from "./deck-service";
 
 /** What a step may reach: a deck's list, and running automations. */
 export const DEVICE_STEP_SCOPES: readonly Permission[] = [...DECK_SCOPES, "automations.use"] as Permission[];
@@ -66,6 +66,16 @@ export function mayRunAutomations(caller: DeckCaller): boolean {
 export async function deviceStepActions(caller: DeckCaller): Promise<DeckActionView[]> {
     const all = await deckCatalogue(caller, deviceStepWords(caller));
     return all.filter((action) => DEVICE_STEP_KINDS.includes(action.kind));
+}
+
+/** The dials a device's knob can be set to, each with the devices the person may work. */
+export async function deviceDialActions(caller: DeckCaller): Promise<DeckActionView[]> {
+    return (await deckCatalogue(caller, deviceStepWords(caller))).filter((action) => action.kind === "dial");
+}
+
+/** Turn or push a device's knob. Every check runs again here. */
+export async function turnDeviceDial(caller: DeckCaller, turn: DialTurn) {
+    return turnDial(caller, turn, deviceStepWords(caller));
 }
 
 export interface AutomationChoice {

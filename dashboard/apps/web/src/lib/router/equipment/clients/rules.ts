@@ -74,6 +74,8 @@ export const MAX_RAW_RULES = 100_000;
 /** Queues in all: a device's own cap and a policy's, each its own record. */
 export const MAX_QUEUES = 50_000;
 
+/** The ranges that are the local network: what an "internet only" restriction leaves open. */
+export { PRIVATE_RANGES };
 const PREFIX = "client:";
 const blockKey = (mac: string) => `${PREFIX}block:${mac}`;
 const limitKey = (mac: string) => `${PREFIX}limit:${mac}`;
@@ -388,7 +390,14 @@ export function desiredRules(
         ordered: [],
         ahead: [RAW, QUEUE, ...(v6 ? [RAW6] : [])],
         lists: [ADDRESS_LIST, ...(v6 ? [ADDRESS_LIST6] : [])],
-        scope: { [ADDRESS_LIST]: PREFIX, [ADDRESS_LIST6]: PREFIX, [SCHEDULER]: PREFIX },
+        // The queues menu is shared with the Queues screen's own (`queue:`): a device's
+        // apply only ever reconciles the caps it owns.
+        scope: {
+            [ADDRESS_LIST]: PREFIX,
+            [ADDRESS_LIST6]: PREFIX,
+            [QUEUE]: PREFIX,
+            [SCHEDULER]: PREFIX
+        },
         writable: WRITABLE
     };
 }

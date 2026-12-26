@@ -1,6 +1,6 @@
 /**
  * The Pull requests page's timed read and the runs page's address: what each
- * accepts, and that a run outside the latest ones is still found.
+ * accepts, and the run a notification's link opens on.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -73,20 +73,12 @@ describe("the runs page's address", () => {
         return children.find((child) => child.type === RunsView)!.props;
     };
 
-    it("adds a run older than the latest ones, read as the caller's own", async () => {
-        mocks.one.mockResolvedValue({ id: ID });
-        expect(await open(ID)).toMatchObject({
-            runs: [{ id: "latest" }, { id: ID }],
-            selectedId: ID
-        });
-        expect(mocks.one).toHaveBeenCalledWith("owner", ID);
+    // The list reads the run itself, whether or not it is among the latest.
+    it("opens on the run a link names", async () => {
+        expect(await open(ID)).toMatchObject({ runId: ID });
     });
 
     it("ignores an address that names no run", async () => {
-        expect(await open("not-a-run")).toMatchObject({
-            runs: [{ id: "latest" }],
-            selectedId: null
-        });
-        expect(mocks.one).not.toHaveBeenCalled();
+        expect(await open("not-a-run")).toMatchObject({ runId: null });
     });
 });

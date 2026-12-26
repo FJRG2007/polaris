@@ -478,7 +478,65 @@
             "codeNotForHelp": "That code does not work here. Check the nine digits, or ask for a new code. If you are the one helping, do not type it in Get help: that is for the person who needs help.",
             "ended": "This support session has ended.",
             "viewingAs": "Remote support is not available while you view Polaris as someone else.",
-            "adminOnly": "Only an administrator can turn remote support on or off."
+            "adminOnly": "Only an administrator can turn remote support on or off.",
+            "updateDesktop": "Update Polaris on this computer, then ask for help again."
+        }
+    },
+    "help": {
+        "title": "Help someone",
+        "description": "See another person's screen once they allow it. Nothing is shared before that.",
+        "invite": {
+            "title": "Send them a code",
+            "body": "Create a code and a link. Send either one to the person who needs help.",
+            "create": "Create a code",
+            "creating": "Creating...",
+            "insecure": "This Polaris is open over http. Only people whose Polaris app already uses this address can join; anyone else needs the https address."
+        },
+        "join": {
+            "title": "They read you a code",
+            "body": "Type the nine digits their Polaris shows under Get help.",
+            "label": "Their code *",
+            "submit": "Connect",
+            "connecting": "Connecting..."
+        },
+        "code": {
+            "send": "Send this link, or read the code to them. It works once.",
+            "copyCode": "the code",
+            "copyLink": "the link",
+            "expiresIn": "Expires in {time}"
+        },
+        "view": {
+            "other": "the other person",
+            "waiting": "Waiting for them to open it...",
+            "connecting": "Connecting securely...",
+            "asking": "Waiting for {name} to allow it...",
+            "viewing": "You are viewing the screen of {name}.",
+            "controlling": "You are controlling the computer of {name}.",
+            "paused": "{name} paused the screen.",
+            "screen": "Screen of {name}",
+            "display": "Screen to show",
+            "viewOnly": "You can look, not click or type. They choose that on their computer.",
+            "undecodable": "Their screen cannot be shown here. Use a current Chrome, Edge or Safari over https.",
+            "end": "End session",
+            "cancel": "Cancel",
+            "back": "Back"
+        },
+        "ended": {
+            "stopped": "The session has ended.",
+            "denied": "They did not allow it. Nothing was shared.",
+            "confirm_failed": "The code did not match. Check it, and that their Polaris app is up to date, then try a new code.",
+            "peer_left": "They disconnected.",
+            "expired": "The code expired. Create a new one.",
+            "revoked": "This Polaris ended the session.",
+            "flood": "The connection could not keep up.",
+            "slow": "The connection could not keep up.",
+            "busy": "This Polaris is helping as many people as it can. Try again in a few minutes.",
+            "protocol": "The connection failed. Try a new code.",
+            "unauthorized": "This Polaris did not accept the connection. Try a new code.",
+            "disabled": "Remote support was turned off on this Polaris.",
+            "elsewhere": "The session continued somewhere else.",
+            "shutdown": "Polaris restarted. Try a new code.",
+            "lost": "The connection was lost."
         }
     }
 }

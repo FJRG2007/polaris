@@ -6,6 +6,11 @@ export interface InterfaceAddress {
     readonly internal: boolean;
 }
 
+export function addressFacing(
+    interfaces: Readonly<Record<string, readonly (InterfaceAddress & { readonly netmask?: string })[] | undefined>> | null | undefined,
+    peer: string | null | undefined
+): string | null;
+
 export function defaultRouteInterfaces(routeTable: string | null | undefined): string[];
 
 export function lanNetworks(interfaces: Record<string, unknown[] | undefined>): string[];

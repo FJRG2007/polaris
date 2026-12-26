@@ -223,6 +223,10 @@ const PERSON_MOVE = {
   accel: 24,         // m/s^2 towards the wanted velocity on the ground
   decel: 30,         // m/s^2 when letting go
   airControl: 0.3,   // share of that acceleration in the air
+  crouch: 2.4,       // m/s crouched
+  crouchDrop: 0.42,  // m the hips and the camera's pivot come down, crouched
+  crouchRate: 12,    // 1/s the body closes on the crouch or stands up
+  aimTurnRate: 22,   // rad/s the body swings to face the view while aiming or firing
   turnRate: 11,      // rad/s cap on how fast the body swings round to face where it goes
   turnSmooth: 16,    // 1/s exponential approach under that cap
   jumpSpeed: 5.2,
@@ -232,6 +236,37 @@ const PERSON_MOVE = {
 };
 
 const LOOK_SENSITIVITY = { min: 0.25, max: 2.5, fallback: 1 };
+
+// The follow cameras at the wheel, on the bike and in the air: an orbit the mouse or right stick holds, which drifts
+// back behind the vehicle once it has been left alone, and a spring arm that pulls in before anything in the way.
+const VEHICLE_CAMERA = Object.freeze({
+  restPitch: 0.09,
+  pitch: Object.freeze([-0.32, 0.68]),
+  recenterAfter: 1.2, // s without look input
+  recenterRate: 2.2,  // 1/s
+  minSpeed: 0.5,      // m/s; a parked vehicle keeps the view the player chose
+  minArm: 1.2         // m
+});
+
+/** An orbit pitch held inside its limits; anything that is not a number is the resting pitch. */
+function clampOrbitPitch(pitch) {
+  const [lo, hi] = VEHICLE_CAMERA.pitch;
+  return Number.isFinite(pitch) ? Math.max(lo, Math.min(hi, pitch)) : VEHICLE_CAMERA.restPitch;
+}
+
+/**
+ * One frame of a vehicle's orbit { yaw, pitch, idle }: `idle` counts the time since the last look input (held at 0
+ * while a drag is down), and past VEHICLE_CAMERA.recenterAfter a moving vehicle gets its view back from behind.
+ */
+function stepRecenter(orbit, dt, { speed = 0, held = false } = {}) {
+  const step = dt > 0 ? dt : 0;
+  orbit.idle = held ? 0 : orbit.idle + step;
+  if (orbit.idle < VEHICLE_CAMERA.recenterAfter || !(Math.abs(speed) > VEHICLE_CAMERA.minSpeed)) return orbit;
+  const k = 1 - Math.exp(-VEHICLE_CAMERA.recenterRate * step);
+  orbit.yaw = wrapAngle(orbit.yaw) * (1 - k);
+  orbit.pitch += (VEHICLE_CAMERA.restPitch - orbit.pitch) * k;
+  return orbit;
+}
 
 /** A look sensitivity read back from storage or a slider, kept within range; anything else is the default. */
 function clampSensitivity(value) {
@@ -428,6 +463,12 @@ function rayEntersCollider(c, ax, ay, az, dx, dy, dz, maxT) {
   return best;
 }
 
+/** How long an arm of `length` may be when a ray along it first hits at `hit` (Infinity: nothing in the way). */
+function armDistance(length, hit, probe = PERSON_CAMERA.probe, min = 0) {
+  if (hit === Infinity) return length;
+  return Math.max(Math.min(min, length), Math.min(length, hit - probe));
+}
+
 /** The free length of a ray against a list of colliders, less the lens's probe radius, never below 0. */
 function clearLength(colliders, from, to, probe = PERSON_CAMERA.probe) {
   const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
@@ -439,7 +480,7 @@ function clearLength(colliders, from, to, probe = PERSON_CAMERA.probe) {
     const t = rayEntersCollider(c, from.x, from.y, from.z, ux, uy, uz, length + probe);
     if (t < hit) hit = t;
   }
-  return hit === Infinity ? length : Math.max(0, Math.min(length, hit - probe));
+  return armDistance(length, hit, probe);
 }
 
 /**
@@ -475,8 +516,8 @@ const KEY_BINDINGS = Object.freeze({
 });
 
 export {
-  BODY_MOTION, KEY_BINDINGS, BRAKE_LAMP, HELI_CRUISE_SPEED, LAMP_GLOW, HELI_TURBO, LOOK_SENSITIVITY, PERSON_CAMERA, PERSON_MOVE, TURN_SIGNAL,
-  approachVelocity, arrivalFor, bodyIsFinite, brakeLamp, cameraRelativeMove, clampSensitivity, clearLength,
+  BODY_MOTION, KEY_BINDINGS, BRAKE_LAMP, HELI_CRUISE_SPEED, LAMP_GLOW, HELI_TURBO, LOOK_SENSITIVITY, PERSON_CAMERA, PERSON_MOVE, TURN_SIGNAL, VEHICLE_CAMERA,
+  approachVelocity, armDistance, clampOrbitPitch, stepRecenter, arrivalFor, bodyIsFinite, brakeLamp, cameraRelativeMove, clampSensitivity, clearLength,
   createJumpState, createTurnSignal, heliTopSpeed, hudReadout, lookCurve, lookDirection, personCameraPose,
   playerBrakeLamp, rayEntersCollider, settleBody, signalTurn, slideVelocity, springArm, stepArm, stepJump, stepTurbo,
   stepTurnSignal, toggleHazard, turnLamps, turnLook, turnToward, wrapAngle

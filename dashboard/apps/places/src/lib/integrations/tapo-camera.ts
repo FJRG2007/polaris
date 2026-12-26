@@ -77,6 +77,10 @@ export interface TapoCamera {
     readonly password: string;
     /** The fingerprint recorded on the first call, or null for that first one. */
     readonly pin: string | null;
+    /** Only a sign-in in which the camera proves it holds the password too.
+     *  Set when a certificate is about to be taken anew: the oldest firmware's
+     *  login hands the password's hash to whoever answers, so it is refused. */
+    readonly mutualOnly?: boolean;
 }
 
 const HEADERS = {
@@ -214,6 +218,7 @@ export async function signIn(
         };
     }
     if (wait > 0) throw new TapoError("locked", wait);
+    if (camera.mutualOnly) throw new TapoError("certificate");
 
     // The old firmware: the password's MD5, and the answer is the token.
     const plain = await post(
@@ -486,6 +491,54 @@ export async function lensMaskOn(link: TapoLink, wanted: boolean | null): Promis
             lens_mask: { lens_mask_info: { enabled: wanted ? "on" : "off" } }
         });
     return maskOf(await link.call("getLensMaskConfig", READ));
+}
+
+/** How long the motor is given to reach a position before the lens mask goes
+ *  on: a masked camera refuses to move (pytapo's error -64324). */
+export const PRESET_SETTLE_MS = 4000;
+
+/** The positions a camera is turned to as privacy goes on and off. */
+export interface PrivacyPresets {
+    readonly on: string | null;
+    readonly off: string | null;
+}
+
+const settle = () => new Promise<void>((resolve) => setTimeout(resolve, PRESET_SETTLE_MS));
+
+async function turnTo(link: TapoLink, preset: string): Promise<boolean> {
+    try {
+        await link.call("motorMoveToPreset", { preset: { goto_preset: { id: preset } } });
+        return true;
+    } catch (caught) {
+        if (caught instanceof TapoError) return false;
+        throw caught;
+    }
+}
+
+/**
+ * Switch privacy, turning the lens with it where positions were chosen. Turning
+ * on moves first and masks after; turning off unmasks first and moves after,
+ * because a masked camera does not move. Only a real change moves it, and a
+ * move that fails never stops the switch: `moved` is false and privacy stands.
+ */
+export async function lensPrivacy(
+    link: TapoLink,
+    wanted: boolean | null,
+    presets: PrivacyPresets,
+    wait: () => Promise<void> = settle
+): Promise<{ private: boolean; moved?: false }> {
+    const preset = wanted === null ? null : wanted ? presets.on : presets.off;
+    if (!preset) return { private: await lensMaskOn(link, wanted) };
+    const masked = await lensMaskOn(link, null);
+    if (masked === wanted) return { private: masked };
+    let moved = true;
+    if (wanted) {
+        moved = await turnTo(link, preset);
+        if (moved) await wait();
+    }
+    const answer = await lensMaskOn(link, wanted);
+    if (!wanted && !answer) moved = await turnTo(link, preset);
+    return { private: answer, ...(moved ? {} : { moved: false as const }) };
 }
 
 /**

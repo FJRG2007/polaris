@@ -220,10 +220,7 @@ export async function codeComposerFor(
         // A ChatGPT plan's own list, read from the plan so it is there right
         // after connecting, before any session has reported one.
         options.some((option) => option.cli === "codex")
-            ? chatgptPlanAccountListings(userId).catch((error: unknown) => {
-                  console.error("polar: the composer could not read the ChatGPT plan", error);
-                  return [];
-              })
+            ? chatgptPlanAccountListings(userId).catch(failing(problems, "chatgpt-plan", []))
             : Promise.resolve([])
     ]);
     // Each ChatGPT account reports its own problem and its own models.

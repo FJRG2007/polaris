@@ -52,6 +52,7 @@ final class SelfUpdateRun {
     static final int TIMEOUT_MS = 30_000;
     static final String EXTRA_REQUEST = "app.polaris.tv.extra.UPDATE_REQUEST";
     static final String EXTRA_AUTOMATIC = "app.polaris.tv.extra.UPDATE_AUTOMATIC";
+    static final String EXTRA_SLOT = "slot";
     static final String ACTION_STATUS = "app.polaris.tv.action.UPDATE_STATUS";
 
     private static final AtomicBoolean running = new AtomicBoolean();
@@ -81,10 +82,18 @@ final class SelfUpdateRun {
         return of(context, false);
     }
 
+    /** The one that reports on a request that came over {@code slot}'s link. */
+    static SelfUpdate forRequest(Context context, String slot) {
+        return over(context, PolarisLink.load(context, slot), false);
+    }
+
     private static SelfUpdate of(Context context, boolean automatic) {
-        PolarisLink link = PolarisLink.load(context);
+        return over(context, PolarisLink.loadDevice(context), automatic);
+    }
+
+    private static SelfUpdate over(Context context, PolarisLink link, boolean automatic) {
         if (link == null) return null;
-        return new SelfUpdate(link.updateNet(), new SystemInstaller(context, automatic), Thread::sleep,
+        return new SelfUpdate(link.updateNet(), new SystemInstaller(context, automatic, link.slot), Thread::sleep,
                 BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE);
     }
 
@@ -135,21 +144,23 @@ final class SelfUpdateRun {
      * one runs does nothing.
      */
     static boolean start(Context context, String requestId, Listener listener) {
-        return start(context, requestId, false, listener);
+        return start(context, null, requestId, false, listener);
     }
 
     /** The update nobody asked for: installs only if the TV is still idle once the download is in. */
     static boolean startAutomatic(Context context, Listener listener) {
-        return start(context, null, true, listener);
+        return start(context, null, null, true, listener);
     }
 
-    private static boolean start(Context context, String requestId, boolean automatic, Listener listener) {
+    private static boolean start(Context context, String slot, String requestId, boolean automatic,
+            Listener listener) {
         if (!running.compareAndSet(false, true)) return false;
         Context app = context.getApplicationContext();
         new Thread(() -> {
             SelfUpdate.Result result;
             try {
-                SelfUpdate update = of(app, automatic);
+                SelfUpdate update = slot == null ? of(app, automatic)
+                        : over(app, PolarisLink.load(app, slot), automatic);
                 if (update != null && automatic) update.installWhen(() -> AutoUpdate.idle(app));
                 result = update == null ? new SelfUpdate.Result(SelfUpdate.Outcome.UNREACHABLE, null, null)
                         : update.update(requestId, partialFor(app));
@@ -161,7 +172,7 @@ final class SelfUpdateRun {
                 // could not reach the instance is.
                 if (requestId != null && result.outcome != SelfUpdate.Outcome.UNREACHABLE
                         && result.outcome != SelfUpdate.Outcome.RATE_LIMITED) {
-                    prefs(app).edit().putString(SEEN, requestId).apply();
+                    prefs(app).edit().putString(TvAccounts.scoped(SEEN, slot), requestId).apply();
                 }
             } finally {
                 running.set(false);
@@ -172,9 +183,10 @@ final class SelfUpdateRun {
     }
 
     /** A request from Polaris seen on the state poll: started once per id, never while another runs. */
-    static void onRequest(Context context, String requestId) {
-        if (requestId == null || requestId.equals(prefs(context).getString(SEEN, null))) return;
-        start(context, requestId, result -> {
+    static void onRequest(Context context, String slot, String requestId) {
+        if (requestId == null
+                || requestId.equals(prefs(context).getString(TvAccounts.scoped(SEEN, slot), null))) return;
+        start(context, slot, requestId, false, result -> {
             if (result.outcome == SelfUpdate.Outcome.INSTALLING) {
                 Toast.makeText(context.getApplicationContext(), R.string.update_installing, Toast.LENGTH_LONG).show();
             }
@@ -244,8 +256,11 @@ final class SelfUpdateRun {
         private final Context context;
 
         private final boolean automatic;
+        /** The link the request came over, carried to the status so it is reported over the same key. */
+        private final String slot;
 
-        SystemInstaller(Context context, boolean automatic) {
+        SystemInstaller(Context context, boolean automatic, String slot) {
+            this.slot = slot;
             this.context = context.getApplicationContext();
             this.automatic = automatic;
         }
@@ -261,7 +276,8 @@ final class SelfUpdateRun {
         @Override
         public void install(SelfUpdate.Partial file, long size, String requestId) throws IOException {
             Intent status = new Intent(context, UpdateStatusReceiver.class).setAction(ACTION_STATUS)
-                    .putExtra(EXTRA_REQUEST, requestId).putExtra(EXTRA_AUTOMATIC, automatic);
+                    .putExtra(EXTRA_REQUEST, requestId).putExtra(EXTRA_AUTOMATIC, automatic)
+                    .putExtra(EXTRA_SLOT, slot);
             commit(context, file, size, SelfUpdate.PACKAGE, true, status);
         }
     }

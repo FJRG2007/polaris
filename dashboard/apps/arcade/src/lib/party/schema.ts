@@ -1,0 +1,112 @@
+/** The shapes both sides check: a quiz as it is saved, a nickname, a join code
+ *  and every action a player or host can send. */
+
+import { z } from "zod";
+import { FLEET, SEA_SIZE } from "./rules/sea";
+
+export const PARTY_KINDS = ["quiz", "three", "four", "sea"] as const;
+export type PartyKind = (typeof PARTY_KINDS)[number];
+
+export const MAX_QUESTIONS = 40;
+export const MAX_QUIZ_PLAYERS = 200;
+export const MAX_LOCAL_PLAYERS = 8;
+export const QUESTION_SECONDS = [10, 20, 30, 60, 90, 120] as const;
+/** A question's image as a data URL, shrunk by the editor to stay under this. */
+export const MAX_IMAGE_CHARS = 140_000;
+
+const imageSchema = z
+    .string()
+    .max(MAX_IMAGE_CHARS)
+    .regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/);
+
+export const questionSchema = z
+    .object({
+        text: z.string().trim().min(1).max(200),
+        options: z.array(z.string().trim().min(1).max(80)).min(2).max(4),
+        correct: z.array(z.number().int().min(0).max(3)).min(1).max(4),
+        seconds: z.number().int().min(5).max(120),
+        image: imageSchema.nullable()
+    })
+    .strict()
+    .refine(
+        (question) =>
+            new Set(question.correct).size === question.correct.length &&
+            question.correct.every((index) => index < question.options.length),
+        { path: ["correct"] }
+    );
+
+export const quizSchema = z
+    .object({
+        title: z.string().trim().min(1).max(80),
+        questions: z.array(questionSchema).min(1).max(MAX_QUESTIONS)
+    })
+    .strict();
+
+export type Question = z.infer<typeof questionSchema>;
+export type Quiz = z.infer<typeof quizSchema>;
+
+// Control and invisible formatting characters, which would let a name hide or
+// reorder the text around it
+const UNPRINTABLE = /[\p{Cc}\p{Cf}]/gu;
+
+export function normalizeNickname(raw: string): string {
+    return raw.replace(UNPRINTABLE, "").replace(/\s+/g, " ").trim();
+}
+
+export const nicknameSchema = z
+    .string()
+    .max(64)
+    .transform(normalizeNickname)
+    .pipe(z.string().min(1).max(20));
+
+/** Crockford base32: no I, L, O or U, so a code read aloud has one spelling. */
+export const CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+export const CODE_LENGTH = 6;
+
+export function normalizeCode(raw: string): string {
+    return raw.trim().toUpperCase().replace(/[\s-]/g, "").replace(/[IL]/g, "1").replace(/O/g, "0");
+}
+
+export const codeSchema = z
+    .string()
+    .max(32)
+    .transform(normalizeCode)
+    .pipe(z.string().regex(new RegExp(`^[${CODE_ALPHABET}]{${CODE_LENGTH}}$`)));
+
+const seaCell = z
+    .number()
+    .int()
+    .min(0)
+    .max(SEA_SIZE * SEA_SIZE - 1);
+
+const shipSchema = z
+    .object({ cell: seaCell, length: z.number().int().min(2).max(5), horizontal: z.boolean() })
+    .strict();
+
+export const actionSchema = z.discriminatedUnion("type", [
+    z.object({ type: z.literal("start") }).strict(),
+    z
+        .object({
+            type: z.literal("next"),
+            /** The step the host was looking at: one that has moved on is refused. */
+            phase: z.enum(["question", "reveal"]),
+            index: z
+                .number()
+                .int()
+                .min(0)
+                .max(MAX_QUESTIONS - 1)
+        })
+        .strict(),
+    z.object({ type: z.literal("rematch") }).strict(),
+    z.object({ type: z.literal("ready") }).strict(),
+    z.object({ type: z.literal("leave") }).strict(),
+    z.object({ type: z.literal("kick"), playerId: z.string().min(1).max(64) }).strict(),
+    z.object({ type: z.literal("answer"), choice: z.number().int().min(0).max(3) }).strict(),
+    z.object({ type: z.literal("move"), move: z.number().int().min(0).max(8) }).strict(),
+    z
+        .object({ type: z.literal("place"), ships: z.array(shipSchema).length(FLEET.length) })
+        .strict(),
+    z.object({ type: z.literal("shoot"), cell: seaCell }).strict()
+]);
+
+export type Action = z.infer<typeof actionSchema>;

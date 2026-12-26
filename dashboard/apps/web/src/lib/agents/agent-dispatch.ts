@@ -17,6 +17,7 @@ import { githubAppInstallationToken } from "@/lib/github-service";
 import { withDeadline } from "@/lib/agents/session-start-deadline";
 import { startWaitingServerRuns } from "@/lib/agents/server-run-slots";
 import { createAgentRun, finishAgentRun, RunOpenError } from "@/lib/agents/agent-run-service";
+import { runAccountName } from "@/lib/agents/run-account";
 import { resolveRepoModel } from "@/lib/agents/repo-model-resolve";
 import { isInstanceModel } from "@/lib/agents/repo-model";
 import { checkUsageLimits } from "@/lib/agents/agent-usage-limits";
@@ -42,11 +43,18 @@ export interface DispatchInput {
         installationId: string;
     };
     trigger: AgentTrigger;
+    /** The run's own id, from `deliveryRunId`: asked for twice, it starts once. */
+    id?: string | null;
     /** What the agent is being asked to do. For a webhook this is the event
      *  payload, which the runtime knows how to read; for a manual run it is the
      *  operator's own words. */
     prompt: string;
     mode?: string | null;
+    /** What the issue or pull request is called, shown in the list of runs. */
+    title?: string | null;
+    /** Somebody pressed for this one, so a pause on automatic runs does not
+     *  stop it whatever first started it. */
+    byHand?: boolean;
     /** The operator's instructions, when an automation step gave them; absent
      *  reads the repository's own rules at run-context time. */
     instructions?: string | null;
@@ -67,7 +75,8 @@ export interface DispatchInput {
 
 export interface DispatchResult {
     /** Absent when nothing was opened - a usage ceiling refused the run before
-     *  there was one, which is not the same as a run that failed. */
+     *  there was one, which is not the same as a run that failed, or the same
+     *  delivery had already started it. */
     runId?: string;
     error?: string;
     /** Nothing was opened: `onePerPull` found a run already going. */
@@ -87,7 +96,7 @@ export async function dispatchRun(input: DispatchInput): Promise<DispatchResult>
 
     // A paused account starts nothing on its own (`agent-pause.ts`); like a
     // ceiling, it is a run correctly prevented rather than one that failed.
-    if (pauseStops(input.trigger) && (await readAgentPause(input.repo.ownerId))) {
+    if (!input.byHand && pauseStops(input.trigger) && (await readAgentPause(input.repo.ownerId))) {
         void reportRefusal(execution, input, { kind: "paused" });
         // i18n-ignore stored with the run and said in the reader's words by lib/agents/words.ts
         return { error: "Automatic runs are paused." };
@@ -121,14 +130,16 @@ export async function dispatchRun(input: DispatchInput): Promise<DispatchResult>
             "This model runs through Polaris, and GitHub's runners cannot reach this Polaris from the internet. Pick a model from an API key, or run this repository on your own runners.";
         return { error };
     }
-    let duplicate = false;
     const created = await createAgentRun({
+        id: input.id ?? null,
         repoId: input.repo.id,
         trigger: input.trigger,
         execution,
         model,
         mode: input.mode ?? null,
         prompt: input.prompt,
+        title: input.title ?? null,
+        accountName: await runAccountName(input.repo.ownerId, model),
         instructions: input.instructions ?? null,
         attempt: input.attempt ?? 1,
         parentRunId: input.parentRunId ?? null,
@@ -139,15 +150,14 @@ export async function dispatchRun(input: DispatchInput): Promise<DispatchResult>
         dispatchKey: input.dispatchKey ?? null,
         onePerPull: input.onePerPull
     }).catch((caught: unknown) => {
-        if (input.onePerPull && caught instanceof RunOpenError) return null;
-        if (input.dispatchKey && (caught as { code?: string }).code === "P2002") {
-            duplicate = true;
-            return null;
-        }
+        if (input.onePerPull && caught instanceof RunOpenError) return "busy" as const;
+        // A duplicate request: somebody else already opened the run for it.
+        if (input.dispatchKey && (caught as { code?: string }).code === "P2002") return null;
         throw caught;
     });
-    // A duplicate request: somebody else already opened the run for it.
-    if (!created) return duplicate ? {} : { busy: true };
+    if (created === "busy") return { busy: true };
+    // The same delivery or request already started it.
+    if (!created) return {};
     const runId = created.id;
 
     try {

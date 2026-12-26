@@ -23,13 +23,15 @@ final class RemoteBlockingRun {
     private RemoteBlockingRun() {
     }
 
-    private static SharedPreferences prefs(Context context) {
-        return context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    /** What was acted on and reported is kept per link: each account asks, and hears back, for itself. */
+    private static SharedPreferences prefs(Context context, String slot) {
+        return context.getApplicationContext().getSharedPreferences(TvAccounts.scoped(PREFS, slot),
+                Context.MODE_PRIVATE);
     }
 
     /** {@code path} with what to tell the instance on this poll, and the choice it answers. */
-    static String withReport(Context context, String path) {
-        SharedPreferences prefs = prefs(context);
+    static String withReport(Context context, String slot, String path) {
+        SharedPreferences prefs = prefs(context, slot);
         String report = RemoteBlocking.current(prefs.getString(REPORT, null), PrivateDnsSwitch.of(context).ours());
         return RemoteBlocking.withReport(path, report, prefs.getString(CHOICE, null));
     }
@@ -40,7 +42,7 @@ final class RemoteBlockingRun {
      * hostname leaves the choice for the next poll. True when it acted, so there is an outcome to report.
      */
     static synchronized boolean apply(Context context, PolarisLink link, Boolean desired, String choice) {
-        SharedPreferences prefs = prefs(context);
+        SharedPreferences prefs = prefs(context, link.slot);
         String key = RemoteBlocking.choiceKey(desired, choice);
         RemoteBlocking.Step step = RemoteBlocking.step(desired, key, prefs.getString(ACTED, null));
         if (step == RemoteBlocking.Step.NOTHING) return false;
@@ -65,9 +67,11 @@ final class RemoteBlockingRun {
 
     /** The resolver stopped answering and the TV's own DNS is back: say it failed, not that it was changed. */
     static synchronized void noteReverted(Context context) {
-        SharedPreferences prefs = prefs(context);
-        if (RemoteBlocking.ON.equals(prefs.getString(REPORT, null))) {
-            prefs.edit().putString(REPORT, RemoteBlocking.FAILED).commit();
+        for (String slot : TvAccounts.slots(context)) {
+            SharedPreferences prefs = prefs(context, slot);
+            if (RemoteBlocking.ON.equals(prefs.getString(REPORT, null))) {
+                prefs.edit().putString(REPORT, RemoteBlocking.FAILED).commit();
+            }
         }
     }
 }

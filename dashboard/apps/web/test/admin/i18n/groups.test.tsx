@@ -12,6 +12,7 @@ import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PERMISSIONS } from "@polaris/core";
 
+vi.mock("@/components/access-limits", () => ({ AccessLimits: () => null }));
 vi.mock("next/navigation", () => ({
     useRouter: () => ({ push: () => undefined, refresh: () => undefined })
 }));

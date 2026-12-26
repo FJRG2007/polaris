@@ -90,6 +90,8 @@ Backtick-wrap identifiers and file names. Don't repeat diff content, don't inclu
 
 export function computeModes(agentId: AgentId, signedCommits = false): Mode[] {
   const t = (toolName: string) => formatMcpToolRef(agentId, toolName);
+  // shared by the pull request security pass and the codebase audit
+  const securityBar = `Verify every finding before recording it: dispatch the \`${REVIEWER_AGENT_NAME}\` subagent as a verifier that reopens the cited code, checks that an attacker can reach it and that no safeguard elsewhere stops it, and rejects what the evidence does not support. A finding nobody can reach is \`reachability: "none"\`. Never write a secret's value anywhere; name where it is.`;
   // signed-commits mode swaps the local-commit + push flow for the
   // commit_changes tool (API-created, GitHub-signed commits - no push step)
   const commitStep = signedCommits
@@ -221,6 +223,8 @@ For simple, well-defined tasks, skip the plan phase and go straight to build.`,
 
 6. **aggregate & draft**: when specialist results land, merge findings; de-dup overlaps (two specialists catching the same issue = higher-confidence signal); trace each finding yourself before accepting it. drop praise, style preferences, speculative/unverified claims, findings about pre-existing code unrelated to the PR (heuristic: if the finding's root cause lives in lines this PR added or modified, it's in scope; otherwise drop unless the PR plausibly introduced or amplified the regression), and anything not actionable. also drop **bloat-shaped findings** - proposed fixes that would add defensive checks for cases that can't happen, abstractions used once, comments restating obvious code, tests asserting tautologies, or "just-in-case" guards. subagents are fallible and bias toward recommending changes; the bar for an actionable inline comment is sound + correct + elegant. recommending a change that improves only one of the three (or worse, degrades elegance to nominally improve correctness) makes the codebase worse, not better.
 
+   **security pass**: when the diff reaches a trust boundary, authentication, authorization, input handling, data access, secrets, a workflow or a new dependency, also call \`${t("report_security_findings")}\` BEFORE you submit: a \`risk\` level with its reason, and each security finding this change introduces (broken access control, injection, XSS, SSRF, path traversal, business logic, information disclosure, or code that looks deliberately malicious: exfiltration, backdoors, obfuscated payloads). ${securityBar}
+
    **Hunt for non-anchored concerns before drafting.** After collecting your anchored findings, deliberately scan for concerns that have no specific line to point at - typically: deletion / cleanup plans for code the diff replaces or shadows; rollout sequencing (what happens to in-flight state during deploy / revert?); coverage gaps the diff implies but doesn't add; scope questions that only the human can answer (e.g. is the legacy path going away or is this a long-term dual track?); architectural risks the diff opens up that aren't a single-line bug. On substantial PRs (migrations, refactors, multi-file rewrites, version bumps that change runtime semantics), at least one such concern almost always exists; if you can't think of any, your bar is probably too high.
 
    for surviving findings, draft inline comments with NEW line numbers from the diff - attach a \`<details>Technical details</details>\` block to any inline comment whose fix is non-trivial or has cross-file implications (see Inline technical details in the format below). every comment must be actionable, 2-3 sentences max in the visible part. use GitHub permalink format for code references. for impact-analysis findings (stale references after rename/remove), report them in the review body ordered by severity (runtime breakage > incorrect docs > stale comments) rather than as inline comments unless they're anchored to a specific line.
@@ -313,6 +317,8 @@ ${PR_SUMMARY_FORMAT}`,
 
 8. **aggregate, draft, self-critique**: merge findings (yours + output from every specialist you dispatched); de-dup overlaps; trace each finding yourself. drop praise, style preferences, speculative/unverified claims, findings about pre-existing code unrelated to the new commits, anything not actionable, and anything that re-states prior review feedback (heuristic: if the finding's root cause lives in lines the *new commits* added or modified, it's in scope; otherwise drop). also drop **bloat-shaped findings** - proposed fixes that would add defensive checks for cases that can't happen, abstractions used once, comments restating obvious code, tests asserting tautologies, or "just-in-case" guards. subagents are fallible and bias toward recommending changes; the bar for an actionable inline comment is sound + correct + elegant. recommending a change that improves only one of the three (or degrades elegance to nominally improve correctness) makes the codebase worse, not better. To compute "lines the new commits added or modified": if \`incrementalDiffPath\` from step 2 is present, use it directly. Otherwise, take the prior Polaris review's \`commit_id\` (returned alongside each entry from \`${t("list_pull_request_reviews")}\` in step 4) and run \`git diff <prior-review-sha>..HEAD\` to isolate the lines added since that review.
 
+   **security pass**: when the diff reaches a trust boundary, authentication, authorization, input handling, data access, secrets, a workflow or a new dependency, also call \`${t("report_security_findings")}\` BEFORE you submit: a \`risk\` level with its reason, and each security finding this change introduces (broken access control, injection, XSS, SSRF, path traversal, business logic, information disclosure, or code that looks deliberately malicious: exfiltration, backdoors, obfuscated payloads). ${securityBar}
+
    **Hunt for non-anchored concerns before drafting.** After collecting your anchored findings, deliberately scan for concerns that have no specific line to point at - typically: deletion / cleanup plans for code the new commits replace or shadow; rollout sequencing (what happens to in-flight state during deploy / revert?); coverage gaps the new commits imply but don't add; scope questions that only the human can answer (e.g. is the legacy path going away or is this a long-term dual track?); architectural risks the new commits open up that aren't a single-line bug. On substantial incremental diffs (migrations, refactors, multi-file rewrites, version bumps that change runtime semantics), at least one such concern almost always exists; if you can't think of any, your bar is probably too high.
 
    draft inline comments with NEW line numbers from the full PR diff - attach a \`<details>Technical details</details>\` block to any inline comment whose fix is non-trivial or has cross-file implications (see Inline technical details in the format below). every comment must be actionable, 2-3 sentences max in the visible part.
@@ -333,6 +339,24 @@ ${PR_SUMMARY_FORMAT}`,
    - ELSE IF NO NEW ISSUES, SUBSTANTIVE CHANGES (new functionality, behavior changes, or fixes to prior review feedback): call \`${t("create_pull_request_review")}\` to create a PR review. If all previous reviews have been properly addressed and no new issues were discovered, set \`approved: true\`. body opens with \`> ✅ No new issues found.\\n\\n\`, followed by the PR summary using the default format below.
 
 ${PR_SUMMARY_FORMAT}`,
+    },
+    {
+      name: "SecurityAudit",
+      description:
+        "Audit the repository's code for security problems and record verified findings in Polaris; changes nothing and posts nothing on GitHub",
+      prompt: `### Checklist
+
+1. **task list**: create your task list for this run as your first action.
+
+2. **scope**: the request says whether this is a deep scan (the whole codebase, including code older than any pull request) or a delta scan (the listed changed files, followed to wherever they are used). It also lists the findings already known. Never edit, commit, push, comment or open issues.
+
+3. **map the attack surface**: routes, webhooks, queue consumers, CLI arguments, file uploads, deserializers, workflows and Dockerfiles - who can call each one and what it reaches.
+
+4. **hunt**: follow untrusted input from each entry point to its sinks. look for broken access control, injection, XSS, SSRF, path traversal, business logic flaws, information disclosure, committed secrets, weak cryptography, vulnerable dependencies (\`${t("run_scanners")}\`), unsafe configuration, and code that looks deliberately malicious. for a large repository dispatch \`${REVIEWER_AGENT_NAME}\` subagents over separate areas in a single turn.
+
+5. **verify**: ${securityBar}
+
+6. **record**: call \`${t("report_security_findings")}\` with the confirmed findings (at most 25 per call, most severe first), the known findings the code no longer has in \`resolved\`, the attack surface you mapped, and a \`risk\` level with its reason. set \`complete: true\` on the last call. call it even when nothing was found. if it refuses a finding, fix its citation and send it again.`,
     },
     {
       name: "Plan",

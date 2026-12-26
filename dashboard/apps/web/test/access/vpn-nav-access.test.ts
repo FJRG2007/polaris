@@ -15,6 +15,7 @@ vi.mock("@/lib/session-guard", () => ({ guardSession: vi.fn() }));
 vi.mock("@/lib/view-as-service", () => ({ resolveViewAs: vi.fn() }));
 vi.mock("@polaris/auth", () => ({
     canAny: vi.fn(async () => true),
+    scopeFor: vi.fn(async () => null),
     userHasPermission: vi.fn(async () => true)
 }));
 vi.mock("@/lib/apps/install-presence", () => ({ isAppInstalled: vi.fn(async () => true) }));

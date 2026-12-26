@@ -50,6 +50,8 @@ export interface PagedList<T> {
     readonly refresh: () => Promise<void>;
     /** Ask again for whatever failed last. */
     readonly retry: () => void;
+    /** Change rows on screen ahead of the server, for an optimistic update. */
+    readonly update: (change: (items: T[]) => T[]) => void;
 }
 
 interface Request {
@@ -168,5 +170,7 @@ export function usePagedList<T, P>({
         void refresh();
     }, [first, refresh]);
 
-    return { items, hasMore: next !== null, loading, error, loadMore, refresh, retry };
+    const update = useCallback((change: (items: T[]) => T[]) => setItems(change), []);
+
+    return { items, hasMore: next !== null, loading, error, loadMore, refresh, retry, update };
 }

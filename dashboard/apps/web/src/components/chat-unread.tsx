@@ -88,6 +88,11 @@ const unreadSchema = z.object({
     waiting: z
         .array(z.object({ id: z.string(), unread: z.number(), at: z.number().nullable() }))
         .max(1000)
+        .optional(),
+    // Sealed messages no device of this account has opened yet.
+    sealed: z
+        .array(z.object({ channelId: z.string(), ids: z.array(z.string()).max(200) }))
+        .max(200)
         .optional()
 });
 
@@ -163,15 +168,21 @@ export function ChatUnreadProvider({
             .then((body) => {
                 const parsed = unreadSchema.safeParse(body);
                 if (!parsed.success) return;
-                setUnread(parsed.data);
-                peers.current?.post(parsed.data);
+                const { sealed, ...counts } = parsed.data;
+                setUnread(counts);
+                peers.current?.post(counts);
+                if (sealed?.length)
+                    // Loaded only then: the sealed client is not part of every page's bundle.
+                    void import("@/lib/chat/e2ee/sealed-waiting")
+                        .then((module) => module.openWaiting(scope, sealed))
+                        .catch((caught: unknown) => console.warn("polaris: waiting sealed messages were not opened:", caught));
             })
             .catch(() => {
                 // Left as it was. A count that could not be fetched is not a
                 // count of zero, and clearing the badge over one failed request
                 // is how somebody misses the message it was there for.
             });
-    }, []);
+    }, [scope]);
 
     useEffect(() => {
         if (!enabled) return;
@@ -234,7 +245,9 @@ export function ChatUnreadProvider({
                 },
                 owner ? SETTLE_MS : PEER_WAIT_MS
             );
-        });
+        // Listening from now on: what landed before is counted, and its sealed
+        // messages opened, by asking once.
+        }, undefined, [], recount);
         return () => {
             if (timer.current) clearTimeout(timer.current);
             timer.current = null;
