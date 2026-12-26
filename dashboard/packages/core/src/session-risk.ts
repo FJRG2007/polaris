@@ -39,6 +39,7 @@ export const SESSION_RISK_SIGNALS = [
     "network-jump",
     "fingerprint-drift",
     "concurrent-use",
+    // Retired: no longer raised, and dropped from a stored session when next judged.
     "rotor-missing",
     "device-key-lost",
     "extension-attested"
@@ -373,6 +374,26 @@ export function followAddress(
 export function concurrentUse(trail: readonly AddressSighting[], now: number): boolean {
     const recent = trail.filter((entry) => now - entry.at <= CONCURRENT_WINDOW_MS);
     return new Set(recent.map((entry) => entry.ip)).size >= 2 && recent.length >= 3;
+}
+
+/** The leading block of an address: /16 for IPv4, /32 for IPv6. */
+function addressBlock(ip: string): string | null {
+    const v4 = /^(?:::ffff:)?(\d{1,3}\.\d{1,3})\.\d{1,3}\.\d{1,3}$/i.exec(ip);
+    if (v4) return v4[1] as string;
+    if (!ip.includes(":")) return null;
+    const head = (ip.split("::")[0] as string).split(":").filter(Boolean);
+    return [head[0] ?? "0", head[1] ?? "0"]
+        .map((group) => parseInt(group, 16).toString(16))
+        .join(":");
+}
+
+/**
+ * Whether two addresses sit in one allocation. A carrier moves a phone between
+ * addresses of its own block all day; that is not a move to another network.
+ */
+export function sameAddressBlock(left: string, right: string): boolean {
+    const block = addressBlock(left);
+    return block !== null && block === addressBlock(right);
 }
 
 // ---------------------------------------------------------------------------
