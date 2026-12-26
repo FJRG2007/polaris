@@ -1579,7 +1579,8 @@
         "shareHint": "The people you add can view them, not change them.",
         "findPeople": "Find people or teams",
         "removePerson": "Remove {name}",
-        "shared": "{count, plural, one {# automation shared} other {# automations shared}}"
+        "shared": "{count, plural, one {# automation shared} other {# automations shared}}",
+        "needsRole": "Your role does not let you do this."
     },
     "transfer": {
         "import": "Import",

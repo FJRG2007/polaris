@@ -48,7 +48,10 @@ export const PERMISSION_LABELS: Readonly<
     "drive.manage": "roles.permissions.driveManage",
     "mail.manage": "roles.permissions.mailManage",
     "agents.manage": "roles.permissions.agentsManage",
-    "polar.manage": "roles.permissions.polarManage"
+    "polar.manage": "roles.permissions.polarManage",
+    "automations.run": "roles.permissions.automationsRun",
+    "automations.edit": "roles.permissions.automationsEdit",
+    "automations.manage": "roles.permissions.automationsManage"
 };
 
 /** Each of core's groups by the name the reader sees. Closed over the areas core

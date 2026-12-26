@@ -133,6 +133,8 @@ export function AutomationsList({
     const [importing, setImporting] = useState<{ text?: string } | null>(null);
     const [templating, setTemplating] = useState<readonly AutomationTableRow[] | null>(null);
     const canEdit = Boolean(shelf.data?.canEdit);
+    const canRun = Boolean(shelf.data?.canRun);
+    const canManage = Boolean(shelf.data?.canManage);
     const folders = shelf.data?.folders ?? [];
     const folderName = new Map(folders.map((entry) => [entry.id, entry.name]));
     const mayCreate = canEdit && !origin;
@@ -140,6 +142,8 @@ export function AutomationsList({
     // Bulk changes are offered only when every chosen row takes them.
     const mayChangeChosen = canEdit && chosen.every((row) => !row.shared);
     const why = mayChangeChosen ? undefined : t("bulk.readOnly");
+    const mayManageChosen = canManage && chosen.every((row) => !row.shared);
+    const needsRole = canManage ? undefined : t("bulk.needsRole");
 
     const cut = (patch: Partial<Cuts>) => {
         selection.clear();
@@ -438,7 +442,7 @@ export function AutomationsList({
                             </ui.Button>
                         </ui.DropdownMenuTrigger>
                         <ui.DropdownMenuContent align="end">
-                            {editable(row) ? (
+                            {canRun && !row.shared ? (
                                 <ui.DropdownMenuItem
                                     disabled={!row.runnable}
                                     title={
@@ -486,7 +490,11 @@ export function AutomationsList({
                                         <Tags aria-hidden="true" />
                                         {t("tags.edit")}
                                     </ui.DropdownMenuItem>
-                                    <ui.DropdownMenuItem onSelect={() => setSharing(row)}>
+                                    <ui.DropdownMenuItem
+                                        disabled={!canManage}
+                                        title={needsRole}
+                                        onSelect={() => setSharing(row)}
+                                    >
                                         <Share2 aria-hidden="true" />
                                         {t("list.share")}
                                     </ui.DropdownMenuItem>
@@ -497,6 +505,8 @@ export function AutomationsList({
                                     <ui.DropdownMenuSeparator />
                                     <ui.DropdownMenuItem
                                         className="text-danger focus:text-danger"
+                                        disabled={!canManage}
+                                        title={needsRole}
                                         onSelect={() => setDeleting([row])}
                                     >
                                         <Trash2 aria-hidden="true" />
@@ -647,7 +657,7 @@ export function AutomationsList({
                 <SelectionBar
                     count={chosen.length}
                     label={t("bulk.label")}
-                    busy={busy || !mayChangeChosen}
+                    busy={busy || !mayManageChosen}
                     onDelete={() => setDeleting(chosen)}
                     onClear={selection.clear}
                 >
@@ -726,7 +736,8 @@ export function AutomationsList({
                         <ui.Button
                             size="sm"
                             variant="ghost"
-                            disabled={busy || !mayChangeChosen}
+                            disabled={busy || !mayManageChosen}
+                            title={needsRole}
                             onClick={() => setSharingMany(selection.chosen)}
                         >
                             <Share2 aria-hidden="true" />

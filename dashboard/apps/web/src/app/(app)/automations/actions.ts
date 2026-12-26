@@ -10,6 +10,7 @@ import type { AddressView } from "@/lib/alerts/addresses";
 import { appAutomationNodeSlots } from "@/lib/app-extensions/registry";
 import { z } from "zod";
 import * as core from "@polaris/core";
+import { prisma } from "@polaris/db";
 import { runBulk } from "@/lib/automations/bulk";
 import * as list from "@/lib/automations/list";
 import { revalidatePath } from "next/cache";
@@ -247,11 +248,22 @@ export async function creatableShelvesAction(): Promise<
 > {
     try {
         const who = await actor();
-        const [orgs, openOrgId, templates] = await Promise.all([
+        const [administered, openOrgId, templates] = await Promise.all([
             listAdministeredOrgs(who),
             scopeOrgIdFor(who.id),
             availableTemplates()
         ]);
+        // A role that may edit the open organization's automations starts one there too.
+        const orgs = administered.map(({ id, name }) => ({ id, name }));
+        if (openOrgId && !orgs.some((org) => org.id === openOrgId)) {
+            const open = (await mayEditShelf(who, { orgId: openOrgId, userId: null }))
+                ? await prisma.organization.findUnique({
+                      where: { id: openOrgId },
+                      select: { id: true, name: true }
+                  })
+                : null;
+            if (open) orgs.push(open);
+        }
         const locale = await getLocale();
         // The ones an installed app builds itself, only for somebody who may use that app.
         const user = await requirePermission("automations.use");

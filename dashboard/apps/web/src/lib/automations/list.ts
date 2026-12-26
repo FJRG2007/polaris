@@ -29,6 +29,9 @@ export interface AutomationPage {
 export interface AutomationFacets {
     readonly total: number;
     readonly canEdit: boolean;
+    /** Run by hand, and delete or share; each false for a role without it. */
+    readonly canRun: boolean;
+    readonly canManage: boolean;
     readonly tags: readonly string[];
     readonly origins: readonly string[];
     readonly folderCounts: Readonly<Record<string, number>>;
@@ -249,7 +252,7 @@ export async function automationFacets(
     from?: OriginFilter
 ): Promise<AutomationFacets> {
     const visible = await visibleWhere(actor, shelf, from);
-    if (!visible) return { total: 0, canEdit: false, tags: [], origins: [], folderCounts: {} };
+    if (!visible) return { total: 0, canEdit: false, canRun: false, canManage: false, tags: [], origins: [], folderCounts: {} };
     const rows = await prisma.automation.findMany({
         where: visible.where,
         // A shelf holds at most this many; shared ones ride within it.
@@ -262,6 +265,8 @@ export async function automationFacets(
     return {
         total: rows.length,
         canEdit: visible.canEdit,
+        canRun: !actor.scoped && (await mayEditShelf(actor, shelf, "run")),
+        canManage: !actor.scoped && (await mayEditShelf(actor, shelf, "manage")),
         tags: [...new Set(rows.flatMap((row) => row.tags ?? []))].sort(),
         origins: [...new Set(rows.flatMap((row) => (row.origin ? [row.origin] : [])))],
         folderCounts
