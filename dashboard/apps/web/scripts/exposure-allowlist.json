@@ -44,6 +44,7 @@
     "dashboard/apps/web/src/app/api/bw/[...path]/route.ts": "Bitwarden-compatible surface: its route table authenticates each path with the vault token",
     "dashboard/apps/web/src/app/api/captcha/challenge/route.ts": "sign-in check handed out before anybody signs in: public site key and a fresh challenge, limited per address",
     "dashboard/apps/web/src/app/api/cast/media/[token]/[name]/route.ts": "cast stream for a TV on the local network: a signed, short-lived grant ties it to one source and one cast session, GET and HEAD only, LAN addresses only at the edge",
+    "dashboard/apps/web/src/app/api/tv/show/deck/route.ts": "slides of the presentation on a Polaris TV, speaker notes left out: the same signed one-show cookie as the show media, 404 without it",
     "dashboard/apps/web/src/app/api/tv/show/media/route.ts": "file on a Polaris TV: a signed HttpOnly cookie for one running show on one connected TV, read as the person who sent it",
     "dashboard/apps/web/src/app/api/tv/show/sync/route.ts": "a Polaris TV's show page checking in: the same signed one-show cookie; without it the answer is only that nothing is up",
     "dashboard/apps/web/src/app/tv-show/page.tsx": "empty page a Polaris TV opens: holds nothing until the single-use ticket in its address fragment is exchanged",
