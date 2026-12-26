@@ -6,6 +6,7 @@
 import * as THREE from 'three/webgpu';
 import { onPlayers } from './embed.js';
 import { colorFor, cssColor } from './player-markers.js';
+import { createWeaponModel } from './weapon-models.js';
 import { BODY_SPECS, buildCarGeometry, createLoftedCarMaterial } from './cars.js';
 import { TURN_SIGNAL } from './player-rules.js';
 import {
@@ -78,6 +79,12 @@ function buildModel(mode, paint) {
     const rider = new THREE.Mesh(parts.body, owned);
     rider.castShadow = true;
     root.add(rider);
+    if (mode === 'person') {
+      // Everyone on foot is armed; which weapon is not shared, so it is the one everybody starts with
+      const gun = createWeaponModel('pistol');
+      gun.position.set(-0.34, 1.15, 0.2);
+      root.add(gun);
+    }
     if (mode === 'cyclist') {
       rider.position.y = 0.45;
       for (const z of [0.58, -0.58]) {
