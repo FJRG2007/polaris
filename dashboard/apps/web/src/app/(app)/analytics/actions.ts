@@ -15,10 +15,10 @@ import { recordAudit } from "@/lib/audit-service";
 import { listProjectScopes } from "@/lib/deploy-service";
 import { requireApplicationAccess } from "@/lib/deploy-project-access";
 import { type SiteOption } from "./site-catalog";
-import { requirePermission, userHasManage } from "@/lib/session";
+import { requirePermission } from "@/lib/session";
 import { grantedSubjects } from "@/lib/access/grants";
 import { scopeFor } from "@polaris/auth";
-import { requireAnalyticsReader, seesPolarisSite } from "./reader";
+import { operatesAnalytics, requireAnalyticsReader, seesPolarisSite } from "./reader";
 import { allows, siteAccess, siteScopeKey, type SiteAccess, type SiteLevel } from "./site-access";
 import * as core from "@polaris/core";
 import {
@@ -75,7 +75,7 @@ async function reach(
     const { user } = await requireAnalyticsReader();
     const scope = scopeSchema.safeParse(input);
     if (!scope.success) return { error: await say("errors.notMeasured") };
-    const isOperator = await userHasManage(user, "system.manage");
+    const isOperator = await operatesAnalytics(user);
     const access = await siteAccess(user.id, isOperator, scope.data.scopeType, scope.data.scopeId);
     if (!access) return { error: await say("errors.notYoursToSee") };
     if (!allows(access.level, needed)) return { error: await say("errors.notYoursToChange") };
@@ -218,7 +218,7 @@ export async function pageAnalyticsSitesAction(
         label: site.label,
         scope: site.scope ?? "application"
     }));
-    const isOperator = await userHasManage(user, "system.manage");
+    const isOperator = await operatesAnalytics(user);
     const seesPolaris = await seesPolarisSite(user.id, isOperator);
     // i18n-ignore the product's name
     if (seesPolaris) rows.push({ id: "", label: "Polaris", scope: "polaris" });
@@ -849,6 +849,7 @@ export async function resetSiteDataAction(input: {
 /** Ingest and retention are instance-wide, so only an operator may change them. */
 export async function setAnalyticsSettingsAction(input: unknown): Promise<{ error?: string }> {
     const user = await requirePermission("system.manage");
+    if (!(await operatesAnalytics(user))) return { error: await say("errors.notYoursToChange") };
     const parsed = core.analyticsSettingsSchema.safeParse(input);
     if (!parsed.success) return { error: await say("errors.settings") };
     await setAnalyticsSettings(parsed.data);

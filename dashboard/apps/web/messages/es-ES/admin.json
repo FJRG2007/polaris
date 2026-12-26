@@ -4864,7 +4864,7 @@
     },
     "accessLimits": {
         "title": "Límites",
-        "hint": "Solo lo elegido de cada app, permita lo que permita el rol. Los administradores no tienen.",
+        "hint": "Solo acceden a lo que elijas aquí, aunque su rol les dé más o nada. Los administradores no tienen límite.",
         "all": "Sin límite",
         "some": "Solo elegidos",
         "none": "Nada elegido: aquí no accede a nada.",

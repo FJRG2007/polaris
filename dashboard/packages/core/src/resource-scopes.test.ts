@@ -15,4 +15,13 @@ describe("mergeScopes", () => {
         expect([...merged!.get("a")!].sort()).toEqual(["edit", "export", "view"]);
         expect([...merged!.get("b")!]).toEqual(["view"]);
     });
+
+    it("gives whoever may share a resource everything sharing hands out", () => {
+        expect([...mergeScopes("analytics", [row("a", "manage")])!.get("a")!]).toEqual([
+            "view",
+            "export",
+            "edit",
+            "manage"
+        ]);
+    });
 });

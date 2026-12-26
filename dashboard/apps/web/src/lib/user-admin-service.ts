@@ -663,6 +663,9 @@ export async function deleteUser(actorId: string, userId: string): Promise<{ err
     // What was lent to them, and what they had lent of everything that went
     // with the account by cascade: neither is a foreign key.
     await forgetPrincipal("user", userId);
+    await prisma.resourceScope.deleteMany({
+        where: { principalType: "user", principalId: userId }
+    });
     await sweepOrphanGrants();
     refreshVpnAccessLater();
     await recordAudit({

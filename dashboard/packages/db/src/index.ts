@@ -120,6 +120,7 @@ const ACCESS_MODELS = new Set([
     "UserPermission",
     "AccessGrant",
     "ResourceGrant",
+    "ResourceScope",
     "InstalledApp",
     "Organization",
     "OrganizationMember",

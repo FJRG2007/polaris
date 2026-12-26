@@ -9,7 +9,12 @@ import { Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { PolarisAppIcon } from "@/components/polaris-app-icon";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { SCOPABLE_APPS, type ScopableApp, type ScopePrincipalType } from "@polaris/core";
+import {
+    SCOPABLE_APPS,
+    scopeFeatures,
+    type ScopableApp,
+    type ScopePrincipalType
+} from "@polaris/core";
 import { Button, Checkbox, Input, SegmentedControl, Skeleton, cn, settingType } from "@polaris/ui";
 import {
     loadLimitsAction,
@@ -112,7 +117,7 @@ function AppLimitBlock({
     }
 
     return (
-        <div className="flex min-w-0 flex-col gap-3 rounded-md border border-border p-3">
+        <div className="flex min-w-0 flex-col gap-3">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <PolarisAppIcon appId={app} size={18} />
                 <span className="min-w-0 flex-1 truncate text-sm font-medium" title={name}>{name}</span>
@@ -155,25 +160,29 @@ function AppLimitBlock({
                                             </Button>
                                         </div>
                                         <div className="flex flex-wrap gap-x-4 gap-y-1">
-                                            {SCOPABLE_APPS[app].features.map((feature) => (
-                                                <label key={feature} className="flex items-center gap-1.5 text-sm">
-                                                    <Checkbox
-                                                        checked={feature === "view" || entry.features.includes(feature)}
-                                                        disabled={busy || feature === "view"}
-                                                        onChange={(event) => {
-                                                            const features = event.target.checked
-                                                                ? [...entry.features, feature]
-                                                                : entry.features.filter((one) => one !== feature);
-                                                            setEntries(
-                                                                entries.map((one) =>
-                                                                    one.id === entry.id ? { ...one, features } : one
-                                                                )
-                                                            );
-                                                        }}
-                                                    />
-                                                    {t(`accessLimits.features.${feature}`)}
-                                                </label>
-                                            ))}
+                                            {SCOPABLE_APPS[app].features.map((feature) => {
+                                                const others = entry.features.filter((one) => one !== feature);
+                                                const implied = scopeFeatures(app, others).includes(feature);
+                                                return (
+                                                    <label key={feature} className="flex items-center gap-1.5 text-sm">
+                                                        <Checkbox
+                                                            checked={implied || entry.features.includes(feature)}
+                                                            disabled={busy || implied}
+                                                            onChange={(event) => {
+                                                                const features = event.target.checked
+                                                                    ? [...others, feature]
+                                                                    : others;
+                                                                setEntries(
+                                                                    entries.map((one) =>
+                                                                        one.id === entry.id ? { ...one, features } : one
+                                                                    )
+                                                                );
+                                                            }}
+                                                        />
+                                                        {t(`accessLimits.features.${feature}`)}
+                                                    </label>
+                                                );
+                                            })}
                                         </div>
                                     </li>
                                 );
@@ -196,7 +205,7 @@ function AppLimitBlock({
                 </p>
             )}
             {dirty && (
-                <div className="flex justify-end gap-2">
+                <div className="flex flex-wrap justify-end gap-2">
                     <Button size="sm" variant="ghost" disabled={busy} onClick={() => setEntries(limit.entries)}>
                         {t("accessLimits.discard")}
                     </Button>
@@ -222,14 +231,19 @@ function ResourceSearch({
     const [query, setQuery] = useState("");
     const [open, setOpen] = useState(false);
     const [found, setFound] = useState<{ id: string; label: string }[] | null>(null);
+    const [failed, setFailed] = useState(false);
 
     useEffect(() => {
         if (!open) return;
         let stale = false;
         const timer = setTimeout(() => {
             searchLimitResourcesAction(app, query)
-                .then((result) => !stale && setFound(result))
-                .catch(() => !stale && setFound([]));
+                .then((result) => {
+                    if (stale) return;
+                    setFound(result);
+                    setFailed(false);
+                })
+                .catch(() => !stale && setFailed(true));
         }, 200);
         return () => {
             stale = true;
@@ -251,7 +265,11 @@ function ResourceSearch({
             />
             {open && (
                 <div className="flex max-h-48 flex-col overflow-y-auto rounded-md border border-border">
-                    {offered === undefined ? (
+                    {failed ? (
+                        <p role="alert" className={cn(settingType.error, "px-3 py-2")}>
+                            {t("accessLimits.failed")}
+                        </p>
+                    ) : offered === undefined ? (
                         <Skeleton className="h-8 w-full" />
                     ) : offered.length === 0 ? (
                         <p className={cn(settingType.hint, "px-3 py-2")}>{t("accessLimits.noMatch")}</p>

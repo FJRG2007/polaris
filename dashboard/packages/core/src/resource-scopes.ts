@@ -14,8 +14,14 @@
 import { z } from "zod";
 
 export const SCOPABLE_APPS = {
-    analytics: { features: ["view", "export", "edit", "manage"] }
-} as const;
+    analytics: {
+        features: ["view", "export", "edit", "manage"],
+        implies: { manage: ["export", "edit"] }
+    }
+} as const satisfies Record<
+    string,
+    { features: readonly string[]; implies: Readonly<Record<string, readonly string[]>> }
+>;
 
 export type ScopableApp = keyof typeof SCOPABLE_APPS;
 
@@ -51,9 +57,12 @@ export function parseScopeEntries(raw: string): ScopeEntry[] {
 }
 
 /** Only the app's own features, `view` always among them: a resource nobody can
- *  open is not one they were given. */
+ *  open is not one they were given. A feature brings the ones it implies:
+ *  whoever shares a resource hands those out. */
 export function scopeFeatures(app: ScopableApp, features: Iterable<string>): string[] {
     const wanted = new Set([...features, "view"]);
+    for (const [feature, implied] of Object.entries(SCOPABLE_APPS[app].implies))
+        if (wanted.has(feature)) for (const one of implied) wanted.add(one);
     return SCOPABLE_APPS[app].features.filter((feature) => wanted.has(feature));
 }
 

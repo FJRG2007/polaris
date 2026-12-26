@@ -5,9 +5,8 @@
  */
 
 import { cookies } from "next/headers";
-import { userHasManage } from "@/lib/session";
 import { requireInstalledApp } from "@/lib/apps/require-installed";
-import { requireAnalyticsReader, seesPolarisSite } from "../reader";
+import { operatesAnalytics, requireAnalyticsReader, seesPolarisSite } from "../reader";
 import { isAnalyticsScope, type AnalyticsScope } from "../site-catalog";
 import { ANALYTICS_SITE_COOKIE, parseSiteCookie } from "../analytics-tabs";
 
@@ -20,7 +19,7 @@ export async function siteFromSearch(searchParams: Promise<VisitorsSearch>): Pro
     const { scope, id } = await searchParams;
     const { user } = await requireAnalyticsReader();
     await requireInstalledApp("analytics", user);
-    const canOperate = await userHasManage(user, "system.manage");
+    const canOperate = await operatesAnalytics(user);
     const seesPolaris = await seesPolarisSite(user.id, canOperate);
     const remembered = scope ? null : parseSiteCookie((await cookies()).get(ANALYTICS_SITE_COOKIE)?.value);
     const named = scope ?? remembered?.scope;

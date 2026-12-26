@@ -16,8 +16,7 @@
 
 import { cookies } from "next/headers";
 import { AnalyticsView } from "./analytics-view";
-import { userHasManage } from "@/lib/session";
-import { requireAnalyticsReader, seesPolarisSite } from "./reader";
+import { operatesAnalytics, requireAnalyticsReader, seesPolarisSite } from "./reader";
 import { requireInstalledApp } from "@/lib/apps/require-installed";
 import { visitRangeSchema, type VisitRange } from "@polaris/core";
 import { isAnalyticsScope, type AnalyticsScope } from "./site-catalog";
@@ -34,7 +33,7 @@ export async function renderAnalyticsPage(searchParams: Promise<AnalyticsSearch>
     const { scope, id, range } = await searchParams;
     const { user, lent } = await requireAnalyticsReader();
     await requireInstalledApp("analytics", user);
-    const canOperate = await userHasManage(user, "system.manage");
+    const canOperate = await operatesAnalytics(user);
     // Polaris's own traffic: an operator's, or handed to this reader by one.
     const seesPolaris = await seesPolarisSite(user.id, canOperate);
 

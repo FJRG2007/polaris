@@ -145,6 +145,8 @@ describe("a write to what access is worked out from", () => {
             model: "InstalledApp",
             userIds: []
         });
+        for (const operation of ["upsert", "deleteMany"])
+            expect(accessWriteOf("ResourceScope", operation, {})).toEqual({ model: "ResourceScope", userIds: [] });
     });
 
     it("stays quiet for reads and for writes that change nobody's access", async () => {

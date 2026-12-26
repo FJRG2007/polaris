@@ -14,6 +14,7 @@ const POLARIS_RECORD = "0192f0aa-0000-7000-8000-0000000000a1";
 
 const state = vi.hoisted(() => ({ limit: null as Map<string, Set<string>> | null, granted: new Map<string, string>(), configures: false, manages: false, operator: false }));
 const service = vi.hoisted(() => ({
+    setAnalyticsSettings: vi.fn(async () => undefined),
     setTrackerEnabled: vi.fn(async () => undefined),
     rotateTrackerKey: vi.fn(async () => "new-key"),
     setSiteRules: vi.fn(async () => undefined)
@@ -48,7 +49,8 @@ vi.mock("@/lib/session", () => ({
     sessionCan: vi.fn(async () => state.manages),
     userHasManage: vi.fn(async () => state.operator),
     requirePermission: vi.fn(async () => {
-        throw new Error("denied");
+        if (!state.operator) throw new Error("denied");
+        return { id: "reader", isAdmin: false };
     })
 }));
 vi.mock("@/lib/deploy-service", () => ({
@@ -69,7 +71,6 @@ vi.mock("@/lib/analytics-service", () => ({
     readAnalytics: vi.fn(async () => ({ from: 0, to: 1, source: "raw" })),
     recentVisits: vi.fn(async () => []),
     getAnalyticsSettings: vi.fn(async () => ({})),
-    setAnalyticsSettings: vi.fn(),
     ownedExternalSites: vi.fn(async () => []),
     findExternalSite: vi.fn(async () => null),
     externalSiteOwner: vi.fn(() => null),
@@ -294,6 +295,24 @@ describe("analytics limited to some sites", () => {
         const page = await actions.pageAnalyticsSitesAction({});
         expect(page).toMatchObject({ rows: [{ id: APP, canShare: false, canEdit: false }] });
         expect("rows" in page && page.rows).toHaveLength(1);
+    });
+
+    it("leaves the instance's settings to an operator nobody limited", async () => {
+        const settings = { ingestEdgeLog: false, countBots: false, retentionDays: 30 };
+        for (const held of [limit("view", "export", "edit", "manage"), new Map()]) {
+            state.limit = held;
+            expect(await actions.setAnalyticsSettingsAction(settings)).toEqual({
+                error: "errors.notYoursToChange"
+            });
+        }
+        expect(service.setAnalyticsSettings).not.toHaveBeenCalled();
+        state.limit = limit("view");
+        expect(await actions.getAnalyticsOverviewAction({ ...scope, range: "24h" })).toMatchObject({
+            canOperate: false
+        });
+        state.limit = null;
+        expect(await actions.setAnalyticsSettingsAction(settings)).toEqual({});
+        expect(service.setAnalyticsSettings).toHaveBeenCalled();
     });
 
     it("adds no site of their own", async () => {

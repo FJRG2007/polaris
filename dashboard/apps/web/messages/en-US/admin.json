@@ -4864,7 +4864,7 @@
     },
     "accessLimits": {
         "title": "Limits",
-        "hint": "Only chosen things of an app, whatever a role allows. Administrators are never limited.",
+        "hint": "They reach only what you choose here, even if their role gives them more or nothing. Administrators are never limited.",
         "all": "No limit",
         "some": "Only chosen",
         "none": "Nothing chosen: they reach nothing here.",

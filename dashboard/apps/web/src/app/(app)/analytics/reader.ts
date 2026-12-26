@@ -6,7 +6,13 @@
 import { scopeFor } from "@polaris/auth";
 import { grantedSubjects } from "@/lib/access/grants";
 import { holdsPolarisSite } from "@/lib/analytics-service";
-import { requirePermission, requireUser, sessionCan, type SessionUser } from "@/lib/session";
+import {
+    requirePermission,
+    requireUser,
+    sessionCan,
+    userHasManage,
+    type SessionUser
+} from "@/lib/session";
 
 /**
  * Who may read Analytics: whoever runs services, or somebody a service's site
@@ -30,6 +36,15 @@ export async function requireAnalyticsReader(): Promise<{
     const held = await grantedSubjects(user.id, "analytics.site");
     if (held.size === 0) await requirePermission("deploy.manage");
     return { user, lent: new Set(held.keys()) };
+}
+
+/** Whether this reader runs Analytics for the whole instance: an operator nobody
+ *  limited to some sites. */
+export async function operatesAnalytics(user: SessionUser): Promise<boolean> {
+    return (
+        (await userHasManage(user, "system.manage")) &&
+        (await scopeFor(user.id, "analytics")) === null
+    );
 }
 
 /** Whether Polaris's own traffic is on this reader's list. */
