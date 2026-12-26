@@ -168,7 +168,7 @@ export function SceneTvDialog({ scene, onClose }: { scene: SceneView; onClose: (
                             {error}
                         </p>
                     ) : null}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button variant="outline" onClick={onClose}>
                             {t("scenes.tv.cancel")}
                         </Button>
