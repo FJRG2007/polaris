@@ -1,7 +1,7 @@
 "use client";
 
 import { Sparkles } from "lucide-react";
-import { Badge, Select } from "@polaris/ui";
+import { Badge, Select, cn, settingType } from "@polaris/ui";
 import { AGENT_EXECUTIONS, type AgentExecution, type ExecutionAdvice } from "@polaris/core";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { agentText, agentWord } from "@/lib/agents/words";
@@ -45,7 +45,7 @@ export function ExecutionPicker({
 
     return (
         <div className="space-y-2">
-            <label className="text-[0.8125rem] font-medium">{t("repos.runsOn")}</label>
+            <label className={cn(settingType.body, "font-medium")}>{t("repos.runsOn")}</label>
             <Select
                 value={value}
                 onValueChange={(next) => onChange(next as AgentExecution)}
@@ -54,15 +54,17 @@ export function ExecutionPicker({
                     label: agentWord(t, "execution", execution)
                 }))}
             />
-            <p className="text-[0.6875rem] text-muted-foreground">{agentWord(t, "executionNote", value)}</p>
+            <p className={cn(settingType.small, "text-muted-foreground")}>
+                {agentWord(t, "executionNote", value)}
+            </p>
 
             {advice && advice.execution === value ? (
-                <p className="flex items-start gap-1.5 text-[0.6875rem] text-success">
+                <p className={cn(settingType.small, "flex items-start gap-1.5 text-success")}>
                     <Sparkles className="mt-0.5 size-3.5 shrink-0" />
                     {agentText(t, advice.reason)}
                 </p>
             ) : advice ? (
-                <p className="text-[0.6875rem] text-muted-foreground">
+                <p className={cn(settingType.small, "text-muted-foreground")}>
                     {t("repoDialog.suggests", {
                         execution: agentWord(t, "execution", advice.execution),
                         reason: agentText(t, advice.reason)
@@ -71,7 +73,7 @@ export function ExecutionPicker({
             ) : null}
 
             {blocked[value] ? (
-                <p className="text-[0.6875rem] text-warning">
+                <p className={cn(settingType.small, "text-warning")}>
                     {agentText(t, blocked[value] ?? "")} {fix(value, t)}
                 </p>
             ) : null}
@@ -79,7 +81,9 @@ export function ExecutionPicker({
             {value === "runners" ? (
                 offered.length > 0 ? (
                     <div className="space-y-1 pt-2">
-                        <label className="text-[0.8125rem] font-medium">{t("repoDialog.pool")}</label>
+                        <label className={cn(settingType.body, "font-medium")}>
+                            {t("repoDialog.pool")}
+                        </label>
                         <Select
                             value={poolId ?? ""}
                             onValueChange={(next) => onPoolChange(next || null)}
@@ -89,15 +93,21 @@ export function ExecutionPicker({
                                 // A pool that does not serve this repository yet is
                                 // offered and labeled as such, rather than silently
                                 // producing a job nothing picks up.
-                                label: covering.has(pool.id) ? pool.name : t("repoDialog.notCovering", { name: pool.name })
+                                label: covering.has(pool.id)
+                                    ? pool.name
+                                    : t("repoDialog.notCovering", { name: pool.name })
                             }))}
                         />
                         {poolId && !covering.has(poolId) ? (
-                            <p className="text-[0.6875rem] text-warning">{t("repoDialog.widen")}</p>
+                            <p className={cn(settingType.small, "text-warning")}>
+                                {t("repoDialog.widen")}
+                            </p>
                         ) : null}
                     </div>
                 ) : (
-                    <p className="text-[0.6875rem] text-warning">{t("repoDialog.noPools")}</p>
+                    <p className={cn(settingType.small, "text-warning")}>
+                        {t("repoDialog.noPools")}
+                    </p>
                 )
             ) : null}
 
@@ -106,7 +116,7 @@ export function ExecutionPicker({
             {Object.entries(blocked)
                 .filter(([execution]) => execution !== value)
                 .map(([execution, reason]) => (
-                    <p key={execution} className="text-[0.6875rem] text-muted-foreground">
+                    <p key={execution} className={cn(settingType.small, "text-muted-foreground")}>
                         <Badge variant="neutral" className="me-1.5">
                             {agentWord(t, "execution", execution)}
                         </Badge>

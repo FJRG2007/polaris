@@ -13,7 +13,7 @@ Security findings are not kept here; they live in
 To file a report, add one file and nothing else:
 
 1. Pick the folder it belongs to: `accounts-and-security`, `calls`, `cameras`, `chat`, `ci-and-releases`, `dashboard`, `desktop-and-clients`, `device-plugins`, `game-servers`, `hospitality`, `infrastructure`, `mail`, `polar`, `terminal-and-remote-desktops`. A report goes where its subject is, not where it was seen; with two areas, the first is the subject.
-2. Name it `docs/bugs/<folder>/BUG-NNNN-<slug>.md` with the next free number, which is **BUG-0479** on main. A pull request open at the same time may have taken it: look at the open ones first, and take the next if it did. A number is used once: a second report with the same one gets no row until it is renumbered.
+2. Name it `docs/bugs/<folder>/BUG-NNNN-<slug>.md` with the next free number, which is **BUG-0480** on main. A pull request open at the same time may have taken it: look at the open ones first, and take the next if it did. A number is used once: a second report with the same one gets no row until it is renumbered.
 3. Start it with the header the row is written from: `# BUG-NNNN: <title>`, then `- Area:`, `- Status:`, `- Reported:` and `- Where:` lines. A field left out is shown as `-`.
 
 The row is written once, on main. When a report's status changes, change its row by hand too.
@@ -465,6 +465,8 @@ A new folder is for a subject with several reports, never for one. A report left
 | [BUG-0472](dashboard/BUG-0472-drive-presentations-only-small-slides.md) | A presentation opened in Drive can only be read small, never presented | dashboard | Drive | Fixed, watching | dashboard/apps/web/src/app/(app)/drive/viewer/pptx-view.tsx | 2026-12-25 |
 | [BUG-0473](dashboard/BUG-0473-automation-run-history-could-not-be-searched.md) | The run history could not be searched | dashboard | - | - | - | - |
 | [BUG-0470](polar/BUG-0470-polar-wrong-provider-tiny-model-zone-in-prompt.md) | Polar asked for a form instead of creating the automation, blamed the wrong provider, and wrote the time zone into the message | polar | Polar (chat, Automatic, Automations "Ask Polar") | Fixed, watching | dashboard/apps/web/src/lib/polar/automatic.ts, dashboard/apps/web/src/lib/polar/models.ts, dashboard/apps/web/src/app/api/polar/chat/route.ts, dashboard/apps/web/src/app/(app)/automations/polar-assist.tsx | 2026-12-25 |
+| [BUG-0479](desktop-and-clients/BUG-0479-extension-autofill-dead-after-typing.md) | The extension's autofill stayed dead after typing a field by hand | desktop-and-clients | Browser extension | Fixed, not yet seen in a real browser | dashboard/apps/extension/src/entrypoints/autofill.ts | 2026-12-26 |
+| [BUG-0477](cameras/BUG-0477-camera-refused-after-its-certificate-changed.md) | A camera refused privacy after its certificate changed | cameras | Places, cameras | Fixed, watching | dashboard/apps/places/src/lib/tapo-controls.ts | 2026-12-25 |
 | ID | Title | Category | Area | Status | Location | Reported |
 | -- | ----- | -------- | ---- | ------ | -------- | -------- |
 | [BUG-0433](desktop-and-clients/BUG-0433-comet-opens-off-center-on-a-wide-display.md) | Comet sometimes opened far to the right of the screen, over another app | desktop-and-clients | Desktop app | Fixed, watching (reopened 2026-12-25) | clients/desktop/src/main/launcher.ts, clients/desktop/src/main/launcher-placement.ts | 2026-12-20 |

@@ -157,6 +157,7 @@ const actions = vi.hoisted(() => {
         "sessionChangesAction",
         "adviseRepoAction",
         "repoModelChoicesAction",
+        "listReviewRunsAction",
         "hookAddressAction",
         "chatWebhooksAction",
         "thresholdChoicesAction",
@@ -471,7 +472,8 @@ vi.mock("@/app/(app)/telemetry/actions", () => ({
 }));
 vi.mock("@/app/(app)/polar/code-review/agent-actions", () => ({
     adviseRepoAction: actions.adviseRepoAction,
-    repoModelChoicesAction: actions.repoModelChoicesAction
+    repoModelChoicesAction: actions.repoModelChoicesAction,
+    listReviewRunsAction: actions.listReviewRunsAction
 }));
 vi.mock("@/app/(app)/mail/actions", () => ({
     listDraftsAction: actions.listDraftsAction
@@ -660,6 +662,7 @@ const ROUTES: Record<string, () => Promise<{ GET?: Handler; POST?: Handler }>> =
     "/api/agents/sessions/changes": () => import("@/app/api/agents/sessions/changes/route"),
     "/api/agents/repo-advice": () => import("@/app/api/agents/repo-advice/route"),
     "/api/agents/repo-models": () => import("@/app/api/agents/repo-models/route"),
+    "/api/code-review/runs": () => import("@/app/api/code-review/runs/route"),
     "/api/automations/hook-address": () => import("@/app/api/automations/hook-address/route"),
     "/api/automations/chat-webhooks": () => import("@/app/api/automations/chat-webhooks/route"),
     "/api/automations/threshold-choices": () =>
@@ -2498,6 +2501,18 @@ const CASES: Case[] = [
             ).repoModels({ kind: "sample" }),
         action: "repoModelChoicesAction",
         args: []
+    },
+    {
+        name: "the runs of code review",
+        path: "/api/code-review/runs",
+        ask: async () =>
+            (
+                await actual<typeof import("@/app/(app)/polar/code-review/agent-polls")>(
+                    "@/app/(app)/polar/code-review/agent-polls"
+                )
+            ).reviewRuns({ kind: "sample" } as never),
+        action: "listReviewRunsAction",
+        args: [{ kind: "sample" }]
     },
     {
         name: "the address a webhook trigger answers on",

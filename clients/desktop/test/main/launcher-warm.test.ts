@@ -129,8 +129,8 @@ describe("the launcher window", () => {
     it("opens a panel-sized window on the display under the pointer, again when the first set did not take, and follows a display change", async () => {
         const wide = { id: 1, scaleFactor: 1, bounds: { x: 0, y: 0, width: 5120, height: 1440 }, workArea: { x: 0, y: 0, width: 5120, height: 1392 } };
         const above = { id: 2, scaleFactor: 1.5, bounds: { x: 1957, y: -1080, width: 1920, height: 1080 }, workArea: { x: 1957, y: -1080, width: 1920, height: 1032 } };
-        const onWide = { x: 2160, y: 278, width: 800, height: 720 };
-        const onAbove = { x: 2517, y: -874, width: 800, height: 720 };
+        const onWide = { x: 2160, y: 336, width: 800, height: 720 };
+        const onAbove = { x: 2517, y: -924, width: 800, height: 720 };
         vi.mocked(electron.screen.getDisplayNearestPoint).mockReturnValue(wide as never);
         launcher.startLauncher({ server: () => null, showPolaris: vi.fn() });
         await vi.advanceTimersByTimeAsync(launcher.WARM_DELAY_MS);
@@ -158,7 +158,7 @@ describe("the launcher window", () => {
 
     it("checks the window once it settles, sets the bounds again when they differ, and traces one line a show", async () => {
         const display = { id: 7, scaleFactor: 1.25, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1040 } };
-        const wanted = { x: 560, y: 208, width: 800, height: 720 };
+        const wanted = { x: 560, y: 160, width: 800, height: 720 };
         vi.mocked(electron.screen.getDisplayNearestPoint).mockReturnValue(display as never);
         launcher.startLauncher({ server: () => null, showPolaris: vi.fn() });
         await vi.advanceTimersByTimeAsync(launcher.WARM_DELAY_MS);
@@ -176,9 +176,9 @@ describe("the launcher window", () => {
             screen: "0:0:1920:1080",
             work: "0:0:1920:1040",
             scale: "1.25",
-            asked: "560:208:800:720",
-            shown: "560:208:800:720",
-            settled: "560:208:800:720",
+            asked: "560:160:800:720",
+            shown: "560:160:800:720",
+            settled: "560:160:800:720",
             inner: "800:720",
             dpr: "1.25",
             zoom: "1",

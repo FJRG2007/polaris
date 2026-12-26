@@ -76,7 +76,8 @@ const KINDS = [
     "package",
     "motion",
     "tamper",
-    "offline"
+    "offline",
+    "certificate"
 ] as const;
 
 /** The shape every tile is drawn at. The stills are not all this shape - a
