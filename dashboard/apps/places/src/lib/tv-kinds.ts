@@ -71,7 +71,9 @@ export const TV_KEYS = [
     "num_6",
     "num_7",
     "num_8",
-    "num_9"
+    "num_9",
+    // Opens the TV's own assistant, listening through its remote.
+    "assistant"
 ] as const;
 export type TvKey = (typeof TV_KEYS)[number];
 
@@ -82,6 +84,12 @@ export const TV_BASE_KEYS: readonly TvKey[] = TV_KEYS.slice(0, TV_KEYS.indexOf("
 
 /** The longest text typed into a TV at once. */
 export const TV_TEXT_MAX = 200;
+
+/** Audio spoken to a TV, per step: base64 of up to 32 KiB of 16-bit PCM at
+ *  8 kHz mono, two seconds. */
+export const TV_AUDIO_RATE = 8000;
+export const TV_AUDIO_BYTES_MAX = 32 * 1024;
+const TV_AUDIO_BASE64_MAX = Math.ceil(TV_AUDIO_BYTES_MAX / 3) * 4;
 
 /** The inputs a TV can be put on, as keys. */
 export const TV_INPUT_KEYS = [
@@ -97,6 +105,16 @@ export const tvCommandSchema = z.union([
     // Typed into the field the TV has focused. Never trimmed: a space is a
     // character somebody meant.
     z.object({ action: z.literal("press"), text: z.string().min(1).max(TV_TEXT_MAX) }),
+    // Talking to it: its voice search opened, spoken into, and closed.
+    z.object({ action: z.literal("press"), voice: z.enum(["start", "end"]) }),
+    z.object({
+        action: z.literal("press"),
+        audio: z
+            .string()
+            .min(4)
+            .max(TV_AUDIO_BASE64_MAX)
+            .regex(/^[A-Za-z0-9+/]+={0,2}$/)
+    }),
     z.object({ action: z.literal("launch"), app: z.string().trim().min(1).max(60) })
 ]);
 export type TvCommand = z.infer<typeof tvCommandSchema>;
@@ -113,6 +131,7 @@ export const TV_PROPERTY = {
 } as const;
 
 const TEXT_CHOICE = "text";
+const VOICE_CHOICE = "voice";
 
 /** An app's name as the word a command and a profile use for it: `Prime Video`
  *  is `prime_video`. Letters and digits only, so it is also a catalog key. */
@@ -139,6 +158,8 @@ export interface TvReading {
     readonly keys?: readonly string[];
     /** Whether text can be typed into it. */
     readonly text?: boolean;
+    /** Whether it takes a voice search spoken into the phone. */
+    readonly voice?: boolean;
 }
 
 function property(
@@ -215,10 +236,12 @@ export function tvProfile(reading: TvReading): ProfileView {
                       property(TV_PROPERTY.keys, "enum", {
                           readable: false,
                           writable: false,
-                          choices: [...reading.keys, ...(reading.text ? [TEXT_CHOICE] : [])].slice(
-                              0,
-                              PROFILE_LIMITS.choices
-                          )
+                          // The capabilities first: a long key list must not push them out.
+                          choices: [
+                              ...(reading.text ? [TEXT_CHOICE] : []),
+                              ...(reading.voice ? [VOICE_CHOICE] : []),
+                              ...reading.keys
+                          ].slice(0, PROFILE_LIMITS.choices)
                       })
                   ]
                 : []),
@@ -248,12 +271,14 @@ export function appChoice(view: ProfileView | null | undefined, wanted: string):
 export function tvRemoteOf(view: ProfileView | null | undefined): {
     keys: ReadonlySet<TvKey>;
     text: boolean;
+    voice: boolean;
 } {
     const listed = view?.properties.find((entry) => entry.id === TV_PROPERTY.keys)?.choices;
-    if (!listed) return { keys: new Set(TV_BASE_KEYS), text: false };
+    if (!listed) return { keys: new Set(TV_BASE_KEYS), text: false, voice: false };
     return {
         keys: new Set(TV_KEYS.filter((key) => listed.includes(key))),
-        text: listed.includes(TEXT_CHOICE)
+        text: listed.includes(TEXT_CHOICE),
+        voice: listed.includes(VOICE_CHOICE)
     };
 }
 
@@ -262,6 +287,8 @@ export function tvCommandIssue(view: ProfileView | null, command: TvCommand): st
     if (command.action === "press") {
         const remote = tvRemoteOf(view);
         if ("text" in command) return remote.text ? null : "That TV cannot be typed into";
+        if ("voice" in command || "audio" in command)
+            return remote.voice ? null : "That TV cannot be talked to";
         // Without a list the TV itself is the judge.
         const listed = view?.properties.some((entry) => entry.id === TV_PROPERTY.keys);
         return !listed || remote.keys.has(command.key) ? null : "That TV has no such key";

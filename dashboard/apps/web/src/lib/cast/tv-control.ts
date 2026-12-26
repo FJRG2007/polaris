@@ -19,13 +19,13 @@ import {
     ANDROID_APPS,
     androidScreenName,
     ANDROID_KEYS,
+    FEATURE,
     POLARIS_TV_APP,
     PairingCodeError,
     PAIRING_PORT,
     openRemote,
     pairStart,
     type PairingHandle,
-    type RemoteLink,
     type RemoteSession
 } from "./android-tv";
 
@@ -50,6 +50,8 @@ export interface TvRead {
     readonly keys: readonly string[];
     /** Whether text can be typed into it. */
     readonly text: boolean;
+    /** Whether it takes a voice search spoken into the phone. */
+    readonly voice: boolean;
 }
 
 export class TvRefusal extends Error {
@@ -139,11 +141,11 @@ const warmId = (target: TvTarget): string => `${target.address}\n${target.cert ?
 async function visit<T>(
     target: TvTarget,
     listenMs: number,
-    work: (link: RemoteLink) => T
+    work: (link: RemoteSession) => T | Promise<T>
 ): Promise<T> {
     const id = warmId(target);
     try {
-        return work(await session(id, target, listenMs));
+        return await work(await session(id, target, listenMs));
     } catch (error) {
         if (error instanceof TvRefusal) throw error;
         const message = error instanceof Error ? error.message : "";
@@ -177,14 +179,16 @@ async function readRoku(target: TvTarget): Promise<TvRead> {
                 (info.isTv || !ROKU_TV_ONLY.has(key)) &&
                 (info.findRemote || key !== "find_remote")
         ),
-        text: true
+        text: true,
+        voice: false
     };
 }
 
 async function readAndroid(target: TvTarget): Promise<TvRead> {
     return visit(target, 1800, (link) => {
         const status = link.status();
-        // Feature bits: 4 is text input, 64 is volume. 0 means it never said.
+        // Feature bits (`FEATURE`). 0 means it never said: everything is offered
+        // but voice, which needs the TV's own answer to a search key.
         const features = link.features();
         const has = (bit: number): boolean => features === 0 || (features & bit) !== 0;
         const known = [...ANDROID_APPS, POLARIS_TV_APP].find((app) => app.pkg === status.app);
@@ -200,9 +204,10 @@ async function readAndroid(target: TvTarget): Promise<TvRead> {
             keys: Object.keys(ANDROID_KEYS).filter(
                 (key) =>
                     key !== "power_toggle" &&
-                    (has(64) || !["volume_up", "volume_down", "mute"].includes(key))
+                    (has(FEATURE.volume) || !["volume_up", "volume_down", "mute"].includes(key))
             ),
-            text: has(4)
+            text: has(FEATURE.text),
+            voice: (features & FEATURE.voice) !== 0
         };
     });
 }
@@ -239,6 +244,46 @@ export async function tvText(target: TvTarget, text: string): Promise<void> {
         return;
     }
     await visit(target, 600, (link) => link.text(text));
+}
+
+/** One step of talking to the TV: `start` opens its voice search, `audio` is
+ *  base64 16-bit PCM at 8 kHz mono, `end` lets it answer. */
+export type TvVoiceStep =
+    | { readonly step: "start" }
+    | { readonly step: "audio"; readonly audio: string }
+    | { readonly step: "end" };
+
+/** The most audio one step carries: two seconds. */
+export const TV_VOICE_STEP_BYTES = 32 * 1024;
+
+export async function tvVoice(target: TvTarget, step: TvVoiceStep): Promise<void> {
+    guard(target);
+    if (target.protocol === "roku") throw new TvRefusal("This TV cannot be talked to.");
+    if (step.step === "start") {
+        await visit(target, 600, async (link) => {
+            if ((link.features() & FEATURE.voice) === 0)
+                throw new TvRefusal("This TV cannot be talked to.");
+            await link.voiceStart().catch(() => {
+                throw new TvRefusal("The TV did not start listening. Try again.");
+            });
+        });
+        return;
+    }
+    if (step.step === "end") {
+        await visit(target, 600, (link) => {
+            const open = link.voiceSession();
+            if (open !== null) link.voiceEnd(open);
+        });
+        return;
+    }
+    const samples = Buffer.from(step.audio, "base64");
+    if (samples.length === 0 || samples.length > TV_VOICE_STEP_BYTES || samples.length % 2 !== 0)
+        throw new TvRefusal("That audio cannot be sent to the TV.");
+    await visit(target, 600, (link) => {
+        const open = link.voiceSession();
+        if (open === null) throw new TvRefusal("The TV stopped listening.");
+        link.voiceSend(open, samples);
+    });
 }
 
 export async function tvLaunch(target: TvTarget, app: string): Promise<void> {

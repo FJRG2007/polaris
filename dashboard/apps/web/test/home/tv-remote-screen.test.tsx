@@ -40,7 +40,7 @@ const tv = {
         apps: [],
         app: null,
         playing: null,
-        keys: ["up", "down", "mute", "ok"],
+        keys: ["up", "down", "mute", "ok", "backspace", "enter"],
         text: true
     })
 } as unknown as kinds.DeviceView;
@@ -153,19 +153,67 @@ describe("a press that does not land", () => {
         expect(unhandled).not.toHaveBeenCalled();
     });
 
-    it.each([
-        ["refused", () => Response.json({ error: "The TV did not answer." })],
-        ["lost", () => new Response(null, { status: 500 })]
-    ])("puts typed text back when %s", async (_case, response) => {
+    it("stops typing after a piece that did not land", async () => {
+        show();
+        fireEvent.click(screen.getByRole("button", { name: "Keyboard" }));
+        const field = screen.getByRole("textbox") as HTMLInputElement;
+        fireEvent.change(field, { target: { value: "ho" } });
+        fireEvent.change(field, { target: { value: "hola" } });
+        await wait(0);
+        expect(sent).toEqual([{ action: "press", text: "ho" }]);
+        await answer(Response.json({ error: "The TV did not answer." }));
+        await wait(0);
+        expect(sent).toHaveLength(1);
+        expect(screen.getByRole("alert").textContent).not.toBe("");
+        expect(unhandled).not.toHaveBeenCalled();
+        // What the TV holds is no longer known: the field starts over.
+        expect(field.value).toBe("");
+    });
+});
+
+describe("the keyboard", () => {
+    const ok = () => answer(Response.json({ device: tv }));
+
+    it("types on the TV as it is written, deletions as backspaces", async () => {
+        show();
+        fireEvent.click(screen.getByRole("button", { name: "Keyboard" }));
+        const field = screen.getByRole("textbox") as HTMLInputElement;
+        fireEvent.change(field, { target: { value: "hol" } });
+        await wait(0);
+        await ok();
+        fireEvent.change(field, { target: { value: "hola" } });
+        await wait(0);
+        await ok();
+        fireEvent.change(field, { target: { value: "ho" } });
+        await wait(0);
+        await ok();
+        await ok();
+        expect(sent).toEqual([
+            { action: "press", text: "hol" },
+            { action: "press", text: "a" },
+            { action: "press", key: "backspace" },
+            { action: "press", key: "backspace" }
+        ]);
+    });
+
+    it("sends Enter and starts over when submitted", async () => {
         show();
         fireEvent.click(screen.getByRole("button", { name: "Keyboard" }));
         const field = screen.getByRole("textbox") as HTMLInputElement;
         fireEvent.change(field, { target: { value: "hola" } });
+        await wait(0);
+        await ok();
         fireEvent.submit(field.closest("form")!);
         await wait(0);
-        expect(sent).toEqual([{ action: "press", text: "hola" }]);
+        expect(sent.at(-1)).toEqual({ action: "press", key: "enter" });
         expect(field.value).toBe("");
-        await answer(response());
-        expect(field.value).toBe("hola");
+    });
+
+    it("deletes on the TV when nothing typed here is left", async () => {
+        show();
+        fireEvent.click(screen.getByRole("button", { name: "Keyboard" }));
+        fireEvent.keyDown(screen.getByRole("textbox"), { key: "Backspace" });
+        await wait(0);
+        expect(sent).toEqual([{ action: "press", key: "backspace" }]);
     });
 });

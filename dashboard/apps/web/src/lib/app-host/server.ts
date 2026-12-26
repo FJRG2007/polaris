@@ -611,6 +611,7 @@ export const serverHost = {
         tvPress: later(load.tvControl, "tvPress"),
         tvLaunch: later(load.tvControl, "tvLaunch"),
         tvText: later(load.tvControl, "tvText"),
+        tvVoice: later(load.tvControl, "tvVoice"),
         tvPower: later(load.tvControl, "tvPower"),
         tvWake: later(load.tvControl, "tvWake"),
         tvPairBegin: later(load.tvControl, "tvPairBegin"),
