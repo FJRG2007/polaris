@@ -28,7 +28,13 @@ vi.mock("@polaris/db", () => ({
         }
     }
 }));
+vi.mock("@/lib/agents/account-probe", () => ({
+    probedByAccount: (candidate: { secret: string | null; provider: string }) =>
+        !candidate.secret || candidate.provider === "venice",
+    probeAccount: vi.fn(async () => ({ kind: "unsupported" }))
+}));
 vi.mock("@/lib/agents/model-keys", () => ({
+    SIGNIN_EXPIRED_REASON: "signin",
     probeCandidates: vi.fn(async (_now: Date, take: number) => {
         state.takes.push(take);
         return state.candidates.slice(0, take);

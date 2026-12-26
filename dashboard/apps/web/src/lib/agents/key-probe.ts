@@ -1,6 +1,10 @@
 /**
  * Asking the providers, now and then, whether each stored key still works.
  *
+ * Every enabled account is asked, on the same cadence: one with a model list
+ * here, every other kind (plan sign-ins, subscription logins, cloud accounts,
+ * providers with no key check) in `account-probe.ts`.
+ *
  * A key was checked once, when it was pasted. Keys get revoked, rotated and
  * run dry after that, and the first sign used to be a turn failing over to
  * the next key. The probe asks the same read-only question the paste did -
@@ -28,15 +32,19 @@
  * exponentially (to a day) while nothing can be learned, so a provider that
  * is down is not asked again every run. The job is leased as well.
  *
- * Every probe is free; a provider billed per request (`BUDGETED_PROVIDERS`)
+ * Every probe is free, except the one-token completion of a provider with no
+ * read that says whether its account can pay; a provider billed per request (`BUDGETED_PROVIDERS`)
  * would still go through `whileServing` - none of the model providers is one.
  *
  * Server-only.
  */
 
 import { prisma } from "@polaris/db";
-import { probeCandidates, type ProbeCandidate } from "@/lib/agents/model-keys";
-import { probeProviderKey, providerIsCheckable, type KeyCheck } from "@/lib/agents/provider-key-check";
+import { probeCandidates, flagSigninExpired, SIGNIN_EXPIRED_REASON, type ProbeCandidate } from "@/lib/agents/model-keys";
+import { probeAccount, probedByAccount, type AccountVerdict } from "@/lib/agents/account-probe";
+import { isSigninRow } from "@/lib/agents/agent-signins";
+import { OUT_OF_CREDITS_REASON } from "@/lib/agents/out-of-credits";
+import { probeProviderKey, type KeyCheck } from "@/lib/agents/provider-key-check";
 import { readQuota } from "@/lib/agents/key-probe-view";
 import type { KeyQuota, ProbeState } from "@/lib/agents/key-limits";
 import { BUDGETED_PROVIDERS, type BudgetedProvider } from "@/lib/reputation-budget";
@@ -58,6 +66,10 @@ export const PROBE_CLAIM_MS = 15 * MINUTE;
 export const PROBE_READY_EVERY_MS = 6 * HOUR;
 /** How long until a refused key is asked again (and how long it cools). */
 export const PROBE_REFUSED_EVERY_MS = 24 * HOUR;
+/** How long until an account that cannot serve is asked again. */
+export const PROBE_LIMITED_EVERY_MS = HOUR;
+/** How long a rate-limited account is stepped over, as the router's own wait. */
+export const PROBE_RATE_COOLING_MS = MINUTE;
 /** The first wait after a probe that learned nothing, doubled each time. */
 export const PROBE_BACKOFF_BASE_MS = 30 * MINUTE;
 /** The longest a key waits between probes that learn nothing. */
@@ -67,7 +79,7 @@ export const PROBE_BACKOFF_MOST_MS = 24 * HOUR;
 export const PROBE_UNPROBEABLE_MS = 7 * 24 * HOUR;
 
 /** What one probe concluded. */
-export type ProbeOutcome = "ready" | "refused" | "unknown";
+export type ProbeOutcome = "ready" | "refused" | "limited" | "unknown";
 
 /**
  * The outcome of a check: ready when the provider accepted the key, refused
@@ -93,6 +105,8 @@ export function nextProbeDelay(outcome: ProbeOutcome, failures: number, random =
             ? PROBE_READY_EVERY_MS
             : outcome === "refused"
               ? PROBE_REFUSED_EVERY_MS
+              : outcome === "limited"
+                ? PROBE_LIMITED_EVERY_MS
               : Math.min(PROBE_BACKOFF_MOST_MS, PROBE_BACKOFF_BASE_MS * 2 ** Math.max(0, Math.min(failures, 16)));
     const spread = 0.9 + 0.2 * Math.min(Math.max(random, 0), 0.999_999);
     return Math.round(base * spread);
@@ -159,26 +173,52 @@ async function claim(candidate: ProbeCandidate, now: Date): Promise<boolean> {
     return claimed.count === 1;
 }
 
+/** A checkable key asked through its provider's model list. */
+async function listVerdict(candidate: ProbeCandidate & { secret: string }): Promise<AccountVerdict> {
+    try {
+        const { check, body } = await ask(candidate);
+        const outcome = probeOutcome(check);
+        if (outcome === "refused") return { kind: "refused", reason: "key" };
+        if (outcome !== "ready") return { kind: "unknown" };
+        return { kind: "ready", quota: await quotaFor(candidate.provider, candidate.secret, body) };
+    } catch {
+        return { kind: "unknown" };
+    }
+}
+
+/** Cool a row for what the probe found, never over a sign-in that has to be
+ *  redone, nor cutting short a longer wait already standing. */
+async function cool(id: string, until: Date, reason: string): Promise<void> {
+    await prisma.userModelKey.updateMany({
+        where: {
+            id,
+            AND: [
+                { OR: [{ coolingUntil: null }, { coolingUntil: { lt: until } }] },
+                { OR: [{ coolingReason: null }, { coolingReason: { not: SIGNIN_EXPIRED_REASON } }] }
+            ]
+        },
+        data: { coolingUntil: until, coolingReason: reason }
+    });
+}
+
 /** Probe one claimed key and write what it said. */
 async function probeOne(candidate: ProbeCandidate, now: Date, random: () => number): Promise<ProbeOutcome | "skipped"> {
-    if (!candidate.secret || !providerIsCheckable(candidate.provider)) {
-        // Nothing a probe can learn (a login, an undecryptable row, a provider
-        // with no read-only endpoint): looked at again a week on, unchanged.
+    const verdict = probedByAccount(candidate)
+        ? await probeAccount(candidate, { now: now.getTime() })
+        : await listVerdict({ ...candidate, secret: candidate.secret! });
+    if (verdict.kind === "unsupported") {
+        // Nothing can be asked: said as such, and looked at again a week on.
         await prisma.userModelKey.updateMany({
             where: { id: candidate.id },
-            data: { probeDueAt: new Date(now.getTime() + PROBE_UNPROBEABLE_MS) }
+            data: {
+                probeState: "unsupported",
+                probeFailures: 0,
+                probeDueAt: new Date(now.getTime() + PROBE_UNPROBEABLE_MS)
+            }
         });
         return "skipped";
     }
-    let outcome: ProbeOutcome = "unknown";
-    let quota: KeyQuota | null = null;
-    try {
-        const { check, body } = await ask({ ...candidate, secret: candidate.secret });
-        outcome = probeOutcome(check);
-        if (outcome === "ready") quota = await quotaFor(candidate.provider, candidate.secret, body);
-    } catch {
-        outcome = "unknown";
-    }
+    const outcome = verdict.kind;
     const failures = outcome === "unknown" ? candidate.probeFailures + 1 : 0;
     const due = new Date(now.getTime() + nextProbeDelay(outcome, candidate.probeFailures, random()));
     await prisma.userModelKey.updateMany({
@@ -188,19 +228,32 @@ async function probeOne(candidate: ProbeCandidate, now: Date, random: () => numb
             probedAt: now,
             probeFailures: failures,
             probeDueAt: due,
-            ...(outcome === "ready" ? { probeQuota: quota ? JSON.stringify(quota) : null } : {}),
+            ...(verdict.kind === "ready" ? { probeQuota: verdict.quota ? JSON.stringify(verdict.quota) : null } : {}),
             // A refused key is stepped over until it is asked again, as a
             // refused call would cool it.
-            ...(outcome === "refused" ? { coolingUntil: due, coolingReason: "key" } : {})
+            ...(verdict.kind === "refused" && verdict.reason === "key" && candidate.coolingReason !== SIGNIN_EXPIRED_REASON
+                ? { coolingUntil: due, coolingReason: "key" }
+                : {})
         }
     });
-    if (outcome === "ready" && candidate.coolingReason === "key") {
-        // Only a cool-down the key's own refusal caused is ended here; a rate
-        // limit or an empty account still runs its course.
-        await prisma.userModelKey.updateMany({
-            where: { id: candidate.id, coolingReason: "key" },
-            data: { coolingUntil: null, coolingReason: null }
-        });
+    // A login to redo stays out until it is signed in again.
+    if (verdict.kind === "refused" && verdict.reason === "signin") await flagSigninExpired(candidate.id);
+    if (verdict.kind === "limited") {
+        if (verdict.reason === "rate")
+            await cool(candidate.id, new Date(now.getTime() + PROBE_RATE_COOLING_MS), "rate");
+        // A plan out of credit is out; a key is still asked for free models.
+        else await cool(candidate.id, due, isSigninRow(candidate.provider) ? OUT_OF_CREDITS_REASON : "credit");
+    }
+    if (verdict.kind === "ready") {
+        // Ends only what this answer disproves: a refusal, and an empty
+        // account when the call was one an empty account fails.
+        const ended = verdict.paid ? ["key", "credit", "paid", OUT_OF_CREDITS_REASON] : ["key"];
+        if (candidate.coolingReason && ended.includes(candidate.coolingReason)) {
+            await prisma.userModelKey.updateMany({
+                where: { id: candidate.id, coolingReason: verdict.paid ? { in: ended } : "key" },
+                data: { coolingUntil: null, coolingReason: null }
+            });
+        }
     }
     return outcome;
 }
@@ -211,6 +264,7 @@ export interface ProbeRun {
     probed: number;
     ready: number;
     refused: number;
+    limited: number;
     unknown: number;
     skipped: number;
 }
@@ -228,7 +282,7 @@ export async function probeDueKeys(
     const parallel = Math.max(1, Math.min(options.parallel ?? PROBE_PARALLEL, 16));
     const stagger = options.staggerMs ?? PROBE_STAGGER_MS;
     const random = options.random ?? Math.random;
-    const run: ProbeRun = { probed: 0, ready: 0, refused: 0, unknown: 0, skipped: 0 };
+    const run: ProbeRun = { probed: 0, ready: 0, refused: 0, limited: 0, unknown: 0, skipped: 0 };
     const candidates = await probeCandidates(now, batch);
     let next = 0;
     const worker = async (lane: number) => {
