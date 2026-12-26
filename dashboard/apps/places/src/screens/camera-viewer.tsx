@@ -706,8 +706,11 @@ export function CameraViewer({
                         is left deciding between "this is what live means here"
                         and "something is broken". It took three reports to
                         establish which. */}
+                    {/* Above the controls, which share the bottom-left corner:
+                        it stays readable when they fade in, and wraps rather
+                        than running under them on a narrow tile. */}
                     {!trying && drawn ? (
-                        <span className="pointer-events-none absolute bottom-3 left-3 flex items-center gap-2 rounded-full bg-black/70 px-2.5 py-1 text-[0.6875rem] text-white/80">
+                        <span className="pointer-events-none absolute bottom-14 left-3 flex max-w-[calc(100%-1.5rem)] items-center gap-2 rounded-2xl bg-black/70 px-2.5 py-1 text-[0.6875rem] text-white/80">
                             <Camera className="size-3.5 shrink-0" />
                             {t.rich("viewer.picturesOnly", {
                                 retry: (chunks) => (
