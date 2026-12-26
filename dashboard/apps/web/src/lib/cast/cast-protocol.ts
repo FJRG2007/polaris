@@ -133,11 +133,13 @@ export function parseEurekaInfo(json: string): { name: string; model: string; ma
     try {
         const info = record(JSON.parse(json));
         if (typeof info.name !== "string" || !info.name) return null;
-        return {
-            name: info.name,
-            model: typeof info.model_name === "string" ? info.model_name : "",
-            manufacturer: typeof info.manufacturer === "string" ? info.manufacturer : ""
+        // Asked for with `params`, the maker and model come nested.
+        const device = record(info.device_info);
+        const word = (key: string): string => {
+            const value = info[key] ?? device[key];
+            return typeof value === "string" ? value : "";
         };
+        return { name: info.name, model: word("model_name"), manufacturer: word("manufacturer") };
     } catch {
         return null;
     }

@@ -14,7 +14,7 @@ import { setCodeReviewRepoAction } from "@/app/(app)/polar/code-review/actions";
 import { ChevronRight, ExternalLink, Trash2 } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { AgentRepoView } from "@/lib/agents/agent-repo-service";
-import { removeRepoAction } from "@/app/(app)/automations/code-review/actions";
+import { removeRepoAction } from "@/app/(app)/polar/code-review/agent-actions";
 import { Button, Card, CardBody, ConfirmDeleteDialog, Switch, cn, settingType } from "@polaris/ui";
 
 export interface OverviewRow {
@@ -24,16 +24,26 @@ export interface OverviewRow {
     href: string;
 }
 
+export interface OverviewRule {
+    id: string;
+    label: string;
+    enabled: boolean;
+    /** Null when this person cannot open the rule's automation. */
+    href: string | null;
+}
+
 export function RepoOverview({
     repo,
     canManage,
     on: initial,
-    rows
+    rows,
+    rules
 }: {
     repo: AgentRepoView;
     canManage: boolean;
     on: boolean;
     rows: OverviewRow[];
+    rules: OverviewRule[];
 }) {
     const t = useTranslations("agents");
     const router = useRouter();
@@ -129,9 +139,41 @@ export function RepoOverview({
                 ))}
             </ul>
 
+            {rules.length > 0 ? (
+                <section className="flex min-w-0 flex-col gap-2">
+                    <h2 className={cn(settingType.title, "font-semibold")}>
+                        {t("repoPage.eventRules.title")}
+                    </h2>
+                    <p className={settingType.hint}>{t("repoPage.eventRules.intro")}</p>
+                    <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
+                        {rules.map((rule) => (
+                            <li
+                                key={rule.id}
+                                className={cn(
+                                    "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5",
+                                    settingType.body
+                                )}
+                            >
+                                <span className="min-w-0 flex-1 basis-40 truncate" title={rule.label}>
+                                    {rule.label}
+                                </span>
+                                <span className="text-muted-foreground">
+                                    {rule.enabled ? t("settingsFields.on") : t("settingsFields.off")}
+                                </span>
+                                {rule.href ? (
+                                    <Link href={rule.href} className="text-primary underline">
+                                        {t("repoPage.eventRules.edit")}
+                                    </Link>
+                                ) : null}
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+            ) : null}
+
             <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
                 <Button asChild variant="ghost" size="sm">
-                    <Link href="/automations/code-review/runs">
+                    <Link href="/polar/code-review/runs">
                         <ExternalLink className="size-4 shrink-0" aria-hidden />
                         {t("repoPage.seeRuns")}
                     </Link>

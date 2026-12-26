@@ -47,7 +47,9 @@ const RULE_COLUMNS = {
     conditions: true,
     actions: true,
     stop: true,
-    definition: true
+    definition: true,
+    scope: true,
+    scopeAccountIds: true
 } as const;
 
 /** Whether a stored definition has the shape the evaluator walks. Not the full
@@ -95,6 +97,55 @@ function toRule(row: {
     definition: unknown;
 }): core.MailRule {
     return { id: row.id, name: row.name, enabled: row.enabled, definition: definitionOf(row) };
+}
+
+/** Where a filter runs, as its row holds it. A scope this Polaris does not know
+ *  is read as its own mailbox only, never as wider. */
+export function reachOf(row: {
+    scope?: string | null;
+    scopeAccountIds?: readonly string[] | null;
+}): core.MailFilterReach {
+    const scope = (core.MAIL_FILTER_SCOPES as readonly string[]).includes(row.scope ?? "")
+        ? (row.scope as core.MailFilterScope)
+        : "this";
+    return { scope, accounts: scope === "this" ? [] : [...(row.scopeAccountIds ?? [])] };
+}
+
+/**
+ * The enabled filters that run on a mailbox: its own, in their order, then the
+ * ones its owner keeps on their other mailboxes on the same shelf and set to
+ * reach it. Only those that can run anywhere: a step tied to a mailbox (a
+ * folder, a label, a forward) keeps a filter at home even if a row says wider.
+ */
+async function filtersReaching(accountId: string) {
+    const [own, home] = await Promise.all([
+        prisma.mailRule.findMany({
+            where: { accountId, enabled: true },
+            orderBy: { position: "asc" },
+            select: RULE_COLUMNS
+        }),
+        prisma.mailAccount.findUnique({
+            where: { id: accountId },
+            select: { userId: true, orgId: true }
+        })
+    ]);
+    if (!home) return own;
+    const others = await prisma.mailRule.findMany({
+        where: {
+            enabled: true,
+            accountId: { not: accountId },
+            scope: { not: "this" },
+            account: { userId: home.userId, orgId: home.orgId ?? null }
+        },
+        orderBy: [{ accountId: "asc" }, { position: "asc" }],
+        select: { ...RULE_COLUMNS, accountId: true }
+    });
+    const shared = (others ?? []).filter(
+        (row) =>
+            core.mailFilterReaches(reachOf(row), row.accountId, accountId) &&
+            core.mailFilterIsPortable(definitionOf(row))
+    );
+    return [...own, ...shared];
 }
 
 /** Everything a rule needs to know about a message. The body is the plain text
@@ -231,11 +282,7 @@ export async function applyRulesToMessage(
         return { actions, applied: true };
     }
 
-    const rows = await prisma.mailRule.findMany({
-        where: { accountId, enabled: true },
-        orderBy: { position: "asc" },
-        select: RULE_COLUMNS
-    });
+    const rows = await filtersReaching(accountId);
     if (rows.length === 0) return { actions: [], applied: false };
 
     const stored = await subjectFor(messageId, await mailboxAddresses(accountId));
@@ -266,10 +313,7 @@ export async function applyRulesToMessage(
  * message that arrives.
  */
 export async function filterHeaderNames(accountId: string, limit = 16): Promise<string[]> {
-    const rows = await prisma.mailRule.findMany({
-        where: { accountId, enabled: true },
-        select: RULE_COLUMNS
-    });
+    const rows = await filtersReaching(accountId);
     const names = new Set<string>();
     for (const row of rows) {
         for (const group of definitionOf(row).conditions.groups) {
@@ -559,6 +603,8 @@ export interface MailRuleView {
     readonly matchCount: number;
     /** When it last matched a message, as an ISO string. */
     readonly lastRunAt: string | null;
+    /** Which of the owner's mailboxes it also runs on. */
+    readonly reach: core.MailFilterReach;
 }
 
 const VIEW_COLUMNS = {
@@ -578,6 +624,8 @@ function toView(row: {
     actions: unknown;
     stop: boolean;
     definition: unknown;
+    scope: string;
+    scopeAccountIds: string[];
     position: number;
     matchCount: number;
     lastRunAt: Date | null;
@@ -586,7 +634,8 @@ function toView(row: {
         ...toRule(row),
         position: row.position,
         matchCount: row.matchCount,
-        lastRunAt: row.lastRunAt?.toISOString() ?? null
+        lastRunAt: row.lastRunAt?.toISOString() ?? null,
+        reach: reachOf(row)
     };
 }
 
@@ -679,11 +728,18 @@ async function checkTargets(
 }
 
 /** What a filter is written as, in both the new column and the old ones. */
-function rowData(name: string, enabled: boolean, definition: core.MailFilterDefinition) {
+function rowData(
+    name: string,
+    enabled: boolean,
+    definition: core.MailFilterDefinition,
+    reach: core.MailFilterReach = core.MAIL_FILTER_HOME_ONLY
+) {
     const legacy = core.mailFilterLegacy(definition);
     return {
         name,
         enabled,
+        scope: reach.scope,
+        scopeAccountIds: [...reach.accounts],
         definition: asJson(definition),
         match: legacy.match,
         conditions: asJson(legacy.conditions),
@@ -703,6 +759,32 @@ interface FilterInput {
     /** Whether the save also runs it over the mail already in the inbox: the
      *  editor's switch, confirmed with the count it would touch. */
     readonly applyToExisting?: boolean;
+    /** Which of the owner's mailboxes it also runs on; absent is its own only. */
+    readonly reach?: core.MailFilterReach;
+}
+
+/**
+ * A reach as it is stored: the mailboxes it names, each one checked to be the
+ * owner's on the same shelf as the filter's own, without the filter's own.
+ */
+async function checkedReach(
+    userId: string,
+    home: { id: string; orgId: string | null },
+    reach: core.MailFilterReach | undefined,
+    definition: core.MailFilterDefinition
+): Promise<core.MailFilterReach> {
+    if (!reach || reach.scope === "this") return core.MAIL_FILTER_HOME_ONLY;
+    const issue = core.mailFilterReachIssue({ reach, definition });
+    if (issue) throw new MailRuleError(issue);
+    const named = [...new Set(reach.accounts)].filter((id) => id !== home.id);
+    if (named.length > 0) {
+        const held = await prisma.mailAccount.count({
+            where: { id: { in: named }, userId, orgId: home.orgId }
+        });
+        if (held !== named.length) throw new MailRuleError("That mailbox is not one of yours");
+    }
+    if (reach.scope !== "all" && named.length === 0) throw new MailRuleError("Pick the mailboxes");
+    return { scope: reach.scope, accounts: reach.scope === "all" ? [] : named };
 }
 
 export async function saveRule(
@@ -731,9 +813,15 @@ export async function saveFilter(
     ruleId: string | null,
     rule: FilterInput
 ): Promise<{ id: string; applied: number | null }> {
-    await ownedAccount(userId, accountId);
+    const home = await ownedAccount(userId, accountId);
     await checkTargets(userId, accountId, rule.definition);
-    const data = rowData(rule.name, rule.enabled, rule.definition);
+    const reach = await checkedReach(
+        userId,
+        { id: accountId, orgId: home?.orgId ?? null },
+        rule.reach,
+        rule.definition
+    );
+    const data = rowData(rule.name, rule.enabled, rule.definition, reach);
 
     let id = ruleId;
     if (id) {
@@ -868,7 +956,7 @@ export async function duplicateRule(
         const created = await tx.mailRule.create({
             data: {
                 accountId,
-                ...rowData(name, false, definitionOf(row)),
+                ...rowData(name, false, definitionOf(row), reachOf(row)),
                 position: row.position + 1
             },
             select: { id: true }
@@ -910,7 +998,9 @@ export async function applyRuleToInbox(
     });
     if (!row) return 0;
     const rule = toRule(row);
-    const matched = await applyDefinitionToInbox(accountId, rule.definition, limit);
+    let matched = 0;
+    for (const target of await mailboxesReached(accountId, row))
+        matched += await applyDefinitionToInbox(target, rule.definition, limit);
     if (matched > 0) {
         await prisma.mailRule.update({
             where: { id: rule.id },
@@ -918,6 +1008,30 @@ export async function applyRuleToInbox(
         });
     }
     return matched;
+}
+
+/** The mailboxes a filter kept on `accountId` runs on: its own first, then
+ *  the owner's others on the same shelf that its reach takes in. */
+async function mailboxesReached(
+    accountId: string,
+    row: { scope: string; scopeAccountIds: string[] } & Parameters<typeof definitionOf>[0]
+): Promise<string[]> {
+    const reach = reachOf(row);
+    if (reach.scope === "this" || !core.mailFilterIsPortable(definitionOf(row))) return [accountId];
+    const home = await prisma.mailAccount.findUnique({
+        where: { id: accountId },
+        select: { userId: true, orgId: true }
+    });
+    if (!home) return [accountId];
+    const siblings = await prisma.mailAccount.findMany({
+        where: { userId: home.userId, orgId: home.orgId, id: { not: accountId } },
+        select: { id: true },
+        orderBy: [{ position: "asc" }, { createdAt: "asc" }]
+    });
+    return [
+        accountId,
+        ...siblings.map((one) => one.id).filter((id) => core.mailFilterReaches(reach, accountId, id))
+    ];
 }
 
 /** The same run for a definition that is not a saved filter - a block, which

@@ -35,7 +35,7 @@ import * as mapping from "./mapping";
 import * as timers from "./timers";
 import * as localTimer from "../../streamdeck/src/timer";
 import * as polarisTimer from "../../streamdeck/src/polaris-timer";
-import { beginAlso, InFlight, predict, shows } from "../../streamdeck/src/optimistic";
+import { beginAlso, InFlight, predict, pressedTo, shows } from "../../streamdeck/src/optimistic";
 import {
     PolarisClient,
     readCredentials,
@@ -216,7 +216,14 @@ export default class PolarisInstance extends InstanceBase<Schema> {
                   )
                 : [];
         this.#show(linked);
-        const result = await this.#connection.run(entry.id, options);
+        // A toggle sends where it was shown going, so a press sent twice
+        // lands where it was shown rather than flipping back.
+        const result = await this.#connection.run(
+            entry.id,
+            options,
+            undefined,
+            pressedTo(entry, guess)
+        );
         const ok = result?.ok === true;
         const returned = result?.ok ? result.state : undefined;
         const settled: { key: string; state: DeckState }[] = [];

@@ -615,6 +615,16 @@ describe("the home a session keeps", () => {
         expect(commands.SESSION_SETUP).toContain('[ ! -f "$POLARIS_HOME/.polaris-home" ]');
     });
 
+    it("gives back on every boot whatever in the tools' folders is not the agent's", () => {
+        // A Codex folder left to root by one run outside the agent made every
+        // later thread fail with "Permission denied" while the session sat on
+        // Starting. The npm tree and the caches are never walked.
+        const boot = commands.SESSION_SETUP;
+        expect(boot).toContain('for p in "$POLARIS_HOME"/.[!.]*; do');
+        expect(boot).toContain(".npm-global|.npm|.cache|.bun|.polaris-home) continue ;;");
+        expect(boot).toContain('find "$p" -xdev ! -user "$POLARIS_RUNAS" -exec chown -h "$POLARIS_RUNAS" {} +');
+    });
+
     it("hands the working directory over once too, for the same reason", () => {
         // A workspace lives in that home and fills with node_modules and caches,
         // so a recursive walk of it before every session is the same wait

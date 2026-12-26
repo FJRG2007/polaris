@@ -428,7 +428,7 @@ function noteSteering(endpoint: OnvifEndpoint): void {
  * with a limit stops on its own when the limit runs out, rather than at the end
  * of its range or at its own default (20 s on a C200, 180 s on a C210).
  */
-export const MOVE_LIMIT_SECONDS = 10;
+export const MOVE_LIMIT_SECONDS = 5;
 
 /** Cameras that refused a move carrying a limit, and are sent moves without
  *  one. Learned per camera rather than assumed per make. */

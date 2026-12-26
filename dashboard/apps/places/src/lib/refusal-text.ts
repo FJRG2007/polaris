@@ -47,6 +47,10 @@ const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
         "refusals.nearbyUnplaced"
     ],
     ["Give it a name", "refusals.giveName"],
+    ["Enter the speaker's address.", "refusals.speakerAddress"],
+    ["The speaker did not answer on the network.", "refusals.speakerQuiet"],
+    ["A speaker cannot be told to do that.", "refusals.speakerCannot"],
+    ["This speaker cannot be switched on or off over the network.", "refusals.speakerPower"],
     ["Between 1 and 99", "refusals.batteryLine"],
     ["Choose what it should tell you about", "refusals.chooseKinds"],
     ["Choose who to tell", "refusals.chooseWho"],

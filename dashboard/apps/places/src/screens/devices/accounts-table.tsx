@@ -63,10 +63,19 @@ export function accountState(account: DeviceAccountView): AccountState {
  * otherwise a row reading "Working, 0 devices" with no way forward. Only once a
  * sync has run, so a connection still on its first read says nothing yet.
  */
-export function emptyReason(account: DeviceAccountView, t: PlacesTranslator): string {
+export function emptyReason(
+    account: DeviceAccountView,
+    t: PlacesTranslator,
+    speakers = false
+): string {
     if (accountState(account) !== "ok" || account.deviceCount > 0 || !account.lastSyncedAt)
         return "";
-    const key = `connections.${account.connection}.empty`;
+    // LG's account lists no speaker; one already reached on the network means
+    // there is nothing wrong with the token.
+    const key =
+        speakers && account.connection === "lg-thinq"
+            ? "connections.lg-thinq.emptyWithSpeakers"
+            : `connections.${account.connection}.empty`;
     return t.has(key) ? t(key as PlacesKey) : "";
 }
 
@@ -288,6 +297,9 @@ export function AccountsTable({
                                     }
                                     shown={shownAccountId === account.id}
                                     canManage={canManage}
+                                    speakers={accounts.some(
+                                        (other) => other.connection === "lg-speaker"
+                                    )}
                                     onToggle={() => toggle(account.id)}
                                     onReconnect={onReconnect}
                                     onConnect={onConnect}
@@ -310,6 +322,7 @@ function AccountRow({
     synced,
     shown,
     canManage,
+    speakers,
     onToggle,
     onReconnect,
     onConnect,
@@ -322,6 +335,8 @@ function AccountRow({
     synced: string;
     shown: boolean;
     canManage: boolean;
+    /** Whether an LG speaker is already connected. */
+    speakers: boolean;
     onToggle: () => void;
 } & Pick<
     AccountsTableProps,
@@ -337,7 +352,7 @@ function AccountRow({
                 : ""
             : account.statusNote
               ? placesRefusalText(t, account.statusNote)
-              : emptyReason(account, t);
+              : emptyReason(account, t, speakers);
     const stateWords = t(STATE_WORDS[state]);
     const devices = t("devicesView.deviceCount", { count: account.deviceCount });
     return (

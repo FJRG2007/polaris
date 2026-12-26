@@ -17,6 +17,7 @@
 
 import { prisma } from "@polaris/db";
 import { loadEnv } from "@polaris/config";
+import { forgetDismissals } from "./account-dismissals";
 import { HomeError } from "./home-error";
 import { ATTENTION_STATUSES, tellConnectionFailed } from "./account-alerts";
 import * as registry from "./device-connections";
@@ -32,6 +33,7 @@ import { TUYA_CLOUD, tuyaCloudDriver } from "./drivers/tuya-cloud";
 import { MQTT_DISCOVERY, mqttDiscoveryDriver } from "./drivers/mqtt-discovery";
 import { SWITCHBOT_CLOUD, switchBotCloudDriver } from "./drivers/switchbot-cloud";
 import { LG_THINQ, lgThinqDriver } from "./drivers/lg-thinq";
+import { LG_SPEAKER, lgSpeakerDriver } from "./drivers/lg-speaker";
 import { PETKIT_CLOUD, petkitCloudDriver } from "./drivers/petkit-cloud";
 import { HOME_ASSISTANT, homeAssistantDriver } from "./drivers/home-assistant";
 import { DIRIGERA_HUB, dirigeraHubDriver } from "./drivers/dirigera-hub";
@@ -77,6 +79,7 @@ const BUILT: Readonly<Record<string, DeviceDriver>> = {
     [HOME_ASSISTANT]: homeAssistantDriver,
     [SWITCHBOT_CLOUD]: switchBotCloudDriver,
     [LG_THINQ]: lgThinqDriver,
+    [LG_SPEAKER]: lgSpeakerDriver,
     [GREE_LOCAL]: greeLocalDriver,
     [MIDEA_LAN]: mideaLanDriver,
     [PHILIPS_COAP]: philipsCoapDriver,
@@ -138,6 +141,8 @@ export interface DeviceAccountView {
     /** Set when this connection has nothing left because its devices moved to
      *  another: removing it then takes nothing with it. */
     readonly movedOut?: { readonly to: string; readonly count: number } | null;
+    /** Its devices go silent when switched off, so not answering is no fault. */
+    readonly quietWhenOff?: boolean;
 }
 
 type AccountRow = {
@@ -181,7 +186,8 @@ function toView(row: AccountRow): DeviceAccountView {
         lastSyncedAt: row.lastSyncedAt?.toISOString() ?? null,
         settings,
         options,
-        deviceCount: row._count?.devices ?? 0
+        deviceCount: row._count?.devices ?? 0,
+        ...(silentWhenOff(row.connection) ? { quietWhenOff: true } : {})
     };
 }
 
@@ -502,6 +508,7 @@ async function joinSameAccount(
         },
         select: { ...ACCOUNT_FIELDS, _count: { select: { devices: true } } }
     });
+    await forgetDismissals(existing.id);
     if (previous && !(previous.terminalId && previous.terminalId === fields.terminalId)) {
         await signOut(connection, existing.secret);
     }
@@ -537,12 +544,30 @@ export async function reconnectAccount(
     if (identityKey) {
         const other = await prisma.placeDeviceAccount.findFirst({
             where: { installedAppId, connection: connection.id, identityKey, id: { not: id } },
-            select: { label: true }
+            select: { id: true, label: true }
         });
         if (other) {
-            throw new HomeError(
-                `That sign-in is already connected here as ${other.label}. Remove one of the two first.`
-            );
+            // A connection holding nothing is only the duplicate of the other:
+            // the sign-in goes to that one and this row goes away.
+            const holds = await prisma.placeDevice.count({ where: { accountId: id } });
+            const kept =
+                holds === 0
+                    ? await joinSameAccount(
+                          installedAppId,
+                          connection.id,
+                          identityKey,
+                          paired ?? input.fields
+                      )
+                    : null;
+            if (!kept) {
+                throw new HomeError(
+                    `That sign-in is already connected here as ${other.label}. Remove one of the two first.`
+                );
+            }
+            await repointMoves(installedAppId, id, other.id);
+            await prisma.placeDeviceAccount.deleteMany({ where: { id, installedAppId } });
+            await forgetDismissals(id);
+            return kept;
         }
     }
     const previous = readCredentials(existing.secret);
@@ -571,6 +596,7 @@ export async function reconnectAccount(
             })
         )
     ]);
+    await forgetDismissals(existing.id);
     if (previous && !(previous.terminalId && previous.terminalId === next.terminalId)) {
         await signOut(existing.connection, existing.secret);
     }
@@ -647,6 +673,7 @@ export async function setAccountOption(
         cleared
     );
     if (!written) throw new HomeError(`${row.label} has to be connected again`);
+    if ("status" in cleared) await forgetDismissals(row.id);
     const updated = await prisma.placeDeviceAccount.findFirst({
         where: { id: row.id, installedAppId },
         select: { ...ACCOUNT_FIELDS, _count: { select: { devices: true } } }
@@ -773,6 +800,11 @@ export async function accountFailed(
 }
 
 export async function markSynced(id: string): Promise<void> {
+    const recovered = await prisma.placeDeviceAccount.updateMany({
+        where: { id, status: { notIn: ["ok", handover.REPLACED] } },
+        data: { status: "ok", statusNote: null }
+    });
+    if (recovered.count > 0) await forgetDismissals(id);
     await prisma.placeDeviceAccount.updateMany({
         where: { id },
         data: { status: "ok", statusNote: null, lastSyncedAt: new Date() }
@@ -1168,4 +1200,9 @@ function readLegacyToken(raw: string): string | null {
     } catch {
         return null;
     }
+}
+
+/** Whether a connection's devices stop answering when they are switched off. */
+export function silentWhenOff(connection: string): boolean {
+    return isConnectable(connection) && driverFor(connection).silentWhenOff === true;
 }
