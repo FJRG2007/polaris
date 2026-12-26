@@ -168,7 +168,10 @@
             "sprint": "Esprintar",
             "up": "Saltar",
             "orbit": "Mirar",
-            "lock": "Mirar con el ratón"
+            "lock": "Mirar con el ratón",
+            "crouch": "Agacharse",
+            "aim": "Mira",
+            "fire": "Tiro"
         },
         "car": {
             "move": "Avanzar / Atrás",
@@ -176,19 +179,25 @@
             "horn": "Claxon",
             "signal": "Intermitente",
             "hazard": "Emergencia",
-            "orbit": "Mirar"
+            "orbit": "Mirar",
+            "handbrake": "Freno",
+            "aim": "Mira",
+            "fire": "Tiro"
         },
         "cyclist": {
             "move": "Pedalear / Frenar",
             "turn": "Girar",
-            "orbit": "Mirar"
+            "orbit": "Mirar",
+            "handbrake": "Frenar"
         },
         "helicopter": {
             "move": "Cabeceo",
             "turn": "Rotar",
             "up": "Subir",
             "down": "Bajar",
-            "turbo": "Turbo"
+            "turbo": "Turbo",
+            "lock": "Mirar con el ratón",
+            "orbit": "Mirar"
         },
         "drag": "Ratón",
         "click": "Clic",
@@ -232,7 +241,8 @@
             "down": "Abajo",
             "left": "Izquierda",
             "right": "Derecha"
-        }
+        },
+        "rightClick": "Clic derecho"
     },
     "menu": {
         "title": "En pausa",
