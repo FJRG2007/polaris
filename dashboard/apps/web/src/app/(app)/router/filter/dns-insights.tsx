@@ -18,6 +18,8 @@ import * as polls from "./dns-blocker-polls";
 import { keepInsights, lastInsights, readInsights } from "./dns-blocker-cache";
 import { serviceName } from "./fields";
 import { useUnmountSignal } from "@/lib/poll-fetch";
+import { FilterNotReachedNotice } from "./not-reached-notice";
+import { noLookups } from "@/lib/dns-blocker/not-reached";
 import {
     Ban,
     ChevronLeft,
@@ -174,6 +176,8 @@ export function DnsInsightsCard({
     );
     const [typed, setTyped] = useState(filter.search);
     const [data, setData] = useState<DnsInsights | null>(null);
+    // The filter the numbers on screen were read for, which the one picked runs ahead of.
+    const [readFor, setReadFor] = useState<QueryFilter | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [notice, setNotice] = useState<string | null>(null);
     const [pauseFor, setPauseFor] = useState("300");
@@ -221,6 +225,7 @@ export function DnsInsightsCard({
         }
         setError(null);
         setData(result.insights);
+        setReadFor(next);
         keepInsights(next, result.insights);
     }, []);
 
@@ -421,6 +426,9 @@ export function DnsInsightsCard({
                             {t("insights.apply")}
                         </Button>
                     </div>
+                ) : null}
+                {data && noLookups(readFor ?? filter, data) ? (
+                    <FilterNotReachedNotice onForced={() => void load(filter, true)} />
                 ) : null}
                 {!ready || onLog ? null : (
                     <div className="grid grid-cols-2 gap-3 md:grid-cols-4">

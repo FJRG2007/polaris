@@ -7,6 +7,7 @@
 
 import { MessagesWrapper } from "../setup/i18n";
 import * as dns from "@/lib/dns-blocker/settings";
+import type { FilterReach } from "@/lib/dns-blocker/not-reached";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DnsBlockerState, DnsBlockerStatus } from "@/lib/dns-blocker/service";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -15,7 +16,13 @@ let answer: { error: string } | { status: DnsBlockerStatus };
 const turnOnDnsBlockerAction = vi.fn(async () => ({}));
 const dnsInsightsAction = vi.fn(async (..._args: unknown[]): Promise<unknown> => insights());
 
+const forceDnsAction = vi.fn(async (_input: unknown) => ({}));
+let reach: FilterReach = { forced: false, routers: [], unread: false };
+
+vi.mock("../../src/app/(app)/router/equipment/ip-actions", () => ({ forceDnsAction }));
+
 vi.mock("../../src/app/(app)/router/filter/actions", () => ({
+    dnsFilterRouteAction: async () => ({ reach }),
     dnsBlockerStatusAction: async () => answer,
     saveDnsSettingsAction: async () => ({}),
     turnOffDnsBlockerAction: async () => ({}),
@@ -207,6 +214,35 @@ describe("DnsBlockerView today", () => {
         const apply = await screen.findByRole("button", { name: "Apply" });
         fireEvent.click(apply);
         await waitFor(() => expect(turnOnDnsBlockerAction).toHaveBeenCalledTimes(1));
+    });
+
+    it("offers to force the router when no device asks the filter", async () => {
+        standing("blocking");
+        dnsInsightsAction.mockClear();
+        reach = { forced: false, routers: [{ id: "r1", supported: true }], unread: false };
+        dnsInsightsAction.mockImplementation(async () => {
+            const read = insights();
+            read.insights.stats.queries = 0;
+            return read;
+        });
+        await shown(DnsLogSection);
+        fireEvent.click(await screen.findByRole("button", { name: "Force the Polaris filter" }));
+        // Every device's DNS changes, so it is asked first.
+        expect(forceDnsAction).not.toHaveBeenCalled();
+        fireEvent.click(await screen.findByRole("button", { name: "Force the filter" }));
+        await waitFor(() =>
+            expect(forceDnsAction).toHaveBeenCalledWith({
+                routerId: "r1",
+                target: "filter",
+                enabled: true,
+                networkIds: []
+            })
+        );
+        expect(await screen.findByText(/Lookups appear here/)).toBeTruthy();
+        // The log is read again after forcing, and the answer stays said.
+        await waitFor(() => expect(dnsInsightsAction.mock.calls.length).toBeGreaterThan(1));
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(screen.getByText(/Lookups appear here/)).toBeTruthy();
     });
 
     it("keeps the newest answer when an older one arrives last", async () => {

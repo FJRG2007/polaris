@@ -220,6 +220,14 @@
         "servicesOffline": "No se pudieron descargar los dominios de los servicios y no se guardó nada. Revisa la conexión de esta máquina y guarda otra vez.",
         "servicesMissing": "Algunos servicios ya no están en la lista pública y no se guardó nada. Desactívalos y guarda otra vez."
     },
+    "notReached": {
+        "router": "Ningún equipo usa el filtro: el router responde él mismo al DNS. Fuerza el filtro para traer sus consultas.",
+        "address": "Ningún equipo usa aún el filtro. Pon esta dirección como servidor DNS en tu router o tus equipos.",
+        "needsUpdate": "Ningún equipo usa el filtro: el router responde él mismo al DNS. Actualiza RouterOS a 7.16 o posterior y fuérzalo.",
+        "force": "Forzar el filtro de Polaris",
+        "openRouter": "Abrir el router",
+        "done": "Listo. Las consultas aparecerán cuando los equipos vuelvan a preguntar."
+    },
     "insights": {
         "title": "Actividad",
         "refresh": "Recargar",
