@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_row">Polaris hisobi: %1$s</string>
+    <string name="account_own">Shaxsiy hisob</string>
+    <string name="account_shared">Televizor hisobi</string>
+    <string name="account_none">Hisobsiz</string>
+    <string name="account_title">%1$s uchun Polaris hisobi</string>
+    <string name="account_remove_confirm">%1$s hisobi bu televizordan olib tashlansinmi? Boshqa hisoblar ulangan holda qoladi.</string>
+</resources>

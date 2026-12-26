@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_row">Polaris অ্যাকাউন্ট: %1$s</string>
+    <string name="account_own">নিজের অ্যাকাউন্ট</string>
+    <string name="account_shared">টিভির অ্যাকাউন্ট</string>
+    <string name="account_none">কোনো অ্যাকাউন্ট নেই</string>
+    <string name="account_title">%1$s-এর Polaris অ্যাকাউন্ট</string>
+    <string name="account_remove_confirm">এই টিভি থেকে %1$s-এর অ্যাকাউন্ট সরাবেন? অন্য অ্যাকাউন্টগুলি সংযুক্ত থাকবে।</string>
+</resources>

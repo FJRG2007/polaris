@@ -28,6 +28,8 @@ public final class ShowActivity extends Activity {
 
     static final String EXTRA_ID = "id";
     static final String EXTRA_URL = "url";
+    /** The link the show came in on; its end is told over the same one. */
+    static final String EXTRA_SLOT = "slot";
     private static final String CLOSE_SCHEME = "polaris-tv";
     private static final int END_TRIES = 3;
     private static final long END_RETRY_MS = 5_000;
@@ -111,8 +113,9 @@ public final class ShowActivity extends Activity {
     private void tellEnded(boolean broken) {
         Context app = getApplicationContext();
         String shown = id;
+        String slot = getIntent().getStringExtra(EXTRA_SLOT);
         new Thread(() -> {
-            PolarisLink link = PolarisLink.load(app);
+            PolarisLink link = PolarisLink.load(app, slot == null ? TvAccounts.SHARED : slot);
             if (link == null) return;
             for (int attempt = 0; attempt < END_TRIES; attempt++) {
                 try {

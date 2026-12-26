@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_row">Akun Polaris: %1$s</string>
+    <string name="account_own">Akun sendiri</string>
+    <string name="account_shared">Akun TV</string>
+    <string name="account_none">Tanpa akun</string>
+    <string name="account_title">Akun Polaris untuk %1$s</string>
+    <string name="account_remove_confirm">Hapus akun %1$s dari TV ini? Akun lain tetap tersambung.</string>
+</resources>

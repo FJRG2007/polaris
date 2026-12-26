@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_row">Polaris アカウント: %1$s</string>
+    <string name="account_own">自分のアカウント</string>
+    <string name="account_shared">テレビのアカウント</string>
+    <string name="account_none">アカウントなし</string>
+    <string name="account_title">%1$s の Polaris アカウント</string>
+    <string name="account_remove_confirm">%1$s のアカウントをこのテレビから削除しますか？他のアカウントは接続されたままです。</string>
+</resources>

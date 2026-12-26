@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_row">Polaris-fiók: %1$s</string>
+    <string name="account_own">Saját fiók</string>
+    <string name="account_shared">A tévé fiókja</string>
+    <string name="account_none">Nincs fiók</string>
+    <string name="account_title">%1$s Polaris-fiókja</string>
+    <string name="account_remove_confirm">Eltávolítja %1$s fiókját erről a tévéről? A többi fiók csatlakoztatva marad.</string>
+</resources>
