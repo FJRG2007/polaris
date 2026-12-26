@@ -1053,15 +1053,12 @@ pub fn page_separator_color(screen: &Screen) -> (u8, u8, u8) {
     (median(&counts[0]), median(&counts[1]), median(&counts[2]))
 }
 
-/// The pixels the separators ([`display::SEPARATOR_ROW`]) are drawn over,
-/// with a pixel's reach either side of each line.
+/// The pixels the firmware draws its separators on
+/// ([`display::SEPARATOR_ROWS`]), exactly.
 pub fn separator_pixels() -> impl Iterator<Item = (usize, usize)> {
-    let row = display::SEPARATOR_ROW;
-    let across = (row - 1..=row + 1).flat_map(|y| (0..WIDTH).map(move |x| (x, y)));
-    let down = display::SEPARATOR_COLUMNS.iter().flat_map(move |column| {
-        (column - 1..=column + 1).flat_map(move |x| (row..HEIGHT).map(move |y| (x, y)))
-    });
-    across.chain(down)
+    display::SEPARATOR_COLUMNS
+        .iter()
+        .flat_map(|&x| display::SEPARATOR_ROWS.map(move |y| (x, y)))
 }
 
 /// The box `(x0, y0)..(x1, y1)` of `pixels` blurred: a box blur of
@@ -1285,13 +1282,13 @@ const COLUMN: usize = WIDTH / 4;
 const LABEL_Y: usize = 18;
 const VALUE_Y: usize = 52;
 const BAR_TOP: usize = 104;
-/// The bars stop above the firmware's separators ([`display::SEPARATOR_ROW`],
-/// drawn over the page with [`separator_pixels`]' reach), so the line across
-/// never cuts them: one clear row between the bars' end and the line.
-const BAR_HEIGHT: usize = display::SEPARATOR_ROW - 2 - BAR_TOP;
-/// The top of the four buttons' names, in the cells the firmware's
-/// separators draw under the line.
-const ZONE_TOP: usize = display::SEPARATOR_ROW + 4;
+/// Where the knobs page's action zone starts: the bars end above it and the
+/// buttons' names sit under it.
+const ACTION_ZONE_ROW: usize = 208;
+/// One clear row between the bars' end and the row above the action zone.
+const BAR_HEIGHT: usize = ACTION_ZONE_ROW - 2 - BAR_TOP;
+/// The top of the four buttons' names.
+const ZONE_TOP: usize = ACTION_ZONE_ROW + 4;
 /// The page dots' top, under the buttons' names.
 const PAGE_DOT_TOP: usize = 259;
 const BAR_WIDTH: usize = 28;
@@ -2379,7 +2376,7 @@ mod tests {
         let locked = page_separator_color(&screen);
         assert_eq!(locked, (0x20, 0x30, 0x40));
         let frame = render(&screen).expect("the lock page");
-        let shown = pixel_at(&frame, 4, display::SEPARATOR_ROW);
+        let shown = pixel_at(&frame, 120, *display::SEPARATOR_ROWS.start());
         assert!(near(color(locked), shown), "{locked:?} over {shown:?}");
     }
 
