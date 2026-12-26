@@ -164,6 +164,64 @@ export async function legNetworks(): Promise<LegNetwork[]> {
     }
 }
 
+/** A router client, as much of it as a neighbor entry needs. */
+export interface KnownClient {
+    readonly mac: string;
+    readonly ip: string | null;
+    readonly online: boolean;
+}
+
+/** The entries for the clients that are on a leg's network: one per address,
+ *  an online client winning over one the router only remembers. */
+export function legNeighbors(
+    clients: readonly KnownClient[],
+    networks: readonly Pick<LegNetwork, "network">[]
+): Array<{ address: string; mac: string }> {
+    const onLeg = (ip: string) =>
+        networks.some((one) => networkCidr(ip, Number(one.network.split("/")[1])) === one.network);
+    const byAddress = new Map<string, string>();
+    for (const client of [...clients].sort((a, b) => Number(a.online) - Number(b.online)))
+        if (client.ip && client.mac && onLeg(client.ip))
+            byAddress.set(client.ip, client.mac.toLowerCase());
+    return [...byAddress].slice(-256).map(([address, mac]) => ({ address, mac }));
+}
+
+/** At most this often, whoever asks. */
+const NEIGHBORS_EVERY_MS = 5_000;
+let neighbors: { at: number; done: Promise<void> } | null = null;
+
+/**
+ * Lets the host reach devices on its legs that miss broadcast ARP (many Wi-Fi
+ * modules sleep through it): the router knows their MAC, so the host is told it
+ * instead of asking the network. Called before anything local is dialed or
+ * scanned. Never throws; nothing where there is no leg, router or daemon.
+ */
+export function keepLegNeighbors(): Promise<void> {
+    if (neighbors && Date.now() - neighbors.at < NEIGHBORS_EVERY_MS) return neighbors.done;
+    const done = (async () => {
+        const networks = await legNetworks();
+        if (networks.length === 0) return;
+        const [{ storedEquipment }, { readClients }, { withinWait }] = await Promise.all([
+            import("./service"),
+            import("./clients/service"),
+            import("./clients/table")
+        ]);
+        const routers = (await storedEquipment()).filter((one) => one.kind === "routeros");
+        const lists = await Promise.all(
+            routers.map((one) => withinWait(readClients(one.id).then((held) => held.clients)))
+        );
+        const entries = legNeighbors(
+            lists.flatMap((list) => list ?? []),
+            networks
+        );
+        if (entries.length > 0) await new HostdClient().setLegNeighbors(entries);
+    })().catch((error) => {
+        console.error("polaris: telling the host the legs' devices failed:", error);
+    });
+    neighbors = { at: Date.now(), done };
+    return done;
+}
+
 /**
  * Re-sends the stored routers' legs on start when one of them is a guest
  * network's portal, so a host daemon that learned to open the portal's port

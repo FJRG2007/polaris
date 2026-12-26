@@ -15,7 +15,7 @@ import {
     readPortHosts,
     serverPortByMac
 } from "@/lib/router/equipment/legs";
-import { applyLegs, detectServerPort, type LegsDaemon } from "@/lib/router/equipment/leg-service";
+import { applyLegs, detectServerPort, legNeighbors, type LegsDaemon } from "@/lib/router/equipment/leg-service";
 import { desiredState, networkPlanSchema, type NetworkPlan } from "@/lib/router/equipment/networks";
 
 const cameras = {
@@ -387,5 +387,22 @@ describe("a guest network's portal", () => {
         const legs = legSpecs(plan);
         expect(legs.find((leg) => leg.vlan === 40)).not.toHaveProperty("portal");
         expect(legs.find((leg) => leg.vlan === 41)).toMatchObject({ address: "10.99.41.2", portal: true });
+    });
+});
+
+describe("the neighbors a leg is told about", () => {
+    it("keeps only clients on a leg, an online one winning its address", () => {
+        const client = (mac: string, ip: string | null, online: boolean) => ({ mac, ip, online });
+        expect(
+            legNeighbors(
+                [
+                    client("C0:39:37:00:00:01", "10.77.0.112", true),
+                    client("C0:39:37:00:00:02", "10.77.0.112", false),
+                    client("C0:39:37:00:00:03", "192.168.1.20", true),
+                    client("C0:39:37:00:00:04", null, true)
+                ],
+                [{ network: "10.77.0.0/24" }]
+            )
+        ).toEqual([{ address: "10.77.0.112", mac: "c0:39:37:00:00:01" }]);
     });
 });
