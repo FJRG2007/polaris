@@ -91,21 +91,25 @@ interface LocaleTextInfo {
 }
 
 /**
- * The direction of a BCP 47 tag's script. `Intl.Locale` answers when the
- * runtime has text info; otherwise the script subtag, then the language, are
- * looked up in the lists above. Anything unparseable is left to right.
+ * The direction of a BCP 47 tag's script. An explicit script subtag decides
+ * first, since `Intl.Locale`'s own text info falls back to the language's
+ * default script for a combination it has no layout data for - `az-Arab`
+ * reports `ltr` there, the direction of Azerbaijani's usual Latin script,
+ * silently dropping the override. Lacking a script subtag, `Intl.Locale`
+ * answers when the runtime has text info; otherwise the language list below
+ * decides. Anything unparseable is left to right.
  */
 export function scriptDirection(tag: string): TextDirection {
+    const [language = "", ...rest] = tag.toLowerCase().split(/[-_]/);
+    const script = rest.find((part) => part.length === 4 && /^[a-z]{4}$/.test(part));
+    if (script) return RTL_SCRIPTS.has(script) ? "rtl" : "ltr";
     try {
         const intl = new Intl.Locale(tag) as Intl.Locale & LocaleTextInfo;
         const direction = intl.getTextInfo?.().direction ?? intl.textInfo?.direction;
         if (direction === "rtl" || direction === "ltr") return direction;
     } catch {
-        // An invalid tag or no `Intl.Locale`: the static lists decide.
+        // An invalid tag or no `Intl.Locale`: the language list decides.
     }
-    const [language = "", ...rest] = tag.toLowerCase().split(/[-_]/);
-    const script = rest.find((part) => part.length === 4 && /^[a-z]{4}$/.test(part));
-    if (script) return RTL_SCRIPTS.has(script) ? "rtl" : "ltr";
     return RTL_LANGUAGES.has(language) ? "rtl" : "ltr";
 }
 

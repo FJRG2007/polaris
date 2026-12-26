@@ -1,5 +1,5 @@
 -- CreateTable
-CREATE TABLE "ResourceScope" (
+CREATE TABLE IF NOT EXISTS "ResourceScope" (
     "id" UUID NOT NULL,
     "principalType" TEXT NOT NULL,
     "principalId" UUID NOT NULL,
@@ -13,4 +13,4 @@ CREATE TABLE "ResourceScope" (
 );
 
 -- CreateIndex
-CREATE UNIQUE INDEX "ResourceScope_principalType_principalId_app_key" ON "ResourceScope"("principalType", "principalId", "app");
+CREATE UNIQUE INDEX IF NOT EXISTS "ResourceScope_principalType_principalId_app_key" ON "ResourceScope"("principalType", "principalId", "app");
