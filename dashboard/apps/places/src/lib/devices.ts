@@ -15,6 +15,7 @@
  * Server-only.
  */
 
+import { adoptSpeakers } from "./speaker-adopt";
 import { Prisma, prisma } from "@polaris/db";
 import { createHash } from "node:crypto";
 import * as live from "./device-live";
@@ -824,6 +825,14 @@ export async function syncDevices(
     if (read && live.hasListeners()) {
         live.announceAccounts(installedAppId, await accounts.listAccounts(installedAppId));
     }
+    // Not awaited: looking through the network takes seconds, and no screen
+    // waits on it. It looks at most every half hour.
+    void adoptSpeakers(installedAppId, connected)
+        .then(async (added) => {
+            if (added.length > 0)
+                await syncDevices(installedAppId, { probe: false, only: added });
+        })
+        .catch((caught) => console.warn("places: the LG speakers could not be added", caught));
     return { devices, error, failed };
 }
 
