@@ -648,6 +648,38 @@
             "confirmBody": "Its steps run on each of them now, up to the newest 5,000.",
             "confirm": "Apply",
             "nothing": "Nothing in the inbox matches {name}."
+        },
+        "templates": {
+            "button": "From a template",
+            "names": {
+                "legal-updates": "Trash legal update notices",
+                "mailing-lists": "Archive mailing lists",
+                "auto-replies": "Read and archive automatic replies",
+                "failed-ci": "Trash failed GitHub runs"
+            },
+            "hints": {
+                "legal-updates": "New privacy policies and changed terms go to the trash.",
+                "mailing-lists": "Newsletters and lists skip the inbox.",
+                "auto-replies": "Out-of-office answers are read and archived.",
+                "failed-ci": "GitHub's failed run emails go to the trash."
+            }
+        },
+        "reach": {
+            "label": "Applies to",
+            "scopes": {
+                "this": "This mailbox",
+                "all": "All mailboxes",
+                "only": "Only some",
+                "except": "All except"
+            },
+            "homeOnly": "Moving, labeling and forwarding stay on this mailbox.",
+            "row": {
+                "all": " - on all mailboxes",
+                "only": " - also on {count, plural, one {# other mailbox} other {# other mailboxes}}",
+                "except": " - on all mailboxes but {count}"
+            },
+            "here": "Filters from your other mailboxes",
+            "from": "from {address}"
         }
     }
 }

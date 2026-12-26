@@ -32,6 +32,14 @@ import {
     type ForeignSet,
     type OwnedRecord
 } from "./reconcile";
+import {
+    forwardRecords,
+    forwardsClash,
+    rosForwardDraftSchema,
+    rosForwardSchema,
+    MAX_ROS_FORWARDS
+} from "./forwards";
+import { IPV6_FILTER, IPV6_MENUS, IPV6_WRITABLE, wanIpv6Records } from "./ipv6";
 
 export const MAX_WANS = 256;
 export const WAN_MODES = ["failover", "balance"] as const;
@@ -73,12 +81,31 @@ export const BACKUP_PROBES = [
     "195.46.39.40"
 ] as const;
 
+export const WAN_ADDRESSING = ["dhcp", "static", "pppoe"] as const;
+
+/** A PPPoE line's sign-in. The password is kept apart, sealed like the Wi-Fi ones. */
+export const pppoeSchema = z.object({
+    username: z.string().trim().min(1, "required").max(128, "tooLong").regex(NO_CONTROL, "badText"),
+    /** Null: the router takes whichever concentrator answers. */
+    service: z
+        .string()
+        .trim()
+        .max(64, "tooLong")
+        .regex(NO_CONTROL, "badText")
+        .nullable()
+        .default(null),
+    /** Null: the router's own, "auto". */
+    mtu: z.number().int("badMtu").min(576, "badMtu").max(1500, "badMtu").nullable().default(null),
+    mru: z.number().int("badMtu").min(576, "badMtu").max(1500, "badMtu").nullable().default(null)
+});
+export type PppoeSettings = z.infer<typeof pppoeSchema>;
+
 export const wanSchema = z.object({
     id: z.string().regex(/^[a-z0-9]{1,12}$/),
     name: z.string().trim().min(1, "required").max(32, "tooLong").regex(NO_CONTROL, "badText"),
     interface: z.string().trim().refine(isRosPortName, "badPort"),
-    /** `dhcp` reads the gateway from the line's DHCP client; `static` names it. */
-    addressing: z.enum(["dhcp", "static"]),
+    /** `dhcp` reads the gateway from the line's DHCP client; `static` names it; `pppoe` dials. */
+    addressing: z.enum(WAN_ADDRESSING),
     gateway: z.string().trim().regex(IPV4, "badAddress").nullable(),
     probe: z.string().trim().regex(IPV4, "badAddress"),
     /** Share of new connections in load balancing, 1 to 10. */
@@ -94,7 +121,11 @@ export const wanSchema = z.object({
     /** Advanced. Shrinks TCP segments to what the line can carry, for lines under 1500 (PPPoE, tunnels). */
     clampMss: z.boolean().default(false),
     /** Advanced, DHCP lines. Whether the router uses the DNS servers the line hands out; null leaves it as it is. */
-    peerDns: z.boolean().nullable().default(null)
+    peerDns: z.boolean().nullable().default(null),
+    /** A PPPoE line's sign-in; null on the others. */
+    pppoe: pppoeSchema.nullable().default(null),
+    /** Asks the provider for an IPv6 prefix on this line, for the networks that use IPv6. */
+    ipv6: z.boolean().default(false)
 });
 export type RouterWanLine = z.infer<typeof wanSchema>;
 
@@ -107,11 +138,42 @@ export const wanPlanSchema = z
     .object({
         mode: z.enum(WAN_MODES),
         /** In the order they are tried. */
-        lines: z.array(wanSchema).max(MAX_WANS)
+        lines: z.array(wanSchema).max(MAX_WANS),
+        /** Ports open from the internet. */
+        forwards: z.array(rosForwardSchema).max(MAX_ROS_FORWARDS).default([]),
+        /** Devices inside reach a forwarded service through the line's public address. */
+        hairpin: z.boolean().default(false)
     })
     .superRefine((plan, context) => {
+        plan.forwards.forEach((forward, index) => {
+            if (forward.wan !== null && !plan.lines.some((line) => line.id === forward.wan))
+                context.addIssue({
+                    code: "custom",
+                    message: "unknownLine",
+                    path: ["forwards", index, "wan"]
+                });
+            const earlier = plan.forwards.slice(0, index);
+            if (earlier.some((other) => other.id === forward.id))
+                context.addIssue({
+                    code: "custom",
+                    message: "duplicate",
+                    path: ["forwards", index, "id"]
+                });
+            if (earlier.some((other) => forwardsClash(other, forward)))
+                context.addIssue({
+                    code: "custom",
+                    message: "portTaken",
+                    path: ["forwards", index, "port"]
+                });
+        });
         plan.lines.forEach((line, index) => {
             const earlier = plan.lines.slice(0, index);
+            if (line.addressing === "pppoe" && !line.pppoe)
+                context.addIssue({
+                    code: "custom",
+                    message: "required",
+                    path: ["lines", index, "pppoe", "username"]
+                });
             if (line.addressing === "static" && !line.gateway)
                 context.addIssue({
                     code: "custom",
@@ -159,16 +221,28 @@ const wanDraftSchema = z.object({
                 id: z.string(),
                 name: z.string(),
                 interface: z.string(),
-                addressing: z.enum(["dhcp", "static"]),
+                addressing: z.enum(WAN_ADDRESSING),
                 gateway: z.string().nullable(),
                 probe: z.string(),
                 weight: z.number(),
                 distance: z.number().nullable(),
                 clampMss: z.boolean(),
-                peerDns: z.boolean().nullable()
+                peerDns: z.boolean().nullable(),
+                pppoe: z
+                    .object({
+                        username: z.string(),
+                        service: z.string().nullable(),
+                        mtu: z.number().nullable(),
+                        mru: z.number().nullable()
+                    })
+                    .nullable()
+                    .default(null),
+                ipv6: z.boolean().default(false)
             })
         )
-        .max(MAX_WANS)
+        .max(MAX_WANS),
+    forwards: z.array(rosForwardDraftSchema).max(MAX_ROS_FORWARDS).default([]),
+    hairpin: z.boolean().default(false)
 });
 
 /** Unapplied lines kept by the browser, or null when they no longer fit. */
@@ -177,7 +251,12 @@ export function readWanDraft(value: unknown): WanPlan | null {
     return parsed.success ? parsed.data : null;
 }
 
-export const EMPTY_WAN_PLAN: WanPlan = { mode: "failover", lines: [] };
+export const EMPTY_WAN_PLAN: WanPlan = {
+    mode: "failover",
+    lines: [],
+    forwards: [],
+    hairpin: false
+};
 
 /**
  * The second probe of each line, by line id; absent when the pool has none left.
@@ -277,12 +356,12 @@ function routeSwitch(comments: readonly string[], disabled: boolean): string {
  */
 export function downScript(
     plan: Pick<WanPlan, "mode" | "lines">,
-    line: Pick<RouterWanLine, "id" | "interface">,
+    line: Pick<RouterWanLine, "id" | "interface" | "addressing">,
     /** The record key of the line's other watch, when it has a second probe. */
     partner: string | null,
     dns: ReadonlySet<string> = new Set()
 ): string {
-    const act = `${routeSwitch(routesVia(plan, line, dns), true)};:global ${downFlag(line)} true;${flushScript([line])}`;
+    const act = `${routeSwitch(routesVia(plan, line, dns), true)};:global ${downFlag(line)} true;${flushScript([{ interface: deviceOf(line) }])}`;
     if (!partner) return act;
     const status = `[/tool netwatch get [find where comment=${quote(commentOf(partner))}] status]`;
     return `:if (${status}="down") do={${act}}`;
@@ -295,11 +374,13 @@ export function downScript(
  */
 export function upScript(
     plan: Pick<WanPlan, "mode" | "lines">,
-    line: Pick<RouterWanLine, "id" | "interface">,
+    line: Pick<RouterWanLine, "id">,
     dns: ReadonlySet<string> = new Set()
 ): string {
     const flag = downFlag(line);
-    const others = plan.lines.filter((one) => one.id !== line.id);
+    const others = plan.lines
+        .filter((one) => one.id !== line.id)
+        .map((one) => ({ interface: deviceOf(one) }));
     return `${routeSwitch(routesVia(plan, line, dns), false)};:global ${flag};:if ($${flag}=true) do={:set ${flag} false;:delay 3s;${flushScript(others)}}`;
 }
 
@@ -339,6 +420,28 @@ export function behindCarrierNat(address: string | null): boolean {
     if (!address) return false;
     const [a, b] = address.split("/")[0]!.split(".").map(Number);
     return a === 100 && b! >= 64 && b! <= 127;
+}
+
+/** The interface a PPPoE line's session runs on: Polaris names it, so it is found again. */
+export function pppoeName(line: Pick<RouterWanLine, "id">): string {
+    return `pppoe-${line.id.slice(0, 9)}`;
+}
+
+/** The interface a line's traffic crosses: the session of a PPPoE line, else its port. */
+export function deviceOf(line: Pick<RouterWanLine, "id" | "interface" | "addressing">): string {
+    return line.addressing === "pppoe" ? pppoeName(line) : line.interface;
+}
+
+/** Optional packages' menus: read only while a plan needs them, or has just stopped needing them. */
+export function isOptionalMenu(menu: string): boolean {
+    return menu.startsWith("/ipv6/") || menu === "/interface/pppoe-client";
+}
+
+/** The passwords of PPPoE lines: kept ones are written when a record is added, `fresh` ones always. */
+export interface WanSecrets {
+    readonly pppoe: ReadonlyMap<string, string>;
+    /** Typed now, so written even to a record that exists. */
+    readonly fresh: ReadonlySet<string>;
 }
 
 export function tableOf(line: Pick<RouterWanLine, "id">): string {
@@ -388,6 +491,7 @@ export function routesLine(
     line: Pick<RouterWanLine, "id" | "addressing">,
     held: ReadonlySet<string>
 ): boolean {
+    if (line.addressing === "pppoe") return plan.lines.length > 1;
     return line.addressing === "static" || plan.lines.length > 1 || held.has(line.id);
 }
 
@@ -444,7 +548,10 @@ export function wanDesiredState(
     plan: WanPlan,
     gateways: ReadonlyMap<string, string>,
     held: ReadonlySet<string> = new Set(),
-    dns: ReadonlySet<string> = new Set()
+    dns: ReadonlySet<string> = new Set(),
+    extras: {
+        readonly secrets?: WanSecrets;
+    } = {}
 ): DesiredState {
     const owned: OwnedRecord[] = [];
     const foreign: ForeignSet[] = [];
@@ -456,14 +563,44 @@ export function wanDesiredState(
     const backups = lines.length > 1 ? backupProbes(plan, dns) : new Map<string, string>();
 
     lines.forEach((line, index) => {
+        const device = deviceOf(line);
         const gateway =
-            line.addressing === "static" ? line.gateway! : (gateways.get(line.interface) ?? "");
+            line.addressing === "static"
+                ? line.gateway!
+                : line.addressing === "pppoe"
+                  ? device
+                  : (gateways.get(line.interface) ?? "");
         const key = `wan:${line.id}`;
         const routed = routesLine(plan, line, held);
+        if (line.addressing === "pppoe" && line.pppoe) {
+            const { pppoe } = line;
+            const password = extras.secrets?.pppoe.get(line.id);
+            const fresh = Boolean(password) && extras.secrets!.fresh.has(line.id);
+            owned.push({
+                menu: "/interface/pppoe-client",
+                key: `${key}:pppoe`,
+                fields: {
+                    name: device,
+                    interface: line.interface,
+                    user: pppoe.username,
+                    "service-name": pppoe.service ?? "",
+                    "max-mtu": pppoe.mtu === null ? "auto" : String(pppoe.mtu),
+                    "max-mru": pppoe.mru === null ? "auto" : String(pppoe.mru),
+                    "add-default-route": routed ? "no" : "yes",
+                    "use-peer-dns": line.peerDns === false ? "no" : "yes",
+                    "dial-on-demand": "no",
+                    disabled: "no",
+                    ...(fresh ? { password: password! } : {})
+                },
+                ...(password && !fresh ? { onAdd: { password } } : {})
+            });
+        }
         if (routed) {
             // The probe is reached through this line alone, on this line's port: a
             // gateway two lines share (192.168.1.1) never resolves on the other one.
-            const via = viaInterface(gateway, line.interface);
+            // A PPPoE session is its own gateway: there is no port to tie it to.
+            const via =
+                line.addressing === "pppoe" ? device : viaInterface(gateway, line.interface);
             add("/ip/route", `${key}:probe`, {
                 "dst-address": `${line.probe}/32`,
                 gateway: via,
@@ -524,7 +661,7 @@ export function wanDesiredState(
         }
         add("/ip/firewall/nat", key, {
             chain: "srcnat",
-            "out-interface": line.interface,
+            "out-interface": device,
             action: "masquerade"
         });
         if (line.addressing === "dhcp" && (routed || line.peerDns !== null))
@@ -571,12 +708,13 @@ export function wanDesiredState(
     });
 
     const mangle = "/ip/firewall/mangle";
-    for (const line of lines.filter((one) => one.clampMss))
+    // A PPPoE session carries less than 1500: its TCP is always clamped.
+    for (const line of lines.filter((one) => one.clampMss || one.addressing === "pppoe"))
         add(mangle, `wan:${line.id}:mss`, {
             chain: "forward",
             protocol: "tcp",
             "tcp-flags": "syn",
-            "out-interface": line.interface,
+            "out-interface": deviceOf(line),
             action: "change-mss",
             "new-mss": "clamp-to-pmtu",
             passthrough: "yes"
@@ -590,7 +728,7 @@ export function wanDesiredState(
         for (const line of lines)
             add(mangle, `wan:${line.id}:in`, {
                 chain: "prerouting",
-                "in-interface": line.interface,
+                "in-interface": deviceOf(line),
                 "connection-mark": "no-mark",
                 action: "mark-connection",
                 "new-connection-mark": markOf(line),
@@ -637,6 +775,15 @@ export function wanDesiredState(
         });
     }
 
+    const devices = lines.map((line) => ({
+        id: line.id,
+        device: deviceOf(line),
+        ipv6: line.ipv6
+    }));
+    owned.push(...wanIpv6Records(devices));
+    owned.push(...forwardRecords(plan.forwards, devices, plan.hairpin));
+    const pppoe = lines.some((line) => line.addressing === "pppoe");
+    const ipv6 = lines.some((line) => line.ipv6);
     return {
         menus: [
             "/routing/table",
@@ -644,17 +791,19 @@ export function wanDesiredState(
             "/ip/firewall/address-list",
             "/ip/firewall/nat",
             "/tool/netwatch",
-            mangle
+            mangle,
+            ...(pppoe ? ["/interface/pppoe-client"] : []),
+            ...(ipv6 ? IPV6_MENUS.filter((menu) => menu !== "/ipv6/address") : [])
         ],
         owned,
         foreign,
-        ordered: [mangle],
+        ordered: [mangle, ...(ipv6 ? [IPV6_FILTER] : [])],
         // A route or watch that replaces another is added first: the line in use is
         // never left without its default route while the change is made.
         addFirst: ["/ip/route", "/tool/netwatch"],
         // The address list is shared with devices' own: only the WAN's are this plan's.
         scope: { "/ip/firewall/address-list": "wan:" },
-        writable: WAN_WRITABLE
+        writable: { ...WAN_WRITABLE, ...IPV6_WRITABLE }
     };
 }
 
@@ -671,7 +820,34 @@ const WAN_WRITABLE: Readonly<Record<string, readonly string[]>> = {
         "routing-table"
     ],
     "/ip/firewall/address-list": ["list", "address"],
-    "/ip/firewall/nat": ["chain", "out-interface", "action"],
+    "/ip/firewall/nat": [
+        "chain",
+        "out-interface",
+        "in-interface",
+        "action",
+        "protocol",
+        "dst-port",
+        "dst-address",
+        "dst-address-type",
+        "dst-address-list",
+        "src-address-list",
+        "connection-nat-state",
+        "to-addresses",
+        "to-ports"
+    ],
+    "/interface/pppoe-client": [
+        "name",
+        "interface",
+        "user",
+        "password",
+        "service-name",
+        "max-mtu",
+        "max-mru",
+        "add-default-route",
+        "use-peer-dns",
+        "dial-on-demand",
+        "disabled"
+    ],
     "/tool/netwatch": [
         "host",
         "type",
@@ -711,7 +887,7 @@ export function linesOnly(state: DesiredState): DesiredState {
         ...state,
         menus: [...state.menus, filter],
         ordered: [...state.ordered, filter],
-        scope: { ...state.scope, [filter]: "wan:" }
+        scope: { ...state.scope, [filter]: "wan:", [IPV6_FILTER]: "wan:" }
     };
 }
 
