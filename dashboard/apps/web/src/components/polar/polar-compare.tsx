@@ -624,6 +624,8 @@ function ColumnChat({
                 prepareSendMessagesRequest: ({ messages }) => ({
                     body: {
                         threadId: column.threadId,
+                        // The clock this browser runs on, for a person on the automatic zone.
+                        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || null,
                         messages: sendableMessages(messages),
                         choice: column.choice,
                         remember: true,

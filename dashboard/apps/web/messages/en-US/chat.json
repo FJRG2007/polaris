@@ -468,6 +468,7 @@
         "always": "always"
     },
     "callRoom": {
+        "connecting": "Connecting...",
         "lock": {
             "pending": "Securing",
             "pendingHint": "Setting up end-to-end encryption for this call.",
@@ -3367,6 +3368,7 @@
         "noLockBody": "This device cannot open them yet. Open Polaris on another of your devices where they open.",
         "waitingBody": "Earlier messages open here by themselves once one of your other devices is open.",
         "noDeviceBody": "Earlier messages open here once you sign in on another of your devices.",
+        "noDeviceUnlockBody": "None of your other devices is signed in. Unlock earlier messages here instead.",
         "otherWay": "Use another way",
         "usePasskey": "Use a passkey",
         "passwordLabel": "Password",
@@ -3378,7 +3380,7 @@
         "close": "Close",
         "wrongPassword": "That password is not right.",
         "wrongCode": "That code does not match. Check it and try again.",
-        "invalidCode": "That is not a recovery code. Check it and try again.",
+        "invalidCode": "That is not a full recovery code. It has 32 letters and digits.",
         "passkeyUnavailable": "This passkey cannot unlock your chats here. Use another way.",
         "failed": "Could not unlock right now. Try again in a few minutes.",
         "lockBody": "Confirm your password so your other devices can open encrypted chats.",
@@ -3479,5 +3481,23 @@
         "helperFailed": "Control stopped because this computer could not take the input.",
         "stopKeyTaken": "Control could not start because another app is using {keys}. Close it and try again.",
         "failed": "Control could not start. Try again."
+    },
+    "roomTv": {
+        "join": "Join from the room's TV",
+        "onTv": "On {device}",
+        "title": "Room TV",
+        "intro": "The TV shows the call. This device stays the room's camera, microphone and remote.",
+        "waiting": "Waiting for {device}. Keep its Home screen open.",
+        "layout": "Layout",
+        "layouts": {
+            "auto": "Automatic",
+            "grid": "Grid",
+            "screen": "Screen only"
+        },
+        "sound": "Play sound on the TV",
+        "soundHint": "Others may hear an echo. Off, this device plays the sound.",
+        "remove": "Take off the TV",
+        "dropped": "{device} stopped showing the call.",
+        "failed": "Could not reach the TV. Try again."
     }
 }

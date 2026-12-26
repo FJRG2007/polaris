@@ -75,7 +75,9 @@ function snapshotOf(read: Awaited<ReturnType<typeof host.tvControl.tvRead>>): De
         app: read.app,
         playing: read.playing,
         keys: read.keys,
-        text: read.text
+        text: read.text,
+        // An older dashboard does not say, and has no voice to offer.
+        voice: (read as { voice?: boolean }).voice === true
     };
     return {
         externalId: EXTERNAL_ID,
@@ -150,8 +152,20 @@ async function act(
                 throw new DriverError("Say which key to press or which app to open.", "refused");
             if (parsed.data.action === "launch")
                 await host.tvControl.tvLaunch(target, parsed.data.app);
-            else if ("key" in parsed.data) await host.tvControl.tvPress(target, parsed.data.key);
-            else if (host.tvControl.tvText) await host.tvControl.tvText(target, parsed.data.text);
+            else if ("key" in parsed.data) {
+                for (let press = 0; press < (parsed.data.times ?? 1); press += 1)
+                    await host.tvControl.tvPress(target, parsed.data.key);
+            } else if ("voice" in parsed.data || "audio" in parsed.data) {
+                const voice = (host.tvControl as { tvVoice?: typeof host.tvControl.tvVoice })
+                    .tvVoice;
+                if (!voice) throw new DriverError("Update Polaris to talk to a TV.", "refused");
+                await voice(
+                    target,
+                    "audio" in parsed.data
+                        ? { step: "audio", audio: parsed.data.audio }
+                        : { step: parsed.data.voice }
+                );
+            } else if (host.tvControl.tvText) await host.tvControl.tvText(target, parsed.data.text);
             else throw new DriverError("Update Polaris to type on a TV.", "refused");
             return;
         }

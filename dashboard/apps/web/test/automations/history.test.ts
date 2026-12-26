@@ -17,7 +17,9 @@ vi.mock("@polaris/db", async () => {
     return { prisma: db.current.prisma };
 });
 vi.mock("@/lib/automations/runner", () => ({
-    automationRunner: async () => ({ id: "u1", isAdmin: false }),
+    // As the engine's: nobody to act as means the run is refused.
+    automationRunner: async (automation: { runAsId: string | null }) =>
+        automation.runAsId ? { id: automation.runAsId, isAdmin: false } : null,
     mayReadShelf: async () => true,
     mayEditShelf: async () => access.edit,
     mayAllowLocalNetwork: async () => false
@@ -151,6 +153,14 @@ describe("test runs of the draft", () => {
         const { runId } = (await history.startTestRun(actor, id)) as { runId: string };
         await settle(runId);
         expect(sent.requests).toEqual(["https://api.example.test/ada"]);
+    });
+
+    it("runs a draft never published as the person testing it", async () => {
+        const id = await seed(graphOf([node("t1", "core.manual"), http("h")], [["t1", "h"]]));
+        const { runId } = (await history.startTestRun(actor, id)) as { runId: string };
+        await settle(runId);
+        const steps = fake().tables.automationStep!.filter((entry) => entry.runId === runId);
+        expect(steps.find((entry) => entry.nodeId === "h")?.status).toBe("ok");
     });
 
     it("refuses a draft that could not be published, and a reader", async () => {

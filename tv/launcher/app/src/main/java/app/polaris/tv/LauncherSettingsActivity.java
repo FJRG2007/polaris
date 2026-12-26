@@ -2,6 +2,7 @@ package app.polaris.tv;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -58,6 +59,7 @@ public final class LauncherSettingsActivity extends Activity {
     private SettingRow openOnStartChoice;
     private SettingRow dnsChoice;
     private SettingRow updatesChoice;
+    private SettingRow nowPlayingChoice;
     private SettingRow languageChoice;
     private SettingRow seasonChoice;
     private SettingRow weatherChoice;
@@ -132,6 +134,8 @@ public final class LauncherSettingsActivity extends Activity {
                 open(SystemSettings.intent(this, Settings.ACTION_SETTINGS)));
         dnsChoice = findViewById(R.id.dnsChoice);
         dnsChoice.setOnClickListener(v -> openDns());
+        nowPlayingChoice = findViewById(R.id.nowPlayingChoice);
+        nowPlayingChoice.setOnClickListener(v -> chooseNowPlaying());
         updatesChoice = findViewById(R.id.updatesChoice);
         updatesChoice.setOnClickListener(v -> openUpdates());
         SettingRow catalogChoice = findViewById(R.id.catalogChoice);
@@ -562,7 +566,7 @@ public final class LauncherSettingsActivity extends Activity {
         new Thread(() -> {
             String found = null;
             try {
-                PolarisLink link = PolarisLink.load(this);
+                PolarisLink link = PolarisLink.loadDevice(this);
                 if (link != null) found = link.networkFilterHostname();
             } catch (IOException unreachable) {
                 // No filter to offer: the person types a resolver of their own.
@@ -770,6 +774,7 @@ public final class LauncherSettingsActivity extends Activity {
         languageChoice.name(label(R.string.language_row), null);
         languageChoice.value(followsAccount()
                 ? accountLanguageLabel() : languageLabel(Config.load(this).locale));
+        refreshNowPlayingRow();
         String dnsHost = PrivateDnsSwitch.of(this).ours();
         dnsChoice.name(label(R.string.dns_row), dnsHost);
         dnsChoice.on(dnsHost != null);
@@ -779,9 +784,32 @@ public final class LauncherSettingsActivity extends Activity {
                 ? BuildConfig.VERSION_NAME + " -> " + newest : BuildConfig.VERSION_NAME);
     }
 
+    /** Only on a TV with a Polaris to tell. Says when Android's access is still missing. */
+    private void refreshNowPlayingRow() {
+        boolean linked = PolarisLink.connected(this);
+        nowPlayingChoice.setVisibility(linked ? View.VISIBLE : View.GONE);
+        if (!linked) return;
+        boolean granted = NowPlayingRun.granted(this);
+        nowPlayingChoice.name(label(R.string.now_playing_row),
+                getString(granted ? R.string.now_playing_about : R.string.now_playing_needs_access));
+        nowPlayingChoice.on(granted && NowPlayingRun.enabled(this));
+    }
+
+    /** Switches it off or on; without the access, opens Android's screen that grants it. */
+    private void chooseNowPlaying() {
+        if (NowPlayingRun.granted(this)) {
+            NowPlayingRun.setEnabled(this, !NowPlayingRun.enabled(this));
+            refreshNowPlayingRow();
+            return;
+        }
+        Intent screen = new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS");
+        if (screen.resolveActivity(getPackageManager()) != null) open(screen);
+        else say(getString(R.string.now_playing_no_screen));
+    }
+
     /** Installed and newest, with Update now once the newest is known to be newer. */
     private void openUpdates() {
-        if (!PolarisLink.connected(this)) {
+        if (!PolarisLink.anyConnected(this)) {
             say(getString(R.string.update_not_connected, BuildConfig.VERSION_NAME));
             return;
         }
@@ -870,12 +898,17 @@ public final class LauncherSettingsActivity extends Activity {
     /** The profiles on this TV, then Add profile while there is room. */
     private void openProfiles() {
         List<Profiles.Profile> roster = Profiles.load(this);
-        String linked = PolarisLink.connected(this) ? Profiles.linkedId(this) : null;
+        String linked = PolarisLink.connected(this, TvAccounts.SHARED) ? Profiles.linkedId(this) : null;
         List<String> names = new ArrayList<>();
         for (Profiles.Profile p : roster) {
             String name = ProfilePicker.displayName(this, p);
             if (p.kids) name = name + " - " + getString(R.string.kids_badge);
-            names.add(p.id.equals(linked) ? name + " - " + getString(R.string.profile_linked_note) : name);
+            TvAccounts.Mode mode = TvAccounts.mode(this, p);
+            if (mode == TvAccounts.Mode.OWN) name = name + " - " + getString(R.string.account_own);
+            else if (mode == TvAccounts.Mode.SHARED && p.id.equals(linked)) {
+                name = name + " - " + getString(R.string.profile_linked_note);
+            }
+            names.add(name);
         }
         boolean room = Profiles.canAdd(roster);
         if (room) names.add(getString(R.string.profile_add));
@@ -898,6 +931,8 @@ public final class LauncherSettingsActivity extends Activity {
         List<Runnable> actions = new ArrayList<>();
         labels.add(getString(R.string.profile_rename));
         actions.add(() -> unlock(profile, () -> askProfileName(profile)));
+        labels.add(getString(R.string.account_row, getString(accountLabel(TvAccounts.mode(this, profile)))));
+        actions.add(() -> unlock(profile, () -> openAccount(profile)));
         labels.add(getString(R.string.profile_change_avatar));
         actions.add(() -> unlock(profile, () -> pickAvatar(profile, null)));
         // A kids profile: its apps, and back to a standard profile, each behind a parent PIN.
@@ -956,6 +991,77 @@ public final class LauncherSettingsActivity extends Activity {
                 .setItems(labels.toArray(new String[0]), (dialog, which) -> actions.get(which).run())
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
+    }
+
+    private static int accountLabel(TvAccounts.Mode mode) {
+        switch (mode) {
+            case OWN: return R.string.account_own;
+            case SHARED: return R.string.account_shared;
+            default: return R.string.account_none;
+        }
+    }
+
+    /** Which Polaris account a profile uses: its own, the TV's, or none. */
+    private void openAccount(Profiles.Profile profile) {
+        TvAccounts.Mode[] modes = TvAccounts.Mode.values();
+        String[] names = new String[modes.length];
+        for (int i = 0; i < modes.length; i++) names[i] = getString(accountLabel(modes[i]));
+        TvAccounts.Mode current = TvAccounts.mode(this, profile);
+        new Panel(this)
+                .setTitle(getString(R.string.account_title, ProfilePicker.displayName(this, profile)))
+                .setSingleChoiceItems(names, current.ordinal(), (dialog, which) -> {
+                    dialog.dismiss();
+                    chooseAccount(profile, current, modes[which]);
+                })
+                .setNegativeButton(android.R.string.cancel, (dialog, which) -> openProfiles())
+                .show();
+    }
+
+    private void chooseAccount(Profiles.Profile profile, TvAccounts.Mode from, TvAccounts.Mode to) {
+        boolean hasOwn = PolarisLink.connected(this, profile.id);
+        if (to == TvAccounts.Mode.OWN) {
+            // Nothing changes until the sign-in is approved; picked again, the screen shows the account.
+            if (from == to || !hasOwn) {
+                startActivity(new Intent(this, PolarisActivity.class)
+                        .putExtra(PolarisActivity.EXTRA_SLOT, profile.id));
+            } else {
+                useAccount(profile.id, to);
+            }
+            return;
+        }
+        if (!hasOwn) {
+            useAccount(profile.id, to);
+            return;
+        }
+        new Panel(this)
+                .setMessage(getString(R.string.account_remove_confirm, ProfilePicker.displayName(this, profile)))
+                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                    removeOwnAccount(profile.id);
+                    useAccount(profile.id, to);
+                })
+                .setNegativeButton(android.R.string.cancel, (dialog, which) -> openProfiles())
+                .show();
+    }
+
+    private void useAccount(String profileId, TvAccounts.Mode mode) {
+        TvAccounts.setMode(this, profileId, mode);
+        changed();
+        // The TV's account chosen before the TV has one: offer the way to link it.
+        if (mode == TvAccounts.Mode.SHARED && !PolarisLink.connected(this, TvAccounts.SHARED)) {
+            startActivity(new Intent(this, PolarisActivity.class)
+                    .putExtra(PolarisActivity.EXTRA_SLOT, TvAccounts.SHARED));
+            return;
+        }
+        openProfiles();
+    }
+
+    /** Ends only that profile's sign-in, on the instance when it can be reached and on this TV either way. */
+    private void removeOwnAccount(String profileId) {
+        Context app = getApplicationContext();
+        PolarisLink link = PolarisLink.load(app, profileId);
+        // Gone from this TV at once, so nothing reads it while the instance is being told.
+        PolarisLink.forget(app, profileId);
+        if (link != null) new Thread(link::disconnect, "polaris-disconnect").start();
     }
 
     /** The name for a new profile ({@code profile} null, then the colour) or a new name for one. */
@@ -1050,6 +1156,8 @@ public final class LauncherSettingsActivity extends Activity {
                     }
                     if (profile.id.equals(Profiles.linkedId(this))) Profiles.setLinked(this, null);
                     deleteSharedPreferences(Profiles.recentsFile(profile.id));
+                    removeOwnAccount(profile.id);
+                    TvAccounts.clearMode(this, profile.id);
                     Profiles.savePin(this, profile.id, null);
                     saveProfiles(left);
                 })
@@ -1069,8 +1177,12 @@ public final class LauncherSettingsActivity extends Activity {
                 .setTitle(R.string.kids_kind_title)
                 .setItems(new String[]{getString(R.string.kids_kind_standard), getString(R.string.kids_kind_kids)},
                         (dialog, which) -> {
-                            if (which == 1) makeKids(id);
-                            else openProfiles();
+                            if (which == 1) {
+                                makeKids(id);
+                                return;
+                            }
+                            Profiles.Profile added = Profiles.active(Profiles.load(this), id);
+                            if (added != null && added.id.equals(id)) openAccount(added);
                         })
                 .setOnCancelListener(dialog -> openProfiles())
                 .show();
@@ -1097,6 +1209,9 @@ public final class LauncherSettingsActivity extends Activity {
             Profiles.Profile current = Profiles.active(now, id);
             if (current == null || !current.id.equals(id)) return;
             Profiles.savePin(this, id, null);
+            // A kids profile has an account only when somebody chooses one for it as a kids profile.
+            removeOwnAccount(id);
+            TvAccounts.clearMode(this, id);
             Profiles.save(this, Profiles.replace(now, current.asKids(true)));
             ProfileSession.reload();
             refreshProfilesRow();

@@ -160,4 +160,8 @@
     <string name="clock_format_system">System</string>
     <string name="clock_format_12">12-hour</string>
     <string name="clock_format_24">24-hour</string>
+    <string name="now_playing_row">Now playing</string>
+    <string name="now_playing_about">Show and control what is playing from your Polaris</string>
+    <string name="now_playing_needs_access">Press to allow notification access for Polaris TV</string>
+    <string name="now_playing_no_screen">This TV has no screen for notification access. In Polaris Desktop, install Polaris TV on this TV again and make it the TV system.</string>
 </resources>

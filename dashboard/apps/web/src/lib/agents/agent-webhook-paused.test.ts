@@ -59,7 +59,7 @@ const repo = (skippedPrs: number[]) => ({
     review: null,
     isPrivate: true,
     skippedPrs,
-    automations: [{ trigger: "pr.opened", condition: "{}", mode: "Review", target: "run" }]
+    automations: [{ trigger: "pr.opened", condition: "{}", mode: "Review", target: "run", instructions: "" }]
 });
 
 beforeEach(() => {

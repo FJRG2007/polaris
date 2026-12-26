@@ -6,17 +6,23 @@
  * whoever configures the service may hand it out.
  */
 
+import * as core from "@polaris/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const APP = "0192f0aa-0000-7000-8000-0000000000c1";
 
 const state = vi.hoisted(() => ({
+    limit: null as core.ResolvedScope | null,
     granted: new Map<string, string>(),
     manages: false,
     configures: false,
     record: null as { scopeType: string; scopeId: string } | null
 }));
 
+vi.mock("@polaris/auth", async (original) => ({
+    ...(await original<typeof import("@polaris/auth")>()),
+    scopeFor: vi.fn(async () => state.limit)
+}));
 vi.mock("@polaris/db", () => ({
     prisma: {
         application: {
@@ -100,6 +106,7 @@ const overview = () =>
 
 describe("a shared Analytics site", () => {
     beforeEach(() => {
+        state.limit = null;
         state.granted = new Map();
         state.manages = false;
         state.configures = false;
@@ -138,13 +145,43 @@ describe("a shared Analytics site", () => {
         state.record = { scopeType: "polaris", scopeId: "" };
         await expect(requireMayShare(reader, "analytics.site", RECORD)).rejects.toThrow();
         await expect(requireMayShare(admin, "analytics.site", RECORD)).resolves.toBeUndefined();
-        state.record = { scopeType: "external", scopeId: `0192f0aa-0000-7000-8000-00000000000a:0123456789ab` };
+        state.record = {
+            scopeType: "external",
+            scopeId: `0192f0aa-0000-7000-8000-00000000000a:0123456789ab`
+        };
         await expect(requireMayShare(reader, "analytics.site", RECORD)).rejects.toThrow();
-        const owner = { id: "0192f0aa-0000-7000-8000-00000000000a", isAdmin: false } as Parameters<typeof requireMayShare>[0];
+        const owner = { id: "0192f0aa-0000-7000-8000-00000000000a", isAdmin: false } as Parameters<
+            typeof requireMayShare
+        >[0];
         await expect(requireMayShare(owner, "analytics.site", RECORD)).resolves.toBeUndefined();
         // A service's record is never shared under its own id: the service is.
         state.record = { scopeType: "application", scopeId: APP };
         state.configures = true;
         await expect(requireMayShare(reader, "analytics.site", RECORD)).rejects.toThrow();
+    });
+
+    it("may be handed out under a limit only where the limit says so, whatever else is held", async () => {
+        const RECORD = "0192f0aa-0000-7000-8000-0000000000c9";
+        const EXTERNAL = "0192f0aa-0000-7000-8000-00000000000a:0123456789ab";
+        const share = (id: string) => requireMayShare(reader, "analytics.site", id);
+        const limitTo = (id: string, ...features: string[]) => {
+            state.limit = core.mergeScopes("analytics", [JSON.stringify([{ id, features }])]);
+        };
+        state.configures = true;
+        limitTo(`application:${APP}`, "export", "edit");
+        await expect(share(APP)).rejects.toThrow();
+        limitTo(`application:${APP}`, "manage");
+        await expect(share(APP)).resolves.toBeUndefined();
+        // Nobody hands out a level or an export they do not hold themselves.
+        expect(await overview()).toMatchObject({ level: "own", canShare: true, canExport: true });
+
+        state.record = { scopeType: "polaris", scopeId: "" };
+        await expect(share(RECORD)).rejects.toThrow();
+        limitTo("polaris", "manage");
+        await expect(share(RECORD)).resolves.toBeUndefined();
+        state.record = { scopeType: "external", scopeId: EXTERNAL };
+        await expect(share(RECORD)).rejects.toThrow();
+        limitTo(`external:${EXTERNAL}`, "manage");
+        await expect(share(RECORD)).resolves.toBeUndefined();
     });
 });

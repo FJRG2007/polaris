@@ -47,12 +47,17 @@ import * as documentReader from "@polaris/core/document-reader";
 import * as catalogSearch from "@polaris/core/catalog-search";
 import * as moneyInput from "@polaris/core/money-input";
 import * as instanceFallback from "@polaris/core/instance-fallback";
+import * as supportProtocol from "@polaris/core/support-protocol";
+import * as supportSession from "@polaris/chat-crypto/support-session";
 
 type Router = { push: (href: string) => void; refresh: () => void };
 
 const MODULES: Record<string, object> = {
     "@polaris/app-host/client": hostClient,
     "@polaris/core": core,
+    // Remote desktops draws the helper's end of a support session with these.
+    "@polaris/chat-crypto/support-session": supportSession,
+    "@polaris/core/support-protocol": supportProtocol,
     "@polaris/core/catalog-search": catalogSearch,
     "@polaris/core/money-input": moneyInput,
     "@polaris/core/document-reader": documentReader,

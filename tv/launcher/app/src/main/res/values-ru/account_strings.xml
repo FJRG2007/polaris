@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_row">Аккаунт Polaris: %1$s</string>
+    <string name="account_own">Свой аккаунт</string>
+    <string name="account_shared">Аккаунт телевизора</string>
+    <string name="account_none">Без аккаунта</string>
+    <string name="account_title">Аккаунт Polaris для %1$s</string>
+    <string name="account_remove_confirm">Удалить аккаунт профиля %1$s с этого телевизора? Другие аккаунты останутся подключенными.</string>
+</resources>

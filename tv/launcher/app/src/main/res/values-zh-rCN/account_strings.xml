@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_row">Polaris 账户：%1$s</string>
+    <string name="account_own">自己的账户</string>
+    <string name="account_shared">电视的账户</string>
+    <string name="account_none">无账户</string>
+    <string name="account_title">%1$s 的 Polaris 账户</string>
+    <string name="account_remove_confirm">要从这台电视上移除 %1$s 的账户吗？其他账户保持连接。</string>
+</resources>

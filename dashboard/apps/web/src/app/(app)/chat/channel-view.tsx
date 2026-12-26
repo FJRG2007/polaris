@@ -51,7 +51,7 @@ import { MessageList } from "./message-list";
 import { useComposerEmoji, useSpaceEmojiScope } from "./space-emoji";
 import { actionFailureText, runAction } from "@/lib/run-action";
 import { useMessageDelete } from "./delete-message";
-import { useCallHold } from "./call-session";
+import { useCallHold, type CallSession } from "./call-session";
 import { readActivityCard } from "./activity-card-actions";
 import { requestActivityJoin } from "./activity-join";
 import { useCallHidden } from "./call-hidden";
@@ -139,7 +139,7 @@ import {
     Volume2
 } from "lucide-react";
 import { keepReading, readingPosition, type ReadingPosition } from "./reading-position";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PublishContext } from "./publish-context";
 import { LocationDialog } from "./location-dialog";
 import * as vanishActions from "./vanish-actions";
@@ -170,6 +170,7 @@ import { forgetUnlockProof, unlockProofFor } from "./lock-session";
 import type { SharedKind } from "./conversation-info";
 import { useUnlockKeepAlive } from "./lock-keepalive";
 import { placed } from "./ring-back";
+import { CallRoomFallback } from "./call-room-fallback";
 import { fetchLiveCall } from "./chat-polls";
 import { liveWithoutDeparted, useDepartures } from "./call-departures";
 import { usePolarContext } from "@/components/polar/polar-state";
@@ -209,9 +210,9 @@ const ForumView = dynamic(() => import("./forum-view").then((module) => module.F
  * `usePreloadCallRoom` - so pressing Join does not wait for it.
  */
 const loadCallRoom = () => import("./call-room");
-const CallRoom = dynamic(() => loadCallRoom().then((module) => module.CallRoom), {
-    loading: () => null
-});
+// Lazy rather than `dynamic`, so what is drawn while it loads can be told who is
+// in the call - see `CallRoomFallback`.
+const CallRoom = lazy(() => loadCallRoom().then((module) => ({ default: module.CallRoom })));
 
 /** How long after the conversation is drawn the call screen is fetched anyway,
  *  where the browser never reports an idle moment. */
@@ -468,6 +469,12 @@ export function ChannelView({
         () => liveWithoutDeparted(channelId, heldLive, gone),
         [channelId, heldLive, gone]
     );
+    // A call running here is one press from being joined: its screen is fetched
+    // now, not when the browser next idles, so Join never waits on it.
+    const callRunning = Boolean(live && live.people.length > 0) && may.call && !callsOff;
+    useEffect(() => {
+        if (callRunning) void loadCallRoom().catch(() => undefined);
+    }, [callRunning]);
     /**
      * Whether this reader has put the running call away.
      *
@@ -483,6 +490,21 @@ export function ChannelView({
     // their camera opened for them.
     const { call, session, enter, leave: leaveCall, withVideo } = useCallHold();
     const inCall = session?.channelId === channelId ? session.meetingId : null;
+    // The room as last listed, read by the answer that arrives with the address
+    // without making that effect run again each time the list changes.
+    const liveRef = useRef(live);
+    liveRef.current = live;
+    const heldSession = useRef(session);
+    heldSession.current = session;
+    /** Let go of a room drawn ahead of its seat when the seat was refused. Only
+     *  that one: a call entered since is somebody else's press. */
+    const abandon = useCallback(
+        (ahead: CallSession) => {
+            const now = heldSession.current;
+            if (now?.pending && now.meetingId === ahead.meetingId) leaveCall();
+        },
+        [leaveCall]
+    );
     // Whether the call here is ringing at this reader, for the stage over the
     // messages - see `call-stage`.
     const ringingHere = useRingingHere(channelId, viewerId, inCall);
@@ -1392,17 +1414,30 @@ export function ChannelView({
         if (answered.current === answering) return;
         answered.current = answering;
         router.replace(`/chat/c/${channelId}`, { scroll: false });
+        // Drawn now - the reader and whoever is known to be there - and joined once
+        // the seat exists, so answering never shows an empty room.
+        // Only from no call at all: a call somewhere else is kept until this one
+        // has its seat, so a refused answer does not cost the reader that one.
+        const ahead = heldSession.current
+            ? null
+            : { meetingId: answering, channelId, title: callTitle, pending: true };
+        if (ahead) enter(ahead, false);
         void runAction(() => callRequests.startCall(channelId), setError).then((result) => {
             if (result?.error) setError(result.error);
             if (result?.meetingId) {
                 enter(
-                    { meetingId: result.meetingId, channelId, title: callTitle, ...placed(result) },
+                    {
+                        meetingId: result.meetingId,
+                        channelId,
+                        title: callTitle,
+                        ...placed(result)
+                    },
                     false
                 );
-            }
+            } else if (ahead) abandon(ahead);
             checkCall();
         });
-    }, [answering, channelId, router, checkCall, enter, callTitle]);
+    }, [answering, channelId, router, checkCall, enter, abandon, callTitle]);
 
     /**
      * Arrived to answer somebody privately.
@@ -3609,11 +3644,22 @@ export function ChannelView({
 
     /** Start the call here, or walk into the one already running. */
     async function startCall(withVideo: boolean): Promise<void> {
+        // Joining a call already running draws it now - the reader and the room
+        // as this page already knows it - and joins once the seat exists - see
+        // `call-known-roster`. Starting one waits: there is nobody to draw yet.
+        const ahead =
+            live && live.people.length > 0 && !session
+                ? { meetingId: live.meetingId, channelId, title: callTitle, pending: true }
+                : null;
+        if (ahead) enter(ahead, withVideo);
         // Through `runAction`, which is the difference between a button that
         // says what went wrong and one that appears to do nothing: an action
         // that throws rather than returning an error would otherwise reject into
         // nowhere, and pressing Join would be silence.
         const result = await runAction(() => callRequests.startCall(channelId), setError);
+        if (!result || result.error || !result.meetingId) {
+            if (ahead) abandon(ahead);
+        }
         if (!result) return;
         // Said, not swallowed: a full voice room or a person who takes no calls
         // is a refusal the reader has to be able to read.
@@ -3623,7 +3669,12 @@ export function ChannelView({
         }
         if (result.meetingId) {
             enter(
-                { meetingId: result.meetingId, channelId, title: callTitle, ...placed(result) },
+                {
+                    meetingId: result.meetingId,
+                    channelId,
+                    title: callTitle,
+                    ...placed(result)
+                },
                 withVideo
             );
             // Rung without a sound: they see the call, and the caller is told
@@ -3856,31 +3907,14 @@ export function ChannelView({
                                 if (!sure) return;
                             }
                             // Said while it happens, so the button is not pressed twice.
+                            // Through `startCall`, which draws the room and the people
+                            // already in it at once rather than after the seat is taken.
                             setJoining(true);
-                            void runAction(() => callRequests.startCall(channelId), setError).then(
-                                (result) => {
-                                    setJoining(false);
-                                    if (!result) return;
-                                    // Said, not swallowed: a full voice room or a person who takes no calls
-                                    // is a refusal the reader has to be able to read.
-                                    if (result.error) {
-                                        setError(result.error);
-                                        return;
-                                    }
-                                    if (result.meetingId) {
-                                        enter(
-                                            {
-                                                meetingId: result.meetingId,
-                                                channelId,
-                                                title: callTitle,
-                                                ...placed(result)
-                                            },
-                                            video
-                                        );
-                                    } else setError("That call could not be joined. Try again.");
-                                    checkCall();
-                                }
-                            );
+                            try {
+                                await startCall(video);
+                            } finally {
+                                setJoining(false);
+                            }
                         }}
                     />
                 )}
@@ -3900,6 +3934,16 @@ export function ChannelView({
                             callBandHeight(callPlace, staged, expanded)
                         )}
                     >
+                        <Suspense
+                            fallback={
+                                <CallRoomFallback
+                                    call={call}
+                                    meetingId={inCall}
+                                    channelId={channelId}
+                                    viewerId={viewerId}
+                                />
+                            }
+                        >
                         <CallRoom
                             place={callPlace}
                             call={call}
@@ -3949,6 +3993,7 @@ export function ChannelView({
                                 router.push(`/chat/c/${to.channelId}`);
                             }}
                         />
+                        </Suspense>
                     </div>
                 )}
 

@@ -40,3 +40,19 @@ Two gaps in the shared layer could produce the report:
 
 - A real iPhone. If it still happens, what is needed is whether the
   copy-by-hand dialog appears, and whether the address is http or https.
+
+## 2026-12-25: still failing with the hardening deployed
+
+The owner, on the deployment that carries the change above, reported the Vault
+password copy still copying nothing on the iPhone, while the 2FA code copy on
+the same item worked. The two differ only in the write: the 2FA code is fetched,
+so it goes in as a `ClipboardItem` through `clipboard.write`; the password is a
+plain string and went through `clipboard.writeText`.
+
+Changed: a plain value now takes the same `ClipboardItem` write, started inside
+the tap, wherever the browser has `ClipboardItem`; `writeText` is the fallback
+when there is none or it is refused. Test: `copy-text.test.ts` (a plain value is
+written as a ClipboardItem before anything is awaited; it fails without the
+change).
+
+Not verified: a real iPhone. Why WebKit refused `writeText` there is not known.

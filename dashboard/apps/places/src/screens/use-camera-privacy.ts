@@ -84,6 +84,9 @@ export function useCameraPrivacy({
         setCameras((current) => settlePrivacy(current ?? [], results));
         if (results.some((row) => !row.private && before.get(row.cameraId))) onPublicAgain();
         const failed = results.filter((row) => row.failure);
+        const stuck = results.filter((row) => row.moved === false);
+        if (stuck.length > 0 && failed.length === 0)
+            setError(t("privacy.notMoved", { names: stuck.map((row) => row.name).join(", ") }));
         if (failed.length === 0) return;
         const first = failed[0];
         const refused = failed

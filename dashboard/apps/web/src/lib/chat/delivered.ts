@@ -233,6 +233,45 @@ export async function markDecrypted(
     return [...new Set([...sealedMoved, ...plainMoved])];
 }
 
+/** Conversations and messages one `sealedWaiting` answer names, most. */
+const MAX_WAITING_ROWS = 200;
+const MAX_WAITING_PER_CHANNEL = 50;
+
+/**
+ * The sealed messages sent to this person that none of their devices has said it
+ * opened, oldest first per conversation: what `markDecrypted` needs named before
+ * it can move a mark. A device asks with its unread count, so one that missed the
+ * live frame, or was only told about the newest of a burst, still opens the rest.
+ */
+export async function sealedWaiting(userId: string): Promise<{ channelId: string; ids: string[] }[]> {
+    const rows = await prisma.$queryRaw<{ channelId: string; id: string }[]>`
+        SELECT m."channelId"::text AS "channelId", s.id::text AS id
+        FROM "ChatChannelMember" m
+        JOIN "ChatChannel" c ON c.id = m."channelId"
+        JOIN LATERAL (
+            SELECT x.id, x."createdAt"
+            FROM "ChatMessage" x
+            WHERE x."channelId" = m."channelId"
+              AND x."authorId" <> m."userId"
+              AND cardinality(x."audience") = 0
+              AND x."e2eeCiphertext" IS NOT NULL
+              AND x."deletedAt" IS NULL
+              AND (x."expiresAt" IS NULL OR x."expiresAt" > (now() AT TIME ZONE 'UTC'))
+              AND x."createdAt" > COALESCE(m."lastDeliveredAt", '-infinity'::timestamp)
+            ORDER BY x."createdAt", x.id
+            LIMIT ${MAX_WAITING_PER_CHANNEL}::int
+        ) s ON true
+        WHERE m."userId" = ${userId}::uuid
+          AND c."spaceId" IS NULL
+          AND c.kind IN ('dm', 'group')
+          AND c."lastMessageAt" > COALESCE(m."lastDeliveredAt", '-infinity'::timestamp)
+        ORDER BY c."lastMessageAt" DESC, s."createdAt", s.id
+        LIMIT ${MAX_WAITING_ROWS}::int`;
+    const byChannel = new Map<string, string[]>();
+    for (const row of rows) byChannel.set(row.channelId, [...(byChannel.get(row.channelId) ?? []), row.id]);
+    return [...byChannel].map(([channelId, ids]) => ({ channelId, ids }));
+}
+
 /**
  * Everything waiting for this person, delivered: they have Polaris open, so
  * their device has what the conversation list and the badge are about to show.

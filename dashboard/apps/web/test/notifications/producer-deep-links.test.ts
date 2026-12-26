@@ -63,7 +63,10 @@ describe("deep links from producers", () => {
     it("a switched-off webhook opens the list with that hook marked", async () => {
         const { disabledWebhookHref } = await import("@/lib/notifications/outbound-hooks");
         expect(disabledWebhookHref("hook-1")).toBe("/automations/webhooks?webhook=hook-1");
-        const view = await readFile(`${SRC}app/(app)/automations/webhooks/webhooks-view.tsx`, "utf8");
+        const view = await readFile(
+            `${SRC}app/(app)/automations/webhooks/webhooks-view.tsx`,
+            "utf8"
+        );
         expect(view).toContain("id={`webhook-${hook.id}`}");
     });
 

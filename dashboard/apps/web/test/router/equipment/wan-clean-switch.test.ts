@@ -101,7 +101,7 @@ describe("moving connections when a line goes", () => {
     const desired = wanDesiredState(plan, gateways);
     const watches = desired.owned.filter((one) => one.menu === "/tool/netwatch");
 
-    it("watches both probes of every line, every second, by ping", () => {
+    it("watches both probes of every line, several pings at a time", () => {
         expect(watches.map((one) => [one.key, one.fields.host])).toEqual([
             ["wan:fiber:watch", "208.67.222.222"],
             ["wan:fiber:watch2", "4.2.2.1"],
@@ -111,9 +111,9 @@ describe("moving connections when a line goes", () => {
         for (const one of watches)
             expect(one.fields).toMatchObject({
                 type: "icmp",
-                interval: "1s",
+                interval: "3s",
                 timeout: "900ms",
-                "packet-count": "1",
+                "packet-count": "5",
                 "startup-delay": "0s"
             });
         expect(desired.menus).toContain("/tool/netwatch");
@@ -133,12 +133,14 @@ describe("moving connections when a line goes", () => {
         // Only the dead line's connections: the other line's are fine.
         expect(down).toContain(flushScript([plan.lines[0]!]));
         expect(down).not.toContain('"ether2"');
-        expect(down).not.toContain("polaris:wan:starlink");
+        // The other line is only asked whether it is up, never taken out.
+        expect(down).not.toContain("polaris:wan:starlink:default");
     });
 
     it("acts on one probe alone when the line has no second", () => {
         const down = downScript(plan, plan.lines[0]!, null);
-        expect(down.startsWith(":foreach")).toBe(true);
+        expect(down.startsWith(":if ([:len")).toBe(true);
+        expect(down).not.toContain("netwatch get");
     });
 
     it("brings the routes back on either probe, and the connections only after a real outage", () => {

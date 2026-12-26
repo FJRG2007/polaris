@@ -495,7 +495,8 @@
                 "shrink": "Encoger y girar",
                 "zoomOut": "Alejar"
             }
-        }
+        },
+        "showOnTv": "Ver en la TV"
     },
     "positioning": {
         "twoThingsToMeasure": "Dos cosas que medir",

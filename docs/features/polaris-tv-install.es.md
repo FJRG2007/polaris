@@ -26,6 +26,10 @@ desactivar la depuración.
 
 ## Lo que la app decide por ti
 
+- **Google TV y Android TV**: su pantalla de inicio puede recuperar el botón de inicio, así que instalar
+  como sistema de la tele también la desactiva (no se desinstala nada), y la reactiva al momento si el
+  inicio no pasa a Polaris TV. Para recuperarla más tarde, instala de nuevo con **Solo como app** desde el
+  mismo ordenador.
 - **Fire TV** (Fire OS 6 o posterior): Polaris TV es una app que abres, porque Amazon conserva el botón de
   inicio. La caja Fire TV de 2015 con Fire OS 5 no puede instalarla.
 - **Huawei (HarmonyOS) y Kalley**: Polaris TV no se pone como pantalla de inicio. En una de cada, eso dejó

@@ -15,7 +15,7 @@
 
 import { installedChangelogAction, updateChangelogAction } from "./actions";
 import { AppLogo, Badge, Skeleton, cn, hasAppLogo, settingType } from "@polaris/ui";
-import { aliasedAppId } from "@/lib/app-aliases";
+import { scopedAppId } from "@/lib/app-aliases";
 import type { ChangelogEntry } from "@polaris/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -51,7 +51,7 @@ const GROUP_ICONS: Record<ChangelogGroup, LucideIcon> = {
 
 /** The app logo a commit scope stands for, or null to show the scope as text. */
 export function scopeApp(scope: string): string | null {
-    const app = aliasedAppId(scope);
+    const app = scopedAppId(scope);
     return hasAppLogo(app) ? app : null;
 }
 

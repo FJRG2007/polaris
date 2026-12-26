@@ -83,7 +83,9 @@ export async function reviewSettingsFor(
 
 /** How many times new pushes to this pull request have already been reviewed. */
 export async function reviewedPushes(repoId: string, prNumber: number): Promise<number> {
-    return prisma.agentRun.count({ where: { repoId, prNumber, trigger: "pr.updated" } });
+    return prisma.agentRun.count({
+        where: { repoId, prNumber, trigger: "pr.updated", parentRunId: null }
+    });
 }
 
 /**
@@ -94,7 +96,7 @@ export async function reviewedPushes(repoId: string, prNumber: number): Promise<
 export async function mentionsThisHour(repoId: string): Promise<number> {
     const since = new Date(Date.now() - 60 * 60 * 1000);
     return prisma.agentRun.count({
-        where: { repoId, trigger: "mention", createdAt: { gte: since } }
+        where: { repoId, trigger: "mention", parentRunId: null, createdAt: { gte: since } }
     });
 }
 

@@ -21,6 +21,8 @@ import { getTranslations } from "@/lib/i18n/request";
 import { installApp } from "@/lib/apps/install-service";
 import { DNS_BLOCKER_APP, type DnsSettings } from "@/lib/dns-blocker/settings";
 import { defaultInstallInput } from "@/lib/apps/install-defaults";
+import { readFilterReach } from "@/lib/router/equipment/ros-ip-service";
+import type { FilterReach } from "@/lib/dns-blocker/not-reached";
 import { networkDevices, type NetworkDevice } from "@/lib/dns-blocker/devices";
 import { dnsHistoryInputSchema, type DnsHistory } from "@/lib/dns-blocker/history";
 import * as reputation from "@/lib/dns-blocker/reputation-service";
@@ -160,6 +162,16 @@ export async function dnsInsightsAction(
                 z.boolean().default(false).parse(fresh)
             )
         };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+/** Whether a managed router sends DNS to the filter. Asked only when nobody is asking it. */
+export async function dnsFilterRouteAction(): Promise<Result<{ reach: FilterReach }>> {
+    await requireAdmin();
+    try {
+        return { reach: await readFilterReach() };
     } catch (error) {
         return failed(error);
     }

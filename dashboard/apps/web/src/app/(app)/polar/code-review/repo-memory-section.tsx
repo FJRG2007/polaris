@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Skeleton } from "@polaris/ui";
+import { Button, Skeleton, cn, settingType } from "@polaris/ui";
 import { runAction } from "@/lib/run-action";
 import { useEffect, useState, useTransition } from "react";
 import { useDisplayFormat } from "@/components/display-format";
@@ -48,15 +48,20 @@ export function RepoMemorySection({ repoFullName }: { repoFullName: string }) {
 
     return (
         <div className="space-y-1">
-            <p className="text-[0.8125rem] font-medium">{t("repoMemory.title")}</p>
-            <p className="text-[0.6875rem] text-muted-foreground">{t("repoMemory.hint")}</p>
+            <p className={cn(settingType.body, "font-medium")}>{t("repoMemory.title")}</p>
+            <p className={cn(settingType.small, "text-muted-foreground")}>{t("repoMemory.hint")}</p>
             {summary === undefined ? (
                 <Skeleton className="h-8 w-full" />
             ) : empty ? (
-                <p className="text-[0.8125rem] text-muted-foreground">{t("repoMemory.empty")}</p>
+                <p className={cn(settingType.body, "text-muted-foreground")}>
+                    {t("repoMemory.empty")}
+                </p>
             ) : (
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <p className="min-w-0 flex-[1_1_16rem] truncate text-[0.8125rem]" title={summary!.files.map((file) => file.path).join("\n")}>
+                    <p
+                        className={cn(settingType.body, "min-w-0 flex-[1_1_16rem] truncate")}
+                        title={summary!.files.map((file) => file.path).join("\n")}
+                    >
                         {t("repoMemory.summary", {
                             count: summary!.files.length,
                             size: kilobytes(summary!.bytes),
@@ -65,7 +70,12 @@ export function RepoMemorySection({ repoFullName }: { repoFullName: string }) {
                     </p>
                     {confirming ? (
                         <>
-                            <Button className="ms-auto" size="sm" variant="ghost" onClick={() => setConfirming(false)}>
+                            <Button
+                                className="ms-auto"
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => setConfirming(false)}
+                            >
                                 {t("repoMemory.keep")}
                             </Button>
                             <Button size="sm" variant="danger" onClick={clear} disabled={pending}>
@@ -73,13 +83,18 @@ export function RepoMemorySection({ repoFullName }: { repoFullName: string }) {
                             </Button>
                         </>
                     ) : (
-                        <Button size="sm" variant="outline" onClick={() => setConfirming(true)} disabled={pending}>
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setConfirming(true)}
+                            disabled={pending}
+                        >
                             {t("repoMemory.clear")}
                         </Button>
                     )}
                 </div>
             )}
-            {error ? <p className="text-[0.6875rem] text-danger">{error}</p> : null}
+            {error ? <p className={cn(settingType.small, "text-danger")}>{error}</p> : null}
         </div>
     );
 }

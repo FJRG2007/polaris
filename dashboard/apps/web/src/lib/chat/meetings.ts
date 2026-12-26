@@ -1142,6 +1142,28 @@ export async function inCallTogether(meetingId: string, userId: string): Promise
 }
 
 /**
+ * Whether this person holds a seat in the call running in this conversation.
+ *
+ * Somebody who does is there to be joined rather than rung, so whether the
+ * reader may ring them is not the question - see `startCallAction`. A seat
+ * gone quiet for longer than the sweep allows does not count.
+ */
+export async function onLiveCall(channelId: string, userId: string): Promise<boolean> {
+    // The same grace `sweep` gives a process that has only just started.
+    const swept = Date.now() - SERVING_SINCE >= SWEEP_AFTER_MS;
+    const seated = await prisma.meetingParticipant.count({
+        where: {
+            userId,
+            leftAt: null,
+            admission: "admitted",
+            meeting: { channelId, endedAt: null },
+            ...(swept ? { lastSeenAt: { gte: new Date(Date.now() - SWEEP_AFTER_MS) } } : {})
+        }
+    });
+    return seated > 0;
+}
+
+/**
  * What this seat last said about its own voice, apart from a moderator's.
  *
  * The seat outlives the browser holding it: a discarded tab, a reload slower

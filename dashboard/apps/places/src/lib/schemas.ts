@@ -525,3 +525,12 @@ export const floorInputSchema = z.object({
 export const floorCreateSchema = floorInputSchema.extend({
     placeId: z.string().trim().min(1).max(64)
 });
+
+const chosenPosition = z.string().trim().min(1).max(64).nullable();
+
+/** Where a camera turns as its privacy goes on and off; null leaves it. */
+export const privacyPositionsSchema = z.object({
+    cameraId: z.string().uuid(),
+    on: chosenPosition,
+    off: chosenPosition
+});

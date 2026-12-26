@@ -21,7 +21,8 @@ export const arcadeExtension: AppExtension = {
             import("../../messages")
         ]);
         const t = arcadeCatalogs.translator(locale, "arcade");
-        return GAMES.filter((game) => game.multiplayer).map((game) => ({
+        // A party game is not a framed page, so a call cannot run it
+        return GAMES.filter((game) => game.multiplayer && !game.party).map((game) => ({
             id: game.id,
             name: t(`games.${game.id}.name` as never),
             src: gameFrameSrc(game),

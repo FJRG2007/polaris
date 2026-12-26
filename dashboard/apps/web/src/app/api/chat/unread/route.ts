@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { sealedWaiting } from "@/lib/chat/delivered";
 import { backgroundUser, sessionCan } from "@/lib/session";
 import { chatWaitingOnShelf, NO_CHAT_WAITING } from "@/lib/shelf-counts";
 
@@ -16,11 +17,22 @@ export const dynamic = "force-dynamic";
  *
  * Zero rather than an error for an account that may not be in Chat at all, so
  * the badge is simply absent instead of the layout having to know why.
+ *
+ * Also names the sealed messages no device of theirs has opened yet
+ * (`sealedWaiting`), so the asking one opens them and the sender's tick moves.
  */
 export async function GET(): Promise<Response> {
     const session = await backgroundUser();
     // i18n-ignore: a status body the badge poll never shows
     if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     if (!(await sessionCan(session, "chat.use"))) return NextResponse.json(NO_CHAT_WAITING);
-    return NextResponse.json(await chatWaitingOnShelf(session.id));
+    const [counts, sealed] = await Promise.all([
+        chatWaitingOnShelf(session.id),
+        sealedWaiting(session.id).catch((caught: unknown) => {
+            // The counts are still worth answering.
+            console.error("[chat] could not list sealed messages to open", caught);
+            return [];
+        })
+    ]);
+    return NextResponse.json(sealed.length ? { ...counts, sealed } : counts);
 }
