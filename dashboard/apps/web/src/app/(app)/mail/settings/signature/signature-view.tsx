@@ -138,9 +138,9 @@ export function SignatureView({ accounts }: { accounts: MailAccountView[] }) {
                         {plain ? (
                             <div className="grid min-w-0 gap-1">
                                 <span className={settingType.hint}>{t("signature.plainText")}</span>
-                                <pre className={cn(settingType.body, "max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border p-2 font-sans")}>
+                                <p className={cn(settingType.body, "max-h-40 overflow-auto overscroll-contain whitespace-pre-wrap break-words rounded-md border border-border p-2")}>
                                     {plain}
-                                </pre>
+                                </p>
                                 <span className={settingType.hint}>{t("signature.plainTextHint")}</span>
                             </div>
                         ) : null}
