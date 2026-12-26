@@ -169,7 +169,8 @@ const WATCHED_STATES: Readonly<Record<DeviceKind, readonly kinds.DeviceState[]>>
     // (a fridge) is never either, and is watched for answering and nothing else.
     machine: ["on", "off"],
     equipment: [],
-    tv: ["on", "off"]
+    tv: ["on", "off"],
+    speaker: ["on", "off"]
 };
 
 export function watchedStates(kind: string): readonly kinds.DeviceState[] {

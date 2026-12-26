@@ -225,17 +225,26 @@ export function requestFor(command: TapoCommand, controls: TapoControls): TapoRe
     }
 }
 
-/** How far one press of an arrow turns the camera, in the motor's own
- *  coordinates. pytapo's `moveMotor` is relative; this is a step, not a
- *  speed, because the Tapo API has no continuous move to stop. */
+/** How far one step turns the camera, in the motor's own coordinates.
+ *  pytapo's `moveMotor` is relative; this is a step, not a speed, because the
+ *  Tapo API has no continuous move to stop. */
 export const PTZ_STEP = 10;
 
-/** One step of the motor - pytapo's `moveMotor(x, y)`. */
-export function motorMove(direction: "up" | "down" | "left" | "right"): TapoMethod {
-    const x = direction === "left" ? -PTZ_STEP : direction === "right" ? PTZ_STEP : 0;
-    const y = direction === "down" ? -PTZ_STEP : direction === "up" ? PTZ_STEP : 0;
+/** One step of the motor - pytapo's `moveMotor(x, y)`, both at once for a
+ *  diagonal. `pan` and `tilt` are -1, 0 or 1. */
+export function motorStep(pan: number, tilt: number): TapoMethod {
     return {
         method: "motorMove",
-        params: { motor: { move: { x_coord: String(x), y_coord: String(y) } } }
+        params: {
+            motor: { move: { x_coord: String(pan * PTZ_STEP), y_coord: String(tilt * PTZ_STEP) } }
+        }
     };
+}
+
+/** One step in a named direction. */
+export function motorMove(direction: "up" | "down" | "left" | "right"): TapoMethod {
+    return motorStep(
+        direction === "left" ? -1 : direction === "right" ? 1 : 0,
+        direction === "down" ? -1 : direction === "up" ? 1 : 0
+    );
 }

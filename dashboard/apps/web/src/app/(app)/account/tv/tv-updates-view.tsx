@@ -229,7 +229,7 @@ export function TvUpdatesView({ initial }: { initial: TvUpdatesView }) {
                     </h2>
                     <p className={settingType.hint}>
                         {view.latest
-                            ? t("tv.updates.latest", { version: view.latest })
+                            ? `${t("tv.updates.latest", { version: view.latest })}. ${t("tv.updates.autoInstall")}`
                             : t("tv.updates.noRelease")}
                     </p>
                 </div>
@@ -312,6 +312,9 @@ function TvUpdateRow({
     const shows = tvTakesShows(row.versionCode);
     const status = row.update;
     const showStatus = status && (pending(row) || status.state === "failed" || !current);
+    // Behind, and no request in progress or failed to say so instead.
+    const available =
+        !current && row.versionName && !pending(row) && status?.state !== "failed" ? latest : null;
     const tone =
         status?.state === "failed"
             ? "danger"
@@ -337,7 +340,14 @@ function TvUpdateRow({
                             </>
                         ) : null}
                     </span>
-                    {showStatus && status ? (
+                    {available ? (
+                        <span className="flex min-w-0">
+                            <Badge variant="warning">
+                                {t("tv.updates.available", { version: available })}
+                            </Badge>
+                        </span>
+                    ) : null}
+                    {showStatus && status && !(available && status.state === "done") ? (
                         <span className="flex min-w-0 flex-wrap items-center gap-1.5">
                             <Badge variant={tone}>
                                 {t(STATE_WORDS[status.state], { version: status.versionName })}
