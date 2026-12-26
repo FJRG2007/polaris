@@ -23,7 +23,7 @@
  * as the `:name:` it says.
  */
 
-import { cn } from "@polaris/ui";
+import { cn, belowWindowControls } from "@polaris/ui";
 import * as core from "@polaris/core";
 import Suggestion from "@tiptap/suggestion";
 import { ReactRenderer } from "@tiptap/react";
@@ -281,6 +281,7 @@ function emojiSuggestion(
                 ])
                 .run();
         },
+        floatingUi: { middleware: [belowWindowControls] },
         render: () => {
             let renderer: ReactRenderer<SuggestionHandle, ListProps> | null = null;
             let unmount: (() => void) | null = null;

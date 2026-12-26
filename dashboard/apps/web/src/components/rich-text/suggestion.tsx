@@ -19,7 +19,7 @@ import { AtSign } from "lucide-react";
 import { PolarFace } from "@/components/polar/polar-bot";
 import { REFERENCE, splitChannelMentions, splitPolarMentions } from "./markdown";
 import { Extension } from "@tiptap/core";
-import { cn } from "@polaris/ui";
+import { cn, windowControlsHeight, belowWindowControls } from "@polaris/ui";
 import Suggestion from "@tiptap/suggestion";
 import { Avatar } from "@/components/avatar";
 import { ReactRenderer } from "@tiptap/react";
@@ -134,7 +134,7 @@ export function dockFrame(
     viewport: { readonly width: number; readonly height: number; readonly offsetTop: number; readonly offsetLeft: number },
     layoutHeight: number
 ): { left: number; width: number; bottom: number; maxHeight: number } {
-    const room = box.top - viewport.offsetTop - 8;
+    const room = box.top - Math.max(viewport.offsetTop, windowControlsHeight()) - 8;
     return {
         left: Math.round(viewport.offsetLeft),
         width: Math.round(viewport.width),
@@ -705,6 +705,8 @@ function mentionSuggestion(
                 ])
                 .run();
         },
+
+        floatingUi: { middleware: [belowWindowControls] },
 
         render: () => {
             let renderer: ReactRenderer<SuggestionHandle, ListProps> | null = null;

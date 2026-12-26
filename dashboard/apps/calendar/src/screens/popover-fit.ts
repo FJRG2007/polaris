@@ -11,6 +11,8 @@
  * It is placed once, when it opens, so it is moved once, then.
  */
 
+import { windowControlsHeight } from "@polaris/ui";
+
 /** Room kept between the popover and the edge, as FullCalendar keeps at the top. */
 const EDGE = 10;
 
@@ -35,7 +37,7 @@ export function keepPopoversInView(root: HTMLElement): () => void {
     const fit = (popover: HTMLElement) => {
         const area = root.getBoundingClientRect();
         fitPopover(popover, {
-            top: Math.max(0, area.top),
+            top: Math.max(windowControlsHeight(), area.top),
             bottom: Math.min(window.innerHeight, area.bottom)
         });
     };

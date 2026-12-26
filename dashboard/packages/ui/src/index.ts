@@ -275,6 +275,7 @@ export {
     windowControlsHeight
 } from "./shell/window-controls";
 export type { CollisionPadding } from "./shell/window-controls";
+export { belowWindowControls } from "./shell/window-controls";
 export { SWIPE_BACK_EDGE } from "./shell/swipe-back";
 export {
     fitBoard,
