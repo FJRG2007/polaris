@@ -2838,9 +2838,9 @@
             "number": "Su lectura como número",
             "online": "Si responde",
             "battery": "Su batería",
-            "tankFull": "Depósito agua",
+            "tankFull": "Depósito",
             "filterReminder": "Limpieza del filtro",
-            "binFull": "Papelera",
+            "binFull": "Residuos",
             "litterLow": "Nivel de arena",
             "fault": "Averías",
             "status": "Lo que está haciendo"
