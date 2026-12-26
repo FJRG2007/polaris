@@ -47,8 +47,9 @@ export function TvControls({
     );
 
     return (
+        // The remote's own power key switches it here: a second switch above it
+        // would be two buttons for the same thing.
         <div className={cn("flex min-w-0 flex-col gap-4", className)}>
-            {power}
             <a
                 href={`/wall/remote/${encodeURIComponent(device.id)}`}
                 className={cn(buttonVariants({ variant: "primary" }), "w-fit gap-2 self-center")}

@@ -2145,6 +2145,8 @@
             "no": "No",
             "running": "Running",
             "words": {
+                "screensaver": "Screensaver",
+                "home_screen": "Home screen",
                 "POWER_ON": "On",
                 "POWER_OFF": "Off",
                 "START": "Start",
