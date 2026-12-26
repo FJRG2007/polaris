@@ -1082,8 +1082,8 @@ fn named_buttons_get_an_action_zone_under_the_bars() {
     // The first knob's bar (full) ends above the line, names or not.
     let bar_x = WIDTH / 8;
     for frame in [&plain, &zoned] {
-        assert_ne!(pixel(frame, bar_x, display::SEPARATOR_ROW - 3), background);
-        assert_eq!(pixel(frame, bar_x, display::SEPARATOR_ROW - 1), background);
+        assert_ne!(pixel(frame, bar_x, ACTION_ZONE_ROW - 3), background);
+        assert_eq!(pixel(frame, bar_x, ACTION_ZONE_ROW - 1), background);
         assert_eq!(pixel(frame, bar_x, zone.start + 2), background);
     }
     // Letters are drawn in the zone under a named button and nothing under one with no name.
@@ -1151,8 +1151,11 @@ fn the_action_zone_style_draws_tiles_or_a_line_only_under_lit_buttons() {
     assert_eq!(pixel(&bar, 120 + 12, top), background);
 }
 
-/// Where the four buttons' names go: under the firmware's line, 34 rows.
-const ZONE: std::ops::Range<usize> = display::SEPARATOR_ROW + 4..display::SEPARATOR_ROW + 4 + 34;
+/// Where the knobs page's action zone starts.
+const ACTION_ZONE_ROW: usize = 208;
+
+/// Where the four buttons' names go, 34 rows.
+const ZONE: std::ops::Range<usize> = ACTION_ZONE_ROW + 4..ACTION_ZONE_ROW + 4 + 34;
 
 /// What the panel shows for `frame`: the image, then the firmware's
 /// separators drawn over it in the configuration's color (`line`), RGB565
@@ -1227,7 +1230,7 @@ fn the_panel_shows_exactly_the_preview_on_every_page() {
             on_the_panel(&frame, line) == frame.rgb(),
             "{name}: the panel differs from the preview under the separators"
         );
-        let index = frame.pixels[display::SEPARATOR_ROW * WIDTH + 4];
+        let index = frame.pixels[*display::SEPARATOR_ROWS.start() * WIDTH + 120];
         for (x, y) in separator_pixels() {
             assert_eq!(frame.pixels[y * WIDTH + x], index, "{name}: ({x}, {y})");
         }
@@ -1247,7 +1250,7 @@ fn nothing_on_the_knobs_page_crosses_the_firmware_lines() {
     let (_, named) = &every_page()[1];
     let frame = render(named).unwrap();
     let background = pixel(&frame, 2, 2);
-    let row = display::SEPARATOR_ROW;
+    let row = ACTION_ZONE_ROW;
     for x in 0..WIDTH {
         assert_eq!(
             pixel(&frame, x, row - 2),
@@ -1283,7 +1286,7 @@ fn the_firmware_separators_take_the_background_color_not_black() {
     assert_eq!(&configuration[..12], &CUSTOM_BACKGROUND[..12]);
     assert_eq!(&configuration[..3], &[0x38, 0x00, 0xff]);
     assert_eq!(&configuration[3..11], &[0; 8], "no gradient colors");
-    assert_eq!(configuration[11], 0, "action-zone style 0");
+    assert_eq!(configuration[11], 1, "action-zone style 1");
     assert_eq!(&configuration[12..], &[0x56, 0x34, 0x12, 0xff]);
     let look = |color: &str| {
         Theme::new(&Look {
@@ -1300,7 +1303,7 @@ fn the_firmware_separators_take_the_background_color_not_black() {
     let frame = render(&locked).unwrap();
     let rgb = frame.rgb();
     let (red, green, blue) = separator_color(&plain);
-    let at = (display::SEPARATOR_ROW * WIDTH + 4) * 3;
+    let at = (*display::SEPARATOR_ROWS.start() * WIDTH + 120) * 3;
     let shown = display::rgb565(red, green, blue);
     assert_eq!(display::rgb565(rgb[at], rgb[at + 1], rgb[at + 2]), shown);
 }
@@ -1375,4 +1378,52 @@ fn the_meter_and_action_zone_styles_are_read_from_the_page_and_unknown_ones_fall
     );
     assert_eq!(read("bar", "off"), (ActionZone::Bar, MeterStyle::Off));
     assert_eq!(read("fancy", ""), (ActionZone::Plain, MeterStyle::Bar));
+}
+
+/// BUG-0276: which pixels firmware 1.42's action-zone renderer (`0x0800c5f0`)
+/// paints for a style, from row 208 down to the rounded corners.
+fn firmware_paints(style: u8, x: usize, y: usize) -> bool {
+    let divider = [120, 240, 360].contains(&x);
+    let mark = divider && (223..=256).contains(&y);
+    let edge = x == 0 || x == WIDTH - 1;
+    match style {
+        1 | 4 => mark,
+        0 | 3 => y == 208 || divider || edge,
+        2 | 5 => y == 208 || mark || edge,
+        _ => false,
+    }
+}
+
+/// BUG-0276: the configuration picks the one style that keeps the host's
+/// background and draws no line across the screen, and the preview carries
+/// exactly the pixels that style paints.
+#[test]
+fn the_configuration_asks_for_the_style_that_draws_no_line_across() {
+    let expected = [
+        0x38, 0x00, 0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0x01, 0x56, 0x34, 0x12, 0xff,
+    ];
+    assert_eq!(display::screen_configuration((0x12, 0x34, 0x56)), expected);
+
+    // The first transfer of a session: the sync packet, then one message
+    // with screen on, brightness, this configuration and the palette.
+    let screen = page(40);
+    let mut painter = Painter::default();
+    painter.show(&screen);
+    let first = painter.next(Instant::now()).expect("the first transfer");
+    assert_eq!(first.len(), PACKET_SIZE * 6);
+    let at = PACKET_SIZE + 8 + 5 + 4;
+    assert_eq!(
+        first[at..at + 16],
+        display::screen_configuration(page_separator(&screen))
+    );
+    assert_eq!(first[at + 11], 1);
+
+    let mut painted: Vec<(usize, usize)> = (208..258)
+        .flat_map(|y| (0..WIDTH).map(move |x| (x, y)))
+        .filter(|&(x, y)| firmware_paints(first[at + 11], x, y))
+        .collect();
+    let mut carried: Vec<(usize, usize)> = separator_pixels().collect();
+    painted.sort_unstable();
+    carried.sort_unstable();
+    assert_eq!(painted, carried);
 }
