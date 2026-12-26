@@ -121,7 +121,9 @@ they do not answer on it, which its one-host rule keeps from reaching any other
 name), 102 the desktop-gateway service's `/api/deploy/ws/desktop` (present only
 while that container is healthy, so desktop sessions fall back to the 100 below
 when it is not), 100 path prefixes with no host of their own (`/api/deploy/ws`, `/livekit`,
-the router app's `/inform` for an access point or switch it manages natively), 60 the tailnet app paths
+the router app's `/inform` for an access point or switch it manages natively), 99
+everything an isolated network's subnet asks for on 443, sent to the dashboard
+(`ClientIP`, `leg-edge.ts`: above every router an app has here), 60 the tailnet app paths
 (`/.polaris-ts/<port>/` on the machine's ts.net name), 50 the dashboard's public hostnames and an
 installed app's own custom-domain routes, 20-45 a deployed app's routers (40 for
 a hostname, +5 under a path prefix, -20 for a wildcard, +1 for a path-scoped

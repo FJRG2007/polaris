@@ -58,6 +58,17 @@ export function poolRanges(network: Reach): string {
     return parts.join(",");
 }
 
+/** The network an address and prefix sit on, written as a CIDR, or null for anything not IPv4. */
+export function networkCidr(address: string, prefix: number): string | null {
+    const octets = address.split(".").map((part) => Number.parseInt(part, 10));
+    if (octets.length !== 4 || octets.some((octet) => !(octet >= 0 && octet <= 255))) return null;
+    if (!Number.isInteger(prefix) || prefix < 1 || prefix > 32) return null;
+    const value = ((octets[0]! << 24) | (octets[1]! << 16) | (octets[2]! << 8) | octets[3]!) >>> 0;
+    const mask = ~((1 << (32 - prefix)) - 1) >>> 0;
+    const base = (value & mask) >>> 0;
+    return `${[base >>> 24, (base >>> 16) & 255, (base >>> 8) & 255, base & 255].join(".")}/${prefix}`;
+}
+
 export interface LegSpec {
     readonly vlan: number;
     readonly address: string;

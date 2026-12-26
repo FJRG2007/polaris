@@ -15,6 +15,9 @@ import {
     readPortHosts,
     serverPortByMac
 } from "@/lib/router/equipment/legs";
+
+const route = vi.hoisted(() => ({ sync: vi.fn(async (_networks: readonly string[]) => {}) }));
+vi.mock("@/lib/router/equipment/leg-edge", () => ({ syncLegRoute: route.sync }));
 import { applyLegs, detectServerPort, type LegsDaemon } from "@/lib/router/equipment/leg-service";
 import { desiredState, networkPlanSchema, type NetworkPlan } from "@/lib/router/equipment/networks";
 

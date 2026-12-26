@@ -26,9 +26,11 @@
 //! address. A guest network's captive portal (`portal`) takes new TCP
 //! connections on port 80, which the edge answers with the sign-in page. The
 //! edge door (`edge`) takes them on port 443, so a device on an isolated network
-//! (a TV) reaches its Polaris server over https. Nothing else is opened. The
-//! edge routes by host name, so that door reaches whatever the edge serves to a
-//! private address, not only the dashboard.
+//! (a TV) reaches its Polaris server over https. Nothing else is opened. A
+//! firewall cannot tell host names apart, so the dashboard publishes an edge
+//! route by source subnet that answers such a request with the dashboard, never
+//! a deployed app. The door keeps the device's own source address, which that
+//! route depends on.
 //!
 //! The desired set is persisted and re-applied when the daemon starts.
 
