@@ -173,6 +173,7 @@ export function HelpScreen() {
                 <section className="flex min-w-0 flex-col items-start gap-3 rounded-lg border border-border p-4">
                     <h2 className="text-sm font-medium">{t("help.invite.title")}</h2>
                     <p className="text-sm text-muted-foreground">{t("help.invite.body")}</p>
+                    {appUrl.startsWith("http:") ? <p className="text-sm">{t("help.invite.insecure")}</p> : null}
                     <Button onClick={() => void create()} disabled={busy !== null}>
                         <LifeBuoy className="size-4 shrink-0" aria-hidden />
                         {busy === "create" ? t("help.invite.creating") : t("help.invite.create")}

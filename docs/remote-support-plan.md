@@ -555,7 +555,13 @@ helper, end). A Polaris without it answers 404, which the app says in words.
 - **Guests.** No account is needed to be helped. A guest can only take the helped
   end of a code a helper showed, once; their id carries UUID version 8 and their
   key opens that session alone. Tried too often, per address or across the
-  instance, redemption is refused.
+  instance, redemption is refused. The desktop app sends the link's `<invite>`
+  too, and a valid one skips the instance-wide limit, so junk tries cannot keep
+  out somebody who was sent a link. An account without Remote desktops is helped
+  as a guest as well.
+- **https only for guests.** The app reaches a Polaris it is not set up with over
+  https alone, so over plain http the link's page says so instead of offering
+  to open the app, and Help someone says it before a code is made.
 - **Binding.** Both ends bind a value the instance derives from its own secret,
   not the address each one uses. An older desktop app is told to update.
 - **Control.** Windows only, through the same `SendInput` helper call control

@@ -27,7 +27,8 @@ export interface SupportTicket {
 
 export interface SupportApi {
     code(): Promise<{ sessionId: string; rendezvous: string; ticket: SupportTicket; binding?: string; }>;
-    redeem(rendezvous: string): Promise<{ sessionId: string; issuerName: string; ticket: SupportTicket; binding?: string; }>;
+    /** `invite` is the link's tag; only a guest's question carries it. */
+    redeem(rendezvous: string, invite?: string): Promise<{ sessionId: string; issuerName: string; ticket: SupportTicket; binding?: string; }>;
     helper(sessionId: string): Promise<{ name: string; picture: string | null; } | null>;
     end(sessionId: string): Promise<void>;
 }
@@ -151,7 +152,7 @@ export class SupportSession {
     async offer(): Promise<void> {
         const home = this.deps.server();
         if (!home) return this.#say("To show a code of your own, sign in to your Polaris first. Or paste the link your helper sent.");
-        await this.#begin(home, false, async (api) => {
+        await this.#begin(home, "never", async (api) => {
             const issued = await api.code();
             const secret = newSupportSecret();
             return {
@@ -175,7 +176,7 @@ export class SupportSession {
         const origin = input.origin ?? home;
         if (!origin) return this.#say("Paste the whole link your helper sent, so Polaris knows where to connect.");
         const open = async (api: SupportApi) => {
-            const redeemed = await api.redeem(input.code.rendezvous);
+            const redeemed = await api.redeem(input.code.rendezvous, input.invite ?? undefined);
             return {
                 id: redeemed.sessionId,
                 ticket: redeemed.ticket,
@@ -186,7 +187,7 @@ export class SupportSession {
                 shown: null
             };
         };
-        await this.#begin(origin, origin !== home, open);
+        await this.#begin(origin, origin === home ? "fallback" : "always", open);
     }
 
     async allow(mode: "view" | "control" = "view"): Promise<void> {
@@ -247,7 +248,7 @@ export class SupportSession {
 
     async #begin(
         origin: string,
-        guest: boolean,
+        guest: "never" | "fallback" | "always",
         open: (api: SupportApi) => Promise<{
             id: string;
             ticket: SupportTicket;
@@ -261,7 +262,7 @@ export class SupportSession {
         if (this.active) return;
         const home = this.deps.server();
         const turn = ++this.#turn;
-        let api = this.deps.api(origin, guest);
+        let api = this.deps.api(origin, guest === "always");
         this.#phase = "starting";
         this.#instance = new URL(origin).host;
         this.#message = null;
@@ -274,8 +275,8 @@ export class SupportSession {
             try {
                 opened = await open(api);
             } catch (caught) {
-                // Signed out on this Polaris: a helper's code still works as a guest.
-                if (guest || !(caught instanceof Error && "signedOut" in caught) || turn !== this.#turn) throw caught;
+                // Signed out on this Polaris, or in without this app: a helper's code still works as a guest.
+                if (guest !== "fallback" || !(caught instanceof Error && "guestMay" in caught) || turn !== this.#turn) throw caught;
                 api = this.deps.api(origin, true);
                 opened = await open(api);
             }

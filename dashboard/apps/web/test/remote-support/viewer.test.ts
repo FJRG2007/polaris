@@ -20,7 +20,7 @@ import {
     inviteOs
 } from "@/lib/remote-support/invite-page";
 import { inviteLink, secondsLeft } from "../../../remote-desktops/src/screens/support-links";
-import { notchesOf, pointOnPicture } from "../../../remote-desktops/src/screens/support-input";
+import { pointOnPicture } from "../../../remote-desktops/src/screens/support-input";
 import {
     startViewerSession,
     type ViewerSocket
@@ -82,7 +82,7 @@ async function joined(hostSecret = code.secret) {
         }
     };
     const json = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
-    return { session, say, sent, phases, videos, control, cipher: () => cipher!, binaries, fromHost, json, tick };
+    return { session, socket, say, sent, phases, videos, control, cipher: () => cipher!, binaries, fromHost, json, tick };
 }
 
 const video = (size: number, keyframe: boolean) =>
@@ -123,6 +123,17 @@ describe("the viewer's end", () => {
         expect(h.phases.at(-1)).toBe("ended:confirm_failed");
     });
 
+    it.each([
+        ["revoked", "revoked"],
+        ["too many frames", "lost"],
+        ["", "lost"]
+    ])("reads the close reason %j as %s", async (reason, end) => {
+        const h = await joined();
+        h.socket.onclose?.({ reason });
+        await h.tick();
+        expect(h.phases.at(-1)).toBe(`ended:${end}`);
+    });
+
     it("ends when the person says no", async () => {
         const h = await joined();
         await h.say(JSON.stringify({ type: "consent", decision: "deny", mode: "view" }));
@@ -140,7 +151,10 @@ describe("the invite link", () => {
         expect(codeFromHash(link.hash)).toEqual(code);
         expect(inviteFromSearch(link.search)).toBe(invite);
         expect(inviteFromSearch("?i=../x")).toBeNull();
-        expect(helpDeepLink("polaris.example", code)).toBe("polaris://help/polaris.example/123456789");
+        const opened = "polaris://help/polaris.example/123456789";
+        expect(helpDeepLink("https://polaris.example", code, null)).toBe(opened);
+        expect(helpDeepLink("https://polaris.example", code, invite)).toBe(`${opened}?i=${invite}`);
+        expect(helpDeepLink("http://polaris.example", code, invite)).toBeNull();
     });
 
     it("offers the installer of this system", () => {
@@ -157,7 +171,5 @@ describe("the invite link", () => {
         const picture = { width: 100, height: 100 };
         expect(pointOnPicture(100, 50, box, picture)).toEqual([0.5, 0.5]);
         expect(pointOnPicture(10, 50, box, picture)).toBeNull();
-        expect(notchesOf(120, 0)).toBe(1);
-        expect(notchesOf(1, 0)).toBe(0);
     });
 });

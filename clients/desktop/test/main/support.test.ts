@@ -1,12 +1,13 @@
 /** Get help: the code flow, consent, and how a session ends (`main/support/session`). */
 
-import { createSupportApi } from "../../src/main/support/api";
+import { createGuestSupportApi, createSupportApi } from "../../src/main/support/api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { helpLinkIn, readHelpInput, type HelpView, type StreamEvent } from "../../src/shared/support";
 import { CONSENT_MS, END_MS, SupportSession, type SupportApi, type SupportDeps } from "../../src/main/support/session";
 
 const ORIGIN = "https://polaris.example";
 const ID = "11111111-1111-4111-8111-111111111111";
+const INVITE = `${ID}.${"a".repeat(43)}`;
 
 function harness(overrides: { server?: string | null; indicatorShows?: boolean; } = {}) {
     const api = {
@@ -71,7 +72,7 @@ describe("the code", () => {
     it("joins with a typed code, sending the server only the first four digits", async () => {
         const h = harness();
         await h.session.enter("123 456-789");
-        expect(h.api.redeem).toHaveBeenCalledWith("1234");
+        expect(h.api.redeem).toHaveBeenCalledWith("1234", undefined);
         expect(h.session.view()).toMatchObject({ phase: "waiting", code: null });
         expect((h.stream.start.mock.calls[0] as unknown[])[0]).toMatchObject({ secret: "56789" });
     });
@@ -258,6 +259,9 @@ describe("links", () => {
         // Another Polaris is followed over https, and its address is the one shown.
         expect(readHelpInput("polaris://help/other.example/123456789", ORIGIN)).toMatchObject({ origin: "https://other.example" });
         expect(readHelpInput("https://other.example/h?i=x.y#123456789", null)).toMatchObject({ origin: "https://other.example", code: { rendezvous: "1234", secret: "56789" } });
+        expect(readHelpInput(`https://other.example/h?i=${INVITE}#123456789`, null)).toMatchObject({ invite: INVITE });
+        expect(readHelpInput(`polaris://help/other.example/123456789?i=${INVITE}`, null)).toMatchObject({ invite: INVITE });
+        expect(readHelpInput("polaris://help/other.example/123456789?i=x", null)).toMatchObject({ invite: null });
         expect(readHelpInput("http://other.example/h#123456789", ORIGIN)).toBeNull();
         expect(readHelpInput("https://user@other.example/h#123456789", ORIGIN)).toBeNull();
         expect(readHelpInput("javascript:alert(1)", ORIGIN)).toBeNull();
@@ -283,6 +287,22 @@ describe("the server", () => {
         await expect(createSupportApi(ORIGIN, answering(401, {})).code()).rejects.toThrow("Sign in");
         await expect(createSupportApi(ORIGIN, answering(404, "Not found")).code()).rejects.toThrow("update Polaris");
     });
+
+    it("says to update a Polaris that does not know this version yet, never its machine word", async () => {
+        const refused = await createSupportApi(ORIGIN, answering(403, { error: "forbidden" })).redeem("1234").catch((caught: unknown) => caught);
+        expect((refused as Error).message).toContain("update Polaris");
+        expect(refused).not.toHaveProperty("guestMay");
+    });
+
+    it("sends the link's invite as a guest, and never with an account", async () => {
+        const sent = async (create: typeof createSupportApi) => {
+            const fetch = answering(409, { error: "x" });
+            await create(ORIGIN, fetch).redeem("1234", INVITE).catch(() => undefined);
+            return JSON.parse(String((fetch.mock.calls[0] as unknown as [string, RequestInit])[1].body)) as object;
+        };
+        expect(await sent(createGuestSupportApi)).toEqual({ op: "redeem", rendezvous: "1234", invite: INVITE });
+        expect(await sent(createSupportApi)).toEqual({ op: "redeem", rendezvous: "1234" });
+    });
 });
 
 describe("with no account, and control", () => {
@@ -300,9 +320,25 @@ describe("with no account, and control", () => {
 
     it("asks again as a guest when nobody is signed in here", async () => {
         const h = harness();
-        h.api.redeem.mockRejectedValueOnce(Object.assign(new Error("Sign in"), { name: "SupportRefusal", signedOut: true }));
+        h.api.redeem.mockRejectedValueOnce(Object.assign(new Error("Sign in"), { name: "SupportRefusal", guestMay: true }));
         await h.session.enter("123456789");
         expect(h.api.redeem).toHaveBeenCalledTimes(2);
+        expect(h.session.view().phase).toBe("waiting");
+    });
+
+    it("asks again as a guest when the account here has no Remote desktops, but only to be helped", async () => {
+        const h = harness();
+        const guests: boolean[] = [];
+        const account = createSupportApi(ORIGIN, async () => new Response(JSON.stringify({ error: "Not yours." }), { status: 403 }));
+        (h.deps as { api: SupportDeps["api"]; }).api = (_origin, guest) => {
+            guests.push(guest);
+            return guest ? h.api : account;
+        };
+        await h.session.offer();
+        expect(h.session.view()).toMatchObject({ phase: "ended", message: "Not yours." });
+        expect(guests).toEqual([false]);
+        await h.session.enter("123456789");
+        expect(guests).toEqual([false, false, true]);
         expect(h.session.view().phase).toBe("waiting");
     });
 

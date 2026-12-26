@@ -45,7 +45,14 @@ import { toPicture } from "@/lib/chat/call-annotate";
 import { desktopBridge } from "@/lib/desktop-bridge";
 import { callControlRoute } from "@/lib/apps/app-integrations";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { newSupportSecret, type SupportInputEvent } from "@polaris/core/support-protocol";
+import {
+    createSupportInputQueue,
+    newSupportSecret,
+    supportKey,
+    supportPointerButton,
+    supportWheelNotches,
+    type SupportInputEvent
+} from "@polaris/core/support-protocol";
 import {
     startControlSession,
     type ControlSession,
@@ -661,45 +668,21 @@ export function ControlLayer({
         },
         [zoomRef]
     );
-    const batch = useRef<SupportInputEvent[]>([]);
-    const frame = useRef(0);
     const active = control?.controlling === owner;
     const send = control?.send;
     const sending = useRef(send);
     sending.current = send;
-    const keys = useRef(new Set<string>());
-    const buttons = useRef(new Set<0 | 1 | 2>());
-
-    const queue = useCallback(
-        (event: SupportInputEvent) => {
-            const events = batch.current;
-            // Only the latest position of a burst matters.
-            if (event.t === "move" && events.at(-1)?.t === "move")
-                events[events.length - 1] = event;
-            else events.push(event);
-            if (events.length >= 32) {
-                send?.(events.splice(0));
-                return;
-            }
-            if (frame.current) return;
-            frame.current = requestAnimationFrame(() => {
-                frame.current = 0;
-                if (batch.current.length) send?.(batch.current.splice(0));
-            });
-        },
-        [send]
+    const input = useMemo(
+        () =>
+            createSupportInputQueue(
+                (events) => sending.current?.(events),
+                (run) => {
+                    const frame = requestAnimationFrame(run);
+                    return () => cancelAnimationFrame(frame);
+                }
+            ),
+        []
     );
-    const queuing = useRef(queue);
-    queuing.current = queue;
-
-    const release = useCallback(() => {
-        const events: SupportInputEvent[] = batch.current.splice(0);
-        for (const b of buttons.current) events.push({ t: "button", b, down: false });
-        for (const code of keys.current) events.push({ t: "key", code, down: false });
-        buttons.current.clear();
-        keys.current.clear();
-        for (let at = 0; at < events.length; at += 32) sending.current?.(events.slice(at, at + 32));
-    }, []);
 
     useEffect(() => {
         if (!active) return;
@@ -708,32 +691,30 @@ export function ControlLayer({
         const wheel = (event: WheelEvent) => {
             event.preventDefault();
             event.stopPropagation();
-            const dx = wire.wheelNotches(event.deltaX, event.deltaMode);
-            const dy = wire.wheelNotches(event.deltaY, event.deltaMode);
-            if (dx || dy) queuing.current({ t: "wheel", dx, dy });
+            input.wheel(
+                supportWheelNotches(event.deltaX, event.deltaMode),
+                supportWheelNotches(event.deltaY, event.deltaMode)
+            );
         };
         node?.addEventListener("wheel", wheel, { passive: false });
         const hidden = () => {
-            if (document.visibilityState === "hidden") release();
+            if (document.visibilityState === "hidden") input.release();
         };
         document.addEventListener("visibilitychange", hidden);
-        window.addEventListener("blur", release);
+        window.addEventListener("blur", input.release);
         return () => {
             node?.removeEventListener("wheel", wheel);
             document.removeEventListener("visibilitychange", hidden);
-            window.removeEventListener("blur", release);
-            cancelAnimationFrame(frame.current);
-            frame.current = 0;
-            release();
+            window.removeEventListener("blur", input.release);
+            input.release();
         };
-    }, [active, release]);
+    }, [active, input]);
 
     if (!active) return null;
     const at = (event: { clientX: number; clientY: number }) => {
         const box = layer.current?.getBoundingClientRect();
         return box ? toPicture(event.clientX, event.clientY, box, aspect) : null;
     };
-    const button = (value: number) => (value === 0 ? 0 : value === 1 ? 1 : value === 2 ? 2 : null);
 
     return (
         <div
@@ -746,55 +727,42 @@ export function ControlLayer({
             onClick={(event) => event.stopPropagation()}
             onDoubleClick={(event) => event.stopPropagation()}
             onPointerCancel={(event) => event.stopPropagation()}
-            onBlur={release}
-            onLostPointerCapture={() => {
-                for (const b of buttons.current) queue({ t: "button", b, down: false });
-                buttons.current.clear();
-            }}
+            onBlur={input.release}
+            onLostPointerCapture={input.releaseButtons}
             onPointerMove={(event) => {
                 const point = at(event);
-                if (point) queue({ t: "move", x: point[0], y: point[1] });
+                if (point) input.move(point[0], point[1]);
             }}
             onPointerDown={(event) => {
                 event.stopPropagation();
                 const point = at(event);
-                const b = button(event.button);
+                const b = supportPointerButton(event.button);
                 if (!point || b === null) return;
                 event.preventDefault();
                 layer.current?.focus({ preventScroll: true });
                 // enigma:allow-pointer-capture
                 layer.current?.setPointerCapture(event.pointerId);
-                buttons.current.add(b);
-                queue({ t: "move", x: point[0], y: point[1] });
-                queue({ t: "button", b, down: true });
+                input.move(point[0], point[1]);
+                input.button(b, true);
             }}
             onPointerUp={(event) => {
                 event.stopPropagation();
-                const b = button(event.button);
-                if (b === null || !buttons.current.delete(b)) return;
-                queue({ t: "button", b, down: false });
+                const b = supportPointerButton(event.button);
+                if (b !== null) input.button(b, false);
             }}
             onKeyDown={(event) => {
-                const code = wire.controlKey(event.code);
+                const code = supportKey(event.code);
                 if (!code) return;
                 event.preventDefault();
                 event.stopPropagation();
-                if (
-                    !event.repeat ||
-                    code.startsWith("Arrow") ||
-                    code === "Backspace" ||
-                    code === "Delete"
-                ) {
-                    keys.current.add(code);
-                    queue({ t: "key", code, down: true });
-                }
+                input.key(code, true, event.repeat);
             }}
             onKeyUp={(event) => {
-                const code = wire.controlKey(event.code);
+                const code = supportKey(event.code);
                 if (!code) return;
                 event.preventDefault();
                 event.stopPropagation();
-                if (keys.current.delete(code)) queue({ t: "key", code, down: false });
+                input.key(code, false);
             }}
         />
     );

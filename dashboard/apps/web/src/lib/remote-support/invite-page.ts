@@ -20,9 +20,14 @@ export function inviteFromSearch(search: string): string | null {
     return value && /^[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}$/.test(value) ? value : null;
 }
 
-/** Opens Get help in Polaris desktop with this Polaris and the code filled in. */
-export function helpDeepLink(host: string, code: SupportCode): string {
-    return `polaris://help/${host}/${code.rendezvous}${code.secret}`;
+/**
+ * Opens Get help in Polaris desktop with this Polaris and the code filled in.
+ * Null over plain http: the app reaches a Polaris it does not know only by https.
+ */
+export function helpDeepLink(origin: string, code: SupportCode, invite: string | null): string | null {
+    const { protocol, host } = new URL(origin);
+    if (protocol !== "https:") return null;
+    return `polaris://help/${host}/${code.rendezvous}${code.secret}${invite ? `?i=${invite}` : ""}`;
 }
 
 export function inviteOs(userAgent: string): InviteOs {

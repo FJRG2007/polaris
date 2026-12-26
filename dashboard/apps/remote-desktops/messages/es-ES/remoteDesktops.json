@@ -489,7 +489,8 @@
             "title": "Envíale un código",
             "body": "Crea un código y un enlace. Envía cualquiera a quien necesite ayuda.",
             "create": "Crear un código",
-            "creating": "Creando..."
+            "creating": "Creando...",
+            "insecure": "Este Polaris está abierto por http. Solo puede unirse quien ya use esta dirección en su app Polaris; los demás necesitan la dirección https."
         },
         "join": {
             "title": "Te dictan un código",

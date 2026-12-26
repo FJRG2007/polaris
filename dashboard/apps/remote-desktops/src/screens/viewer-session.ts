@@ -15,6 +15,7 @@ import {
     SUPPORT_MESSAGE_BYTES,
     decodeSupportFrame,
     decodeSupportVideo,
+    readSupportEndReason,
     supportControlMessageSchema,
     supportRelayMessageSchema,
     type SupportCode,
@@ -250,9 +251,9 @@ export function startViewerSession(options: ViewerOptions): ViewerSession {
             .catch(() => finish("protocol"));
     };
     socket.onclose = (event) => {
-        const reason = event?.reason as SupportEndReason | undefined;
+        const reason = readSupportEndReason(event?.reason);
         // Queued behind what already arrived, so a "bye" before the close is read first.
-        incoming = incoming.then(() => finish(reason || "lost", false));
+        incoming = incoming.then(() => finish(reason ?? "lost", false));
     };
 
     return {

@@ -16,13 +16,14 @@ export class SupportRefusal extends Error {
     }
 }
 
-/** Nobody is signed in: a helper's code can still be taken as a guest. */
-export class SignedOut extends SupportRefusal {
-    readonly signedOut = true;
-    constructor() {
-        super("Sign in to Polaris in this app to show a code of your own.");
-    }
+/** This app's account cannot do it, or there is none: a helper's code can still be taken as a guest. */
+export class AccountRefusal extends SupportRefusal {
+    readonly guestMay = true;
 }
+
+const SIGNED_OUT = "Sign in to Polaris in this app to show a code of your own.";
+const OUTDATED =
+    "This Polaris cannot give remote support yet. An administrator can add the Remote desktops app, or update Polaris from Settings, and then try again.";
 
 const PATH = "/api/apps/remote-desktops/support";
 const TIMEOUT_MS = 15_000;
@@ -60,15 +61,14 @@ function asker(url: string, fetch: SupportFetch, credentials: "include" | "omit"
             signal: AbortSignal.timeout(TIMEOUT_MS)
         });
         const json: unknown = await response.json().catch(() => null);
-        if (response.status === 401) throw new SignedOut();
-        if (response.status === 404 || response.status === 503) {
-            throw new SupportRefusal(
-                "This Polaris cannot give remote support yet. An administrator can add the Remote desktops app, or update Polaris from Settings, and then try again."
-            );
-        }
+        if (response.status === 401) throw new AccountRefusal(SIGNED_OUT);
+        if (response.status === 404 || response.status === 503) throw new SupportRefusal(OUTDATED);
         if (!response.ok) {
             const refusal = refusalSchema.safeParse(json);
-            throw new SupportRefusal(refusal.success ? refusal.data.error : "Polaris could not do that. Try again.");
+            const words = refusal.success ? refusal.data.error : "Polaris could not do that. Try again.";
+            // What a Polaris from before this version of the header answers.
+            if (response.status === 403 && words === "forbidden") throw new SupportRefusal(OUTDATED);
+            throw response.status === 403 ? new AccountRefusal(words) : new SupportRefusal(words);
         }
         const parsed = schema.safeParse(json);
         if (!parsed.success) throw new SupportRefusal("Polaris answered something this app does not understand. Update Polaris and this app.");
@@ -84,9 +84,9 @@ export function createGuestSupportApi(origin: string, fetch: SupportFetch): Supp
     const ask = asker(`${origin}${PATH}/guest`, fetch, "omit");
     let key = "";
     return {
-        code: () => Promise.reject(new SignedOut()),
-        redeem: async (rendezvous) => {
-            const { session } = await ask({ op: "redeem", rendezvous }, guestSchema);
+        code: () => Promise.reject(new AccountRefusal(SIGNED_OUT)),
+        redeem: async (rendezvous, invite) => {
+            const { session } = await ask({ op: "redeem", rendezvous, ...(invite ? { invite } : {}) }, guestSchema);
             key = session.guestKey;
             return session;
         },

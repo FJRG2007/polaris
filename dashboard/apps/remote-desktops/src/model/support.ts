@@ -29,7 +29,11 @@ export const SUPPORT_LIMITS = Object.freeze({
     liveSessionMs: 12 * 60 * 60_000,
     /** Rendezvous digits drawn before giving up because too many codes are live. */
     rendezvousTries: 20,
-    /** What somebody with no account may try per window, per address and across the instance. */
+    /**
+     * What somebody with no account may try per window, per address and across the
+     * instance. A helper's invite is exempt from the second, so tries at codes
+     * cannot keep out the people who were sent a link.
+     */
     guestRedeemsPerAddress: 8,
     guestRedeemsPerInstance: 60,
     /** Invite pages one address may open per window. */
@@ -55,6 +59,11 @@ export const supportInviteSchema = z
     .string()
     .max(128)
     .regex(/^[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}$/);
+
+/** A guest's redemption; `invite` is there when they came by the helper's link. */
+export const redeemSupportCodeAsGuestSchema = redeemSupportCodeSchema.extend({
+    invite: supportInviteSchema.optional()
+});
 
 /** The key a guest holds for the one session they redeemed. */
 export const supportGuestKeySchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);

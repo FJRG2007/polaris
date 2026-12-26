@@ -45,25 +45,31 @@ function Downloads({ downloads, releases }: { downloads: Promise<InviteDownload[
 export function InviteCard({
     downloads,
     os,
-    releases
+    releases,
+    route
 }: {
     downloads: Promise<InviteDownload[]>;
     os: InviteOs;
     releases: string;
+    /** Where the invite is checked; null while no installed app answers it. */
+    route: string | null;
 }) {
     const t = useTranslations("publicPages");
     const [invite, setInvite] = useState<Invite>({ state: "checking" });
     const [linked, setLinked] = useState<SupportCode | null>(null);
     const [typed, setTyped] = useState("");
-    const [host, setHost] = useState("");
+    const [origin, setOrigin] = useState("");
+    const [token, setToken] = useState<string | null>(null);
 
     useEffect(() => {
-        setHost(window.location.host);
+        setOrigin(window.location.origin);
         setLinked(codeFromHash(window.location.hash));
         const token = inviteFromSearch(window.location.search);
+        setToken(token);
         if (!token) return setInvite({ state: "none" });
+        if (!route) return setInvite({ state: "unreachable" });
         const gone = new AbortController();
-        void fetch("/api/apps/remote-desktops/support/guest", {
+        void fetch(route, {
             method: "POST",
             headers: { "content-type": "application/json", "x-polaris-support": "2" },
             credentials: "omit",
@@ -84,10 +90,12 @@ export function InviteCard({
                 if (!gone.signal.aborted) setInvite({ state: "unreachable" });
             });
         return () => gone.abort();
-    }, []);
+    }, [route]);
 
     const code = linked ?? parseSupportCode(typed);
     const shown = linked ? formatSupportCode(linked) : "";
+    const host = origin ? new URL(origin).host : "";
+    const link = origin && code ? helpDeepLink(origin, code, token) : null;
 
     if (invite.state === "gone")
         return (
@@ -136,9 +144,11 @@ export function InviteCard({
                             <Input value={typed} onChange={(event) => setTyped(event.target.value)} inputMode="numeric" autoComplete="off" placeholder="123 456 789" />
                         </label>
                     )}
-                    {code && host ? (
+                    {origin.startsWith("http:") ? (
+                        <p className="text-sm">{t("help.insecure", { host })}</p>
+                    ) : link ? (
                         <Button asChild>
-                            <a href={helpDeepLink(host, code)}>{t("help.openApp")}</a>
+                            <a href={link}>{t("help.openApp")}</a>
                         </Button>
                     ) : (
                         <Button aria-disabled="true">{t("help.openApp")}</Button>

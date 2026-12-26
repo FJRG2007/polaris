@@ -10,11 +10,12 @@
  */
 
 import { z } from "zod";
+import { host } from "@polaris/app-host";
 import * as support from "../../../../../../lib/support";
 import { remoteDesktopsT } from "../../../../../../lib/i18n";
 import { RemoteRefusal } from "../../../../../../lib/outcome";
 import {
-    redeemSupportCodeSchema,
+    redeemSupportCodeAsGuestSchema,
     supportGuestKeySchema,
     supportInviteSchema,
     supportSessionIdSchema
@@ -29,7 +30,7 @@ const session = supportSessionIdSchema.extend({ key: supportGuestKeySchema });
 
 const bodySchema = z.discriminatedUnion("op", [
     z.object({ op: z.literal("invite"), invite: supportInviteSchema }).strict(),
-    redeemSupportCodeSchema.extend({ op: z.literal("redeem") }).strict(),
+    redeemSupportCodeAsGuestSchema.extend({ op: z.literal("redeem") }).strict(),
     session.extend({ op: z.literal("helper") }).strict(),
     session.extend({ op: z.literal("end") }).strict()
 ]);
@@ -47,10 +48,10 @@ export async function POST(request: Request): Promise<Response> {
         // i18n-ignore read by a machine, not shown to a person
         return answer(403, { error: "forbidden" });
     const t = await remoteDesktopsT();
-    const raw = await request.text();
     let json: unknown = null;
     try {
-        if (raw.length <= BODY_MAX) json = JSON.parse(raw);
+        const raw = await host.requestBody.readCappedBody(request, BODY_MAX);
+        if (raw) json = JSON.parse(new TextDecoder().decode(raw));
     } catch {
         json = null;
     }
@@ -63,7 +64,7 @@ export async function POST(request: Request): Promise<Response> {
                 return answer(200, { invite: await support.supportInvite(body.invite) });
             case "redeem":
                 return answer(200, {
-                    session: await support.redeemSupportCodeAsGuest(body.rendezvous)
+                    session: await support.redeemSupportCodeAsGuest(body.rendezvous, body.invite)
                 });
             case "helper":
                 return answer(200, {

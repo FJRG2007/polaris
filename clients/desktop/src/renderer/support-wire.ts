@@ -10,7 +10,7 @@
 
 import {
     SUPPORT_CHANNELS,
-    SUPPORT_END_REASONS,
+    readSupportEndReason,
     SUPPORT_VIEW_ONLY,
     decodeSupportFrame,
     encodeSupportVideo,
@@ -87,7 +87,7 @@ export class HostWire {
         if (this.#closed) return;
         this.#closed = true;
         this.#forget();
-        this.emit({ type: "closed", reason: SUPPORT_END_REASONS.find((known) => known === reason) ?? "lost" });
+        this.emit({ type: "closed", reason: readSupportEndReason(reason) ?? "lost" });
     }
 
     consent(decision: "allow" | "deny", mode: "view" | "control" = "view"): void {

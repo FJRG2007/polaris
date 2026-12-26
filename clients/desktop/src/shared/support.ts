@@ -83,10 +83,14 @@ export type HelpInput = {
     readonly code: SupportCode;
     /** The Polaris a link names, or null for bare digits. */
     readonly origin: string | null;
+    /** The link's `?i=`: shows this Polaris that its helper sent it. */
+    readonly invite: string | null;
 };
 
-/** `polaris://help/<instance>/<code>`, `https://<instance>/h#<code>` (with any `?i=`) or `/h/<code>`. */
-const LINK = /^(?:polaris:\/\/help\/([^/\s]+)\/|(https?:\/\/[^/\s?#]+)\/h(?:\/|(?:\?[^#\s]*)?#))([\d-]{9,11})\/?$/i;
+const INVITE = /[?&]i=([0-9a-f-]{36}\.[A-Za-z0-9_-]{43})(?:[&#]|$)/;
+
+/** `polaris://help/<instance>/<code>` (with any `?i=`), `https://<instance>/h#<code>` (with any `?i=`) or `/h/<code>`. */
+const LINK = /^(?:polaris:\/\/help\/([^/\s]+)\/|(https?:\/\/[^/\s?#]+)\/h(?:\/|(?:\?[^#\s]*)?#))([\d-]{9,11})\/?(?:\?[^#\s]*)?$/i;
 
 /**
  * What a person typed or pasted: nine digits, or an invite link naming any
@@ -106,12 +110,13 @@ export function readHelpInput(typed: string, origin: string | null): HelpInput |
         }
         const code = parseSupportCode(link[3]!);
         if (!code) return null;
-        if (origin && new URL(origin).host === named.host) return { kind: "code", code, origin };
+        const invite = INVITE.exec(text)?.[1] ?? null;
+        if (origin && new URL(origin).host === named.host) return { kind: "code", code, origin, invite };
         if (named.protocol !== "https:" || named.username || named.password) return null;
-        return { kind: "code", code, origin: named.origin };
+        return { kind: "code", code, origin: named.origin, invite };
     }
     const code = parseSupportCode(text);
-    return code ? { kind: "code", code, origin: null } : null;
+    return code ? { kind: "code", code, origin: null, invite: null } : null;
 }
 
 /** The `polaris://help...` link among a process's arguments or an opened URL, or null. */

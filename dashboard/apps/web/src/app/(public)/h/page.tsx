@@ -12,6 +12,7 @@ import { loadEnv } from "@polaris/config";
 import { getTranslations } from "@/lib/i18n/request";
 import { Messages } from "@/components/i18n/messages";
 import { InviteCard, type InviteDownload } from "./invite-card";
+import { supportInviteRoute } from "@/lib/apps/app-integrations";
 import { desktopDownload, pickFileAcross } from "@/lib/app-releases";
 import { INVITE_INSTALLERS, inviteOs } from "@/lib/remote-support/invite-page";
 
@@ -37,7 +38,12 @@ export default async function InvitePage() {
         .catch(() => []);
     return (
         <Messages namespaces={["publicPages"]}>
-            <InviteCard downloads={downloads} os={os} releases={`https://github.com/${loadEnv().POLARIS_REPO}/releases`} />
+            <InviteCard
+                downloads={downloads}
+                os={os}
+                releases={`https://github.com/${loadEnv().POLARIS_REPO}/releases`}
+                route={supportInviteRoute()}
+            />
         </Messages>
     );
 }

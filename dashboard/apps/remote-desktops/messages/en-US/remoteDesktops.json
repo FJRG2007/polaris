@@ -489,7 +489,8 @@
             "title": "Send them a code",
             "body": "Create a code and a link. Send either one to the person who needs help.",
             "create": "Create a code",
-            "creating": "Creating..."
+            "creating": "Creating...",
+            "insecure": "This Polaris is open over http. Only people whose Polaris app already uses this address can join; anyone else needs the https address."
         },
         "join": {
             "title": "They read you a code",

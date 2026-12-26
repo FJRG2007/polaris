@@ -9,9 +9,16 @@
 import { useRemoteT } from "./i18n";
 import { MonitorUp, X } from "lucide-react";
 import { Button, Select } from "@polaris/ui";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { buttonOf, keyByPlace, notchesOf, pointOnPicture } from "./support-input";
-import type { SupportCode, SupportInputEvent } from "@polaris/core/support-protocol";
+import { pointOnPicture } from "./support-input";
+import { createSupportPicture } from "./support-picture";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+    createSupportInputQueue,
+    supportKey,
+    supportPointerButton,
+    supportWheelNotches,
+    type SupportCode
+} from "@polaris/core/support-protocol";
 import {
     startViewerSession,
     type SupportDisplayInfo,
@@ -29,9 +36,6 @@ export interface SupportViewProps {
     /** Stop on the server too, then leave the screen. */
     readonly onClose: () => void;
 }
-
-/** A decoder that falls further behind than this drops until the next keyframe. */
-const DECODE_QUEUE = 8;
 
 function socketUrl(path: string): string {
     const url = new URL(path, window.location.origin);
@@ -52,16 +56,31 @@ export function SupportView({ ticket, code, binding, waiting, onClose }: Support
     const [undecodable, setUndecodable] = useState(false);
     const canvas = useRef<HTMLCanvasElement | null>(null);
     const session = useRef<ViewerSession | null>(null);
-    const keys = useRef(new Set<string>());
-    const buttons = useRef(new Set<0 | 1 | 2>());
+    const input = useMemo(
+        () =>
+            createSupportInputQueue(
+                (events) => session.current?.sendInput(events),
+                (run) => {
+                    const frame = requestAnimationFrame(run);
+                    return () => cancelAnimationFrame(frame);
+                }
+            ),
+        []
+    );
 
     useEffect(() => {
-        let decoder: VideoDecoder | null = null;
         let display = "";
-        const close = () => {
-            if (decoder && decoder.state !== "closed") decoder.close();
-            decoder = null;
-        };
+        const picture = createSupportPicture({
+            draw: (frame) => {
+                const target = canvas.current;
+                if (!target) return;
+                if (target.width !== frame.displayWidth) target.width = frame.displayWidth;
+                if (target.height !== frame.displayHeight) target.height = frame.displayHeight;
+                target.getContext("2d")?.drawImage(frame, 0, 0);
+            },
+            needKeyframe: () => viewer.requestKeyframe(display),
+            undecodable: setUndecodable
+        });
         const viewer = startViewerSession({
             url: socketUrl(ticket.path),
             token: ticket.token,
@@ -77,58 +96,20 @@ export function SupportView({ ticket, code, binding, waiting, onClose }: Support
                 paused: setPaused,
                 displays: setDisplays,
                 format: (format) => {
-                    close();
                     display = format.display;
                     setShown(format.display);
-                    if (typeof VideoDecoder === "undefined") return setUndecodable(true);
-                    decoder = new VideoDecoder({
-                        output: (frame) => {
-                            const target = canvas.current;
-                            if (target) {
-                                if (target.width !== frame.displayWidth) target.width = frame.displayWidth;
-                                if (target.height !== frame.displayHeight) target.height = frame.displayHeight;
-                                target.getContext("2d")?.drawImage(frame, 0, 0);
-                            }
-                            frame.close();
-                        },
-                        error: () => viewer.requestKeyframe(display)
-                    });
-                    try {
-                        decoder.configure({ codec: format.codec, optimizeForLatency: true });
-                    } catch {
-                        setUndecodable(true);
-                    }
+                    picture.format(format.codec);
                 },
-                video: (chunk) => {
-                    if (!decoder || decoder.state !== "configured") return;
-                    if (decoder.decodeQueueSize > DECODE_QUEUE && !chunk.keyframe)
-                        return viewer.requestKeyframe(display);
-                    decoder.decode(
-                        new EncodedVideoChunk({
-                            type: chunk.keyframe ? "key" : "delta",
-                            timestamp: chunk.timestamp,
-                            data: chunk.data
-                        })
-                    );
-                }
+                video: picture.chunk
             }
         });
         session.current = viewer;
         return () => {
             session.current = null;
             viewer.end();
-            close();
+            picture.close();
         };
     }, [ticket.path, ticket.token, code, binding]);
-
-    const send = useCallback((event: SupportInputEvent) => session.current?.sendInput([event]), []);
-
-    const release = useCallback(() => {
-        for (const b of buttons.current) send({ t: "button", b, down: false });
-        for (const key of keys.current) send({ t: "key", code: key, down: false });
-        buttons.current.clear();
-        keys.current.clear();
-    }, [send]);
 
     const driving = phase === "live" && control && !paused;
 
@@ -138,18 +119,24 @@ export function SupportView({ ticket, code, binding, waiting, onClose }: Support
         node.focus({ preventScroll: true });
         const wheel = (event: WheelEvent) => {
             event.preventDefault();
-            const dx = notchesOf(event.deltaX, event.deltaMode);
-            const dy = notchesOf(event.deltaY, event.deltaMode);
-            if (dx || dy) send({ t: "wheel", dx, dy });
+            input.wheel(
+                supportWheelNotches(event.deltaX, event.deltaMode),
+                supportWheelNotches(event.deltaY, event.deltaMode)
+            );
+        };
+        const hidden = () => {
+            if (document.visibilityState === "hidden") input.release();
         };
         node.addEventListener("wheel", wheel, { passive: false });
-        window.addEventListener("blur", release);
+        document.addEventListener("visibilitychange", hidden);
+        window.addEventListener("blur", input.release);
         return () => {
             node.removeEventListener("wheel", wheel);
-            window.removeEventListener("blur", release);
-            release();
+            document.removeEventListener("visibilitychange", hidden);
+            window.removeEventListener("blur", input.release);
+            input.release();
         };
-    }, [driving, release, send]);
+    }, [driving, input]);
 
     const at = (event: { clientX: number; clientY: number }) => {
         const node = canvas.current;
@@ -208,38 +195,38 @@ export function SupportView({ ticket, code, binding, waiting, onClose }: Support
                 aria-label={t("help.view.screen", { name })}
                 className="h-[70dvh] w-full touch-none rounded-md border border-border bg-black object-contain outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 onContextMenu={(event) => event.preventDefault()}
-                onBlur={release}
+                onBlur={input.release}
+                onLostPointerCapture={input.releaseButtons}
                 onPointerMove={(event) => {
                     const point = driving ? at(event) : null;
-                    if (point) send({ t: "move", x: point[0], y: point[1] });
+                    if (point) input.move(point[0], point[1]);
                 }}
                 onPointerDown={(event) => {
                     const point = driving ? at(event) : null;
-                    const b = buttonOf(event.button);
+                    const b = supportPointerButton(event.button);
                     if (!point || b === null) return;
                     event.preventDefault();
                     event.currentTarget.focus({ preventScroll: true });
-                    buttons.current.add(b);
-                    send({ t: "move", x: point[0], y: point[1] });
-                    send({ t: "button", b, down: true });
+                    // enigma:allow-pointer-capture
+                    event.currentTarget.setPointerCapture(event.pointerId);
+                    input.move(point[0], point[1]);
+                    input.button(b, true);
                 }}
                 onPointerUp={(event) => {
-                    const b = buttonOf(event.button);
-                    if (b !== null && buttons.current.delete(b)) send({ t: "button", b, down: false });
+                    const b = supportPointerButton(event.button);
+                    if (b !== null) input.button(b, false);
                 }}
-                onPointerLeave={release}
                 onKeyDown={(event) => {
-                    const key = driving ? keyByPlace(event.code) : null;
+                    const key = driving ? supportKey(event.code) : null;
                     if (!key) return;
                     event.preventDefault();
-                    keys.current.add(key);
-                    send({ t: "key", code: key, down: true });
+                    input.key(key, true, event.repeat);
                 }}
                 onKeyUp={(event) => {
-                    const key = keyByPlace(event.code);
-                    if (!key || !keys.current.delete(key)) return;
+                    const key = driving ? supportKey(event.code) : null;
+                    if (!key) return;
                     event.preventDefault();
-                    send({ t: "key", code: key, down: false });
+                    input.key(key, false);
                 }}
             />
             {phase === "live" && !control ? (

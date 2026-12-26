@@ -328,7 +328,7 @@ export function ComputersScreen({ manager: managerAtFirstPaint, help }: { manage
                 </Link>
             </Button>
         ) : (
-            <Button variant="outline" size="sm" disabled title={t(help === "off" ? "support.errors.off" : "support.errors.notHelper")}>
+            <Button variant="outline" size="sm" aria-disabled title={t(help === "off" ? "support.errors.off" : "support.errors.notHelper")}>
                 <LifeBuoy className="size-4 shrink-0" aria-hidden />
                 {t("help.title")}
             </Button>

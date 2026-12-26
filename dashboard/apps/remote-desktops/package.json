@@ -17,6 +17,9 @@
             ],
             "callControl": {
                 "route": "/api/apps/remote-desktops/call-control"
+            },
+            "supportInvite": {
+                "route": "/api/apps/remote-desktops/support/guest"
             }
         },
         "shareSubjects": [

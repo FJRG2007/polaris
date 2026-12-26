@@ -305,6 +305,12 @@ async function addressThrottle(bucket: string, limit: number): Promise<string> {
     return address;
 }
 
+/** The session an invite names, or null when this server did not make it. */
+async function invitedSession(invite: string): Promise<string | null> {
+    const [sessionId = "", given = ""] = invite.split(".");
+    return sameTag(given, await tag("invite", sessionId)) ? sessionId : null;
+}
+
 /** Who is asking to help, for the page an invite link opens. Null once the code is gone. */
 export async function supportInvite(
     invite: string,
@@ -312,8 +318,8 @@ export async function supportInvite(
 ): Promise<SupportInviteInfo | null> {
     if (!(await supportEnabled())) return null;
     await addressThrottle("remote-support.invite", SUPPORT_LIMITS.invitesPerAddress);
-    const [sessionId = "", given = ""] = invite.split(".");
-    if (!sameTag(given, await tag("invite", sessionId))) return null;
+    const sessionId = await invitedSession(invite);
+    if (!sessionId) return null;
     const code = await prisma.supportCode.findUnique({
         where: { sessionId },
         select: {
@@ -345,9 +351,14 @@ export async function supportInvite(
     return { helperName: issuer.name, expiresAt: code.expiresAt.getTime() };
 }
 
-/** Take the helped end of a helper's code with no account. */
+/**
+ * Take the helped end of a helper's code with no account. Digits alone count
+ * against the whole instance; the helper's own invite does not, and opens only
+ * the session it was made for.
+ */
 export async function redeemSupportCodeAsGuest(
     rendezvous: string,
+    invite?: string,
     now = new Date()
 ): Promise<GuestSupportSession> {
     await requireEnabled();
@@ -355,11 +366,13 @@ export async function redeemSupportCodeAsGuest(
         "remote-support.guest",
         SUPPORT_LIMITS.guestRedeemsPerAddress
     );
-    await throttle(
-        "remote-support.guest:all",
-        SUPPORT_LIMITS.guestRedeemsPerInstance,
-        SUPPORT_LIMITS.redeemWindowMs
-    );
+    const invited = invite ? await invitedSession(invite) : null;
+    if (!invited)
+        await throttle(
+            "remote-support.guest:all",
+            SUPPORT_LIMITS.guestRedeemsPerInstance,
+            SUPPORT_LIMITS.redeemWindowMs
+        );
     const invalid = () => new RemoteRefusal("support.errors.codeInvalid");
     const rendezvousHash = await host.remoteDesktopsHost.hashSupportRendezvous(rendezvous);
     const code = await prisma.supportCode.findUnique({
@@ -367,6 +380,7 @@ export async function redeemSupportCodeAsGuest(
         select: { id: true, sessionId: true, issuerRole: true, issuerId: true }
     });
     if (!code || code.issuerRole !== "viewer") throw invalid();
+    if (invited && code.sessionId !== invited) throw invalid();
     const counted = await prisma.supportCode.updateMany({
         where: {
             id: code.id,

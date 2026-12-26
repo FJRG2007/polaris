@@ -15,6 +15,7 @@ type Row = Record<string, unknown>;
 const state = vi.hoisted(() => ({
     on: true,
     limited: false,
+    full: "",
     session: {} as Row,
     code: {} as Row,
     audits: [] as Row[]
@@ -27,7 +28,10 @@ vi.mock("@polaris/app-host", () => ({
         session: { sessionCan: vi.fn(async () => true) },
         settingStore: { getSetting: vi.fn(async () => (state.on ? null : "off")) },
         rateLimitService: {
-            rateLimit: vi.fn(async () => ({ ok: !state.limited, retryAfterMs: 0 }))
+            rateLimit: vi.fn(async (key: string) => ({
+                ok: !state.limited && key !== state.full,
+                retryAfterMs: 0
+            }))
         },
         requestContext: { clientIp: vi.fn(async () => "203.0.113.7") },
         remoteDesktopsHost: {
@@ -77,6 +81,7 @@ const support = await import("../../../remote-desktops/src/lib/support");
 beforeEach(() => {
     state.on = true;
     state.limited = false;
+    state.full = "";
     state.audits = [];
     state.session = { id: SESSION, helperId: HELPER, hostUserId: null, endedAt: null };
     state.code = {
@@ -141,6 +146,25 @@ describe("redeeming with no account", () => {
         state.code.issuerRole = "host";
         await expect(support.redeemSupportCodeAsGuest("1234")).rejects.toThrow();
         expect(state.session.hostUserId).toBeNull();
+    });
+
+    it("lets in the helper's invite when tries at codes used up the instance's limit", async () => {
+        state.full = "remote-support.guest:all";
+        await expect(support.redeemSupportCodeAsGuest("1234")).rejects.toThrow();
+        const forged = `${SESSION}.${tag("forged")}`;
+        await expect(support.redeemSupportCodeAsGuest("1234", forged)).rejects.toThrow();
+        expect(state.session.hostUserId).toBeNull();
+        await expect(support.redeemSupportCodeAsGuest("1234", invite())).resolves.toMatchObject({
+            sessionId: SESSION
+        });
+    });
+
+    it("never opens another session's code with an invite", async () => {
+        const other = "0190b9f6-0000-7000-8000-0000000000b2";
+        const own = `${other}.${tag(`invite:${other}`)}`;
+        await expect(support.redeemSupportCodeAsGuest("1234", own)).rejects.toThrow();
+        expect(state.session.hostUserId).toBeNull();
+        expect(state.code.attempts).toBe(0);
     });
 
     it("is refused when limited or switched off", async () => {

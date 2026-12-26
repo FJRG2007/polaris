@@ -394,6 +394,7 @@
         "copyCode": "the code",
         "codeLabel": "The code they gave you *",
         "openApp": "Open in Polaris",
+        "insecure": "This link is not https, so it cannot open the app. If your app already uses {host}, type the code there under Get help. If not, ask for an https link.",
         "step": {
             "install": "Install the Polaris app on this computer. No account is needed.",
             "computerOnly": "Open this page on the computer that needs help.",
