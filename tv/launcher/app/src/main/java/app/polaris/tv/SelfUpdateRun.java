@@ -44,8 +44,6 @@ final class SelfUpdateRun {
 
     private static final String PREFS = "self_update";
     private static final String SEEN = "seen_request";
-    /** The link whose request is being carried out, so its progress goes back over the same key. */
-    private static final String REQUEST_SLOT = "request_slot";
     static final String CHECKED_AT = "checked_at";
     private static final String NEWEST = "newest";
     /** A version that did not install on its own, and when ({@link AutoUpdate#HELD_MS}). */
@@ -54,6 +52,7 @@ final class SelfUpdateRun {
     static final int TIMEOUT_MS = 30_000;
     static final String EXTRA_REQUEST = "app.polaris.tv.extra.UPDATE_REQUEST";
     static final String EXTRA_AUTOMATIC = "app.polaris.tv.extra.UPDATE_AUTOMATIC";
+    static final String EXTRA_SLOT = "slot";
     static final String ACTION_STATUS = "app.polaris.tv.action.UPDATE_STATUS";
 
     private static final AtomicBoolean running = new AtomicBoolean();
@@ -83,9 +82,8 @@ final class SelfUpdateRun {
         return of(context, false);
     }
 
-    /** The one that reports on the request last started. */
-    static SelfUpdate forRequest(Context context) {
-        String slot = prefs(context).getString(REQUEST_SLOT, TvAccounts.SHARED);
+    /** The one that reports on a request that came over {@code slot}'s link. */
+    static SelfUpdate forRequest(Context context, String slot) {
         return over(context, PolarisLink.load(context, slot), false);
     }
 
@@ -95,7 +93,7 @@ final class SelfUpdateRun {
 
     private static SelfUpdate over(Context context, PolarisLink link, boolean automatic) {
         if (link == null) return null;
-        return new SelfUpdate(link.updateNet(), new SystemInstaller(context, automatic), Thread::sleep,
+        return new SelfUpdate(link.updateNet(), new SystemInstaller(context, automatic, link.slot), Thread::sleep,
                 BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE);
     }
 
@@ -161,7 +159,6 @@ final class SelfUpdateRun {
         new Thread(() -> {
             SelfUpdate.Result result;
             try {
-                if (slot != null) prefs(app).edit().putString(REQUEST_SLOT, slot).commit();
                 SelfUpdate update = slot == null ? of(app, automatic)
                         : over(app, PolarisLink.load(app, slot), automatic);
                 if (update != null && automatic) update.installWhen(() -> AutoUpdate.idle(app));
@@ -259,8 +256,11 @@ final class SelfUpdateRun {
         private final Context context;
 
         private final boolean automatic;
+        /** The link the request came over, carried to the status so it is reported over the same key. */
+        private final String slot;
 
-        SystemInstaller(Context context, boolean automatic) {
+        SystemInstaller(Context context, boolean automatic, String slot) {
+            this.slot = slot;
             this.context = context.getApplicationContext();
             this.automatic = automatic;
         }
@@ -276,7 +276,8 @@ final class SelfUpdateRun {
         @Override
         public void install(SelfUpdate.Partial file, long size, String requestId) throws IOException {
             Intent status = new Intent(context, UpdateStatusReceiver.class).setAction(ACTION_STATUS)
-                    .putExtra(EXTRA_REQUEST, requestId).putExtra(EXTRA_AUTOMATIC, automatic);
+                    .putExtra(EXTRA_REQUEST, requestId).putExtra(EXTRA_AUTOMATIC, automatic)
+                    .putExtra(EXTRA_SLOT, slot);
             commit(context, file, size, SelfUpdate.PACKAGE, true, status);
         }
     }

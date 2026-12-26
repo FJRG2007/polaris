@@ -321,12 +321,13 @@ public final class PolarisActivity extends Activity {
 
     private void disconnect() {
         int mine = ++attempt;
+        // Back to the profile's default (the TV's account, or none for a kids profile), now rather than after the
+        // instance answers, so a choice made meanwhile is not undone.
+        if (!slot.equals(TvAccounts.SHARED)) TvAccounts.clearMode(this, slot);
         new Thread(() -> {
             PolarisLink link = PolarisLink.load(this, slot);
             if (link != null) link.disconnect();
             else PolarisLink.forget(this, slot);
-            // Back to the profile's default: the TV's account, or none for a kids profile.
-            if (!slot.equals(TvAccounts.SHARED)) TvAccounts.clearMode(this, slot);
             main.post(() -> { if (mine == attempt && !closed) showForm(null); });
         }, "polaris-disconnect").start();
     }

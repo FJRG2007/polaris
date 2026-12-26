@@ -1293,6 +1293,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     showHousePill();
                     Weather.show(findViewById(R.id.weather));
                 });
+                // Somebody else is watching by now: what this account asked for waits until it is watched again.
+                if (!slot.equals(TvAccounts.activeSlot(this))) return;
                 // An update asked for from Polaris starts the same flow as Update now, once per request.
                 if (state != null && state.updateRequestId != null) SelfUpdateRun.onRequest(this, slot, state.updateRequestId);
                 int count = state == null ? 0 : state.unread + state.alerts;
@@ -3108,6 +3110,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             public void onPicked(Profiles.Profile profile) {
                 profilePicker = null;
                 ProfileSession.choose(MainActivity.this, profile.id);
+                showInbox.stop();   // whatever the previous profile's account was sent is no longer for this screen
                 // Into or out of a kids profile, another list, or an account in another language: built again.
                 if (kidsChanged() || !accountLocaleShown.equals(PolarisLink.accountLocale(MainActivity.this))) {
                     recreate();
@@ -3117,7 +3120,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 refreshProfileAvatar();
                 // The pills and what may be sent to the screen follow the account of whoever was picked.
                 refreshPolaris();
-                showInbox.stop();
                 showInbox.start(MainActivity.this);
             }
 

@@ -349,6 +349,11 @@ final class PolarisLink {
             JSONObject answer = new JSONObject(reply.body);
             String status = answer.optString("status", "pending");
             if (!status.equals("approved")) return status;
+            // The profile this was for may have been deleted while the approval was on its way: end that key.
+            if (!slot.equals(TvAccounts.SHARED) && Profiles.indexOf(Profiles.load(context), slot) < 0) {
+                HTTP.send("DELETE", origin + "/api/tv/session", null, answer.getString("token"));
+                return "expired";
+            }
             String sealed = seal(answer.getString("token"));
             if (sealed == null) throw new IOException("This TV could not store the sign-in");
             JSONObject account = answer.optJSONObject("account");
