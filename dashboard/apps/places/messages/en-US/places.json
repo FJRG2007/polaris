@@ -888,6 +888,7 @@
         "tvNotThatKey": "That TV has no such key",
         "tvNoTyping": "That TV cannot be typed into",
         "tvUpdateToType": "Update Polaris to type on a TV.",
+        "tvUpdateToTalk": "Update Polaris to talk to a TV.",
         "tvRokuRestricted": "This Roku refuses remote control. On the TV: Settings, System, Advanced system settings, Control by mobile apps, Network access.",
         "speakerAddress": "Enter the speaker's address.",
         "speakerQuiet": "The speaker did not answer on the network.",
@@ -2576,7 +2577,7 @@
             "voiceListening": "Listening. Speak now, then let go or tap again.",
             "voiceDenied": "The microphone was not allowed. Allow it for this site in the browser and try again.",
             "voiceInsecure": "The microphone only works when Polaris is opened from its secure address.",
-            "voiceUnsupported": "This browser cannot use the microphone."
+            "voiceUnsupported": "{surface, select, app {This app cannot use the microphone.} other {This browser cannot use the microphone.}}"
         }
     },
     "roomsDialog": {
