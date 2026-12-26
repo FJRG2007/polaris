@@ -875,6 +875,12 @@ function withTimeout<T>(work: Promise<T>, ms: number, controller: AbortControlle
     return Promise.race([work, limit]).finally(() => clearTimeout(timer));
 }
 
+/** Who a run acts as: a test, the person who started it; otherwise the account it was published as. */
+function runAs(run: Pick<RunRow, "test" | "cause" | "automation">): string | null {
+    const by = run.test ? ((run.cause ?? {}) as Record<string, unknown>).testBy : undefined;
+    return typeof by === "string" ? by : run.automation.runAsId;
+}
+
 /** Nodes the engine runs itself, because they steer the run rather than do anything outside it. */
 const CONTROL_TYPES = new Set([
     "core.join",
@@ -944,7 +950,7 @@ async function executeStep(
         await failLane(run, graph, lane, "refused", "appMissing");
         return;
     }
-    const actor = await automationRunner(run.automation);
+    const actor = await automationRunner({ ...run.automation, runAsId: runAs(run) });
     if (!actor) {
         // i18n-ignore: a stored error code, read through runErrors
         await finishStep(step.id, { status: "refused", error: "runAsGone", from: "ready" });
