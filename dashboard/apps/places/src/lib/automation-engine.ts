@@ -312,6 +312,12 @@ export interface EnginePorts {
         target: string,
         on: boolean
     ) => Promise<readonly { readonly failure?: string }[]>;
+    /** Turn a pan-tilt camera to a saved position. Absent, a move step fails. */
+    readonly moveCamera?: (
+        installedAppId: string,
+        cameraId: string,
+        preset: string
+    ) => Promise<void>;
     readonly notify: (
         automation: AutomationRecord,
         message: string,
@@ -1474,6 +1480,24 @@ export function createEngine(ports: EnginePorts) {
                     return;
                 }
                 log("ok");
+            }
+
+            if (step.kind === "move") {
+                if (!(await ports.mayOperate(automation.ownerId, "control"))) {
+                    log("refused", { code: "owner" });
+                    await finish(run, "refused", steps, "step");
+                    return;
+                }
+                try {
+                    if (!ports.moveCamera) throw new Error("no camera movement here");
+                    await ports.moveCamera(automation.installedAppId, step.cameraId, step.preset);
+                    log("ok");
+                } catch (error) {
+                    fault(`automation ${automation.id} could not turn a camera`, error);
+                    log("failed", { code: "moveFailed" });
+                    await finish(run, "failed", steps, "step");
+                    return;
+                }
             }
 
             if (step.kind === "notify") {

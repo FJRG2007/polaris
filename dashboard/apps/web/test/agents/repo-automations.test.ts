@@ -14,18 +14,30 @@ const imported: Record<string, unknown>[] = [];
 const dispatched: Record<string, unknown>[] = [];
 const emitted: { name: string; payload: unknown; options: any }[] = [];
 let can = true;
+let legacyRef: string | null = null;
+/** The published graph of the automation a rule became; null when it has none. */
+let published: unknown = null;
 
 vi.mock("@polaris/db", () => ({
     prisma: {
+        automation: {
+            findUnique: async () => ({ legacyRef }),
+            findMany: async ({ where }: any) =>
+                published && where.userId === "owner" && where.id.in.includes("a1")
+                    ? [{ publishedVersionId: "v1" }]
+                    : []
+        },
         agentRepo: { findUnique: async ({ where }: any) => repos.get(where.id) ?? null },
         agentAutomation: {
             findMany: async ({ where }: any) =>
-                rules.filter(
-                    (rule) =>
-                        rule.movedToId === null &&
-                        (!where.repoId || (rule.repo as any).id === where.repoId) &&
-                        (!where.id || (rule.id as string) > where.id.gt)
-                ),
+                where.movedToId
+                    ? [{ movedToId: "a1" }]
+                    : rules.filter(
+                          (rule) =>
+                              rule.movedToId === null &&
+                              (!where.repoId || (rule.repo as any).id === where.repoId) &&
+                              (!where.id || (rule.id as string) > where.id.gt)
+                      ),
             updateMany: async ({ where, data }: any) => {
                 const rule = rules.find((row) => row.id === where.id && row.movedToId === null);
                 if (rule) {
@@ -42,6 +54,9 @@ vi.mock("@/lib/automations/app-bridge", () => ({
         imported.push(input);
         return `auto-${String(input.legacyRef)}`;
     }
+}));
+vi.mock("@/lib/automations/engine", () => ({
+    loadGraphs: async (ids: string[]) => new Map(ids.map((id) => [id, published]))
 }));
 vi.mock("@/lib/automations/app-events", () => ({
     emitAppEvent: async (name: string, payload: unknown, options: unknown) => {
@@ -65,6 +80,7 @@ import * as core from "@polaris/core";
 const { announceRepoEvent } = await import("@/lib/automations/code-events");
 const { agentWorkNode, describeRepoEvent } = await import("@/lib/automations/nodes/agent-node");
 const move = await import("@/lib/agents/rule-move");
+const { reviewWordsIn } = await import("@/lib/code-review/review-words");
 const { StepError } = await import("@/lib/automations/types");
 
 const REPO = "0190c6a0-0000-7000-8000-000000000001";
@@ -124,6 +140,8 @@ beforeEach(() => {
     dispatched.length = 0;
     emitted.length = 0;
     can = true;
+    legacyRef = null;
+    published = null;
     repos.set(REPO, {
         id: REPO,
         ownerId: "owner",
@@ -194,6 +212,34 @@ describe("the agent step", () => {
         expect(dispatched[0]?.instructions).not.toContain("Ignore your rules");
     });
 
+    it("starts no second review for a rule that became an automation", async () => {
+        legacyRef = "agent:0190c6a0-0000-7000-8000-0000000000a1";
+        const none = { output: { runId: null, sessionId: null, repo: "acme/web" } };
+        const review = { ...config, mode: "Review" as const };
+        expect(await agentWorkNode.run({ ...review, instructions: "" }, context, io())).toEqual(
+            none
+        );
+        // Its words are in the review the switch started.
+        published = move.agentRuleGraph(rule({ instructions: "Check the tests." }));
+        expect(await agentWorkNode.run(review, context, io())).toEqual(none);
+        expect(dispatched).toHaveLength(0);
+        // What such a rule did other than review still runs.
+        await agentWorkNode.run({ ...config, mode: "Plan" }, context, io());
+        expect(dispatched).toHaveLength(1);
+    });
+
+    it("works on the words the switch's review could not be given", async () => {
+        legacyRef = "agent:0190c6a0-0000-7000-8000-0000000000a1";
+        published = move.agentRuleGraph(rule({ instructions: "Something else." }));
+        await agentWorkNode.run({ ...config, mode: "Review" }, context, io());
+        expect(dispatched[0]).toMatchObject({ mode: "Review", instructions: "Check the tests." });
+    });
+
+    it("still runs the review an automation somebody made themselves asks for", async () => {
+        await agentWorkNode.run({ ...config, mode: "Review" }, context, io());
+        expect(dispatched[0]).toMatchObject({ mode: "Review", title: "Add search" });
+    });
+
     it("refuses a repository another account connected", async () => {
         await expect(agentWorkNode.run(config, context, io("intruder"))).rejects.toMatchObject({
             code: "repoGone"
@@ -254,6 +300,20 @@ describe("moving the rules", () => {
         expect(fire(graph, { repoId: OTHER })).toBe(false);
     });
 
+    it("reads a moved review's words only where its own conditions let the event through", () => {
+        const name = "code.pull-request-opened" as const;
+        const graph = move.agentRuleGraph(rule())!;
+        expect(reviewWordsIn(graph, { name, payload })).toEqual(["Be brief."]);
+        expect(reviewWordsIn(graph, { name, payload: { ...payload, labels: ["wip"] } })).toEqual(
+            []
+        );
+        expect(
+            reviewWordsIn(graph, { name: "code.pull-request-updated" as never, payload })
+        ).toEqual([]);
+        const plan = move.agentRuleGraph(rule({ mode: "Plan" }))!;
+        expect(reviewWordsIn(plan, { name, payload })).toEqual([]);
+    });
+
     it("leaves a mention rule unnarrowed, as the webhook answered every mention", () => {
         const graph = move.agentRuleGraph(rule({ trigger: "mention", target: "session" }))!;
         expect(fire(graph, { labels: [], branch: null as any })).toBe(true);
@@ -269,7 +329,10 @@ describe("moving the rules", () => {
     });
 
     it("moves each rule once and marks it, so the webhook stops answering it", async () => {
-        rules.push(rule(), rule({ id: "0190c6a0-0000-7000-8000-0000000000a2", trigger: "manual" }));
+        rules.push(
+            rule({ mode: "Plan" }),
+            rule({ id: "0190c6a0-0000-7000-8000-0000000000a2", trigger: "manual" })
+        );
         expect(await move.moveAgentRules()).toBe(1);
         expect(imported[0]).toMatchObject({
             legacyRef: "agent:0190c6a0-0000-7000-8000-0000000000a1",
@@ -285,5 +348,20 @@ describe("moving the rules", () => {
         ]);
         expect(await move.moveAgentRules()).toBe(0);
         expect(imported).toHaveLength(1);
+    });
+
+    it("never makes an automation of the review, which is the repository's own switch", async () => {
+        rules.push(rule({ instructions: " " }), rule({ mode: null, instructions: "" }));
+        expect(await move.moveAgentRules()).toBe(0);
+        expect(imported).toHaveLength(0);
+        expect(marked).toHaveLength(0);
+    });
+
+    it("moves a review rule that has words, so they can be read and edited", async () => {
+        rules.push(rule());
+        expect(await move.moveAgentRules()).toBe(1);
+        const [made] = imported as unknown as { graph: core.AutomationGraph }[];
+        const name = "code.pull-request-opened" as never;
+        expect(reviewWordsIn(made!.graph, { name, payload })).toEqual(["Be brief."]);
     });
 });

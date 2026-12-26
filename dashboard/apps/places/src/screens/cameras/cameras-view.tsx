@@ -22,6 +22,7 @@ import { useCameraPrivacy } from "../use-camera-privacy";
 import { BrandMark } from "./model-picker";
 import { CameraDialog } from "./camera-dialog";
 import { ZonesDialog } from "./zones-dialog";
+import { PositionsDialog } from "./positions-dialog";
 import { usePlacesT } from "../use-places-t";
 import type { PlacesKey } from "../../../messages";
 import { cameraVendor, usesAccountPassword, vendorLabel } from "../../lib/vendors";
@@ -177,6 +178,7 @@ export function CamerasView({
     const [sharing, setSharing] = useState<CameraView | null>(null);
     /** The camera whose areas are being drawn. */
     const [drawing, setDrawing] = useState<CameraView | null>(null);
+    const [positioning, setPositioning] = useState<CameraView | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [listFailed, setListFailed] = useState(false);
     // The row the keyboard is on. One at a time: there is no action here that
@@ -368,6 +370,7 @@ export function CamerasView({
     const manage: CameraManagement = {
         edit: setEditing,
         drawAreas: setDrawing,
+        positions: setPositioning,
         share: setSharing,
         remove: setRemoving,
         switchCamera
@@ -822,6 +825,21 @@ export function CamerasView({
             )}
 
             {drawing ? <ZonesDialog camera={drawing} onClose={() => setDrawing(null)} /> : null}
+            {positioning ? (
+                <PositionsDialog
+                    camera={positioning}
+                    onClose={() => setPositioning(null)}
+                    onSaved={(privacyPreset, publicPreset) =>
+                        setCameras((current) =>
+                            (current ?? []).map((camera) =>
+                                camera.id === positioning.id
+                                    ? { ...camera, privacyPreset, publicPreset }
+                                    : camera
+                            )
+                        )
+                    }
+                />
+            ) : null}
 
             {ready && (editing || adding) ? (
                 <CameraDialog
