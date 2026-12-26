@@ -309,21 +309,27 @@ export function accessFor(user: SessionUser): AppAccessInput {
         // A role preview carries only the role's grants, never the things
         // lent to the person previewing it.
         alsoReaches: async (appId) =>
-            appId in LENT_SUBJECTS
-                ? user.viewingAs?.mode !== "role" &&
-                  (await import("@/lib/access/grants")).reachesAnySubject(
-                      user.id,
-                      LENT_SUBJECTS[appId]!
-                  )
-                : (await import("@/lib/app-extensions/registry")).appReaches(appId, user.id),
-        reachesSubject: async (subject) =>
-            user.viewingAs?.mode !== "role" &&
-            (await import("@/lib/access/grants")).reachesAnySubject(user.id, [subject]),
+            appId === "analytics" && user.viewingAs?.mode !== "role" && (await analyticsLimit(user))
+                ? ((await analyticsLimit(user))?.size ?? 0) > 0
+                : appId in LENT_SUBJECTS
+                  ? user.viewingAs?.mode !== "role" &&
+                    (await import("@/lib/access/grants")).reachesAnySubject(
+                        user.id,
+                        LENT_SUBJECTS[appId]!
+                    )
+                  : (await import("@/lib/app-extensions/registry")).appReaches(appId, user.id),
+        reachesSubject: async (subject) => {
+            if (user.viewingAs?.mode === "role") return false;
+            const limit = subject === "analytics.site" ? await analyticsLimit(user) : null;
+            if (limit) return limit.size > 0;
+            return (await import("@/lib/access/grants")).reachesAnySubject(user.id, [subject]);
+        },
         // Polar and the VPN read only statements that name them, so a role
         // holding `*` does not open either: the same answer every Polar and VPN
         // route checks - never merely being signed in.
         closes: async (appId) => {
             if (user.viewingAs?.mode === "role") return false;
+            if (appId === "analytics") return (await analyticsLimit(user))?.size === 0;
             if (appId === "polar")
                 return !(await (await import("@/lib/polar/access")).polarAccessFor(user.id)).use;
             if (appId === "vpn")
@@ -333,6 +339,12 @@ export function accessFor(user: SessionUser): AppAccessInput {
             return false;
         }
     };
+}
+
+/** The sites this account is limited to in Analytics, or null when it is not. */
+async function analyticsLimit(user: SessionUser) {
+    if (user.isAdmin) return null;
+    return (await import("@polaris/auth")).scopeFor(user.id, "analytics");
 }
 
 /** Where this user belongs: the first app they can open, or their own account. */

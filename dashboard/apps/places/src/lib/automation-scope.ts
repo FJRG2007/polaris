@@ -19,6 +19,7 @@ export async function targetScope(installedAppId: string, placeId: string): Prom
                 kind: true,
                 controllable: true,
                 roomId: true,
+                switchSettings: true,
                 labels: { select: { labelId: true } }
             },
             orderBy: { id: "asc" },

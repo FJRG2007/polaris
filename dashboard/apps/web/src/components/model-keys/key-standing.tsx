@@ -91,7 +91,9 @@ export function KeyStanding({
 const PROBE_DOT: Record<KeyProbeView["state"], string> = {
     ready: "bg-success",
     refused: "bg-danger",
-    unknown: "bg-muted-foreground/50"
+    limited: "bg-warning",
+    unknown: "bg-muted-foreground/50",
+    unsupported: "bg-muted-foreground/50"
 };
 
 /** What a provider's quota answer says is left, in its own unit. Pure. */
@@ -133,7 +135,12 @@ function ProbeLine({ probe, compact }: { probe: KeyProbeView; compact: boolean }
                 aria-hidden="true"
             />
             <span className="sr-only">{label}</span>
-            {!compact && probe.at ? (
+            {!compact && probe.state === "unsupported" ? (
+                <span className="truncate" aria-hidden="true">
+                    {label}
+                </span>
+            ) : null}
+            {!compact && probe.state !== "unsupported" && probe.at ? (
                 <span className="truncate">
                     {tp("gatewayKeys.probe.checked")} <RelativeTime iso={probe.at} />
                     {quota ? ` - ${quota}` : null}

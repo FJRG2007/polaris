@@ -66,6 +66,33 @@ export function listTreeOf(output: unknown): UiTree | null {
     return items.length >= 2 ? readUiTree({ n: [{ t: "list", c: items }] }) : null;
 }
 
+/** A call that writes or operates something: the lists read on the way to it
+ *  were lookups, not the answer. */
+const ACTS = /^tool-(?:automations_(?!list$|get$)|places_(?:device_control|devices_switch|light_group_control|routine_run)$)/;
+
+/**
+ * Which of a message's results are drawn as a list, by part: the same list read
+ * twice is drawn once, and the devices read to build or operate something are
+ * not drawn at all.
+ */
+export function drawnLists<T extends { type?: unknown; output?: unknown }>(
+    parts: readonly T[]
+): Map<T, UiTree> {
+    const acted = parts.some((part) => ACTS.test(String(part.type)));
+    const drawn = new Map<T, UiTree>();
+    const seen = new Set<string>();
+    for (const part of parts) {
+        if (acted && part.type === "tool-places_devices") continue;
+        const list = listTreeOf(part.output);
+        if (!list) continue;
+        const key = JSON.stringify(list);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        drawn.set(part, list);
+    }
+    return drawn;
+}
+
 /** Whether a part is a `polar_weather` call (`weather.ts`, which is server-only). */
 export function isWeatherResult(part: { type?: unknown } | null | undefined): boolean {
     return part?.type === "tool-polar_weather";

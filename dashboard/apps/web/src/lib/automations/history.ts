@@ -549,7 +549,9 @@ async function startSnapshot(
         versionId,
         triggerNodeId: triggerId,
         firingKey: `test:${randomUUID()}`,
-        cause: { ...cause, id: triggerId, at: new Date().toISOString() },
+        // A draft that was never published has nobody to run as yet: a test
+        // acts as the person who started it, who may edit it.
+        cause: { ...cause, id: triggerId, at: new Date().toISOString(), testBy: actor.id },
         depth: 0,
         test: true
     });

@@ -23,6 +23,7 @@
  * Server-only.
  */
 
+import { pickScene, scenes, type SceneView } from "./scenes";
 import { z } from "zod";
 import * as places from "./places";
 import * as devices from "./devices";
@@ -50,6 +51,7 @@ import {
     type DeviceAction,
     type DeviceView
 } from "./device-kinds";
+import { TV_PRESS_MAX, TV_PROPERTY } from "./tv-kinds";
 
 type McpTool = AppHostTypes["McpTool"];
 type McpCaller = AppHostTypes["McpCaller"];
@@ -125,11 +127,20 @@ function deviceRow(
         climate: device.climate ?? null,
         air: device.air ?? null,
         light: device.light ?? null,
+        volume: tvVolume(device.profile),
         stateAt: device.stateAt,
         ageSeconds: device.stateAt
             ? Math.max(0, Math.round((now - Date.parse(device.stateAt)) / 1000))
             : null
     };
+}
+
+/** A TV's volume and whether it is muted, or null for anything else. */
+function tvVolume(profile: DeviceView["profile"]) {
+    const property = (id: string) => profile?.properties.find((entry) => entry.id === id);
+    const volume = property(TV_PROPERTY.volume);
+    if (!volume?.range || typeof volume.value !== "number") return null;
+    return { level: volume.value, max: volume.range.max, muted: property(TV_PROPERTY.muted)?.value === true };
 }
 
 /** What a device is doing, said so that a lock's bolt and its door cannot be
@@ -400,7 +411,19 @@ const controlInput = z.object({
         .describe("For set-temperature and set-humidity: the value to reach."),
     option: z.string().trim().max(40).optional().describe("For set-option: which option."),
     on: z.boolean().optional().describe("For set-option: on or off."),
+    property: z
+        .string()
+        .trim()
+        .min(1)
+        .max(60)
+        .optional()
+        .describe("For set-option on a speaker or soundbar: the setting, as places_devices names it (volume, muted, source...)."),
+    value: z
+        .union([z.string().max(200), z.number().finite(), z.boolean()])
+        .optional()
+        .describe("For set-option with property: the value to set."),
     key: z.string().trim().max(40).optional().describe("For press: the remote key."),
+    times: z.number().int().min(1).max(TV_PRESS_MAX).optional().describe("For press: how many times the key is pressed."),
     app: z.string().trim().max(60).optional().describe("For launch: the app's name."),
     level: z.number().finite().optional().describe("For set-brightness: the brightness, 1 to 100."),
     kelvin: z
@@ -455,9 +478,11 @@ const controlTool = () =>
                         ? { target: input.target }
                         : {}),
                     ...(input.action === "set-option"
-                        ? { option: input.option, on: input.on }
+                        ? input.property !== undefined
+                            ? { setting: "profile", property: input.property, value: input.value }
+                            : { option: input.option, on: input.on }
                         : {}),
-                    ...(input.action === "press" ? { key: input.key } : {}),
+                    ...(input.action === "press" ? { key: input.key, ...(input.times ? { times: input.times } : {}) } : {}),
                     ...(input.action === "launch" ? { app: input.app } : {}),
                     ...(input.action === "set-brightness" ? { level: input.level } : {}),
                     ...(input.action === "set-color-temp" ? { kelvin: input.kelvin } : {}),
@@ -538,6 +563,7 @@ const lightGroupsTool = () =>
                         name: group.name,
                         keepsInSync: group.keepInSync,
                         state: reading.state,
+                        light: reading.light,
                         lights: members.map((member) => ({
                             id: member.id,
                             name: member.name,
@@ -759,6 +785,81 @@ const routinesTool = () =>
                     )
                     .join("\n"),
                 structured: { routines: rows }
+            };
+        }
+    });
+
+async function operatorContext(caller: McpCaller) {
+    const context = await contextFor(caller);
+    if (!(await host.session.sessionCan(context.user, "home.control")))
+        refuse("Only somebody who operates the house's devices can use its scenes.");
+    return context;
+}
+
+const scenesTool = () =>
+    host.mcp.defineTool({
+        name: "places_scenes",
+        // i18n-ignore shown by the calling client, which has no locale to ask for
+        title: "List scenes",
+        description:
+            // i18n-ignore read by the calling model, not shown to a person
+            "The scenes this account can turn on and off, and which are on. Read-only; places_scene_set switches one.",
+        input: z.object({}),
+        category: "home",
+        scope: "places.routines",
+        readOnly: true,
+        async run(_input, caller) {
+            const { user, install } = await operatorContext(caller);
+            const rows = await scenes.list(install.id, user.id, null);
+            return {
+                text:
+                    rows
+                        .map((row) => `${row.id}  ${row.name} - ${row.active ? "on" : "off"}`)
+                        .join("\n") || "No scenes.",
+                structured: { scenes: rows }
+            };
+        }
+    });
+
+const sceneSetInput = z.object({
+    scene: z.string().trim().min(1).max(200).describe("The scene's name, or its id."),
+    on: z.boolean().describe("True turns it on, false puts devices back as they were.")
+});
+
+const sceneSetTool = () =>
+    host.mcp.defineTool({
+        name: "places_scene_set",
+        // i18n-ignore shown by the calling client, which has no locale to ask for
+        title: "Turn a scene on or off",
+        description:
+            // i18n-ignore read by the calling model, not shown to a person
+            "Turn a scene on (runs its automation on real devices) or off (restores those devices to how they were). Off never unlocks a door.",
+        input: sceneSetInput,
+        category: "home",
+        scope: "places.routines",
+        readOnly: false,
+        destructive: false,
+        async run(input, caller) {
+            const { user, install } = await operatorContext(caller);
+            const picked = pickScene(await scenes.list(install.id, user.id, null), input.scene);
+            if (typeof picked === "string") refuse(picked);
+            const scene = picked as SceneView;
+            const actor = { id: user.id, name: user.name };
+            const problems = await attempt(async () => {
+                if (!input.on) return scenes.deactivate(install.id, actor, scene.id);
+                await scenes.activate(install.id, actor, scene.id);
+                return [];
+            });
+            await host.auditService.recordAudit({
+                actorId: user.id,
+                action: input.on ? "places.scene.activate" : "places.scene.deactivate",
+                targetType: "placeAutomation",
+                targetId: scene.id
+            });
+            const left = problems.map((row) => `${row.name} (${row.reason})`).join(", ");
+            return {
+                text: `${scene.name} is ${input.on ? "on" : "off"}.${left ? ` Not restored: ${left}.` : ""}`,
+                structured: { scene: scene.id, on: input.on, problems }
             };
         }
     });
@@ -1084,6 +1185,8 @@ export function placesMcpTools(): readonly McpTool[] {
         devicesSwitchTool,
         routinesTool,
         runTool,
+        scenesTool,
+        sceneSetTool,
         snapshotTool,
         privacyTool,
         privacySetTool

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_row">Обліковий запис Polaris: %1$s</string>
+    <string name="account_own">Власний обліковий запис</string>
+    <string name="account_shared">Обліковий запис телевізора</string>
+    <string name="account_none">Без облікового запису</string>
+    <string name="account_title">Обліковий запис Polaris для %1$s</string>
+    <string name="account_remove_confirm">Вилучити обліковий запис профілю %1$s з цього телевізора? Інші облікові записи залишаться підключеними.</string>
+</resources>

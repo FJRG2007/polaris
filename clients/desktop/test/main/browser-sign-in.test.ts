@@ -47,7 +47,8 @@ describe("a sign-in through the system browser", () => {
     it("takes a code only for the state it is waiting for, while it waits", () => {
         const flow = startBrowserSignIn(SERVER, 0);
         expect(answers(flow, { code: CODE, state: flow.state }, 1000)).toBe(true);
-        expect(answers(flow, { code: CODE, state: `${flow.state.slice(0, -1)}x` }, 1000)).toBe(false);
+        const other = flow.state.endsWith("x") ? "y" : "x";
+        expect(answers(flow, { code: CODE, state: `${flow.state.slice(0, -1)}${other}` }, 1000)).toBe(false);
         expect(answers(flow, { code: CODE, state: flow.state }, BROWSER_SIGN_IN_TTL_MS + 1)).toBe(false);
         expect(answers(null, { code: CODE, state: flow.state }, 1000)).toBe(false);
     });

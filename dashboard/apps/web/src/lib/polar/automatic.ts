@@ -31,6 +31,8 @@ export interface TurnSignals {
      *  Polar chat turn is: its devices, files and apps are tools. Such a turn
      *  never goes to a model too small to drive them while a larger one fits. */
     agentic?: boolean;
+    /** The turn asks for an automation to be built. */
+    builds?: boolean;
 }
 
 export const PLAIN_TURN: TurnSignals = { files: 0, tools: false, contextChars: 0, lastChars: 0 };
@@ -131,6 +133,8 @@ export function turnSignals(messages: readonly MessageLike[]): TurnSignals {
 
 /** The route a turn takes. */
 export function autoRoute(signals: TurnSignals): AutoRoute {
+    // Building an automation is several tool calls that have to agree.
+    if (signals.builds) return "reasoning";
     if (signals.files > 0 || signals.tools) return "reasoning";
     if (signals.lastChars > LONG_MESSAGE_CHARS) return "reasoning";
     if (signals.contextChars > LONG_CONTEXT_CHARS) return "reasoning";

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_row">Účet Polaris: %1$s</string>
+    <string name="account_own">Vlastný účet</string>
+    <string name="account_shared">Účet televízora</string>
+    <string name="account_none">Bez účtu</string>
+    <string name="account_title">Účet Polaris pre %1$s</string>
+    <string name="account_remove_confirm">Odstrániť z tohto televízora účet profilu %1$s? Ostatné účty zostanú pripojené.</string>
+</resources>

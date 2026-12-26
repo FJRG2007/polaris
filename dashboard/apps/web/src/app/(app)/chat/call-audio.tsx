@@ -33,6 +33,7 @@
 import { Volume2 } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { CallState } from "./use-call";
+import { useTvPlaysSound } from "./room-tv-store";
 import { MAX_VOLUME, OUTPUT_VOLUME_KEY, useCallVolume } from "./call-volumes";
 import { CallLoudnessProbe } from "./call-loudness-probe";
 import { boostHeld, liftFor, liftGapFor, useLoudness } from "./call-loudness";
@@ -306,7 +307,7 @@ function RemoteAudio({
     id,
     stream,
     volumeKey,
-    muted,
+    muted: silenced,
     scale,
     onPlayState
 }: {
@@ -322,6 +323,9 @@ function RemoteAudio({
     onPlayState: (id: string, blocked: boolean, press: () => void) => void;
 }) {
     const element = useRef<HTMLAudioElement>(null);
+    // While a room's TV plays the call, playing it here too would be every voice
+    // twice and an echo back into the call.
+    const muted = useTvPlaysSound() || silenced;
     const [chosen] = useCallVolume(volumeKey);
     // The call's own output volume, from the headphones' menu, over everybody.
     const [output] = useCallVolume(OUTPUT_VOLUME_KEY);

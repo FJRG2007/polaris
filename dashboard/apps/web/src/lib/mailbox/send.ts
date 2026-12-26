@@ -23,6 +23,7 @@ import * as core from "@polaris/core";
 import { createTransport } from "nodemailer";
 import type Mail from "nodemailer/lib/mailer";
 import { MailAuthError } from "./credentials";
+import { sanitizeSignatureHtml, spliceSignatureHtml } from "./signature-html";
 import { asMailFailure, isLoopback } from "./imap";
 import MailComposer from "nodemailer/lib/mail-composer";
 import { withMailCredential, type MailCredential, type MailCredentialSource } from "./credentials";
@@ -116,6 +117,10 @@ export interface OutgoingMessage {
     readonly subject: string;
     /** Markdown, which is what every editor in Polaris produces. */
     readonly body: string;
+    /** A signature written as HTML: its markup, already cleaned, and the text it reads as.
+     *  Where that text sits under the delimiter in `body`, the HTML part carries the
+     *  markup instead; the plain part keeps the text. */
+    readonly signatureHtml?: { readonly html: string; readonly text: string };
     readonly attachments: readonly {
         readonly filename: string;
         readonly contentType: string;
@@ -158,9 +163,20 @@ function reactionParts(emoji: string): Mail.Options["alternatives"] {
  * with paragraphs in it, and anything cleverer is a message that renders as a
  * wall of text in Outlook.
  */
-function htmlFrom(markdown: string): string {
-    const rendered = marked.parse(markdown, { async: false, gfm: true, breaks: true });
-    return `<!doctype html><html><body>${rendered}</body></html>`;
+function htmlFrom(markdown: string, signature?: OutgoingMessage["signatureHtml"]): string {
+    const parts = signature ? spliceSignatureHtml(markdown, signature.text) : null;
+    if (!parts || !signature) return `<!doctype html><html><body>${renderMarkdown(markdown)}</body></html>`;
+    // Cleaned again on the way out: what was stored is never trusted to still be clean.
+    const markup = sanitizeSignatureHtml(signature.html);
+    const block = `<div>-- <br>${markup}</div>`;
+    return `<!doctype html><html><body>${renderMarkdown(parts.before)}${block}${renderMarkdown(parts.after)}</body></html>`;
+}
+
+function renderMarkdown(markdown: string): string {
+    // `async: false` makes it a string; the overload still types it as either.
+    return markdown.trim()
+        ? (marked.parse(markdown, { async: false, gfm: true, breaks: true }) as string)
+        : "";
 }
 
 /**
@@ -210,7 +226,7 @@ export async function composeMime(
         subject: message.subject,
         ...(message.reaction
             ? { alternatives: reactionParts(message.reaction) }
-            : { text: textFrom(message.body), html: htmlFrom(message.body) }),
+            : { text: textFrom(message.body), html: htmlFrom(message.body, message.signatureHtml) }),
         ...(message.inReplyTo ? { inReplyTo: message.inReplyTo } : {}),
         ...(message.references.length > 0 ? { references: [...message.references] } : {}),
         attachments: message.attachments.map((file) => ({

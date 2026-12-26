@@ -18,6 +18,7 @@
 import { Prisma, prisma } from "@polaris/db";
 import { createHash } from "node:crypto";
 import * as live from "./device-live";
+import { afterTvPress } from "./tv-kinds";
 import * as kinds from "./device-kinds";
 import { HomeError } from "./home-error";
 import { dropFavoritesOf } from "./favorites";
@@ -567,7 +568,19 @@ export async function actOnDevice(
 
     // A remote's key changes nothing that is stored, and a history row per
     // arrow would bury everything that did happen to the TV.
-    if (action === "press") return toView(device);
+    if (action === "press") {
+        // Volume keys are the exception: the next turn of a knob counts from
+        // the volume stored, so it moves with them until the TV is read again.
+        const pressed = command ? afterTvPress(profileOf(device), command) : null;
+        if (!pressed) return toView(device);
+        return toView(
+            await prisma.placeDevice.update({
+                where: { id: device.id },
+                data: { profile: profileColumn(pressed) },
+                select: DEVICE_FIELDS
+            })
+        );
+    }
 
     // Where the make keeps a log of its own, the entry comes from there on the
     // next sync - which is better, because it says what the device did rather

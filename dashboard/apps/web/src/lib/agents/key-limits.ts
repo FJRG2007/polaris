@@ -91,7 +91,9 @@ export type KeyState = (typeof KEY_STATES)[number];
 /** What the periodic health probe last learned about a key. "unknown" is a
  *  key never probed or one whose provider could not be asked, and the router
  *  treats it as ready: only a confirmed refusal is a refusal. */
-export const PROBE_STATES = ["unknown", "ready", "refused"] as const;
+/** "limited": the account answered but cannot serve now (no credit, rate).
+ *  "unsupported": there is no way to ask it, so it is not checked. */
+export const PROBE_STATES = ["unknown", "ready", "refused", "limited", "unsupported"] as const;
 export type ProbeState = (typeof PROBE_STATES)[number];
 
 /** A provider's own word on what is left on a key, where it has one

@@ -9,7 +9,7 @@
 
 use crate::audio::{category_of, program_key, resolve_with, Category, Session, Target};
 use crate::device_actions::DeviceAction;
-use crate::encoder::{apply, Encoder};
+use crate::encoder::{apply, Encoder, Tuning};
 use crate::plugin::{action_name, knob_value, screen_name, Locale};
 use crate::remember::Remembered;
 use crate::report::{Decoder, Event, KnobMap, Report};
@@ -90,6 +90,8 @@ pub struct Engine {
     call: Option<Call>,
     playing: Option<NowPlaying>,
     idle: Option<Idle>,
+    /// What the plugin read of each knob's Polaris device, when one is set to it.
+    dials: [Option<DialFace>; 4],
     locked: bool,
     /// The names the app gave its own actions (`custom:<id>`, `launcher:<entry>`).
     action_names: HashMap<String, String>,
@@ -130,6 +132,7 @@ impl Engine {
             call: None,
             playing: None,
             idle: None,
+            dials: Default::default(),
             locked: false,
             action_names: HashMap::new(),
             page: 0,
@@ -360,6 +363,50 @@ impl Engine {
         }
         self.playing = playing;
         true
+    }
+
+    /// What each knob on a Polaris device shows, as the plugin last knew it.
+    /// Answers whether it changed.
+    pub fn set_dials(&mut self, mut dials: [Option<DialFace>; 4]) -> bool {
+        for face in dials.iter_mut().flatten() {
+            face.label = face.label.chars().take(MAX_DIAL_LABEL).collect();
+            face.value = face.value.map(|value| value.min(100));
+        }
+        if self.dials == dials {
+            return false;
+        }
+        self.dials = dials;
+        true
+    }
+
+    /// Which `dial<slot>` setting `knob` reads on the page shown: `1`, or
+    /// `1@2` when the page gives that knob its own target.
+    fn dial_slot(&self, knob: usize) -> String {
+        let own = self
+            .settings
+            .later_page(self.page)
+            .is_some_and(|page| page.knobs[knob % 4].is_some());
+        if own {
+            format!("{}@{}", knob % 4 + 1, self.page + 1)
+        } else {
+            (knob % 4 + 1).to_string()
+        }
+    }
+
+    /// A knob on a Polaris device: whole detents, one step each and never
+    /// accelerated, for the plugin to add up and send.
+    fn turn_dial(&mut self, knob: usize, counts: i32, now_ms: u64, commands: &mut Vec<Command>) {
+        let tuning = Tuning {
+            percent_per_detent: 1,
+            max_acceleration: 1,
+            ..self.settings.tuning
+        };
+        let ticks = self.encoders[knob % 4].turn(counts, now_ms, &tuning);
+        if ticks != 0 {
+            commands.push(Command::Action {
+                id: format!("device:dial:{}:{ticks}", self.dial_slot(knob)),
+            });
+        }
     }
 
     /// The idle page the plugin wants shown instead of the chosen one
@@ -805,6 +852,10 @@ impl Engine {
         output: Output,
         commands: &mut Vec<Command>,
     ) {
+        if matches!(self.knob_target(knob), Target::Device) {
+            self.turn_dial(knob, counts, now_ms, commands);
+            return;
+        }
         let ids = self.targets(knob, sessions);
         let encoder = &mut self.encoders[knob % 4];
         if ids.as_ref().is_some_and(Vec::is_empty) {
@@ -849,11 +900,26 @@ impl Engine {
         }
         let knobs = std::array::from_fn(|knob| {
             let label = self.knob_label_now(knob);
+            if matches!(self.knob_target(knob), Target::Device) {
+                let face = self.dials[knob].clone().unwrap_or_default();
+                let typed = !self.settings.knob_names[knob].is_empty();
+                return Knob {
+                    label: if typed || face.label.is_empty() {
+                        label
+                    } else {
+                        face.label
+                    },
+                    volume: face.value,
+                    muted: face.off,
+                    degrees: face.degrees,
+                };
+            }
             match self.targets(knob, &sessions) {
                 None => Knob {
                     label,
                     volume: Some(output.volume),
                     muted: output.muted,
+                    degrees: false,
                 },
                 Some(ids) => {
                     let followed: Vec<&Session> = sessions
@@ -864,6 +930,7 @@ impl Engine {
                         label,
                         volume: followed.iter().map(|s| s.volume).max(),
                         muted: !followed.is_empty() && followed.iter().all(|s| s.muted),
+                        degrees: false,
                     }
                 }
             }
@@ -906,6 +973,12 @@ impl Engine {
         output: Output,
         commands: &mut Vec<Command>,
     ) {
+        if matches!(self.knob_target(knob), Target::Device) {
+            commands.push(Command::Action {
+                id: format!("device:dialpush:{}", self.dial_slot(knob)),
+            });
+            return;
+        }
         match self.targets(knob, sessions) {
             None => commands.push(Command::SetOutputMuted {
                 muted: !output.muted,
@@ -946,6 +1019,22 @@ fn applied(sessions: &[Session], commands: &[Command]) -> Vec<Session> {
         }
     }
     sessions
+}
+
+/// The longest name a Polaris device shows under its knob.
+const MAX_DIAL_LABEL: usize = 40;
+
+/// A Polaris device on a knob, as the plugin knows it.
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DialFace {
+    pub label: String,
+    /// The figure, 0-100; `None` while nothing was read.
+    pub value: Option<u8>,
+    /// The figure is degrees, not a percentage.
+    pub degrees: bool,
+    /// The device is off or muted: drawn like a muted knob.
+    pub off: bool,
 }
 
 /// A knob's name on the screen, in `locale`: its category or `Output` (the
@@ -1348,6 +1437,65 @@ mod tests {
         assert!(engine
             .feed(&report(0, [0; 4]), 20, &[], Output::default())
             .is_empty());
+    }
+
+    #[test]
+    fn a_knob_on_a_polaris_device_reports_detents_and_presses_and_moves_no_audio() {
+        let mut settings = Settings::default();
+        settings.knobs[0] = Target::Device;
+        let mut engine = engine();
+        engine.set_settings(settings);
+        let _ = engine.feed(&report(0, [0; 4]), 0, &[], Output::default());
+        let turned = engine.feed(&report(0, [60, 0, 0, 0]), 10, &[], Output::default());
+        assert_eq!(
+            turned,
+            vec![Command::Action {
+                id: "device:dial:1:3".into()
+            }]
+        );
+        let back = engine.feed(&report(0, [20, 0, 0, 0]), 20, &[], Output::default());
+        assert_eq!(
+            back,
+            vec![Command::Action {
+                id: "device:dial:1:-2".into()
+            }]
+        );
+        let pushed = engine.feed(
+            &report(KnobMap::default().0[0], [20, 0, 0, 0]),
+            30,
+            &[],
+            Output::default(),
+        );
+        assert_eq!(
+            pushed,
+            vec![Command::Action {
+                id: "device:dialpush:1".into()
+            }]
+        );
+    }
+
+    #[test]
+    fn a_polaris_device_is_drawn_as_the_plugin_read_it() {
+        let mut settings = Settings::default();
+        settings.knobs[0] = Target::Device;
+        let mut engine = engine();
+        engine.set_settings(settings);
+        assert!(engine.set_dials([
+            Some(DialFace {
+                label: "Living room".into(),
+                value: Some(22),
+                degrees: true,
+                off: false,
+            }),
+            None,
+            None,
+            None,
+        ]));
+        let knob = &engine.screen(&[], Output::default(), &[]).knobs[0];
+        assert_eq!(
+            (knob.label.as_str(), knob.volume, knob.degrees),
+            ("Living room", Some(22), true)
+        );
     }
 
     #[test]

@@ -531,3 +531,19 @@ describe("a device's sheet", () => {
         expect(screen.getByText("Now limited to 20 down and 5 up.")).toBeTruthy();
     });
 });
+
+describe("on a phone", () => {
+    it("puts the filters in a sheet and leaves the page as the only scroll", async () => {
+        vi.stubGlobal("matchMedia", (query: string) => ({
+            matches: query === "(max-width: 639px)",
+            addEventListener: () => undefined,
+            removeEventListener: () => undefined
+        }));
+        open();
+        await screen.findByText("Kitchen display");
+        expect(document.querySelector(".overflow-y-auto")).toBeNull();
+        expect(screen.queryByRole("button", { name: "Policies" })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+        expect(await screen.findByRole("button", { name: "Policies" })).toBeTruthy();
+    });
+});

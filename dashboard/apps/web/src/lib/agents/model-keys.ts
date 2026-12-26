@@ -663,8 +663,14 @@ export interface ProbeCandidate {
     userId: string | null;
     provider: string;
     /** Null when it cannot be decrypted here, or holds a login or a cloud
-     *  account rather than one key: nothing a model list can answer about. */
+     *  account rather than one key: `account-probe.ts` asks about those. */
     secret: string | null;
+    /** What the row holds, decrypted; null or "" when there is nothing to send. */
+    stored?: string | null;
+    /** Set for an agent sign-in: what a renewal of its login needs. */
+    signin?: SigninRow | null;
+    /** The row itself, for a login that is renewed and written back. */
+    row?: StoredKey;
     workspaceId: string | null;
     coolingReason: string | null;
     probeState: string;
@@ -674,8 +680,9 @@ export interface ProbeCandidate {
 
 /**
  * The keys whose health probe is due, oldest due first and never-probed
- * before them: switched on, not expired, and holding a provider key (no
- * gateway, no agent sign-in). Bounded by `take` on the `probeDueAt` index.
+ * before them: switched on, not expired, sign-ins included, gateways not (an
+ * endpoint of the owner's own is proven by its runs). Bounded by `take` on the
+ * `probeDueAt` index.
  */
 export async function probeCandidates(now: Date, take: number): Promise<ProbeCandidate[]> {
     const rows = await prisma.userModelKey.findMany({
@@ -685,17 +692,18 @@ export async function probeCandidates(now: Date, take: number): Promise<ProbeCan
                 { OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
                 { OR: [{ probeDueAt: null }, { probeDueAt: { lte: now } }] }
             ],
-            provider: { not: GATEWAY_SLUG },
-            NOT: { provider: { startsWith: SIGNIN_PREFIX } }
+            provider: { not: GATEWAY_SLUG }
         },
         select: {
             id: true,
             userId: true,
+            name: true,
             provider: true,
             config: true,
             encryptedSecret: true,
             secretNonce: true,
             secretKeyId: true,
+            coolingUntil: true,
             coolingReason: true,
             probeState: true,
             probeFailures: true,
@@ -706,13 +714,17 @@ export async function probeCandidates(now: Date, take: number): Promise<ProbeCan
     });
     return rows.map((row) => {
         const read = readSecret(row);
+        const signin = isSigninRow(row.provider);
         const plain =
-            read !== null && read !== "" && !readOAuthSecret(read) && !readCloudSecret(read);
+            !signin && read !== null && read !== "" && !readOAuthSecret(read) && !readCloudSecret(read);
         return {
             id: row.id,
             userId: row.userId,
             provider: row.provider,
             secret: plain ? read : null,
+            stored: read,
+            signin: signin && read ? toSigninRow({ row, secret: read }) : null,
+            row,
             workspaceId: row.provider === "anthropic" ? workspaceOf(row.config) : null,
             coolingReason: row.coolingReason,
             probeState: row.probeState,
@@ -720,6 +732,27 @@ export async function probeCandidates(now: Date, take: number): Promise<ProbeCan
             probeDueAt: row.probeDueAt
         };
     });
+}
+
+/** One sign-in row by its id, whoever owns it: the re-read of a renewal the
+ *  health probe makes. */
+export async function signinRowById(id: string): Promise<SigninRow | null> {
+    const row = await prisma.userModelKey.findUnique({
+        where: { id },
+        select: {
+            id: true,
+            name: true,
+            provider: true,
+            config: true,
+            encryptedSecret: true,
+            secretNonce: true,
+            secretKeyId: true,
+            coolingUntil: true,
+            coolingReason: true
+        }
+    });
+    const secret = row ? readSecret(row) : null;
+    return row && secret ? toSigninRow({ row, secret }) : null;
 }
 
 /**
@@ -772,7 +805,7 @@ export async function revealModelKeys(
 }
 
 /** One stored credential, as the resolution path reads it. */
-interface StoredKey {
+export interface StoredKey {
     id: string;
     provider: string;
     config: string;
@@ -1288,7 +1321,7 @@ function credentialOf(
  * when it is about to end, with the rotated login written back to its row.
  * A plain key passes through untouched.
  */
-async function unwrapLogin(
+export async function unwrapLogin(
     row: StoredKey,
     secret: string
 ): Promise<{ secret: string; oauth: Record<string, string> | null }> {

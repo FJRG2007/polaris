@@ -1,5 +1,5 @@
 /**
- * Scheduled security analysis, as a cadence a person picks. Pure and safe for a
+ * Scheduled security scans, as a cadence a person picks. Pure and safe for a
  * client component: the schedule itself is an ordinary repository session
  * schedule (`lib/agents/session-schedules.ts`), recognized by its prompt's first
  * line, so it fires through the same claim-then-start path, once per period.
@@ -21,14 +21,11 @@ export const SECURITY_CRON: Record<SecurityCadence, string> = {
 /** First line of the prompt; what marks a schedule as this one. */
 export const SECURITY_MARKER = "[Polaris security analysis]";
 
-/** The title of the one issue the findings go to, reused period after period. */
-export const SECURITY_ISSUE_TITLE = "Security analysis";
+/** What the schedule is called among a person's scheduled tasks. */
+export const SECURITY_SCHEDULE_NAME = "Security analysis";
 
 export const SECURITY_PROMPT = `${SECURITY_MARKER}
-Review this repository's default branch for security problems. Do not change code and do not push.
-Look at: dependencies with known vulnerabilities, secrets committed to the tree, injection and unsafe deserialization, missing authorization checks, unsafe workflow permissions and Dockerfile or shell hazards.
-Report at most 10 findings, most severe first, each with a severity (critical, high, medium, low), the file and line, and the fix. Never write a secret's value in the report; name where it is.
-Write the report as one GitHub issue titled "${SECURITY_ISSUE_TITLE}" with the label "security". If an open issue with that title exists, update it instead of opening another. If nothing is found, say so in a one-line comment on it.`;
+Deep scan of the repository's default branch. The findings are kept in Polaris, under Polar > Code review > Security.`;
 
 export function isSecurityPrompt(prompt: string): boolean {
     return prompt.trimStart().startsWith(SECURITY_MARKER);
