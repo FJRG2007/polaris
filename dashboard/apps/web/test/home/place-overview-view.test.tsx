@@ -93,6 +93,8 @@ vi.mock("next/navigation", async (original) => ({
 vi.mock("@polaris-app/places/src/screens/actions", () => ({
     deviceHistoryAction: async () => ({ events: [] }),
     deviceUsageAction: async () => ({ used: [] }),
+    listDeviceOrderAction: async () => ({ keys: [] }),
+    saveDeviceOrderAction: async () => ({}),
     operateDeviceAction: async (id: string, action: string) => {
         pressed.push([id, action]);
         return { error: "The light did not answer." };

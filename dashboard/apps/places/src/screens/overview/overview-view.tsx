@@ -23,6 +23,9 @@ import type { ReactNode } from "react";
 import { usePlacesT } from "../use-places-t";
 import { SceneStrip } from "../scenes/scene-strip";
 import * as overview from "../../lib/overview";
+import * as order from "../../lib/device-order";
+import { useQuickBatch } from "../devices/quick-batch";
+import { useDeviceOrder } from "../devices/use-device-order";
 import { kindLabel } from "../detection-label";
 import type { LucideIcon } from "lucide-react";
 import * as kinds from "../../lib/device-kinds";
@@ -38,7 +41,16 @@ import type { DeviceView } from "../../lib/device-kinds";
 import { drawsFromBattery } from "../../lib/camera-models";
 import * as automationActions from "../automations/actions";
 import { dropAutomationsCache } from "../automations/cache";
-import { Badge, Button, Card, Skeleton, cn } from "@polaris/ui";
+import {
+    Badge,
+    Button,
+    Card,
+    REORDER_ITEM_CLASS,
+    ReorderHandle,
+    Skeleton,
+    cn,
+    reorderItem
+} from "@polaris/ui";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -170,7 +182,18 @@ export function OverviewView({
 
     const devices = data?.devices ?? null;
     const summary = useMemo(() => (devices ? overview.summarizeDevices(devices) : null), [devices]);
-    const rooms = useMemo(() => (devices ? overview.groupByRoom(devices) : null), [devices]);
+    const arrangement = useDeviceOrder(placeId, setError);
+    const quick = useQuickBatch(act, placeId, devices ?? []);
+    const rooms = useMemo(
+        () =>
+            devices
+                ? overview.groupByRoom(devices).map((room) => ({
+                      ...room,
+                      devices: order.applyOrder(room.devices, deviceKey, arrangement.keys ?? [])
+                  }))
+                : null,
+        [devices, arrangement.keys]
+    );
     // Nothing is pressed on a copy from earlier: it paints, and waits.
     const mayOperate = canControl && fresh;
     // A place that could not be read is not drawn as one with nothing in it.
@@ -178,6 +201,7 @@ export function OverviewView({
 
     const onAct =
         (device: DeviceView) => (action: kinds.DeviceAction, command?: kinds.DeviceCommand) => {
+            if (quick.collect(device, action, command)) return;
             // Thrown by `act` so the panel can show it; here the line above has it.
             void act(device, action, command).catch(() => undefined);
         };
@@ -239,7 +263,7 @@ export function OverviewView({
                             ) : null}
                         </Card>
                     ) : (
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" {...quick.areaProps}>
                             {rooms.map((room) => (
                                 <RoomCard
                                     key={room.name || "unplaced"}
@@ -248,6 +272,8 @@ export function OverviewView({
                                     busy={busy}
                                     onOpen={setOpened}
                                     onAct={onAct}
+                                    picked={quick.picked}
+                                    onArrange={arrangement.arrange}
                                 />
                             ))}
                         </div>
@@ -299,6 +325,8 @@ export function OverviewView({
                     ) : null}
                 </div>
             </div>
+
+            {quick.bar}
 
             <DevicePanel
                 device={opened}
@@ -645,15 +673,23 @@ function AttentionCard({
     );
 }
 
+const deviceKey = (device: DeviceView) => `device:${device.id}`;
+
 /** One room: its devices, each with its own control on the row. */
 function RoomCard({
     room,
     canControl,
     busy,
     onOpen,
-    onAct
+    onAct,
+    picked,
+    onArrange
 }: {
     room: overview.Room;
+    /** Devices with a control collected to run with others. */
+    picked: ReadonlySet<string>;
+    /** This room's devices in their new order. */
+    onArrange: (keys: readonly string[]) => Promise<void>;
     canControl: boolean;
     busy: { id: string; action: kinds.DeviceAction } | null;
     onOpen: (device: DeviceView) => void;
@@ -663,6 +699,11 @@ function RoomCard({
 }) {
     const t = usePlacesT();
     const title = room.name || t("placeOverview.rooms.unplaced");
+    const group = `room:${room.name.toLocaleLowerCase()}`;
+    const keys = room.devices.map(deviceKey);
+    const arrange = (next: string[]) => {
+        if (next.some((key, index) => key !== keys[index])) void onArrange(next);
+    };
     return (
         <OverviewCard
             title={title}
@@ -679,17 +720,34 @@ function RoomCard({
                 {room.devices.map((device) => (
                     <li
                         key={device.id}
-                        className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5"
+                        {...reorderItem(group, deviceKey(device))}
+                        className={cn(
+                            "flex flex-wrap items-center gap-x-2.5 gap-y-2 px-4 py-2.5",
+                            REORDER_ITEM_CLASS,
+                            picked.has(device.id) && "bg-muted"
+                        )}
                     >
+                        <ReorderHandle
+                            group={group}
+                            id={deviceKey(device)}
+                            label={t("quickActions.reorder", { name: device.name })}
+                            onMove={(delta) =>
+                                arrange(order.stepKey(keys, deviceKey(device), delta))
+                            }
+                            onDrop={(to) => arrange(order.moveKey(keys, deviceKey(device), to))}
+                            onActivate={() => onOpen(device)}
+                            className="-mx-1 size-6"
+                        >
+                            <DeviceIcon
+                                kind={device.kind}
+                                className="size-4 text-muted-foreground"
+                            />
+                        </ReorderHandle>
                         <button
                             type="button"
                             onClick={() => onOpen(device)}
                             className="flex min-w-[8rem] flex-1 items-center gap-2.5 text-start"
                         >
-                            <DeviceIcon
-                                kind={device.kind}
-                                className="size-4 shrink-0 text-muted-foreground"
-                            />
                             <span className="flex min-w-0 flex-col items-start gap-0.5">
                                 <span
                                     className="max-w-full truncate text-sm font-medium"
@@ -702,13 +760,15 @@ function RoomCard({
                                 </Badge>
                             </span>
                         </button>
-                        <DeviceControls
-                            device={device}
-                            canControl={canControl}
-                            busy={busy?.id === device.id ? busy.action : null}
-                            onAct={onAct(device)}
-                            className="min-w-0 max-w-full"
-                        />
+                        <span className="contents" data-quick-action="">
+                            <DeviceControls
+                                device={device}
+                                canControl={canControl}
+                                busy={busy?.id === device.id ? busy.action : null}
+                                onAct={onAct(device)}
+                                className="min-w-0 max-w-full"
+                            />
+                        </span>
                     </li>
                 ))}
             </ul>
