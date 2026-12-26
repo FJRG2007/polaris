@@ -1132,6 +1132,7 @@
         "title": "Clientes",
         "intro": "Todos los dispositivos de las redes del router, en vivo: quién es, en qué puerto está o a qué Wi-Fi se conecta, y cuándo estuvo por última vez.",
         "router": "Router",
+        "filters": "Filtros",
         "search": "Buscar por nombre, dirección, MAC o fabricante",
         "networkAll": "Todas las redes",
         "status": {

@@ -657,16 +657,24 @@ export function DevicesView({
                     <Button
                         size="sm"
                         variant="outline"
+                        aria-label={t("devicesView.accounts")}
+                        title={t("devicesView.accounts")}
                         onClick={() => router.push("/places/devices/accounts")}
                     >
                         <Link2 className="size-4 shrink-0" />
-                        {t("devicesView.accounts")}
+                        <span className="hidden sm:inline">{t("devicesView.accounts")}</span>
                     </Button>
                 )}
                 {canManage && !onAccounts && (
-                    <Button size="sm" variant="outline" onClick={() => setArranging(true)}>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        aria-label={t("devicesView.rooms")}
+                        title={t("devicesView.rooms")}
+                        onClick={() => setArranging(true)}
+                    >
                         <DoorOpen className="size-4 shrink-0" />
-                        {t("devicesView.rooms")}
+                        <span className="hidden sm:inline">{t("devicesView.rooms")}</span>
                     </Button>
                 )}
                 {canManage && (
@@ -923,7 +931,7 @@ export function DevicesView({
                                 onChange={(event) => setQuery(event.target.value)}
                                 placeholder={t("devicesView.search")}
                                 aria-label={t("devicesView.search")}
-                                wrapperClassName="flex-1 sm:max-w-xs"
+                                wrapperClassName="w-full sm:w-auto sm:flex-1 sm:max-w-xs"
                             />
                             {present.length > 1 && (
                                 <div
@@ -1217,7 +1225,8 @@ function RoomTabs({
             {rooms.length > 0 && (
                 <Select
                     aria-label={t("deviceCards.pick")}
-                    className="ms-auto h-11 w-28 shrink-0 sm:w-44"
+                    // On a phone the strip takes the row and is swiped instead.
+                    className="ms-auto hidden h-11 w-44 shrink-0 sm:flex"
                     value={tab}
                     onValueChange={onPick}
                     options={tabs.map((entry) => ({ value: entry.value, label: entry.name }))}
