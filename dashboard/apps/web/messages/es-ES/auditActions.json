@@ -12,6 +12,8 @@
     "*.ai-key.replaced": "Sustituyó el secreto de una clave de proveedor de IA",
     "*.ai-key.strategy": "Cambió cómo se eligen las claves de proveedores de IA",
     "access.changed": "Cambió quién tiene acceso",
+    "access.limit.lift": "Quitó un límite de acceso",
+    "access.limit.set": "Fijó un límite de acceso",
     "access.linkAudience": "Cambió para quién está abierto un enlace",
     "access.linked": "Vinculó el acceso a otro elemento",
     "access.revoked": "Retiró el acceso a alguien",
