@@ -11,7 +11,7 @@ use napi::bindgen_prelude::{AsyncTask, Uint8Array};
 use napi::{Env, Task};
 use napi_derive::napi;
 use polaris_stream100::audio::{backend_status, AudioError, AudioSessions, Session};
-use polaris_stream100::engine::{Command, Engine, Output};
+use polaris_stream100::engine::{Command, DialFace, Engine, Output};
 use polaris_stream100::native::input::Input;
 use polaris_stream100::plugin::Locale;
 use polaris_stream100::remember::{Remembered, MAX_STORED_BYTES};
@@ -306,6 +306,15 @@ impl Controller {
             .flatten()
             .and_then(|now| NowPlaying::new(&now.title, &now.artist, now.playing));
         if self.engine.set_now_playing(playing) {
+            self.repaint();
+        }
+    }
+
+    /// What each knob on a Polaris device shows: `(DialFace | null)[4]` JSON.
+    #[napi(catch_unwind)]
+    pub fn set_dials(&mut self, dials: String) {
+        let dials = serde_json::from_str::<[Option<DialFace>; 4]>(&dials).unwrap_or_default();
+        if self.engine.set_dials(dials) {
             self.repaint();
         }
     }

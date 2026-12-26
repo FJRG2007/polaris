@@ -62,8 +62,23 @@ export interface DeckDialRange {
 export type DeckTone = "ok" | "warn" | "bad" | "idle";
 
 /** What a key shows. */
+/** The number a dial moves, for a knob that shows and steps it itself. */
+export interface DeckLevel {
+    readonly name: string;
+    /** Null while the device never said. */
+    readonly value: number | null;
+    readonly min: number;
+    readonly max: number;
+    readonly step: number;
+    /** `%` or `\u00b0`; empty for a plain count, such as a TV's volume. */
+    readonly unit: string;
+    /** Switched off or muted. */
+    readonly off: boolean;
+}
+
 export interface DeckState {
     readonly tone: DeckTone;
+    readonly level?: DeckLevel;
     /** A short value - a count, a latency - drawn large. */
     readonly value?: string;
     /** Whether a toggle is on. */

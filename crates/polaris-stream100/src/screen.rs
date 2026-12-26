@@ -35,6 +35,8 @@ pub struct Knob {
     /// 0-100, or `None` when nothing it follows is playing.
     pub volume: Option<u8>,
     pub muted: bool,
+    /// `volume` is a temperature: the figure ends in a degree sign, not `%`.
+    pub degrees: bool,
 }
 
 /// Somebody in the call, as the desktop app's call state names them.
@@ -910,7 +912,8 @@ const PERCENT_CAP: usize = 20;
 /// sign drawn once from the font, smooth, in the dim text color (it never
 /// changes, so it needs no slot). Nothing is drawn behind it: over a picture
 /// it sits on the page's base ([`base`]).
-fn figure(canvas: &mut Canvas<'_>, knob: usize) {
+fn figure(canvas: &mut Canvas<'_>, knob: usize, degrees: bool) {
+    let sign = if degrees { '\u{b0}' } else { '%' };
     let theme = canvas.theme;
     let (left, top) = figure_origin(knob);
     for (y, row) in figure_parts().iter().enumerate() {
@@ -923,11 +926,11 @@ fn figure(canvas: &mut Canvas<'_>, knob: usize) {
     }
     // The sign's foot sits on the digits' baseline, a little shorter than
     // they are, as a unit beside a number is.
-    let (_, cap) = fit_width(theme.font, "%", PERCENT_CAP, PERCENT_WIDTH);
-    let width = Canvas::layout(theme.font, &['%'], cap).1.ceil() as usize;
+    let (_, cap) = fit_width(theme.font, &sign.to_string(), PERCENT_CAP, PERCENT_WIDTH);
+    let width = Canvas::layout(theme.font, &[sign], cap).1.ceil() as usize;
     let box_left = left + FIGURE_WIDTH - PERCENT_WIDTH;
     canvas.draw_text(
-        "%",
+        &sign.to_string(),
         box_left + PERCENT_WIDTH.saturating_sub(width) / 2,
         top + DIGIT_HEIGHT - cap,
         cap,
@@ -1397,7 +1400,7 @@ fn mixer_page(
             None => (LABEL_Y + 7).saturating_sub(cap / 2),
         };
         canvas.text_fit(&knob.label, center, label_top, cap, LABEL_ROOM, TEXT);
-        figure(canvas, index);
+        figure(canvas, index, knob.degrees);
         let meter_room = if theme.meter_levels > 0 {
             METER_GAP + METER_WIDTH
         } else {
@@ -2138,6 +2141,7 @@ mod tests {
             brightness: 80,
             knobs: std::array::from_fn(|index| Knob {
                 label: format!("Knob {index}"),
+                degrees: false,
                 volume: volumes[index],
                 muted: false,
             }),

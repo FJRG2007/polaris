@@ -12,6 +12,7 @@
  */
 
 import { z } from "zod";
+import { TV_PRESS_MAX } from "./tv-kinds";
 import { wordsFor, type Locale, type LocaleWords } from "@polaris/core";
 import type { AppHostTypes } from "@polaris/app-host";
 
@@ -112,6 +113,7 @@ const climateRows = z.object({
     devices: z.array(
         z
             .object({
+                name: z.string().optional(),
                 state: z.string().nullish(),
                 online: z.boolean(),
                 gone: z.enum(["away", "back"]).nullish(),
@@ -143,10 +145,14 @@ export function climateState(structured: unknown, locale: Locale) {
     if (away) return away;
     const on = device.state === "on";
     const target = device.climate?.target;
+    const climate = device.climate;
     return {
         tone: on ? ("ok" as const) : ("idle" as const),
         on,
-        ...(typeof target === "number" ? { value: `${target}°` } : {})
+        ...(typeof target === "number" ? { value: `${target}°` } : {}),
+        ...(climate
+            ? { level: { name: device.name ?? "", value: target ?? null, min: climate.min, max: climate.max, step: climate.step, unit: "°", off: !on } }
+            : {})
     };
 }
 
@@ -158,6 +164,280 @@ export function clampTarget(
     if (!climate) return value;
     const stepped = Math.round(value / climate.step) * climate.step;
     return Number(Math.min(climate.max, Math.max(climate.min, stepped)).toFixed(1));
+}
+
+const dialRows = z.object({
+    devices: z.array(
+        z
+            .object({
+                name: z.string(),
+                state: z.string().nullish(),
+                online: z.boolean(),
+                gone: z.enum(["away", "back"]).nullish(),
+                kind: z.string().nullish(),
+                volume: z.object({ level: z.number(), max: z.number().positive(), muted: z.boolean() }).nullish(),
+                light: z
+                    .object({
+                        brightness: z.object({ level: z.number().nullable() }).nullish(),
+                        temperature: z.object({ kelvin: z.number().nullable(), min: z.number(), max: z.number() }).nullish()
+                    })
+                    .nullish(),
+                air: z
+                    .object({
+                        humidity: z.object({ target: z.number().nullable(), min: z.number(), max: z.number(), step: z.number().positive() }).nullish()
+                    })
+                    .passthrough()
+                    .nullish()
+            })
+            .passthrough()
+    )
+});
+
+type DialRow = z.infer<typeof dialRows>["devices"][number];
+type Level = Omit<NonNullable<DeckState["level"]>, "name" | "off">;
+
+/** The steps a knob takes over a bulb's brightness and warmth. */
+const BRIGHTNESS_STEP = 4;
+const KELVIN_STEP = 100;
+
+/** A device's state as a dial draws it, with the number `level` picks. */
+function dialState(structured: unknown, locale: Locale, level: (device: DialRow) => Level | null): DeckState {
+    const parsed = dialRows.safeParse(structured);
+    const device = parsed.success ? parsed.data.devices[0] : undefined;
+    if (!device) return { tone: "idle" };
+    const away = unavailable(device, locale);
+    if (away) return away;
+    const on = device.state === "on" ? true : device.state === "off" ? false : undefined;
+    const read = level(device);
+    const off = on === false || device.volume?.muted === true;
+    return {
+        tone: on ? "ok" : "idle",
+        on,
+        ...(read
+            ? {
+                  ...(read.value === null ? {} : { value: `${read.value}${read.unit}` }),
+                  level: { ...read, name: device.name, off }
+              }
+            : {})
+    };
+}
+
+function brightnessState(structured: unknown, locale: Locale): DeckState {
+    return dialState(structured, locale, (device) =>
+        device.light?.brightness
+            ? { value: device.light.brightness.level, min: 1, max: 100, step: BRIGHTNESS_STEP, unit: "%" }
+            : null
+    );
+}
+
+/** What a knob push sends a device that is on or off: the other one. */
+function pushed(options: Record<string, unknown>, on: boolean | undefined) {
+    return { deviceId: options.deviceId, action: on ? "turn-off" : "turn-on" };
+}
+
+/** The devices whose row has what `has` reads, for a dial's picker. */
+function devicesWith(has: (device: DialRow) => unknown) {
+    return (structured: unknown) => {
+        const parsed = dialRows.safeParse(structured);
+        if (!parsed.success) return [];
+        return parsed.data.devices
+            .filter((device) => has(device))
+            .map((device) => ({ value: (device as DialRow & { id: string }).id, label: device.name }));
+    };
+}
+
+const dialField = (has: (device: DialRow) => unknown) => ({
+    name: "deviceId",
+    type: "choice" as const,
+    label: { "en-US": "Device", "es-ES": "Dispositivo" },
+    required: true,
+    choices: { tool: "places_devices", input: {}, pick: devicesWith(has) }
+});
+
+const dialOptions = z.object({ deviceId: z.string().uuid(), level: z.number().min(0).max(20000).default(0) });
+
+const readStored = { tool: "places_devices", input: (options: Record<string, unknown>) => ({ deviceId: options.deviceId, stored: true }) };
+
+/** The group a dial holds, as a state with its brightness. */
+function groupLevelState(structured: unknown, locale: Locale, options?: Record<string, unknown>): DeckState {
+    const state = groupState(structured, locale, options);
+    const parsed = z
+        .object({
+            groups: z.array(
+                z
+                    .object({
+                        id: z.string(),
+                        name: z.string(),
+                        state: z.string(),
+                        light: z.object({ brightness: z.object({ level: z.number().nullable() }).nullish() }).nullish()
+                    })
+                    .passthrough()
+            )
+        })
+        .safeParse(structured);
+    const group = parsed.success ? parsed.data.groups.find((each) => each.id === options?.group) : undefined;
+    if (!group?.light?.brightness || state.tone === "bad") return state;
+    const level = group.light.brightness.level;
+    return {
+        ...state,
+        ...(level === null ? {} : { value: `${level}%` }),
+        level: { name: group.name, value: level, min: 1, max: 100, step: BRIGHTNESS_STEP, unit: "%", off: group.state === "off" }
+    };
+}
+
+/** The other numbers a knob can move: a TV's volume, a humidifier's aim, a
+ *  bulb's warmth and a light group's brightness. */
+function levelDials(): AppDeckAction[] {
+    return [
+        {
+            id: "places.volume",
+            kind: "dial",
+            area: "places",
+            icon: "volume-2",
+            label: { "en-US": "TV volume", "es-ES": "Volumen de la tele" },
+            scope: "home.control",
+            dial: { min: 0, max: 100, step: 1 },
+            options: dialOptions,
+            fields: [dialField((device) => device.volume && device.kind !== "speaker")],
+            // A TV takes no volume number, only its remote's keys: the target
+            // is reached by pressing up or down that many times.
+            run: {
+                tool: "places_device_control",
+                input: (options, press) => {
+                    if (press.push) return { deviceId: options.deviceId, action: "press", key: "mute", wait: false };
+                    const current = press.current?.level?.value;
+                    if (typeof current !== "number") return null;
+                    const change = Math.round(Number(options.level)) - current;
+                    if (change === 0) return null;
+                    return {
+                        deviceId: options.deviceId,
+                        action: "press",
+                        key: change > 0 ? "volume_up" : "volume_down",
+                        times: Math.min(TV_PRESS_MAX, Math.abs(change))
+                    };
+                }
+            },
+            read: {
+                ...readStored,
+                pick: (structured, locale) =>
+                    dialState(structured, locale, (device) =>
+                        device.volume ? { value: device.volume.level, min: 0, max: device.volume.max, step: 1, unit: "" } : null
+                    )
+            }
+        },
+        {
+            id: "places.speaker-volume",
+            kind: "dial",
+            area: "places",
+            icon: "volume-2",
+            label: { "en-US": "Speaker volume", "es-ES": "Volumen del altavoz" },
+            scope: "home.control",
+            dial: { min: 0, max: 100, step: 1 },
+            options: dialOptions,
+            fields: [dialField((device) => device.volume && device.kind === "speaker")],
+            // A speaker or soundbar takes the number itself; a press mutes it or brings the sound back.
+            run: {
+                tool: "places_device_control",
+                input: (options, press) => {
+                    const level = press.current?.level;
+                    if (press.push)
+                        return { deviceId: options.deviceId, action: "set-option", property: "muted", value: level?.off !== true };
+                    const max = typeof level?.max === "number" ? level.max : 100;
+                    const value = Math.min(max, Math.max(0, Math.round(Number(options.level))));
+                    if (value === level?.value) return null;
+                    return { deviceId: options.deviceId, action: "set-option", property: "volume", value };
+                }
+            },
+            read: {
+                ...readStored,
+                pick: (structured, locale) =>
+                    dialState(structured, locale, (device) =>
+                        device.volume ? { value: device.volume.level, min: 0, max: device.volume.max, step: 1, unit: "" } : null
+                    )
+            }
+        },
+        {
+            id: "places.humidity",
+            kind: "dial",
+            area: "places",
+            icon: "droplet",
+            label: { "en-US": "Target humidity", "es-ES": "Humedad deseada" },
+            scope: "home.control",
+            dial: { min: 30, max: 80, step: 5 },
+            options: dialOptions,
+            fields: [dialField((device) => device.air?.humidity)],
+            run: {
+                tool: "places_device_control",
+                input: (options, press) =>
+                    press.push
+                        ? pushed(options, press.current?.on)
+                        : { deviceId: options.deviceId, action: "set-humidity", target: Number(options.level) }
+            },
+            read: {
+                ...readStored,
+                pick: (structured, locale) =>
+                    dialState(structured, locale, (device) => {
+                        const humidity = device.air?.humidity;
+                        return humidity
+                            ? { value: humidity.target, min: humidity.min, max: humidity.max, step: humidity.step, unit: "%" }
+                            : null;
+                    })
+            }
+        },
+        {
+            id: "places.light-warmth",
+            kind: "dial",
+            area: "places",
+            icon: "sun",
+            label: { "en-US": "Light warmth (knob)", "es-ES": "Tono de una luz (rueda)" },
+            scope: "home.control",
+            dial: { min: 2000, max: 6500, step: KELVIN_STEP },
+            options: dialOptions,
+            fields: [dialField((device) => device.light?.temperature)],
+            run: {
+                tool: "places_device_control",
+                input: (options, press) =>
+                    press.push
+                        ? pushed(options, press.current?.on)
+                        : { deviceId: options.deviceId, action: "set-color-temp", kelvin: Math.round(Number(options.level)) }
+            },
+            read: {
+                ...readStored,
+                pick: (structured, locale) =>
+                    dialState(structured, locale, (device) => {
+                        const white = device.light?.temperature;
+                        return white ? { value: white.kelvin, min: white.min, max: white.max, step: KELVIN_STEP, unit: "" } : null;
+                    })
+            }
+        },
+        {
+            id: "places.group-brightness",
+            kind: "dial",
+            area: "places",
+            icon: "sun",
+            label: { "en-US": "Light group brightness", "es-ES": "Brillo de un grupo de luces" },
+            scope: "home.control",
+            dial: { min: 1, max: 100, step: BRIGHTNESS_STEP },
+            options: z.object({ group: z.string().uuid(), level: z.number().min(1).max(100).default(50) }),
+            fields: [
+                {
+                    name: "group",
+                    type: "choice",
+                    label: { "en-US": "Light group", "es-ES": "Grupo de luces" },
+                    required: true,
+                    choices: { tool: "places_light_groups", input: {}, pick: groupChoices }
+                }
+            ],
+            run: {
+                tool: "places_light_group_control",
+                input: (options, press) =>
+                    press.push
+                        ? { group: options.group, action: press.current?.level?.off ? "turn-on" : "turn-off" }
+                        : { group: options.group, action: "set-brightness", level: Math.round(Number(options.level)) }
+            },
+            read: { tool: "places_light_groups", input: () => ({}), pick: groupLevelState }
+        }
+    ];
 }
 
 /** The plain commands a device takes with nothing more to say. `dump` - all
@@ -1022,18 +1302,22 @@ function everyPlacesAction(): AppDeckAction[] {
             fields: [deviceField("set-brightness")],
             run: {
                 tool: "places_device_control",
-                input: (options) => ({
-                    deviceId: options.deviceId,
-                    action: "set-brightness",
-                    level: options.level
-                })
+                input: (options, press) =>
+                    press.push
+                        ? pushed(options, press.current?.on)
+                        : {
+                              deviceId: options.deviceId,
+                              action: "set-brightness",
+                              level: options.level
+                          }
             },
             read: {
                 tool: "places_devices",
                 input: (options) => ({ deviceId: options.deviceId, stored: true }),
-                pick: deviceState
+                pick: brightnessState
             }
         },
+        ...levelDials(),
         {
             id: "places.light-white",
             kind: "run",

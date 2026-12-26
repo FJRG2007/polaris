@@ -11,7 +11,7 @@
 
 import { z } from "zod";
 import { discordActionSchema } from "@/shared/discord";
-import { pluginActionRefSchema, PLUGIN_STATUS_CODE, type PluginPermission, type PluginSettingValue, type UsbDevice } from "@polaris/core/device-plugins";
+import { DIAL_MAX_TICKS, pluginActionRefSchema, PLUGIN_STATUS_CODE, type PluginPermission, type PluginSettingValue, type UsbDevice } from "@polaris/core/device-plugins";
 
 /** The methods a plugin may call, and the permission each one needs (null: none). */
 export const PLUGIN_METHODS = {
@@ -19,6 +19,12 @@ export const PLUGIN_METHODS = {
     "polaris.action": "polaris-actions",
     /** The calls and media playing now, for a display. */
     "polaris.state": "polaris-actions",
+    /**
+     * Turn or push a knob that is set to a Polaris device. The plugin names its
+     * own setting only; which device that is comes from the saved settings, so
+     * a plugin reaches nothing the person did not choose.
+     */
+    "polaris.dial": "polaris-actions",
     /** Its own settings as the person left them. */
     "settings.get": null,
     /**
@@ -103,6 +109,7 @@ export const PLUGIN_PARAMS = {
     /** A call action, or `custom:<id>` / `launcher:<entry>`: the host looks up what it does, the plugin never knows. */
     "polaris.action": z.object({ action: pluginActionRefSchema }),
     "polaris.state": z.undefined(),
+    "polaris.dial": z.object({ setting: z.string().regex(/^dial[1-4](@[0-9]{1,2})?$/), ticks: z.number().int().min(-DIAL_MAX_TICKS).max(DIAL_MAX_TICKS), push: z.boolean().optional() }),
     "settings.get": z.undefined(),
     "system.launchOfficial": z.undefined(),
     "discord.run": z.object({ action: discordActionSchema }),

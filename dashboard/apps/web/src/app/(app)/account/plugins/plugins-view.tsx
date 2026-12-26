@@ -101,6 +101,7 @@ import {
 } from "@/lib/device-plugins-client";
 import { pageIsDark } from "@/lib/page-theme";
 import { OfficialSoftware } from "./official-software";
+import { DialPicker } from "./dial-picker";
 import { PluginProfiles } from "./plugin-profiles";
 import { DiscordConnection } from "./discord-connection";
 import { PluginActions, PluginOwnActionsContext, useDeviceActionOptions } from "./plugin-actions";
@@ -1034,6 +1035,17 @@ function SettingControl({
             );
             break;
         case "text":
+            if (setting.picker === "polarisDial") {
+                control = (
+                    <DialPicker
+                        value={typeof value === "string" ? value : setting.default}
+                        label={label}
+                        onChange={onChange}
+                        className={width}
+                    />
+                );
+                break;
+            }
             control = (
                 <TextSettingControl
                     setting={setting}

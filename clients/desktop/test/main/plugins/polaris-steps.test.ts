@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sendPolarisStep, STEP_ROUTE, STEP_WORDS, type PolarisStepDeps } from "@/main/plugins/polaris-steps";
+import { DIAL_ROUTE, sendPolarisDial, sendPolarisStep, STEP_ROUTE, STEP_WORDS, type PolarisStepDeps } from "@/main/plugins/polaris-steps";
 
 const step = { kind: "action" as const, action: "chat.send", options: { text: "hi" }, label: "" };
 
@@ -41,5 +41,26 @@ describe("sending a Polaris step", () => {
         expect(await sendPolarisStep(step, deps(new Response("", { status: 502 })))).toBe(STEP_WORDS.status(502));
         // A 200 that is not a yes is not taken for one.
         expect(await sendPolarisStep(step, deps(new Response("<html>sign in</html>", { status: 200 })))).toBe(STEP_WORDS.status(200));
+    });
+});
+
+describe("turning a knob on a Polaris device", () => {
+    const target = "places.climate:deviceId=abc";
+
+    it("sends the device saved in the settings and answers its reading", async () => {
+        const fake = deps(json({ ok: true, value: 22 }));
+        expect(await sendPolarisDial(target, 3, false, fake)).toEqual({ ok: true, value: 22 });
+        expect(fake.sent[0]!.url).toBe(`https://polaris.example${DIAL_ROUTE}`);
+        expect(JSON.parse(String(fake.sent[0]!.init.body))).toEqual({ action: "places.climate", options: { deviceId: "abc" }, ticks: 3 });
+    });
+
+    it("sends nothing for a setting that names no device", async () => {
+        const fake = deps(json({ ok: true }));
+        for (const value of ["", "places.climate", "places.climate:=a", undefined]) expect(await sendPolarisDial(value, 1, false, fake)).toEqual({ ok: false, message: STEP_WORDS.noDevice });
+        expect(fake.sent).toHaveLength(0);
+    });
+
+    it("says to update a Polaris without the route", async () => {
+        expect(await sendPolarisDial(target, 1, false, deps(new Response("no", { status: 404 })))).toEqual({ ok: false, message: STEP_WORDS.outdated });
     });
 });

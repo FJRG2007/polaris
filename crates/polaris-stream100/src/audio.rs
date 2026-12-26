@@ -61,6 +61,9 @@ pub enum Target {
     Apps { apps: Vec<String> },
     /// The default output device as a whole.
     Output,
+    /// A value in Polaris (a TV's volume, a thermostat): the plugin's to read
+    /// and set; here it follows no audio.
+    Device,
     /// Nothing.
     None,
 }
@@ -461,7 +464,7 @@ pub fn resolve_with<'a>(
 ) -> Option<Vec<&'a str>> {
     match target {
         Target::Output => None,
-        Target::None => Some(Vec::new()),
+        Target::None | Target::Device => Some(Vec::new()),
         Target::Program { program } => {
             let wanted = program_key(program);
             Some(

@@ -152,8 +152,10 @@ async function act(
                 throw new DriverError("Say which key to press or which app to open.", "refused");
             if (parsed.data.action === "launch")
                 await host.tvControl.tvLaunch(target, parsed.data.app);
-            else if ("key" in parsed.data) await host.tvControl.tvPress(target, parsed.data.key);
-            else if ("voice" in parsed.data || "audio" in parsed.data) {
+            else if ("key" in parsed.data) {
+                for (let press = 0; press < (parsed.data.times ?? 1); press += 1)
+                    await host.tvControl.tvPress(target, parsed.data.key);
+            } else if ("voice" in parsed.data || "audio" in parsed.data) {
                 const voice = (host.tvControl as { tvVoice?: typeof host.tvControl.tvVoice })
                     .tvVoice;
                 if (!voice) throw new DriverError("Update Polaris to talk to a TV.", "refused");
