@@ -468,6 +468,7 @@
         "always": "always"
     },
     "callRoom": {
+        "connecting": "Connecting...",
         "lock": {
             "pending": "Securing",
             "pendingHint": "Setting up end-to-end encryption for this call.",

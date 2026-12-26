@@ -79,6 +79,9 @@ export interface CallDevice {
 
 export interface CallState {
     readonly meeting: MeetingView | null;
+    /** Seats the call server saw leave that the roster still lists. Not drawn:
+     *  their leaving was already announced - see `call-arrivals`. */
+    readonly departed: ReadonlySet<string>;
     readonly participantId: string | null;
     /** End-to-end encryption of this call's media: `off` only on a stage. */
     readonly lock: CallLock;

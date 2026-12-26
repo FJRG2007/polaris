@@ -278,7 +278,7 @@ jobs:
       - name: Seed the accounts and conversations
         run: node apps/web/test/e2e/chat-e2ee/seed.mjs
 
-      # calls.e2e.ts: a real media server for an encrypted call between devices.
+      # calls.e2e.ts and call-join.e2e.ts: a real media server for the calls between devices.
       # The same version the stack ships (dashboard/docker/docker-compose.yml),
       # checked against the release's own digest; dev mode's fixed keys only
       # ever sign for this throwaway runner.

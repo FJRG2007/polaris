@@ -50,6 +50,7 @@ function callWith(over: Record<string, unknown> = {}): CallState {
         remote: new Map(),
         states: new Map(),
         speaking: new Set(),
+        departed: new Set(),
         reactions: [],
         hands: [],
         audioMembers: [],
@@ -153,4 +154,18 @@ describe("the speaking ring", () => {
             expect(doubled()).toEqual([]);
         });
     }
+});
+
+describe("somebody the call server saw leave", () => {
+    // The "left" notice is said the moment the call server drops them, while the
+    // roster lists their seat until it is swept: the tile goes with the notice.
+    it("is not drawn while the roster still lists them", () => {
+        room("channel", { departed: new Set(["p-two"]) });
+        expect(screen.queryAllByText("Person Two")).toHaveLength(0);
+    });
+
+    it("is drawn again once they are back", () => {
+        room("channel", { departed: new Set() });
+        expect(screen.queryAllByText("Person Two").length).toBeGreaterThan(0);
+    });
 });

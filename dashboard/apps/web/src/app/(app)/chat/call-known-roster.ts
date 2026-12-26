@@ -31,6 +31,37 @@ export function noteCallPeople(
 }
 
 /**
+ * Add whoever is ringing to what is known of a call. The ring card names them
+ * before any read of the conversation has, so answering draws them at once.
+ */
+export function noteCaller(
+    channelId: string,
+    meetingId: string,
+    caller: { readonly userId: string; readonly name: string }
+): void {
+    const entry = known.get(channelId);
+    const same = entry && (entry.meetingId === null || entry.meetingId === meetingId);
+    const people = same ? entry.people : [];
+    if (people.some((person) => person.userId === caller.userId)) return;
+    known.set(channelId, {
+        meetingId,
+        people: [
+            ...people,
+            {
+                id: `ringing:${caller.userId}`,
+                userId: caller.userId,
+                name: caller.name,
+                muted: false,
+                deafened: false,
+                streaming: false,
+                serverMuted: false,
+                serverDeafened: false
+            }
+        ]
+    });
+}
+
+/**
  * The roster to draw until the real one arrives, or null when nothing is known.
  *
  * The reader's own seat is left out: their tile is drawn anyway, and before the

@@ -412,7 +412,13 @@ type CallTicket = Awaited<ReturnType<typeof actions.callTokenAction>>;
 
 export function useSfuCall(
     meetingId: string | null,
-    options?: { video?: boolean; channelId?: string; viewerId?: string }
+    options?: {
+        video?: boolean;
+        channelId?: string;
+        viewerId?: string;
+        /** A call still being joined: nothing is opened, only drawn. */
+        pendingMeetingId?: string | null;
+    }
 ): CallState {
     const t = useTranslations("chat");
     const words = useRef(t);
@@ -1738,6 +1744,18 @@ export function useSfuCall(
      * walking in together read as one line rather than a stack of them.
      */
     const presence = useRef<arrivals.Presence | null>(null);
+    // Seats the call server saw leave that the roster still lists: drawn as
+    // gone at once, the moment their leaving is announced, rather than when the
+    // seat is swept minutes later - see `call-arrivals`.
+    const [departed, setDeparted] = useState<ReadonlySet<string>>(() => new Set());
+    const keepDeparted = useCallback((state: arrivals.Presence | null) => {
+        const next = state?.departed ?? new Map<string, string>();
+        setDeparted((current) =>
+            current.size === next.size && [...next.keys()].every((id) => current.has(id))
+                ? current
+                : new Set(next.keys())
+        );
+    }, []);
     const batch = useRef<{
         joined: string[];
         left: string[];
@@ -1746,6 +1764,7 @@ export function useSfuCall(
     const announceChange = useCallback(
         (change: arrivals.PresenceChange) => {
             presence.current = change.state;
+            keepDeparted(change.state);
             if (change.joined.length === 0 && change.left.length === 0) return;
             if (batch.current) {
                 batch.current.joined.push(...change.joined);
@@ -1771,7 +1790,7 @@ export function useSfuCall(
             };
             batch.current = held;
         },
-        [sound]
+        [sound, keepDeparted]
     );
     useEffect(
         () => () => {
@@ -5156,10 +5175,12 @@ export function useSfuCall(
         if (!meeting || meeting.ended || !inside) {
             presence.current = null;
             rosterOf.current = null;
+            keepDeparted(null);
             return;
         }
         if (!presence.current || rosterOf.current !== meeting.id) {
             presence.current = arrivals.startPresence(inside);
+            keepDeparted(null);
             rosterOf.current = meeting.id;
             // Connected before the roster came: the call server's word on who
             // is already here is in, so only the rest are left to announce.
@@ -5176,7 +5197,7 @@ export function useSfuCall(
             return;
         }
         announceChange(arrivals.fromRoster(presence.current, inside, self));
-    }, [meeting, announceChange, sound]);
+    }, [meeting, announceChange, sound, keepDeparted]);
 
     /** Tell the room whose screens are on this browser's stage - see
      *  `viewersSeen`. This browser's own screen is never one of them. */
@@ -5297,16 +5318,15 @@ export function useSfuCall(
     // handed out: the hook's own bookkeeping waits for the real roster.
     const channelId = options?.channelId;
     const viewerId = options?.viewerId;
+    const drawnId = meetingId ?? options?.pendingMeetingId ?? null;
     const expected = useMemo(
-        () =>
-            meetingId && channelId && viewerId
-                ? knownMeeting(meetingId, channelId, viewerId)
-                : null,
-        [meetingId, channelId, viewerId]
+        () => (drawnId && channelId && viewerId ? knownMeeting(drawnId, channelId, viewerId) : null),
+        [drawnId, channelId, viewerId]
     );
 
     return {
-        meeting: meeting && meeting.id === meetingId ? meeting : (expected ?? meeting),
+        meeting: meeting && meeting.id === drawnId ? meeting : (expected ?? meeting),
+        departed,
         participantId,
         lock,
         localStream,

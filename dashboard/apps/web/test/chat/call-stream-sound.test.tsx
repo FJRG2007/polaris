@@ -44,6 +44,7 @@ function call(): CallState {
         screens: new Map([["p-bo", film]]),
         states: new Map(),
         speaking: new Set(),
+        departed: new Set(),
         deafened: false,
         audioRole: null
     } as unknown as CallState;

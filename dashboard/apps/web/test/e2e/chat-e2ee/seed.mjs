@@ -30,6 +30,7 @@
  *   tom       drive-large.e2e.ts: Tom uploads a multi-GB file to his encrypted Drive and downloads it
  *   uma/ted   desktop.e2e.ts: Uma in the desktop app, Ted on a computer's browser and his phone
  *   abe/bea   native-app.e2e.ts: Abe in the Android app on an emulator, Bea in a browser
+ *   gia/huw/quin  call-join.e2e.ts: a one-to-one call answered, and a third joining a group call
  *
  * Fixture data only. Reads POLARIS_* from the environment and E2E_PASSWORD for
  * every account; writes the ids to E2E_SEED_FILE.
@@ -86,7 +87,10 @@ const PEOPLE = [
     { key: "uma", name: "Uma", admin: false },
     { key: "ted", name: "Ted", admin: false },
     { key: "abe", name: "Abe", admin: false },
-    { key: "bea", name: "Bea", admin: false }
+    { key: "bea", name: "Bea", admin: false },
+    { key: "gia", name: "Gia", admin: false },
+    { key: "huw", name: "Huw", admin: false },
+    { key: "quin", name: "Quin", admin: false }
 ];
 
 const auth = createAuth();
@@ -175,7 +179,10 @@ const channels = {
     call: await directMessage(ids.cal, ids.dan),
     edits: await directMessage(ids.eva, ids.hal),
     desktop: await directMessage(ids.uma, ids.ted),
-    native: await directMessage(ids.abe, ids.bea)
+    native: await directMessage(ids.abe, ids.bea),
+    // call-join.e2e.ts: a one-to-one call answered, and a group call joined.
+    joinDirect: await directMessage(ids.gia, ids.huw),
+    joinGroup: await group("Join group", ids.gia, [ids.huw, ids.quin])
 };
 
 // Cal and Dan are friends: a one-to-one call rings only someone whose "who can
@@ -222,6 +229,12 @@ const settings = {
         secondFactorRiskAccepted: { by: "chat-e2ee seed", at: new Date().toISOString() }
     })
 };
+// call-join.e2e.ts rings Huw from Gia, who are not friends: ringing starts at
+// friends by default, so Huw lets anybody call him.
+for (const userId of [ids.huw, ids.quin]) {
+    await prisma.userPrivacy.upsert({ where: { userId }, create: { userId, calls: "everyone" }, update: { calls: "everyone" } });
+}
+
 for (const [key, value] of Object.entries(settings)) {
     await prisma.setting.upsert({ where: { key }, create: { key, value, scope: "global" }, update: { value } });
 }

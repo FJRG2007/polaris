@@ -69,6 +69,7 @@ function callWith(over: Record<string, unknown> = {}): CallState {
         remote: new Map(),
         states: new Map(),
         speaking: new Set(),
+        departed: new Set(),
         reactions: [],
         hands: [],
         audioMembers: [],
