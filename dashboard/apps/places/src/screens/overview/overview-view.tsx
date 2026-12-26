@@ -21,6 +21,7 @@ import Link from "next/link";
 import * as actions from "./actions";
 import type { ReactNode } from "react";
 import { usePlacesT } from "../use-places-t";
+import { SceneStrip } from "../scenes/scene-strip";
 import * as overview from "../../lib/overview";
 import { kindLabel } from "../detection-label";
 import type { LucideIcon } from "lucide-react";
@@ -183,6 +184,7 @@ export function OverviewView({
 
     return (
         <div className="flex flex-col gap-6">
+            {resident ? <SceneStrip placeId={placeId} cacheKey={placeId} /> : null}
             {error ? (
                 <p
                     role="alert"
