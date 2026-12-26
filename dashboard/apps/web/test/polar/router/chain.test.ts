@@ -804,3 +804,37 @@ describe("a refusal that does not pass by itself", () => {
         expect(refused.doGenerate).toHaveBeenCalledOnce();
     });
 });
+
+describe("a call too long for a model's window", () => {
+    const OVERFLOW = refusal(400, {
+        message:
+            "This model's maximum context length is 32768 tokens. However, your prompt contains 123232 input tokens.",
+        type: "BadRequestError",
+        param: "input_tokens"
+    });
+    const long = {
+        prompt: [{ role: "user", content: [{ type: "text", text: "x".repeat(40_000) }] }]
+    } as never;
+
+    it("goes to a model with a larger window instead of ending the turn", async () => {
+        const small = fakeModel("qwen", () => Promise.reject(OVERFLOW));
+        const large = fakeModel("large", async () => "answered");
+        const answer = await generate(
+            routeMiddleware([step(small, "mistral"), step(large, "other")], noWait),
+            long
+        );
+        expect(answer).toBe("answered");
+        expect(coolingOf({ provider: "mistral", model: "qwen" }, false)).toBeNull();
+    });
+
+    it("skips that model for a longer call later in the turn, and still asks it for a shorter one", async () => {
+        const small = fakeModel("qwen", () => Promise.reject(OVERFLOW));
+        const large = fakeModel("large", async () => "answered");
+        const middleware = routeMiddleware([step(small, "mistral"), step(large, "other")], noWait);
+        await generate(middleware, long);
+        await generate(middleware, long);
+        expect(small.doGenerate).toHaveBeenCalledOnce();
+        await generate(middleware, params);
+        expect(small.doGenerate).toHaveBeenCalledTimes(2);
+    });
+});

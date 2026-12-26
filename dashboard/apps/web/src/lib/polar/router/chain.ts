@@ -48,6 +48,7 @@ import {
     type FailureKind,
     type ProviderFailure
 } from "@/lib/polar/provider-failure";
+import { isContextOverflow } from "@/lib/polar/native/model-wire";
 import { isPlanProvider } from "@/lib/polar/chatgpt-plan/accounts";
 import { OUT_OF_CREDITS_REASON } from "@/lib/agents/out-of-credits";
 import { coolingOf, limitedUntil, noteAnswered, noteRefusal, retryAfterMs } from "@/lib/polar/router/health";
@@ -574,6 +575,9 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
         return hooks.handoffNote(from);
     };
 
+    // The smallest call each step said was too long for its window, this
+    // turn: a later, longer call skips it instead of being refused again.
+    const overflowed = new Map<number, number>();
     /** A step refused: remembered, logged with what the provider said, and
      *  reported, before the next step is tried. */
     const refused = (index: number, failure: ProviderFailure, error: unknown) => {
@@ -695,8 +699,11 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
         // for: only one Polar chose is passed over for its window.
         let tokens: number | null = null;
         const tooSmall: number[] = [];
-        const holds = (index: number): boolean =>
-            (index === 0 && !hooks.firstYields) || holdsCall(steps[index]!, (tokens ??= callTokens(params)));
+        const holds = (index: number): boolean => {
+            const asked = (tokens ??= callTokens(params));
+            if ((overflowed.get(index) ?? Number.POSITIVE_INFINITY) <= asked) return false;
+            return (index === 0 && !hooks.firstYields) || holdsCall(steps[index]!, asked);
+        };
         const fits = (index: number, ignoreWindow = false): boolean => {
             const step = steps[index]!;
             if (ruledOut(ruled, step)) return false;
@@ -749,6 +756,17 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
                     if (signal?.aborted) throw error;
                     const failure = classifyProviderFailure(error);
                     const { kind } = failure;
+                    if (isContextOverflow(error)) {
+                        // Too long for this model's window, which the catalog
+                        // did not know: a model with a larger one takes the
+                        // call. The model is not cooled down - it is the
+                        // call's size, not the model, that failed.
+                        const asked = (tokens ??= callTokens(params));
+                        overflowed.set(index, Math.min(overflowed.get(index) ?? asked, asked));
+                        console.warn(refusalLogLine(step.provider, step.modelId, failure, error));
+                        lastError ??= error;
+                        return null;
+                    }
                     if (!routes(failure)) {
                         // The first step to refuse the call that way ends it:
                         // the call itself is what is wrong. A stand-in asked

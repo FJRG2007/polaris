@@ -34,3 +34,9 @@ export const ACTING_TOOLS: ReadonlySet<string> = new Set([
     "places_camera_privacy_set",
     "automations_run"
 ]);
+
+/** Not sent on such a turn either: a search across every app answered a
+ *  "cinema mode" request with mail and tasks about the kitchen, read into the
+ *  conversation for nothing. The devices and automations tools above are
+ *  what such a turn reads. */
+export const SEARCH_TOOLS: ReadonlySet<string> = new Set(["polaris_search"]);
