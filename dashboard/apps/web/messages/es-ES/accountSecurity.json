@@ -532,6 +532,7 @@
         "plainHttp": "Esta dirección se sirve por HTTP sin cifrar, y los navegadores solo crean llaves de acceso por HTTPS. Abre Polaris en {host} por HTTPS para añadir una.",
         "noneHere": "Ninguna funciona en {host}. Añade una para iniciar sesión aquí con tu dispositivo.",
         "namePlaceholder": "Nombre del equipo",
+        "fallbackName": "Passkey",
         "nameLabel": "Nombre",
         "add": "Añadir passkey",
         "confirmTitle": "Añadir passkey",

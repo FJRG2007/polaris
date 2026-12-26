@@ -23,6 +23,7 @@ import { keyProblem } from "./key-problem";
 import { authClient, signOut } from "@/lib/auth-client";
 import { useEffect, useState, type FormEvent } from "react";
 import { rememberLocalPasskey } from "@/lib/local-passkeys";
+import { usePasskeyNameGuess } from "@/components/use-passkey-name-guess";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { PASSKEY_NAME_MAX, passkeyRelyingPartyId } from "@polaris/core";
 import { passkeyProblem } from "@/app/(app)/account/security/known-sentences";
@@ -66,7 +67,9 @@ export function SecurityKeyView({
     const [supported, setSupported] = useState<boolean | null>(null);
     const [place, setPlace] = useState<PasskeyHost | null>(null);
     const [allow, setAllow] = useState(keys);
-    const [label, setLabel] = useState("");
+    // Null while untouched: the field then shows the guess, and the server names the key.
+    const [label, setLabel] = useState<string | null>(null);
+    const guess = usePasskeyNameGuess();
     const [busy, setBusy] = useState(false);
     const [protecting, setProtecting] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -86,8 +89,8 @@ export function SecurityKeyView({
         void settlePasskeyHost().then(setPlace);
     }, []);
 
-    const trimmed = label.trim();
-    const taken = names.some((existing) => existing.trim().toLowerCase() === trimmed.toLowerCase());
+    const trimmed = label !== null && label.trim() !== guess ? label.trim() : "";
+    const taken = trimmed !== "" && names.some((existing) => existing.trim().toLowerCase() === trimmed.toLowerCase());
 
     async function signIn() {
         setBusy(true);
@@ -105,7 +108,7 @@ export function SecurityKeyView({
 
     async function register(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        if (!trimmed || taken) return;
+        if (taken) return;
         const password = String(new FormData(event.currentTarget).get("password") ?? "");
         setBusy(true);
         setProtecting(false);
@@ -119,7 +122,7 @@ export function SecurityKeyView({
             return;
         }
         const result = await authClient.passkey.addPasskey({
-            name: trimmed,
+            name: trimmed || undefined,
             returnWebAuthnResponse: true
         });
         setBusy(false);
@@ -210,7 +213,7 @@ export function SecurityKeyView({
                             <label className="flex flex-col gap-1 text-sm">
                                 {t("securityKey.name")}
                                 <Input
-                                    value={label}
+                                    value={label ?? guess}
                                     maxLength={PASSKEY_NAME_MAX}
                                     placeholder={t("securityKey.namePlaceholder")}
                                     aria-invalid={taken || undefined}
@@ -229,7 +232,7 @@ export function SecurityKeyView({
                             <Button
                                 type="submit"
                                 disabled={busy || supported !== true}
-                                aria-disabled={!trimmed || taken}
+                                aria-disabled={taken || undefined}
                             >
                                 {busy ? (
                                     <SlowSubmitLabel

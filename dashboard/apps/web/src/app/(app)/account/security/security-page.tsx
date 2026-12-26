@@ -16,6 +16,7 @@
 
 import { passkeysPage } from "@/lib/account-lists/passkeys";
 import { passkeySummaryOf } from "@/lib/passkey-directory";
+import { backfillPasskeyNames } from "@/lib/passkey-naming";
 import { PASSKEY_FILTER_ALL, passkeyListSchema } from "@/lib/account-lists/filters";
 import { cn, settingType } from "@polaris/ui";
 import { loadTwoFactorPolicy } from "@/lib/two-factor-policy-store";
@@ -118,6 +119,12 @@ const HEADINGS = {
 
 export async function SecurityPage({ part }: { part: SecurityPart }) {
     const user = await requireUser();
+    // Before the list is read, so a row stored without a name is listed with one.
+    if (part === "passkeys") {
+        await backfillPasskeyNames(user.id).catch((error: unknown) =>
+            console.error("passkey names not filled in:", error)
+        );
+    }
     const [
         settings,
         questions,

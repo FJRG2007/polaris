@@ -532,6 +532,7 @@
         "plainHttp": "This address is served over plain HTTP, and browsers only create passkeys over HTTPS. Open Polaris on {host} over HTTPS to add one.",
         "noneHere": "None of these work on {host}. Add one to sign in here with your device.",
         "namePlaceholder": "Name this device",
+        "fallbackName": "Passkey",
         "nameLabel": "Passkey name",
         "add": "Add passkey",
         "confirmTitle": "Add passkey",

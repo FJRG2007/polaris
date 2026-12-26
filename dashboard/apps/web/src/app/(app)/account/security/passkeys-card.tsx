@@ -15,15 +15,17 @@
  * added anywhere it is reachable; the table names the address on each one and
  * says when the address in hand cannot hold a passkey at all.
  *
- * A name is required, and required to be unlike the others. When somebody comes
- * to remove a credential they do not recognize, the name is the only handle they
- * have on it - three rows reading "Unnamed passkey" is a list nobody can act on.
+ * Naming is optional: the field opens on a guess from the browser and system, and
+ * left at that the server names the passkey from the authenticator that made it
+ * (`lib/passkey-naming`). A name the person types has to be unlike the others,
+ * because it is the only handle they have on a credential they come to remove.
  * The field says so as it is typed; the server refuses the same thing, because
  * the ceremony is reachable without this screen.
  */
 
 import { useRouter } from "next/navigation";
 import { passkeyProblem } from "./known-sentences";
+import { usePasskeyNameGuess } from "@/components/use-passkey-name-guess";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { authClient } from "@/lib/auth-client";
@@ -116,10 +118,15 @@ export function PasskeysCard({
     const [here, setHere] = useState<Here | null>(null);
     const [place, setPlace] = useState<PasskeyHost | null>(null);
     const relating = place?.relating ?? false;
-    const [name, setName] = useState("");
+    // Null while the person has not touched the field, which then shows the guess.
+    const [typed, setTyped] = useState<string | null>(null);
+    const guess = usePasskeyNameGuess();
+    const name = typed ?? guess;
+    // What they named it themselves; empty leaves the naming to the server.
+    const ownName = typed !== null && typed.trim() !== guess ? typed.trim() : "";
     const [asking, setAsking] = useState(false);
     useResetOnOpen(asking, () => {
-        setName("");
+        setTyped(null);
     });
     const [busy, setBusy] = useState(false);
     const [protecting, setProtecting] = useState(false);
@@ -140,12 +147,13 @@ export function PasskeysCard({
         void settlePasskeyHost().then(setPlace);
     }, []);
 
-    const localProblem = useMemo(() => nameProblem(t, name), [t, name]);
-    const nameKey = asking && name.trim() && !localProblem ? passkeyNameKey(name) : null;
-    const taken = useServerListed(nameKey, () => passkeyNameTakenAction(name));
+    const localProblem = useMemo(() => nameProblem(t, ownName), [t, ownName]);
+    const nameKey =
+        asking && ownName && !localProblem ? passkeyNameKey(ownName) : null;
+    const taken = useServerListed(nameKey, () => passkeyNameTakenAction(ownName));
     const problem = localProblem ?? (taken ? t("passkeys.nameTaken") : null);
     const supported = Boolean(here?.host && here.secure);
-    const canAdd = supported && !lock && name.trim().length > 0 && !problem;
+    const canAdd = supported && !lock && !problem;
     const noneHere =
         supported &&
         summary.total > 0 &&
@@ -162,7 +170,7 @@ export function PasskeysCard({
         setBusy(true);
         setError(null);
         const result = await authClient.passkey.addPasskey({
-            name: name.trim(),
+            name: ownName || undefined,
             returnWebAuthnResponse: true
         });
         setBusy(false);
@@ -176,7 +184,7 @@ export function PasskeysCard({
             result as { webauthn?: { response?: { id: string; authenticatorAttachment?: string } } }
         ).webauthn?.response;
         if (created) rememberLocalPasskey(created);
-        setName("");
+        setTyped(null);
         setAsking(false);
         // The credential was written by the passkey client, so the server is told
         // to log it and alert the account. It has nothing to add to the screen,
@@ -237,7 +245,7 @@ export function PasskeysCard({
                         disabled={!supported || Boolean(lock)}
                         title={lock?.reason}
                         onClick={() => {
-                            setName("");
+                            setTyped(null);
                             setError(null);
                             setAsking(true);
                         }}
@@ -337,7 +345,7 @@ export function PasskeysCard({
                         {/* The name is checked as it is typed against the account's passkeys, so the
                             problem is named before the device raises a prompt that would only fail. */}
                         <label className={cn(settingType.body, "flex flex-col gap-1")}>
-                            {t("passkeys.nameLabel")} *
+                            {t("passkeys.nameLabel")}
                             <Input
                                 value={name}
                                 maxLength={PASSKEY_NAME_MAX}
@@ -345,7 +353,7 @@ export function PasskeysCard({
                                 aria-invalid={problem ? true : undefined}
                                 autoFocus
                                 autoComplete="off"
-                                onChange={(event) => setName(event.target.value)}
+                                onChange={(event) => setTyped(event.target.value)}
                             />
                             {problem ? <span className={settingType.error}>{problem}</span> : null}
                         </label>
