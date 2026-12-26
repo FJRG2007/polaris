@@ -312,12 +312,12 @@ export function accessFor(user: SessionUser): AppAccessInput {
             appId === "analytics" && user.viewingAs?.mode !== "role" && (await analyticsLimit(user))
                 ? ((await analyticsLimit(user))?.size ?? 0) > 0
                 : appId in LENT_SUBJECTS
-                ? user.viewingAs?.mode !== "role" &&
-                  (await import("@/lib/access/grants")).reachesAnySubject(
-                      user.id,
-                      LENT_SUBJECTS[appId]!
-                  )
-                : (await import("@/lib/app-extensions/registry")).appReaches(appId, user.id),
+                  ? user.viewingAs?.mode !== "role" &&
+                    (await import("@/lib/access/grants")).reachesAnySubject(
+                        user.id,
+                        LENT_SUBJECTS[appId]!
+                    )
+                  : (await import("@/lib/app-extensions/registry")).appReaches(appId, user.id),
         reachesSubject: async (subject) => {
             if (user.viewingAs?.mode === "role") return false;
             const limit = subject === "analytics.site" ? await analyticsLimit(user) : null;

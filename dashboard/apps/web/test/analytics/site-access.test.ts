@@ -12,7 +12,13 @@ const REPORT = "0192f0aa-0000-7000-8000-0000000000e1";
 /** The record Polaris's own numbers live under, which a grant on them names. */
 const POLARIS_RECORD = "0192f0aa-0000-7000-8000-0000000000a1";
 
-const state = vi.hoisted(() => ({ limit: null as Map<string, Set<string>> | null, granted: new Map<string, string>(), configures: false, manages: false, operator: false }));
+const state = vi.hoisted(() => ({
+    limit: null as Map<string, Set<string>> | null,
+    granted: new Map<string, string>(),
+    configures: false,
+    manages: false,
+    operator: false
+}));
 const service = vi.hoisted(() => ({
     setAnalyticsSettings: vi.fn(async () => undefined),
     setTrackerEnabled: vi.fn(async () => undefined),
@@ -78,7 +84,9 @@ vi.mock("@/lib/analytics-service", () => ({
     holdsPolarisSite: vi.fn(async (held: ReadonlySet<string>) => held.has(POLARIS_RECORD)),
     ...service
 }));
-vi.mock("@/lib/analytics-recordings", () => ({ resetSiteRecordings: vi.fn(async () => undefined) }));
+vi.mock("@/lib/analytics-recordings", () => ({
+    resetSiteRecordings: vi.fn(async () => undefined)
+}));
 vi.mock("@/lib/analytics-annotations", () => ({ annotationsBetween: async () => [] }));
 vi.mock("@/lib/analytics-reports", () => ({ ...reports, sessionWhere: () => ({}) }));
 vi.mock("@/lib/domain-edge", () => ({ dashboardHosts: async () => ["polaris.test"] }));
@@ -104,11 +112,18 @@ async function writes() {
     return [
         await actions.setTrackerEnabledAction({ ...scope, enabled: true }),
         await actions.rotateTrackerKeyAction(scope),
-        await actions.setSiteRulesAction({ ...scope, rules: { excludedPaths: ["/admin*"], ignoredIps: [] } }),
+        await actions.setSiteRulesAction({
+            ...scope,
+            rules: { excludedPaths: ["/admin*"], ignoredIps: [] }
+        }),
         await actions.resetSiteDataAction(scope),
         await actions.saveAnalyticsReportAction({
             ...scope,
-            report: { kind: "goal", name: "Signed up", definition: { type: "event", value: "signup" } }
+            report: {
+                kind: "goal",
+                name: "Signed up",
+                definition: { type: "event", value: "signup" }
+            }
         }),
         await actions.deleteAnalyticsReportAction({ ...scope, id: REPORT })
     ];
@@ -134,7 +149,9 @@ describe("analytics per-site access", () => {
         ).toEqual({ error: "errors.notYoursToSee" });
         const { GET } = await import("@/app/api/analytics/export/route");
         const response = await GET(
-            new Request(`https://polaris.test/api/analytics/export?scopeType=application&scopeId=${APP}&range=24h`)
+            new Request(
+                `https://polaris.test/api/analytics/export?scopeType=application&scopeId=${APP}&range=24h`
+            )
         );
         expect(response.status).toBe(404);
         expect(reports.funnel).not.toHaveBeenCalled();
@@ -186,23 +203,34 @@ describe("analytics per-site access", () => {
     it("refuses a malformed report or rule set even from an editor", async () => {
         state.granted = new Map([[APP, "edit"]]);
         expect(
-            await actions.runAnalyticsReportAction({ ...scope, range: "24h", request: "{\"kind\":\"funnel\"}" })
+            await actions.runAnalyticsReportAction({
+                ...scope,
+                range: "24h",
+                request: '{"kind":"funnel"}'
+            })
         ).toEqual({ error: "errors.report" });
         expect(
-            await actions.setSiteRulesAction({ ...scope, rules: { excludedPaths: ["no-slash"], ignoredIps: [] } })
+            await actions.setSiteRulesAction({
+                ...scope,
+                rules: { excludedPaths: ["no-slash"], ignoredIps: [] }
+            })
         ).toEqual({ error: "errors.rules" });
         expect(service.setSiteRules).not.toHaveBeenCalled();
     });
 
     it("lists a site shared with somebody", async () => {
         state.granted = new Map([[APP, "edit"]]);
-        expect((await actions.listAnalyticsSitesAction()).sites).toEqual([{ id: APP, label: "shop" }]);
+        expect((await actions.listAnalyticsSitesAction()).sites).toEqual([
+            { id: APP, label: "shop" }
+        ]);
     });
 
     it("lets an operator hand Polaris's own traffic to somebody, who reads it and cannot pass it on", async () => {
         const polaris = { scopeType: "polaris", scopeId: "", range: "24h" };
         state.granted = new Map([[APP, "edit"]]);
-        expect(await actions.getAnalyticsOverviewAction(polaris)).toEqual({ error: "errors.notYoursToSee" });
+        expect(await actions.getAnalyticsOverviewAction(polaris)).toEqual({
+            error: "errors.notYoursToSee"
+        });
 
         state.granted = new Map([[POLARIS_RECORD, "view"]]);
         expect(await actions.getAnalyticsOverviewAction(polaris)).toMatchObject({
@@ -214,14 +242,25 @@ describe("analytics per-site access", () => {
         state.granted = new Map();
         state.operator = true;
         state.manages = true;
-        expect(await actions.getAnalyticsOverviewAction(polaris)).toMatchObject({ level: "own", canShare: true, shared: false });
+        expect(await actions.getAnalyticsOverviewAction(polaris)).toMatchObject({
+            level: "own",
+            canShare: true,
+            shared: false
+        });
     });
 
     it("never lists Polaris's own record as a service", async () => {
-        state.granted = new Map([[POLARIS_RECORD, "view"], [APP, "view"]]);
+        state.granted = new Map([
+            [POLARIS_RECORD, "view"],
+            [APP, "view"]
+        ]);
         const { prisma } = await import("@polaris/db");
-        vi.mocked(prisma.application.findMany).mockResolvedValueOnce([{ id: APP, name: "shop" }] as never);
-        expect((await actions.listAnalyticsSitesAction()).sites).toEqual([{ id: APP, label: "shop" }]);
+        vi.mocked(prisma.application.findMany).mockResolvedValueOnce([
+            { id: APP, name: "shop" }
+        ] as never);
+        expect((await actions.listAnalyticsSitesAction()).sites).toEqual([
+            { id: APP, label: "shop" }
+        ]);
     });
 
     it("exports a site run elsewhere, not only services and Polaris", async () => {
@@ -229,7 +268,9 @@ describe("analytics per-site access", () => {
         const { GET } = await import("@/app/api/analytics/export/route");
         const external = "0192f0aa-0000-7000-8000-0000000000f1:0123456789ab";
         const response = await GET(
-            new Request(`https://polaris.test/api/analytics/export?scopeType=external&scopeId=${external}&range=24h`)
+            new Request(
+                `https://polaris.test/api/analytics/export?scopeType=external&scopeId=${external}&range=24h`
+            )
         );
         // Asked of the site's access like any other, not refused as a malformed request.
         expect(response.status).toBe(404);
@@ -240,8 +281,7 @@ describe("analytics limited to some sites", () => {
     const OTHER = "0192f0aa-0000-7000-8000-0000000000d2";
     const exportUrl = (id: string) =>
         `https://polaris.test/api/analytics/export?scopeType=application&scopeId=${id}&range=24h&format=csv`;
-    const limit = (...features: string[]) =>
-        new Map([[`application:${APP}`, new Set(features)]]);
+    const limit = (...features: string[]) => new Map([[`application:${APP}`, new Set(features)]]);
 
     beforeEach(() => {
         // Everything else would let them in: the limit has to be what refuses.
@@ -259,10 +299,16 @@ describe("analytics limited to some sites", () => {
         });
         const refused = { error: "errors.notYoursToSee" };
         const other = { scopeType: "application", scopeId: OTHER };
-        expect(await actions.getAnalyticsOverviewAction({ ...other, range: "24h" })).toEqual(refused);
+        expect(await actions.getAnalyticsOverviewAction({ ...other, range: "24h" })).toEqual(
+            refused
+        );
         expect(await actions.setTrackerEnabledAction({ ...other, enabled: true })).toEqual(refused);
         expect(
-            await actions.getAnalyticsOverviewAction({ scopeType: "polaris", scopeId: "", range: "24h" })
+            await actions.getAnalyticsOverviewAction({
+                scopeType: "polaris",
+                scopeId: "",
+                range: "24h"
+            })
         ).toEqual(refused);
         for (const result of await writes()) expect(result.error).toBe("errors.notYoursToChange");
         expect(service.setTrackerEnabled).not.toHaveBeenCalled();
@@ -279,7 +325,9 @@ describe("analytics limited to some sites", () => {
         state.limit = limit("view");
         const { prisma } = await import("@polaris/db");
         const { listProjectScopes } = await import("@/lib/deploy-service");
-        expect((await actions.listAnalyticsSitesAction()).sites).toEqual([{ id: APP, label: "shop" }]);
+        expect((await actions.listAnalyticsSitesAction()).sites).toEqual([
+            { id: APP, label: "shop" }
+        ]);
         expect(listProjectScopes).not.toHaveBeenCalled();
         expect(prisma.application.findMany).toHaveBeenCalledWith(
             expect.objectContaining({ where: { id: { in: [APP] } } })

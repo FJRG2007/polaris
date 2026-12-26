@@ -113,7 +113,8 @@ export const SCOPE_HINTS: Readonly<Record<Permission, string>> = {
     "polar.use": "Open Polar and talk to it.",
     "polar.spend": "Run Polar on the deployment's own provider keys instead of your own.",
     "polar.servers": "Pick the models running on this deployment's servers in Polar.",
-    "terminal.control": "Reach your signed-in Polaris Terminals from elsewhere and run their actions.",
+    "terminal.control":
+        "Reach your signed-in Polaris Terminals from elsewhere and run their actions.",
     "chat.meetings": "Create meetings anybody holding the link can join, and host them.",
     "deploy.read": "Inspect apps, deployments, and logs.",
     "deploy.manage": "Deploy, restart, and remove apps.",
@@ -264,13 +265,7 @@ export const SCOPE_GROUPS: readonly ScopeGroup[] = [
     {
         // i18n-ignore said in the reader's words by account/api-keys/scope-picker
         title: "Administration",
-        scopes: [
-            "users.manage",
-            "settings.manage",
-            "system.manage",
-            "inbox.read",
-            "inbox.manage"
-        ],
+        scopes: ["users.manage", "settings.manage", "system.manage", "inbox.read", "inbox.manage"],
         app: "admin"
     }
 ];
@@ -314,7 +309,9 @@ export function scopeLabel(scope: Permission): string {
 
 /** The longer sentence under a scope: the table's, or the one an installed app's manifest gives it. */
 export function scopeHint(scope: Permission): string {
-    return (SCOPE_HINTS as Readonly<Record<string, string>>)[scope] ?? permissionMeta(scope).hint ?? "";
+    return (
+        (SCOPE_HINTS as Readonly<Record<string, string>>)[scope] ?? permissionMeta(scope).hint ?? ""
+    );
 }
 
 /** The area an installed app's own permission is filed under (its name), or null for a built-in one. */

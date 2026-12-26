@@ -145,9 +145,14 @@ describe("a shared Analytics site", () => {
         state.record = { scopeType: "polaris", scopeId: "" };
         await expect(requireMayShare(reader, "analytics.site", RECORD)).rejects.toThrow();
         await expect(requireMayShare(admin, "analytics.site", RECORD)).resolves.toBeUndefined();
-        state.record = { scopeType: "external", scopeId: `0192f0aa-0000-7000-8000-00000000000a:0123456789ab` };
+        state.record = {
+            scopeType: "external",
+            scopeId: `0192f0aa-0000-7000-8000-00000000000a:0123456789ab`
+        };
         await expect(requireMayShare(reader, "analytics.site", RECORD)).rejects.toThrow();
-        const owner = { id: "0192f0aa-0000-7000-8000-00000000000a", isAdmin: false } as Parameters<typeof requireMayShare>[0];
+        const owner = { id: "0192f0aa-0000-7000-8000-00000000000a", isAdmin: false } as Parameters<
+            typeof requireMayShare
+        >[0];
         await expect(requireMayShare(owner, "analytics.site", RECORD)).resolves.toBeUndefined();
         // A service's record is never shared under its own id: the service is.
         state.record = { scopeType: "application", scopeId: APP };

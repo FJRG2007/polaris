@@ -59,7 +59,9 @@ describe("saving a limit", () => {
             entries,
             updatedById: ADMIN
         });
-        expect(await actions.saveLimitAction({ principal, app: "analytics", entries: null })).toEqual({});
+        expect(
+            await actions.saveLimitAction({ principal, app: "analytics", entries: null })
+        ).toEqual({});
         expect(auth.setScope).toHaveBeenLastCalledWith(expect.objectContaining({ entries: null }));
         expect(recordAudit.mock.calls.map(([entry]) => entry.action)).toEqual([
             "access.limit.set",
@@ -70,9 +72,13 @@ describe("saving a limit", () => {
     it("writes nothing for an unknown app, a principal that is gone, or somebody who is not an administrator", async () => {
         expect(await actions.saveLimitAction({ principal, app: "nope", entries })).toEqual(failed);
         state.exists = false;
-        expect(await actions.saveLimitAction({ principal, app: "analytics", entries })).toEqual(failed);
+        expect(await actions.saveLimitAction({ principal, app: "analytics", entries })).toEqual(
+            failed
+        );
         state.admin = false;
-        await expect(actions.saveLimitAction({ principal, app: "analytics", entries })).rejects.toThrow("denied");
+        await expect(
+            actions.saveLimitAction({ principal, app: "analytics", entries })
+        ).rejects.toThrow("denied");
         await expect(actions.loadLimitsAction(principal)).rejects.toThrow("denied");
         expect(auth.setScope).not.toHaveBeenCalled();
     });

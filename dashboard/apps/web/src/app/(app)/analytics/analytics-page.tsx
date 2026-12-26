@@ -29,7 +29,10 @@ export interface AnalyticsSearch {
     tab?: string;
 }
 
-export async function renderAnalyticsPage(searchParams: Promise<AnalyticsSearch>, tab: AnalyticsTab) {
+export async function renderAnalyticsPage(
+    searchParams: Promise<AnalyticsSearch>,
+    tab: AnalyticsTab
+) {
     const { scope, id, range } = await searchParams;
     const { user, lent } = await requireAnalyticsReader();
     await requireInstalledApp("analytics", user);
@@ -38,7 +41,9 @@ export async function renderAnalyticsPage(searchParams: Promise<AnalyticsSearch>
     const seesPolaris = await seesPolarisSite(user.id, canOperate);
 
     // Nothing named in the address: the site last open, if there was one.
-    const remembered = scope ? null : parseSiteCookie((await cookies()).get(ANALYTICS_SITE_COOKIE)?.value);
+    const remembered = scope
+        ? null
+        : parseSiteCookie((await cookies()).get(ANALYTICS_SITE_COOKIE)?.value);
     const named = scope ?? remembered?.scope;
 
     // An unknown scope in the URL is a stale link, not a 404. Polaris's own traffic is
@@ -51,7 +56,9 @@ export async function renderAnalyticsPage(searchParams: Promise<AnalyticsSearch>
     // itself - it resolves the site against the person asking - so nothing here
     // has to hold the page open to find out, and a link to someone else's numbers
     // still cannot become a link to your own.
-    const siteId = (id ?? (requested === remembered?.scope ? remembered?.id : "") ?? "").trim().slice(0, 64);
+    const siteId = (id ?? (requested === remembered?.scope ? remembered?.id : "") ?? "")
+        .trim()
+        .slice(0, 64);
 
     const parsedRange = visitRangeSchema.safeParse(range);
     const activeRange: VisitRange = parsedRange.success ? parsedRange.data : "24h";

@@ -36,10 +36,18 @@ const querySchema = z.object({
         .optional()
         .transform((value, context) => {
             if (!value) return [...core.VISIT_DIMENSIONS];
-            const asked = value.split(",").map((entry) => entry.trim()).filter(Boolean);
-            const unknown = asked.filter((entry) => !(core.VISIT_DIMENSIONS as readonly string[]).includes(entry));
+            const asked = value
+                .split(",")
+                .map((entry) => entry.trim())
+                .filter(Boolean);
+            const unknown = asked.filter(
+                (entry) => !(core.VISIT_DIMENSIONS as readonly string[]).includes(entry)
+            );
             if (unknown.length) {
-                context.addIssue({ code: "custom", message: `Unknown breakdown: ${unknown.join(", ")}` });
+                context.addIssue({
+                    code: "custom",
+                    message: `Unknown breakdown: ${unknown.join(", ")}`
+                });
                 return z.NEVER;
             }
             return asked as core.VisitDimension[];
@@ -55,7 +63,13 @@ export const GET = withKeyUsage(async (request: Request): Promise<Response> => {
     const parsed = querySchema.safeParse(Object.fromEntries(url.searchParams));
     if (!parsed.success) {
         return Response.json(
-            { error: words("errors.invalidRequest"), issues: parsed.error.issues.map((issue) => ({ path: issue.path, message: issue.message })) },
+            {
+                error: words("errors.invalidRequest"),
+                issues: parsed.error.issues.map((issue) => ({
+                    path: issue.path,
+                    message: issue.message
+                }))
+            },
             { status: 400 }
         );
     }
@@ -77,7 +91,9 @@ export const GET = withKeyUsage(async (request: Request): Promise<Response> => {
         view.source,
         query.compare
     );
-    const breakdowns = Object.fromEntries(query.breakdown.map((dimension) => [dimension, view.breakdowns[dimension]]));
+    const breakdowns = Object.fromEntries(
+        query.breakdown.map((dimension) => [dimension, view.breakdowns[dimension]])
+    );
 
     return Response.json({
         site: { id: access.site.id, name: access.site.name },
@@ -91,7 +107,11 @@ export const GET = withKeyUsage(async (request: Request): Promise<Response> => {
         overview: view.overview,
         compare: query.compare,
         previous,
-        series: view.series.map((point) => ({ t: new Date(point.t).toISOString(), visitors: point.visitors, views: point.views })),
+        series: view.series.map((point) => ({
+            t: new Date(point.t).toISOString(),
+            visitors: point.visitors,
+            views: point.views
+        })),
         breakdowns
     });
 });

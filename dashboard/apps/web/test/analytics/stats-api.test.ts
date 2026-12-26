@@ -12,7 +12,17 @@ const site = { id: "site-1", name: "Shop", publicKey: "key", trackerEnabled: tru
 let access: { site: typeof site; canExport: boolean } | null = { site, canExport: true };
 const siteAccess = vi.fn(async () => access);
 const dayRows = vi.fn(async () => [
-    { siteId: "site-1", day: new Date(Date.now() - 40 * 86_400_000), dimension: "total", value: "", views: 30, visitors: 12, bounces: 3, durationSec: 600, measured: 10 }
+    {
+        siteId: "site-1",
+        day: new Date(Date.now() - 40 * 86_400_000),
+        dimension: "total",
+        value: "",
+        views: 30,
+        visitors: 12,
+        bounces: 3,
+        durationSec: 600,
+        measured: 10
+    }
 ]);
 
 vi.mock("@polaris/db", () => ({
@@ -20,7 +30,9 @@ vi.mock("@polaris/db", () => ({
         analyticsSession: { count: async () => 2 },
         analyticsDay: {
             findMany: () => dayRows(),
-            aggregate: async () => ({ _sum: { visitors: 5, views: 9, bounces: 1, durationSec: 100, measured: 4 } })
+            aggregate: async () => ({
+                _sum: { visitors: 5, views: 9, bounces: 1, durationSec: 100, measured: 4 }
+            })
         },
         $queryRaw: vi.fn(async () => {
             throw new Error("the raw rows must not be read for a daily range");
@@ -32,15 +44,22 @@ vi.mock("@/lib/api-key-auth", () => ({
 }));
 vi.mock("@/lib/api-usage/recorder", () => ({ withKeyUsage: (handler: unknown) => handler }));
 vi.mock("@/lib/i18n/reader-words", () => ({ readerWords: async () => (key: string) => key }));
-vi.mock("@/app/(app)/analytics/site-access", () => ({ siteAccess: (...args: unknown[]) => siteAccess(...(args as [])) }));
+vi.mock("@/app/(app)/analytics/site-access", () => ({
+    siteAccess: (...args: unknown[]) => siteAccess(...(args as []))
+}));
 vi.mock("@/lib/ip-location", () => ({ countryOf: () => null }));
 vi.mock("@/lib/access/forget", () => ({ forgetSubject: async () => undefined }));
-vi.mock("@/lib/setting-store", () => ({ getSetting: async () => null, setSetting: async () => undefined }));
+vi.mock("@/lib/setting-store", () => ({
+    getSetting: async () => null,
+    setSetting: async () => undefined
+}));
 
 const { GET } = await import("@/app/api/v1/analytics/stats/route");
 
 const ask = (query: string) =>
-    (GET as (request: Request) => Promise<Response>)(new Request(`http://polaris.test/api/v1/analytics/stats?${query}`));
+    (GET as (request: Request) => Promise<Response>)(
+        new Request(`http://polaris.test/api/v1/analytics/stats?${query}`)
+    );
 
 beforeEach(() => {
     access = { site, canExport: true };
@@ -56,7 +75,9 @@ describe("the Stats API", () => {
     });
 
     it("answers 400 naming an unknown breakdown, before looking the site up", async () => {
-        const response = await ask("scopeType=external&scopeId=mine&range=7d&breakdown=path,shoeSize");
+        const response = await ask(
+            "scopeType=external&scopeId=mine&range=7d&breakdown=path,shoeSize"
+        );
         expect(response.status).toBe(400);
         const body = await response.json();
         expect(JSON.stringify(body.issues)).toContain("shoeSize");
@@ -69,7 +90,9 @@ describe("the Stats API", () => {
     });
 
     it("reads a range past 31 days from the daily totals and says what they lack", async () => {
-        const response = await ask("scopeType=external&scopeId=mine&range=90d&breakdown=path,screen");
+        const response = await ask(
+            "scopeType=external&scopeId=mine&range=90d&breakdown=path,screen"
+        );
         expect(response.status).toBe(200);
         const body = await response.json();
         expect(body.source).toBe("daily");

@@ -15,17 +15,23 @@ export interface VisitorsSearch {
     id?: string;
 }
 
-export async function siteFromSearch(searchParams: Promise<VisitorsSearch>): Promise<{ scope: AnalyticsScope; siteId: string }> {
+export async function siteFromSearch(
+    searchParams: Promise<VisitorsSearch>
+): Promise<{ scope: AnalyticsScope; siteId: string }> {
     const { scope, id } = await searchParams;
     const { user } = await requireAnalyticsReader();
     await requireInstalledApp("analytics", user);
     const canOperate = await operatesAnalytics(user);
     const seesPolaris = await seesPolarisSite(user.id, canOperate);
-    const remembered = scope ? null : parseSiteCookie((await cookies()).get(ANALYTICS_SITE_COOKIE)?.value);
+    const remembered = scope
+        ? null
+        : parseSiteCookie((await cookies()).get(ANALYTICS_SITE_COOKIE)?.value);
     const named = scope ?? remembered?.scope;
     const requested = isAnalyticsScope(named) ? named : null;
     let kind: AnalyticsScope = requested ?? (canOperate ? "polaris" : "application");
     if (!seesPolaris && kind === "polaris") kind = "application";
-    const siteId = (id ?? (requested === remembered?.scope ? remembered?.id : "") ?? "").trim().slice(0, 64);
+    const siteId = (id ?? (requested === remembered?.scope ? remembered?.id : "") ?? "")
+        .trim()
+        .slice(0, 64);
     return { scope: kind, siteId };
 }

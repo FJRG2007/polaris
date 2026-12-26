@@ -39,7 +39,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function AnalyticsReportPage({
     searchParams
 }: {
-    searchParams: Promise<Record<string, string | string[] | undefined>>
+    searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
     const { user } = await requireAnalyticsReader();
     const query = querySchema.safeParse(await searchParams);

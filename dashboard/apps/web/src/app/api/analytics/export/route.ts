@@ -67,7 +67,10 @@ export async function GET(request: Request): Promise<Response> {
         let cursor: string | null = null;
         let sent = 0;
         while (sent < cap) {
-            const page: Awaited<ReturnType<typeof readPage>> = await readPage(cursor, Math.min(PAGE, cap - sent));
+            const page: Awaited<ReturnType<typeof readPage>> = await readPage(
+                cursor,
+                Math.min(PAGE, cap - sent)
+            );
             if (page.length === 0) return;
             yield page;
             sent += page.length;
@@ -78,7 +81,8 @@ export async function GET(request: Request): Promise<Response> {
 
     async function* csv(): AsyncGenerator<string> {
         yield exporting.csvLine(exporting.EXPORT_COLUMNS);
-        for await (const page of events()) yield page.map((event) => exporting.csvLine(exporting.exportCells(event))).join("");
+        for await (const page of events())
+            yield page.map((event) => exporting.csvLine(exporting.exportCells(event))).join("");
     }
 
     async function* json(): AsyncGenerator<string> {
@@ -139,10 +143,15 @@ export async function GET(request: Request): Promise<Response> {
     if (format === "xlsx") {
         const XLSX = await import("xlsx");
         const rows: string[][] = [[...exporting.EXPORT_COLUMNS]];
-        for await (const page of events()) for (const event of page) rows.push(exporting.xlsxCells(event));
+        for await (const page of events())
+            for (const event of page) rows.push(exporting.xlsxCells(event));
         const book = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(rows), "Events");
-        const file = XLSX.write(book, { type: "buffer", bookType: "xlsx", compression: true }) as Buffer;
+        const file = XLSX.write(book, {
+            type: "buffer",
+            bookType: "xlsx",
+            compression: true
+        }) as Buffer;
         return new Response(new Uint8Array(file), { headers });
     }
 

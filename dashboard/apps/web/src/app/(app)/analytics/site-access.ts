@@ -76,7 +76,11 @@ export async function siteAccess(
     if (!features) return null;
     const site = await limitedSite(scopeType, scopeId);
     if (!site) return null;
-    const level: SiteLevel = features.has("manage") ? "own" : features.has("edit") ? "edit" : "view";
+    const level: SiteLevel = features.has("manage")
+        ? "own"
+        : features.has("edit")
+          ? "edit"
+          : "view";
     return { site, level, canExport: features.has("export"), shared: true };
 }
 
@@ -105,7 +109,10 @@ async function polarisSite(): Promise<AnalyticsSiteView> {
     );
 }
 
-async function applicationSite(application: { id: string; name: string }): Promise<AnalyticsSiteView> {
+async function applicationSite(application: {
+    id: string;
+    name: string;
+}): Promise<AnalyticsSiteView> {
     const domains = await prisma.domain.findMany({
         where: { applicationId: application.id, enabled: true },
         select: { hostname: true }
@@ -144,7 +151,9 @@ async function unlimitedAccess(
         const mine = owner === userId.toLowerCase() || isOperator;
         const site = await findExternalSite(scopeId);
         if (!site) return null;
-        const held = mine ? null : ((await grantedSubjects(userId, "analytics.site")).get(site.id) ?? null);
+        const held = mine
+            ? null
+            : ((await grantedSubjects(userId, "analytics.site")).get(site.id) ?? null);
         if (!mine && !held) return null;
         return { site, level: mine ? "own" : held === "edit" ? "edit" : "view", shared: !mine };
     }
@@ -161,7 +170,10 @@ async function unlimitedAccess(
 
     const application =
         visible ??
-        (await prisma.application.findUnique({ where: { id: scopeId }, select: { id: true, name: true } }));
+        (await prisma.application.findUnique({
+            where: { id: scopeId },
+            select: { id: true, name: true }
+        }));
     if (!application) return null;
     const site = await applicationSite(application);
     const level: SiteLevel = configurable ? "own" : held === "edit" ? "edit" : "view";

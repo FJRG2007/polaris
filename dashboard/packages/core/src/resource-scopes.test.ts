@@ -11,7 +11,11 @@ describe("mergeScopes", () => {
     });
 
     it("adds several limits up, keeping view and dropping unknown features", () => {
-        const merged = mergeScopes("analytics", [row("a", "edit", "root"), row("a", "export"), row("b")]);
+        const merged = mergeScopes("analytics", [
+            row("a", "edit", "root"),
+            row("a", "export"),
+            row("b")
+        ]);
         expect([...merged!.get("a")!].sort()).toEqual(["edit", "export", "view"]);
         expect([...merged!.get("b")!]).toEqual(["view"]);
     });

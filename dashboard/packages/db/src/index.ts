@@ -185,7 +185,9 @@ function namedUser(model: string, args: unknown): string[] {
     const candidates = [
         shaped.where?.userId,
         model === "User" ? shaped.where?.id : undefined,
-        Array.isArray(shaped.data) ? undefined : (shaped.data as Record<string, unknown> | undefined)?.userId,
+        Array.isArray(shaped.data)
+            ? undefined
+            : (shaped.data as Record<string, unknown> | undefined)?.userId,
         shaped.create?.userId
     ];
     const found = candidates.find((value): value is string => typeof value === "string");
@@ -200,7 +202,13 @@ function namedUser(model: string, args: unknown): string[] {
  * an access change made every open tab of every account redraw its page on
  * every tick.
  */
-const INSTALL_INERT_FIELDS = new Set(["config", "encryptedSecret", "secretNonce", "secretKeyId", "updatedAt"]);
+const INSTALL_INERT_FIELDS = new Set([
+    "config",
+    "encryptedSecret",
+    "secretNonce",
+    "secretKeyId",
+    "updatedAt"
+]);
 /** The writes that only change an existing row; a create or a delete adds or
  *  removes an app whatever it carries. */
 const ROW_UPDATES = new Set(["update", "updateMany", "updateManyAndReturn"]);
@@ -208,7 +216,8 @@ const ROW_UPDATES = new Set(["update", "updateMany", "updateManyAndReturn"]);
 function writtenData(args: unknown): Record<string, unknown>[] {
     const shaped = (args ?? {}) as { data?: unknown; update?: unknown };
     return [shaped.data, shaped.update].filter(
-        (value): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value)
+        (value): value is Record<string, unknown> =>
+            !!value && typeof value === "object" && !Array.isArray(value)
     );
 }
 
@@ -220,7 +229,10 @@ function touchesUserAccess(args: unknown): boolean {
 function onlyInertInstallFields(operation: string, args: unknown): boolean {
     if (!ROW_UPDATES.has(operation)) return false;
     const data = writtenData(args);
-    return data.length > 0 && data.every((one) => Object.keys(one).every((field) => INSTALL_INERT_FIELDS.has(field)));
+    return (
+        data.length > 0 &&
+        data.every((one) => Object.keys(one).every((field) => INSTALL_INERT_FIELDS.has(field)))
+    );
 }
 
 /** What a query means for access: null when it cannot change what anybody reaches. */

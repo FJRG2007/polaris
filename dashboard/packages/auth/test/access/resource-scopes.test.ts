@@ -28,7 +28,10 @@ const state = vi.hoisted(() => ({
     scopes: [] as ScopeRow[]
 }));
 
-function named(row: { principalType: string; principalId: string }, principals: Principal[]): boolean {
+function named(
+    row: { principalType: string; principalId: string },
+    principals: Principal[]
+): boolean {
     return principals.some(
         (one) =>
             one.principalType === row.principalType &&
@@ -51,24 +54,39 @@ vi.mock("@polaris/db", () => ({
             findMany: async ({
                 where
             }: {
-                where: { app?: string; OR?: Principal[]; principalType?: string; principalId?: string };
+                where: {
+                    app?: string;
+                    OR?: Principal[];
+                    principalType?: string;
+                    principalId?: string;
+                };
             }) =>
                 state.scopes.filter(
                     (row) =>
                         (where.app === undefined || row.app === where.app) &&
-                        named(row, where.OR ?? [
-                            { principalType: where.principalType!, principalId: where.principalId! }
-                        ])
+                        named(
+                            row,
+                            where.OR ?? [
+                                {
+                                    principalType: where.principalType!,
+                                    principalId: where.principalId!
+                                }
+                            ]
+                        )
                 ),
             upsert: async ({ create }: { create: ScopeRow }) => {
                 state.scopes = state.scopes.filter(
-                    (row) => row.principalType !== create.principalType || row.principalId !== create.principalId
+                    (row) =>
+                        row.principalType !== create.principalType ||
+                        row.principalId !== create.principalId
                 );
                 state.scopes.push(create);
             },
             deleteMany: async ({ where }: { where: Omit<ScopeRow, "entries"> }) => {
                 state.scopes = state.scopes.filter(
-                    (row) => row.principalType !== where.principalType || row.principalId !== where.principalId
+                    (row) =>
+                        row.principalType !== where.principalType ||
+                        row.principalId !== where.principalId
                 );
             }
         }
@@ -77,7 +95,12 @@ vi.mock("@polaris/db", () => ({
 
 const { scopeFor, scopesOn, setScope } = await import("../../src/resource-scopes");
 
-function limit(principalType: string, principalId: string, id: string, ...features: string[]): void {
+function limit(
+    principalType: string,
+    principalId: string,
+    id: string,
+    ...features: string[]
+): void {
     state.scopes.push({
         principalType,
         principalId,
@@ -114,7 +137,10 @@ describe("scopeFor", () => {
 
     it("applies a policy attached to the person or to their role", async () => {
         limit("policy", POLICY, "b");
-        for (const [principalType, principalId] of [["user", USER], ["role", ROLE]] as const) {
+        for (const [principalType, principalId] of [
+            ["user", USER],
+            ["role", ROLE]
+        ] as const) {
             state.attachments = [{ policyId: POLICY, principalType, principalId }];
             expect(await resolved()).toEqual({ b: ["view"] });
         }
@@ -128,7 +154,12 @@ describe("scopeFor", () => {
 });
 
 describe("setScope", () => {
-    const target = { principalType: "group", principalId: GROUP, app: "analytics", updatedById: USER } as const;
+    const target = {
+        principalType: "group",
+        principalId: GROUP,
+        app: "analytics",
+        updatedById: USER
+    } as const;
 
     it("stores what sharing implies, and lifts the limit on null", async () => {
         await setScope({ ...target, entries: [{ id: "a", features: ["manage", "root"] }] });

@@ -155,8 +155,12 @@ function RoleCard({
         <Card>
             <CardBody className="flex flex-col gap-3">
                 <div className="flex flex-col gap-1">
-                    <h2 className="text-sm font-medium">{t("usersDetail.accessView.role.title")}</h2>
-                    <p className={cn(settingType.body, "text-muted-foreground")}>{t("usersDetail.accessView.role.hint")}</p>
+                    <h2 className="text-sm font-medium">
+                        {t("usersDetail.accessView.role.title")}
+                    </h2>
+                    <p className={cn(settingType.body, "text-muted-foreground")}>
+                        {t("usersDetail.accessView.role.hint")}
+                    </p>
                 </div>
                 <div className="flex max-w-sm items-center gap-2">
                     <Select
@@ -182,7 +186,10 @@ function RoleCard({
                     {pending && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
                 </div>
                 {error && <p className={settingType.error}>{error}</p>}
-                <Link href="/admin/roles" className={cn(settingType.body, "w-fit text-primary hover:underline")}>
+                <Link
+                    href="/admin/roles"
+                    className={cn(settingType.body, "w-fit text-primary hover:underline")}
+                >
                     {t("usersDetail.accessView.role.define")}
                 </Link>
             </CardBody>
@@ -245,7 +252,10 @@ function MembershipCard({
                 ) : (
                     <div className="flex flex-col gap-2">
                         {items.map((item) => (
-                            <label key={item.id} className={cn(settingType.body, "flex items-start gap-2")}>
+                            <label
+                                key={item.id}
+                                className={cn(settingType.body, "flex items-start gap-2")}
+                            >
                                 <Checkbox
                                     className="mt-0.5"
                                     checked={checked.includes(item.id)}
@@ -254,9 +264,7 @@ function MembershipCard({
                                 <span className="flex flex-col">
                                     <span>{item.name}</span>
                                     {item.description && (
-                                        <span className={settingType.hint}>
-                                            {item.description}
-                                        </span>
+                                        <span className={settingType.hint}>{item.description}</span>
                                     )}
                                 </span>
                             </label>
@@ -264,7 +272,10 @@ function MembershipCard({
                     </div>
                 )}
                 {error && <p className={settingType.error}>{error}</p>}
-                <Link href={manageHref} className={cn(settingType.body, "w-fit text-primary hover:underline")}>
+                <Link
+                    href={manageHref}
+                    className={cn(settingType.body, "w-fit text-primary hover:underline")}
+                >
                     {manageLabel}
                 </Link>
             </CardBody>
@@ -293,7 +304,9 @@ function ResourcesCard({
         try {
             const ok = await confirm({
                 title: t("usersDetail.accessView.resources.confirmTitle"),
-                description: t("usersDetail.accessView.resources.confirmDescription", { name: grant.resourceLabel }),
+                description: t("usersDetail.accessView.resources.confirmDescription", {
+                    name: grant.resourceLabel
+                }),
                 confirmLabel: t("usersDetail.accessView.resources.confirm"),
                 danger: true
             });
@@ -320,8 +333,12 @@ function ResourcesCard({
         <Card>
             <CardBody className="flex flex-col gap-3">
                 <div className="flex flex-col gap-1">
-                    <h2 className="text-sm font-medium">{t("usersDetail.accessView.resources.title")}</h2>
-                    <p className={cn(settingType.body, "text-muted-foreground")}>{t("usersDetail.accessView.resources.hint")}</p>
+                    <h2 className="text-sm font-medium">
+                        {t("usersDetail.accessView.resources.title")}
+                    </h2>
+                    <p className={cn(settingType.body, "text-muted-foreground")}>
+                        {t("usersDetail.accessView.resources.hint")}
+                    </p>
                 </div>
                 {access === null ? (
                     <Skeleton className="h-10 w-full" />
@@ -344,7 +361,9 @@ function ResourcesCard({
                                         >
                                             {grant.resourceLabel}
                                         </span>
-                                        <Badge className="shrink-0 whitespace-nowrap">{grant.kindLabel}</Badge>
+                                        <Badge className="shrink-0 whitespace-nowrap">
+                                            {grant.kindLabel}
+                                        </Badge>
                                         {grant.effect === "deny" && (
                                             <Badge className="border-danger-edge text-danger">
                                                 {t("usersDetail.accessView.resources.deny")}
@@ -355,7 +374,11 @@ function ResourcesCard({
                                                 {t("usersDetail.accessView.resources.ended")}
                                             </Badge>
                                         )}
-                                        {grant.canShare && <Badge>{t("usersDetail.accessView.resources.canShare")}</Badge>}
+                                        {grant.canShare && (
+                                            <Badge>
+                                                {t("usersDetail.accessView.resources.canShare")}
+                                            </Badge>
+                                        )}
                                     </div>
                                     <span className={settingType.hint}>
                                         {t("usersDetail.accessView.resources.detail", {
@@ -363,7 +386,9 @@ function ResourcesCard({
                                             via: grant.principalType !== "user" ? "yes" : "no",
                                             principal: grant.principalLabel,
                                             until: grant.expiresAt ? "yes" : "no",
-                                            date: grant.expiresAt ? display.date(grant.expiresAt) : ""
+                                            date: grant.expiresAt
+                                                ? display.date(grant.expiresAt)
+                                                : ""
                                         })}
                                     </span>
                                 </div>
@@ -373,8 +398,13 @@ function ResourcesCard({
                                             <Button
                                                 size="icon"
                                                 variant="ghost"
-                                                aria-label={t("usersDetail.accessView.resources.open", { name: grant.resourceLabel })}
-                                                title={t("usersDetail.accessView.resources.open", { name: grant.resourceLabel })}
+                                                aria-label={t(
+                                                    "usersDetail.accessView.resources.open",
+                                                    { name: grant.resourceLabel }
+                                                )}
+                                                title={t("usersDetail.accessView.resources.open", {
+                                                    name: grant.resourceLabel
+                                                })}
                                             >
                                                 <ExternalLink className="size-4" />
                                             </Button>
@@ -384,8 +414,12 @@ function ResourcesCard({
                                         size="icon"
                                         variant="ghost"
                                         disabled={pending}
-                                        aria-label={t("usersDetail.accessView.resources.remove", { name: grant.resourceLabel })}
-                                        title={t("usersDetail.accessView.resources.remove", { name: grant.resourceLabel })}
+                                        aria-label={t("usersDetail.accessView.resources.remove", {
+                                            name: grant.resourceLabel
+                                        })}
+                                        title={t("usersDetail.accessView.resources.remove", {
+                                            name: grant.resourceLabel
+                                        })}
                                         onClick={() => void remove(grant)}
                                     >
                                         <Trash2 className="size-4" />

@@ -57,7 +57,9 @@ describe("what travels", () => {
         // The refusal is worded in the reader's language; what matters is that it is a 401.
         // Whitespace is folded so the formatter's line breaks do not matter.
         const flat = route.replace(/\s+/g, " ").replace(/\( /g, "(").replace(/ \)/g, ")");
-        expect(flat).toContain('if (!session) return Response.json({ error: (await readerWords("api"))("errors.unauthorized") }, { status: 401 });');
+        expect(flat).toContain(
+            'if (!session) return Response.json({ error: (await readerWords("api"))("errors.unauthorized") }, { status: 401 });'
+        );
     });
 
     it("is coalesced, because moving somebody between roles is several writes", async () => {
@@ -94,17 +96,34 @@ describe("every write that moves what somebody reaches raises one", () => {
         // being shut or opened again.
         [
             "app/(app)/admin/users/actions.ts",
-            ["setUserRole(admin.id", "setAdminAccess(admin.id", "banUser(admin.id", "unbanUser(admin.id"]
+            [
+                "setUserRole(admin.id",
+                "setAdminAccess(admin.id",
+                "banUser(admin.id",
+                "unbanUser(admin.id"
+            ]
         ],
         // Everybody holding the role, or attached to the policy.
-        ["app/(app)/admin/roles/actions.ts", ["setRolePermissions(admin.id", "deleteRole(admin.id"]],
-        ["app/(app)/admin/policies/actions.ts", ["attachPolicy(", "detachPolicy(", "deletePolicy(", "updatePolicy("]],
-        ["app/(app)/admin/groups/actions.ts", ["addGroupMember(", "removeGroupMember(", "deleteGroup("]],
+        [
+            "app/(app)/admin/roles/actions.ts",
+            ["setRolePermissions(admin.id", "deleteRole(admin.id"]
+        ],
+        [
+            "app/(app)/admin/policies/actions.ts",
+            ["attachPolicy(", "detachPolicy(", "deletePolicy(", "updatePolicy("]
+        ],
+        [
+            "app/(app)/admin/groups/actions.ts",
+            ["addGroupMember(", "removeGroupMember(", "deleteGroup("]
+        ],
         // A thing lent to somebody can hand them a whole app - a door opens
         // Places, a game server opens Game servers.
         ["app/(app)/access-actions.ts", ["writeGrant(", "removeGrant("]],
         // And an app that only exists once somebody installs it.
-        ["lib/apps/install-service.ts", ["invalidateInstallPresence(app.id)", "invalidateInstallPresence(row.catalogId)"]]
+        [
+            "lib/apps/install-service.ts",
+            ["invalidateInstallPresence(app.id)", "invalidateInstallPresence(row.catalogId)"]
+        ]
     ];
 
     for (const [file, writes] of SITES) {
@@ -129,7 +148,9 @@ describe("a write to what access is worked out from", () => {
         const { accessWriteOf } = await import("@polaris/db");
         // An organization member added, an invitation accepted: no screen called
         // publishAccessChange for these, and a tab never heard of them.
-        expect(accessWriteOf("OrganizationMember", "create", { data: { orgId: "o", userId: "u1" } })).toEqual({
+        expect(
+            accessWriteOf("OrganizationMember", "create", { data: { orgId: "o", userId: "u1" } })
+        ).toEqual({
             model: "OrganizationMember",
             userIds: ["u1"]
         });
@@ -137,24 +158,42 @@ describe("a write to what access is worked out from", () => {
             model: "UserRole",
             userIds: ["u2"]
         });
-        expect(accessWriteOf("OrgRole", "update", { where: { id: "r" }, data: { grants: [] } })).toEqual({
+        expect(
+            accessWriteOf("OrgRole", "update", { where: { id: "r" }, data: { grants: [] } })
+        ).toEqual({
             model: "OrgRole",
             userIds: []
         });
-        expect(accessWriteOf("InstalledApp", "upsert", { where: { id: "drive" }, create: {}, update: {} })).toEqual({
+        expect(
+            accessWriteOf("InstalledApp", "upsert", {
+                where: { id: "drive" },
+                create: {},
+                update: {}
+            })
+        ).toEqual({
             model: "InstalledApp",
             userIds: []
         });
         for (const operation of ["upsert", "deleteMany"])
-            expect(accessWriteOf("ResourceScope", operation, {})).toEqual({ model: "ResourceScope", userIds: [] });
+            expect(accessWriteOf("ResourceScope", operation, {})).toEqual({
+                model: "ResourceScope",
+                userIds: []
+            });
     });
 
     it("stays quiet for reads and for writes that change nobody's access", async () => {
         const { accessWriteOf } = await import("@polaris/db");
         expect(accessWriteOf("UserRole", "findMany", {})).toBeNull();
         expect(accessWriteOf("ChatMessage", "create", { data: { userId: "u" } })).toBeNull();
-        expect(accessWriteOf("User", "update", { where: { id: "u" }, data: { lastSeenAt: new Date() } })).toBeNull();
-        expect(accessWriteOf("User", "update", { where: { id: "u" }, data: { isAdmin: true } })).toEqual({
+        expect(
+            accessWriteOf("User", "update", {
+                where: { id: "u" },
+                data: { lastSeenAt: new Date() }
+            })
+        ).toBeNull();
+        expect(
+            accessWriteOf("User", "update", { where: { id: "u" }, data: { isAdmin: true } })
+        ).toEqual({
             model: "User",
             userIds: ["u"]
         });
@@ -167,8 +206,15 @@ describe("a write to what access is worked out from", () => {
     it("stays quiet for an install's own settings, state and secret", async () => {
         const { accessWriteOf } = await import("@polaris/db");
         const where = { id: "i" };
-        expect(accessWriteOf("InstalledApp", "update", { where, data: { config: "{}" } })).toBeNull();
-        expect(accessWriteOf("InstalledApp", "updateMany", { where: { ...where, config: "{}" }, data: { config: "{}" } })).toBeNull();
+        expect(
+            accessWriteOf("InstalledApp", "update", { where, data: { config: "{}" } })
+        ).toBeNull();
+        expect(
+            accessWriteOf("InstalledApp", "updateMany", {
+                where: { ...where, config: "{}" },
+                data: { config: "{}" }
+            })
+        ).toBeNull();
         expect(
             accessWriteOf("InstalledApp", "updateMany", {
                 where,
@@ -180,10 +226,26 @@ describe("a write to what access is worked out from", () => {
     it("still raises one when an install appears, goes, or changes state", async () => {
         const { accessWriteOf } = await import("@polaris/db");
         const raised = { model: "InstalledApp", userIds: [] };
-        expect(accessWriteOf("InstalledApp", "update", { where: { id: "i" }, data: { status: "removed" } })).toEqual(raised);
-        expect(accessWriteOf("InstalledApp", "update", { where: { id: "i" }, data: { config: "{}", status: "running" } })).toEqual(raised);
+        expect(
+            accessWriteOf("InstalledApp", "update", {
+                where: { id: "i" },
+                data: { status: "removed" }
+            })
+        ).toEqual(raised);
+        expect(
+            accessWriteOf("InstalledApp", "update", {
+                where: { id: "i" },
+                data: { config: "{}", status: "running" }
+            })
+        ).toEqual(raised);
         expect(accessWriteOf("InstalledApp", "create", { data: { config: "{}" } })).toEqual(raised);
         expect(accessWriteOf("InstalledApp", "deleteMany", { where: { id: "i" } })).toEqual(raised);
-        expect(accessWriteOf("InstalledApp", "upsert", { where: { id: "i" }, create: {}, update: { config: "{}" } })).toEqual(raised);
+        expect(
+            accessWriteOf("InstalledApp", "upsert", {
+                where: { id: "i" },
+                create: {},
+                update: { config: "{}" }
+            })
+        ).toEqual(raised);
     });
 });

@@ -29,7 +29,10 @@ export const scopeFor = perRequest(async function scopeFor(
             app,
             OR: [
                 ...principals,
-                { principalType: "policy", principalId: { in: attached.map((row) => row.policyId) } }
+                {
+                    principalType: "policy",
+                    principalId: { in: attached.map((row) => row.policyId) }
+                }
             ]
         },
         select: { entries: true }

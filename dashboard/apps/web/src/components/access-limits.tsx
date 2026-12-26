@@ -105,7 +105,8 @@ function AppLimitBlock({
             const result = await saveLimitAction({
                 principal,
                 app,
-                entries: entries?.map((entry) => ({ id: entry.id, features: entry.features })) ?? null
+                entries:
+                    entries?.map((entry) => ({ id: entry.id, features: entry.features })) ?? null
             });
             if (result.error) setError(result.error);
             else await onSaved();
@@ -120,12 +121,16 @@ function AppLimitBlock({
         <div className="flex min-w-0 flex-col gap-3">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <PolarisAppIcon appId={app} size={18} />
-                <span className="min-w-0 flex-1 truncate text-sm font-medium" title={name}>{name}</span>
+                <span className="min-w-0 flex-1 truncate text-sm font-medium" title={name}>
+                    {name}
+                </span>
                 <SegmentedControl
                     size="sm"
                     value={entries === null ? "all" : "some"}
                     aria-label={t("accessLimits.modeLabel", { app: name })}
-                    onValueChange={(next) => setEntries(next === "all" ? null : (limit.entries ?? []))}
+                    onValueChange={(next) =>
+                        setEntries(next === "all" ? null : (limit.entries ?? []))
+                    }
                     options={[
                         { value: "all", label: t("accessLimits.all"), disabled: busy },
                         { value: "some", label: t("accessLimits.some"), disabled: busy }
@@ -142,18 +147,28 @@ function AppLimitBlock({
                             {entries.map((entry) => {
                                 const label = entry.label ?? t("accessLimits.gone");
                                 return (
-                                    <li key={entry.id} className="flex min-w-0 flex-col gap-1.5 px-3 py-2">
+                                    <li
+                                        key={entry.id}
+                                        className="flex min-w-0 flex-col gap-1.5 px-3 py-2"
+                                    >
                                         <div className="flex min-w-0 items-center gap-2">
-                                            <span className="min-w-0 flex-1 truncate text-sm" title={label}>
+                                            <span
+                                                className="min-w-0 flex-1 truncate text-sm"
+                                                title={label}
+                                            >
                                                 {label}
                                             </span>
                                             <Button
                                                 size="icon"
                                                 variant="ghost"
                                                 disabled={busy}
-                                                aria-label={t("accessLimits.remove", { name: label })}
+                                                aria-label={t("accessLimits.remove", {
+                                                    name: label
+                                                })}
                                                 onClick={() =>
-                                                    setEntries(entries.filter((one) => one.id !== entry.id))
+                                                    setEntries(
+                                                        entries.filter((one) => one.id !== entry.id)
+                                                    )
                                                 }
                                             >
                                                 <Trash2 className="size-4" aria-hidden />
@@ -161,20 +176,33 @@ function AppLimitBlock({
                                         </div>
                                         <div className="flex flex-wrap gap-x-4 gap-y-1">
                                             {SCOPABLE_APPS[app].features.map((feature) => {
-                                                const others = entry.features.filter((one) => one !== feature);
-                                                const implied = scopeFeatures(app, others).includes(feature);
+                                                const others = entry.features.filter(
+                                                    (one) => one !== feature
+                                                );
+                                                const implied = scopeFeatures(app, others).includes(
+                                                    feature
+                                                );
                                                 return (
-                                                    <label key={feature} className="flex items-center gap-1.5 text-sm">
+                                                    <label
+                                                        key={feature}
+                                                        className="flex items-center gap-1.5 text-sm"
+                                                    >
                                                         <Checkbox
-                                                            checked={implied || entry.features.includes(feature)}
+                                                            checked={
+                                                                implied ||
+                                                                entry.features.includes(feature)
+                                                            }
                                                             disabled={busy || implied}
                                                             onChange={(event) => {
-                                                                const features = event.target.checked
+                                                                const features = event.target
+                                                                    .checked
                                                                     ? [...others, feature]
                                                                     : others;
                                                                 setEntries(
                                                                     entries.map((one) =>
-                                                                        one.id === entry.id ? { ...one, features } : one
+                                                                        one.id === entry.id
+                                                                            ? { ...one, features }
+                                                                            : one
                                                                     )
                                                                 );
                                                             }}
@@ -206,7 +234,12 @@ function AppLimitBlock({
             )}
             {dirty && (
                 <div className="flex flex-wrap justify-end gap-2">
-                    <Button size="sm" variant="ghost" disabled={busy} onClick={() => setEntries(limit.entries)}>
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={busy}
+                        onClick={() => setEntries(limit.entries)}
+                    >
                         {t("accessLimits.discard")}
                     </Button>
                     <Button size="sm" disabled={busy} onClick={() => void save()}>
@@ -272,7 +305,9 @@ function ResourceSearch({
                     ) : offered === undefined ? (
                         <Skeleton className="h-8 w-full" />
                     ) : offered.length === 0 ? (
-                        <p className={cn(settingType.hint, "px-3 py-2")}>{t("accessLimits.noMatch")}</p>
+                        <p className={cn(settingType.hint, "px-3 py-2")}>
+                            {t("accessLimits.noMatch")}
+                        </p>
                     ) : (
                         offered.map((resource) => (
                             <button
