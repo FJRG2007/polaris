@@ -87,8 +87,11 @@ export function errorDetail(text: string): string {
 
 /** A menu path as the API takes it: `/ip/address`, never with `/rest`. */
 const MENU = /^(\/[a-z0-9-]+)+$/;
-/** A record id: `*1A`, or a name where the menu allows it. */
-const RECORD_ID = /^\*[0-9A-F]+$/;
+/**
+ * A record id: `*1A`, or the longer `**KCRj5c...` that RouterOS 7.23 gives the
+ * records of `/file`. No `/`, `?` or `.`: the id goes into the request path.
+ */
+const RECORD_ID = /^(\*[0-9A-F]+|\*\*[A-Za-z0-9_+=-]{1,256})$/;
 
 export class RouterOs {
     constructor(
@@ -213,6 +216,8 @@ export interface RosWan {
     readonly active: boolean;
     /** A static line whose route the router itself marks unusable: its gateway or probe stopped answering. */
     readonly unreachable?: boolean;
+    /** Every check Polaris keeps through this line is failing: it has no internet. */
+    readonly noInternet?: boolean;
 }
 
 export interface RosStatus {
@@ -243,6 +248,7 @@ export interface RosStatusReplies {
     readonly listMembers: readonly RosRecord[];
     /** The router's PPPoE sessions; a router that has none to show leaves it out. */
     readonly pppoeClients?: readonly RosRecord[];
+    readonly watches?: readonly RosRecord[];
 }
 
 function number(value: string | undefined): number | null {
@@ -374,9 +380,36 @@ export function readStatus(replies: RosStatusReplies): RosStatus {
         ports,
         portTotals: totalsOf(every.map((one) => ({ up: one.running, disabled: one.disabled }))),
         portsTruncated: every.length > ports.length,
-        wans,
+        wans: withChecks(wans, replies.routes, replies.watches ?? []),
         wanPorts: wanPortsOf(replies.listMembers)
     };
+}
+
+/**
+ * Marks the lines whose own checks all fail. A line's id is read from its probe
+ * route (`polaris:wan:<id>:probe`, gateway `x%port`), its checks from the watches
+ * of the same id.
+ */
+function withChecks(
+    wans: readonly RosWan[],
+    routes: readonly RosRecord[],
+    watches: readonly RosRecord[]
+): RosWan[] {
+    const ids = new Map<string, string>();
+    for (const route of routes) {
+        const id = /^polaris:wan:([a-z0-9]+):probe2?$/.exec(route.comment ?? "")?.[1];
+        const port = id ? lineOf(route).port : null;
+        if (id && port) ids.set(port, id);
+    }
+    return wans.map((wan) => {
+        const id = ids.get(wan.interface);
+        if (!id) return wan;
+        const own = new RegExp(`^polaris:wan:${id}:watch2?$`);
+        const states = watches.filter((one) => own.test(one.comment ?? "")).map((one) => one.status);
+        return states.length > 0 && states.every((state) => state === "down")
+            ? { ...wan, noInternet: true }
+            : wan;
+    });
 }
 
 /**
@@ -393,7 +426,7 @@ export function wanPortsOf(members: readonly RosRecord[]): string[] {
 }
 
 export async function fetchStatus(router: RouterOs): Promise<RosStatus> {
-    const [resource, interfaces, addresses, routes, dhcpClients, listMembers, pppoeClients] =
+    const [resource, interfaces, addresses, routes, dhcpClients, listMembers, pppoeClients, watches] =
         await Promise.all([
             router.one("/system/resource"),
             router.list("/interface", ["name", "type", "running", "disabled", "comment"]),
@@ -402,7 +435,8 @@ export async function fetchStatus(router: RouterOs): Promise<RosStatus> {
             router.list("/ip/dhcp-client"),
             // Only marks ports: a router that will not answer this still has a status.
             router.list("/interface/list/member").catch(() => []),
-            router.list("/interface/pppoe-client").catch(() => [])
+            router.list("/interface/pppoe-client").catch(() => []),
+            router.list("/tool/netwatch", ["comment", "status"]).catch(() => [])
         ]);
     return readStatus({
         resource,
@@ -411,6 +445,7 @@ export async function fetchStatus(router: RouterOs): Promise<RosStatus> {
         routes,
         dhcpClients,
         listMembers,
-        pppoeClients
+        pppoeClients,
+        watches
     });
 }
