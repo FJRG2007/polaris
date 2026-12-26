@@ -10646,6 +10646,13 @@ model AgentRun {
     // that invented its own prompt would be a different piece of work wearing the
     // first one's name.
     prompt      String?
+    // What the issue or pull request was called when the run started, so the
+    // list of runs names it without asking GitHub. Null on a run about neither,
+    // and on older ones until the list fills them in.
+    title       String?
+    // The name of the stored key or sign-in the model was reached with, copied so
+    // the list still says it after the key is renamed or removed.
+    accountName String?
     // The operator's instructions for this run, when an automation step gave
     // them. Null reads the repository's own rules, as runs always have.
     instructions String?

@@ -4849,6 +4849,7 @@
             "repositories": "Repositories",
             "runs": "Run history",
             "orchestration": "Orchestration",
+            "defaults": "Defaults",
             "agent": "Agent",
             "settings": "Settings",
             "usage": "Usage"
