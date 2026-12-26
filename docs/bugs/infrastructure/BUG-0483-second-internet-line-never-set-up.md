@@ -1,4 +1,4 @@
-# BUG-0467: A router with two internet lines was never set up for failover, and lines flapped
+# BUG-0483: A router with two internet lines was never set up for failover, and lines flapped
 
 - Area: Router; Equipment; internet lines
 - Status: Fixed, not exercised on a router
