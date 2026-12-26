@@ -327,8 +327,11 @@
         "down": "Abajo",
         "failed": "Ese movimiento no llegó a la cámara",
         "in": "Acercar",
+        "joystick": "Mover la cámara",
         "left": "Izquierda",
+        "noPositions": "Sin posiciones guardadas",
         "out": "Alejar",
+        "positions": "Posiciones",
         "privacyClear": "No girar en privado",
         "privacyMove": "Girar aquí en privado (sustituye)",
         "privacySave": "Girar aquí en privado",
@@ -887,7 +890,11 @@
         "tvNotThatKey": "No tiene esa tecla",
         "tvNoTyping": "No admite texto escrito",
         "tvUpdateToType": "Actualiza Polaris para escribir en un televisor.",
-        "tvRokuRestricted": "Este Roku rechaza el control remoto. En el televisor: Ajustes, Sistema, Ajustes avanzados del sistema, Control por aplicaciones móviles, Acceso a la red."
+        "tvRokuRestricted": "Este Roku rechaza el control remoto. En el televisor: Ajustes, Sistema, Ajustes avanzados del sistema, Control por aplicaciones móviles, Acceso a la red.",
+        "speakerAddress": "Escribe la dirección del altavoz.",
+        "speakerQuiet": "El altavoz no ha respondido en la red.",
+        "speakerCannot": "A un altavoz no se le puede pedir eso.",
+        "speakerPower": "Este altavoz no se puede encender ni apagar por la red."
     },
     "connections": {
         "nuki-web": {
@@ -1233,7 +1240,7 @@
                 "s1": "Toca Add new token, llámalo Polaris y marca los seis permisos: Permission to view all devices, Permission to view all device statuses, All device control rights, All device event subscription rights, All device push notification permissions y Permission to inquiry device energy consumption. Después toca Create token.",
                 "s2": "Copia aquí el token y elige el país en el que se creó tu cuenta de LG."
             },
-            "empty": "LG no ha devuelto ningún aparato de esta cuenta. Comprueba que aparecen en la app LG ThinQ con la misma cuenta, y que el token tiene los seis permisos y el país correcto; si no, crea uno nuevo y vuelve a conectar.",
+            "empty": "LG no ha listado ningún electrodoméstico en esta cuenta. Los altavoces y barras de sonido nunca aparecen aquí: añádelos como Altavoz LG. Para los electrodomésticos, comprueba que salen en la app LG ThinQ con la misma cuenta y que el token tiene los seis permisos y el país correcto.",
             "link": "Conseguir un token de LG",
             "fields": {
                 "token": {
@@ -1244,7 +1251,8 @@
                     "label": "País",
                     "hint": "El país en el que se creó tu cuenta de LG ThinQ, que puede no ser donde estás ahora. LG rechaza cualquier otro."
                 }
-            }
+            },
+            "emptyWithSpeakers": "LG ThinQ no lista electrodomésticos en esta cuenta, y nunca lista altavoces: tus altavoces LG se controlan por tu red. Aquí no hay que cambiar nada."
         },
         "reach": {
             "anywhere": "Desde donde sea",
@@ -1469,6 +1477,22 @@
                     "label": "Dirección",
                     "hint": "Deja la dirección del Roku que Polaris encontró, o escríbela.",
                     "placeholder": "192.168.1.50"
+                }
+            }
+        },
+        "lg-speaker": {
+            "label": "Altavoz LG",
+            "summary": "Un altavoz o barra de sonido LG de tu red: volumen, silencio, entrada y modo de sonido.",
+            "note": "Lo que ofrece depende del modelo. Uno que solo funcione como altavoz Google Cast tiene volumen, silencio, reproducir y pausar.",
+            "steps": {
+                "s0": "Conecta el altavoz a la misma red que Polaris con la app LG ThinQ.",
+                "s1": "Elige uno de los altavoces encontrados o escribe su dirección IP."
+            },
+            "fields": {
+                "host": {
+                    "label": "Dirección",
+                    "hint": "La dirección IP que le ha dado tu router.",
+                    "placeholder": "192.168.1.60"
                 }
             }
         }
@@ -1735,6 +1759,15 @@
         "turnOn": "Activar",
         "removeBody": "Ya no se avisa a nadie de esto. La conversación en la que escribió se queda: lo que contiene pasó de verdad."
     },
+    "deviceOutage": {
+        "one": "{device} ha dejado de responder",
+        "many": "{count} dispositivos{hasPlace, select, yes { en {place}} other {}} no responden",
+        "every": "Ningún dispositivo de {place} responde",
+        "notAnswering": "Sin respuesta: {names}",
+        "more": "y {count} más",
+        "back": "{device} vuelve a responder",
+        "backMany": "{count} dispositivos{hasPlace, select, yes { en {place}} other {}} vuelven a responder"
+    },
     "outage": {
         "every": "{hasPlace, select, yes {Todas las cámaras de {place} han dejado de responder} other {Todas las cámaras han dejado de responder}}",
         "only": "{camera} ha dejado de responder: la única de {total}{hasPlace, select, yes { en {place}} other {}}",
@@ -1776,7 +1809,8 @@
             "litter": "Arenero",
             "machine": "Electrodoméstico",
             "equipment": "Electrodoméstico",
-            "tv": "Televisor"
+            "tv": "Televisor",
+            "speaker": "Altavoz"
         },
         "groups": {
             "lock": "Puertas",
@@ -1793,7 +1827,8 @@
             "litter": "Gatos",
             "machine": "Electrodomésticos",
             "equipment": "Electrodomésticos",
-            "tv": "Televisores"
+            "tv": "Televisores",
+            "speaker": "Altavoces"
         },
         "states": {
             "locked": "Cerrada",
@@ -2205,7 +2240,54 @@
                 "disney_plus": "Disney Plus",
                 "spotify": "Spotify",
                 "plex": "Plex",
-                "settings": "Ajustes"
+                "settings": "Ajustes",
+                "source": "Entrada",
+                "sound_mode": "Sonido",
+                "playback": "Audio",
+                "PLAY": "Play",
+                "INPUT_WIFI": "Wi-Fi",
+                "INPUT_BLUETOOTH": "Bluetooth",
+                "INPUT_PORTABLE": "Portátil",
+                "INPUT_AUX": "Aux",
+                "INPUT_OPTICAL": "Óptica",
+                "INPUT_CP": "CP",
+                "INPUT_HDMI": "HDMI",
+                "INPUT_ARC": "ARC",
+                "INPUT_SPOTIFY": "Spotify",
+                "INPUT_OPTICAL_2": "Óptica 2",
+                "INPUT_HDMI_2": "HDMI 2",
+                "INPUT_HDMI_3": "HDMI 3",
+                "INPUT_LG_TV": "TV LG",
+                "INPUT_MIC": "Micrófono",
+                "INPUT_CHROMECAST": "Chromecast",
+                "INPUT_OPTICAL_ARC": "Óptica / HDMI ARC",
+                "INPUT_LG_OPTICAL": "Óptica LG",
+                "INPUT_FM": "FM",
+                "INPUT_USB": "USB",
+                "INPUT_USB_2": "USB 2",
+                "MODE_STANDARD": "Estándar",
+                "MODE_BASS": "Graves",
+                "MODE_FLAT": "Plano",
+                "MODE_BOOST": "Refuerzo",
+                "MODE_TREBLE_BASS": "Agudos y graves",
+                "MODE_USER": "Usuario",
+                "MODE_MUSIC": "Música",
+                "MODE_CINEMA": "Cine",
+                "MODE_NIGHT": "Noche",
+                "MODE_NEWS": "News",
+                "MODE_VOICE": "Voz",
+                "MODE_IA_SOUND": "Sonido IA",
+                "MODE_ADAPTIVE": "Control de sonido adaptativo",
+                "MODE_MOVIE": "Película",
+                "MODE_BASS_BLAST": "Graves+",
+                "MODE_DOLBY_ATMOS": "Dolby Atmos",
+                "MODE_DTS_VIRTUAL_X": "DTS Virtual:X",
+                "MODE_BASS_BOOST_PLUS": "Graves extra",
+                "MODE_DTS_X": "DTS:X",
+                "MODE_AI_SOUND_PRO": "AI Sound Pro",
+                "MODE_SPORTS": "Deportes",
+                "MODE_GAME": "Juegos",
+                "MODE_CLEAR_VOICE_PRO": "Clear Voice Pro"
             }
         }
     },
@@ -2225,6 +2307,7 @@
         "channelName": "Encender o apagar {channel} de {name}"
     },
     "devicesView": {
+        "dismissBanner": "Descartar el aviso de {name}",
         "accounts": "Cuentas",
         "noAccountsManage": "Conecta la cuenta de un fabricante, un puente o un hub para traer sus dispositivos.",
         "noAccountsTitle": "Aún no hay cuentas",
@@ -3153,7 +3236,8 @@
                 "litter": "{count, plural, one {# arenero} other {# areneros}}",
                 "machine": "{count, plural, one {# electrodoméstico del hogar} other {# electrodomésticos del hogar}}",
                 "equipment": "{count, plural, one {# electrodoméstico del hogar} other {# electrodomésticos del hogar}}",
-                "tv": "{count, plural, one {# televisor} other {# televisores}}"
+                "tv": "{count, plural, one {# televisor} other {# televisores}}",
+                "speaker": "{count, plural, one {# altavoz} other {# altavoces}}"
             },
             "key": "Tecla",
             "app": "App"

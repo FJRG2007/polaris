@@ -29,7 +29,7 @@ export const externalSiteSchema = z.object({
 export type ExternalSiteInput = z.input<typeof externalSiteSchema>;
 
 /** The kinds of project the setup has instructions for. */
-export const TRACKER_FRAMEWORKS = ["html", "nextjs", "react", "vue", "astro", "wordpress", "gtm"] as const;
+export const TRACKER_FRAMEWORKS = ["html", "nextjs", "react", "vue", "astro", "wordpress", "gtm", "nuxt", "sveltekit", "remix", "angular"] as const;
 export type TrackerFramework = (typeof TRACKER_FRAMEWORKS)[number];
 
 /** The grammar each variant of the tag is painted in. */
@@ -40,8 +40,44 @@ export const TRACKER_LANGUAGE: Record<TrackerFramework, string> = {
     vue: "html",
     astro: "html",
     wordpress: "php",
-    gtm: "html"
+    gtm: "html",
+    nuxt: "javascript",
+    sveltekit: "html",
+    remix: "html",
+    angular: "html"
 };
+
+/** The file the tag goes into, per kind of project; null where it is not a file. */
+export const TRACKER_FILE: Record<TrackerFramework, string | null> = {
+    html: "index.html",
+    nextjs: "app/layout.tsx",
+    react: "index.html",
+    vue: "index.html",
+    astro: "src/layouts/Layout.astro",
+    wordpress: "functions.php",
+    gtm: null,
+    nuxt: "nuxt.config.ts",
+    sveltekit: "src/app.html",
+    remix: "app/root.tsx",
+    angular: "src/index.html"
+};
+
+/** The setup variant for what the repository detection calls a stack. */
+export function frameworkFromDetected(label: string | null): TrackerFramework | null {
+    const known: Readonly<Record<string, TrackerFramework>> = {
+        "Next.js": "nextjs",
+        Nuxt: "nuxt",
+        Remix: "remix",
+        SvelteKit: "sveltekit",
+        Astro: "astro",
+        Angular: "angular",
+        Vue: "vue",
+        "Create React App": "react",
+        Vite: "react",
+        WordPress: "wordpress"
+    };
+    return label ? (known[label] ?? null) : null;
+}
 
 /**
  * The tag, written the way each kind of project expects it. Every variant loads
@@ -74,6 +110,23 @@ export function trackerSnippet(framework: TrackerFramework, baseUrl: string, key
                 `    echo '${tag}';`,
                 "});"
             ].join("\n");
+        case "nuxt":
+            return [
+                "// nuxt.config.ts",
+                "export default defineNuxtConfig({",
+                "    app: {",
+                "        head: {",
+                `            script: [{ src: "${src}", defer: true, "data-key": "${key}" }]`,
+                "        }",
+                "    }",
+                "});"
+            ].join("\n");
+        case "sveltekit":
+            return ["<!-- src/app.html, inside <head> -->", tag].join("\n");
+        case "remix":
+            return ["{/* app/root.tsx, inside <head> */}", tag.replace("fetchpriority", "fetchPriority")].join("\n");
+        case "angular":
+            return ["<!-- src/index.html, inside <head> -->", tag].join("\n");
         case "gtm":
             return [
                 "<!-- Google Tag Manager: Tags > New > Custom HTML, trigger All Pages -->",
