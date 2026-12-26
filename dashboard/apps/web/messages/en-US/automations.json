@@ -1572,6 +1572,7 @@
     },
     "transfer": {
         "import": "Import",
+        "dropFile": "Choose or drop a JSON file",
         "importTitle": "Import automations",
         "importHint": "Imported automations arrive as drafts, switched off.",
         "source": "Where from",
