@@ -646,6 +646,8 @@ export async function deleteUser(actorId: string, userId: string): Promise<{ err
     if (await wouldStrandInstance(userId))
         return { error: (await readerWords("api"))("refusals.users.lastAdmin") };
 
+    // Apps' per-account settings, by their scope prefix rather than by app.
+    await prisma.setting.deleteMany({ where: { userId, scope: { startsWith: "app-account:" } } });
     // Their face and their banner, before the rows that say where those are
     // cascade away with the account. A cascade takes rows, not bytes, so without
     // this a deleted person's photo stays on the disk with nothing left anywhere

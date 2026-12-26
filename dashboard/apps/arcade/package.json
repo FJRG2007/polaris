@@ -104,7 +104,9 @@
             "auditTypes": [],
             "settingsAt": null,
             "userSettingsAt": null,
-            "apiRoutes": [],
+            "apiRoutes": [
+                "/api/arcade"
+            ],
             "provides": {
                 "overviewCards": [],
                 "deckActions": [],
