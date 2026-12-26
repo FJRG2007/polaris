@@ -263,7 +263,7 @@ describe("the install dialog", () => {
         });
 
         await userEvent.click(screen.getByRole("radio", { name: "Only as an app" }));
-        expect(screen.getByText("Installs it and changes nothing else on the TV.")).toBeTruthy();
+        expect(screen.getByText("Installs it and changes nothing else. A Home screen an earlier install turned off comes back.")).toBeTruthy();
         await userEvent.click(screen.getByRole("button", { name: "Install" }));
         expect(start).toHaveBeenLastCalledWith({ host: "10.47.83.40", mode: "app", home: false });
     });

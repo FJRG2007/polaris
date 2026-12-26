@@ -5,9 +5,12 @@
 
 import { describe, expect, it } from "vitest";
 import { createHash, createPrivateKey, X509Certificate } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import {
     ANDROID_APPS,
     ANDROID_KEYS,
+    POLARIS_TV_APP,
     pairing,
     pairingSecret,
     readRemoteEvent,
@@ -187,5 +190,12 @@ describe("vocabulary", () => {
             expect(app.pkg).toMatch(/^[a-z0-9_.]+$/);
             expect(app.link.length).toBeGreaterThan(5);
         }
+    });
+
+    it("opens Polaris TV by its package, and offers it to no TV by default", () => {
+        const gradle = readFileSync(resolve(__dirname, "../../../../../tv/launcher/app/build.gradle"), "utf8");
+        expect(gradle).toContain(`getOrElse('${POLARIS_TV_APP.pkg}')`);
+        expect(POLARIS_TV_APP.link).toBe(`market://launch?id=${POLARIS_TV_APP.pkg}`);
+        expect(ANDROID_APPS.some((app) => app.pkg === POLARIS_TV_APP.pkg)).toBe(false);
     });
 });

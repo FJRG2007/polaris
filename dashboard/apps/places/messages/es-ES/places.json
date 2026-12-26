@@ -1232,13 +1232,13 @@
         "lg-thinq": {
             "label": "Cuenta de LG ThinQ",
             "summary": "Todos los electrodomésticos LG de tu cuenta ThinQ - aires acondicionados, lavadoras, secadoras, frigoríficos, hornos y más - desde cualquier sitio.",
-            "note": "Los controles de cada aparato salen de lo que LG dice que puede hacer. La API ThinQ Connect de LG solo cubre electrodomésticos: los altavoces, las barras de sonido y el LG Sound Suite no están disponibles en ella, así que no aparecen aquí.",
+            "note": "Los controles de cada electrodoméstico salen de lo que LG dice que puede hacer. La API ThinQ Connect de LG solo cubre electrodomésticos, así que los altavoces y barras de sonido nunca llegan con la cuenta: añádelos desde los altavoces LG encontrados en tu red.",
             "steps": {
                 "s0": "Abre la página de tokens de LG e inicia sesión con la cuenta que usas en la app LG ThinQ.",
                 "s1": "Toca Add new token, llámalo Polaris y marca los seis permisos: Permission to view all devices, Permission to view all device statuses, All device control rights, All device event subscription rights, All device push notification permissions y Permission to inquiry device energy consumption. Después toca Create token.",
                 "s2": "Copia aquí el token y elige el país en el que se creó tu cuenta de LG."
             },
-            "empty": "LG no ha listado ningún electrodoméstico en esta cuenta. Los altavoces y barras de sonido nunca aparecen aquí: añádelos como Altavoz LG. Para los electrodomésticos, comprueba que salen en la app LG ThinQ con la misma cuenta y que el token tiene los seis permisos y el país correcto.",
+            "empty": "LG no ha listado electrodomésticos en esta cuenta. Los altavoces y barras de sonido nunca aparecen aquí: añade los encontrados en tu red. Para electrodomésticos, comprueba que salen en la app LG ThinQ con la misma cuenta y que el token tiene los seis permisos y el país correcto.",
             "link": "Conseguir un token de LG",
             "fields": {
                 "token": {
@@ -2744,6 +2744,13 @@
             "noMac": "Sin MAC",
             "vlan": "VLAN {vlan}",
             "copyMac": "Copiar MAC {mac}"
+        },
+        "speakers": {
+            "title": "Altavoces LG en tu red",
+            "none": "Ningún altavoz LG ha respondido en tu red.",
+            "failed": "La búsqueda no terminó. Vuelve a buscar.",
+            "add": "Añadir",
+            "addName": "Añadir {name}"
         }
     },
     "discover": {

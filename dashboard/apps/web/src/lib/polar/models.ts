@@ -1170,7 +1170,10 @@ export async function resolvePolarModel(
     }
     // The same model on the person's other ChatGPT accounts, as a provider's
     // other keys are walked: one account at its limit does not end a run.
-    if (options.planAccounts && isChatgptPlanProvider(wanted)) {
+    // And whenever the picked account is cooling down, so the model moves to one
+    // that is ready.
+    const pickedOut = credentials.some((key) => (key.coolingUntil?.getTime() ?? 0) > Date.now());
+    if ((options.planAccounts || pickedOut) && isChatgptPlanProvider(wanted)) {
         for (const other of catalogue) {
             if (other.provider === wanted || !isChatgptPlanProvider(other.provider)) continue;
             const same = other.models.find((model) => model.model === choice.model);

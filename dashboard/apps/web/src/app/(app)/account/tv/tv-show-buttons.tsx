@@ -34,6 +34,7 @@ export function TvShowButtons({ keyId, name }: TvShowProps) {
         setError(null);
         try {
             const query = new URLSearchParams({ tv: keyId, name: file.name.slice(-200) });
+            if (file.type) query.set("type", file.type);
             const response = await fetch(`/api/cast/tv-upload?${query.toString()}`, {
                 method: "POST",
                 headers: { "content-type": "application/octet-stream" },

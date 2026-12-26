@@ -65,6 +65,8 @@ const OUTCOMES: Record<TvOutcome, string> = {
 
 const RUNGS: Record<TvControlRung, string> = {
     home: "Home screen",
+    "stock-home": "Turn off the TV's own Home screen, so the Home button stays on Polaris TV",
+    "setup-wizard": "Turn off Google TV's setup screen, which can take Home",
     "secure-settings": "Change system settings, for ad blocking and keeping its helpers on",
     "notification-listener": "Restart itself when the TV closes it",
     "install-packages": "Update itself",
@@ -74,7 +76,9 @@ const RUNGS: Record<TvControlRung, string> = {
 const CONTROL_STATES: Record<TvControl["state"], string> = {
     got: "allowed",
     refused: "refused by this TV",
-    skipped: "not tried on this TV"
+    skipped: "not tried on this TV",
+    kept: "left on, so the TV keeps its Wi-Fi",
+    restored: "turned back on"
 };
 
 const APP_ONLY = "Installed only as an app. Nothing else on the TV was changed.";

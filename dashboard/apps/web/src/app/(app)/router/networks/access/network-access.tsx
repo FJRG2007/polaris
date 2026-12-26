@@ -70,7 +70,7 @@ export function NetworkAccess({
     const t = useTranslations("router");
     const toast = ui.useToast();
     const [confirm, confirmElement] = useConfirm();
-    const read = useVpnRead(
+    const read = useVpnRead<NetworkAccessView>(
         `router:access:${routerId}:${networkId}`,
         () => reads.readNetworkAccessAction({ routerId, networkId }),
         t("errors.generic")

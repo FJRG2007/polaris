@@ -163,6 +163,9 @@
             android:name=".PolarisActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".HouseActivity"
+            android:exported="false" />
         <!-- What the linked account sends this TV to show (ShowInbox). -->
         <activity
             android:name=".ShowActivity"
