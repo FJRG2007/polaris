@@ -827,14 +827,15 @@ describe("a call too long for a model's window", () => {
         expect(coolingOf({ provider: "mistral", model: "qwen" }, false)).toBeNull();
     });
 
-    it("skips that model for a longer call later in the turn, and still asks it for a shorter one", async () => {
+    it("skips that model for the rest of the turn, and asks it again on the next turn", async () => {
         const small = fakeModel("qwen", () => Promise.reject(OVERFLOW));
         const large = fakeModel("large", async () => "answered");
         const middleware = routeMiddleware([step(small, "mistral"), step(large, "other")], noWait);
         await generate(middleware, long);
         await generate(middleware, long);
         expect(small.doGenerate).toHaveBeenCalledOnce();
-        await generate(middleware, params);
-        expect(small.doGenerate).toHaveBeenCalledTimes(2);
+        small.doGenerate.mockImplementation(async () => "short");
+        const next = routeMiddleware([step(small, "mistral"), step(large, "other")], noWait);
+        expect(await generate(next, params)).toBe("short");
     });
 });
