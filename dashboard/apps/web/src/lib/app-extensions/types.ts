@@ -1058,7 +1058,7 @@ export type SkyGroup =
 
 /** The weather outside one account's home. Temperatures in Celsius. */
 export interface OutsideWeather {
-    /** What they call the place. */
+    /** What they call the place; the town, or empty, when it is where the server is. */
     readonly place: string;
     readonly group: SkyGroup;
     readonly temperature: number;
