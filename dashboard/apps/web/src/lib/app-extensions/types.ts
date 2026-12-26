@@ -207,6 +207,10 @@ export interface AppExtension {
      */
     readonly automationNodes?: () => Promise<readonly AutomationServerNode[]>;
 
+    /** Which of its node types a scene can switch off again: an automation
+     *  with one of them may be offered as a scene. */
+    readonly sceneSteps?: readonly string[];
+
     /**
      * What does each automation step its manifest declares (`automationSteps`),
      * by step type. The dashboard checks the settings against the declared

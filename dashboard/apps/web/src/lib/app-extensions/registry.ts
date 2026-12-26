@@ -131,6 +131,20 @@ export async function appAutomationNodeSlots(): Promise<Record<string, AppSlot>>
     return Object.fromEntries(found.filter((entry) => entry !== null));
 }
 
+/** The node types of the installed apps that a scene can switch off again. */
+export async function appSceneSteps(): Promise<string[]> {
+    const lists = await Promise.all(
+        extensions().map(async (extension) =>
+            extension.sceneSteps && (await isAppInstalled(extension.id))
+                ? extension.sceneSteps.filter((type) =>
+                      appMayProvide(extension.id, "automationNodes", type)
+                  )
+                : []
+        )
+    );
+    return lists.flat();
+}
+
 /** The runs a moved automation had in its app, before the move; none while the app is away. */
 export async function appAutomationHistory(
     app: string,

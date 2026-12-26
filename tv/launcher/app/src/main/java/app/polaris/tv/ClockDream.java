@@ -30,11 +30,13 @@ public class ClockDream extends DreamService {
     @Override
     public void onDreamingStarted() {
         super.onDreamingStarted();
+        AutoUpdate.dreaming(true);
         scene.start();
     }
 
     @Override
     public void onDreamingStopped() {
+        AutoUpdate.dreaming(false);
         scene.stop();
         super.onDreamingStopped();
     }

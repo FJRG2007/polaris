@@ -289,7 +289,9 @@ export function stepActionsFor(kind: string): readonly StepDeviceAction[] {
         : all;
 }
 
-export function isBacklightStep(action: StepDeviceAction): boolean {
+export function isBacklightStep(
+    action: StepDeviceAction
+): action is typeof BACKLIGHT_ON | typeof BACKLIGHT_OFF {
     return action === BACKLIGHT_ON || action === BACKLIGHT_OFF;
 }
 
@@ -1126,7 +1128,10 @@ export const definitionSchema = z
             }
             if (action.kind === "device") {
                 const needs =
-                    action.do !== TOGGLE && action.do !== MIRROR && kinds.needsCommand(action.do);
+                    action.do !== TOGGLE &&
+                    action.do !== MIRROR &&
+                    !isBacklightStep(action.do) &&
+                    kinds.needsCommand(action.do);
                 // A setting goes with the action that sets it, and only there:
                 // "set the mode" with no mode, or a temperature riding on "turn
                 // off", is a step that cannot say what it does.

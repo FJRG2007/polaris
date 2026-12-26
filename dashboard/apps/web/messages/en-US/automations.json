@@ -135,7 +135,7 @@
             "moon": "Night",
             "sun": "Day",
             "bed": "Sleep",
-            "home": "Home",
+            "house": "Home",
             "party": "Party",
             "coffee": "Coffee"
         }
