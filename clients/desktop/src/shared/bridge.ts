@@ -744,12 +744,12 @@ export interface TvInstallBridge {
 export type TvInstallMode = "system" | "app";
 
 /** One level of control the system mode tries, strongest first. */
-export type TvControlRung = "home" | "secure-settings" | "notification-listener" | "install-packages" | "battery";
+export type TvControlRung = "home" | "stock-home" | "setup-wizard" | "secure-settings" | "notification-listener" | "install-packages" | "battery";
 
-/** got: the TV allowed it, checked afterwards. refused: this TV said no. skipped: not tried on this TV. */
+/** got: the TV allowed it, checked afterwards. refused: this TV said no. skipped: not tried on this TV. kept: left on to protect the saved Wi-Fi. restored: turned back on. */
 export interface TvControl {
     readonly rung: TvControlRung;
-    readonly state: "got" | "refused" | "skipped";
+    readonly state: "got" | "refused" | "skipped" | "kept" | "restored";
 }
 
 /** Where installing on a TV has got to. */

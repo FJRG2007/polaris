@@ -65,6 +65,21 @@ export type RemoteAct = (
     command?: DeviceCommand
 ) => void | Promise<void | boolean>;
 
+/**
+ * The apps the remote draws as their logo rather than their name, each on the
+ * tile it reads on in every theme. Files under `public/logos/tv-apps`: Simple
+ * Icons 16.40.0 (CC0) for YouTube, Netflix, Spotify and Plex in their brand
+ * colors, svgl for the Prime Video and Disney+ wordmarks.
+ */
+const APP_LOGOS: Readonly<Record<string, { readonly src: string; readonly tile: string }>> = {
+    YouTube: { src: "/logos/tv-apps/youtube.svg", tile: "bg-white" },
+    Netflix: { src: "/logos/tv-apps/netflix.svg", tile: "bg-black" },
+    "Prime Video": { src: "/logos/tv-apps/primevideo.svg", tile: "bg-white" },
+    "Disney Plus": { src: "/logos/tv-apps/disneyplus.svg", tile: "bg-white" },
+    Spotify: { src: "/logos/tv-apps/spotify.svg", tile: "bg-black" },
+    Plex: { src: "/logos/tv-apps/plex.svg", tile: "bg-black" }
+};
+
 /** The keys a held button repeats. */
 const REPEATS: ReadonlySet<kinds.TvKey> = new Set([
     "up",
@@ -114,11 +129,14 @@ export function TvRemote({
     onAct,
     shortcuts = false,
     large = false,
+    polaris,
     className
 }: {
     device: DeviceView;
     canControl: boolean;
     onAct: RemoteAct;
+    /** The Polaris key, beside Home, which the host draws only where Polaris TV runs. */
+    polaris?: ReactNode;
     /** Read the computer keyboard: only where the remote is the whole page. */
     shortcuts?: boolean;
     /** Bigger touch targets, and two columns in landscape. */
@@ -409,6 +427,7 @@ export function TvRemote({
                 <div className={row}>
                     {button("back", <CornerUpLeft className={icon} />)}
                     {button("home", <House className={icon} />)}
+                    {polaris}
                     {button("menu", <Menu className={icon} />)}
                 </div>
             </div>
@@ -532,23 +551,50 @@ export function TvRemote({
 
                 {apps && apps.choices.length > 0 && (
                     <div className={row} role="group" aria-label={t("devicePanel.tv.apps")}>
-                        {apps.choices.slice(0, 12).map((choice) => (
-                            <Button
-                                key={String(choice)}
-                                type="button"
-                                variant={choice === apps.value ? "primary" : "secondary"}
-                                disabled={disabled}
-                                onClick={() => {
-                                    buzz();
-                                    void tell("launch", { action: "launch", app: String(choice) });
-                                }}
-                                className={cn("max-w-40", large && "h-12")}
-                            >
-                                <span className="truncate">
-                                    {kinds.profileValueText(apps, choice, t)}
-                                </span>
-                            </Button>
-                        ))}
+                        {apps.choices.slice(0, 12).map((choice) => {
+                            const name = kinds.profileValueText(apps, choice, t);
+                            const logo = APP_LOGOS[String(choice)];
+                            const current = choice === apps.value;
+                            const open = () => {
+                                buzz();
+                                void tell("launch", { action: "launch", app: String(choice) });
+                            };
+                            return logo ? (
+                                <button
+                                    key={String(choice)}
+                                    type="button"
+                                    disabled={disabled}
+                                    onClick={open}
+                                    aria-label={name}
+                                    aria-pressed={current}
+                                    title={reason || name}
+                                    className={cn(
+                                        "flex shrink-0 touch-manipulation select-none items-center justify-center rounded-lg border border-border px-2 transition active:scale-95 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                        logo.tile,
+                                        large ? "h-12 w-28" : "h-10 w-24",
+                                        current && "ring-2 ring-primary ring-offset-2 ring-offset-background"
+                                    )}
+                                >
+                                    <img
+                                        src={logo.src}
+                                        alt=""
+                                        draggable={false}
+                                        className={cn("max-w-full object-contain", large ? "max-h-7" : "max-h-6")}
+                                    />
+                                </button>
+                            ) : (
+                                <Button
+                                    key={String(choice)}
+                                    type="button"
+                                    variant={current ? "primary" : "secondary"}
+                                    disabled={disabled}
+                                    onClick={open}
+                                    className={cn("max-w-40", large && "h-12")}
+                                >
+                                    <span className="truncate">{name}</span>
+                                </Button>
+                            );
+                        })}
                         {apps.choices.length > 12 && (
                             <Select
                                 value=""
