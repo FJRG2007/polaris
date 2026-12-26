@@ -67,10 +67,21 @@ function pageLocation() {
 
 let page = pageLocation();
 
+/** Which run of the page is the live one. A page left from an earlier test
+ *  still has its probes on the real clock, and one firing during a later test
+ *  would move that test's page twice: each run's timers act only while it is
+ *  the latest. Read through globalThis at the call, so fake timers still drive. */
+let generation = 0;
+
 function run() {
     page = pageLocation();
     document.body.innerHTML = BODY;
-    new Function("location", SCRIPT)(page);
+    const mine = ++generation;
+    const timeout = (work: () => void, ms?: number) =>
+        globalThis.setTimeout(() => {
+            if (generation === mine) work();
+        }, ms);
+    new Function("location", "setTimeout", SCRIPT)(page, timeout);
 }
 
 /** Lets signatures verify, which fake timers do not drive. WebCrypto finishes on
@@ -88,6 +99,13 @@ async function pass(ms: number) {
         await vi.advanceTimersByTimeAsync(500);
         await settle();
     }
+}
+
+/** Goes on past `ms` while nothing has happened yet: a signature is checked on
+ *  real time, so a loaded machine can need more turns than the clock suggests. */
+async function passUntil(ms: number, happened: () => boolean) {
+    await pass(ms);
+    for (let step = 0; step < 40 && !happened(); step += 1) await pass(500);
 }
 
 /** Stores the record the way a working tab does, then opens the page. */
@@ -327,7 +345,7 @@ describe("the way out of the page", () => {
         it("posts the ticket when the tab holds one, with the page it was on", async () => {
             holdTicket(origin);
             await openDown([here, origin], { [origin]: "signed" });
-            await pass(8_000);
+            await passUntil(8_000, () => submitted.length > 0 || vi.mocked(page.assign).mock.calls.length > 0);
             expect(submitted).toHaveLength(1);
             const form = submitted[0]!;
             expect(form.method.toLowerCase()).toBe("post");
@@ -342,7 +360,7 @@ describe("the way out of the page", () => {
         it("does not post a ticket that is out of date", async () => {
             holdTicket(origin, Date.now() - 1);
             await openDown([here, origin], { [origin]: "signed" });
-            await pass(8_000);
+            await passUntil(8_000, () => submitted.length > 0 || vi.mocked(page.assign).mock.calls.length > 0);
             expect(submitted).toHaveLength(0);
             expect(page.assign).toHaveBeenCalledWith(plain);
         });

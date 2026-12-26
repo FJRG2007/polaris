@@ -17,8 +17,7 @@
 
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
-
-export const AGENT_RULE_PREFIX = "agent:";
+import { AGENT_RULE_PREFIX } from "./rule-prefix";
 
 /** Rows per query; a pass keeps going until none are left. */
 const BATCH = 50;

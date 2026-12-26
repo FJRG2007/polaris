@@ -262,7 +262,12 @@ async function lastResorts(text: string, options: CopyTextOptions | undefined): 
  */
 export function copyText(value: string | PromiseLike<string>, options?: CopyTextOptions): Promise<boolean> {
     const clipboard = clipboardApi();
-    if (isPromiseLike(value)) {
+    // A plain value takes the same ClipboardItem write as a fetched one. On an
+    // iPhone that write copied a 2FA code while `writeText` of a password, from
+    // the same screen and the same tap, copied nothing (BUG-0451); `writeText`
+    // stays as the fallback for a browser without ClipboardItem or that refuses it.
+    const viaItem = typeof clipboard?.write === "function" && typeof ClipboardItem !== "undefined";
+    if (isPromiseLike(value) || viaItem) {
         const text = Promise.resolve(value);
         // The write has to start now, inside the gesture, with the text to come.
         if (typeof clipboard?.write === "function" && typeof ClipboardItem !== "undefined") {

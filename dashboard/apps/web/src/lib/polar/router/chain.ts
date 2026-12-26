@@ -49,6 +49,7 @@ import {
     type ProviderFailure
 } from "@/lib/polar/provider-failure";
 import { isPlanProvider } from "@/lib/polar/chatgpt-plan/accounts";
+import { OUT_OF_CREDITS_REASON } from "@/lib/agents/out-of-credits";
 import { coolingOf, limitedUntil, noteAnswered, noteRefusal, retryAfterMs } from "@/lib/polar/router/health";
 import { reasoningForRoute, type RouteReasoning, type SdkReasoning } from "@/lib/polar/routing";
 import { effortCallOptions, mergeProviderOptions } from "@/lib/polar/effort";
@@ -685,7 +686,7 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
         }
         const cooled: number[] = [];
         /** When each key left out, or refused, for a named limit comes back. */
-        const limits: Array<{ resetAt: number; plan: boolean }> = [];
+        const limits: Array<{ resetAt: number; plan: boolean; outOfCredits?: boolean }> = [];
         const crowded: Array<{ index: number; retryInMs: number }> = [];
 
         // What each refusal excludes is already in `ruled`; beyond that a step
@@ -717,7 +718,11 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
             }
             const limited = limitedUntil(subjectOf(step));
             if (limited !== null) {
-                limits.push({ resetAt: limited, plan: isPlanProvider(step.provider) });
+                limits.push({
+                    resetAt: limited,
+                    plan: isPlanProvider(step.provider),
+                    outOfCredits: step.coolingReason === OUT_OF_CREDITS_REASON
+                });
                 return null;
             }
             if (!ignoreCooling && coolingOf(subjectOf(step), step.free)) {
@@ -878,12 +883,16 @@ class Busy extends Error {
 export class UsageLimitError extends Error {
     readonly statusCode = 429;
     readonly responseBody: string;
-    constructor(limit: { resetAt: number; plan: boolean }) {
+    constructor(limit: { resetAt: number; plan: boolean; outOfCredits?: boolean }) {
         super("every key is past its usage limit");
         this.name = "UsageLimitError";
         this.responseBody = JSON.stringify({
             error: {
-                type: limit.plan ? "usage_limit_reached" : "rate_limit_exceeded",
+                type: limit.outOfCredits
+                    ? "insufficient_quota"
+                    : limit.plan
+                      ? "usage_limit_reached"
+                      : "rate_limit_exceeded",
                 resets_at: Math.ceil(limit.resetAt / 1000)
             }
         });

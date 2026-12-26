@@ -40,11 +40,12 @@ const TONE: Record<KeyState, "success" | "warning" | "danger"> = {
     cooling: "warning",
     refused: "danger",
     no_credit: "warning",
+    out_of_credits: "warning",
     limit_day: "warning",
     limit_month: "warning"
 };
 
-const REASONS = ["key", "credit", "paid", "rate", "busy", "down", "model", "signin"] as const;
+const REASONS = ["key", "credit", "paid", "rate", "busy", "down", "model", "signin", "spent"] as const;
 
 /** The badge, and for a cool-down when it ends and why. */
 export function KeyStanding({

@@ -52,7 +52,7 @@ import {
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
-function readCache<T>(key: string): { at: number; value: T } | null {
+export function readCache<T>(key: string): { at: number; value: T } | null {
     try {
         const raw = sessionStorage.getItem(key);
         return raw ? (JSON.parse(raw) as { at: number; value: T }) : null;
@@ -61,7 +61,7 @@ function readCache<T>(key: string): { at: number; value: T } | null {
     }
 }
 
-function writeCache(key: string, value: unknown): void {
+export function writeCache(key: string, value: unknown): void {
     try {
         sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), value }));
     } catch {
