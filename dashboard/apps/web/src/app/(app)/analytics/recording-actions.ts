@@ -125,11 +125,15 @@ export async function listHeatmapPagesAction(
     const reached = await reach(input, "view");
     if ("error" in reached) return reached;
     const cursor = z
-        .object({ cursor: z.string().max(600).nullable().default(null) })
+        .object({
+            cursor: z.string().max(600).nullable().default(null),
+            query: z.string().trim().max(200).default("")
+        })
         .safeParse(input);
     const page = await listHeatmapPages(
         reached.access.site.id,
-        cursor.success ? cursor.data.cursor : null
+        cursor.success ? cursor.data.cursor : null,
+        cursor.success ? cursor.data.query : ""
     );
     return { rows: page.rows, next: page.next };
 }

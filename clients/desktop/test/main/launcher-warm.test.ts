@@ -17,9 +17,10 @@ class FakeWindow extends EventEmitter {
     webContents = Object.assign(new EventEmitter(), {
         send: vi.fn(),
         focus: vi.fn(),
+        insertCSS: vi.fn(() => Promise.resolve("")),
         setWindowOpenHandler: vi.fn(),
         getZoomFactor: vi.fn(() => 1),
-        executeJavaScript: vi.fn(() => Promise.resolve({ width: 800, height: 600 }))
+        executeJavaScript: vi.fn(() => Promise.resolve({ width: 800, height: 600, dpr: 1 }))
     });
     constructor(readonly options: { webPreferences?: Record<string, unknown> } = {}) {
         super();
@@ -92,7 +93,9 @@ vi.mock("../../src/main/launcher-apps", () => ({
 }));
 vi.mock("../../src/main/game-detect", async (original) => ({ ...(await original<typeof import("../../src/main/game-detect")>()), runningPrograms: vi.fn(() => Promise.resolve([])) }));
 vi.mock("../../src/main/open-external", () => ({ openExternal: vi.fn() }));
+vi.mock("../../src/main/perf-watch", () => ({ perfEvent: vi.fn() }));
 
+const perf = await import("../../src/main/perf-watch");
 const launcher = await import("../../src/main/launcher");
 const electron = await import("electron");
 const apps = await import("../../src/main/launcher-apps");
@@ -123,92 +126,71 @@ describe("the launcher window", () => {
         expect(first().isVisible()).toBe(false);
     });
 
-    it("covers the work area of the display the pointer is on, again when the first set did not take, and follows a display change", async () => {
-        const primary = { id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1040 } };
-        const above = { id: 2, bounds: { x: 0, y: -1440, width: 2560, height: 1440 }, workArea: { x: 0, y: -1440, width: 2560, height: 1400 } };
-        vi.mocked(electron.screen.getAllDisplays).mockReturnValue([primary, above] as never);
-        vi.mocked(electron.screen.getCursorScreenPoint).mockReturnValue({ x: 100, y: 500 });
+    it("opens a panel-sized window on the display under the pointer, again when the first set did not take, and follows a display change", async () => {
+        const wide = { id: 1, scaleFactor: 1, bounds: { x: 0, y: 0, width: 5120, height: 1440 }, workArea: { x: 0, y: 0, width: 5120, height: 1392 } };
+        const above = { id: 2, scaleFactor: 1.5, bounds: { x: 1957, y: -1080, width: 1920, height: 1080 }, workArea: { x: 1957, y: -1080, width: 1920, height: 1032 } };
+        const onWide = { x: 2160, y: 278, width: 800, height: 720 };
+        const onAbove = { x: 2517, y: -874, width: 800, height: 720 };
+        vi.mocked(electron.screen.getDisplayNearestPoint).mockReturnValue(wide as never);
         launcher.startLauncher({ server: () => null, showPolaris: vi.fn() });
         await vi.advanceTimersByTimeAsync(launcher.WARM_DELAY_MS);
         const made = first();
         made.emit("ready-to-show");
-        // Left on the display above, then sized by the wrong scale factor once moved.
-        made.getBounds.mockReturnValueOnce(above.workArea).mockReturnValueOnce({ ...primary.workArea, width: 2880, height: 1560 }).mockReturnValue(primary.workArea);
+        // Sized by another display's scale factor once moved.
+        made.getBounds.mockReturnValueOnce({ ...onWide, width: 1200 }).mockReturnValue(onWide);
         launcher.toggleLauncher();
-        expect(made.setBounds.mock.calls).toEqual([[primary.workArea], [primary.workArea]]);
-        // The display under the pointer is unplugged while it is up: it moves to the one left.
+        expect(made.setBounds.mock.calls).toEqual([[onWide]]);
         made.setBounds.mockClear();
-        made.getBounds.mockReturnValue(primary.workArea);
-        vi.mocked(electron.screen.getAllDisplays).mockReturnValue([above] as never);
-        vi.mocked(electron.screen.getPrimaryDisplay).mockReturnValue({ id: 2 } as never);
+        made.getBounds.mockReturnValueOnce(onWide).mockReturnValue(onAbove);
+        vi.mocked(electron.screen.getDisplayNearestPoint).mockReturnValue(above as never);
         const changed = vi.mocked(electron.screen.on).mock.calls.find(([name]) => name === "display-removed")?.[1] as () => void;
         changed();
-        expect(made.setBounds).toHaveBeenCalledWith(above.workArea);
-        vi.mocked(electron.screen.getAllDisplays).mockReset();
-        vi.mocked(electron.screen.getCursorScreenPoint).mockReturnValue({ x: 0, y: 0 });
-        vi.mocked(electron.screen.getPrimaryDisplay).mockReturnValue({ id: 1 } as never);
+        expect(made.setBounds.mock.calls).toEqual([[onAbove]]);
     });
 
-    it("puts the window back when the page inside is another size than it was given, a bounded number of times", async () => {
-        const primary = { id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1040 } };
-        vi.mocked(electron.screen.getAllDisplays).mockReturnValue([primary] as never);
+    it("pins the panel in every page the window loads", async () => {
+        launcher.startLauncher({ server: () => null, showPolaris: vi.fn() });
+        await vi.advanceTimersByTimeAsync(launcher.WARM_DELAY_MS);
+        const made = first();
+        made.webContents.emit("did-finish-load");
+        expect(made.webContents.insertCSS).toHaveBeenCalledWith(expect.stringContaining("left: min(50vw, 400px)"));
+    });
+
+    it("checks the window once it settles, sets the bounds again when they differ, and traces one line a show", async () => {
+        const display = { id: 7, scaleFactor: 1.25, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1040 } };
+        const wanted = { x: 560, y: 208, width: 800, height: 720 };
+        vi.mocked(electron.screen.getDisplayNearestPoint).mockReturnValue(display as never);
         launcher.startLauncher({ server: () => null, showPolaris: vi.fn() });
         await vi.advanceTimersByTimeAsync(launcher.WARM_DELAY_MS);
         const made = first();
         made.emit("ready-to-show");
-        made.getBounds.mockReturnValue(primary.workArea);
+        made.getBounds.mockReturnValue(wanted);
+        made.webContents.executeJavaScript.mockResolvedValueOnce({ width: 533, height: 480, dpr: 1.5 }).mockResolvedValue({ width: 800, height: 720, dpr: 1.25 });
+        vi.mocked(perf.perfEvent).mockClear();
         launcher.toggleLauncher();
-        const handler = vi.mocked(electron.ipcMain.handle).mock.calls.filter(([name]) => name === "launcher:viewport").at(-1)?.[1] as (event: unknown, raw: unknown) => void;
-        const event = { sender: made.webContents, senderFrame: { url: "file:///launcher.html", parent: null } };
-        made.setBounds.mockClear();
-        handler(event, { width: 1920, height: 1040 });
-        expect(made.setBounds).not.toHaveBeenCalled();
-        handler(event, { width: 2880, height: 1560 });
-        expect(made.setBounds.mock.calls).toEqual([[{ x: 0, y: 0, width: 320, height: 240 }], [primary.workArea]]);
-        // Still that size: the next ask is the size that comes out as the wanted one under the same scale (1920 * 1920/2880).
-        made.setBounds.mockClear();
-        handler(event, { width: 2880, height: 1560 });
-        expect(made.setBounds.mock.calls.at(-1)).toEqual([{ x: 0, y: 0, width: 1280, height: 693 }]);
-        handler(event, "not a size");
-        for (let i = 0; i < 10; i++) handler(event, { width: 2880, height: 1560 });
-        // Bounded: six corrections of two calls each for one show.
-        expect(made.setBounds.mock.calls.length + 2).toBe(12);
-        // Another page, or a page that is not the launcher's, is not listened to.
-        made.setBounds.mockClear();
-        launcher.toggleLauncher();
-        launcher.toggleLauncher();
-        handler({ sender: {}, senderFrame: event.senderFrame }, { width: 2880, height: 1560 });
-        expect(made.setBounds.mock.calls.filter(([rect]) => (rect as { width: number }).width === 320)).toHaveLength(0);
-        vi.mocked(electron.screen.getAllDisplays).mockReset();
-    });
-
-    it("asks the page its size as the window settles, and corrects a window it left oversized without any report from the page", async () => {
-        const primary = { id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1040 } };
-        vi.mocked(electron.screen.getAllDisplays).mockReturnValue([primary] as never);
-        launcher.startLauncher({ server: () => null, showPolaris: vi.fn() });
-        await vi.advanceTimersByTimeAsync(launcher.WARM_DELAY_MS);
-        const made = first();
-        made.emit("ready-to-show");
-        made.getBounds.mockReturnValue(primary.workArea);
-        // The page is 1.5 times the work area at first, then right once asked for 1280x693.
-        made.webContents.executeJavaScript.mockResolvedValue({ width: 2880, height: 1560 });
-        launcher.toggleLauncher();
-        made.setBounds.mockClear();
-        await vi.advanceTimersByTimeAsync(100);
-        expect(made.setBounds.mock.calls).toEqual([[{ x: 0, y: 0, width: 320, height: 240 }], [primary.workArea]]);
-        made.setBounds.mockClear();
-        await vi.advanceTimersByTimeAsync(100);
-        expect(made.setBounds.mock.calls.at(-1)).toEqual([{ x: 0, y: 0, width: 1280, height: 693 }]);
-        made.webContents.executeJavaScript.mockResolvedValue({ width: 1920, height: 1040 });
         made.setBounds.mockClear();
         await vi.advanceTimersByTimeAsync(5000);
-        expect(made.setBounds).not.toHaveBeenCalled();
+        expect(made.setBounds.mock.calls).toEqual([[{ ...wanted, height: 719 }], [wanted]]);
+        expect(vi.mocked(perf.perfEvent).mock.calls).toEqual([["launcher-show", {
+            display: "7",
+            screen: "0:0:1920:1080",
+            work: "0:0:1920:1040",
+            scale: "1.25",
+            asked: "560:208:800:720",
+            shown: "560:208:800:720",
+            settled: "560:208:800:720",
+            inner: "800:720",
+            dpr: "1.25",
+            zoom: "1",
+            corrections: 1
+        }]]);
         // Put away: nothing is asked of a window that is not shown.
+        launcher.toggleLauncher();
+        launcher.toggleLauncher();
         launcher.toggleLauncher();
         made.webContents.executeJavaScript.mockClear();
         await vi.advanceTimersByTimeAsync(5000);
         expect(made.webContents.executeJavaScript).not.toHaveBeenCalled();
-        vi.mocked(electron.screen.getAllDisplays).mockReset();
     });
 
     it("shows the window already made on the first press, without making another", async () => {

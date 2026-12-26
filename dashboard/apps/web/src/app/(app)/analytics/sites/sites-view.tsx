@@ -8,9 +8,10 @@
  */
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Copy, Globe, MoreHorizontal, Pencil, Plus, Server, Settings, Share2, ShieldCheck, Trash2 } from "lucide-react";
+import { SiteMark } from "./site-mark";
+import { Copy, ExternalLink, Globe, KeyRound, Pencil, Plus, Settings, Share2, Trash2 } from "lucide-react";
+import { RowActionsMenu, RowContextMenu, type RowAction } from "@/components/row-menu";
 import {
     Badge,
     Button,
@@ -21,11 +22,6 @@ import {
     DialogFooter,
     DialogHeader,
     DialogTitle,
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger,
     Input,
     Skeleton
 } from "@polaris/ui";
@@ -49,11 +45,8 @@ function siteHref(site: SiteTableRow, path = "/analytics"): string {
         : `${path}?scope=${site.scope}&id=${encodeURIComponent(site.id)}`;
 }
 
-const KIND_ICON = { polaris: ShieldCheck, external: Globe, application: Server } as const;
-
 export function SitesView({ canAdd }: { canAdd: boolean }) {
     const t = useTranslations("analytics");
-    const router = useRouter();
     const baseUrl = useAppUrl();
     const [query, setQuery] = useState("");
     const [search, setSearch] = useState("");
@@ -133,11 +126,47 @@ export function SitesView({ canAdd }: { canAdd: boolean }) {
         } else firstPages.clear();
     }
 
-    function copyTag(site: SiteTableRow) {
-        if (!site.publicKey) return;
-        void writeClipboardText(trackerSnippet("html", baseUrl, site.publicKey)).catch(() => {
+    function copy(value: string) {
+        void writeClipboardText(value).catch(() => {
             setFailure(t("sites.copyFailed"));
         });
+    }
+
+    /** The same list behind the dots and behind a right-click. */
+    function actionsFor(site: SiteTableRow): RowAction[] {
+        const host = site.hostnames[0];
+        const key = site.publicKey;
+        const actions: RowAction[] = [
+            { key: "open", label: t("sites.open"), icon: <Globe className="size-3.5" />, href: siteHref(site) },
+            { key: "settings", label: t("sections.site"), icon: <Settings className="size-3.5" />, href: siteHref(site, "/analytics/settings") }
+        ];
+        if (host) {
+            actions.push(
+                {
+                    key: "visit",
+                    label: t("sites.visit"),
+                    icon: <ExternalLink className="size-3.5" />,
+                    onSelect: () => window.open(`https://${host}`, "_blank", "noopener,noreferrer")
+                },
+                { key: "address", label: t("sites.copyAddress"), icon: <Copy className="size-3.5" />, onSelect: () => copy(`https://${host}`) }
+            );
+        }
+        actions.push({
+            key: "tag",
+            label: key ? t("sites.copyTag") : t("sites.copyTagLater"),
+            icon: <Copy className="size-3.5" />,
+            disabled: !key,
+            onSelect: () => key && copy(trackerSnippet("html", baseUrl, key))
+        });
+        if (key) actions.push({ key: "key", label: t("sites.copyKey"), icon: <KeyRound className="size-3.5" />, onSelect: () => copy(key) });
+        if (site.canShare)
+            actions.push({ key: "share", label: t("sites.share"), icon: <Share2 className="size-3.5" />, onSelect: () => setSharing(site), manage: true });
+        if (site.canEdit)
+            actions.push(
+                { key: "edit", label: t("sites.edit"), icon: <Pencil className="size-3.5" />, onSelect: () => setEditing(site), manage: true },
+                { key: "remove", label: t("sites.remove"), icon: <Trash2 className="size-3.5" />, onSelect: () => void remove(site), danger: true, manage: true }
+            );
+        return actions;
     }
 
     return (
@@ -179,7 +208,7 @@ export function SitesView({ canAdd }: { canAdd: boolean }) {
                                     <th className="hidden w-[12%] px-3 py-2 text-end font-medium sm:table-cell">{t("sites.colVisitors")}</th>
                                     <th className="hidden w-[12%] px-3 py-2 font-medium sm:table-cell">{t("sites.colTag")}</th>
                                     <th className="hidden w-[12%] px-3 py-2 font-medium lg:table-cell">{t("sites.colCreated")}</th>
-                                    <th className="w-12 px-2 py-2">
+                                    <th className="w-14 px-2 py-2">
                                         <span className="sr-only">{t("sites.colActions")}</span>
                                     </th>
                                 </tr>
@@ -194,16 +223,16 @@ export function SitesView({ canAdd }: { canAdd: boolean }) {
                                           </tr>
                                       ))
                                     : rows.map((site) => {
-                                          const Icon = KIND_ICON[site.scope];
+                                          const actions = actionsFor(site);
                                           const address = site.hostnames.join(", ");
                                           return (
+                                              <RowContextMenu key={`${site.scope}:${site.id}`} title={site.label} actions={actions}>
                                               <tr
-                                                  key={`${site.scope}:${site.id}`}
                                                   className="border-b border-border last:border-0 hover:bg-muted/40"
                                               >
                                                   <td className="px-4 py-2">
                                                       <Link href={siteHref(site)} className="flex min-w-0 items-center gap-2">
-                                                          <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                                                          <SiteMark site={site} />
                                                           <span className="min-w-0 flex-1 truncate font-medium" title={site.label}>
                                                               {site.label}
                                                           </span>
@@ -239,52 +268,10 @@ export function SitesView({ canAdd }: { canAdd: boolean }) {
                                                       {site.createdAt ? <RelativeTime iso={site.createdAt} /> : "-"}
                                                   </td>
                                                   <td className="px-2 py-2 text-end">
-                                                      <DropdownMenu>
-                                                          <DropdownMenuTrigger asChild>
-                                                              <Button
-                                                                  size="icon"
-                                                                  variant="ghost"
-                                                                  aria-label={t("sites.actionsFor", { name: site.label })}
-                                                              >
-                                                                  <MoreHorizontal className="size-4" />
-                                                              </Button>
-                                                          </DropdownMenuTrigger>
-                                                          <DropdownMenuContent align="end" className="min-w-[12rem]">
-                                                              <DropdownMenuItem onSelect={() => router.push(siteHref(site))}>
-                                                                  <Globe className="size-3.5" />
-                                                                  {t("sites.open")}
-                                                              </DropdownMenuItem>
-                                                              <DropdownMenuItem onSelect={() => router.push(siteHref(site, "/analytics/settings"))}>
-                                                                  <Settings className="size-3.5" />
-                                                                  {t("sections.site")}
-                                                              </DropdownMenuItem>
-                                                              <DropdownMenuItem disabled={!site.publicKey} onSelect={() => copyTag(site)}>
-                                                                  <Copy className="size-3.5" />
-                                                                  {site.publicKey ? t("sites.copyTag") : t("sites.copyTagLater")}
-                                                              </DropdownMenuItem>
-                                                              {site.canShare ? (
-                                                                  <DropdownMenuItem onSelect={() => setSharing(site)}>
-                                                                      <Share2 className="size-3.5" />
-                                                                      {t("sites.share")}
-                                                                  </DropdownMenuItem>
-                                                              ) : null}
-                                                              {site.canEdit ? (
-                                                                  <>
-                                                                      <DropdownMenuItem onSelect={() => setEditing(site)}>
-                                                                          <Pencil className="size-3.5" />
-                                                                          {t("sites.edit")}
-                                                                      </DropdownMenuItem>
-                                                                      <DropdownMenuSeparator />
-                                                                      <DropdownMenuItem variant="danger" onSelect={() => void remove(site)}>
-                                                                          <Trash2 className="size-3.5" />
-                                                                          {t("sites.remove")}
-                                                                      </DropdownMenuItem>
-                                                                  </>
-                                                              ) : null}
-                                                          </DropdownMenuContent>
-                                                      </DropdownMenu>
+                                                      <RowActionsMenu title={site.label} label={t("sites.actionsFor", { name: site.label })} actions={actions} />
                                                   </td>
                                               </tr>
+                                              </RowContextMenu>
                                           );
                                       })}
                             </tbody>

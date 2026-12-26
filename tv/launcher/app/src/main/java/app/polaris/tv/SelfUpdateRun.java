@@ -44,12 +44,14 @@ final class SelfUpdateRun {
 
     private static final String PREFS = "self_update";
     private static final String SEEN = "seen_request";
-    private static final String CHECKED_AT = "checked_at";
+    static final String CHECKED_AT = "checked_at";
     private static final String NEWEST = "newest";
-    private static final String NOTICED = "noticed";
-    private static final long DAY_MS = 24 * 60 * 60_000L;
+    /** A version that did not install on its own, and when ({@link AutoUpdate#HELD_MS}). */
+    static final String HELD_VERSION = "held_version";
+    static final String HELD_AT = "held_at";
     static final int TIMEOUT_MS = 30_000;
     static final String EXTRA_REQUEST = "app.polaris.tv.extra.UPDATE_REQUEST";
+    static final String EXTRA_AUTOMATIC = "app.polaris.tv.extra.UPDATE_AUTOMATIC";
     static final String ACTION_STATUS = "app.polaris.tv.action.UPDATE_STATUS";
 
     private static final AtomicBoolean running = new AtomicBoolean();
@@ -76,9 +78,13 @@ final class SelfUpdateRun {
 
     /** Null when this TV is not connected to a Polaris. */
     static SelfUpdate of(Context context) {
+        return of(context, false);
+    }
+
+    private static SelfUpdate of(Context context, boolean automatic) {
         PolarisLink link = PolarisLink.load(context);
         if (link == null) return null;
-        return new SelfUpdate(link.updateNet(), new SystemInstaller(context), Thread::sleep,
+        return new SelfUpdate(link.updateNet(), new SystemInstaller(context, automatic), Thread::sleep,
                 BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE);
     }
 
@@ -129,15 +135,28 @@ final class SelfUpdateRun {
      * one runs does nothing.
      */
     static boolean start(Context context, String requestId, Listener listener) {
+        return start(context, requestId, false, listener);
+    }
+
+    /** The update nobody asked for: installs only if the TV is still idle once the download is in. */
+    static boolean startAutomatic(Context context, Listener listener) {
+        return start(context, null, true, listener);
+    }
+
+    private static boolean start(Context context, String requestId, boolean automatic, Listener listener) {
         if (!running.compareAndSet(false, true)) return false;
         Context app = context.getApplicationContext();
         new Thread(() -> {
             SelfUpdate.Result result;
             try {
-                SelfUpdate update = of(app);
+                SelfUpdate update = of(app, automatic);
+                if (update != null && automatic) update.installWhen(() -> AutoUpdate.idle(app));
                 result = update == null ? new SelfUpdate.Result(SelfUpdate.Outcome.UNREACHABLE, null, null)
                         : update.update(requestId, partialFor(app));
                 remember(app, result);
+                if (automatic && (result.outcome == SelfUpdate.Outcome.FAILED
+                        || result.outcome == SelfUpdate.Outcome.MISMATCH
+                        || result.outcome == SelfUpdate.Outcome.REFUSED)) hold(app);
                 // A request that reached an end (or the installer) is not started again by the next poll; one that
                 // could not reach the instance is.
                 if (requestId != null && result.outcome != SelfUpdate.Outcome.UNREACHABLE
@@ -162,25 +181,16 @@ final class SelfUpdateRun {
         });
     }
 
-    /** Once a day, from Home: a notice when a newer build is on the Polaris. Never installs. */
-    static void dailyCheck(Context context) {
-        if (!PolarisLink.connected(context) || running.get()) return;
-        long now = System.currentTimeMillis();
-        long last = prefs(context).getLong(CHECKED_AT, 0);
-        if (last != 0 && now - last < DAY_MS && now >= last) return;
-        prefs(context).edit().putLong(CHECKED_AT, now).apply();
-        Context app = context.getApplicationContext();
-        check(app, result -> {
-            if (result.outcome != SelfUpdate.Outcome.AVAILABLE) return;
-            String version = result.release.versionName;
-            if (version.equals(prefs(app).getString(NOTICED, null))) return;
-            prefs(app).edit().putString(NOTICED, version).apply();
-            Toast.makeText(app, app.getString(R.string.update_notice, version), Toast.LENGTH_LONG).show();
-        });
+    /** Stops the automatic attempts at the newest version for a while; Home offers it instead. */
+    static void hold(Context context) {
+        prefs(context).edit().putString(HELD_VERSION, newest(context))
+                .putLong(HELD_AT, System.currentTimeMillis()).apply();
     }
 
     private static void remember(Context context, SelfUpdate.Result result) {
         if (result.release != null) prefs(context).edit().putString(NEWEST, result.release.versionName).apply();
+        // Withdrawn from the Polaris: nothing left to offer.
+        else if (result.outcome == SelfUpdate.Outcome.NO_RELEASE) prefs(context).edit().remove(NEWEST).apply();
     }
 
     private static void post(Listener listener, SelfUpdate.Result result) {
@@ -233,8 +243,11 @@ final class SelfUpdateRun {
     static final class SystemInstaller implements SelfUpdate.Installer {
         private final Context context;
 
-        SystemInstaller(Context context) {
+        private final boolean automatic;
+
+        SystemInstaller(Context context, boolean automatic) {
             this.context = context.getApplicationContext();
+            this.automatic = automatic;
         }
 
         @Override
@@ -248,7 +261,7 @@ final class SelfUpdateRun {
         @Override
         public void install(SelfUpdate.Partial file, long size, String requestId) throws IOException {
             Intent status = new Intent(context, UpdateStatusReceiver.class).setAction(ACTION_STATUS)
-                    .putExtra(EXTRA_REQUEST, requestId);
+                    .putExtra(EXTRA_REQUEST, requestId).putExtra(EXTRA_AUTOMATIC, automatic);
             commit(context, file, size, SelfUpdate.PACKAGE, true, status);
         }
     }

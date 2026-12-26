@@ -29,6 +29,10 @@
  * by Squirrel - a notice once per version, and the Help menu, open the
  * release's page, where the installers are.
  *
+ * GitHub's API allows sixty unauthenticated asks an hour per public address,
+ * spent by everything behind it, so when it does not answer the newest release
+ * is read without it (`release-lookup.ts`).
+ *
  * A failed check says nothing and is tried again at the next interval; a
  * failed download or install, or a release with nothing newer in it, falls
  * back to the page.
@@ -41,13 +45,14 @@ import { downloadSetup, retryDelay } from "./setup-install";
 import { LOGIN_ARG } from "./login-item";
 import { markRelaunch } from "./relaunch";
 import { replaceAppImage } from "./appimage";
+import { releaseLookup } from "./release-lookup";
 import { repository } from "../../package.json";
 import { app, autoUpdater, net, powerMonitor } from "electron";
 import { developerSigned } from "./mac-signature";
 import type { UpdateCheck } from "@/shared/update-check";
 import { describeNetError, netErrorCode } from "./reachability";
 import { dirname, isAbsolute, resolve, win32 } from "node:path";
-import { appImageAsset, CHECKSUMS, macFeedName, newerRelease, parseChecksums, releaseSource, type Release } from "./releases";
+import { appImageAsset, CHECKSUMS, macFeedName, parseChecksums, releaseSource, type Release } from "./releases";
 
 /** Often enough that a release reaches an app left open all day the same
  *  afternoon, and well inside GitHub's sixty unauthenticated asks an hour. */
@@ -209,6 +214,7 @@ export function watchForUpdates(found: (update: Update) => void, failed?: (updat
         ended(false);
         return first;
     }
+    const lookup = releaseLookup(source, (url, init) => net.fetch(url, { ...init, credentials: "omit", cache: "no-store" }));
     let announced: string | null = null;
     /** The version being downloaded or already installed, so it is fetched once. */
     let installing: string | null = null;
@@ -381,20 +387,20 @@ export function watchForUpdates(found: (update: Update) => void, failed?: (updat
             }
             const mode = await how;
             ready();
-            const response = await net.fetch(source.api, {
-                headers: { accept: "application/vnd.github+json" },
-                credentials: "omit",
-                cache: "no-store",
-                signal: AbortSignal.timeout(15_000)
-            });
-            if (!response.ok) {
-                // GitHub answers 403 or 429 once an address spent its sixty asks an hour,
-                // which a shared office or campus address does. Without a line here a copy
-                // that never updated left nothing to say why.
-                trace("check-failed", { status: response.status });
-                return { kind: "failed", reason: `The list of releases answered with HTTP ${response.status}. Try again later.` };
+            const answer = await lookup(app.getVersion());
+            if (!answer.ok) {
+                // Neither the API nor the way around it answered. Without a line here a
+                // copy that never updated left nothing to say why.
+                if (answer.status !== undefined) {
+                    trace("check-failed", { status: answer.status });
+                    return { kind: "failed", reason: `The list of releases answered with HTTP ${answer.status}. Try again later.` };
+                }
+                const code = netErrorCode(String(answer.error));
+                trace("check-failed", { code: code ?? "unknown" });
+                return { kind: "failed", reason: code ? describeNetError(code, "github.com") : "The list of releases did not answer. Try again later." };
             }
-            const release = newerRelease(await response.json(), app.getVersion());
+            trace("source", answer.apiStatus === undefined ? { via: answer.via } : { via: answer.via, api: answer.apiStatus });
+            const { release } = answer;
             if (!release) return waiting ? { kind: "ready", version: waiting } : { kind: "current", version: app.getVersion() };
             if (release.version === waiting) return { kind: "ready", version: waiting };
             if (release.version === installing) return { kind: "downloading", version: installing };

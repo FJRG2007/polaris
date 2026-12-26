@@ -213,6 +213,28 @@ function storedHostnames(raw: string): string[] {
     }
 }
 
+/** The runtime each service's Deploy project reports to Telemetry, in two queries. */
+async function servicePlatforms(services: readonly string[]): Promise<Map<string, string>> {
+    if (!services.length) return new Map();
+    const apps = await prisma.application.findMany({
+        where: { id: { in: [...services] } },
+        select: { id: true, environment: { select: { projectId: true } } }
+    });
+    const projects = [...new Set(apps.map((app) => app.environment.projectId))];
+    const reporting = await prisma.telemetryProject.findMany({
+        where: { deployProjectId: { in: projects }, platform: { not: null } },
+        select: { deployProjectId: true, platform: true },
+        orderBy: { number: "asc" }
+    });
+    const byProject = new Map(reporting.map((row) => [row.deployProjectId, row.platform]));
+    return new Map(
+        apps.flatMap((app) => {
+            const platform = byProject.get(app.environment.projectId);
+            return platform ? [[app.id, platform] as const] : [];
+        })
+    );
+}
+
 /**
  * What the Websites table shows about one page of sites, in a fixed number of
  * queries whatever the page holds: their records, the services' domains, and the
@@ -276,6 +298,7 @@ async function siteTableRows(
           })
         : [];
     const visitors = new Map(seen.map((row) => [row.siteId, row._count._all]));
+    const platforms = await servicePlatforms(services);
     const owners = new Set(configurable.filter((id): id is string => id !== null));
     return page.map((row) => {
         const record = records.find(
@@ -295,6 +318,7 @@ async function siteTableRows(
             (isOperator || externalSiteOwner(row.id) === userId.toLowerCase());
         return {
             ...row,
+            platform: platforms.get(row.id) ?? null,
             hostnames,
             trackerEnabled: record?.trackerEnabled ?? false,
             createdAt: record?.createdAt.toISOString() ?? null,
