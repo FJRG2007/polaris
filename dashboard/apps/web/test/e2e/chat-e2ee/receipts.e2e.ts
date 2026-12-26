@@ -84,6 +84,20 @@ beforeAll(async () => {
         if (path !== "/api/chat/delivered" && !/^\/api\/chat\/channels\/[^/]+\/read$/.test(path)) return;
         void request.response().then((answer) => told.push(`${new Date().toISOString()} ${path} ${request.postData() ?? ""} -> ${answer?.status() ?? "no answer"}`));
     });
+    // What the phone's live chat stream was handed, so a tick that never comes says whether it heard.
+    await phone.exposeFunction("e2eHeard", (frame: string) => void told.push(`${new Date().toISOString()} stream ${frame.slice(0, 200)}`));
+    await phone.addInitScript(() => {
+        const Native = window.EventSource;
+        window.EventSource = class extends Native {
+            constructor(url: string | URL, init?: EventSourceInit) {
+                super(url, init);
+                if (!String(url).includes("/api/chat/stream")) return;
+                const heard = (window as unknown as { e2eHeard?: (frame: string) => void }).e2eHeard;
+                this.addEventListener("open", () => heard?.(`open ${location.pathname}`));
+                this.addEventListener("message", (event) => heard?.(String((event as MessageEvent).data)));
+            }
+        };
+    });
     pages.kai = await session.signIn(desk, "kai");
     pages.phone = await session.signIn(phone, "lea");
 }, 180_000);
