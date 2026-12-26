@@ -15,7 +15,7 @@
 
 import { installedChangelogAction, updateChangelogAction } from "./actions";
 import { AppLogo, Badge, Skeleton, cn, hasAppLogo, settingType } from "@polaris/ui";
-import { aliasedAppId } from "@/lib/app-aliases";
+import { scopedAppId } from "@/lib/app-aliases";
 import type { ChangelogEntry } from "@polaris/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -49,16 +49,9 @@ const GROUP_ICONS: Record<ChangelogGroup, LucideIcon> = {
     maintenance: Wrench
 };
 
-/**
- * Commit scopes that name an app differently from the shared aliases. The
- * registry's `games` is Game servers, whose commits say `game-servers`; a commit
- * scoped `games` is the Games app (`arcade`) the player sees.
- */
-const COMMIT_SCOPES: Readonly<Record<string, string>> = { games: "arcade" };
-
 /** The app logo a commit scope stands for, or null to show the scope as text. */
 export function scopeApp(scope: string): string | null {
-    const app = Object.hasOwn(COMMIT_SCOPES, scope) ? COMMIT_SCOPES[scope]! : aliasedAppId(scope);
+    const app = scopedAppId(scope);
     return hasAppLogo(app) ? app : null;
 }
 
