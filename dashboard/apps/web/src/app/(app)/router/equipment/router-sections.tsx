@@ -13,6 +13,8 @@ import { useRouterLines } from "./use-router-lines";
 import { RouterStatusView } from "./router-status";
 import { PortGrid } from "./port-grid";
 import { WanPanel } from "./wan-panel";
+import { QueuesPanel } from "./queues-panel";
+import { WireguardPanel } from "./wireguard-panel";
 import { NetworksPanel } from "./networks-panel";
 import { InternetPanel } from "./internet-panel";
 import { DnsPanel } from "./dns-panel";
@@ -57,7 +59,7 @@ export function OverviewSection() {
 
 export function InternetSection() {
     const { routerId, status } = useRouterDevice();
-    const { wan, uses } = useRouterLines(routerId, status);
+    const { wan, lines, uses } = useRouterLines(routerId, status);
     return (
         <>
             {status ? (
@@ -76,6 +78,8 @@ export function InternetSection() {
                 <PanelSkeleton />
             )}
             <InternetPanel routerId={routerId} />
+            <QueuesPanel routerId={routerId} lines={lines} />
+            <WireguardPanel routerId={routerId} />
         </>
     );
 }

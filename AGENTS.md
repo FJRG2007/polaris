@@ -214,7 +214,8 @@ sourced mark instead of a redrawn icon - see `docs/notes/brand-pickers.md`.
 ## An add dialog refuses a repeat, not just its own save
 
 Every "add" screen that keeps a list - hosts, servers, router equipment,
-router sites, VPN servers, email senders, mail-server domains, NAS shares,
+router sites, router queues, WireGuard
+interfaces and peers, VPN servers, email senders, mail-server domains, NAS shares,
 network-filter devices, external analytics sites, notification destinations,
 task statuses, project and signed webhooks, and Drive limit overrides -
 shares one comparison instead of each writing its own:
@@ -228,7 +229,8 @@ there. An email compares trimmed and lowercased.
   keeps Add disabled on a match; `AlreadyListed`
   (`apps/web/src/components/already-listed.tsx`) names the existing entry with
   a "Show it" link that closes the dialog with focus on that entry's own row
-  (`listedRowId` plus `useRevealListed`), never back on the Add button.
+  (`listedRowId` plus `useRevealListed`), never back on the Add button. The
+  router's queue and WireGuard dialogs compare against the page's own list.
 - **A list whose values the page never holds asks the server instead, while
   typing.** Notification destinations and both kinds of webhooks store their
   target encrypted, so the dialog has nothing local to compare against;
@@ -259,7 +261,8 @@ there. An email compares trimmed and lowercased.
   `lib/drive/limits-service.ts`) inserts instead of upserting, and leans on
   the scope/subject unique index itself - a clash raises
   `DriveLimitRefused("listed")` from the constraint (Prisma code `P2002`),
-  never a scan.
+  never a scan. Router queues and WireGuard are re-read from the router itself
+  (`queue-service.ts`, `wireguard-service.ts`), the source of truth there.
 - **Adding or renaming an external analytics site runs inside a transaction
   under a per-owner `pg_advisory_xact_lock`** (`analytics-service.ts`), with
   the hostname check inside that lock, so two requests racing at once cannot
