@@ -223,3 +223,7 @@ samples (just left of the buttons, 8px down).
 ### Not verified
 
 - The real Electron window, and the real `windowControlsOverlay` geometry.
+
+## Reopened 2026-12-26
+
+A title tooltip opened under the buttons: see BUG-0480.
