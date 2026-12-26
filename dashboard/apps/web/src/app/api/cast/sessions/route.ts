@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 import { apiUser } from "@/lib/api-session";
 import { castSourceSchema } from "@/lib/cast/grant";
 import { CastRefusal, castSessionsOf, startCast } from "@/lib/cast/cast-service";
+import { showRefusalResponse } from "@/lib/tv/show/refusal-response";
+import { showSource, showsOf, TV_PREFIX } from "@/lib/tv/show/service";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,7 +18,7 @@ const startSchema = z.object({
 export async function GET(): Promise<Response> {
     const user = await apiUser();
     if (user instanceof Response) return user;
-    return NextResponse.json({ sessions: castSessionsOf(user.id) });
+    return NextResponse.json({ sessions: [...showsOf(user.id), ...castSessionsOf(user.id)] });
 }
 
 export async function POST(request: Request): Promise<Response> {
@@ -26,10 +28,21 @@ export async function POST(request: Request): Promise<Response> {
     if (!parsed.success) {
         return NextResponse.json({ error: "Choose a device and something to play." }, { status: 400 });
     }
+    const { deviceId, source, title } = parsed.data;
+    if (deviceId.startsWith(TV_PREFIX)) {
+        const keyId = z.string().uuid().safeParse(deviceId.slice(TV_PREFIX.length));
+        if (!keyId.success) return showRefusalResponse("notYourTv");
+        try {
+            const session = await showSource({ userId: user.id, keyId: keyId.data, source, title });
+            return NextResponse.json({ session });
+        } catch (error) {
+            return showRefusalResponse(error);
+        }
+    }
     try {
         return NextResponse.json({ session: await startCast({ userId: user.id, ...parsed.data }) });
     } catch (error) {
-        if (error instanceof CastRefusal) return NextResponse.json({ error: error.message }, { status: 422 });
+        if (error instanceof CastRefusal) return NextResponse.json({ error: error.message, code: error.code }, { status: 422 });
         throw error;
     }
 }

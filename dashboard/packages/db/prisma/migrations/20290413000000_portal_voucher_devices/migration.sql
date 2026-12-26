@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE "RouterPortalVoucher" ADD COLUMN IF NOT EXISTS "devices" INTEGER NOT NULL DEFAULT 1;

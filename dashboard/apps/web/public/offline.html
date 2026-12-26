@@ -41,6 +41,7 @@
                 color: var(--muted);
             }
             #local,
+            #why,
             #help {
                 margin: 0.5rem 0 0;
             }
@@ -75,6 +76,7 @@
             <button type="button" onclick="location.reload()">Try again</button>
             <button type="button" id="servers" hidden>Other servers</button>
             <p id="local" hidden><a>Open on your network</a></p>
+            <p id="why" hidden></p>
             <p id="help">
                 <a href="https://fjrg2007.github.io/polaris/en/docs/troubleshooting/" target="_blank" rel="noopener noreferrer">How to fix this</a>
             </p>
@@ -84,17 +86,34 @@
             // Reads what that file stored while this address worked.
             (function () {
                 var WAIT_MS = 3000;
+                // The same blip guard and update mark lib/address-failover.ts and
+                // lib/update-in-progress.ts use.
+                var FAILURES_BEFORE_MOVE = 2;
+                var DOWN_BEFORE_MOVE_MS = 5000;
+                var UPDATE_KEYS = ["polaris.update.inProgress", "polaris.update.serverSaid"];
+                var UPDATE_MAX_AGE_MS = 20 * 60 * 1000;
+                var PROBE_MS = 10000;
+                // The navigation that drew this page is the first failure.
+                var downSince = Date.now();
+                var failures = 1;
+                // The proven address to go to, once there is one.
+                var target = null;
                 var LOCAL_HOST =
                     /(\.local|^10\.\d+\.\d+\.\d+|^192\.168\.\d+\.\d+|^172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/;
                 var LAN_NAME = /^lan-\d{1,3}(-\d{1,3}){3}\./;
                 var WORDS = {
-                    en: { local: "Open on your network", other: "Open another address" },
+                    en: {
+                        local: "Open on your network",
+                        other: "Open another address",
+                        why: "This address uses its own certificate, which browsers warn about, so Polaris does not switch to it by itself."
+                    },
                     es: {
                         title: "No se puede acceder a Polaris",
                         detail: "Este dispositivo no puede acceder ahora mismo. Comprueba que tienes conexión y que la máquina donde se ejecuta Polaris está encendida.",
                         retry: "Reintentar",
                         local: "Abrir en tu red",
                         other: "Abrir otra dirección",
+                        why: "Esta dirección usa su propio certificado, del que los navegadores avisan, así que Polaris no cambia a ella por sí solo.",
                         servers: "Otros servidores",
                         help: "Cómo solucionarlo",
                         guide: "https://fjrg2007.github.io/polaris/es/docs/troubleshooting/"
@@ -229,10 +248,33 @@
                     link.href = proven ? origin + location.pathname + location.search : origin;
                     link.textContent = isLocal(origin) ? words.local : words.other;
                     document.getElementById("local").hidden = false;
-                    // A proven address this tab holds a ticket for is gone to by
-                    // itself, signed in: the same move lib/local-address.ts makes.
-                    var ticket = proven ? heldTicket(proven) : null;
-                    if (ticket) moveSignedIn(proven, ticket);
+                    // A proven address is gone to by itself, once the retries below
+                    // show this is not a blip. An unasked one cannot be: its
+                    // certificate warning is the reader's to answer.
+                    if (proven) {
+                        target = proven;
+                    } else {
+                        var why = document.getElementById("why");
+                        why.textContent = words.why;
+                        why.hidden = false;
+                    }
+                }
+
+                function updating() {
+                    try {
+                        return UPDATE_KEYS.some(function (key) {
+                            var at = Number(localStorage.getItem(key));
+                            return at > 0 && Date.now() - at < UPDATE_MAX_AGE_MS;
+                        });
+                    } catch (error) {
+                        return false;
+                    }
+                }
+
+                // The desktop app moves its own window.
+                function shouldMove() {
+                    if (!target || desktop || updating()) return false;
+                    return failures >= FAILURES_BEFORE_MOVE && Date.now() - downSince >= DOWN_BEFORE_MOVE_MS;
                 }
 
                 function heldTicket(origin) {
@@ -244,14 +286,28 @@
                     }
                 }
 
-                function moveSignedIn(origin, ticket) {
-                    var form = document.createElement("form");
-                    form.method = "POST";
+                // The same move lib/local-address.ts makes: signed in with a ticket,
+                // a plain visit to the same page without one.
+                // Once: a second probe that lands while the first move is under way
+                // would post the same single-use ticket again.
+                var movedAway = false;
+                function move(origin) {
+                    if (movedAway) return;
+                    movedAway = true;
                     // Where it came from rides in the fragment (never sent to a server),
                     // so the page there goes back by itself once this address answers
                     // again: the same marker lib/local-address.ts moveFragment writes.
                     var from = btoa(location.origin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-                    form.action = origin + "/api/instance/handoff/redeem#polaris-moved=" + from;
+                    var moved = "#polaris-moved=" + from;
+                    var ticket = heldTicket(origin);
+                    if (ticket) moveSignedIn(origin, ticket, moved);
+                    else location.assign(origin + location.pathname + location.search + moved);
+                }
+
+                function moveSignedIn(origin, ticket, moved) {
+                    var form = document.createElement("form");
+                    form.method = "POST";
+                    form.action = origin + "/api/instance/handoff/redeem" + moved;
                     form.style.display = "none";
                     [["ticket", ticket], ["to", location.pathname + location.search]].forEach(function (pair) {
                         var field = document.createElement("input");
@@ -267,6 +323,65 @@
                 // Nothing remembered: the page stands as it is.
                 offer().catch(function () {});
 
+                // A phone browser can leave the service worker unable to fetch a page
+                // while the page itself still reaches Polaris: every reload then lands
+                // here again, and only a private window (which has no worker) gets in.
+                // So when Polaris answered this page's own request and the reload that
+                // followed was drawn here anyway, the worker is what fails: it is let
+                // go and the next load goes straight to the network. The app registers
+                // it again on its next load (components/installed-app.tsx).
+                var ANSWERED_KEY = "polaris.offline.answeredAt";
+                var DROPPED_KEY = "polaris.offline.workerDroppedAt";
+                var ANSWERED_WITHIN_MS = 30000;
+                var DROP_AGAIN_AFTER_MS = 10 * 60 * 1000;
+
+                function stamp(key) {
+                    try {
+                        return Number(sessionStorage.getItem(key)) || 0;
+                    } catch (error) {
+                        return 0;
+                    }
+                }
+
+                function setStamp(key, at) {
+                    try {
+                        if (at) sessionStorage.setItem(key, String(at));
+                        else sessionStorage.removeItem(key);
+                    } catch (error) {}
+                }
+
+                var answeredBefore = Date.now() - stamp(ANSWERED_KEY) < ANSWERED_WITHIN_MS;
+                setStamp(ANSWERED_KEY, 0);
+
+                function dropWorker() {
+                    var workers = navigator.serviceWorker;
+                    if (!workers || typeof workers.getRegistrations !== "function") return false;
+                    if (Date.now() - stamp(DROPPED_KEY) < DROP_AGAIN_AFTER_MS) return false;
+                    setStamp(DROPPED_KEY, Date.now());
+                    workers
+                        .getRegistrations()
+                        .then(function (all) {
+                            return Promise.all(
+                                all.map(function (one) {
+                                    return one.unregister();
+                                })
+                            );
+                        })
+                        .catch(function () {})
+                        .then(function () {
+                            location.reload();
+                        });
+                    return true;
+                }
+
+                // Polaris answered: load the page again, past the worker if it is the
+                // one standing in the way.
+                function reachedPolaris() {
+                    if (answeredBefore && dropWorker()) return;
+                    setStamp(ANSWERED_KEY, Date.now());
+                    location.reload();
+                }
+
                 // Back by itself once Polaris answers again - an update is a minute
                 // or two of this page - in every client alike: a browser, the phone
                 // app and the desktop app all show this page. A reload, so a call
@@ -278,13 +393,28 @@
                     var wait = tries < 20 ? 3000 : 15000;
                     setTimeout(function () {
                         if (document.visibilityState === "hidden") return retry();
-                        fetch(location.href, { cache: "no-store", credentials: "same-origin" })
+                        var controller = new AbortController();
+                        var timer = setTimeout(function () {
+                            controller.abort();
+                        }, PROBE_MS);
+                        fetch(location.href, { cache: "no-store", credentials: "same-origin", signal: controller.signal })
                             .then(function (response) {
-                                if (isGatewayFailure(response)) return retry();
-                                location.reload();
+                                clearTimeout(timer);
+                                if (isGatewayFailure(response)) return silent();
+                                reachedPolaris();
                             })
-                            .catch(retry);
+                            .catch(function () {
+                                clearTimeout(timer);
+                                silent();
+                            });
                     }, wait);
+                }
+
+                // One more probe unanswered: go to the proven address, or ask again.
+                function silent() {
+                    failures += 1;
+                    if (shouldMove()) return move(target);
+                    retry();
                 }
                 retry();
             })();

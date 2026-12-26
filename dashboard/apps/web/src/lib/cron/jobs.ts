@@ -41,6 +41,7 @@ import { reconcileSavedWifi } from "@/lib/router/equipment/wifi-reconcile";
 import { watchRouters } from "@/lib/router/alerts/service";
 import { runAnnouncementClock } from "@/lib/announcements/service";
 import { compactOutages } from "@/lib/connectivity/outage-tracker";
+import { pollStarlink } from "@/lib/router/starlink/service";
 import { sampleConnectivity } from "@/lib/connectivity/line-sampler";
 import { runScheduledSpeedTest } from "@/lib/connectivity/speed-service";
 import { runSleepPass } from "@/lib/deploy/sleep-service";
@@ -80,6 +81,7 @@ import { liftExpiredSuspensions } from "@/lib/user-admin-service";
 import { sweepBadgeUnlocks } from "@/lib/badges/badge-service";
 import { sweepSilentSessions, sweepStalledStarts } from "@/lib/agents/session-runtime";
 import { sweepSessionQueue } from "@/lib/agents/session-queue";
+import { releaseHeldWorkflowRuns } from "@/lib/agents/limit-hold";
 import { resumeLimitedSessions } from "@/lib/agents/account-rotation";
 import { sweepCodexTurnEnds } from "@/lib/agents/codex-turn-failures";
 import { advanceActiveRuns } from "@/lib/agents/orchestration-service";
@@ -265,9 +267,18 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         leaseMs: 2 * MINUTE,
         // Reaches into the operator's routers.
         heavy: true,
-        // Only the routers that have devices in a policy, and one that does not
-        // answer is skipped until the next pass.
+        // A router with no devices in a policy costs one short read, and one that
+        // does not answer is skipped until the next pass.
         run: () => syncAllPolicies()
+    },
+    {
+        key: "router-starlink",
+        // Every minute it only asks whether a look is due: a dish that answers is
+        // read every 90 seconds, and a place without one backs off to hours.
+        everyMs: MINUTE,
+        // Leased: two runners would announce the same outage twice.
+        leaseMs: 2 * MINUTE,
+        run: () => pollStarlink()
     },
     {
         key: "router-saved-wifi",
@@ -1387,6 +1398,14 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         everyMs: 24 * HOUR,
         leaseMs: 25 * HOUR,
         run: async () => (await import("@/lib/marketplace/refresh")).refreshMarketplace()
+    },
+    {
+        key: "model-marketplace-enrich",
+        // Hourly, a bounded batch: fills size, context and license from the weights'
+        // own files across the whole catalog over a few runs, then weekly per model.
+        everyMs: HOUR,
+        leaseMs: 2 * HOUR,
+        run: async () => (await import("@/lib/marketplace/enrich")).enrichMarketplace()
     }
 ];
 
@@ -1435,6 +1454,9 @@ async function sweepAgentQueue(): Promise<void> {
     await sweepCodexTurnEnds().catch(() => 0);
     // Sessions that waited for an account to come back from its limit.
     await resumeLimitedSessions().catch(() => 0);
+    // Repository runs that waited for the same: held ones start at the reset.
+    await releaseHeldWorkflowRuns().catch(() => 0);
+    await startWaitingServerRuns().catch(() => 0);
 }
 
 async function sweepAgentLeftovers(): Promise<void> {

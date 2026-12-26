@@ -10,6 +10,7 @@
  * Server-only.
  */
 
+import { SCREEN_DEADLINE_MS, within } from "./deadline";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { getSetting, setSetting } from "@/lib/setting-store";
@@ -47,6 +48,8 @@ export const EQUIPMENT_KEY = "router.equipment";
 
 export const planKey = (routerId: string) => `router.equipment.networks.${routerId}`;
 export const wanKey = (routerId: string) => `router.equipment.wan.${routerId}`;
+/** The sealed PPPoE passwords of one router's lines. */
+export const pppoeKey = (routerId: string) => `router.equipment.pppoe.${routerId}`;
 /** Who made a router's saved internet lines: a person, or Polaris on its own. */
 export const wanMakerKey = (routerId: string) => `router.equipment.wan-maker.${routerId}`;
 export const wifiKey = (routerId: string) => `router.equipment.wifi.${routerId}`;
@@ -75,6 +78,7 @@ export type EquipmentRefusalCode =
     | "wifiPassword"
     | "wifiBreached"
     | "wanNoGateway"
+    | "pppoePassword"
     | "wanProbeIsDns"
     | "wifiNeedsTrunk"
     | "noBridge"
@@ -98,6 +102,9 @@ export type EquipmentRefusalCode =
     | "clientRefused"
     | "clientTooMany"
     | "clientSelf"
+    | "clientAlreadyOut"
+    | "clientNoClock"
+    | "clientWifiDown"
     | "policyMissing"
     | "policyTooMany"
     | "policyName";
@@ -364,6 +371,7 @@ export async function removeEquipment(id: string): Promise<StoredEquipment> {
                 ? [
                       planKey(id),
                       wanKey(id),
+                      pppoeKey(id),
                       wifiKey(id),
                       clientsKey(id),
                       policiesKey(id),
@@ -397,6 +405,19 @@ export function observedReading(
 ): EquipmentReading | null {
     const found = observed.get(id);
     return found && now - found.at < maxAgeMs ? found.reading : null;
+}
+
+/** `readEquipment` for a screen: a device that takes too long reads as unreachable. */
+export function readEquipmentInTime(
+    id: string,
+    ms = SCREEN_DEADLINE_MS,
+    transport?: Transport
+): Promise<EquipmentReading> {
+    return within(readEquipment(id, transport), ms, {
+        ok: false as const,
+        code: "unreachable" as const,
+        detail: ""
+    });
 }
 
 /** One device's live state, or why it could not be read: a status read never throws. */

@@ -1034,6 +1034,7 @@
         "nothingKeptYetTheStar": "Nothing kept yet. The star in the corner of any image puts it here - in a message, or in the GIFs beside this.",
         "searchingForGifsAndStickers": "Searching for GIFs and stickers is switched off here. An administrator can turn it on.",
         "trending": "Trending",
+        "featured": "Featured",
         "nothingCameBackForThat": "Nothing came back for that.",
         "sendAPictureOrGif": "Send an image or GIF by its address",
         "send": "Send",
@@ -2368,6 +2369,14 @@
         "tooSlow": "It took too long to start.",
         "silent": "It would not start, and said nothing about why."
     },
+    "yearRecapCard": {
+        "label": "My Polaris {year}",
+        "shared": "{name} shared their Polaris {year}",
+        "youShared": "You shared your Polaris {year}",
+        "forwarded": "A Polaris {year} recap",
+        "see": "See your {year}",
+        "unavailable": "Your {year} recap is not available."
+    },
     "inviteCard": {
         "youWereInvited": "You've been invited to join a server",
         "youSent": "You sent an invite to join a server",
@@ -3443,5 +3452,32 @@
         "openFile": "Open {name}",
         "reload": "Reload",
         "viewOnceLocked": "Opens once its message opens here"
+    },
+    "control": {
+        "request": "Request control",
+        "asked": "Waiting for an answer",
+        "declined": "Control declined. Ask again",
+        "noAnswer": "{name} did not answer the request for control.",
+        "consentTitle": "Let {name} control your computer?",
+        "consentBody": "{name} will use your mouse and keyboard on the screen you are sharing.",
+        "consentWarning": "They can do anything you can: open your files, see and take your passwords, and install programs, including malware. Polaris is not responsible for what they do. Only allow someone you trust.",
+        "consentStop": "You can stop at any moment with Stop or {keys}.",
+        "allow": "Allow control",
+        "decline": "Decline",
+        "indicator": "{name} is controlling your computer",
+        "stop": "Stop",
+        "hotkey": "or press {keys}",
+        "beingControlled": "{name} is controlling your computer.",
+        "controlling": "You are controlling {name}'s screen.",
+        "stopControlling": "Stop controlling",
+        "layer": "{name}'s screen. Your mouse and keyboard control it.",
+        "ended": "{name} no longer controls your computer.",
+        "endedShare": "Control ended with your share.",
+        "youStopped": "You took back control.",
+        "theyStopped": "{name} took back control.",
+        "cannotHere": "This computer cannot be controlled now. Share a whole screen from the Polaris desktop app on Windows.",
+        "helperFailed": "Control stopped because this computer could not take the input.",
+        "stopKeyTaken": "Control could not start because another app is using {keys}. Close it and try again.",
+        "failed": "Control could not start. Try again."
     }
 }

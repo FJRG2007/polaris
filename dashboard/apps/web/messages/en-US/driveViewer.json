@@ -33,7 +33,22 @@
         "thisPresentationHasNoSlides": "This presentation has no slides.",
         "previousSlide": "Previous slide",
         "nextSlide": "Next slide",
-        "slideN": "Slide {n}"
+        "slideN": "Slide {n}",
+        "slideOf": "Slide {n} of {total}",
+        "present": "Present",
+        "fromStart": "From the beginning",
+        "fullScreen": "Show full screen",
+        "exitFullScreen": "Leave full screen",
+        "zoomIn": "Zoom in",
+        "zoomOut": "Zoom out",
+        "fitSlide": "Fit slide",
+        "showTitle": "Presentation",
+        "laser": "Laser pointer (L)",
+        "endShow": "End presentation",
+        "endOfShow": "End of the presentation",
+        "endHint": "Click or press any key to leave.",
+        "blackScreen": "Black screen",
+        "whiteScreen": "White screen"
     },
     "pdfSidebar": {
         "pages": "Pages",

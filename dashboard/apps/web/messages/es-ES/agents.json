@@ -3,7 +3,7 @@
         "execution": {
             "actions": "GitHub Actions",
             "runners": "Runners de Polaris",
-            "server": "Servidor Polaris"
+            "server": "Este servidor"
         },
         "executionNote": {
             "actions": "Se ejecuta en una máquina de GitHub. Gratis en repositorios públicos, se cobra por minuto en los privados.",
@@ -151,6 +151,9 @@
         "signInClosed": "Ese inicio de sesión ya no está abierto.",
         "typeSomething": "Escribe algo",
         "tooLongForCode": "Es más largo que un código",
+        "noProvider": "No hay ningún proveedor de IA conectado, así que no hay modelo con el que ejecutar.",
+        "instanceModelUnreachable": "Este modelo pasa por Polaris, y los runners de GitHub no llegan a este Polaris desde internet. Elige un modelo de una clave de API o ejecuta este repositorio en tus propios runners.",
+        "runNotStarted": "No se pudo iniciar la ejecución",
         "limitStopped": "Un límite de uso detuvo esta ejecución.",
         "pausedStopped": "Las ejecuciones automáticas están pausadas.",
         "cancelled": "Cancelada desde Polaris.",
@@ -197,13 +200,22 @@
         "reportedFailure": "La ejecución informó de un fallo sin decir por qué. Su log está en la ejecución de GitHub Actions.",
         "accountSwitched": "Cambiado a {to} - {from} llegó a su límite, se restablece a las {at}.",
         "accountSwitchedBack": "Cambiado a {to} - {from} llegó a su límite, vuelve a la rotación a las {at}.",
+        "accountOutOfCredits": "Cambiado a {to} - {from} sin créditos, se reintenta el {at}.",
         "accountsCooling": "Todas las cuentas de este agente están en su límite ({accounts}). La sesión espera y sigue a las {at} con {account}.",
         "accountsOut": "Todas las cuentas de este agente están en su límite o rechazadas ({accounts}). La sesión espera a que una se vuelva a vincular o vuelva a la rotación.",
         "accountResumed": "Sigue con {account} ahora que su límite se ha restablecido.",
         "accountMoved": "Movida a {to} desde {from}.",
         "accountMovedFresh": "Movida a {to}.",
         "overloadedRetry": "El proveedor está saturado. Polaris vuelve a enviar el turno en {count} segundos.",
-        "resendYourself": "Vuelve a enviar tu último mensaje para seguir."
+        "resendYourself": "Vuelve a enviar tu último mensaje para seguir.",
+        "reviewRateLimited": "El proveedor del modelo rechazó la petición por límite de uso.",
+        "reviewKeyRefused": "El proveedor del modelo rechazó la clave o sesión de la revisión.",
+        "reviewOutOfCredit": "La cuenta del modelo no tiene crédito ni presupuesto.",
+        "reviewModelUnavailable": "El modelo elegido no está disponible para esta cuenta.",
+        "reviewNoKeys": "La revisión no tuvo acceso a las claves que necesita.",
+        "reviewTooLarge": "El cambio es demasiado grande para el modelo.",
+        "reviewHung": "El agente dejó de responder.",
+        "reviewProviderDown": "El proveedor del modelo no estaba disponible."
     },
     "errors": {
         "checkSettings": "Revisa los ajustes",
@@ -220,11 +232,14 @@
         "checkRequest": "Revisa la solicitud",
         "notEnabled": "Ese repositorio no está activado para ejecuciones del agente",
         "runNotFound": "Ejecución no encontrada",
+        "runNotWaiting": "Esta ejecución ya no está en espera",
         "poolNotYours": "Ese grupo de runners no es tuyo.",
         "githubAppMissing": "Polaris no está instalado en {owner} en GitHub, así que tu cuenta no llega a este repositorio. Instálalo allí y vuelve a probar.",
         "githubAppPrivate": "La app de GitHub de Polaris es privada, así que no se puede instalar en {owner} y tu cuenta no llega a este repositorio. Hazla pública, instálala allí y vuelve a probar.",
         "githubAppPrivateMember": "La app de GitHub de Polaris es privada, así que no se puede instalar en {owner} y tu cuenta no llega a este repositorio. Antes, un administrador tiene que hacerla pública.",
-        "githubRepoNotSelected": "{repository} no está entre los repositorios que Polaris tiene en {owner}. Añádelo a la instalación y vuelve a probar."
+        "githubRepoNotSelected": "{repository} no está entre los repositorios que Polaris tiene en {owner}. Añádelo a la instalación y vuelve a probar.",
+        "runNotOver": "Esa ejecución sigue en curso",
+        "runTooOld": "Es demasiado antigua para repetirla. Inicia otra."
     },
     "sessions": {
         "errors": {
@@ -295,6 +310,7 @@
             "intro": "El siguiente turno usa la cuenta elegida y sigue la misma conversación.",
             "current": "En uso",
             "cooling": "En su límite hasta {at}",
+            "outOfCredits": "Sin créditos hasta {at}",
             "loadFailed": "Polaris no pudo listar las cuentas. Inténtalo de nuevo.",
             "cancel": "Cancelar",
             "errors": {
@@ -865,10 +881,11 @@
     },
     "runs": {
         "start": "Ejecutar",
-        "none": "Aún no se ha ejecutado nada. Menciona la app en una issue o una pull request, añade una automatización o inicia una ejecución aquí.",
-        "startedBy": "Iniciada por",
+        "none": "Abre una pull request en un repositorio conectado, menciona la app o lanza una aquí.",
         "ranOn": "Ejecutó en",
         "state": "Estado",
+        "waitingLimit": "Esperando el límite del plan - empieza el {time}",
+        "tryNow": "Probar ya",
         "openJob": "Abrir el trabajo que lo ejecutó",
         "stop": "Detener ejecución",
         "paused": {
@@ -885,7 +902,53 @@
         },
         "what": "¿Qué debe hacer?",
         "whatPlaceholder": "Añade un test de regresión para el fallo de zona horaria del exportador de informes y abre una pull request.",
-        "starting": "Iniciando..."
+        "starting": "Iniciando...",
+        "noneTitle": "Aún no hay ejecuciones",
+        "gone": "Esa ejecución ya no está",
+        "showAll": "Ver todas",
+        "search": "Busca por título, número o repositorio",
+        "searchRepos": "Buscar repositorios",
+        "noRepo": "Ningún repositorio coincide",
+        "allRepos": "Todos los repos",
+        "noMatch": "Nada coincide",
+        "pull": "Pull request",
+        "issue": "Issue",
+        "showDetails": "Ver detalles",
+        "hideDetails": "Ocultar",
+        "group": "{count} ejecuciones fallidas: {cause}",
+        "groupMore": "{count}+ ejecuciones fallidas: {cause}",
+        "column": {
+            "run": "Tarea",
+            "when": "Cuándo",
+            "took": "Duró",
+            "model": "Modelo",
+            "actions": "Acciones"
+        },
+        "filter": {
+            "all": "Todo estado",
+            "active": "En curso",
+            "succeeded": "Correctas",
+            "failed": "Fallidas",
+            "cancelled": "Canceladas"
+        },
+        "cause": {
+            "provider": "el proveedor",
+            "credit": "Sin crédito en {provider}.",
+            "key": "Clave de {provider} rechazada.",
+            "model": "{model} no está disponible aquí.",
+            "busy": "{provider} limitó las peticiones.",
+            "context": "Demasiado código para {model}.",
+            "credentials": "No se pudo leer la clave del modelo.",
+            "stuck": "Dejó de responder.",
+            "other": "Se detuvo por un error."
+        },
+        "fix": {
+            "credit": "Recargar",
+            "key": "Cambiar clave",
+            "model": "Cambiar modelo",
+            "retry": "Repetir",
+            "retryLatest": "Repetir la última"
+        }
     },
     "settings": {
         "all": "Todos tus repositorios",
@@ -961,14 +1024,11 @@
         }
     },
     "pages": {
-        "orchestrationTitle": "Orquestación",
         "orchestration": "Reparte un objetivo entre varios agentes, aprueba lo que haga falta y quédate con la mejor versión.",
         "compare": "Lo que cambió cada agente para la misma tarea. Quédate con una; las demás se detienen.",
         "repos": "En qué repositorios trabaja el agente y dónde ocurren las ejecuciones de cada uno. Polaris recomienda la opción más barata que encaje; la elección es tuya.",
-        "runsTitle": "Ejecuciones",
-        "runs": "Cada vez que se ejecutó un agente, qué lo inició y cómo terminó.",
+        "runs": "Qué hizo Polar en tus repositorios, qué lo inició y cómo terminó.",
         "sessions": "Agentes en marcha ahora mismo, cada uno en su propia rama. Mira uno, respóndele o envíale lo siguiente.",
-        "settingsTitle": "Ajustes",
         "settings": "Lo que heredan tus repositorios. Defínelo una vez aquí, acótalo por cuenta y sobrescríbelo en los repositorios que necesiten algo distinto."
     },
     "setup": {
@@ -988,7 +1048,7 @@
         },
         "theApp": "la app",
         "ready": "Todo está listo. Abre una issue en uno de tus repositorios y menciona <code>{app}</code> para probarlo.",
-        "readyHint": "Para que actúe sin que se lo pidan, añade una regla en Automatizaciones."
+        "readyHint": "Las pull requests nuevas se revisan al abrirse. Cámbialo en cada repositorio."
     },
     "defaultsCard": {
         "scopes": {
@@ -1179,7 +1239,9 @@
             "checks": "Controles",
             "rules": "Reglas",
             "knowledge": "Conocimiento",
-            "schedule": "Sesiones y horarios"
+            "schedule": "Sesiones y horarios",
+            "security": "Análisis de seguridad",
+            "usage": "Uso"
         },
         "intros": {
             "rules": "El código las comprueba en cada pull request. Una regla incumplida hace fallar la comprobación, diga lo que diga la revisión.",
@@ -1190,12 +1252,19 @@
             "reviewContent": "Lo que dice una revisión: el resumen, el tono y los extras que añade.",
             "checks": "Lo que una revisión verifica antes de fusionar una pull request, y dónde mira.",
             "knowledge": "Lo que se le cuenta al agente de este repositorio y lo que ha aprendido.",
-            "schedule": "Lo que se ejecuta antes de una sesión, cómo arranca su vista previa y las sesiones con horario."
+            "schedule": "Lo que se ejecuta antes de una sesión, cómo arranca su vista previa y las sesiones con horario.",
+            "security": "Cada cuánto se analiza el código",
+            "usage": "Revisiones y tokens del mes"
         },
         "unsaved": "Cambios sin guardar",
         "missing": {
             "title": "Este repositorio no está conectado",
             "body": "Puede que se haya quitado o que sea de otra cuenta. Los repositorios conectados están en la página Revisión."
+        },
+        "eventRules": {
+            "title": "Por evento",
+            "intro": "Qué más inicia trabajo en este repositorio.",
+            "edit": "Editar"
         }
     },
     "repoModel": {

@@ -17,6 +17,7 @@
 
 import type { z } from "zod";
 import { z as zod } from "zod";
+import { dismissBanner } from "../lib/account-dismissals";
 import * as ptz from "../lib/ptz";
 import * as live from "../lib/live";
 import { cookies } from "next/headers";
@@ -133,10 +134,6 @@ async function schemaSay(message: string | undefined, fallback: PlacesKey): Prom
 }
 
 const cameraIdSchema = zod.string().uuid();
-const ptzMoveSchema = zod.object({
-    cameraId: cameraIdSchema,
-    direction: zod.enum(["up", "down", "left", "right", "in", "out"])
-});
 const ptzPresetSchema = zod.object({
     cameraId: cameraIdSchema,
     preset: zod.string().trim().min(1).max(200)
@@ -1370,43 +1367,6 @@ export async function setFaceRecognitionAction(
     return result.error ? { error: result.error } : {};
 }
 
-/**
- * Point a camera somewhere else, and stop it again.
- *
- * `home.control` rather than `home.manage`: moving a camera is an everyday thing
- * for whoever is watching, and it changes nothing about how the house is set up.
- * The stop is its own call because movement is continuous - the camera keeps
- * going until told otherwise.
- */
-export async function ptzMoveAction(
-    cameraId: string,
-    direction: ptz.PtzDirection
-): Promise<{ error?: string }> {
-    const { user, install } = await requireHome("home.control");
-    const parsed = ptzMoveSchema.safeParse({ cameraId, direction });
-    if (!parsed.success) return { error: await say("actions.someWrong") };
-    if (!(await withinControlLimit("ptz", user.id, parsed.data.cameraId)))
-        return { error: await say("refusals.linkTooMany") };
-    const result = await guard(() =>
-        ptz.move(install.id, parsed.data.cameraId, parsed.data.direction)
-    );
-    if (result.error) return { error: result.error };
-    await recordAudit({
-        actorId: user.id,
-        action: "places.camera.move",
-        targetType: "camera",
-        targetId: parsed.data.cameraId,
-        metadata: { direction: parsed.data.direction }
-    });
-    return {};
-}
-
-export async function ptzStopAction(cameraId: string): Promise<{ error?: string }> {
-    const { install } = await requireHome("home.control");
-    const result = await guard(() => ptz.stop(install.id, cameraId));
-    return result.error ? { error: result.error } : {};
-}
-
 export async function ptzPresetsAction(cameraId: string): Promise<{
     presets?: { token: string; name: string }[];
     error?: string;
@@ -1548,6 +1508,28 @@ export async function savePrivacyPositionAction(
     if (result.error) return { error: result.error };
     revalidatePath(PATH);
     return { privacyPreset: result.value };
+}
+
+/** Where a camera turns as its privacy goes on and off. */
+export async function setPrivacyPositionsAction(input: {
+    cameraId: string;
+    on: string | null;
+    off: string | null;
+}): Promise<{ error?: string }> {
+    const { user, install } = await requireHome("home.control");
+    const parsed = schemas.privacyPositionsSchema.safeParse(input);
+    if (!parsed.success) return { error: await say("actions.someWrong") };
+    const { cameraId, on, off } = parsed.data;
+    const result = await guard(() => ptz.setPrivacyPositions(install.id, cameraId, on, off));
+    if (result.error) return { error: result.error };
+    await recordAudit({
+        actorId: user.id,
+        action: "places.camera.privacyPositions",
+        targetType: "camera",
+        targetId: cameraId
+    });
+    revalidatePath(PATH);
+    return {};
 }
 
 export async function clearPrivacyPositionAction(cameraId: string): Promise<{ error?: string }> {
@@ -2675,4 +2657,13 @@ export async function deleteRoomAction(roomId: string): Promise<{ error?: string
         targetId: String(roomId)
     });
     return {};
+}
+
+/** Put a connection's banner away, for this person on every device of theirs. */
+export async function dismissAccountBannerAction(accountId: string): Promise<{ error?: string }> {
+    const { user, install } = await requireHome("home.read");
+    const result = await guard(async () =>
+        dismissBanner(user.id, install.id, String(accountId).slice(0, 64))
+    );
+    return result.error ? { error: result.error } : {};
 }

@@ -163,9 +163,12 @@ export function CodeAccountSwitch({
                                         </span>
                                         {account.coolingUntil ? (
                                             <span className="text-xs text-muted-foreground">
-                                                {t("session.account.cooling", {
-                                                    at: format.dateTime(account.coolingUntil)
-                                                })}
+                                                {t(
+                                                    account.outOfCredits
+                                                        ? "session.account.outOfCredits"
+                                                        : "session.account.cooling",
+                                                    { at: format.dateTime(account.coolingUntil) }
+                                                )}
                                             </span>
                                         ) : null}
                                     </span>

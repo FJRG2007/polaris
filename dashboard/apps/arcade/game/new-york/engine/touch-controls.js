@@ -3,6 +3,8 @@ import { t } from './i18n.js';
 
 const DEAD_ZONE = 0.15;
 const MAX_RADIUS = 44;
+// Buttons the weapons answer (shooter.js) rather than movement
+const SHOOTING = new Set(['fire', 'aim', 'reload', 'weapon']);
 
 class TouchControls {
   constructor(controllerManager) {
@@ -17,6 +19,7 @@ class TouchControls {
     this.available = false;
     this.touchSeen = false;
     this.onAvailabilityChange = null;
+    this.onShoot = null;
     this.media = window.matchMedia('(any-pointer: coarse)');
 
     if (!this.root || !this.stick || !this.knob) return;
@@ -102,11 +105,16 @@ class TouchControls {
     this.mode = mode;
     const labels = {
       up: t(mode === 'helicopter' ? 'touch.ascend' : 'touch.jump'),
-      down: t('touch.descend')
+      down: t('touch.descend'),
+      fire: t('touch.fire'),
+      aim: t('touch.aim'),
+      reload: t('touch.reload'),
+      weapon: t('touch.weapon')
     };
     for (const button of this.buttons) {
       const action = button.getAttribute('data-touch-action');
-      button.hidden = (action === 'up' && mode !== 'person' && mode !== 'helicopter') || (action === 'down' && mode !== 'helicopter');
+      button.hidden = (action === 'up' && mode !== 'person' && mode !== 'helicopter') || (action === 'down' && mode !== 'helicopter')
+        || (SHOOTING.has(action) && mode !== 'person' && mode !== 'car');
       button.setAttribute('aria-label', labels[action]);
       const label = this.root.querySelector(`[data-touch-label="${action}"]`);
       if (label) label.textContent = labels[action];
@@ -148,7 +156,9 @@ class TouchControls {
     const pressed = held.some((pointer) => pointer.button === button);
     button.classList.toggle('is-pressed', pressed);
     button.setAttribute('aria-pressed', String(pressed));
-    this.controller.setTouchInput(action, held.some((pointer) => pointer.action === action) ? 1 : 0);
+    const down = held.some((pointer) => pointer.action === action);
+    if (SHOOTING.has(action)) this.onShoot?.(action, down);
+    else this.controller.setTouchInput(action, down ? 1 : 0);
   }
 
   releaseButton(pointerId) {

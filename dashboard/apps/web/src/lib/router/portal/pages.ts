@@ -7,7 +7,7 @@
  * Everything that varies is escaped. Pure.
  */
 
-import { PORTAL_PATH } from "./hotspot";
+import { PORTAL_PATH, SIGN_IN_PATH } from "./hotspot";
 import { takesAccounts, takesRegistration, takesVouchers, type PortalConfig } from "./schema";
 
 export type PortalLanguage = "en-US" | "es-ES";
@@ -21,12 +21,14 @@ export function portalLanguage(acceptLanguage: string | null): PortalLanguage {
 export type PortalProblem =
     | "badCode"
     | "form"
+    | "name"
+    | "contact"
     | "terms"
     | "router"
     | "limited"
     | "refused"
     | "account"
-    | "code"
+    | "expired"
     | null;
 
 const WORDS = {
@@ -44,22 +46,22 @@ const WORDS = {
         terms: "Terms of use",
         accept: "I accept the terms of use",
         or: "or",
-        accountTitle: "Sign in with your {instance} account",
-        accountLead: "Use your email and password. Passkeys do not work on this page, so use your password.",
-        email: "Email",
-        password: "Password",
-        noAccount: "No account yet? Ask whoever runs this network.",
-        codeTitle: "One more step",
-        codeLead: "Enter the code from your authenticator app, or a recovery code.",
-        secondCode: "Code",
-        account: "Those details did not work. Check them and try again.",
-        wrongCode: "That code did not work. Try again.",
+        accountHave: "Have a {instance} account?",
+        accountOpen: "Sign in with {instance}",
+        accountAway: "Account sign-in is not available on this network. Ask whoever runs it.",
+        session: "You are signed in as {name}.",
+        expired: "This page has expired. Go back to the Wi-Fi sign-in page and try again.",
+        back: "You are signed in. Continue to get online.",
+        next: "Continue",
+        account: "This sign-in can no longer be used here. Go back to the Wi-Fi page and try again.",
         badCode: "That code is not valid. Check it and try again.",
         form: "Check your name and your email or phone.",
+        badName: "Enter your full name, at least 2 letters.",
+        badContact: "Enter a valid email, or a phone number with 7 to 15 digits.",
         termsMissing: "Accept the terms to continue.",
         router: "We could not connect you right now. Try again in a moment.",
         limited: "Too many tries. Wait a few minutes and try again.",
-        refused: "This access could not be used. It may have reached its time or data limit.",
+        refused: "This access could not be used. It may have reached its time, data or device limit.",
         privacy: "Your details are kept for {days} days and then deleted."
     },
     "es-ES": {
@@ -76,22 +78,22 @@ const WORDS = {
         terms: "Condiciones de uso",
         accept: "Acepto las condiciones de uso",
         or: "o",
-        accountTitle: "Entra con tu cuenta de {instance}",
-        accountLead: "Usa tu correo y tu contraseña. Las llaves de acceso no funcionan en esta página, usa tu contraseña.",
-        email: "Correo",
-        password: "Contraseña",
-        noAccount: "¿Sin cuenta? Pídela a quien gestiona esta red.",
-        codeTitle: "Un paso más",
-        codeLead: "Escribe el código de tu app de autenticación, o un código de recuperación.",
-        secondCode: "Código",
-        account: "Esos datos no han funcionado. Revísalos e inténtalo de nuevo.",
-        wrongCode: "Ese código no ha funcionado. Inténtalo de nuevo.",
+        accountHave: "¿Tienes cuenta de {instance}?",
+        accountOpen: "Entrar con {instance}",
+        accountAway: "En esta red no se puede entrar con cuenta. Pregunta a quien la gestiona.",
+        session: "Has iniciado sesión como {name}.",
+        expired: "La página ha caducado. Vuelve a la página de acceso de la Wi-Fi e inténtalo de nuevo.",
+        back: "Ya estás identificado. Continúa para conectarte.",
+        next: "Continuar",
+        account: "Este inicio de sesión ya no sirve aquí. Vuelve a la página de la Wi-Fi e inténtalo de nuevo.",
         badCode: "Ese código no es válido. Revísalo e inténtalo de nuevo.",
         form: "Revisa tu nombre y tu correo o teléfono.",
+        badName: "Escribe tu nombre completo, al menos 2 letras.",
+        badContact: "Escribe un correo válido, o un teléfono de 7 a 15 cifras.",
         termsMissing: "Acepta las condiciones para continuar.",
         router: "No hemos podido conectarte ahora. Prueba de nuevo en un momento.",
         limited: "Demasiados intentos. Espera unos minutos e inténtalo de nuevo.",
-        refused: "Este acceso no se pudo usar. Puede que haya llegado a su límite de tiempo o datos.",
+        refused: "Este acceso no se pudo usar. Puede que haya llegado a su límite de tiempo, datos o equipos.",
         privacy: "Tus datos se guardan {days} días y después se borran."
     }
 } as const;
@@ -131,6 +133,7 @@ input[type=text],input[type=email],input[type=password]{width:100%;height:2.25re
 input:focus-visible{outline:2px solid var(--ring);outline-offset:1px}
 .check{display:flex;gap:.5rem;align-items:flex-start;font-size:13px;font-weight:400}
 .check input{margin:.2rem 0 0;accent-color:var(--primary)}
+.button{display:flex;align-items:center;justify-content:center;min-height:2.25rem;border-radius:.375rem;background:var(--primary);color:#fff;font-weight:500;text-decoration:none;text-align:center;padding:0 .75rem}
 button{height:2.25rem;font:inherit;font-weight:500;border-radius:.375rem;border:0;background:var(--primary);color:#fff;cursor:pointer}
 button:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
 .hint{font-size:12px;color:var(--muted)}
@@ -153,17 +156,59 @@ export interface PortalPageInput {
     readonly dst: string;
     readonly problem: PortalProblem;
     /** What the guest typed, given back after a refusal. Never the code. */
-    readonly typed?: {
-        readonly name?: string;
-        readonly contact?: string;
-        readonly email?: string;
-    };
-    /** The second step of an account sign-in: what the first step handed back. */
-    readonly challenge?: string;
+    readonly typed?: { readonly name?: string; readonly contact?: string };
+    /** The HTTPS page an account signs in on; null when there is none to offer. */
+    readonly signInUrl?: string | null;
     /** What the accounts are called. */
     readonly instance?: string;
 }
 
+type Words = (typeof WORDS)[PortalLanguage];
+
+function problemText(words: Words, problem: Exclude<PortalProblem, null>): string {
+    const texts: Record<Exclude<PortalProblem, null>, string> = {
+        badCode: words.badCode,
+        form: words.form,
+        name: words.badName,
+        contact: words.badContact,
+        terms: words.termsMissing,
+        router: words.router,
+        limited: words.limited,
+        refused: words.refused,
+        account: words.account,
+        expired: words.expired
+    };
+    return texts[problem];
+}
+
+const termsBlock = (words: Words, terms: string) =>
+    terms
+        ? `<div class="field"><label>${words.terms}</label><div class="terms">${escapeHtml(terms)}</div></div>
+<label class="check"><input type="checkbox" name="accept" value="on" required><span>${words.accept}</span></label>`
+        : "";
+
+/** The card both pages share. */
+function shell(
+    language: PortalLanguage,
+    name: string,
+    problem: PortalProblem,
+    content: string,
+    head = ""
+): string {
+    const words = WORDS[language];
+    const error = problem
+        ? `<div class="error" role="alert">${problemText(words, problem)}</div>`
+        : "";
+    const lead = name
+        ? `<p class="lead">${escapeHtml(words.lead.replace("{name}", name))}</p>`
+        : "";
+    return `<!DOCTYPE html><html lang="${language === "es-ES" ? "es" : "en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${escapeHtml(name ? `Polaris - ${name}` : "Polaris")}</title><style>${STYLE}</style>${head}</head><body><main class="card"><header class="head"><span class="mark">${STAR}Polaris</span><h1>${words.title}</h1>${lead}</header><div class="body">${error}${content}</div></main></body></html>`;
+}
+
+/**
+ * The page on the guest network. Plain HTTP, so it never asks for anything of a
+ * Polaris account: it links to the HTTPS page that does.
+ */
 export function renderPortalPage(input: PortalPageInput): string {
     const words = WORDS[input.language];
     const { config } = input;
@@ -175,23 +220,10 @@ export function renderPortalPage(input: PortalPageInput): string {
             `<input type="hidden" name="mac" value="${escapeHtml(input.mac)}">`,
             `<input type="hidden" name="dst" value="${escapeHtml(input.dst)}">`
         ].join("");
-    const problem: Record<Exclude<PortalProblem, null>, string> = {
-        badCode: words.badCode,
-        form: words.form,
-        terms: words.termsMissing,
-        router: words.router,
-        limited: words.limited,
-        refused: words.refused,
-        account: words.account,
-        code: words.wrongCode
-    };
     const instance = input.instance ?? "Polaris";
-    const terms = config.terms
-        ? `<div class="field"><label>${words.terms}</label><div class="terms">${escapeHtml(config.terms)}</div></div>
-<label class="check"><input type="checkbox" name="accept" value="on" required><span>${words.accept}</span></label>`
-        : "";
-    const second = takesAccounts(config) && takesRegistration(config) && input.challenge;
-    const voucher = takesVouchers(config) && !second
+    const have = escapeHtml(words.accountHave.replace("{instance}", instance));
+    const open = escapeHtml(words.accountOpen.replace("{instance}", instance));
+    const voucher = takesVouchers(config)
         ? `<form method="post" action="${PORTAL_PATH}">${hidden("voucher")}
 <h2>${words.voucherTitle}</h2>
 <div class="field"><label for="code">${words.code}</label>
@@ -199,38 +231,73 @@ export function renderPortalPage(input: PortalPageInput): string {
 <p class="hint">${words.codeHint}</p></div>
 <button type="submit">${words.connect}</button></form>`
         : "";
-    const account = !takesRegistration(config) || !takesAccounts(config)
-        ? ""
-        : second
-          ? `<form method="post" action="${PORTAL_PATH}">${hidden("account-code")}
-<input type="hidden" name="challenge" value="${escapeHtml(input.challenge ?? "")}">
-<div><h2>${words.codeTitle}</h2><p class="hint">${words.codeLead}</p></div>
-<div class="field"><label for="second-code">${words.secondCode}</label>
-<input id="second-code" name="code" type="text" inputmode="text" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="24" required></div>
-${config.terms ? '<input type="hidden" name="accept" value="on">' : ""}
-<button type="submit">${words.connect}</button></form>`
-          : `<form method="post" action="${PORTAL_PATH}">${hidden("account")}
-<div><h2>${escapeHtml(words.accountTitle.replace("{instance}", instance))}</h2><p class="hint">${words.accountLead}</p></div>
-<div class="field"><label for="account-email">${words.email}</label>
-<input id="account-email" name="email" type="email" inputmode="email" autocomplete="username" maxlength="254" required value="${escapeHtml(input.typed?.email ?? "")}"></div>
-<div class="field"><label for="account-password">${words.password}</label>
-<input id="account-password" name="password" type="password" autocomplete="current-password" maxlength="256" required></div>
-${terms}
-<button type="submit">${words.connect}</button>
-<p class="hint">${words.noAccount}</p>
-<p class="hint">${words.privacy.replace("{days}", String(config.retentionDays))}</p></form>`;
-    const register = takesRegistration(config) && !takesAccounts(config)
-        ? `<form method="post" action="${PORTAL_PATH}">${hidden("register")}
+    // Offered in every mode; where it cannot be, the page says so instead of hiding it.
+    const account = input.signInUrl
+        ? `<div class="field"><h2>${have}</h2>
+<a class="button" href="${escapeHtml(input.signInUrl)}">${open}</a></div>`
+        : `<p class="hint">${words.accountAway}</p>`;
+    // Where anyone may register, an account is the other way in, below the form.
+    const register =
+        takesRegistration(config) && !takesAccounts(config)
+            ? `<form method="post" action="${PORTAL_PATH}">${hidden("register")}
 <div><h2>${words.registerTitle}</h2><p class="hint">${words.registerLead}</p></div>
 <div class="field"><label for="guest-name">${words.name}</label>
 <input id="guest-name" name="name" type="text" autocomplete="name" maxlength="80" required value="${escapeHtml(input.typed?.name ?? "")}"></div>
 <div class="field"><label for="guest-contact">${words.contact}</label>
 <input id="guest-contact" name="contact" type="text" inputmode="email" autocomplete="email" maxlength="254" required value="${escapeHtml(input.typed?.contact ?? "")}"></div>
-${terms}
+${termsBlock(words, config.terms)}
 <button type="submit">${words.connect}</button>
 <p class="hint">${words.privacy.replace("{days}", String(config.retentionDays))}</p></form>`
-        : "";
-    const both = voucher && (register || account) ? `<p class="or">${words.or}</p>` : "";
-    const error = input.problem ? `<div class="error" role="alert">${problem[input.problem]}</div>` : "";
-    return `<!DOCTYPE html><html lang="${input.language === "es-ES" ? "es" : "en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${escapeHtml(`Polaris - ${input.name}`)}</title><style>${STYLE}</style></head><body><main class="card"><header class="head"><span class="mark">${STAR}Polaris</span><h1>${words.title}</h1><p class="lead">${escapeHtml(words.lead.replace("{name}", input.name))}</p></header><div class="body">${error}${voucher}${both}${register}${account}</div></main></body></html>`;
+            : "";
+    // An account first: it says who is on the network, with that account's own sign-in.
+    const forms = [account, voucher, register].filter(Boolean).join(`<p class="or">${words.or}</p>`);
+    return shell(input.language, input.name, input.problem, forms);
+}
+
+export interface SignInPageInput {
+    readonly language: PortalLanguage;
+    readonly name: string;
+    readonly config: PortalConfig;
+    readonly ticket: string;
+    readonly problem: PortalProblem;
+    /** Who is signed in to Polaris in this browser. */
+    readonly signedIn: string;
+}
+
+/**
+ * The HTTPS page that lets a device in for the account signed in to this
+ * browser, served from Polaris's public address only. Signing in itself is the
+ * dashboard's own sign-in screen, every way it offers; this page only asks the
+ * account to confirm, so a link somebody else made does not spend it unseen.
+ */
+export function renderSignInPage(input: SignInPageInput): string {
+    const words = WORDS[input.language];
+    const { config } = input;
+    const form = `<form method="post" action="${SIGN_IN_PATH}"><input type="hidden" name="action" value="session"><input type="hidden" name="ticket" value="${escapeHtml(input.ticket)}">
+<p>${escapeHtml(words.session.replace("{name}", input.signedIn))}</p>
+${termsBlock(words, config.terms)}
+<button type="submit">${words.connect}</button></form>`;
+    return shell(input.language, input.name, input.problem, form);
+}
+
+/**
+ * The way back to the guest network once the account has proved itself. A page
+ * that moves on by itself rather than a redirect of the form post, which a
+ * browser may warn about when it leaves HTTPS.
+ */
+export function renderReturnPage(language: PortalLanguage, to: string): string {
+    const words = WORDS[language];
+    const url = escapeHtml(to);
+    return shell(
+        language,
+        "",
+        null,
+        `<p>${words.back}</p><a class="button" href="${url}">${words.next}</a>`,
+        `<meta http-equiv="refresh" content="0; url=${url}">`
+    );
+}
+
+/** A sign-in link that is forged or old. */
+export function renderExpiredPage(language: PortalLanguage): string {
+    return shell(language, "", "expired", "");
 }

@@ -16,7 +16,8 @@ import { appBaseUrl, publicAppUrl } from "@/lib/domain-service";
 import { githubAppInstallationToken } from "@/lib/github-service";
 import { withDeadline } from "@/lib/agents/session-start-deadline";
 import { startWaitingServerRuns } from "@/lib/agents/server-run-slots";
-import { createAgentRun, finishAgentRun } from "@/lib/agents/agent-run-service";
+import { createAgentRun, finishAgentRun, RunOpenError } from "@/lib/agents/agent-run-service";
+import { runAccountName } from "@/lib/agents/run-account";
 import { resolveRepoModel } from "@/lib/agents/repo-model-resolve";
 import { isInstanceModel } from "@/lib/agents/repo-model";
 import { checkUsageLimits } from "@/lib/agents/agent-usage-limits";
@@ -42,28 +43,44 @@ export interface DispatchInput {
         installationId: string;
     };
     trigger: AgentTrigger;
+    /** The run's own id, from `deliveryRunId`: asked for twice, it starts once. */
+    id?: string | null;
     /** What the agent is being asked to do. For a webhook this is the event
      *  payload, which the runtime knows how to read; for a manual run it is the
      *  operator's own words. */
     prompt: string;
     mode?: string | null;
+    /** What the issue or pull request is called, shown in the list of runs. */
+    title?: string | null;
+    /** Somebody pressed for this one, so a pause on automatic runs does not
+     *  stop it whatever first started it. */
+    byHand?: boolean;
     /** The operator's instructions, when an automation step gave them; absent
      *  reads the repository's own rules at run-context time. */
     instructions?: string | null;
     issueNumber?: number | null;
     prNumber?: number | null;
+    /** The pull request's head commit, kept so a screen can say what was reviewed. */
+    headSha?: string | null;
     startedById?: string | null;
+    /** Names the request, so it opens one run however often it arrives. */
+    dispatchKey?: string;
     /** Which try this is on the fallback chain, and the run it followed. Absent
      *  on a first attempt, which is every run somebody asks for directly. */
     attempt?: number;
     parentRunId?: string | null;
+    /** Start nothing while this pull request has a run not yet ended. */
+    onePerPull?: boolean;
 }
 
 export interface DispatchResult {
     /** Absent when nothing was opened - a usage ceiling refused the run before
-     *  there was one, which is not the same as a run that failed. */
+     *  there was one, which is not the same as a run that failed, or the same
+     *  delivery had already started it. */
     runId?: string;
     error?: string;
+    /** Nothing was opened: `onePerPull` found a run already going. */
+    busy?: boolean;
 }
 
 /**
@@ -79,7 +96,8 @@ export async function dispatchRun(input: DispatchInput): Promise<DispatchResult>
 
     // A paused account starts nothing on its own (`agent-pause.ts`); like a
     // ceiling, it is a run correctly prevented rather than one that failed.
-    if (pauseStops(input.trigger) && (await readAgentPause(input.repo.ownerId))) {
+    if (!input.byHand && pauseStops(input.trigger) && (await readAgentPause(input.repo.ownerId))) {
+        void reportRefusal(execution, input, { kind: "paused" });
         // i18n-ignore stored with the run and said in the reader's words by lib/agents/words.ts
         return { error: "Automatic runs are paused." };
     }
@@ -92,8 +110,11 @@ export async function dispatchRun(input: DispatchInput): Promise<DispatchResult>
         ownerId: input.repo.ownerId,
         repoFullName: input.repo.repoFullName
     });
-    // i18n-ignore stored with the run and said in the reader's words by lib/agents/words.ts
-    if (!verdict.allowed) return { error: verdict.reason ?? "A usage limit stopped this run." };
+    if (!verdict.allowed) {
+        void reportRefusal(execution, input, { kind: "usage-limit", resetsAt: verdict.resetsAt });
+        // i18n-ignore stored with the run and said in the reader's words by lib/agents/words.ts
+        return { error: verdict.reason ?? "A usage limit stopped this run." };
+    }
 
     // Automatic is settled now, so the run row, the context and the fallback
     // chain all name the model that actually runs.
@@ -109,20 +130,35 @@ export async function dispatchRun(input: DispatchInput): Promise<DispatchResult>
             "This model runs through Polaris, and GitHub's runners cannot reach this Polaris from the internet. Pick a model from an API key, or run this repository on your own runners.";
         return { error };
     }
-    const { id: runId } = await createAgentRun({
+    const created = await createAgentRun({
+        id: input.id ?? null,
         repoId: input.repo.id,
         trigger: input.trigger,
         execution,
         model,
         mode: input.mode ?? null,
         prompt: input.prompt,
+        title: input.title ?? null,
+        accountName: await runAccountName(input.repo.ownerId, model),
         instructions: input.instructions ?? null,
         attempt: input.attempt ?? 1,
         parentRunId: input.parentRunId ?? null,
         issueNumber: input.issueNumber ?? null,
         prNumber: input.prNumber ?? null,
-        startedById: input.startedById ?? null
+        headSha: input.headSha ?? null,
+        startedById: input.startedById ?? null,
+        dispatchKey: input.dispatchKey ?? null,
+        onePerPull: input.onePerPull
+    }).catch((caught: unknown) => {
+        if (input.onePerPull && caught instanceof RunOpenError) return "busy" as const;
+        // A duplicate request: somebody else already opened the run for it.
+        if (input.dispatchKey && (caught as { code?: string }).code === "P2002") return null;
+        throw caught;
     });
+    if (created === "busy") return { busy: true };
+    // The same delivery or request already started it.
+    if (!created) return {};
+    const runId = created.id;
 
     try {
         if (execution === "server") {
@@ -138,11 +174,14 @@ export async function dispatchRun(input: DispatchInput): Promise<DispatchResult>
                 ).catch(() => null);
                 if (error) return { runId, error };
             }
-        } else {
+        } else if (!(await (await import("@/lib/agents/limit-hold")).holdNewWorkflowRun(runId))) {
             await dispatchWorkflow({ ...input, runId, execution });
             // An earlier dispatch's failure is over once one goes through.
             await prisma.agentRepo
-                .updateMany({ where: { id: input.repo.id, error: { not: null } }, data: { error: null } })
+                .updateMany({
+                    where: { id: input.repo.id, error: { not: null } },
+                    data: { error: null }
+                })
                 .catch(() => undefined);
         }
         return { runId };
@@ -153,6 +192,40 @@ export async function dispatchRun(input: DispatchInput): Promise<DispatchResult>
             .update({ where: { id: input.repo.id }, data: { error: message } })
             .catch(() => undefined);
         return { runId, error: message };
+    }
+}
+
+/** Say a refused server review on its pull request. Loaded when needed, as the
+ *  status of a run is. Never throws. */
+async function reportRefusal(
+    execution: AgentExecution,
+    input: DispatchInput,
+    refusal: import("./run-status-comment").RunRefusal
+): Promise<void> {
+    if (execution !== "server" || !input.prNumber) return;
+    try {
+        const { reportRunRefused } = await import("./run-status-comment");
+        await reportRunRefused(input.repo.repoFullName, input.prNumber, refusal);
+    } catch (error) {
+        console.error(`[agent-runs] could not report a refused run:`, error);
+    }
+}
+
+/** Dispatch a workflow run that waited for a plan limit, from its own row. */
+export async function redispatchRun(runId: string): Promise<void> {
+    const run = await prisma.agentRun.findUnique({ where: { id: runId }, include: { repo: true } });
+    if (!run) return;
+    try {
+        await dispatchWorkflow({
+            repo: run.repo,
+            trigger: run.trigger as AgentTrigger,
+            prompt: run.prompt ?? "",
+            runId,
+            execution: run.execution as AgentExecution
+        });
+    } catch (caught) {
+        const message = caught instanceof Error ? caught.message : "The run could not be started";
+        await finishAgentRun(runId, { state: "failed", error: message });
     }
 }
 

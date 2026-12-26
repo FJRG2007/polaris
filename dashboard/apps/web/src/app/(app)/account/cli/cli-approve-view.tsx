@@ -204,10 +204,23 @@ export function CliApproveView({ account, kind = "cli" }: { account?: string; ki
                 title={t(`${words}.asksTo`)}
                 items={
                     kind === "tv"
-                        ? [t("tv.seesName"), t("tv.seesCounts")]
-                        : pending.scopes.map((scope) => t(SCOPE_WORDS[scope]))
+                        ? [t("tv.seesName"), t("tv.seesCounts"), t("tv.worksHouse")]
+                        : pending.scopes.length === 0
+                          ? [t("terminal.linkOnly")]
+                          : pending.scopes.map((scope) => t(SCOPE_WORDS[scope]))
                 }
             />
+            {pending.withheld && pending.withheld.length > 0 ? (
+                <div className="flex flex-col gap-1.5 text-muted-foreground">
+                    <p className="font-medium">{t("terminal.notIncluded")}</p>
+                    <ul className="flex flex-col gap-1">
+                        {pending.withheld.map((scope) => (
+                            <li key={scope}>{t(SCOPE_WORDS[scope])}</li>
+                        ))}
+                    </ul>
+                    <p>{t("terminal.notIncludedHint")}</p>
+                </div>
+            ) : null}
         </ConsentCard>
     );
 }

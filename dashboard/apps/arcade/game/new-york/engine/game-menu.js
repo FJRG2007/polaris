@@ -50,6 +50,7 @@ class GameMenu {
       if (!target) return;
       if (target.dataset.menuOpen) this.show(target.dataset.menuOpen);
       else if (target.hasAttribute('data-menu-back')) this.show('main');
+      else if (target.dataset.menuAction === 'pair') this.pads?.pair();
       else if (target.dataset.menuAction === 'resume') this.close();
       else if (target.dataset.menuAction === 'exit') exitGame();
       else if (target.dataset.callAction) {
@@ -195,6 +196,7 @@ class GameMenu {
       if (el) el.textContent = text;
     };
     value('graphics', this.quality());
+    value('pads', this.pads?.status() ?? '');
     value('sound', !audio.supported ? '' : audio.enabled ? formatNumber(audio.volume, { style: 'percent' }) : t('menu.off'));
     value('mode', t(`modes.${this.mode()}`));
     this.soundToggle.setAttribute('aria-checked', String(audio.enabled));

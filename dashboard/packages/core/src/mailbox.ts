@@ -1638,6 +1638,50 @@ export interface MailRule {
     readonly definition: MailFilterDefinition;
 }
 
+/**
+ * Which of one person's mailboxes a filter runs on. A filter is kept on the
+ * mailbox it was made on (its home) and always runs there; "all", "only" and
+ * "except" also run it on that person's other mailboxes, "all" and "except"
+ * including ones connected later.
+ */
+export const MAIL_FILTER_SCOPES = ["this", "all", "only", "except"] as const;
+export type MailFilterScope = (typeof MAIL_FILTER_SCOPES)[number];
+
+export interface MailFilterReach {
+    readonly scope: MailFilterScope;
+    /** The mailboxes "only" runs on, or "except" leaves out. */
+    readonly accounts: readonly string[];
+}
+
+export const MAIL_FILTER_HOME_ONLY: MailFilterReach = { scope: "this", accounts: [] };
+
+/** At most this many mailboxes named in one filter's reach. */
+export const MAIL_FILTER_REACH_LIMIT = 50;
+
+/** Whether a filter kept on `home` runs on `target`. */
+export function mailFilterReaches(reach: MailFilterReach, home: string, target: string): boolean {
+    // Always on the mailbox it is kept on.
+    if (home === target) return true;
+    switch (reach.scope) {
+        case "this":
+            return false;
+        case "all":
+            return true;
+        case "only":
+            return reach.accounts.includes(target);
+        case "except":
+            return !reach.accounts.includes(target);
+    }
+}
+
+/** The steps that stay on one mailbox: a folder or a label only it has, and a
+ *  forward, whose checks against loops are made for the mailbox it is on. */
+export const MAIL_FILTER_HOME_STEPS: readonly MailFilterStepKind[] = ["move", "label", "forward"];
+
+export function mailFilterIsPortable(definition: MailFilterDefinition): boolean {
+    return !definition.actions.some((step) => MAIL_FILTER_HOME_STEPS.includes(step.kind));
+}
+
 /** A filter as an older Polaris stored it: one flat list of conditions under
  *  one all/any, the actions, and a separate "stop" switch. */
 export interface MailLegacyRule {

@@ -18,6 +18,7 @@ import { selfSignedCertificate } from "./x509";
 import {
     ANDROID_APPS,
     ANDROID_KEYS,
+    POLARIS_TV_APP,
     PairingCodeError,
     PAIRING_PORT,
     openRemote,
@@ -95,8 +96,16 @@ interface Warm {
 }
 
 /** One connection per paired TV. Bounded by the TVs of the install, and each is
- *  dropped after `IDLE_MS` of nothing. */
-const warm = new Map<string, Warm>();
+ *  dropped after `IDLE_MS` of nothing.
+ *
+ *  Held on globalThis: Places' device watch reads the TV from instrumentation,
+ *  which is bundled apart from the server actions that press its keys, and a
+ *  module-scoped Map would be two Maps - two connections under one certificate,
+ *  each one the TV drops in favor of the other, so a press lands only when it
+ *  happens to go out on the one still open. */
+const WARM = Symbol.for("polaris.cast.tv-warm");
+const warm: Map<string, Warm> = ((globalThis as { [WARM]?: Map<string, Warm> })[WARM] ??=
+    new Map());
 
 function drop(id: string, entry: Warm): void {
     if (warm.get(id) === entry) warm.delete(id);
@@ -177,7 +186,7 @@ async function readAndroid(target: TvTarget): Promise<TvRead> {
         // Feature bits: 4 is text input, 64 is volume. 0 means it never said.
         const features = link.features();
         const has = (bit: number): boolean => features === 0 || (features & bit) !== 0;
-        const known = ANDROID_APPS.find((app) => app.pkg === status.app);
+        const known = [...ANDROID_APPS, POLARIS_TV_APP].find((app) => app.pkg === status.app);
         return {
             name: status.model || "TV",
             model: status.model,
@@ -242,7 +251,7 @@ export async function tvLaunch(target: TvTarget, app: string): Promise<void> {
             .catch((error: unknown) => rokuRefusal(error, "The TV did not open that app."));
         return;
     }
-    const found = ANDROID_APPS.find((entry) => slug(entry.name) === slug(app));
+    const found = [...ANDROID_APPS, POLARIS_TV_APP].find((entry) => slug(entry.name) === slug(app));
     if (!found) throw new TvRefusal("This TV does not have that app.");
     await visit(target, 600, (link) => link.appLink(found.link));
 }
@@ -286,7 +295,11 @@ interface Waiting {
     readonly expires: number;
 }
 
-const waiting = new Map<string, Waiting>();
+/** On globalThis for the same reason as `warm`: one attempt, whoever asks. */
+const WAITING = Symbol.for("polaris.cast.tv-pairing");
+const waiting: Map<string, Waiting> = ((globalThis as { [WAITING]?: Map<string, Waiting> })[
+    WAITING
+] ??= new Map());
 const PAIRING_MS = 5 * 60 * 1000;
 
 function forgetOld(): void {

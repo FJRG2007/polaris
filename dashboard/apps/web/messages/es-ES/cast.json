@@ -11,7 +11,13 @@
         "castVia": "Chromecast y Google TV",
         "dlnaVia": "DLNA",
         "starting": "Empezando en {device}...",
+        "asleep": "Apagada: se enciende al reproducir",
+        "turningOn": "Encendiendo {device}...",
         "failed": "No se han podido cargar los dispositivos. Inténtalo de nuevo."
+    },
+    "errors": {
+        "cannotReceive": "Esta tele no puede recibir envíos desde Polaris.",
+        "cannotTurnOn": "Polaris no pudo encender esta tele. Enciéndela y vuelve a probar."
     },
     "remote": {
         "heading": "Reproduciendo en {device}",
@@ -32,5 +38,60 @@
         "live": "Directo",
         "close": "Cerrar",
         "another": "Elegir otro dispositivo"
+    },
+    "tv": {
+        "devices": {
+            "own": "Polaris TV",
+            "noneOwn": "Conecta una Polaris TV en Cuenta, TV para verlo."
+        },
+        "dialog": {
+            "title": "Ver en la TV"
+        },
+        "remote": {
+            "onScreen": "En pantalla",
+            "previous": "Anterior",
+            "next": "Siguiente"
+        },
+        "share": {
+            "start": "Compartir",
+            "title": "Pantalla",
+            "starting": "Empezando a compartir con {device}...",
+            "waiting": "Esperando a {device}. Deja abierta su pantalla de inicio.",
+            "sharing": "Compartiendo con {device}",
+            "stop": "Detener",
+            "dismiss": "Cerrar",
+            "failed": "No se pudo compartir la pantalla. Inténtalo de nuevo.",
+            "unsupported": "{surface, select, app {Esta aplicación no puede compartir su pantalla.} other {Este navegador no puede compartir su pantalla. Usa un ordenador, con https.}}"
+        },
+        "file": {
+            "pick": "Ver archivo",
+            "sending": "Enviando..."
+        },
+        "reason": {
+            "notOpened": "{device} no lo abrió. Ve a su pantalla de inicio e inténtalo de nuevo.",
+            "lost": "{device} dejó de responder.",
+            "failed": "{device} no pudo mostrarlo."
+        },
+        "screen": {
+            "opening": "Abriendo...",
+            "waiting": "Esperando la pantalla...",
+            "failed": "Polaris no pudo mostrar esto. Pulsa Atrás."
+        },
+        "errors": {
+            "notYourTv": "Esa TV no está conectada a tu cuenta, o necesita actualizarse.",
+            "tooMany": "Demasiados a la vez. Detén uno e inténtalo de nuevo.",
+            "cannotRead": "Polaris no pudo leer este archivo.",
+            "cannotShow": "Una TV no puede mostrar este tipo de archivo.",
+            "noCallServer": "El servidor de llamadas no responde, así que no se puede compartir la pantalla.",
+            "notNow": "Eso no es posible ahora.",
+            "gone": "Eso ya no está en la TV.",
+            "tooLarge": "Este archivo supera los 2 GB.",
+            "failed": "No se pudo enviar. Inténtalo de nuevo."
+        },
+        "place": {
+            "none": "Esta TV no tiene Polaris TV con tu cuenta.",
+            "install": "Descargar app",
+            "open": "Abrir Polaris TV"
+        }
     }
 }

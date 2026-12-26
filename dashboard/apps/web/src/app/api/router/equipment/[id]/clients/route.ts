@@ -9,6 +9,7 @@
 import { z } from "zod";
 import { NextResponse } from "next/server";
 import { backgroundUser } from "@/lib/session";
+import { routerLockRefusal } from "@/lib/router/app-lock-gate";
 import { readerWords } from "@/lib/i18n/reader-words";
 import { clientIp } from "@/lib/request-context";
 import * as service from "@/lib/router/equipment/service";
@@ -30,6 +31,8 @@ export async function GET(
             { error: (await readerWords("api"))("errors.forbidden") },
             { status: 403 }
         );
+    const locked = await routerLockRefusal();
+    if (locked) return locked;
     const t = await readerWords("router");
     const id = idSchema.safeParse((await params).id);
     if (!id.success)

@@ -144,11 +144,13 @@ stale.
 ## Nav and sections
 
 - `nav`: the rail entry (`category`, `permission`, optional `id`, `label`,
-  `description`, `after`, `notificationGroups`, `favorites`). `nav.permission`
+  `description`, `after`, `notificationGroups`, `scopes`, `favorites`). `nav.permission`
   must be in `permissions`. `null` for an app with no rail entry of its own.
 - `nav.id` is the switcher id when it differs from the app id (`games` for
   Game servers). Core reads it from here (`lib/app-aliases.ts`), never from a
   line of its own.
+- `nav.scopes`: commit scopes that mean this app where they are not its id
+  (`games` for Games), so the update changelog shows its logo beside them.
 - `sections`: each screen (label, path, own `permission`, `keywords`, `icon`,
   `group`). They feed the rail, global search and the launcher.
 - Route moves are their own change: an app's top-level address is part of its
@@ -262,7 +264,8 @@ All six keys are required. Keep them equal to what the extension returns.
 
 `polaris.integrations` (beside `catalog`) is how the app plugs into core's
 shared surfaces: screen kinds for Polar's context, record words for pasted
-links, notice targets. `{}` when it plugs into none. Read by
+links, notice targets, and `callControl` - the route a call asks when somebody
+wants control of a screen shared in it. `{}` when it plugs into none. Read by
 `lib/apps/app-integrations.ts`.
 
 ## Surfaces without a host reader

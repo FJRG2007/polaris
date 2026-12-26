@@ -242,7 +242,7 @@ export function SendsView() {
     }
 
     return (
-        <div className="mx-auto flex max-w-3xl flex-col gap-4">
+        <div className="mx-auto flex max-w-3xl flex-col gap-4 max-sm:[&_button:not([role])]:min-h-11 max-sm:[&_button:not([role])]:min-w-11">
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                     <h1 className="text-[1.0625rem] font-semibold tracking-tight">

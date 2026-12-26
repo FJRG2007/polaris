@@ -107,6 +107,7 @@ import {
     Timer,
     Trash2,
     Trophy,
+    Tv,
     UserCog,
     BadgeCheck,
     Users,
@@ -138,6 +139,7 @@ import {
 import { TOOL_GROUPS } from "@/lib/tools/catalog";
 import {
     bundledNavEntries,
+    bundledRailSections,
     bundledSections,
     bundledSubapps,
     placeNavEntries
@@ -374,16 +376,6 @@ const CORE_APPS: AppEntry[] = [
         requiresApp: "telemetry"
     },
     {
-        id: "dns-blocker",
-        category: "infrastructure",
-        label: "Network filter", // i18n-ignore
-        description: "Block ads, trackers and unwanted sites across your network", // i18n-ignore
-        icon: ShieldBan,
-        href: "/network-filter",
-        adminOnly: true,
-        requiresApp: "dns-blocker"
-    },
-    {
         id: "tasks",
         notificationGroups: ["tasks"],
         category: "work",
@@ -538,6 +530,8 @@ export const POLARIS_APPS: AppEntry[] = placeNavEntries(
 
 export interface AppSection {
     label: string;
+    /** Its label per locale, for a screen another app files into this rail (`railSectionWord`); the rest are in `nav.labels`. */
+    words?: Readonly<Record<string, string>>;
     href: string;
     icon: LucideIcon;
     /** Extra terms the global search matches on, for sections whose label is not
@@ -692,7 +686,6 @@ export function guestFace(
  * (`test/navigation/rail-group-sizes.test.ts`).
  */
 const DEVELOPMENT_GROUP = "Development";
-const CODE_REVIEW_GROUP = "Code review";
 const MACHINES_GROUP = "Machines";
 const DATA_GROUP = "Data & services";
 
@@ -1898,51 +1891,6 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             href: "/automations/secrets",
             icon: KeyRound,
             keywords: ["tokens", "webhook urls", "credentials", "passwords"]
-        },
-        // The repository bot: an agent that reviews pull requests and works
-        // issues when GitHub says something happened. Which repositories it is
-        // on moved to Polar's settings (the "Code review" entry under Polar);
-        // its runs and detailed settings stay here.
-        {
-            label: "Agent runs", // i18n-ignore
-            href: "/automations/code-review/runs",
-            needs: "agents.read",
-            icon: History,
-            group: CODE_REVIEW_GROUP,
-            keywords: ["code review", "history", "logs", "failed", "what happened"]
-        },
-        {
-            label: "Orchestration", // i18n-ignore
-            href: "/automations/code-review/orchestration",
-            needs: "agents.read",
-            icon: Network,
-            group: CODE_REVIEW_GROUP,
-            keywords: ["tasks", "coordinator", "approve", "compare", "fan out", "needs you"]
-        },
-        {
-            label: "Review settings", // i18n-ignore
-            href: "/automations/code-review/settings",
-            needs: "agents.read",
-            icon: SlidersHorizontal,
-            group: CODE_REVIEW_GROUP,
-            keywords: [
-                "code review",
-                "defaults",
-                "organization",
-                "public",
-                "private",
-                "quality gate",
-                "enigma"
-            ]
-        },
-        {
-            label: "Set up", // i18n-ignore
-            href: "/automations/code-review/setup",
-            needs: "agents.read",
-            icon: BookOpen,
-            group: CODE_REVIEW_GROUP,
-            hidden: true,
-            keywords: ["code review", "wizard", "getting started", "connect", "install"]
         }
     ],
     /**
@@ -1966,11 +1914,11 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             hidden: true,
             keywords: ["memory", "tools", "mcp", "connectors", "web search", "polar"]
         },
-        // Which repositories Polar reviews on its own, moved here from
-        // Automations (the old address redirects).
+        // Polar's code review section: pull requests, repositories, the
+        // reviewer's settings and usage.
         {
             label: "Code review", // i18n-ignore
-            href: "/polar/settings/code-review",
+            href: "/polar/code-review",
             needs: "agents.read",
             icon: FolderGit2,
             hidden: true,
@@ -1983,6 +1931,47 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
                 "github",
                 "gitlab"
             ]
+        },
+        // The section's other pages, so search finds them by name.
+        {
+            label: "Agent runs", // i18n-ignore
+            href: "/polar/code-review/runs",
+            needs: "agents.read",
+            icon: History,
+            hidden: true,
+            keywords: ["code review", "history", "logs", "failed", "what happened"]
+        },
+        {
+            label: "Orchestration", // i18n-ignore
+            href: "/polar/code-review/orchestration",
+            needs: "agents.read",
+            icon: Network,
+            hidden: true,
+            keywords: ["tasks", "coordinator", "approve", "compare", "fan out", "needs you"]
+        },
+        {
+            label: "Review settings", // i18n-ignore
+            href: "/polar/code-review/settings",
+            needs: "agents.read",
+            icon: SlidersHorizontal,
+            hidden: true,
+            keywords: [
+                "code review",
+                "defaults",
+                "organization",
+                "public",
+                "private",
+                "quality gate",
+                "enigma"
+            ]
+        },
+        {
+            label: "Set up", // i18n-ignore
+            href: "/polar/code-review/setup",
+            needs: "agents.read",
+            icon: BookOpen,
+            hidden: true,
+            keywords: ["code review", "wizard", "getting started", "connect", "install"]
         },
         // What Polar may do without asking first: the "Always allow" answers
         // from its approval card, each with Revoke.
@@ -2033,6 +2022,12 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             href: "/notes/archive",
             icon: Archive,
             keywords: ["archived", "put away", "old notes", "restore"]
+        },
+        {
+            label: "Trash", // i18n-ignore
+            href: "/notes/trash",
+            icon: Trash2,
+            keywords: ["deleted", "deleted notes", "recover", "restore", "bin"]
         }
     ],
     account: [
@@ -2133,6 +2128,14 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
                 "command line",
                 "tunnel"
             ]
+        },
+        // The TVs this account connected: linking a new one, their updates, and
+        // sending them the screen or a file. Only a QR code led here before.
+        {
+            label: "TV", // i18n-ignore
+            href: "/account/tv",
+            icon: Tv,
+            keywords: ["television", "polaris tv", "connect", "link", "share screen", "show a file", "cast"]
         },
         // The microphone, the camera and everything around them. Its own screen
         // rather than a card under Preferences: what is answered here is a fact
@@ -2616,56 +2619,6 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
         },
         ...ADMIN_AREAS.map(areaEntry)
     ],
-    "dns-blocker": [
-        {
-            label: "Overview", // i18n-ignore
-            href: "/network-filter",
-            adminOnly: true,
-            requiresApp: "dns-blocker",
-            icon: LayoutDashboard,
-            keywords: [...DNS_BLOCKER_KEYWORDS, "dashboard", "pause", "status", "router"]
-        },
-        {
-            label: "Query log", // i18n-ignore
-            href: "/network-filter/log",
-            adminOnly: true,
-            requiresApp: "dns-blocker",
-            icon: ScrollText,
-            keywords: ["queries", "lookups", "live", "tail", "blocked domains"]
-        },
-        {
-            label: "Lists", // i18n-ignore
-            href: "/network-filter/lists",
-            adminOnly: true,
-            requiresApp: "dns-blocker",
-            icon: ShieldBan,
-            keywords: ["blocklists", "adlists", "allowlist", "denylist", "services", "schedules"]
-        },
-        {
-            label: "Devices", // i18n-ignore
-            href: "/network-filter/devices",
-            adminOnly: true,
-            requiresApp: "dns-blocker",
-            icon: MonitorSmartphone,
-            keywords: ["clients", "network", "groups", "names"]
-        },
-        {
-            label: "Local DNS", // i18n-ignore
-            href: "/network-filter/local-dns",
-            adminOnly: true,
-            requiresApp: "dns-blocker",
-            icon: Network,
-            keywords: ["records", "cname", "aliases", "conditional forwarding"]
-        },
-        {
-            label: "Settings", // i18n-ignore
-            href: "/network-filter/settings",
-            adminOnly: true,
-            requiresApp: "dns-blocker",
-            icon: SlidersHorizontal,
-            keywords: ["upstream", "safe search", "cache", "export", "import", "backup"]
-        }
-    ],
     "mail-server": [
         {
             // Out of the rail: the app is this one screen. Kept so search finds
@@ -2924,6 +2877,24 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             ]
         },
         {
+            label: "Tools", // i18n-ignore
+            href: "/router/tools",
+            adminOnly: true,
+            icon: Wrench,
+            keywords: [
+                "tools",
+                "ping",
+                "traceroute",
+                "torch",
+                "traffic",
+                "graph",
+                "wake on lan",
+                "wol",
+                "mikrotik",
+                "winbox"
+            ]
+        },
+        {
             label: "Sites", // i18n-ignore
             href: "/router/sites",
             adminOnly: true,
@@ -2947,6 +2918,61 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
                 "starlink",
                 "port forward"
             ]
+        },
+        {
+            label: "Filter overview", // i18n-ignore
+            href: "/router/filter",
+            group: "Filter",
+            adminOnly: true,
+            // Offered before the filter is enabled: that is where it is enabled.
+            reachedBy: "dns.filter",
+            icon: LayoutDashboard,
+            keywords: [...DNS_BLOCKER_KEYWORDS, "dashboard", "pause", "status", "router"]
+        },
+        {
+            label: "Query log", // i18n-ignore
+            href: "/router/filter/log",
+            group: "Filter",
+            adminOnly: true,
+            requiresApp: "dns-blocker",
+            icon: ScrollText,
+            keywords: ["queries", "lookups", "live", "tail", "blocked domains"]
+        },
+        {
+            label: "Lists", // i18n-ignore
+            href: "/router/filter/lists",
+            group: "Filter",
+            adminOnly: true,
+            requiresApp: "dns-blocker",
+            icon: ShieldBan,
+            keywords: ["blocklists", "adlists", "allowlist", "denylist", "services", "schedules"]
+        },
+        {
+            label: "Devices", // i18n-ignore
+            href: "/router/filter/devices",
+            group: "Filter",
+            adminOnly: true,
+            requiresApp: "dns-blocker",
+            icon: MonitorSmartphone,
+            keywords: ["clients", "network", "groups", "names"]
+        },
+        {
+            label: "Local DNS", // i18n-ignore
+            href: "/router/filter/local-dns",
+            group: "Filter",
+            adminOnly: true,
+            requiresApp: "dns-blocker",
+            icon: Network,
+            keywords: ["records", "cname", "aliases", "conditional forwarding"]
+        },
+        {
+            label: "Settings", // i18n-ignore
+            href: "/router/filter/settings",
+            group: "Filter",
+            adminOnly: true,
+            requiresApp: "dns-blocker",
+            icon: SlidersHorizontal,
+            keywords: ["upstream", "safe search", "cache", "export", "import", "backup"]
         }
     ],
     // Every tool that is built, beside the front page that lists them all; one
@@ -3001,6 +3027,9 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
     // Each bundled app's screens, from its manifest.
     ...bundledSections()
 };
+
+// The screens a bundled app files into another app's rail (a section of Servers), after that rail's own.
+for (const [rail, sections] of Object.entries(bundledRailSections())) APP_SECTIONS[rail] = [...(APP_SECTIONS[rail] ?? []), ...sections];
 
 /**
  * A section that grew into an app of its own.

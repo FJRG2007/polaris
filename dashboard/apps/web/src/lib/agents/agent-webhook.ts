@@ -21,6 +21,10 @@ import { githubAppInstallationToken } from "@/lib/github-service";
 import { policyForRepo } from "@/lib/agents/agent-defaults-service";
 import { agentRepoByFullName } from "@/lib/agents/agent-repo-service";
 import { recordWebhookSeen } from "@/lib/code-review/webhook-seen";
+import { deliveryRunId } from "@/lib/agents/delivery-run";
+import { movedReviewWords } from "@/lib/code-review/review-words";
+import type { RepoHappening } from "@/lib/automations/code-events";
+import { isReviewRule, isReviewTrigger, REVIEW_MODE } from "@/lib/code-review/review-rule";
 import { noticePullEvent } from "@/lib/agents/session-pull-notices";
 import {
     mentionsThisHour,
@@ -30,7 +34,11 @@ import {
 } from "@/lib/agents/review-gate";
 import { actionRun, isActionsComment, newlyTicked } from "@/lib/agents/review-actions";
 import { startIssueSession } from "@/lib/agents/issue-sessions";
-import { closeDeadServerRuns, finishAgentRun, sweepStaleRuns } from "@/lib/agents/agent-run-service";
+import {
+    closeDeadServerRuns,
+    finishAgentRun,
+    sweepStaleRuns
+} from "@/lib/agents/agent-run-service";
 import {
     AGENT_WORKFLOW_PATH,
     AGENT_TRIGGER_LABELS,
@@ -87,7 +95,7 @@ interface Payload {
         labels?: Array<{ name?: string }>;
         pull_request?: unknown;
     };
-    comment?: { body?: string; in_reply_to_id?: number; user?: { login?: string; type?: string } };
+    comment?: { id?: number; updated_at?: string; body?: string; in_reply_to_id?: number; user?: { login?: string; type?: string } };
     changes?: { body?: { from?: string } };
     review?: { body?: string; state?: string };
     requested_reviewer?: { login?: string };
@@ -119,7 +127,10 @@ function classify(event: string, payload: Payload, appHandle: string): Incident 
     const labels = (payload.issue?.labels ?? payload.pull_request?.labels ?? [])
         .map((row) => row?.name ?? "")
         .filter(Boolean);
-    const prNumber = payload.pull_request?.number ?? null;
+    // A comment on a pull request's conversation arrives as an issue's.
+    const prNumber =
+        payload.pull_request?.number ??
+        (payload.issue?.pull_request ? (payload.issue.number ?? null) : null);
     const issueNumber = payload.issue?.number ?? prNumber;
     const branch = payload.pull_request?.base?.ref ?? null;
     const headRepo = payload.pull_request?.head?.repo?.full_name ?? null;
@@ -408,7 +419,7 @@ export async function handleAgentWebhook(params: {
         payload.comment.user.login?.startsWith(params.appHandle) &&
         isActionsComment(payload.comment.body ?? "")
     )
-        return runTickedActions(repo, payload);
+        return runTickedActions(repo, payload, params.delivery ?? null);
 
     const incident = classify(params.event, payload, params.appHandle);
     if (!incident) return [];
@@ -431,24 +442,22 @@ export async function handleAgentWebhook(params: {
 
     // Automations listening for it hear it, whatever the rules below do.
     const trigger = incident.trigger;
+    const happening = {
+        repo,
+        issueNumber: incident.issueNumber,
+        prNumber: incident.prNumber,
+        title: incidentTitle(params.payload, incident),
+        actor: incident.actor,
+        labels: incident.labels,
+        branch: incident.branch,
+        body: incident.body
+    };
+    const claim = (what: string) => deliveryRunId(params.delivery, repo.id, what);
     const announce = () =>
         trigger === "manual"
             ? Promise.resolve(false)
             : import("@/lib/automations/code-events").then(({ announceRepoEvent }) =>
-                  announceRepoEvent(
-                      {
-                          repo,
-                          trigger,
-                          issueNumber: incident.issueNumber,
-                          prNumber: incident.prNumber,
-                          title: incidentTitle(params.payload, incident),
-                          actor: incident.actor,
-                          labels: incident.labels,
-                          branch: incident.branch,
-                          body: incident.body
-                      },
-                      params.delivery ?? null
-                  )
+                  announceRepoEvent({ ...happening, trigger }, params.delivery ?? null)
               );
 
     // A mention needs no rule: it is somebody addressing the app directly, and a
@@ -480,11 +489,14 @@ export async function handleAgentWebhook(params: {
         }
         const result = await dispatchRun({
             repo,
+            id: claim("mention"),
             trigger: incident.trigger,
             prompt: describe(incident, repoFullName),
             mode: null,
+            title: incidentTitle(params.payload, incident),
             issueNumber: incident.issueNumber,
-            prNumber: incident.prNumber
+            prNumber: incident.prNumber,
+            headSha: payload.pull_request?.head?.sha ?? null
         });
         // A run a usage ceiling refused opened no row, so there is nothing for the
         // caller to report or follow.
@@ -492,11 +504,33 @@ export async function handleAgentWebhook(params: {
     }
 
     await announce();
-    const rules = repo.automations.filter((row) => row.trigger === incident.trigger);
-    const allowed = rules.filter((row) => matches(parseCondition(row.condition), incident));
-    if (allowed.length === 0) return [];
-
     const started: string[] = [];
+
+    // The review itself. The gates above already read the repository's switch and
+    // its review settings, so nothing else has to say yes: no rule, and no
+    // automation somebody could delete.
+    if (isReviewTrigger(trigger) && incident.prNumber !== null) {
+        const review = await dispatchRun({
+            repo,
+            id: claim("review"),
+            trigger,
+            prompt: describe(incident, repoFullName),
+            mode: REVIEW_MODE,
+            instructions: await reviewWords(repo, incident, { ...happening, trigger }),
+            title: incidentTitle(params.payload, incident),
+            issueNumber: incident.issueNumber,
+            prNumber: incident.prNumber,
+            // The commit reviewed, so the run reports on it and a newer push is told apart.
+            headSha: payload.pull_request?.head?.sha ?? null
+        });
+        if (review.runId) started.push(review.runId);
+    }
+
+    // A rule from when reviewing was one asks for what was just started.
+    const rules = repo.automations.filter(
+        (row) => row.trigger === incident.trigger && !isReviewRule(row)
+    );
+    const allowed = rules.filter((row) => matches(parseCondition(row.condition), incident));
     for (const rule of allowed) {
         // A rule aimed at a session opens one somebody can watch and steer,
         // rather than a run that answers once and is gone.
@@ -514,18 +548,48 @@ export async function handleAgentWebhook(params: {
         }
         const result = await dispatchRun({
             repo,
+            id: claim(`rule:${rule.id}`),
             trigger: incident.trigger,
             // What happened, in a sentence, plus what somebody wrote. The
             // operator's instructions reach the run separately, through
             // run-context.
             prompt: describe(incident, repoFullName),
             mode: rule.mode,
+            title: incidentTitle(params.payload, incident),
             issueNumber: incident.issueNumber,
-            prNumber: incident.prNumber
+            prNumber: incident.prNumber,
+            headSha: payload.pull_request?.head?.sha ?? null
         });
         if (result.runId) started.push(result.runId);
     }
     return started;
+}
+
+/**
+ * What old review rules ask this review to look at: the ones still on the
+ * repository, then the ones that became automations. The review starts without
+ * the latter when they cannot be read.
+ */
+async function reviewWords(
+    repo: NonNullable<Awaited<ReturnType<typeof agentRepoByFullName>>>,
+    incident: Incident,
+    happening: RepoHappening
+): Promise<string> {
+    const kept = repo.automations
+        .filter(
+            (row) =>
+                row.trigger === incident.trigger &&
+                isReviewRule(row) &&
+                matches(parseCondition(row.condition), incident)
+        )
+        .map((row) => row.instructions.trim());
+    const moved = await import("@/lib/automations/code-events")
+        .then(({ repoEvent }) => movedReviewWords(repo, repoEvent(happening)))
+        .catch((error) => {
+            console.error("polaris: could not read what the review automations ask for:", error);
+            return [];
+        });
+    return [...new Set([...kept, ...moved])].filter(Boolean).join("\n\n");
 }
 
 /**
@@ -535,7 +599,8 @@ export async function handleAgentWebhook(params: {
  */
 async function runTickedActions(
     repo: NonNullable<Awaited<ReturnType<typeof agentRepoByFullName>>>,
-    payload: Payload
+    payload: Payload,
+    delivery: string | null
 ): Promise<string[]> {
     const actor = payload.sender?.login ?? "";
     const prNumber = payload.issue?.pull_request ? payload.issue.number : undefined;
@@ -546,21 +611,52 @@ async function runTickedActions(
     const policy = await policyForRepo(repo.ownerId, repo);
     if (!policyAllowsVisibility(policy, repo.isPrivate)) return [];
     if (!(await canWriteToRepo(repo.repoFullName, actor))) return [];
+    // A box must not run an agent on a fork's code with this repository's
+    // credentials, as no other event does.
+    if (!(await ownBranch(repo.repoFullName, prNumber))) return [];
 
+    // A delivery can arrive twice, at two processes: each box it ticked is
+    // claimed with the run's row. Another edit is another request.
+    const edit = delivery ?? `${payload.comment?.id}@${payload.comment?.updated_at}`;
     const started: string[] = [];
     for (const one of ticked) {
         const run = actionRun(one, prNumber, repo.repoFullName, actor);
         const result = await dispatchRun({
             repo,
+            id: deliveryRunId(delivery, repo.id, `action:${one.action}:${one.reviewId}`),
             trigger: ALWAYS_ON_TRIGGER,
             prompt: run.prompt,
             mode: run.mode,
             issueNumber: prNumber,
-            prNumber
+            prNumber,
+            dispatchKey: `${repo.id}:${edit}:${one.action}`
         });
         if (result.runId) started.push(result.runId);
     }
     return started;
+}
+
+/** Whether the pull request's branch is this repository's own, not a fork's. */
+async function ownBranch(repoFullName: string, number: number): Promise<boolean> {
+    const [owner, repo] = repoFullName.split("/");
+    const token = await githubAppInstallationToken(owner).catch(() => null);
+    if (!token) return false;
+    try {
+        const response = await fetch(`https://api.github.com/repos/${owner}/${repo}/pulls/${number}`, {
+            headers: {
+                Authorization: `Bearer ${token}`,
+                Accept: "application/vnd.github+json",
+                "User-Agent": "polaris",
+                "X-GitHub-Api-Version": "2022-11-28"
+            },
+            cache: "no-store"
+        });
+        if (!response.ok) return false;
+        const body = (await response.json()) as { head?: { repo?: { full_name?: string } | null } };
+        return body.head?.repo?.full_name?.toLowerCase() === repoFullName.toLowerCase();
+    } catch {
+        return false;
+    }
 }
 
 /**
@@ -569,11 +665,20 @@ async function runTickedActions(
  * pushes are reviewed and how many times. Anything else passes untouched.
  */
 async function reviewWanted(
-    repo: { id: string; ownerId: string; repoFullName: string; review: string | null },
+    repo: {
+        id: string;
+        ownerId: string;
+        repoFullName: string;
+        review: string | null;
+        skippedPrs: number[];
+    },
     incident: Incident,
     payload: Payload
 ): Promise<boolean> {
     if (incident.trigger !== "pr.opened" && incident.trigger !== "pr.updated") return true;
+    // Paused from the Pull requests page. A mention or a hand-started review
+    // still runs: that is somebody asking.
+    if (incident.prNumber !== null && repo.skippedPrs.includes(incident.prNumber)) return false;
     if (!incident.pr) return true;
     const settings = await reviewSettingsFor(repo, {
         defaultBranch: payload.repository?.default_branch ?? null,
@@ -777,6 +882,7 @@ async function closeOutWorkflowRun(payload: Payload): Promise<string[]> {
                   where: {
                       ...open,
                       githubRunId: null,
+                      heldUntil: null,
                       execution: { not: "server" },
                       repo: { repoFullName }
                   },

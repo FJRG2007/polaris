@@ -19,20 +19,24 @@ export interface VoucherRow {
     readonly expiresAt: Date;
     readonly firstUsedAt: Date | null;
     readonly revokedAt: Date | null;
+    /** A time or data limit was reached. */
+    readonly spentAt?: Date | null;
 }
 
 /**
  * - scheduled: made for a later start, not yet enterable;
  * - unused: never entered, can still be;
  * - used: entered at least once and still inside its validity;
+ * - spent: its time or data ran out;
  * - expired: its validity ran out, used or not;
  * - revoked: staff took it back, whatever else is true.
  */
-export type VoucherStatus = "scheduled" | "unused" | "used" | "expired" | "revoked";
+export type VoucherStatus = "scheduled" | "unused" | "used" | "spent" | "expired" | "revoked";
 
 export function voucherStatus(row: VoucherRow, now: Date): VoucherStatus {
     if (row.revokedAt) return "revoked";
     if (row.expiresAt.getTime() <= now.getTime()) return "expired";
+    if (row.spentAt) return "spent";
     if (row.startsAt && row.startsAt.getTime() > now.getTime()) return "scheduled";
     return row.firstUsedAt ? "used" : "unused";
 }
@@ -50,9 +54,12 @@ export interface NewVoucher {
     readonly label: string;
     readonly limitMinutes: number | null;
     readonly limitMegabytes: number | null;
+    readonly devices: number;
     readonly startsAt: Date | null;
     readonly expiresAt: Date;
     readonly sourceRef: string | null;
+    readonly assignedName: string | null;
+    readonly assignedContact: string | null;
 }
 
 /** The rows of a batch: distinct codes, one expiry. `make` is injected so a test picks the codes. */
@@ -74,9 +81,12 @@ export function voucherBatch(
         label: batch.label,
         limitMinutes: batch.limitMinutes,
         limitMegabytes: batch.limitMegabytes,
+        devices: batch.devices,
         startsAt,
         expiresAt,
-        sourceRef: null
+        sourceRef: null,
+        assignedName: batch.assignedName || null,
+        assignedContact: batch.assignedContact || null
     }));
 }
 
@@ -118,9 +128,12 @@ export function slotVouchers(
             label: slot.label.slice(0, 40),
             limitMinutes: null,
             limitMegabytes: null,
+            devices: 1,
             startsAt: startsAt.getTime() > now.getTime() ? startsAt : null,
             expiresAt,
-            sourceRef
+            sourceRef,
+            assignedName: null,
+            assignedContact: null
         });
     }
     return out;
@@ -145,8 +158,7 @@ export function attemptLimits(
     source: string,
     ref: { r: string; n: string }
 ): PortalLimit[] {
-    // Typing a password takes more tries than a form of a name and a contact; each
-    // account has its own count too (`account-sign-in.ts`).
+    // The account half only confirms a session the sign-in screen already counted.
     const perAddress = action === "voucher" ? 8 : action === "account" ? 10 : 6;
     const perNetwork = action === "voucher" ? 120 : 300;
     return [

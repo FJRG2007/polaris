@@ -1024,6 +1024,33 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         defaults: { inapp: true, email: false }
     },
     {
+        id: "network.starlinkOffline",
+        group: "network",
+        label: "The Starlink dish goes offline",
+        description: "Polaris can no longer reach the dish it was watching.",
+        level: "warning",
+        target: "/router/equipment",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "network.starlinkObstruction",
+        group: "network",
+        label: "The Starlink dish is blocked",
+        description: "Something has been blocking part of the dish's view of the sky.",
+        level: "warning",
+        target: "/router/equipment",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "network.starlinkOutage",
+        group: "network",
+        label: "The Starlink dish records an outage",
+        description: "The dish lost the satellites for a minute or more, with the cause it gives.",
+        level: "warning",
+        target: "/router/equipment",
+        defaults: { inapp: true, email: false }
+    },
+    {
         id: "network.speedSlow",
         group: "network",
         label: "The connection gets slow",
@@ -1210,7 +1237,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "A background run failed",
         description: "An agent run started by a trigger or from Polaris failed.",
         level: "danger",
-        target: "/automations/code-review/runs",
+        target: "/polar/code-review/runs",
         defaults: { inapp: true, email: false }
     },
     {
@@ -1220,7 +1247,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         description:
             "An agent run started by a trigger or from Polaris finished without a problem.",
         level: "success",
-        target: "/automations/code-review/runs",
+        target: "/polar/code-review/runs",
         // Off: a trigger fires on every pull request, and a bell row for each one
         // that went fine is noise. The run is still listed under Agents.
         defaults: { inapp: false, email: false }

@@ -212,6 +212,18 @@ export async function reportProgress(
     return { body, action: "skipped" };
   }
 
+  // a server run has one comment on its pull request, the status comment Polaris
+  // writes: the checklist goes there, as does anything a review run says outside
+  // its review. an answer to anything else is still posted as its own comment.
+  if (
+    process.env.POLARIS_STATUS_COMMENT === "1" &&
+    (params.liveProgress || /review/i.test(ctx.toolState.selectedMode ?? ""))
+  ) {
+    await patchWorkflowRunFields(ctx, { report: JSON.stringify({ progress: body }) });
+    if (!params.liveProgress) ctx.toolState.wasUpdated = true;
+    return { body, action: "skipped" };
+  }
+
   // progress comments opted out: drop the auto-rendered task-list writes, which are
   // the whole cost (one `issue_comment.edited` webhook each for anything watching
   // the PR). a deliberate report_progress still lands - it carries the run's actual

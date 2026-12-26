@@ -2,10 +2,11 @@
 
 /**
  * One terminal opened from the web: its panes listed through the relay
- * (`pane.list`), the chosen pane's output streamed live into a read-only
- * xterm, and - for whoever may control it - a line to insert into that pane's
- * input (`input.insert`). The output is the dashboard's one terminal view
- * (`terminal-view.tsx`), read-only. The socket uses a one-shot ticket for this terminal,
+ * (`pane.list`), and the chosen pane's output streamed live into the
+ * dashboard's one terminal view (`terminal-view.tsx`). For whoever may control
+ * it, while control is on in that terminal the view types: every key goes to
+ * the pane's PTY (`input.keys`, `key-sender.ts`). Otherwise it is read-only; a
+ * terminal too old for keys gets a line to insert (`input.insert`). The socket uses a one-shot ticket for this terminal,
  * from `open`: the account's own action here, a link's on `/k/<token>`, where
  * the viewer is drawn on the page instead of in a dialog.
  */
@@ -25,15 +26,24 @@ import {
     Skeleton
 } from "@polaris/ui";
 import { openTerminalAction } from "./actions";
+import { insertOutcome } from "./insert-outcome";
+import { createKeySender } from "./key-sender";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { TerminalView, type TerminalSink, type TerminalTransport } from "@/app/(app)/apps/deploy/terminal-view";
 
 /** The control protocol version the terminal speaks (rook `local_control`). */
 const PROTOCOL_VERSION = 1;
 const TEXT_MAX = 4096;
+/** How often a controller asks whether control is still on, or now on. */
+const PROBE_MS = 10_000;
 
 type Pane = { pane_id: string; tab_index?: number; index?: number; is_active?: boolean };
 type State = "connecting" | "ready" | "failed";
+/** Whether keys can be typed; `unknown` when the terminal did not say. */
+type Keys = "on" | "off" | "unsupported" | "unknown" | null;
+type Answer = { envelope?: unknown; code?: string };
+type Request = (kind: string, params: unknown, target?: string) => Promise<Answer>;
+type Relay = WebSocket & { request?: Request };
 
 function envelope(kind: string, params: unknown, pane?: string) {
     return {
@@ -76,6 +86,7 @@ export function TerminalViewer({
     const [pane, setPane] = useState<string | null>(null);
     const [control, setControl] = useState(access !== "view");
     const [attempt, setAttempt] = useState(0);
+    const [keys, setKeys] = useState<Keys>(null);
     const [text, setText] = useState("");
     const [sent, setSent] = useState<string | null>(null);
     const socket = useRef<WebSocket | null>(null);
@@ -106,13 +117,14 @@ export function TerminalViewer({
             const scheme = window.location.protocol === "https:" ? "wss" : "ws";
             const ws = new WebSocket(`${scheme}://${window.location.host}/api/deploy/ws/terminal?role=viewer`, opened.ticket);
             socket.current = ws;
-            const request = (kind: string, params: unknown, target?: string) =>
-                new Promise<{ envelope?: unknown; code?: string }>((resolve) => {
+            const request: Request = (kind, params, target) =>
+                new Promise((resolve) => {
+                    if (ws.readyState !== WebSocket.OPEN) return resolve({ code: "offline" });
                     const body = envelope(kind, params, target);
                     pending.set(body.request_id, resolve);
                     ws.send(JSON.stringify({ type: "request", instance: terminalId, envelope: body }));
                 });
-            (ws as WebSocket & { request?: typeof request }).request = request;
+            (ws as Relay).request = request;
             ws.onopen = async () => {
                 const answer = await request("pane.list", null);
                 const data = (answer.envelope as { response?: { status?: string; data?: { panes?: Pane[] } } } | undefined)
@@ -166,14 +178,73 @@ export function TerminalViewer({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [terminalId, attempt]);
 
-    // The pane's output: the read-only terminal view, watched while it shows.
+    const ask = (kind: string, params: unknown, target: string): Promise<Answer> =>
+        (socket.current as Relay | null)?.request?.(kind, params, target) ?? Promise.resolve({ code: "offline" });
+
+    const took = (outcome: string) => {
+        setKeys((current) =>
+            outcome === "inserted"
+                ? "on"
+                : outcome === "controlOff"
+                  ? "off"
+                  : outcome === "unsupported"
+                    ? "unsupported"
+                    : (current ?? "unknown")
+        );
+    };
+
+    // An empty `input.keys` types nothing and says whether typing is allowed,
+    // so the screen follows the switch in that terminal both ways.
+    useEffect(() => {
+        if (!control || state !== "ready" || !pane) return;
+        let stale = false;
+        const probe = async () => {
+            if (document.hidden) return;
+            const outcome = insertOutcome(await ask("input.keys", { data: "" }, pane));
+            if (!stale) took(outcome);
+        };
+        void probe();
+        const timer = setInterval(() => void probe(), PROBE_MS);
+        return () => {
+            stale = true;
+            clearInterval(timer);
+        };
+        // `ask` and `took` read only refs and state setters.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [control, state, pane, attempt]);
+
+    const typing = control && keys === "on";
+
+    // The pane's output: the dashboard's terminal view, watched while it shows.
     const watch: TerminalTransport = (into) => {
         const shown = pane;
         sink.current = into;
         watched.current = shown;
         setProblem(null);
         socket.current?.send(JSON.stringify({ type: "watch", instance: terminalId, pane: shown }));
+        // One sender per pane on screen, so queued keys never reach another.
+        const sender =
+            typing && shown
+                ? createKeySender(
+                      async (data) => insertOutcome(await ask("input.keys", { data }, shown)),
+                      (outcome) => {
+                          took(outcome);
+                          if (outcome === "tooLarge") setSent(t("terminals.viewer.keysTooLarge"));
+                          else if (outcome === "notTaking") setSent(t("terminals.viewer.keysBusy"));
+                          else if (outcome !== "controlOff") setSent(words(outcome));
+                      }
+                  )
+                : null;
+        into.input(
+            sender
+                ? (data) => {
+                      setSent(null);
+                      sender.push(data);
+                  }
+                : null
+        );
         return () => {
+            sender?.stop();
             if (socket.current?.readyState === WebSocket.OPEN)
                 socket.current.send(JSON.stringify({ type: "unwatch", instance: terminalId, pane: shown }));
             watched.current = null;
@@ -182,13 +253,12 @@ export function TerminalViewer({
     };
 
     const insert = async () => {
-        const ws = socket.current as (WebSocket & { request?: (kind: string, params: unknown, target?: string) => Promise<{ envelope?: unknown; code?: string }> }) | null;
         const value = text.slice(0, TEXT_MAX);
-        if (!ws?.request || !pane || !value) return;
-        const answer = await ws.request("input.insert", { text: value }, pane);
-        const status = (answer.envelope as { response?: { status?: string } } | undefined)?.response?.status;
-        if (answer.code || status !== "ok") {
-            setSent(words(answer.code ?? "failed"));
+        if (!pane || !value) return;
+        const answer = await ask("input.insert", { text: value }, pane);
+        const outcome = insertOutcome(answer);
+        if (outcome !== "inserted") {
+            setSent(outcome === "controlOff" ? t("terminals.viewer.controlOff") : words(outcome));
             return;
         }
         setText("");
@@ -215,6 +285,7 @@ export function TerminalViewer({
                         onClick={() => {
                             setProblem(null);
                             setPanes(null);
+                            setKeys(null);
                             setState("connecting");
                             setAttempt((n) => n + 1);
                         }}
@@ -243,11 +314,11 @@ export function TerminalViewer({
                     {panes && panes.length === 0 ? (
                         <p className={cn(settingType.body, "text-muted-foreground")}>{t("terminals.viewer.noPanes")}</p>
                     ) : (
-                        pane ? (
+                        pane && (!control || keys !== null) ? (
                             <TerminalView
                                 transport={watch}
                                 transportKey={`${terminalId}:${attempt}:${pane}`}
-                                readOnly
+                                readOnly={!typing}
                                 polarPlace={name}
                             />
                         ) : null
@@ -257,7 +328,16 @@ export function TerminalViewer({
                             {problem}
                         </p>
                     ) : null}
-                    {control && pane ? (
+                    {control && pane && (keys === "on" || keys === "off" || keys === "unsupported") ? (
+                        <p role="status" className={cn(settingType.body, "text-muted-foreground")}>
+                            {keys === "on"
+                                ? t("terminals.viewer.controlOn")
+                                : keys === "off"
+                                  ? t("terminals.viewer.controlOff")
+                                  : t("terminals.viewer.insertOnly")}
+                        </p>
+                    ) : null}
+                    {control && pane && keys === "unsupported" ? (
                         <form
                             className="flex min-w-0 gap-2"
                             onSubmit={(event) => {

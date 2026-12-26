@@ -45,7 +45,6 @@ import {
     answersAsThisPolaris,
     findLocalAddress,
     hasLanName,
-    heldTicket,
     isLocalOrigin,
     movedFrom,
     moveTo,
@@ -60,6 +59,7 @@ import {
     awayStep,
     backStep,
     BACK_CHECK_MS,
+    FAILURES_BEFORE_MOVE,
     localNetworkAccess,
     type FailoverStep,
     type LocalNetworkAccess
@@ -136,7 +136,7 @@ export function ConnectionBanner() {
         return () => clearInterval(timer);
     }, [reach.reachable]);
 
-    // A proven address with a ticket is used by itself, signed in, on the same page -
+    // A proven address is used by itself, on the same page, signed in when there is a ticket -
     // once the domain has stayed silent for a few probes, and as soon as nothing on
     // the page would be lost by leaving it.
     useEffect(() => {
@@ -149,7 +149,6 @@ export function ConnectionBanner() {
                 updating: updateInProgress(),
                 desktop: desktopBridge() !== null,
                 offer: local,
-                ticket: local ? heldTicket(local.origin) !== null : false,
                 safe: safeToReload()
             });
         const tryMove = () => {
@@ -245,23 +244,28 @@ export function ConnectionBanner() {
         return () => clearTimeout(timer);
     }, [back]);
 
+    // One unanswered probe is a phone waking its radio or changing networks, not
+    // an outage: said only once the same guard the move to the local network
+    // waits for is met (an update rolling over is said at once, it is expected).
+    const updating = !reach.reachable && updateInProgress();
+    const silent = !reach.reachable && (reach.failures ?? 0) >= FAILURES_BEFORE_MOVE;
     const state = !online
         ? "offline"
-        : !reach.reachable
-          ? updateInProgress()
-              ? "updating"
-              : "unreachable"
-          : home
-            ? "onLocal"
-            : back === "none"
-              ? noInternet
-                  ? "noInternet"
-                  : null
-              : back === "polaris"
-                ? "polarisBack"
-                : back === "domain"
-                  ? "returned"
-                  : "back";
+        : updating
+          ? "updating"
+          : silent
+            ? "unreachable"
+            : home
+              ? "onLocal"
+              : back === "none"
+                ? noInternet
+                    ? "noInternet"
+                    : null
+                : back === "polaris"
+                  ? "polarisBack"
+                  : back === "domain"
+                    ? "returned"
+                    : "back";
     if (state === null) return null;
 
     const good = state === "back" || state === "polarisBack" || state === "returned";
@@ -326,6 +330,9 @@ export function ConnectionBanner() {
                 </span>
                 {needsAccess && access === "denied" ? (
                     <span className="min-w-0">{t("network.localBlocked")}</span>
+                ) : null}
+                {state === "unreachable" && local && !local.proven ? (
+                    <span className="min-w-0">{t("network.notAutomatic")}</span>
                 ) : null}
                 {saving && (state === "unreachable" || state === "updating") ? (
                     <span className="min-w-0">{t("network.savingWhenBack")}</span>

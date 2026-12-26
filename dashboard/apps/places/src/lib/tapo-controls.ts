@@ -15,6 +15,7 @@ import { prisma } from "@polaris/db";
 import { HomeError } from "./home-error";
 import { hasNativePrivacy } from "./vendors";
 import { controlCredentials } from "./cameras";
+import { repin, sameHardware } from "./camera-identity";
 import type { PrivacyFailure } from "./privacy-kinds";
 import {
     afterCommand,
@@ -26,7 +27,7 @@ import {
     MOTOR_CAPABILITY,
     PROBE,
     controlsOf,
-    motorMove,
+    motorStep,
     requestFor
 } from "./integrations/tapo-camera-controls";
 import {
@@ -45,7 +46,12 @@ interface ControlRow {
 }
 
 /** Ask the camera itself, trying each sign-in the house holds once. A wrong
- *  password moves to the next; anything else is the answer. */
+ *  password moves to the next; anything else is the answer.
+ *
+ *  A camera whose certificate changed is asked again, and the new one kept,
+ *  only when its hardware address is still the recorded one and it then proves
+ *  it holds the password (see `camera-identity.ts`). Otherwise it stays refused
+ *  for somebody to trust by hand. */
 export async function askTapo<T>(
     installedAppId: string,
     row: ControlRow,
@@ -54,31 +60,45 @@ export async function askTapo<T>(
 ): Promise<TapoAsked<T>> {
     const credentials = await controlCredentials(installedAppId, row.id);
     if (credentials.length === 0) return { failure: "password" };
-    let last: PrivacyFailure = "password";
-    for (const credential of credentials) {
-        try {
-            const answer = await withCamera(
-                { address: row.address, ...credential, pin: row.controlPin },
-                work,
-                send
-            );
-            if (answer.pin && answer.pin !== row.controlPin)
-                await prisma.camera.update({
-                    where: { id: row.id },
-                    data: { controlPin: answer.pin }
-                });
-            return { value: answer.value };
-        } catch (caught) {
-            if (!(caught instanceof TapoError)) throw caught;
-            if (caught.failure === "locked")
-                return { failure: "locked", waitSeconds: caught.waitSeconds };
-            if (caught.failure !== "password" && caught.failure !== "account")
-                return { failure: caught.failure };
-            // "account" outranks "password": it is the more useful sentence.
-            if (last !== "account") last = caught.failure;
+    const ask = async (pin: string | null, mutualOnly: boolean): Promise<TapoAsked<T>> => {
+        let last: PrivacyFailure = "password";
+        for (const credential of credentials) {
+            try {
+                const answer = await withCamera(
+                    { address: row.address, ...credential, pin, mutualOnly },
+                    work,
+                    send
+                );
+                if (answer.pin && answer.pin !== row.controlPin) {
+                    if (mutualOnly && row.controlPin)
+                        await repin(row.id, row.controlPin, answer.pin);
+                    else
+                        await prisma.camera.update({
+                            where: { id: row.id },
+                            data: { controlPin: answer.pin }
+                        });
+                }
+                return { value: answer.value };
+            } catch (caught) {
+                if (!(caught instanceof TapoError)) throw caught;
+                if (caught.failure === "locked")
+                    return { failure: "locked", waitSeconds: caught.waitSeconds };
+                if (caught.failure !== "password" && caught.failure !== "account")
+                    return { failure: caught.failure };
+                // "account" outranks "password": it is the more useful sentence.
+                if (last !== "account") last = caught.failure;
+            }
         }
-    }
-    return { failure: last };
+        return { failure: last };
+    };
+
+    const asked = await ask(row.controlPin, false);
+    if (!("failure" in asked) || asked.failure !== "certificate") return asked;
+    if (!(await sameHardware(installedAppId, row.id))) return asked;
+    const again = await ask(null, true);
+    // Anything short of signing in leaves the certificate refused, as it was.
+    if ("failure" in again && again.failure !== "locked") return asked;
+    return again;
 }
 
 /** A failure the camera reported, as a sentence the screen can show. */
@@ -180,26 +200,63 @@ export async function tapoCommand(
     return next;
 }
 
-/** One step of the motor, for a Tapo camera that answered for it. */
-export async function tapoStep(
+/** The pause between two steps of a held arrow. */
+export const STEP_GAP_MS = 300;
+export interface TapoHeading {
+    readonly pan: number;
+    readonly tilt: number;
+}
+
+/**
+ * Step the motor for as long as `heading` answers one, over a single sign-in.
+ *
+ * The Tapo API has no continuous move, so holding an arrow is steps one after
+ * another: signing in once per hold rather than once per step is what keeps
+ * them without gaps. Resolves as soon as the first step was taken (a tap is
+ * that one step); the rest carry on behind it.
+ */
+export async function tapoDrive(
     installedAppId: string,
     cameraId: string,
-    direction: "up" | "down" | "left" | "right",
-    send?: TapoTransport
+    first: TapoHeading,
+    heading: () => TapoHeading | null,
+    send?: TapoTransport,
+    pause: (ms: number) => Promise<unknown> = (ms) =>
+        new Promise((resolve) => setTimeout(resolve, ms))
 ): Promise<void> {
     const row = await controlRow(installedAppId, cameraId);
-    const moved = answer(
-        await askTapo(
+    return new Promise((resolve, reject) => {
+        void askTapo(
             installedAppId,
             row,
             async (link) => {
                 if (!(await held(link, cameraId)).ptz) return false;
-                const step = motorMove(direction);
-                await link.call(step.method, step.params);
+                const take = async (to: TapoHeading) => {
+                    const step = motorStep(to.pan, to.tilt);
+                    await link.call(step.method, step.params);
+                };
+                await take(first);
+                resolve();
+                for (;;) {
+                    await pause(STEP_GAP_MS);
+                    const to = heading();
+                    if (!to) break;
+                    try {
+                        await take(to);
+                    } catch (caught) {
+                        // End of travel or a busy motor: the next step, or
+                        // the next direction, may still be taken.
+                        if (!(caught instanceof TapoError)) throw caught;
+                    }
+                }
                 return true;
             },
             send
         )
-    );
-    if (!moved) throw new HomeError("This camera does not move");
+            .then((asked) => {
+                if (answer(asked)) resolve();
+                else reject(new HomeError("This camera does not move"));
+            })
+            .catch(reject);
+    });
 }

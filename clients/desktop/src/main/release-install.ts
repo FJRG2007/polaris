@@ -5,7 +5,8 @@
  *
  * What may be fetched and how it is started is decided by
  * `shared/release-install.ts`. The size and SHA-256 come from GitHub's release
- * API, read here; the file is written under a temporary name, hashed as it
+ * API, or from the release's list of files when the API does not answer
+ * (`release-lookup.ts`), read here; the file is written under a temporary name, hashed as it
  * arrives, and only renamed to its own name once both match, so a cut download
  * or a different file never sits in Downloads looking like the installer.
  * Programs are started with an argument array and no shell.
@@ -17,13 +18,13 @@ import { spawn } from "node:child_process";
 import { repositorySlug } from "@/shared/install-tools";
 import { repository } from "../../package.json";
 import * as release from "@/shared/release-install";
+import { releaseSource } from "./releases";
+import { githubApi, listedFile } from "./release-lookup";
 import { createHash, randomBytes } from "node:crypto";
 import { chmod, open, rename, rm } from "node:fs/promises";
 
 /** The most an installer may take before it is given up on. */
 const INSTALL_TIMEOUT_MS = 15 * 60_000;
-/** The release API answers in well under this. */
-const LOOKUP_TIMEOUT_MS = 15_000;
 /** Fewest milliseconds between two progress reports. */
 const PROGRESS_EVERY_MS = 250;
 
@@ -45,17 +46,18 @@ function failureOf(error: unknown): release.ReleaseInstallFailure {
 }
 
 async function expected(repo: string, asset: release.ReleaseAsset, url: string): Promise<release.ExpectedFile> {
-    let res: Response;
-    try {
-        res = await fetch(release.releaseApiUrl(repo, asset.tag), {
-            headers: { accept: "application/vnd.github+json" },
-            signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS)
-        });
-    } catch {
-        throw new InstallError("offline", "the release could not be looked up");
+    const answer = await githubApi.get(fetch, release.releaseApiUrl(repo, asset.tag));
+    let file: release.ExpectedFile | null;
+    if ("response" in answer) file = release.expectedFile(await answer.response.json().catch(() => null), url);
+    else {
+        const list = releaseSource(repository)?.files(asset.tag);
+        if (!list) throw new InstallError("unsupported", "the release has nowhere to be looked up");
+        try {
+            file = await listedFile(fetch, list, url);
+        } catch {
+            throw new InstallError("offline", "the release could not be looked up");
+        }
     }
-    if (!res.ok) throw new InstallError("offline", `the release lookup answered ${res.status}`);
-    const file = release.expectedFile(await res.json().catch(() => null), url);
     if (!file) throw new InstallError("unsupported", "the release does not hold that file");
     return file;
 }

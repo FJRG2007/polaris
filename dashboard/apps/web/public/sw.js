@@ -26,7 +26,11 @@
  * (`account-switch`), so it never shows one account's page to another.
  */
 
-const CACHE = "polaris-offline-v4";
+/* Named after the offline page's contents (a test holds the two together): the
+ * page is cached when the worker installs, and a browser installs a worker again
+ * only when this file's own bytes change, so an offline page changed alone would
+ * never reach a device that already has the old one. */
+const CACHE = "polaris-offline-dc8b80bf";
 const OFFLINE = "/offline.html";
 /* Read by `account-switch`, which deletes it on sign-out and account changes. */
 const SHELL = "polaris-shell-v1";
@@ -53,7 +57,6 @@ const KEPT_SECTIONS = [
     "home",
     "mail",
     "mail-server",
-    "network-filter",
     "notes",
     "office",
     "places",
@@ -100,6 +103,19 @@ function isGatewayFailure(answer) {
     if (answer.headers.get("x-polaris-guard-answer")) return false;
     const status = answer.status;
     return status === 502 || status === 503 || status === 504 || (status >= 520 && status <= 530);
+}
+
+/** How long a navigation that found no network waits before asking once more:
+ *  long enough for a phone to change from Wi-Fi to mobile data, or a relay to
+ *  come back from a hiccup. */
+const RETRY_NAVIGATION_MS = 1200;
+
+/** The page asked again after a network error, then the offline page. */
+function askAgain(request, onAnswer) {
+    return new Promise((resolve) => setTimeout(resolve, RETRY_NAVIGATION_MS))
+        .then(() => fetch(request))
+        .then(onAnswer)
+        .catch(() => offlinePage());
 }
 
 function offlinePage(answer) {
@@ -170,7 +186,7 @@ function whole(cache, page) {
 /** The page as it last loaded here, else the nearest page above it that did
  *  (never above its own section), else the offline page. A kept page missing
  *  any of its build's files is passed over. */
-function keptPage(url, answer) {
+function keptPage(url, answer, otherwise = () => offlinePage(answer)) {
     const parts = url.pathname.split("/").filter(Boolean);
     const paths = parts.map((_, at) => "/" + parts.slice(0, parts.length - at).join("/"));
     return caches
@@ -192,7 +208,7 @@ function keptPage(url, answer) {
                 Promise.resolve(undefined)
             )
         )
-        .then((kept) => kept || offlinePage(answer));
+        .then((kept) => kept || otherwise());
 }
 
 /* The pages a page may ask to have kept before they were ever opened here: the
@@ -340,23 +356,26 @@ self.addEventListener("fetch", (event) => {
     }
     if (event.request.mode !== "navigate") return;
     if (isKeptPage(url)) {
+        const answered = (answer) => {
+            if (keepable(answer)) {
+                keepPage(url.pathname, answer.clone());
+                return answer;
+            }
+            return isGatewayFailure(answer) ? keptPage(url, answer) : answer;
+        };
         event.respondWith(
             fetch(event.request)
-                .then((answer) => {
-                    if (keepable(answer)) {
-                        keepPage(url.pathname, answer.clone());
-                        return answer;
-                    }
-                    return isGatewayFailure(answer) ? keptPage(url, answer) : answer;
-                })
-                .catch(() => keptPage(url))
+                .then(answered)
+                // A kept copy is shown at once; only with none is it asked again.
+                .catch(() => keptPage(url, undefined, () => askAgain(event.request, answered)))
         );
         return;
     }
+    const answered = (answer) => (isGatewayFailure(answer) ? offlinePage(answer) : answer);
     event.respondWith(
         fetch(event.request)
-            .then((answer) => (isGatewayFailure(answer) ? offlinePage(answer) : answer))
-            .catch(() => offlinePage())
+            .then(answered)
+            .catch(() => askAgain(event.request, answered))
     );
 });
 

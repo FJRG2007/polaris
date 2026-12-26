@@ -33,6 +33,7 @@ import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import {
     moveAgentToAccount,
+    promptChatAgain,
     promptMovedAgent,
     queueTurnAgain,
     type AgentMove
@@ -44,6 +45,8 @@ import { addSessionMessage } from "@/lib/agents/session-service";
 import { rotationSlugs } from "@/lib/agents/machine-logins";
 import { isMachineLogin, machineLoginSignedOut } from "@/lib/agents/machine-login-config";
 import { noteLimitHit } from "@/lib/agents/limit-history";
+import * as spent from "@/lib/agents/out-of-credits";
+import { saysOutOfCredit } from "@/lib/polar/provider-failure";
 
 const SECOND = 1_000;
 const MINUTE = 60 * SECOND;
@@ -61,7 +64,7 @@ export const OVERLOAD_WAIT_MS = 30 * SECOND;
 /** Refusals that do not end on their own: never "the first to free up". */
 const STAYS_OUT = new Set(["key", "credit", "paid"]);
 
-export type LimitKind = "rate_limit" | "overloaded" | "other";
+export type LimitKind = "rate_limit" | "out_of_credits" | "overloaded" | "other";
 
 export interface LimitReading {
     readonly kind: LimitKind;
@@ -256,14 +259,22 @@ export function limitOf(
     const error = (failure.error ?? "").trim();
     const text = [error, failure.text ?? ""].join(" ");
     const typed = TYPED[error];
+    // Out of credit before a limit: it is often worded or typed as one
+    // (`insufficient_quota` comes as a 429). `billing_error` is Claude Code's
+    // StopFailure type for it.
     const kind: LimitKind =
-        typed ??
-        (OVERLOADED.some((pattern) => pattern.test(text))
-            ? "overloaded"
-            : LIMITED.some((pattern) => pattern.test(text))
-              ? "rate_limit"
-              : "other");
-    return { kind, resetAt: kind === "rate_limit" ? resetFromText(text, now) : null };
+        typed === "overloaded"
+            ? typed
+            : error === "billing_error" || saysOutOfCredit(text)
+              ? "out_of_credits"
+              : (typed ??
+                (OVERLOADED.some((pattern) => pattern.test(text))
+                    ? "overloaded"
+                    : LIMITED.some((pattern) => pattern.test(text))
+                      ? "rate_limit"
+                      : "other"));
+    const resets = kind === "rate_limit" || kind === "out_of_credits";
+    return { kind, resetAt: resets ? resetFromText(text, now) : null };
 }
 
 /** An error as text, whether it came as a string or as `{ message }`. */
@@ -384,6 +395,11 @@ export function switchedNotice(to: string, from: string, at: number, reported: b
     return reported
         ? `Switched to ${to} - ${from} hit its limit, resets at ${when}.`
         : `Switched to ${to} - ${from} hit its limit, back in rotation at ${when}.`;
+}
+
+/** A rotation away from an account that cannot pay. Pure. */
+export function outOfCreditsNotice(to: string, from: string, at: number): string {
+    return `Switched to ${to} - ${from} is out of credits, tried again at ${new Date(at).toISOString()}.`;
 }
 
 /** Every account at its limit: which, and when the first frees up. Pure. */
@@ -534,6 +550,9 @@ async function resendAfter(sessionId: string, moved: AgentMove | null): Promise<
     try {
         const prompt = await interruptedPrompt(sessionId);
         if (!prompt) return false;
+        // A Chat session's agent is held by its driver, not the terminal.
+        const chat = await promptChatAgain(sessionId, prompt);
+        if (chat !== null) return chat;
         if (moved !== "relaunched" && moved !== "resumed") {
             if (await queueTurnAgain(sessionId, prompt)) return true;
             if (moved !== null) return false;
@@ -634,10 +653,16 @@ export async function handleTurnFailure(
         // The machine answers for itself: Polaris holds nothing to move to.
         if (row.useMachineLogin) return "ignored";
         const accounts = await rotationAccounts(row.startedById, row.cli, row.accountId);
-        const currentId = row.accountId ?? accounts[0]?.id ?? null;
+        // With none picked, the launch took the first one that was ready.
+        const currentId =
+            row.accountId ?? nextAccount(accounts, null, now)?.id ?? accounts[0]?.id ?? null;
         if (!currentId) return "ignored";
         const current = accounts.find((account) => account.id === currentId);
-        const until = coolingUntil(currentId, reading.resetAt, now);
+        const broke = reading.kind === "out_of_credits";
+        const reason = broke ? spent.OUT_OF_CREDITS_REASON : "rate";
+        const until = broke
+            ? spent.outOfCreditsUntil(currentId, reading.resetAt, now)
+            : coolingUntil(currentId, reading.resetAt, now);
         const after = accounts.map((account) =>
             account.id === currentId && (account.coolingUntil ?? 0) < until
                 ? {
@@ -646,7 +671,7 @@ export async function handleTurnFailure(
                       coolingReason:
                           account.coolingReason && STAYS_OUT.has(account.coolingReason)
                               ? account.coolingReason
-                              : "rate"
+                              : reason
                   }
                 : account
         );
@@ -667,10 +692,14 @@ export async function handleTurnFailure(
         await prisma.userModelKey.updateMany({
             where: {
                 id: currentId,
-                OR: [{ coolingUntil: null }, { coolingUntil: { lt: new Date(until) } }],
-                NOT: { coolingReason: { in: [...STAYS_OUT] } }
+                AND: [
+                    { OR: [{ coolingUntil: null }, { coolingUntil: { lt: new Date(until) } }] },
+                    // A row with no reason is named apart: SQL's NOT IN is
+                    // never true of a null, so it would never be written.
+                    { OR: [{ coolingReason: null }, { coolingReason: { notIn: [...STAYS_OUT] } }] }
+                ]
             },
-            data: { coolingUntil: new Date(until), coolingReason: "rate" }
+            data: { coolingUntil: new Date(until), coolingReason: reason }
         });
         if (row.startedById)
             await noteLimitHit({
@@ -685,7 +714,9 @@ export async function handleTurnFailure(
         if (next) {
             await ports.notice(
                 sessionId,
-                switchedNotice(next.name, from, until, reading.resetAt !== null)
+                broke
+                    ? outOfCreditsNotice(next.name, from, until)
+                    : switchedNotice(next.name, from, until, reading.resetAt !== null)
             );
             await sendAgain(ports, sessionId);
             return "rotated";
@@ -709,6 +740,7 @@ export async function handleTurnFailure(
 
 /** A turn that finished: the overload count and any wait start over. */
 export async function noteTurnFinished(sessionId: string): Promise<void> {
+    await clearOutOfCredits(sessionId).catch(() => undefined);
     await prisma.agentSession
         .updateMany({
             where: {
@@ -718,6 +750,26 @@ export async function noteTurnFinished(sessionId: string): Promise<void> {
             data: { limitRetries: 0, limitWaitUntil: null }
         })
         .catch(() => undefined);
+}
+
+/** A turn answered, so the account it ran on can pay again. */
+async function clearOutOfCredits(sessionId: string): Promise<void> {
+    const session = await prisma.agentSession.findUnique({
+        where: { id: sessionId },
+        select: { startedById: true, cli: true, accountId: true, useMachineLogin: true }
+    });
+    if (!session || session.useMachineLogin) return;
+    let id = session.accountId;
+    if (!id) {
+        const accounts = await rotationAccounts(session.startedById, session.cli, null);
+        id = nextAccount(accounts, null)?.id ?? accounts[0]?.id ?? null;
+    }
+    if (!id) return;
+    spent.forgetOutOfCredits(id);
+    await prisma.userModelKey.updateMany({
+        where: { id, coolingReason: spent.OUT_OF_CREDITS_REASON },
+        data: { coolingUntil: null, coolingReason: null }
+    });
 }
 
 /** As many waiting sessions as one sweep carries on. */
@@ -775,6 +827,28 @@ export async function resumeLimitedSessions(
         resumed += 1;
     }
     return resumed;
+}
+
+/**
+ * Carry on a waiting session now: the provider granted a reset, so its accounts'
+ * cool-downs come off and its turn is sent again. A refusal puts it back to
+ * waiting until the new reset. False when the person has no such wait.
+ */
+export async function retryLimitedSession(userId: string, sessionId: string): Promise<boolean> {
+    const row = await prisma.agentSession.findFirst({
+        where: { id: sessionId, startedById: userId, limitWaitUntil: { not: null } },
+        select: { startedById: true, cli: true, accountId: true }
+    });
+    if (!row) return false;
+    const accounts = await rotationAccounts(row.startedById, row.cli, row.accountId);
+    const { liftPlanLimit } = await import("@/lib/agents/limit-hold");
+    await liftPlanLimit(accounts.map((account) => account.id));
+    await prisma.agentSession.updateMany({
+        where: { id: sessionId, limitWaitUntil: { not: null } },
+        data: { limitWaitUntil: new Date() }
+    });
+    await resumeLimitedSessions();
+    return true;
 }
 
 /** What to call the account a session's turn runs on, for the event log. Null

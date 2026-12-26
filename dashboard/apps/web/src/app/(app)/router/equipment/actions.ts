@@ -21,6 +21,7 @@ import { readJoinChoices, reportApplyFailure, setJoinChoice } from "@/lib/router
 import * as discovery from "@/lib/router/discovery/service";
 import { placeNewRouter } from "@/lib/router/sites-service";
 import { equipmentRef } from "@/lib/router/sites";
+import { starlinkView, type StarlinkView } from "@/lib/router/starlink/service";
 
 type Result<T = object> =
     { error: string; code?: service.EquipmentRefusalCode } | ({ error?: undefined } & T);
@@ -155,10 +156,12 @@ export async function readNetworkPlanAction(
     }
 }
 
-export async function listApGroupsAction(): Promise<Result<{ groups: networks.ApGroup[] }>> {
+export async function listApGroupsAction(): Promise<
+    Result<{ groups: networks.ApGroup[]; missed: boolean }>
+> {
     await requireAdmin();
     try {
-        return { groups: await networks.listApGroups() };
+        return await networks.listApGroups();
     } catch (error) {
         return failed(error);
     }
@@ -205,11 +208,23 @@ export async function guessTrunkPortsAction(
     }
 }
 
-export async function readWanPlanAction(input: unknown): Promise<Result<{ wan: WanPlan }>> {
+/** The Starlink dish, from what Polaris last read off it; null where there is none. */
+export async function readStarlinkAction(): Promise<Result<{ starlink: StarlinkView | null }>> {
+    await requireAdmin();
+    try {
+        return { starlink: await starlinkView() };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+export async function readWanPlanAction(
+    input: unknown
+): Promise<Result<{ wan: WanPlan; pppoeKept: string[] }>> {
     await requireAdmin();
     try {
         const { id } = idSchema.parse(input);
-        return { wan: await networks.readWanPlan(id) };
+        return await networks.readWanView(id);
     } catch (error) {
         return failed(error);
     }

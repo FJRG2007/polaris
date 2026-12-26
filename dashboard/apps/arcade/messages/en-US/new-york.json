@@ -131,7 +131,11 @@
         "actions": "Hold to perform an action",
         "jump": "Jump",
         "ascend": "Ascend",
-        "descend": "Descend"
+        "descend": "Descend",
+        "fire": "Fire",
+        "aim": "Aim",
+        "reload": "Reload",
+        "weapon": "Weapon"
     },
     "map": {
         "label": "Street map",
@@ -212,7 +216,23 @@
         "gamepadNamed": "Gamepad: {name}",
         "padConnected": "{name} connected",
         "padDisconnected": "{name} disconnected",
-        "padUnmapped": "This gamepad has no standard layout, so some buttons may differ"
+        "padUnmapped": "This gamepad has no standard layout, so some buttons may differ",
+        "padAim": "Aim",
+        "padFire": "Fire",
+        "padReload": "Reload",
+        "padWeapon": "Change weapon",
+        "shape": {
+            "cross": "Cross",
+            "circle": "Circle",
+            "square": "Square",
+            "triangle": "Triangle"
+        },
+        "position": {
+            "up": "Top",
+            "down": "Bottom",
+            "left": "Left side",
+            "right": "Right"
+        }
     },
     "menu": {
         "title": "Paused",
@@ -232,7 +252,9 @@
         "callMute": "Mute microphone",
         "callUnmute": "Unmute microphone",
         "callBack": "Back to the call",
-        "callLeave": "Leave the call"
+        "callLeave": "Leave the call",
+        "phone": "Phone controller",
+        "none": "None"
     },
     "start": {
         "title": "How do you want to play?",

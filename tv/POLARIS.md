@@ -13,7 +13,7 @@ that cannot take it.
   off by default.
 - **Connecting.** `PolarisActivity` opens a device grant at `/api/tv/authorize`, shows a code and a QR, and
   stores a key of kind `tv` sealed under the Android Keystore. That key has no scopes: it reads the owner's
-  name and notification counts at `/api/tv/state` and nothing else.
+  name and notification counts at `/api/tv/state`, and works their house through `/api/tv/house`.
 - **Local fallback.** `PolarisFailover` is the Java copy of `dashboard/packages/core/src/instance-fallback.ts`.
   An alternate address sees the key only after signing a fresh nonce with the instance's Ed25519 key, which
   `PolarisEd25519` verifies because the platform only has it from API 33. A change to that protocol changes
@@ -33,8 +33,19 @@ that cannot take it.
   validates it and a name resolves through it within 30 s, and puts the old one back otherwise, on Off, and
   when Home finds names no longer resolving. It needs `WRITE_SECURE_SETTINGS`, which the desktop installer
   grants only when its "block ads and trackers" box is ticked; the installer's backup keeps the DNS from before.
+- **The house.** `HouseActivity` shows the account's Places devices and routines from `/api/tv/house` and
+  works them with the remote, through the same Places tools and permission checks as everything else. It
+  locks but never unlocks or opens a door. The top bar's House pill and Quick settings offer it only while
+  there is something to show, and never to a kids profile.
+- **Show on TV.** While Home is in front, `ShowInbox` holds one request open at `/api/tv/inbox`. What the linked
+  account sends (a file, their screen) opens in `ShowActivity`, a WebView of `/tv-show` on the same instance. The
+  page holds a two-minute, single-use ticket from the address fragment, exchanged for a cookie that reads that one
+  show; the TV's key never reaches it. Back ends the show. Launchers before versionCode 23 are not offered.
 - **Updates.** A Launcher settings row shows the installed version and the newest on the instance
-  (`/api/tv/update`), with Update now; Home checks once a day and only shows a notice. An "Update" on
+  (`/api/tv/update`), with Update now. The TV also updates itself (`AutoUpdate`): it checks every 4 hours (Home's minute tick and a
+  `JobScheduler` job), and on Android 12+ installs while idle (screen off, screensaver, or Home untouched for
+  10 minutes, never while sound plays). Where Android would ask, or an automatic install failed in the last day,
+  Home shows an "Install update" button instead. An "Update" on
   `/account/tv` reaches the TV as `updateRequest` on its next `/api/tv/state` poll, which carries the TV's
   `versionName`/`versionCode`, and runs the same flow. `SelfUpdate` downloads the APK from the instance
   (resumed with `Range`, waiting out `Retry-After`), checks its SHA-256 and version code, never installs an

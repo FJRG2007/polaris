@@ -33,6 +33,7 @@ import {
 import { ridesOnPort } from "./carrier";
 import { closedWindows, WEEK_DAYS } from "./firewall-time";
 import { isRosPortName } from "./port-roles";
+import { IPV6_FILTER, IPV6_WRITABLE } from "./ipv6";
 import { legAddress, poolRanges, reachesByDefault } from "./legs";
 import { portalSchema } from "../portal/schema";
 import { HOTSPOT_MENUS, HOTSPOT_WRITABLE, portalRecords } from "../portal/hotspot";
@@ -184,7 +185,9 @@ export const networkSchema = z
         /** The address Polaris takes there; null picks the first free one after the router's. */
         polarisAddress: z.string().trim().regex(IPV4, "badAddress").nullable().default(null),
         /** Captive portal: guests register or enter a code before they get the internet. Null is off. */
-        portal: portalSchema.nullable().default(null)
+        portal: portalSchema.nullable().default(null),
+        /** Hands out an IPv6 /64 from the prefix an internet line asks for. Off for networks from before. */
+        ipv6: z.boolean().default(false)
     })
     .superRefine((value, context) => {
         const issue = (message: string, path: (string | number)[]) =>
@@ -253,28 +256,45 @@ function subnetOf(cidr: string): { base: number; prefix: number } | null {
 }
 
 /**
- * The positions whose subnet overlaps an earlier one. Subnets are aligned, so two
- * overlap exactly when one holds the other: each is looked up among the earlier
- * ones' own and enclosing subnets in 33 lookups, not compared with every other, so
- * a plan of thousands of networks is checked in the time of one.
+ * Subnets already in use. They are aligned, so two overlap exactly when one holds the
+ * other: a subnet is looked up among the held ones' own and enclosing subnets in 33
+ * lookups, not compared with every other, so a plan of thousands of networks is
+ * checked in the time of one.
  */
-function overlapping(cidrs: readonly string[]): Set<number> {
-    const found = new Set<number>();
-    const held = new Set<string>();
-    const enclosing = new Set<string>();
-    cidrs.forEach((cidr, index) => {
+export class HeldSubnets {
+    private readonly held = new Set<string>();
+    private readonly enclosing = new Set<string>();
+
+    private static key(base: number, prefix: number): string {
+        const size = 2 ** (32 - prefix);
+        return `${base - (base % size)}/${prefix}`;
+    }
+
+    overlaps(cidr: string): boolean {
+        const own = subnetOf(cidr);
+        if (!own) return false;
+        if (this.enclosing.has(HeldSubnets.key(own.base, own.prefix))) return true;
+        for (let prefix = 0; prefix <= own.prefix; prefix += 1)
+            if (this.held.has(HeldSubnets.key(own.base, prefix))) return true;
+        return false;
+    }
+
+    add(cidr: string): void {
         const own = subnetOf(cidr);
         if (!own) return;
-        const keyAt = (prefix: number) => {
-            const size = 2 ** (32 - prefix);
-            return `${own.base - (own.base % size)}/${prefix}`;
-        };
-        let clash = enclosing.has(keyAt(own.prefix));
-        for (let prefix = 0; prefix <= own.prefix && !clash; prefix += 1)
-            clash = held.has(keyAt(prefix));
-        if (clash) found.add(index);
-        held.add(keyAt(own.prefix));
-        for (let prefix = 0; prefix <= own.prefix; prefix += 1) enclosing.add(keyAt(prefix));
+        this.held.add(HeldSubnets.key(own.base, own.prefix));
+        for (let prefix = 0; prefix <= own.prefix; prefix += 1)
+            this.enclosing.add(HeldSubnets.key(own.base, prefix));
+    }
+}
+
+/** The positions whose subnet overlaps an earlier one. */
+function overlapping(cidrs: readonly string[]): Set<number> {
+    const found = new Set<number>();
+    const held = new HeldSubnets();
+    cidrs.forEach((cidr, index) => {
+        if (held.overlaps(cidr)) found.add(index);
+        held.add(cidr);
     });
     return found;
 }
@@ -330,7 +350,6 @@ export function withNetwork(plan: NetworkPlan, network: RouterNetwork): NetworkP
             : [...plan.networks, network]
     };
 }
-
 
 /** Wi-Fi networks one UniFi access point radio broadcasts: the device's own maximum. */
 export const WIFI_PER_ACCESS_POINT = 8;
@@ -444,7 +463,8 @@ export function homeAutomationNetwork(plan: NetworkPlan, name: string): RouterNe
         reservations: [],
         polarisReach: reachesByDefault("iot"),
         polarisAddress: null,
-        portal: null
+        portal: null,
+        ipv6: false
     };
 }
 
@@ -462,6 +482,13 @@ function newWifi(ssid: string, security: WifiSecurity): NetworkWifi {
     };
 }
 
+/** A VLAN no network uses: the round tens first, then any a switch can carry. Null when all are taken. */
+export function freeVlan(taken: ReadonlySet<number>): number | null {
+    for (let vlan = 10; vlan <= 4094; vlan += 10) if (!taken.has(vlan)) return vlan;
+    for (let vlan = 2; vlan <= 4094; vlan += 1) if (!taken.has(vlan)) return vlan;
+    return null;
+}
+
 /** A new network for the plan: the next free VLAN and subnet, with Wi-Fi when asked. */
 export function blankNetwork(
     plan: Pick<NetworkPlan, "networks"> | null,
@@ -469,8 +496,7 @@ export function blankNetwork(
 ): RouterNetwork {
     const taken = plan?.networks ?? [];
     const cidr = suggestCidr(taken.map((one) => one.cidr));
-    let vlan = 10;
-    while (taken.some((one) => one.vlan === vlan)) vlan += 10;
+    const vlan = freeVlan(new Set(taken.map((one) => one.vlan))) ?? 0;
     return {
         id: newNetworkId(),
         name: "",
@@ -481,9 +507,7 @@ export function blankNetwork(
         role: "trusted",
         internet: true,
         accessPorts: [],
-        wifi: withWifi
-            ? newWifi("", "wpa2wpa3")
-            : null,
+        wifi: withWifi ? newWifi("", "wpa2") : null,
         homeAutomation: false,
         polarisReach: false,
         polarisAddress: null,
@@ -493,7 +517,8 @@ export function blankNetwork(
         dnsServers: [],
         domain: "",
         ntpServer: "",
-        reservations: []
+        reservations: [],
+        ipv6: false
     };
 }
 
@@ -526,6 +551,10 @@ export interface RouterContext {
     readonly portalMenus?: boolean;
     /** Where the router keeps files, for the Hotspot's page directory: "" or "flash/". */
     readonly fileRoot?: string;
+    /** The pool the delegated IPv6 prefix is kept in; null when no line asks for one. */
+    readonly ipv6Pool?: string | null;
+    /** The public name a portal's accounts sign in on over HTTPS; null offers none. */
+    readonly signInHost?: string | null;
 }
 
 /** The DHCP option record access points read the controller's address from. */
@@ -631,7 +660,8 @@ export function desiredState(plan: NetworkPlan, context: RouterContext): Desired
             for (const record of portalRecords(
                 { id: network.id, gateway: network.gateway, leg },
                 names.vlanInterface,
-                context.fileRoot ?? ""
+                context.fileRoot ?? "",
+                context.signInHost ?? null
             ))
                 owned.push(record);
         for (const name of network.accessPorts)
@@ -736,6 +766,49 @@ export function desiredState(plan: NetworkPlan, context: RouterContext): Desired
             });
     }
 
+    const v6 = plan.networks.filter((one) => one.ipv6);
+    const pool = context.ipv6Pool ?? null;
+    if (pool)
+        for (const network of v6) {
+            const { vlanInterface } = namesOf(network);
+            owned.push({
+                menu: "/ipv6/address",
+                key: `net:${network.id}:v6`,
+                // The address the router computes from the pool is never compared.
+                fields: { "from-pool": pool, interface: vlanInterface, advertise: "yes" },
+                onAdd: { address: "::1/64" }
+            });
+        }
+    // The same isolation the IPv4 firewall gives a guest or IoT network.
+    for (const network of v6) {
+        if (!pool || (network.role === "trusted" && network.internet)) continue;
+        const { vlanInterface } = namesOf(network);
+        const rule = (key: string, fields: Record<string, string>) =>
+            owned.push({
+                menu: IPV6_FILTER,
+                key: `fw6:${network.id}:${key}`,
+                fields: { "in-interface": vlanInterface, ...fields }
+            });
+        if (network.role !== "trusted") {
+            rule("dns", {
+                chain: "input",
+                protocol: "udp",
+                "dst-port": "53,547",
+                action: "accept"
+            });
+            rule("icmp", { chain: "input", protocol: "icmpv6", action: "accept" });
+            rule("input", { chain: "input", "connection-state": "new", action: "drop" });
+            rule("lan", {
+                chain: "forward",
+                "out-interface-list": "LAN",
+                "connection-state": "new",
+                action: "drop"
+            });
+        }
+        if (!network.internet)
+            rule("internet", { chain: "forward", "out-interface-list": "!LAN", action: "drop" });
+    }
+
     if (needsVlanFiltering(plan))
         foreign.push({
             menu: "/interface/bridge",
@@ -766,11 +839,12 @@ export function desiredState(plan: NetworkPlan, context: RouterContext): Desired
             "/ip/dhcp-server/network",
             "/ip/dhcp-server/lease",
             ...(hotspot ? HOTSPOT_MENUS : []),
-            filter
+            filter,
+            ...(pool && v6.length > 0 ? ["/ipv6/address", IPV6_FILTER] : [])
         ],
         owned,
         foreign,
-        ordered: [filter],
+        ordered: [filter, ...(pool && v6.length > 0 ? [IPV6_FILTER] : [])],
         writable: NETWORK_WRITABLE
     };
 }
@@ -793,6 +867,7 @@ const NETWORK_WRITABLE: Readonly<Record<string, readonly string[]>> = {
     ],
     "/ip/dhcp-server/lease": ["server", "mac-address", "address"],
     "/ip/firewall/filter": FILTER_WRITABLE,
+    ...IPV6_WRITABLE,
     ...HOTSPOT_WRITABLE
 };
 

@@ -10,6 +10,7 @@
 import { PageHeader } from "@polaris/ui";
 import { DevicesView } from "../../../screens/devices/devices-view";
 import { PlaceSwitcher } from "../../../screens/place-switcher";
+import { bannerDismissals } from "../../../lib/account-dismissals";
 import { requireHomeReach } from "../../../lib/access";
 import { placesT } from "../../../lib/i18n";
 import { currentPlace } from "../../../lib/current-place";
@@ -26,7 +27,10 @@ export default async function DevicesPage({
     const t = await placesT();
     // Somebody lent one door reaches this screen, and sees that door.
     const { user, install, canControl, canManage, lent } = await requireHomeReach();
-    const place = await currentPlace(install.id);
+    const [place, dismissed] = await Promise.all([
+        currentPlace(install.id),
+        bannerDismissals(user.id)
+    ]);
 
     return (
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
@@ -45,6 +49,7 @@ export default async function DevicesPage({
                 <DevicesView
                     places={place.places}
                     placeId={place.current.id}
+                    dismissedBanners={dismissed}
                     cacheKey={`${user.id}:${place.current.id}`}
                     canControl={canControl}
                     canManage={canManage}

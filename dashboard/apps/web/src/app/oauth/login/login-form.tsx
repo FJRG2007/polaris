@@ -18,6 +18,7 @@ import { EnrollView } from "@/app/oauth/enroll/enroll-view";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import { validationMessage } from "@/components/i18n/validation-message";
+import { DesktopBrowserSignIn } from "@/components/desktop-browser-sign-in";
 import {
     signInWithPasskeys,
     type PasskeyDescriptor,
@@ -62,6 +63,12 @@ const SESSION_NOTICES: Readonly<Record<string, NamespaceKey<"auth">>> = {
     // pressed this themselves and needs to know it worked - or somebody holding
     // their password, who learns only that it did not.
     lockdown: "login.sessionNotices.lockdown",
+    // The desktop app's sign-in through the browser came back with a code that
+    // was late, already used, or not this app's.
+    desktop: "login.sessionNotices.desktop",
+    desktopBusy: "login.sessionNotices.desktopBusy",
+    desktopSignedOut: "login.sessionNotices.desktopSignedOut",
+    desktopSso: "login.sessionNotices.desktopSso",
     // A device the account has never used, under a rule that accepts known
     // devices only. Says what to do, since the owner is usually who reads it.
     newdevice: "login.sessionNotices.newDevice"
@@ -712,6 +719,7 @@ export function LoginForm({
                                     t("login.submit")
                                 )}
                             </Button>
+                            <DesktopBrowserSignIn />
                             {canSso ? (
                                 <Button
                                     type="button"

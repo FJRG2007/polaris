@@ -25,7 +25,16 @@ type InviteAccess = { ok: true } | { ok: false; reason: "denied" | "missing" };
 const ICON_BUTTON =
     "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-muted disabled:opacity-50 disabled:hover:bg-transparent";
 
-export function GamePlayer({ gameId, together }: { gameId: string; together: boolean }) {
+export function GamePlayer({
+    gameId,
+    together,
+    tv = false
+}: {
+    gameId: string;
+    together: boolean;
+    /** Opened on a television (`?screen=tv`): the game alone, edge to edge. */
+    tv?: boolean;
+}) {
     const t = useArcadeT();
     const router = useRouter();
     const game = findGame(gameId);
@@ -87,65 +96,68 @@ export function GamePlayer({ gameId, together }: { gameId: string; together: boo
     return (
         <div className={clearWindowControls("fixed inset-0 z-50 flex flex-col bg-background")}>
             <div aria-hidden className={windowControlsBand("bg-background")} />
-            <header className="flex h-11 shrink-0 items-center gap-2 border-b px-3">
-                <Icon className="h-4 w-4 shrink-0" aria-hidden />
-                <h1 className="min-w-0 flex-1 truncate text-sm font-medium" title={name}>
-                    {name}
-                </h1>
-                {hasRooms && (
-                    <button
-                        type="button"
-                        onClick={showRooms}
-                        disabled={!together}
-                        aria-label={t("together")}
-                        title={together ? t("together") : t("togetherDenied")}
+            {!tv && (
+                <header className="flex h-11 shrink-0 items-center gap-2 border-b px-3">
+                    <Icon className="h-4 w-4 shrink-0" aria-hidden />
+                    <h1 className="min-w-0 flex-1 truncate text-sm font-medium" title={name}>
+                        {name}
+                    </h1>
+                    {hasRooms && (
+                        <button
+                            type="button"
+                            onClick={showRooms}
+                            disabled={!together}
+                            aria-label={t("together")}
+                            title={together ? t("together") : t("togetherDenied")}
+                            className={ICON_BUTTON}
+                        >
+                            <Users className="h-4 w-4" aria-hidden />
+                        </button>
+                    )}
+                    {multiplayer && access && (
+                        <button
+                            type="button"
+                            onClick={() => setInviting(true)}
+                            disabled={!access.ok}
+                            aria-label={t("invite")}
+                            title={inviteRefused ?? t("invite")}
+                            className={ICON_BUTTON}
+                        >
+                            <UserPlus className="h-4 w-4" aria-hidden />
+                        </button>
+                    )}
+                    {canFullscreen && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                if (fullscreen) void document.exitFullscreen().catch(() => undefined);
+                                else void stage.current?.requestFullscreen().catch(() => undefined);
+                            }}
+                            aria-pressed={fullscreen}
+                            aria-label={fullscreenLabel}
+                            title={fullscreenLabel}
+                            className={ICON_BUTTON}
+                        >
+                            {fullscreen ? (
+                                <Shrink className="h-4 w-4" aria-hidden />
+                            ) : (
+                                <Expand className="h-4 w-4" aria-hidden />
+                            )}
+                        </button>
+                    )}
+                    <Link
+                        href="/games"
+                        aria-label={t("close")}
+                        title={t("close")}
                         className={ICON_BUTTON}
                     >
-                        <Users className="h-4 w-4" aria-hidden />
-                    </button>
-                )}
-                {multiplayer && access && (
-                    <button
-                        type="button"
-                        onClick={() => setInviting(true)}
-                        disabled={!access.ok}
-                        aria-label={t("invite")}
-                        title={inviteRefused ?? t("invite")}
-                        className={ICON_BUTTON}
-                    >
-                        <UserPlus className="h-4 w-4" aria-hidden />
-                    </button>
-                )}
-                {canFullscreen && (
-                    <button
-                        type="button"
-                        onClick={() => {
-                            if (fullscreen) void document.exitFullscreen().catch(() => undefined);
-                            else void stage.current?.requestFullscreen().catch(() => undefined);
-                        }}
-                        aria-pressed={fullscreen}
-                        aria-label={fullscreenLabel}
-                        title={fullscreenLabel}
-                        className={ICON_BUTTON}
-                    >
-                        {fullscreen ? (
-                            <Shrink className="h-4 w-4" aria-hidden />
-                        ) : (
-                            <Expand className="h-4 w-4" aria-hidden />
-                        )}
-                    </button>
-                )}
-                <Link
-                    href="/games"
-                    aria-label={t("close")}
-                    title={t("close")}
-                    className={ICON_BUTTON}
-                >
-                    <X className="h-4 w-4" aria-hidden />
-                </Link>
-            </header>
+                        <X className="h-4 w-4" aria-hidden />
+                    </Link>
+                </header>
+            )}
             <div ref={stage} className="min-h-0 flex-1 bg-black">
                 <GameFrame
+                    screen={tv ? "tv" : undefined}
                     game={game}
                     onExit={() => router.push("/games")}
                     rooms={!hasRooms ? "off" : together ? "on" : "denied"}

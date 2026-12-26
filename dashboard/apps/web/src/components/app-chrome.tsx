@@ -47,6 +47,8 @@ import { LocaleWatcher } from "@/components/i18n/locale-watcher";
 import { getLocale, getTranslations } from "@/lib/i18n/request";
 import { ownStatus, presenceChoiceOf } from "@/lib/presence-service";
 import { ViewAsBanner } from "@/components/view-as-banner";
+import { ViewAsSync } from "@/components/view-as-sync";
+import { viewKeyOf } from "@/lib/view-key";
 import { YearBanner } from "@/components/year-recap/year-banner";
 import { DiskAlertBanner } from "@/components/disk-alert-banner";
 import { DiskHealthBanner } from "@/components/disk-health-banner";
@@ -676,6 +678,7 @@ export async function AppChrome({ user, children }: { user: SessionUser; childre
                                                                                                                 children
                                                                                                             }
                                                                                                         </RouteSkeletonCapture>
+                                                                                                        <ViewAsSync viewKey={viewKeyOf(user)} />
                                                                                                         {user.viewingAs ? (
                                                                                                             <ViewAsBanner
                                                                                                                 mode={

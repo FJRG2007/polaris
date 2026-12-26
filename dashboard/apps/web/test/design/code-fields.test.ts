@@ -62,7 +62,7 @@ const NOT_CODE: Record<string, { count: number; why: string }> = {
         why: "a list of package names"
     },
     "web/src/app/(app)/apps/servers/server-ssh-keys.tsx": { count: 2, why: "SSH public keys" },
-    "web/src/app/(app)/polar/settings/code-review/[repoId]/sections-review.tsx": {
+    "web/src/app/(app)/polar/code-review/repositories/[repoId]/sections-review.tsx": {
         count: 1,
         why: "free-form notes for the agent"
     },
@@ -75,7 +75,7 @@ const NOT_CODE: Record<string, { count: number; why: string }> = {
         count: 1,
         why: "plain-text files; code files open in the code viewer"
     },
-    "web/src/app/(app)/network-filter/fields.tsx": {
+    "web/src/app/(app)/router/filter/fields.tsx": {
         count: 1,
         why: "a list of domains and patterns"
     },

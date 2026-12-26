@@ -71,6 +71,8 @@ export interface StartServerRunInput {
     repoId: string;
     repoFullName: string;
     prompt: string;
+    /** The pull request the run is about, when it is about one. */
+    prNumber?: number | null;
 }
 
 /**
@@ -128,8 +130,9 @@ async function bringUp(input: StartServerRunInput, signal: AbortSignal): Promise
                     POLARIS_RUN_ID: input.runId,
                     // The pull request's status comment is written from here
                     // (`run-status-comment`), so the run does not post a failure
-                    // comment of its own beside it.
-                    POLARIS_STATUS_COMMENT: "1",
+                    // comment of its own beside it. An issue run has no such
+                    // comment and keeps its own.
+                    ...(input.prNumber ? { POLARIS_STATUS_COMMENT: "1" } : {}),
                     // The runtime reads its inputs the way a GitHub Action does, so
                     // one entrypoint serves all three executions. The prompt carries
                     // a pull request's body, line breaks and all, and the host daemon

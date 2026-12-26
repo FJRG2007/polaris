@@ -128,6 +128,17 @@ export function frameDocument(
             ? `#polaris-body,#polaris-body *:not(a){color:inherit!important;background-color:transparent!important;}
   #polaris-body a{color:${linkColor}!important;}`
             : "";
+    // A picture holds its place while it loads: a faint tint where it will be,
+    // at the size its own width and height attributes give (with `height:auto`
+    // the browser keeps their ratio), gone once it has arrived - a transparent
+    // logo is not left on a gray square. One that could not be fetched keeps
+    // the tint and a dashed edge instead of the browser's broken icon. Only
+    // when pictures are being fetched at all: with them off, every one is
+    // "failed" by design and the message would be a page of dashed boxes.
+    const placeholders = showRemote
+        ? `#polaris-body img:not([data-polaris-img]),#polaris-body img[data-polaris-img="failed"]{background-color:rgba(127,127,127,.15)!important;}
+  #polaris-body img[data-polaris-img="failed"]{outline:1px dashed rgba(127,127,127,.45);outline-offset:-1px;}`
+        : "";
     const narrow = view.narrow;
     // On a phone a table is allowed to be as wide as its author made it, so its
     // natural width can be measured and scaled to fit; clipping it to the screen
@@ -156,6 +167,7 @@ export function frameDocument(
   ${phone}
   a{color:${linkColor};}
   ${adapt}
+  ${placeholders}
 </style>
 <script>
   // The one thing the frame is allowed to do: say how tall it is, so the page
@@ -165,6 +177,15 @@ export function frameDocument(
   // In the head, before the message: whatever the message's markup does to the
   // rest of the document, it cannot swallow this or stop it running.
   (function () {
+    // Which pictures have arrived and which never will, for the placeholder
+    // style above. Neither event bubbles, so they are caught on the way down -
+    // on the document, because an element's load never travels to the window.
+    function mark(event) {
+      var target = event.target;
+      if (target && target.tagName === "IMG") target.setAttribute("data-polaris-img", event.type === "load" ? "ready" : "failed");
+    }
+    document.addEventListener("load", mark, true);
+    document.addEventListener("error", mark, true);
     function measure() {
       var root = document.getElementById("polaris-body");
       var html = document.documentElement;

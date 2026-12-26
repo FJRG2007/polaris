@@ -28,7 +28,7 @@ vi.mock("@/app/(app)/router/wifi/share-dialog", () => ({ WifiShareDialog: () => 
 const actions = vi.hoisted(() => ({
     readNetworkPlanAction: vi.fn(),
     readWanPlanAction: vi.fn(async () => ({ wan: { lines: [] } })),
-    listApGroupsAction: vi.fn(async () => ({ groups: [] })),
+    listApGroupsAction: vi.fn(async () => ({ groups: [], missed: false })),
     applyNetworkPlanAction: vi.fn(),
     guessServerPortAction: vi.fn(),
     guessTrunkPortsAction: vi.fn(),
@@ -740,7 +740,9 @@ describe("what a kept draft may hold", () => {
             weight: 1,
             distance: null,
             clampMss: false,
-            peerDns: null
+            peerDns: null,
+            pppoe: null,
+            ipv6: false
         };
         expect(readWanDraft({ ...EMPTY_WAN_PLAN, lines: [line] })?.lines).toEqual([line]);
         expect(readWanDraft({ mode: "failover", lines: [{ id: "a1" }] })).toBeNull();

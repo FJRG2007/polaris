@@ -4,11 +4,12 @@
  */
 
 import { requireAdmin } from "@/lib/session";
+import { firstEquipmentList } from "../first-list";
 import { ClientsSection } from "./clients-view";
 
 export const dynamic = "force-dynamic";
 
 export default async function ClientsPage() {
     await requireAdmin();
-    return <ClientsSection />;
+    return <ClientsSection initial={await firstEquipmentList()} />;
 }

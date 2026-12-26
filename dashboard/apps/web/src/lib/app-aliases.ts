@@ -25,6 +25,17 @@ const SWITCHER_IDS: Readonly<Record<string, string>> = Object.fromEntries(
     )
 );
 
+/**
+ * Commit scope -> the bundled app it stands for, where its manifest says so
+ * (`nav.scopes`): a commit scoped `games` is the Games app, while the registry's
+ * `games` is Game servers' switcher id.
+ */
+const COMMIT_SCOPES: Readonly<Record<string, string>> = Object.fromEntries(
+    (bundled as readonly { id: string; nav?: { scopes?: readonly string[] } }[]).flatMap((app) =>
+        (app.nav?.scopes ?? []).map((scope) => [scope, app.id])
+    )
+);
+
 /** Name -> the registry id of the app it stands for. */
 export const APP_ALIASES: Readonly<Record<string, string>> = {
     // Agent sessions run in Polar Code, and their notices open there.
@@ -32,7 +43,7 @@ export const APP_ALIASES: Readonly<Record<string, string>> = {
     code: "polar",
     places: "home",
     servers: "cloud-servers",
-    "network-filter": "dns-blocker",
+    "network-filter": "router",
     // Deploy is the primary surface of the Apps app, as the sidebar draws it.
     deploy: "apps",
     // The network's own alerts belong to the Router app.
@@ -49,4 +60,9 @@ export const APP_ALIASES: Readonly<Record<string, string>> = {
 /** The registry id of the app a name stands for: its alias, or the name itself. */
 export function aliasedAppId(name: string): string {
     return Object.hasOwn(APP_ALIASES, name) ? APP_ALIASES[name]! : name;
+}
+
+/** The app a commit scope stands for: the one whose manifest claims it, else its alias. */
+export function scopedAppId(scope: string): string {
+    return Object.hasOwn(COMMIT_SCOPES, scope) ? COMMIT_SCOPES[scope]! : aliasedAppId(scope);
 }

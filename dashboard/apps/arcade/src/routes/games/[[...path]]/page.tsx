@@ -9,14 +9,17 @@ import { notFound } from "next/navigation";
 import { findGame } from "../../../games/registry";
 import { GamesScreen } from "../../../screens/library";
 import { GamePlayer } from "../../../screens/game-player";
+import { ControllersScreen } from "../../../screens/controllers-screen";
 import { PhonePadScreen } from "../../../screens/phone-pad-screen";
 
 export const dynamic = "force-dynamic";
 
 export default async function GamesPage({
-    params
+    params,
+    searchParams
 }: {
     params: Promise<Record<string, string | string[]>>;
+    searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }) {
     await host.session.requirePermission("arcade.open");
     const raw = (await params).path;
@@ -25,11 +28,14 @@ export default async function GamesPage({
     const [id] = path;
     // A phone used as a controller for a game open elsewhere (phone-pad-screen.tsx)
     if (id === "pad") return <PhonePadScreen />;
+    if (id === "controllers") return <ControllersScreen />;
     if (id !== undefined && !findGame(id)) notFound();
     // Rooms are offered only to whoever may play with others, the same check
     // every room action asks again.
     const user = await host.session.requireUser();
     const together = await host.session.sessionCan(user, "arcade.calls");
-    if (id !== undefined) return <GamePlayer gameId={id} together={together} />;
+    // `?screen=tv`: a television's page, the game alone with the pairing QR first
+    const tv = (await searchParams)?.screen === "tv";
+    if (id !== undefined) return <GamePlayer gameId={id} together={together} tv={tv} />;
     return <GamesScreen together={together} />;
 }

@@ -14,11 +14,17 @@ const mocks = vi.hoisted(() => ({
     reviewSettingsFor: vi.fn(),
     reviewedPushes: vi.fn(),
     mentionsThisHour: vi.fn(),
-    pushedFiles: vi.fn()
+    pushedFiles: vi.fn(),
+    movedReviewWords: vi.fn(),
+    pullRequests: true
 }));
 
 vi.mock("@polaris/db", () => ({ prisma: {} }));
-vi.mock("@/lib/automations/code-events", () => ({ announceRepoEvent: async () => false }));
+vi.mock("@/lib/automations/code-events", () => ({
+    announceRepoEvent: async () => false,
+    repoEvent: () => ({ name: "code.pull-request-opened", payload: { repoId: "repo-1" } })
+}));
+vi.mock("@/lib/code-review/review-words", () => ({ movedReviewWords: mocks.movedReviewWords }));
 vi.mock("@/lib/agents/agent-run-service", () => ({
     finishAgentRun: vi.fn(),
     sweepStaleRuns: vi.fn(async () => 0),
@@ -34,7 +40,7 @@ vi.mock("@/lib/agents/agent-defaults-service", () => ({
         privateRepos: true,
         publicRepos: true,
         issues: true,
-        pullRequests: true
+        pullRequests: mocks.pullRequests
     }))
 }));
 vi.mock("@/lib/agents/agent-repo-service", () => ({
@@ -50,6 +56,8 @@ vi.mock("@/lib/agents/review-gate", () => ({
 
 import { handleAgentWebhook } from "@/lib/agents/agent-webhook";
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
 const rule = (trigger: string) => ({
     trigger,
     target: "run",
@@ -62,9 +70,11 @@ const rule = (trigger: string) => ({
 function prEvent(
     action: string,
     pr: Record<string, unknown> = {},
-    extra: Record<string, unknown> = {}
+    extra: Record<string, unknown> = {},
+    delivery: string | null = null
 ) {
     return handleAgentWebhook({
+        delivery,
         event: "pull_request",
         appHandle: "polaris",
         payload: {
@@ -96,6 +106,7 @@ function commentEvent(body: string, extra: Record<string, unknown> = {}, isPriva
         isPrivate,
         repoFullName: "acme/app",
         review: null,
+        skippedPrs: [],
         automations: []
     });
     return handleAgentWebhook({
@@ -122,8 +133,10 @@ const settings = (over: Partial<core.ResolvedReview> = {}) => ({ ...core.DEFAULT
 
 beforeEach(() => {
     vi.clearAllMocks();
+    mocks.pullRequests = true;
     mocks.dispatchRun.mockResolvedValue({ runId: "run-1" });
     mocks.reviewedPushes.mockResolvedValue(0);
+    mocks.movedReviewWords.mockResolvedValue([]);
     mocks.mentionsThisHour.mockResolvedValue(0);
     vi.stubGlobal("fetch", fetchMock);
     fetchMock.mockReset();
@@ -134,6 +147,7 @@ beforeEach(() => {
         isPrivate: true,
         repoFullName: "acme/app",
         review: null,
+        skippedPrs: [],
         automations: [rule("pr.opened"), rule("pr.updated"), rule("pr.review_requested")]
     });
 });
@@ -210,6 +224,7 @@ describe("automatic reviews", () => {
             isPrivate: true,
             repoFullName: "acme/app",
             review: null,
+            skippedPrs: [],
             automations: [rule("pr.merged")]
         });
         expect(await prEvent("closed", { merged: false })).toEqual([]);
@@ -223,6 +238,98 @@ describe("automatic reviews", () => {
         mocks.reviewSettingsFor.mockResolvedValue(settings({ ignoreAuthors: ["dana"] }));
         expect(await prEvent("review_requested", { draft: true })).toEqual(["run-1"]);
         expect(mocks.reviewSettingsFor).not.toHaveBeenCalled();
+    });
+});
+
+describe("the switch, not a rule", () => {
+    const withRules = (...automations: Record<string, unknown>[]) =>
+        mocks.agentRepoByFullName.mockResolvedValue({
+            id: "repo-1",
+            ownerId: "owner-1",
+            isPrivate: true,
+            repoFullName: "acme/app",
+            review: null,
+            skippedPrs: [],
+            automations
+        });
+    const reviewRule = { ...rule("pr.opened"), mode: "Review" };
+
+    // Also what a repository whose rule was moved to an automation that is gone
+    // looks like: `agentRepoByFullName` hands no moved rule over.
+    it("reviews with no rule at all, once", async () => {
+        withRules();
+        expect(await prEvent("opened")).toEqual(["run-1"]);
+        expect(mocks.dispatchRun).toHaveBeenCalledTimes(1);
+        expect(mocks.dispatchRun).toHaveBeenCalledWith(
+            expect.objectContaining({
+                trigger: "pr.opened",
+                mode: "Review",
+                prNumber: 7,
+                title: "Add the export button"
+            })
+        );
+    });
+
+    it("starts nothing with the switch off, whatever rules are left", async () => {
+        mocks.pullRequests = false;
+        withRules(reviewRule);
+        expect(await prEvent("opened")).toEqual([]);
+        expect(mocks.dispatchRun).not.toHaveBeenCalled();
+    });
+
+    it("starts one review where an old review rule is still there", async () => {
+        withRules(reviewRule, rule("pr.opened"));
+        expect(await prEvent("opened")).toEqual(["run-1"]);
+        expect(mocks.dispatchRun).toHaveBeenCalledTimes(1);
+    });
+
+    it("gives the review what the old rules asked it to look at", async () => {
+        withRules(
+            { ...reviewRule, instructions: "Check the tests." },
+            { ...rule("pr.opened"), mode: "IncrementalReview", instructions: "Be brief." },
+            { ...reviewRule, instructions: "Not here.", condition: '{"branches":["dev"]}' },
+            { ...rule("pr.updated"), mode: "Review", instructions: "Not now." }
+        );
+        mocks.movedReviewWords.mockResolvedValue(["Mind the migrations.", "Be brief."]);
+        expect(await prEvent("opened")).toEqual(["run-1"]);
+        expect(mocks.dispatchRun).toHaveBeenCalledTimes(1);
+        expect(mocks.dispatchRun.mock.calls[0]?.[0].instructions).toBe(
+            "Check the tests.\n\nBe brief.\n\nMind the migrations."
+        );
+    });
+
+    it("reviews without the words of an automation it cannot read", async () => {
+        const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+        withRules({ ...reviewRule, instructions: "Check the tests." });
+        mocks.movedReviewWords.mockRejectedValue(new Error("away"));
+        expect(await prEvent("opened")).toEqual(["run-1"]);
+        expect(mocks.dispatchRun.mock.calls[0]?.[0].instructions).toBe("Check the tests.");
+        logged.mockRestore();
+    });
+
+    it("asks for the same run when GitHub sends a delivery again, and another for the next", async () => {
+        withRules({ ...rule("pr.opened"), id: "rule-1", mode: "Plan" });
+        await prEvent("opened", {}, {}, "delivery-1");
+        await prEvent("opened", {}, {}, "delivery-1");
+        await prEvent("opened", {}, {}, "delivery-2");
+        const ids = mocks.dispatchRun.mock.calls.map(([input]) => input.id);
+        expect(ids).toHaveLength(6);
+        expect(ids.slice(2, 4)).toEqual(ids.slice(0, 2));
+        expect(new Set(ids).size).toBe(4);
+        for (const id of ids) expect(id).toMatch(UUID);
+    });
+
+    it("keeps the rules that ask for something else, beside the review", async () => {
+        withRules(
+            { ...rule("pr.opened"), mode: "Plan" },
+            { ...rule("pr.opened"), instructions: "Update the changelog." }
+        );
+        expect(await prEvent("opened")).toHaveLength(3);
+        expect(mocks.dispatchRun.mock.calls.map(([input]) => input.mode)).toEqual([
+            "Review",
+            "Plan",
+            null
+        ]);
     });
 });
 

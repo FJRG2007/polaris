@@ -66,6 +66,7 @@ import {
     MessageSquare,
     Monitor,
     MonitorSmartphone,
+    Move,
     Package,
     Percent,
     PiggyBank,
@@ -147,6 +148,8 @@ export interface BundledApp {
         /** The switcher entry it follows, so the switcher keeps the order people know. */
         readonly after?: string;
         readonly notificationGroups?: readonly string[];
+        /** Commit scopes in Polaris's own history that mean this app where they are not its id (the update changelog's logo). */
+        readonly scopes?: readonly string[];
         readonly favorites?: boolean;
     };
     /** Its screens, for its rail and for search. */
@@ -181,6 +184,11 @@ interface BundledSection {
     readonly requiresApp?: string;
     readonly keywords: readonly Localized[];
     readonly hidden?: boolean;
+    /**
+     * Another app's rail it joins instead of its own (`apps`): filed
+     * there, shown only while this app is installed, labeled in its own words.
+     */
+    readonly rail?: string;
 }
 
 /** Every app this image carries, sorted by id. */
@@ -239,6 +247,7 @@ export const APP_ICONS: Readonly<Record<string, LucideIcon>> = {
     MessageSquare,
     Monitor,
     MonitorSmartphone,
+    Move,
     Package,
     Percent,
     PiggyBank,
@@ -411,13 +420,40 @@ export function bundledNavEntries(
     );
 }
 
-/** Every bundled app's screens, by the switcher id they hang under. */
+/** Every bundled app's screens, by the switcher id they hang under; a screen that joins another rail is left out. */
 export function bundledSections(): Record<string, AppSection[]> {
     return Object.fromEntries(
-        BUNDLED_APPS.flatMap((app) =>
-            app.sections ? [[app.nav?.id ?? app.id, navSections(app.sections)]] : []
-        )
+        BUNDLED_APPS.flatMap((app) => {
+            const own = app.sections?.filter((section) => !section.rail) ?? [];
+            return own.length ? [[app.nav?.id ?? app.id, navSections(own)]] : [];
+        })
     );
+}
+
+/**
+ * The screens bundled apps file into another app's rail (`rail` in the
+ * manifest), by that rail. Each is shown only while its own app is installed,
+ * whatever the manifest says, and carries its own words for its label.
+ */
+export function bundledRailSections(): Record<string, AppSection[]> {
+    const joined: Record<string, AppSection[]> = {};
+    for (const app of BUNDLED_APPS) {
+        for (const section of app.sections ?? []) {
+            if (!section.rail || section.rail === app.id) continue;
+            const [entry] = navSections([{ ...section, requiresApp: app.id }]);
+            if (entry) (joined[section.rail] ??= []).push({ ...entry, words: section.label });
+        }
+    }
+    return joined;
+}
+
+/** A rail-joined screen's label in the reader's language, or undefined for one no bundled app declares. */
+export function railSectionWord(english: string, locale: string): string | undefined {
+    for (const app of BUNDLED_APPS) {
+        const section = app.sections?.find((one) => one.rail && one.label["en-US"] === english);
+        if (section) return section.label[locale] ?? english;
+    }
+    return undefined;
 }
 
 /** Every bundled app's parts with a rail of their own, "back" returning to the app. */

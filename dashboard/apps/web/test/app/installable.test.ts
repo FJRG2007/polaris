@@ -6,6 +6,7 @@
  */
 
 import { readdirSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 import { isGatewayFailure } from "@polaris/core/instance-fallback";
@@ -57,6 +58,7 @@ describe("the service worker", () => {
     /** The worker run in a sandbox, with caches that can be looked into. */
     function boot(network: (url: string) => Promise<Answer>) {
         const listeners = new Map<string, (event: unknown) => void>();
+        const waits: number[] = [];
         const offline = new Response("offline");
         const stores = new Map<string, Map<string, unknown>>();
         const keyOf = (key: string | { url: string }) =>
@@ -82,6 +84,11 @@ describe("the service worker", () => {
             caches: { match: async () => offline, open: async (name: string) => store(name) },
             fetch: (request: string | { url: string }) =>
                 network(typeof request === "string" ? request : request.url),
+            // The wait before a navigation is asked again is noted, not sat out.
+            setTimeout: (run: () => void, ms: number) => {
+                waits.push(ms);
+                return setTimeout(run, 0);
+            },
             Response,
             URL
         });
@@ -107,8 +114,61 @@ describe("the service worker", () => {
             });
             await work;
         };
-        return { request, kept, offline, seed, message };
+        return { request, kept, offline, seed, message, waits };
     }
+
+    it("asks a navigation once more after a blip before showing the offline page", async () => {
+        for (const path of ["/login", "/notes"]) {
+            const page = answer(200);
+            let asked = 0;
+            const blip = boot(async () => {
+                asked += 1;
+                if (asked === 1) throw new TypeError("network changed");
+                return page;
+            });
+            expect(await blip.request(path), path).toBe(page);
+            expect(asked, path).toBe(2);
+            expect(blip.waits, path).toEqual([1200]);
+
+            let tried = 0;
+            const down = boot(async () => {
+                tried += 1;
+                throw new TypeError("offline");
+            });
+            expect(await down.request(path), path).toBe(down.offline);
+            expect(tried, path).toBe(2);
+        }
+    });
+
+    it("holds no offline state: the load after a failed one goes to the network and is answered", async () => {
+        // The phone of 2026-12-25: a navigation finds no network, then Polaris is back.
+        for (const path of ["/login", "/places/devices"]) {
+            let up = false;
+            const asked: string[] = [];
+            const page = answer(200);
+            const worker = boot(async (url) => {
+                asked.push(url);
+                if (!up) throw new TypeError("Load failed");
+                return page;
+            });
+            expect(await worker.request(path), path).toBe(worker.offline);
+            up = true;
+            asked.length = 0;
+            expect(await worker.request(path), path).toBe(page);
+            expect(asked, path).toEqual([`${ORIGIN}${path}`]);
+        }
+    });
+
+    it("installs again whenever the offline page changes, so a new one reaches every device", () => {
+        // A browser reinstalls a worker only when sw.js itself changes, and the
+        // offline page is cached at install: the cache is named after the page.
+        const page = readFileSync(new URL("../../public/offline.html", import.meta.url), "utf8").replace(
+            /\r\n/g,
+            "\n"
+        );
+        const digest = createHash("sha256").update(page).digest("hex").slice(0, 8);
+        expect(worker).toContain(`const CACHE = "polaris-offline-${digest}";`);
+    });
 
     it("answers with the offline page exactly when a gateway speaks for a dead Polaris", async () => {
         for (const status of [200, 401, 404, 500, 501, 502, 503, 504, 505, 519, 520, 530, 531]) {

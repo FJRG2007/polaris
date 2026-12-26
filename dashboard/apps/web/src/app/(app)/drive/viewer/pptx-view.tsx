@@ -27,13 +27,24 @@
  * none of it.
  */
 
+import { PptxShow } from "./pptx-show";
 import dynamic from "next/dynamic";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Loading, ViewerError } from "./status";
+import { useDeckImages } from "@/components/slides-show/use-deck-images";
 import { Button, cn, ScrollRow, shortcutPressed } from "@polaris/ui";
 import type { RenderSlide } from "@polaris/pptx-render";
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import {
+    ChevronLeft,
+    ChevronRight,
+    Maximize,
+    Minimize,
+    Play,
+    Presentation,
+    ZoomIn,
+    ZoomOut
+} from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 /** Canvas drawing, so it cannot render on the server and must not be in the
  *  bundle of a screen that never opens a presentation. */
@@ -47,13 +58,48 @@ const SlideThumb = dynamic(
  *  layout: one build serves every size the dialog takes. */
 const BUILD_WIDTH = 1280;
 
+/** How far a slide can be enlarged past the size that fits. */
+const ZOOMS = [1, 1.25, 1.5, 2, 3] as const;
+
+/** The most pixels one page's canvas holds, a 4K screen's worth. Past it the
+ *  drawing is stretched: Safari leaves a canvas over its own limit blank. */
+const MAX_CANVAS_PIXELS = 3840 * 2160;
+
+/** The least height a page is given, as a share of the window, when what is
+ *  around it leaves next to nothing. */
+const MIN_PAGE_SHARE = 0.4;
+
+/** The height left for the row of pages in the box that scrolls, beside
+ *  everything else the viewer draws. 0 before there is a layout to read. */
+function roomForPages(root: HTMLElement, track: HTMLElement): number {
+    let frame: HTMLElement | null = root;
+    while (frame && !/auto|scroll/.test(getComputedStyle(frame).overflowY))
+        frame = frame.parentElement;
+    const first = root.firstElementChild;
+    const last = root.lastElementChild;
+    if (!frame || frame.clientHeight === 0 || !first || !last) return 0;
+    const padding = getComputedStyle(root);
+    const around =
+        last.getBoundingClientRect().bottom -
+        first.getBoundingClientRect().top -
+        track.getBoundingClientRect().height +
+        (parseFloat(padding.paddingTop) || 0) +
+        (parseFloat(padding.paddingBottom) || 0);
+    const above =
+        frame === root
+            ? 0
+            : root.getBoundingClientRect().top -
+              frame.getBoundingClientRect().top +
+              frame.scrollTop;
+    return Math.max(
+        Math.floor(frame.clientHeight - above - around),
+        Math.floor(window.innerHeight * MIN_PAGE_SHARE)
+    );
+}
+
 /** What a reader is told when nothing better is known - the bytes never arrived,
  *  or whatever answered was not this route. */
 const UNREADABLE = "This presentation could not be rendered.";
-
-/** The renderer's own image loader, as the dynamic import below hands it back.
- *  A type query, so naming it here pulls nothing into this bundle. */
-type ImageLoader = ReturnType<typeof import("@polaris/genoffice-slides/images").createImageLoader>;
 
 /**
  * Why a build was refused, in the words the route chose.
@@ -75,53 +121,6 @@ async function refusal(answer: Response): Promise<string> {
     return UNREADABLE;
 }
 
-/**
- * Every image any page refers to, loaded once.
- *
- * The pages arrive with their pictures as `data:` URLs and the canvas needs
- * decoded images, keyed by that same URL. Both halves are the renderer's own -
- * the same walk that finds the URLs and the same loader that decodes them, so a
- * picture drawn in GenOffice's editor is a picture drawn here. That loader is
- * what rasterizes an EMF or a WMF, which no browser decodes and which a plain
- * `Image` would leave as an empty frame, and it is what hands the decoded ones
- * over in batches rather than leaving a deck blank until the last one settles.
- *
- * Loaded across the whole deck rather than per page: a template's logo is on
- * every page, and the alternative is decoding it again on each one.
- */
-function useDeckImages(slides: readonly RenderSlide[] | null): Map<string, HTMLImageElement> {
-    const [images, setImages] = useState<Map<string, HTMLImageElement>>(new Map());
-
-    useEffect(() => {
-        // A new deck starts with nothing decoded. Without this a deck with no
-        // pictures shows the previous one's, since nothing would replace them.
-        setImages(new Map());
-        let loader: ImageLoader | null = null;
-        let done = false;
-        void (async () => {
-            // Imported here rather than at the top: it carries a metafile
-            // rasterizer, and this module is in the bundle of every file Drive
-            // previews, not only a presentation.
-            const engine = await import("@polaris/genoffice-slides/images");
-            if (done) return;
-            loader = engine.createImageLoader((entries) => {
-                setImages((current) => {
-                    const next = new Map(current);
-                    for (const [url, image] of entries) next.set(url, image);
-                    return next;
-                });
-            });
-            loader.load(engine.collectImageUrls(slides ?? []));
-        })();
-        return () => {
-            done = true;
-            loader?.dispose();
-        };
-    }, [slides]);
-
-    return images;
-}
-
 export function PptxView({
     src,
     token,
@@ -137,14 +136,49 @@ export function PptxView({
     const [failed, setFailed] = useState<string | null>(null);
     const [index, setIndex] = useState(0);
     const [width, setWidth] = useState(0);
-    const frameRef = useRef<HTMLDivElement | null>(null);
+    const [room, setRoom] = useState(0);
+    const trackRef = useRef<HTMLDivElement | null>(null);
+    const stripRef = useRef<HTMLDivElement | null>(null);
+    const indexRef = useRef(0);
+    indexRef.current = index;
     const images = useDeckImages(slides);
+    const [zoom, setZoom] = useState(0);
+    /** The slide a presentation was started on, or null while none is running. */
+    const [showing, setShowing] = useState<number | null>(null);
+    const rootRef = useRef<HTMLDivElement | null>(null);
+    const [full, setFull] = useState(false);
+    const [canFull, setCanFull] = useState(false);
+
+    useEffect(() => {
+        setCanFull(document.fullscreenEnabled === true);
+        const changed = (): void =>
+            setFull(rootRef.current !== null && document.fullscreenElement === rootRef.current);
+        document.addEventListener("fullscreenchange", changed);
+        return () => document.removeEventListener("fullscreenchange", changed);
+    }, []);
+
+    /** Starts the show. The viewer gives back the full screen first: the show is
+     *  drawn outside it, so leaving the show's own would land behind it. */
+    const present = useCallback((at: number): void => {
+        if (!rootRef.current || document.fullscreenElement !== rootRef.current)
+            return setShowing(at);
+        void document
+            .exitFullscreen()
+            .catch(() => undefined)
+            .then(() => setShowing(at));
+    }, []);
+
+    const zoomBy = useCallback((by: number): void => {
+        setZoom((now) => Math.min(Math.max(now + by, 0), ZOOMS.length - 1));
+    }, []);
 
     useEffect(() => {
         let alive = true;
         setSlides(null);
         setFailed(null);
         setIndex(0);
+        setZoom(0);
+        setShowing(null);
         void (async () => {
             // Held aside rather than thrown, so what a reader sees is only ever a
             // sentence written for them: a dropped connection throws too, and its
@@ -184,48 +218,223 @@ export function PptxView({
     }, [src, token, local]);
 
     // One measurement drives the deck: the pages are built once and drawn at
-    // whatever width the dialog settles on.
+    // whatever width the dialog settles on. The height left beside the toolbar
+    // and the strip is read too, so a page never pushes them off the screen.
     useEffect(() => {
-        const frame = frameRef.current;
-        if (!frame) return;
-        const observer = new ResizeObserver(([entry]) => {
-            const measured = entry?.contentRect.width ?? 0;
-            if (measured > 0) setWidth(measured);
+        const track = trackRef.current;
+        const root = rootRef.current;
+        if (!track || !root) return;
+        const measure = (): void => {
+            if (track.clientWidth > 0) setWidth(track.clientWidth);
+            setRoom(roomForPages(root, track) || window.innerHeight * 0.75);
+        };
+        measure();
+        const observer = new ResizeObserver(measure);
+        observer.observe(track);
+        observer.observe(root);
+        window.addEventListener("resize", measure);
+        return () => {
+            observer.disconnect();
+            window.removeEventListener("resize", measure);
+        };
+    }, [slides, full]);
+
+    /** Moves the track to a page; a swipe lands in `onScroll` instead. */
+    const goTo = useCallback((at: number, smooth = true): void => {
+        setIndex(at);
+        const track = trackRef.current;
+        if (!track) return;
+        const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+        track.scrollTo?.({
+            left: at * track.clientWidth,
+            behavior: smooth && !reduced ? "smooth" : "auto"
         });
-        observer.observe(frame);
-        return () => observer.disconnect();
-    }, [slides]);
+    }, []);
 
     useEffect(() => {
-        if (!slides || slides.length === 0) return;
+        if (!slides || slides.length === 0 || showing !== null) return;
         const last = slides.length - 1;
         const onKeyDown = (event: KeyboardEvent): void => {
-            const step = shortcutPressed(event, "viewer.nextSlide")
-                ? 1
-                : shortcutPressed(event, "viewer.previousSlide")
-                  ? -1
-                  : 0;
+            // F5 and Shift+F5 are a remote's start button: from the first slide,
+            // or from this one. With another modifier it stays the reload.
+            if (event.key === "F5" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+                event.preventDefault();
+                present(event.shiftKey ? indexRef.current : 0);
+                return;
+            }
+            if (shortcutPressed(event, "viewer.zoomIn")) return zoomBy(1);
+            if (shortcutPressed(event, "viewer.zoomOut")) return zoomBy(-1);
+            // PageDown and PageUp are what most remotes send.
+            const paged = event.key === "PageDown" || event.key === "PageUp";
+            const step =
+                shortcutPressed(event, "viewer.nextSlide") || event.key === "PageDown"
+                    ? 1
+                    : shortcutPressed(event, "viewer.previousSlide") || event.key === "PageUp"
+                      ? -1
+                      : 0;
             if (step === 0) return;
-            setIndex((current) => Math.min(Math.max(current + step, 0), last));
+            if (paged) event.preventDefault();
+            goTo(Math.min(Math.max(indexRef.current + step, 0), last));
         };
         window.addEventListener("keydown", onKeyDown);
         return () => window.removeEventListener("keydown", onKeyDown);
+    }, [slides, goTo, showing, zoomBy, present]);
+
+    // A new size moves every page, so the row is put back on the current one.
+    useEffect(() => {
+        goTo(indexRef.current, false);
+    }, [width, goTo]);
+
+    // The page a swipe settles on becomes the current one. Read on every scroll
+    // frame rather than at scroll end: Safari before 18 has no scrollend, and
+    // the counter should follow the finger.
+    const onScroll = useCallback((): void => {
+        const track = trackRef.current;
+        if (!track || track.clientWidth === 0 || !slides) return;
+        const at = Math.min(
+            Math.max(Math.round(track.scrollLeft / track.clientWidth), 0),
+            slides.length - 1
+        );
+        if (at !== indexRef.current) setIndex(at);
     }, [slides]);
+
+    // The current page's number stays in view in the strip below.
+    useEffect(() => {
+        stripRef.current
+            ?.querySelector<HTMLElement>('[aria-current="true"]')
+            ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    }, [index]);
 
     if (failed) return <ViewerError>{failed}</ViewerError>;
     if (!slides) return <Loading />;
     if (slides.length === 0)
         return <ViewerError>{t("pptx.thisPresentationHasNoSlides")}</ViewerError>;
 
-    const slide = slides[Math.min(index, slides.length - 1)]!;
+    const current = Math.min(index, slides.length - 1);
+    const first = slides[0]!;
+    const ratio = first.heightPx > 0 ? first.widthPx / first.heightPx : 16 / 9;
+    const drawWidth = width > 0 ? Math.floor(Math.min(width, room > 0 ? room * ratio : width)) : 0;
+    const scale = ZOOMS[zoom]!;
+    const shownWidth = Math.floor(drawWidth * scale);
+    const sharpest = Math.floor(
+        Math.sqrt(MAX_CANVAS_PIXELS * ratio) / (window.devicePixelRatio || 1)
+    );
+    const position = t("pptx.slideOf", { n: current + 1, total: slides.length });
+
+    const toggleFull = (): void => {
+        if (full) void document.exitFullscreen().catch(() => undefined);
+        else void rootRef.current?.requestFullscreen?.().catch(() => undefined);
+    };
 
     return (
-        <div className="flex min-h-0 flex-col gap-3">
+        <div
+            ref={rootRef}
+            className={cn(
+                "flex min-h-full flex-col justify-center gap-3 p-3 sm:p-4",
+                full && "overflow-auto overscroll-contain bg-background text-foreground"
+            )}
+        >
+            <div className="flex flex-wrap items-center gap-2">
+                <Button size="sm" onClick={() => present(current)}>
+                    <Presentation className="size-4 shrink-0" aria-hidden />
+                    {t("pptx.present")}
+                </Button>
+                {slides.length > 1 ? (
+                    <Button size="sm" variant="ghost" onClick={() => present(0)}>
+                        <Play className="size-4 shrink-0" aria-hidden />
+                        {t("pptx.fromStart")}
+                    </Button>
+                ) : null}
+                <div className="ms-auto flex items-center gap-1">
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={t("pptx.zoomOut")}
+                        title={t("pptx.zoomOut")}
+                        disabled={zoom === 0}
+                        onClick={() => zoomBy(-1)}
+                    >
+                        <ZoomOut className="size-4 shrink-0" aria-hidden />
+                    </Button>
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        className="min-w-14 tabular-nums"
+                        title={t("pptx.fitSlide")}
+                        onClick={() => setZoom(0)}
+                    >
+                        {Math.round(scale * 100)}%
+                    </Button>
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={t("pptx.zoomIn")}
+                        title={t("pptx.zoomIn")}
+                        disabled={zoom === ZOOMS.length - 1}
+                        onClick={() => zoomBy(1)}
+                    >
+                        <ZoomIn className="size-4 shrink-0" aria-hidden />
+                    </Button>
+                    {canFull ? (
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={t(full ? "pptx.exitFullScreen" : "pptx.fullScreen")}
+                            title={t(full ? "pptx.exitFullScreen" : "pptx.fullScreen")}
+                            onClick={toggleFull}
+                        >
+                            {full ? (
+                                <Minimize className="size-4 shrink-0" aria-hidden />
+                            ) : (
+                                <Maximize className="size-4 shrink-0" aria-hidden />
+                            )}
+                        </Button>
+                    ) : null}
+                </div>
+            </div>
             {local ? (
                 <p className="text-sm text-muted-foreground">{t("pptx.viewOnlyLocal")}</p>
             ) : null}
-            <div ref={frameRef} className="w-full overflow-hidden rounded-lg border border-border">
-                {width > 0 ? <SlideThumb slide={slide} images={images} width={width} /> : null}
+            {/* A row of pages that snaps one to the screen: a finger swipes
+                between them the way it does in any photo or slide viewer. */}
+            <div
+                ref={trackRef}
+                onScroll={onScroll}
+                role="region"
+                aria-roledescription="carousel"
+                aria-label={position}
+                data-slide-track=""
+                className="flex w-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            >
+                {slides.map((slide, at) => (
+                    <div
+                        key={at}
+                        // Auto margins rather than centering, so an enlarged page
+                        // can be scrolled to both of its edges.
+                        className="flex w-full shrink-0 snap-center snap-always overflow-x-auto"
+                        aria-hidden={at !== current}
+                    >
+                        <div
+                            className="m-auto shrink-0 overflow-hidden rounded-lg border border-border bg-muted"
+                            style={{ width: shownWidth || "100%", aspectRatio: String(ratio) }}
+                        >
+                            {/* The page in view and its neighbors only: a deck of
+                                two hundred must not paint two hundred canvases. */}
+                            {drawWidth > 0 && Math.abs(at - current) <= 1 ? (
+                                <ScaledSlide
+                                    slide={slide}
+                                    images={images}
+                                    width={shownWidth}
+                                    // Only the page in view is worth the zoomed resolution.
+                                    drawn={Math.min(
+                                        at === current ? shownWidth : drawWidth,
+                                        sharpest
+                                    )}
+                                />
+                            ) : null}
+                        </div>
+                    </div>
+                ))}
             </div>
 
             {slides.length > 1 ? (
@@ -234,43 +443,87 @@ export function PptxView({
                         variant="ghost"
                         size="icon"
                         aria-label={t("pptx.previousSlide")}
-                        disabled={index === 0}
-                        onClick={() => setIndex((current) => Math.max(current - 1, 0))}
+                        disabled={current === 0}
+                        onClick={() => goTo(Math.max(current - 1, 0))}
                     >
                         <ChevronLeft className="size-4 shrink-0" aria-hidden />
                     </Button>
-                    <ScrollRow className="flex-1">
-                        {slides.map((_slide, at) => (
-                            <button
-                                key={at}
-                                type="button"
-                                onClick={() => setIndex(at)}
-                                aria-label={t("pptx.slideN", { n: at + 1 })}
-                                aria-current={at === index}
-                                className={cn(
-                                    "shrink-0 rounded border px-2 py-1 text-xs",
-                                    at === index
-                                        ? "border-primary text-foreground"
-                                        : "border-border text-foreground-subtle"
-                                )}
-                            >
-                                {at + 1}
-                            </button>
-                        ))}
-                    </ScrollRow>
+                    <span
+                        className="shrink-0 text-sm tabular-nums text-muted-foreground"
+                        aria-live="polite"
+                        aria-label={position}
+                    >
+                        {current + 1} / {slides.length}
+                    </span>
+                    <div ref={stripRef} className="min-w-0 flex-1">
+                        <ScrollRow>
+                            {slides.map((_slide, at) => (
+                                <button
+                                    key={at}
+                                    type="button"
+                                    onClick={() => goTo(at, Math.abs(at - current) <= 3)}
+                                    aria-label={t("pptx.slideN", { n: at + 1 })}
+                                    aria-current={at === current}
+                                    className={cn(
+                                        "min-h-9 min-w-9 shrink-0 rounded border px-2 py-1 text-xs",
+                                        at === current
+                                            ? "border-primary text-foreground"
+                                            : "border-border text-foreground-subtle"
+                                    )}
+                                >
+                                    {at + 1}
+                                </button>
+                            ))}
+                        </ScrollRow>
+                    </div>
                     <Button
                         variant="ghost"
                         size="icon"
                         aria-label={t("pptx.nextSlide")}
-                        disabled={index >= slides.length - 1}
-                        onClick={() =>
-                            setIndex((current) => Math.min(current + 1, slides.length - 1))
-                        }
+                        disabled={current >= slides.length - 1}
+                        onClick={() => goTo(Math.min(current + 1, slides.length - 1))}
                     >
                         <ChevronRight className="size-4 shrink-0" aria-hidden />
                     </Button>
                 </div>
             ) : null}
+
+            {showing !== null ? (
+                <PptxShow
+                    slides={slides}
+                    images={images}
+                    from={showing}
+                    onClose={(at) => {
+                        setShowing(null);
+                        goTo(at, false);
+                    }}
+                />
+            ) : null}
+        </div>
+    );
+}
+
+/** A page `width` wide, painted `drawn` wide and stretched to fit. */
+function ScaledSlide({
+    slide,
+    images,
+    width,
+    drawn
+}: {
+    slide: RenderSlide;
+    images: Map<string, HTMLImageElement>;
+    width: number;
+    drawn: number;
+}) {
+    return (
+        <div
+            className="origin-top-left"
+            style={{
+                width: drawn,
+                transform: drawn < width ? `scale(${width / drawn})` : undefined
+            }}
+        >
+            <SlideThumb slide={slide} images={images} width={drawn} />
         </div>
     );
 }

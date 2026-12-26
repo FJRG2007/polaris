@@ -27,6 +27,7 @@
  * themselves appear in is the same list read from the top.
  */
 
+import { forgetKeyLimit } from "@/lib/polar/router/health";
 import { prisma } from "@polaris/db";
 import { loadEnv } from "@polaris/config";
 import { getSetting, setSetting } from "@/lib/setting-store";
@@ -621,6 +622,8 @@ export async function clearModelKeyCooling(owner: KeyOwner, id: string): Promise
         where: { id, ...ownerWhere(owner) },
         data: { coolingUntil: null, coolingReason: null }
     });
+    // The router holds a named limit in memory too.
+    if (result.count > 0) forgetKeyLimit(id);
     return result.count > 0;
 }
 
@@ -863,11 +866,19 @@ function readSecret(row: StoredKey): string | null {
 
 /** The first key of this provider that can actually be read, with the row it came
  *  from so the caller can note that it was used. */
+/** The order kept, with the accounts still cooling last: asked only when no
+ *  other is left. */
+function readyFirst<T extends { coolingUntil?: Date | null }>(rows: readonly T[]): T[] {
+    const now = Date.now();
+    const cooling = (row: T) => (row.coolingUntil && row.coolingUntil.getTime() > now ? 1 : 0);
+    return [...rows].sort((a, b) => cooling(a) - cooling(b));
+}
+
 function firstUsable(
     keys: StoredKey[],
     provider: string
 ): { row: StoredKey; secret: string } | null {
-    for (const row of keys) {
+    for (const row of readyFirst(keys)) {
         if (row.provider !== provider) continue;
         const secret = readSecret(row);
         // Compared against null rather than tested for truth: a gateway that
@@ -1052,6 +1063,15 @@ export async function runSecretsFor(userId: string | null): Promise<Record<strin
     } catch {
         return null;
     }
+}
+
+/** What the stored key or sign-in a run would spend for `provider` is called, picked
+ *  as `runSecretsFor` picks it. Null when none is stored or none can be read. */
+export async function runKeyNameFor(userId: string, provider: string): Promise<string | null> {
+    const picked =
+        firstUsable(await storedKeys(userId), provider) ??
+        firstUsable(await instanceKeysFor(userId), provider);
+    return picked?.row.name || null;
 }
 
 /**
@@ -1402,8 +1422,8 @@ async function signinRows(userId: string, env: string): Promise<StoredKey[]> {
             take: 10
         });
     const own = await read(userId);
-    if (own.length > 0 || signin.folder || !(await instanceKeysAreShared())) return own;
-    return audienceReader(userId)(await read(INSTANCE), null);
+    if (own.length > 0 || signin.folder || !(await instanceKeysAreShared())) return readyFirst(own);
+    return readyFirst(await audienceReader(userId)(await read(INSTANCE), null));
 }
 
 /**
@@ -1431,6 +1451,15 @@ export async function signinSecretFor(
     } catch {
         return null;
     }
+}
+
+/** Whether an account is cooling down now, so another is taken first. */
+export async function accountCooling(accountId: string): Promise<boolean> {
+    const row = await prisma.userModelKey.findUnique({
+        where: { id: accountId },
+        select: { coolingUntil: true }
+    });
+    return !!row?.coolingUntil && row.coolingUntil.getTime() > Date.now();
 }
 
 /** `coolingReason` of a sign-in the issuer refused for good: the person has to

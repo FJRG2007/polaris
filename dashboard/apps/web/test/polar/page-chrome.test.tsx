@@ -53,7 +53,7 @@ describe("onPolarChat", () => {
         expect(onPolarChat("/polar")).toBe(true);
         for (const pathname of [
             "/polar/settings",
-            "/polar/settings/code-review/1/run",
+            "/polar/code-review/repositories/1/run",
             "/polar/sessions",
             "/polar/board",
             "/polar/scheduled",

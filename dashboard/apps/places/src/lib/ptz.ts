@@ -13,9 +13,11 @@
  * keeps moving, so every start is paired with a stop, and the stop is sent on
  * release, on leaving the button, and when the page goes away.
  *
- * A Tapo camera with no ONVIF account is moved over its own API instead
- * (`tapo-controls.ts`), which has steps rather than a continuous move: one
- * press is one step, and a stop has nothing to stop.
+ * A Tapo camera can also be moved over its own API (`tapo-controls.ts`), which
+ * has steps rather than a continuous move: a hold is one step after another
+ * until it is let go. The C200 is moved that way first, since its ONVIF move is
+ * the one that does not work; the other Tapos try ONVIF first. Whichever fails,
+ * the other is tried, and what worked is remembered.
  *
  * Server-only.
  */
@@ -24,6 +26,7 @@ import { prisma } from "@polaris/db";
 import { cameraTarget } from "./cameras";
 import { HomeError } from "./home-error";
 import { hasNativePrivacy } from "./vendors";
+import type { PtzAxes } from "./ptz-vector";
 import * as tapo from "./tapo-controls";
 import {
     getPresets,
@@ -37,22 +40,10 @@ import {
     type OnvifEndpoint
 } from "./onvif";
 
-/** Which way, as a person would say it. */
-export type PtzDirection = "up" | "down" | "left" | "right" | "in" | "out";
-
 /** How fast, as a fraction of the camera's own top speed. Deliberately not
  *  configurable: half speed is controllable on every camera anybody owns, and
  *  full speed on a cheap one overshoots the doorway every time. */
 const SPEED = 0.5;
-
-const VECTORS: Readonly<Record<PtzDirection, { pan: number; tilt: number; zoom: number }>> = {
-    left: { pan: -SPEED, tilt: 0, zoom: 0 },
-    right: { pan: SPEED, tilt: 0, zoom: 0 },
-    up: { pan: 0, tilt: SPEED, zoom: 0 },
-    down: { pan: 0, tilt: -SPEED, zoom: 0 },
-    in: { pan: 0, tilt: 0, zoom: SPEED },
-    out: { pan: 0, tilt: 0, zoom: -SPEED }
-};
 
 /** The camera's main profile token, which every PTZ call has to name.
  *
@@ -67,13 +58,32 @@ interface Controls {
     profileToken: string;
 }
 
-/** Whether a camera with no ONVIF is moved over the Tapo API instead. */
-async function movesNatively(installedAppId: string, cameraId: string): Promise<boolean> {
+type Driver = "onvif" | "tapo";
+
+/** Models whose own API is tried before ONVIF. */
+const TAPO_API_FIRST: ReadonlySet<string> = new Set(["tapo-c200"]);
+
+/** What moved each camera last, so a driver that fails is not tried first on
+ *  every press. */
+const workingDriver = new Map<string, { driver: Driver; at: number }>();
+const DRIVER_TTL_MS = 10 * 60_000;
+
+/** The ways to move one camera, best first. */
+async function driversFor(installedAppId: string, cameraId: string): Promise<Driver[]> {
     const row = await prisma.camera.findFirst({
         where: { id: cameraId, installedAppId },
-        select: { vendor: true }
+        select: { vendor: true, modelId: true }
     });
-    return row !== null && hasNativePrivacy(row.vendor);
+    const order: Driver[] =
+        row === null || !hasNativePrivacy(row.vendor)
+            ? ["onvif"]
+            : TAPO_API_FIRST.has(row.modelId ?? "")
+              ? ["tapo", "onvif"]
+              : ["onvif", "tapo"];
+    const known = workingDriver.get(cameraId);
+    if (!known || Date.now() - known.at >= DRIVER_TTL_MS || !order.includes(known.driver))
+        return order;
+    return [known.driver, ...order.filter((driver) => driver !== known.driver)];
 }
 
 /** What is needed to command one camera, or null when it does not speak ONVIF. */
@@ -130,29 +140,38 @@ function moveFailure(error: unknown): never {
     throw error;
 }
 
-/** Start moving. Pair it with `stop`. */
-export async function move(
+/** Which press of which pad, so what arrives out of order can be told apart. */
+export interface PtzOrder {
+    readonly client: string;
+    readonly seq: number;
+}
+
+/** The last stop heard from each pad, per camera, oldest dropped past a bound. */
+const stoppedAt = new Map<string, number>();
+const STOPS_HELD = 1000;
+/** How many stops each camera has been sent. */
+const stops = new Map<string, number>();
+/** Moves still waiting for their answer, so repeats do not queue behind a slow
+ *  camera. */
+const inFlight = new Set<string>();
+/** Cameras being stepped over the Tapo API, and until when without a repeat. */
+const stepping = new Map<string, { pan: number; tilt: number; until: number }>();
+export const STEP_LEASE_MS = 2500;
+
+async function onvifMove(
     installedAppId: string,
     cameraId: string,
-    direction: PtzDirection
+    axes: PtzAxes,
+    press: number
 ): Promise<void> {
-    // Recorded before anything is awaited, so a release that arrives while the
-    // camera's profile is still being looked up already counts as after it.
-    presses += 1;
-    const press = presses;
-    lastAsked.set(cameraId, { press, stopped: false });
     const controls = await controlsFor(installedAppId, cameraId);
-    if (!controls) {
-        if (
-            direction !== "in" &&
-            direction !== "out" &&
-            (await movesNatively(installedAppId, cameraId))
-        )
-            return tapo.tapoStep(installedAppId, cameraId, direction);
-        throw new HomeError("This camera does not move");
-    }
+    if (!controls) throw new HomeError("This camera does not move");
     try {
-        await ptzMove(controls.endpoint, controls.profileToken, VECTORS[direction]);
+        await ptzMove(controls.endpoint, controls.profileToken, {
+            pan: axes.pan * SPEED,
+            tilt: axes.tilt * SPEED,
+            zoom: axes.zoom * SPEED
+        });
     } catch (error) {
         // A start nobody heard back from may still be carried out, after
         // whatever stop the release sent. Another stop goes behind it, so a
@@ -160,19 +179,99 @@ export async function move(
         if (error instanceof OnvifError && error.failure !== "refused") {
             await ptzStop(controls.endpoint, controls.profileToken).catch(() => undefined);
         }
-        moveFailure(error);
+        throw error;
     }
     if (overtakenByStop(lastAsked.get(cameraId), press)) {
         await ptzStop(controls.endpoint, controls.profileToken).catch(() => undefined);
     }
 }
 
+async function tapoMove(
+    installedAppId: string,
+    cameraId: string,
+    axes: PtzAxes,
+    stopsBefore: number
+): Promise<void> {
+    if (axes.pan === 0 && axes.tilt === 0) throw new HomeError("This camera does not move");
+    const running = stepping.get(cameraId);
+    const lease = { pan: axes.pan, tilt: axes.tilt, until: Date.now() + STEP_LEASE_MS };
+    // Released while this was on its way: the first step is still taken (a tap),
+    // with no lease for a second one.
+    const released = (stops.get(cameraId) ?? 0) !== stopsBefore;
+    if (released && running) return;
+    if (!released) stepping.set(cameraId, lease);
+    // Already stepping: the loop reads the new heading on its next step.
+    if (running && running.until > Date.now()) return;
+    try {
+        await tapo.tapoDrive(installedAppId, cameraId, axes, () => {
+            const now = stepping.get(cameraId);
+            return now && now.until > Date.now() ? now : null;
+        });
+    } catch (error) {
+        stepping.delete(cameraId);
+        throw error;
+    }
+}
+
+/** Start or keep moving. Pair it with `stop`. */
+export async function move(
+    installedAppId: string,
+    cameraId: string,
+    axes: PtzAxes,
+    order?: PtzOrder & { readonly held?: boolean }
+): Promise<void> {
+    if (order && (stoppedAt.get(`${cameraId}:${order.client}`) ?? 0) >= order.seq) return;
+    const flight = `${cameraId}:${axes.pan}:${axes.tilt}:${axes.zoom}`;
+    if (order?.held && inFlight.has(flight)) return;
+    // Recorded before anything is awaited, so a release that arrives while the
+    // camera's profile is still being looked up already counts as after it.
+    presses += 1;
+    const press = presses;
+    const stopsBefore = stops.get(cameraId) ?? 0;
+    lastAsked.set(cameraId, { press, stopped: false });
+    inFlight.add(flight);
+    try {
+        let failure: unknown = null;
+        for (const driver of await driversFor(installedAppId, cameraId)) {
+            // Released while the driver before this one was being tried.
+            if (failure && overtakenByStop(lastAsked.get(cameraId), press)) break;
+            try {
+                if (driver === "tapo") await tapoMove(installedAppId, cameraId, axes, stopsBefore);
+                else await onvifMove(installedAppId, cameraId, axes, press);
+                workingDriver.set(cameraId, { driver, at: Date.now() });
+                return;
+            } catch (error) {
+                failure = error;
+                // A camera that did not answer in time may yet move: trying
+                // another way behind it would only add travel.
+                if (error instanceof OnvifError && error.failure === "timeout") break;
+            }
+        }
+        if (failure) moveFailure(failure);
+    } finally {
+        inFlight.delete(flight);
+    }
+}
+
 /** Stop moving. Never refuses loudly: a stop that fails because the camera has
  *  already stopped is the state we were asking for, and the one thing worse than
  *  a failed stop is a screen that hides it behind an error. */
-export async function stop(installedAppId: string, cameraId: string): Promise<void> {
+export async function stop(
+    installedAppId: string,
+    cameraId: string,
+    order?: PtzOrder
+): Promise<void> {
+    stops.set(cameraId, (stops.get(cameraId) ?? 0) + 1);
+    if (order) {
+        const key = `${cameraId}:${order.client}`;
+        stoppedAt.delete(key);
+        stoppedAt.set(key, order.seq);
+        if (stoppedAt.size > STOPS_HELD) stoppedAt.delete(stoppedAt.keys().next().value!);
+    }
     const asked = lastAsked.get(cameraId);
     if (asked) lastAsked.set(cameraId, { press: asked.press, stopped: true });
+    // Stepping over the camera's own API has nothing to stop on ONVIF.
+    if (stepping.delete(cameraId)) return;
     const controls = await controlsFor(installedAppId, cameraId);
     if (!controls) return;
     await ptzStop(controls.endpoint, controls.profileToken).catch(() => undefined);
@@ -184,9 +283,10 @@ export async function presets(
     installedAppId: string,
     cameraId: string
 ): Promise<{ token: string; name: string }[]> {
-    const controls = await controlsFor(installedAppId, cameraId);
+    const drivers = await driversFor(installedAppId, cameraId);
+    const controls = drivers[0] === "tapo" ? null : await controlsFor(installedAppId, cameraId);
     if (!controls) {
-        if (!(await movesNatively(installedAppId, cameraId))) return [];
+        if (!drivers.includes("tapo")) return [];
         const found = await tapo.tapoControls(installedAppId, cameraId).catch(() => null);
         return (found?.presets ?? []).map((preset) => ({ token: preset.id, name: preset.name }));
     }
@@ -198,10 +298,10 @@ export async function goTo(
     cameraId: string,
     preset: string
 ): Promise<void> {
-    const controls = await controlsFor(installedAppId, cameraId);
+    const drivers = await driversFor(installedAppId, cameraId);
+    const controls = drivers[0] === "tapo" ? null : await controlsFor(installedAppId, cameraId);
     if (!controls) {
-        if (!(await movesNatively(installedAppId, cameraId)))
-            throw new HomeError("This camera does not move");
+        if (!drivers.includes("tapo")) throw new HomeError("This camera does not move");
         await tapo.tapoCommand(installedAppId, cameraId, { kind: "preset", id: preset });
         return;
     }
@@ -211,6 +311,20 @@ export async function goTo(
 /** The name the privacy position is saved under on the camera, so it is
  *  recognizable in the camera's own app. */
 const PRIVACY_PRESET_NAME = "Polaris privacy";
+
+/** The saved token when the preset behind it is the one Polaris made. A
+ *  position somebody chose from the camera's own list is theirs: it is never
+ *  overwritten or removed. */
+async function ownPreset(
+    controls: { endpoint: Parameters<typeof getPresets>[0]; profileToken: string },
+    token: string | null
+): Promise<string | null> {
+    if (!token) return null;
+    const list = await getPresets(controls.endpoint, controls.profileToken).catch(() => []);
+    return list.some((each) => each.token === token && each.name === PRIVACY_PRESET_NAME)
+        ? token
+        : null;
+}
 
 async function privacyRow(installedAppId: string, cameraId: string) {
     const row = await prisma.camera.findFirst({
@@ -242,7 +356,7 @@ export async function savePrivacyPosition(
             controls.endpoint,
             controls.profileToken,
             PRIVACY_PRESET_NAME,
-            row.privacyPreset
+            await ownPreset(controls, row.privacyPreset)
         );
     } catch (error) {
         if (error instanceof OnvifError && error.failure !== "refused")
@@ -262,9 +376,32 @@ export async function clearPrivacyPosition(
     const row = await privacyRow(installedAppId, cameraId);
     if (!row.privacyPreset) return;
     const controls = await controlsFor(installedAppId, cameraId).catch(() => null);
-    if (controls)
-        await removePreset(controls.endpoint, controls.profileToken, row.privacyPreset).catch(
-            () => undefined
-        );
+    const own = controls ? await ownPreset(controls, row.privacyPreset) : null;
+    if (controls && own)
+        await removePreset(controls.endpoint, controls.profileToken, own).catch(() => undefined);
     await prisma.camera.update({ where: { id: cameraId }, data: { privacyPreset: null } });
+}
+
+/** Store where the camera turns as privacy goes on and off. Each must be a
+ *  position the camera holds now; null leaves the camera where it is. */
+export async function setPrivacyPositions(
+    installedAppId: string,
+    cameraId: string,
+    on: string | null,
+    off: string | null
+): Promise<void> {
+    const row = await prisma.camera.findFirst({
+        where: { id: cameraId, installedAppId },
+        select: { id: true }
+    });
+    if (!row) throw new HomeError("Camera not found");
+    if (on || off) {
+        const known = new Set((await presets(installedAppId, cameraId)).map((each) => each.token));
+        if ([on, off].some((token) => token && !known.has(token)))
+            throw new HomeError("The camera does not have that position");
+    }
+    await prisma.camera.update({
+        where: { id: cameraId },
+        data: { privacyPreset: on, publicPreset: off }
+    });
 }

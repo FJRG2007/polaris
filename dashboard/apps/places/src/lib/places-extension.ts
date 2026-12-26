@@ -28,6 +28,8 @@ export const placesExtension: AppExtension = {
 
     tvsOnNetwork: async (viewer) => (await tvLookup()).tvsOnNetwork(viewer),
 
+    powerOnTv: async (viewer, id) => (await tvLookup()).powerOnTv(viewer, id),
+
     televisions: async (user) => (await import("./televisions")).televisions(user),
 
     jobs: () => [
@@ -52,6 +54,13 @@ export const placesExtension: AppExtension = {
             // would be told twice.
             leaseMs: 5 * MINUTE,
             run: async () => (await import("./reachability")).sweepCameraReachability()
+        },
+        {
+            key: "home-device-availability",
+            everyMs: MINUTE,
+            // Leased: it reads the accounts, and two runners would read each twice.
+            leaseMs: 5 * MINUTE,
+            run: async () => (await import("./device-outage")).sweepDeviceAvailability()
         },
         {
             key: "home-warm",

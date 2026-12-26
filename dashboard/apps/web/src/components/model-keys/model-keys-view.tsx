@@ -30,6 +30,7 @@ import type { CloudEditRead, CloudEditResult } from "@/lib/agents/model-key-acti
 import { reconnectRowFor } from "@/lib/polar/source-problems";
 import { SigninDialog, type SigninDialogActions, type SigninDialogMode } from "./signin-dialog";
 import { useConfirm } from "@/components/confirm-dialog";
+import { ADD_KEY_PARAM, addKeyOf } from "@/lib/marketplace/add-key-link";
 import {
     useDeferredValue,
     useEffect,
@@ -402,6 +403,19 @@ export function ModelKeysView({
     };
     const options = useMemo(() => connectOptions ?? [], [connectOptions]);
     const inHub = useHubFlow("key", openKey, []);
+    // `?addKey=<provider>` (the model marketplace's "Add key") opens the key dialog
+    // on that provider once, and leaves the address as it was without it.
+    const openKeyOnce = useRef(openKey);
+    openKeyOnce.current = openKey;
+    useEffect(() => {
+        const address = new URL(window.location.href);
+        const slug = addKeyOf(address.search);
+        if (!slug) return;
+        address.searchParams.delete(ADD_KEY_PARAM);
+        const rest = `${address.pathname}${address.search}${address.hash}`;
+        window.history.replaceState(window.history.state, "", rest);
+        openKeyOnce.current(slug);
+    }, []);
     // The providers table opens a key's editor through the hub, by id.
     useHubFlow(
         "edit",
@@ -1264,7 +1278,15 @@ export function ModelKeysView({
                         setEditing(null);
                         setSignInAgain(false);
                     }}
-                    onSaved={(warning) => {
+                    onSaved={(warning, name) => {
+                        // The new name shows as soon as the server took it, not
+                        // when the whole screen has been read again.
+                        if (name)
+                            setRows((current) =>
+                                current.map((row) =>
+                                    row.id === editing.id ? { ...row, name } : row
+                                )
+                            );
                         setEditing(null);
                         setSignInAgain(false);
                         setNotice(warning ?? null);
@@ -1837,7 +1859,8 @@ function KeyDialog({
      *  while typing rather than after pasting a key and pressing Save. */
     takenNames: Set<string>;
     onClose: () => void;
-    onSaved: (warning?: string) => void;
+    /** `name` is what an edit stored. */
+    onSaved: (warning?: string, name?: string) => void;
 }) {
     const t = useTranslations("components");
     const tcommon = useTranslations("common");
@@ -1979,7 +2002,7 @@ function KeyDialog({
             if (!saved) return;
             if (saved.reason) setError(cloud.failureText(saved.reason));
             else if (saved.error) setError(saved.error);
-            else onSaved(saved.warning);
+            else onSaved(saved.warning, name.trim());
             return;
         }
         const result = await runAction(
@@ -2022,7 +2045,7 @@ function KeyDialog({
             if (result.needsWorkspace) setAskedForWorkspace(true);
             return;
         }
-        onSaved(result.warning);
+        onSaved(result.warning, name.trim());
     };
 
     const signin = assist?.signins.find((one) => one.slug === provider) ?? null;
@@ -2242,7 +2265,9 @@ function KeyDialog({
                                 <Input
                                     type="password"
                                     value={secret}
-                                    autoComplete="off"
+                                    // "off" is ignored on a password field: a browser
+                                    // would fill the account's own password in here.
+                                    autoComplete="new-password"
                                     placeholder={
                                         existing
                                             ? t("modelKeys.keepStored")

@@ -19,7 +19,7 @@ const mocks = vi.hoisted(() => ({
     update: vi.fn(),
     models: vi.fn(),
     advice: vi.fn(),
-    path: { current: "/polar/settings/code-review/repo-1/model" },
+    path: { current: "/polar/code-review/repositories/repo-1/model" },
     refresh: vi.fn()
 }));
 
@@ -30,21 +30,21 @@ vi.mock("next/navigation", () => ({
         throw new Error("NEXT_NOT_FOUND");
     }
 }));
-vi.mock("@/app/(app)/automations/code-review/actions", () => ({
+vi.mock("@/app/(app)/polar/code-review/agent-actions", () => ({
     updateRepoConfigAction: mocks.update
 }));
-vi.mock("@/app/(app)/automations/code-review/repos-polls", () => ({
+vi.mock("@/app/(app)/polar/code-review/agent-polls", () => ({
     repoModels: mocks.models,
     repoAdvice: mocks.advice
 }));
 
-import { RepoNav } from "@/app/(app)/polar/settings/code-review/[repoId]/repo-nav";
-import { ModelSection } from "@/app/(app)/polar/settings/code-review/[repoId]/sections-run";
+import { RepoNav } from "@/app/(app)/polar/code-review/repositories/[repoId]/repo-nav";
+import { ModelSection } from "@/app/(app)/polar/code-review/repositories/[repoId]/sections-run";
 import {
     isRepoSection,
     REPO_SECTIONS,
     repoPath
-} from "@/app/(app)/polar/settings/code-review/[repoId]/sections";
+} from "@/app/(app)/polar/code-review/repositories/[repoId]/sections";
 
 const repo: AgentRepoView = {
     id: "repo-1",
@@ -118,7 +118,7 @@ const choices = {
 };
 
 beforeEach(() => {
-    mocks.path.current = "/polar/settings/code-review/repo-1/model";
+    mocks.path.current = "/polar/code-review/repositories/repo-1/model";
     mocks.update.mockResolvedValue({ ok: true });
     mocks.models.mockResolvedValue(choices);
     mocks.advice.mockResolvedValue({ advice: null });
@@ -149,8 +149,8 @@ describe("the routes of a repository", () => {
     });
 
     it("builds the overview as the bare address and a section under it", () => {
-        expect(repoPath("repo-1")).toBe("/polar/settings/code-review/repo-1");
-        expect(repoPath("repo-1", "model")).toBe("/polar/settings/code-review/repo-1/model");
+        expect(repoPath("repo-1")).toBe("/polar/code-review/repositories/repo-1");
+        expect(repoPath("repo-1", "model")).toBe("/polar/code-review/repositories/repo-1/model");
     });
 });
 
@@ -173,14 +173,18 @@ describe("the Model page", () => {
         render(<ModelSection repo={repo} canManage />, { wrapper: MessagesWrapper });
         // The repository's own model is the first picker; the roles below it have theirs.
         expect(screen.getAllByRole("button", { name: /Automatic/ })[0]).toBeTruthy();
-        expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
+        expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(
+            true
+        );
         expect(
             await screen.findByText(/Each run uses the first model your connected keys serve/)
         ).toBeTruthy();
         await user.click(screen.getAllByRole("button", { name: /Model/ })[0]!);
         const menu = await screen.findByRole("menu");
         await waitFor(() => expect(menu.textContent).toContain("team@example.test"));
-        expect(menu.textContent).toMatch(/none of this plan's models can be called through polaris/i);
+        expect(menu.textContent).toMatch(
+            /none of this plan's models can be called through polaris/i
+        );
     });
 
     it("saves the picked model with the rest of the repository as it was", async () => {

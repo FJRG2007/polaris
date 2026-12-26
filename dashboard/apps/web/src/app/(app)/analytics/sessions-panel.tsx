@@ -21,7 +21,7 @@ import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
-import { Bot, Eye, Fingerprint, Gamepad2, Globe, HelpCircle, Merge, Monitor, Network, Smartphone, Tablet, Tv, UserRound, Zap } from "lucide-react";
+import { Eye, Fingerprint, Globe, Merge, Network, UserRound, Zap } from "lucide-react";
 import {
     Badge,
     Button,
@@ -48,7 +48,7 @@ import { ReplaysPanel } from "./replays-panel";
 import { avatarShape } from "./session-face";
 import type { AnalyticsReportAnswer } from "./actions";
 import { grouped, duration } from "./analytics-format";
-import { ClientMark as Mark } from "./client-mark";
+import { ClientMark as Mark, DeviceMark } from "./client-mark";
 import { MergeDialog, type MergeCandidate } from "./visitors/merge-dialog";
 import { BarList, Empty, Failure, Rows, useReport, type PanelProps } from "./analytics-reports";
 
@@ -87,12 +87,6 @@ export function SessionAvatar({ id, size = 32, className }: { id: string; size?:
 }
 
 // --- what a session ran on ---------------------------------------------------------
-
-function DeviceIcon({ device }: { device: string }) {
-    const Icon =
-        device === "desktop" ? Monitor : device === "mobile" ? Smartphone : device === "tablet" ? Tablet : device === "tv" ? Tv : device === "console" ? Gamepad2 : device === "bot" ? Bot : HelpCircle;
-    return <Icon className="size-4 text-muted-foreground" aria-hidden />;
-}
 
 function deviceLabel(t: Translate, device: string): string {
     if (device === "desktop") return t("sessions.deviceDesktop");
@@ -437,7 +431,7 @@ function SessionsTable(props: PanelProps & { hrefFor: (id: string | null) => str
                                                     </span>
                                                     <Mark type="browser" value={row.browser} />
                                                     <Mark type="os" value={row.os} />
-                                                    <DeviceIcon device={row.device} />
+                                                    <DeviceMark device={row.device} />
                                                     <span className="truncate">{`${row.browser} / ${row.os}`}</span>
                                                 </span>
                                             </span>
@@ -463,7 +457,7 @@ function SessionsTable(props: PanelProps & { hrefFor: (id: string | null) => str
                                         </Labelled>
                                     </td>
                                     <td className="hidden max-w-[9rem] px-2 py-2 xl:table-cell">
-                                        <Labelled icon={<DeviceIcon device={row.device} />}>{deviceLabel(t, row.device)}</Labelled>
+                                        <Labelled icon={<DeviceMark device={row.device} />}>{deviceLabel(t, row.device)}</Labelled>
                                     </td>
                                     <td className="hidden max-w-[12rem] truncate px-2 py-2 font-mono text-xs 2xl:table-cell" title={row.ip ?? ""}>
                                         {row.ip ?? "-"}
@@ -705,7 +699,7 @@ function ProfileInfo({
         { label: t("filters.dims.country"), icon: <Flag code={session.country} />, value: session.country ? [session.city, session.region, countryName(session.country)].filter(Boolean).join(", ") : null },
         { label: t("sessions.colBrowser"), icon: <Mark type="browser" value={session.browser} />, value: session.browser },
         { label: t("sessions.colOs"), icon: <Mark type="os" value={session.os} />, value: session.os },
-        { label: t("sessions.colDevice"), icon: <DeviceIcon device={session.device} />, value: deviceLabel(t, session.device) },
+        { label: t("sessions.colDevice"), icon: <DeviceMark device={session.device} />, value: deviceLabel(t, session.device) },
         {
             label: t("filters.dims.ip"),
             icon: <Network className="size-4 text-muted-foreground" aria-hidden />,

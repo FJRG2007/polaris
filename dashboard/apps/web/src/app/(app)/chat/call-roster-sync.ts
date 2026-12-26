@@ -6,8 +6,8 @@
  * frame, so reads overlap: joining alone fires one before the seat is taken
  * and another once it is. Answered out of order, the older read - a room with
  * nobody else in it yet - lands last and stays, and the people already in the
- * call only appear once something else makes the roster be read again. So only
- * the newest read is ever applied.
+ * call only appear once something else makes the roster be read again. So an
+ * answer older than the one applied is dropped.
  *
  * And the call server can know about somebody the roster does not list yet: a
  * seat swept while its browser kept its connection, or a read answered just
@@ -17,19 +17,34 @@
  * Pure, so the rules can be checked without a call.
  */
 
-/** Hands out a number per read; only the last one handed out may be applied. */
+/** Hands out a number per read, and lets answers land only forwards. */
 export interface ReadGate {
     /** Start a read and get its ticket. */
     readonly next: () => number;
-    /** Whether a read with this ticket is still the newest one started. */
-    readonly current: (ticket: number) => boolean;
+    /**
+     * Whether this answer may be applied, taking it if so: it must have been
+     * asked after the one on screen. Not "the newest one asked": joining asks
+     * again on every roster frame, and dropping each answer for having a
+     * successor in flight left the roster unread until the frames stopped.
+     */
+    readonly accept: (ticket: number) => boolean;
+    /** Refuse everything asked so far - it was about another call. */
+    readonly reset: () => void;
 }
 
 export function readGate(): ReadGate {
     let latest = 0;
+    let applied = 0;
     return {
         next: () => ++latest,
-        current: (ticket) => ticket === latest
+        accept: (ticket) => {
+            if (ticket <= applied) return false;
+            applied = ticket;
+            return true;
+        },
+        reset: () => {
+            applied = latest;
+        }
     };
 }
 

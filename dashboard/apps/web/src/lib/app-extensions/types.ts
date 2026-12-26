@@ -556,6 +556,15 @@ export interface AppExtension {
     readonly tvsOnNetwork?: (viewer: import("@/lib/session").SessionUser) => Promise<AppTvs>;
 
     /**
+     * Switch on one of those televisions as this account, by the app's own rules
+     * of who may. Null when the app cannot; `error` is a sentence for the reader.
+     */
+    readonly powerOnTv?: (
+        viewer: import("@/lib/session").SessionUser,
+        id: string
+    ) => Promise<{ readonly error?: string } | null>;
+
+    /**
      * The televisions of this app the account can reach, by the app's own rules of
      * who sees what, for the screen that says what each can install.
      */
@@ -1071,7 +1080,12 @@ export interface AppApiRoute {
 
 /** What an app knows about televisions for one account. */
 export interface AppTvs {
-    readonly tvs: readonly { readonly name: string; readonly address: string }[];
+    /** `id` is what `powerOnTv` takes. Absent on an app older than that. */
+    readonly tvs: readonly {
+        readonly id?: string;
+        readonly name: string;
+        readonly address: string;
+    }[];
     /** Whether the account may also see TVs found by searching the network. */
     readonly network: boolean;
 }

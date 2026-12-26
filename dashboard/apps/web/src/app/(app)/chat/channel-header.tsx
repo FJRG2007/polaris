@@ -49,6 +49,7 @@ import type { DirectRulesView } from "@/lib/chat/vanish";
 import type { VanishDuration } from "@/lib/chat/vanish-rules";
 import { VanishBadge } from "./vanish-controls";
 import { SealedMark } from "./sealed-notice";
+import { callClock } from "./call-clock";
 import {
     ArrowLeft,
     Hash,
@@ -102,6 +103,7 @@ export function ChannelHeader({
     viewerId,
     onChanged,
     call,
+    joinedAt = null,
     onStartCall,
     onSearch,
     onPins,
@@ -120,6 +122,9 @@ export function ChannelHeader({
     /** The call running in this conversation, if there is one, so somebody who
      *  arrives late can see it rather than start a second one. */
     call: { meetingId: string; count: number } | null;
+    /** When the call this reader is sitting in here started, if they are in
+     *  it: the header then counts its time instead of offering a way in. */
+    joinedAt?: string | null;
     /** Start or join. The flag is whether to open the camera - two buttons
      *  rather than one, because deciding afterwards means everybody in the room
      *  has already seen you. */
@@ -198,7 +203,7 @@ export function ChannelHeader({
     const direct = channel.kind === "dm";
     // The two call buttons, which only exist when a call can be started here
     // and none is running.
-    const startable = mayCall && !callsOff && !call;
+    const startable = mayCall && !callsOff && !call && !joinedAt;
     // Calls still start when outsiders cannot reach them: the house hears itself.
     // What changes is the hover, which says who will not be able to join.
     const outsideNote =
@@ -339,14 +344,25 @@ export function ChannelHeader({
                 {/* A call running in a one-to-one or a group, said beside who
                     it is with. Only to somebody who may take calls - the same
                     rule as the call button. */}
-                {call && mayCall && !named ? (
+                {(call || joinedAt) && mayCall && !named ? (
                     <span
                         className="flex shrink-0 items-center gap-1 text-xs font-medium text-success"
                         title={t("channelHeader.inACall")}
                     >
                         <Phone className="size-3.5" aria-hidden />
-                        <span className="hidden sm:inline">{t("channelHeader.inACall")}</span>
-                        <span className="sr-only sm:hidden">{t("channelHeader.inACall")}</span>
+                        {/* Somebody in the call already knows they are: what they
+                            want from the bar is how long it has been going. */}
+                        {joinedAt ? (
+                            <>
+                                <CallClock since={joinedAt} />
+                                <span className="sr-only">{t("channelHeader.inACall")}</span>
+                            </>
+                        ) : (
+                            <>
+                                <span className="hidden sm:inline">{t("channelHeader.inACall")}</span>
+                                <span className="sr-only sm:hidden">{t("channelHeader.inACall")}</span>
+                            </>
+                        )}
                     </span>
                 ) : null}
                 {/* And what they are actually called, when the name above is
@@ -415,7 +431,10 @@ export function ChannelHeader({
                         >
                             <PhoneOff className="size-4" />
                         </button>
-                    ) : call ? (
+                    ) : joinedAt ? null : call ? (
+                        // Nothing to join for somebody already in it: the clock
+                        // beside the name says the call is theirs.
+                        //
                         // One button once a call is running: joining is joining,
                         // and the camera is a switch inside the room.
                         //
@@ -1144,4 +1163,19 @@ function HeaderSearch({
  *  own, and into the conversation's side-panel slot on a computer. */
 function InfoPlace({ slot, children }: { slot: HTMLElement | null; children: React.ReactNode }) {
     return slot ? createPortal(children, slot) : <>{children}</>;
+}
+
+/** The running count itself, redrawn once a second and nowhere else. */
+function CallClock({ since }: { since: string }) {
+    const start = Date.parse(since);
+    const [now, setNow] = useState(() => Date.now());
+    useEffect(() => {
+        const beat = setInterval(() => setNow(Date.now()), 1000);
+        return () => clearInterval(beat);
+    }, []);
+    return (
+        <span className="tabular-nums" aria-hidden>
+            {callClock(Number.isNaN(start) ? 0 : (now - start) / 1000)}
+        </span>
+    );
 }

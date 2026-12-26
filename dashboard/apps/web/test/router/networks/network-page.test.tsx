@@ -35,13 +35,14 @@ const PLAN = { trunkPorts: ["ether2"], serverPort: null, networks: [HOME] };
 const actions = vi.hoisted(() => ({
     readNetworkPlanAction: vi.fn(),
     readWanPlanAction: vi.fn(async () => ({ wan: { lines: [] } })),
-    listApGroupsAction: vi.fn(async () => ({ groups: [] })),
+    listApGroupsAction: vi.fn(async () => ({ groups: [], missed: false })),
     applyNetworkPlanAction: vi.fn()
 }));
 const navigation = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 
 vi.mock("@/app/(app)/router/reads", async () => ({
-    ...(await import("@/app/(app)/router/equipment/actions"))
+    ...(await import("@/app/(app)/router/equipment/actions")),
+    ...(await import("@/app/(app)/router/access-actions"))
 }));
 vi.mock("@/app/(app)/router/equipment/actions", () => actions);
 vi.mock("@/app/(app)/router/wifi/share-actions", () => ({

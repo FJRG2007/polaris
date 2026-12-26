@@ -47,6 +47,10 @@ const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
         "refusals.nearbyUnplaced"
     ],
     ["Give it a name", "refusals.giveName"],
+    ["Enter the speaker's address.", "refusals.speakerAddress"],
+    ["The speaker did not answer on the network.", "refusals.speakerQuiet"],
+    ["A speaker cannot be told to do that.", "refusals.speakerCannot"],
+    ["This speaker cannot be switched on or off over the network.", "refusals.speakerPower"],
     ["Between 1 and 99", "refusals.batteryLine"],
     ["Choose what it should tell you about", "refusals.chooseKinds"],
     ["Choose who to tell", "refusals.chooseWho"],
@@ -236,6 +240,7 @@ const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
     ["There has to be somewhere for cameras to be", "refusals.lastPlace"],
     ["This camera does not move", "refusals.noPtz"],
     ["This camera has its own privacy mode", "refusals.ownPrivacy"],
+    ["The camera does not have that position", "refusals.noPosition"],
     ["The camera would not save that position", "refusals.presetRefused"],
     ["The camera did not take that move in time and was told to stop", "refusals.ptzLate"],
     ["Could not reach the camera to move it", "refusals.ptzUnreachable"],

@@ -860,7 +860,8 @@
         "showSource": "Source",
         "showDrawing": "Preview",
         "foldSection": "Fold section",
-        "unfoldSection": "Unfold section"
+        "unfoldSection": "Unfold section",
+        "dragBlock": "Drag to move"
     },
     "picker": {
         "remove": "Remove {name}",
@@ -1033,6 +1034,9 @@
         "move": "Move the image inside the frame with the arrow keys",
         "zoom": "Zoom",
         "save": "Save"
+    },
+    "reservedImage": {
+        "failed": "This image did not load"
     },
     "viewer": {
         "watchingNamed": "Watching {name}",
@@ -1650,6 +1654,7 @@
             "cooling": "Cooling down",
             "refused": "Refused by the provider",
             "no_credit": "No credit - free models only",
+            "out_of_credits": "Out of credits",
             "limit_day": "Day limit reached",
             "limit_month": "Month limit reached",
             "until": "Until",
@@ -2468,6 +2473,7 @@
         "retry": "Try now",
         "useLocal": "Open on your network",
         "useOther": "Open another address",
+        "notAutomatic": "This address uses its own certificate, which browsers warn about, so Polaris does not switch to it by itself.",
         "savingWhenBack": "Your changes are saved as soon as it is back.",
         "switching": "Can't reach {host}. Switching to your local network...",
         "switchingHeld": "Can't reach {host}. Switching to your local network once your changes are saved.",
