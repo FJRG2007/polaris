@@ -306,7 +306,9 @@ Per site, under **Settings**:
   its visit: `at, visit, kind, event, path, url, properties, visitor, browser,
   os, device, country, language, screen, channel, referrer, campaign, medium`.
   Up to 500,000 rows per export. It needs a signed-in account with access to the
-  site; it is not a public API.
+  site; it is not a public API. An account an administrator limited to viewing
+  this site, without the export feature, sees it in Analytics but cannot export
+  it, print its report, or read it through the Stats API below.
 - **Delete data** - removes every recorded visit, event and daily total.
   Settings and saved reports stay.
 
@@ -333,7 +335,8 @@ The answer holds `overview` (visitors, visits, pageviews, bounce rate, visit
 length), `previous`, `series` and `breakdowns`. Ranges over 31 days are drawn
 from the daily totals: `source` is then `daily`, the breakdowns those totals do
 not keep are listed in `unavailable`, and filters are not applied
-(`filtersIgnored`). A site the key cannot see answers 404.
+(`filtersIgnored`). A site the key cannot see answers 404; a site its owner can
+see but was limited to viewing, without the export feature, answers 403.
 
 ## Limits and validation
 
