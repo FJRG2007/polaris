@@ -143,7 +143,7 @@ function AppLimitBlock({
                     {entries.length === 0 ? (
                         <p className={cn(settingType.hint)}>{t("accessLimits.none")}</p>
                     ) : (
-                        <ul className="flex max-h-72 flex-col divide-y divide-border overflow-y-auto rounded-md border border-border">
+                        <ul className="flex max-h-72 flex-col divide-y divide-border overflow-y-auto overscroll-contain rounded-md border border-border">
                             {entries.map((entry) => {
                                 const label = entry.label ?? t("accessLimits.gone");
                                 return (
@@ -297,7 +297,7 @@ function ResourceSearch({
                 onChange={(event) => setQuery(event.target.value)}
             />
             {open && (
-                <div className="flex max-h-48 flex-col overflow-y-auto rounded-md border border-border">
+                <div className="flex max-h-48 flex-col overflow-y-auto overscroll-contain rounded-md border border-border">
                     {failed ? (
                         <p role="alert" className={cn(settingType.error, "px-3 py-2")}>
                             {t("accessLimits.failed")}
