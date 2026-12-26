@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_row">חשבון Polaris: %1$s</string>
+    <string name="account_own">חשבון אישי</string>
+    <string name="account_shared">החשבון של הטלוויזיה</string>
+    <string name="account_none">בלי חשבון</string>
+    <string name="account_title">חשבון Polaris של %1$s</string>
+    <string name="account_remove_confirm">להסיר את החשבון של %1$s מהטלוויזיה הזו? שאר החשבונות נשארים מחוברים.</string>
+</resources>

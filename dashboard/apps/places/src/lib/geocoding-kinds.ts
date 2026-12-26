@@ -27,6 +27,8 @@ export interface GeoPlace {
     readonly name: string;
     /** The region and country, for telling two places of one name apart. */
     readonly detail: string;
+    /** ISO 3166-1 alpha-2, when the answer says. */
+    readonly countryCode?: string;
     readonly latitude: number;
     readonly longitude: number;
 }
@@ -49,7 +51,8 @@ const resultSchema = z.object({
     latitude: z.number().finite().min(-90).max(90),
     longitude: z.number().finite().min(-180).max(180),
     admin1: z.string().max(200).optional(),
-    country: z.string().max(200).optional()
+    country: z.string().max(200).optional(),
+    country_code: z.string().length(2).optional()
 });
 const answerSchema = z.object({ results: z.array(z.unknown()).max(100).optional() });
 
@@ -62,12 +65,13 @@ export function parseGeocoding(body: unknown): GeoPlace[] {
     for (const raw of parsed.data.results ?? []) {
         const result = resultSchema.safeParse(raw);
         if (!result.success) continue;
-        const { name, admin1, country } = result.data;
+        const { name, admin1, country, country_code: countryCode } = result.data;
         const at = roundCoordinate(result.data);
         places.push({
             id: String(result.data.id ?? `${at.latitude},${at.longitude}`),
             name,
             detail: [admin1, country].filter((part) => part && part !== name).join(", "),
+            ...(countryCode ? { countryCode: countryCode.toUpperCase() } : {}),
             latitude: at.latitude,
             longitude: at.longitude
         });

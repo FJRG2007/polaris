@@ -192,25 +192,30 @@ only; no code was copied.
 - **The firmware's own panel layers** (icons, labels, meters) are composited
   over the background. Polaris never sends them, so nothing should be drawn
   over its page; this has not been seen on a device yet.
-- **Which `0x38` action-zone style draws no separators.** The firmware draws
-  its own separators over any background, the host's included: a line across
-  at `y = 208` and lines down at `x = 120, 240, 360` below it, in the
-  action-zone color (New-Hera-lunx `docs/app/firmware-officiel.md`). With the
-  zero Polaris used to send they were black lines over every page, the lock
-  page too (BUG-0393). Polaris keeps style 0 and sends as the color what its
-  pages are drawn on under those lines, averaged (`screen::separator_color`),
-  or on the lock page that page's own median color under them
+- **What `0x38`'s action-zone styles draw** was read from firmware 1.42
+  (`HSM01_S32L4R7_v1_42.hsm` of the installed Hercules SDK; the image after
+  its 0x80-byte header loads at `0x08000000`; the separator renderer is at
+  `0x0800c5f0`, the row background at `0x0800ca98`; 1.38 holds the same
+  separator code and corner table). Over the host's background, in the
+  action-zone color:
+
+  | Style | Draws | Rows from `y = 208` |
+  | ----- | ----- | ------------------- |
+  | 0 | line at `y = 208`, both screen edges, dividers at `x = 120, 240, 360`, rounded bottom border with black corners | host's background |
+  | 1 | dividers only, `y = 223..256` | host's background |
+  | 2 | line at `y = 208`, edges, dividers `y = 223..256`, bottom border and corners | host's background |
+  | 3, 4, 5 | as 0, 1, 2 | filled black |
+  | 6+ | nothing | filled black |
+
+  So no style both keeps the background and draws nothing. Polaris sends style
+  1 (`display::ACTION_ZONE_STYLE`) and as the color what its pages are drawn
+  on under the three marks, averaged (`screen::separator_color`), or on the
+  lock page that page's own median color under them
   (`screen::page_separator_color`), sent again with the palette when the look
-  changes or the lock page comes or goes: on a plain background they vanish,
-  over a picture they take its tone. The styles 0-5 are passed to
-  the firmware as they are; what each one draws has not been read.
-  A color alone still left the line visible wherever the page drew something
-  under it (the volume bars, the meters), as a row of dashes (BUG-0400), so
-  the knobs page is laid out around it: the bars end above `y = 206`, the
-  buttons' names sit in the cells under the line and the page dots keep
-  `x = 240` in a gap. Every frame also carries the lines itself, in the color
-  sent (`screen::render`, `screen::page_separator`), so the preview in
-  Polaris shows what the panel shows on every page.
+  changes or the lock page comes or goes. Every frame also carries the marks
+  itself (`screen::render`), so the preview in Polaris shows what the panel
+  shows. Until 0.1.49 Polaris sent style 0, which framed the bottom of every
+  page (BUG-0276, BUG-0393, BUG-0400). Not yet seen on a device.
 
 ### Other sources checked (2026-11-26)
 

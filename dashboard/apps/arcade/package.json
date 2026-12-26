@@ -57,8 +57,8 @@
                 "es-ES": "Juegos para jugar solo o con otros desde una llamada."
             },
             "description": {
-                "en-US": "Open a game from the Games page, or start one in a call and everyone there can join and see each other play. Games run in the browser and nothing runs on your servers. Admins choose who may play and who may play in calls.",
-                "es-ES": "Abre un juego desde la página de Juegos, o empieza uno en una llamada y todos los que estén pueden unirse y verse jugar. Los juegos se ejecutan en el navegador y nada se ejecuta en tus servidores. Los administradores eligen quién puede jugar y quién puede jugar en llamadas."
+                "en-US": "Open a game from the Games page, or start one in a call and everyone there can join and see each other play. Quizzes and board games can also be played with a TV and phones. Admins choose who may play and who may play in calls.",
+                "es-ES": "Abre un juego desde la página de Juegos, o empieza uno en una llamada y todos los que estén pueden unirse y verse jugar. Los cuestionarios y juegos de tablero se pueden jugar además con una tele y móviles. Los administradores eligen quién puede jugar y quién puede jugar en llamadas."
             },
             "permissions": [
                 "arcade.open",

@@ -1,11 +1,13 @@
 import * as THREE from 'three/webgpu';
 import { bryantParkLawn } from './landmarks.js';
 import {
-  PERSON_CAMERA, clampSensitivity, lookCurve, personCameraPose, springArm, stepArm, turnLook, wrapAngle
+  PERSON_CAMERA, PERSON_MOVE, VEHICLE_CAMERA, clampOrbitPitch, clampSensitivity, clearLength, lookCurve, personCameraPose,
+  springArm, stepArm, stepRecenter, turnLook, wrapAngle
 } from './player-rules.js';
 
 const DEFAULT_NEAR = 0.35;
 const SENSITIVITY_KEY = 'nyc-look-sensitivity';
+const INVERT_KEY = 'nyc-look-invert-y';
 
 // Chase, action, cockpit, fixed-location and aerial cameras, with mouse/touch orbit and zoom.
 
@@ -40,7 +42,8 @@ class CameraSystem {
     this.orbitPitchOffset = 0.09;
     this.zoomMultiplier = 1.0;
     this.isDragging = false;
-    this.userOrbitTimer = 0;
+    this.orbitIdle = VEHICLE_CAMERA.recenterAfter;
+    this._vehicleArm = NaN;
 
     this.currentPos = new THREE.Vector3(0, 10, 380);
     this.currentLookAt = new THREE.Vector3(0, 8, 440);
@@ -66,6 +69,12 @@ class CameraSystem {
     this._personSide = NaN;
     this.lookSensitivity = 1;
     try { this.lookSensitivity = clampSensitivity(localStorage.getItem(SENSITIVITY_KEY)); } catch { /* Storage is optional. */ }
+    this.invertY = false;
+    try { this.invertY = localStorage.getItem(INVERT_KEY) === '1'; } catch { /* Storage is optional. */ }
+    this.hadLock = false;
+    this.releasing = false;
+    /** Set by main.js: called when the browser takes the mouse back (Esc, or the window losing focus). */
+    this.onLockLost = () => {};
     /** Set by main.js: whether the mouse may be captured now (no menu, map or start screen over the city). */
     this.lockAllowed = () => true;
 
@@ -78,18 +87,20 @@ class CameraSystem {
     canvas.style.touchAction = 'none';
 
     canvas.addEventListener('pointerdown', (e) => {
+      // Aiming looks around too, so the right button also captures the mouse
+      if (e.button === 2 && e.pointerType === 'mouse') this.requestLock();
       if (e.button !== 0 || pointers.size >= 2) return;
       // Only two touch pointers may share a gesture; mouse and pen drags stay independent.
       if (pointers.size && (e.pointerType !== 'touch' || pointers.values().next().value.type !== 'touch')) return;
+      // With the mouse captured a click is a shot: cancelling it here would swallow the mousedown the weapon reads
+      if (e.pointerType === 'mouse' && this.isLocked()) return;
       e.preventDefault();
-      // On foot a click captures the mouse for look, as in a shooter; Esc gives it back (the browser's own rule)
-      if (e.pointerType === 'mouse' && document.pointerLockElement !== canvas && this.canLockPointer()) {
-        try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch { /* A frame without the permission drags instead. */ }
-      }
+      // A click captures the mouse for look, as in a shooter; Esc gives it back (the browser's own rule)
+      if (e.pointerType === 'mouse') this.requestLock();
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
       canvas.setPointerCapture(e.pointerId);
       this.isDragging = true;
-      this.userOrbitTimer = 4.0;
+      this.orbitIdle = 0;
     });
 
     canvas.addEventListener('pointermove', (e) => {
@@ -116,9 +127,9 @@ class CameraSystem {
         }
       } else {
         this.orbitYawOffset -= dx * 0.0065;
-        this.orbitPitchOffset = Math.max(-0.32, Math.min(0.68, this.orbitPitchOffset + dy * 0.005));
+        this.orbitPitchOffset = clampOrbitPitch(this.orbitPitchOffset + dy * 0.005);
       }
-      this.userOrbitTimer = 4.0;
+      this.orbitIdle = 0;
     });
 
     const releasePointer = (id) => {
@@ -139,13 +150,33 @@ class CameraSystem {
     });
 
     document.addEventListener('mousemove', (e) => {
-      if (document.pointerLockElement !== canvas || !this.isPersonView()) return;
+      if (!this.isLocked() || !this.isFollowView()) return;
       // Some browsers report one large jump as the lock starts
       const mx = Math.max(-300, Math.min(300, e.movementX || 0));
-      const my = Math.max(-300, Math.min(300, e.movementY || 0));
+      const my = Math.max(-300, Math.min(300, e.movementY || 0)) * (this.invertY ? -1 : 1);
+      if (!mx && !my) return;
       const k = PERSON_CAMERA.mouse * this.lookSensitivity;
-      this.lookBy(-mx * k, -my * k);
+      if (this.isPersonView()) return this.lookBy(-mx * k, -my * k);
+      // At the wheel, on the bike or flying, the mouse orbits the vehicle
+      this.orbitBy(-mx * k, my * k);
     });
+    document.addEventListener('pointerlockchange', () => {
+      if (this.isLocked()) {
+        this.hadLock = true;
+        this.releasing = false;
+        clearPointers();
+        // A request that lands after a menu or a map opened is given straight back
+        if (!this.canLockPointer()) this.releaseLock();
+        return;
+      }
+      if (!this.hadLock) return;
+      this.hadLock = false;
+      const asked = this.releasing;
+      this.releasing = false;
+      if (!asked && this.canLockPointer()) this.onLockLost();
+    });
+    // Refused (no gesture, or too soon after Esc): the next click asks again, and dragging still looks around
+    document.addEventListener('pointerlockerror', () => { this.releasing = false; });
 
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
@@ -170,14 +201,51 @@ class CameraSystem {
       (this.activePresetId === 'chase' || this.activePresetId === 'pov');
   }
 
+  /** The cameras that follow the player, which are the ones the mouse turns. */
+  isFollowView() {
+    return this.activePresetId === 'chase' || this.activePresetId === 'action' || this.activePresetId === 'pov';
+  }
+
   canLockPointer() {
-    return this.isPersonView() && this.lockAllowed() !== false;
+    return this.isFollowView() && this.lockAllowed() !== false;
+  }
+
+  isLocked() {
+    return typeof document !== 'undefined' && document.pointerLockElement === this.domElement;
+  }
+
+  /** Whether a mouse is in use that would look around once clicked. */
+  needsLock() {
+    return !this.isLocked() && this.canLockPointer() && Boolean(window.matchMedia?.('(pointer: fine)').matches);
+  }
+
+  requestLock() {
+    if (!this.needsLock()) return;
+    try { this.domElement.requestPointerLock?.()?.catch?.(() => {}); } catch { /* A frame without the permission drags instead. */ }
+  }
+
+  releaseLock() {
+    if (!this.isLocked()) return;
+    this.releasing = true;
+    document.exitPointerLock?.();
+  }
+
+  setInvertY(value) {
+    this.invertY = Boolean(value);
+    try { localStorage.setItem(INVERT_KEY, this.invertY ? '1' : '0'); } catch { /* Storage is optional. */ }
   }
 
   /** Turns the on-foot look, in radians (positive yaw left, positive pitch up). */
   lookBy(dYaw, dPitch) {
     turnLook(this.personLook, dYaw, dPitch, this.activePresetId === 'pov' ? 'first' : 'third');
     this.lookIdle = 0;
+  }
+
+  /** Turns the orbit round a vehicle, in radians, and holds off the drift back behind it. */
+  orbitBy(dYaw, dPitch) {
+    this.orbitYawOffset = wrapAngle(this.orbitYawOffset + dYaw);
+    this.orbitPitchOffset = clampOrbitPitch(this.orbitPitchOffset + dPitch);
+    this.orbitIdle = 0;
   }
 
   setLookSensitivity(value) {
@@ -187,7 +255,7 @@ class CameraSystem {
 
   applyGamepadInput(lookX, lookY, zoom, dt) {
     if (!(dt > 0) || !Number.isFinite(dt)) return;
-    if (this.activePresetId !== 'chase' && this.activePresetId !== 'pov') return;
+    if (!this.isFollowView()) return;
     // POV uses the orbit angles, but only chase renders a zoomed camera distance.
     if (this.activePresetId !== 'chase') zoom = 0;
     if (!lookX && !lookY && !zoom) return;
@@ -195,21 +263,23 @@ class CameraSystem {
       // The pad's radial deadzone is already off (gamepad-controls.js); the curve leaves small tilts for fine aim
       const c = lookCurve(lookX, lookY);
       const s = this.lookSensitivity;
-      if (c.x || c.y) this.lookBy(-c.x * PERSON_CAMERA.pad.yaw * s * dt, -c.y * PERSON_CAMERA.pad.pitch * s * dt);
+      const rise = this.invertY ? -c.y : c.y;
+      if (c.x || c.y) this.lookBy(-c.x * PERSON_CAMERA.pad.yaw * s * dt, -rise * PERSON_CAMERA.pad.pitch * s * dt);
       this.zoomMultiplier = Math.max(0.45, Math.min(2.4, this.zoomMultiplier + zoom * 0.9 * dt));
       return;
     }
-    this.orbitYawOffset -= lookX * 2.0 * dt;
-    this.orbitPitchOffset = Math.max(-0.32, Math.min(0.68, this.orbitPitchOffset + lookY * 1.25 * dt));
+    const c = lookCurve(lookX, lookY);
+    const s = this.lookSensitivity;
+    if (c.x || c.y) this.orbitBy(-c.x * 2.6 * s * dt, (this.invertY ? -c.y : c.y) * 1.6 * s * dt);
     this.zoomMultiplier = Math.max(0.45, Math.min(2.4, this.zoomMultiplier + zoom * 0.9 * dt));
-    this.userOrbitTimer = 4.0;
   }
 
   resetOrbit() {
     this.orbitYawOffset = 0;
-    this.orbitPitchOffset = 0.09;
+    this.orbitPitchOffset = VEHICLE_CAMERA.restPitch;
     this.zoomMultiplier = 1;
-    this.userOrbitTimer = 0;
+    this.orbitIdle = VEHICLE_CAMERA.recenterAfter;
+    this._vehicleArm = NaN;
     const entity = this.controllerManager.getActiveEntity();
     if (entity?.type === 'person') {
       this.personLook.yaw = wrapAngle(entity.heading);
@@ -245,14 +315,12 @@ class CameraSystem {
     const desiredPos = this._desiredPos;
     const desiredLook = this._desiredLook;
 
-    if (this.userOrbitTimer > 0 && !this.isDragging) {
-      this.userOrbitTimer = Math.max(0, this.userOrbitTimer - dt);
-    }
-
-    if (!this.isDragging && this.userOrbitTimer <= 0 && Math.abs(entity.speed) > 0.5) {
-      this.orbitYawOffset -= Math.round(this.orbitYawOffset / (Math.PI * 2)) * (Math.PI * 2);
-      this.orbitYawOffset += (0.0 - this.orbitYawOffset) * (1 - Math.exp(-dt * 2.2));
-    }
+    const orbit = stepRecenter(
+      { yaw: this.orbitYawOffset, pitch: this.orbitPitchOffset, idle: this.orbitIdle },
+      dt, { speed: entity.speed, held: this.isDragging });
+    this.orbitYawOffset = orbit.yaw;
+    this.orbitPitchOffset = orbit.pitch;
+    this.orbitIdle = orbit.idle;
 
     // The follow cameras pull back with speed, eased so that they drift back as the entity speeds up (and in as it
     // slows down); speedLag is about how far their former world-space smoothing left them trailing at 60 FPS
@@ -284,9 +352,9 @@ class CameraSystem {
 
         const lookUpBias = entity.type === 'helicopter' ? 0.2 : (entity.type === 'car' ? 0.52 : 1.55);
         desiredLook.set(
-          entity.position.x + Math.sin(entity.heading) * 5.2,
+          entity.position.x + Math.sin(totalYaw) * 5.2,
           entity.position.y + entity.cameraTargetOffset.y + lookUpBias,
-          entity.position.z + Math.cos(entity.heading) * 5.2
+          entity.position.z + Math.cos(totalYaw) * 5.2
         );
         break;
       }
@@ -297,14 +365,14 @@ class CameraSystem {
         const lowY = entity.type === 'helicopter' ? entity.position.y + 1.2 : entity.position.y + 0.92;
 
         desiredPos.set(
-          entity.position.x - Math.sin(entity.heading) * backDist + Math.cos(entity.heading) * sideOffset,
+          entity.position.x - Math.sin(totalYaw) * backDist + Math.cos(totalYaw) * sideOffset,
           Math.max(0.55, lowY),
-          entity.position.z - Math.cos(entity.heading) * backDist - Math.sin(entity.heading) * sideOffset
+          entity.position.z - Math.cos(totalYaw) * backDist - Math.sin(totalYaw) * sideOffset
         );
         desiredLook.set(
-          entity.position.x + Math.sin(entity.heading) * 3.2,
+          entity.position.x + Math.sin(totalYaw) * 3.2,
           entity.position.y + 1.05,
-          entity.position.z + Math.cos(entity.heading) * 3.2
+          entity.position.z + Math.cos(totalYaw) * 3.2
         );
         break;
       }
@@ -459,6 +527,8 @@ class CameraSystem {
       return;
     }
     this.camera.position.copy(this.currentPos);
+    if (!personView && (this.activePresetId === 'chase' || this.activePresetId === 'action')) this.pullInArm(entity, dt);
+    else this._vehicleArm = NaN;
     this.camera.lookAt(this.currentLookAt);
 
     // The direction the screen faces: what WASD and the stick move the body along on foot (controllers.js)
@@ -472,7 +542,22 @@ class CameraSystem {
       this.camera.near = near;
       this.camera.updateProjectionMatrix();
     }
-    if (document.pointerLockElement === this.domElement && !this.canLockPointer()) document.exitPointerLock?.();
+    if (this.isLocked() && !this.canLockPointer()) this.releaseLock();
+  }
+
+  // The vehicle's spring arm, applied after the follow smoothing so easing can never carry the lens into a wall:
+  // the camera slides in along the line from the vehicle, at once, and eases back out.
+  pullInArm(entity, dt) {
+    const from = { x: entity.position.x, y: entity.position.y + entity.cameraTargetOffset.y, z: entity.position.z };
+    const to = this.camera.position;
+    const length = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z);
+    if (!(length > 1e-3)) return;
+    const colliders = this.controllerManager.nearColliders?.(from.x, from.z, length + 2) || [];
+    const free = Math.max(Math.min(VEHICLE_CAMERA.minArm, length), clearLength(colliders, from, to));
+    // Eased as a share of the arm, so an open street is always the full length: a zoom or speed pull-back is never lagged
+    this._vehicleArm = stepArm(this._vehicleArm, free / length, dt);
+    const k = this._vehicleArm;
+    to.set(from.x + (to.x - from.x) * k, from.y + (to.y - from.y) * k, from.z + (to.z - from.z) * k);
   }
 
   // On foot: an over-the-shoulder spring arm in third person, the eyes in first. Writes currentPos and currentLookAt.
@@ -500,7 +585,7 @@ class CameraSystem {
     // Back behind a body that is going somewhere, but only once the player has left the look alone a while, and never
     // swinging round in front of one that runs towards the camera
     this.lookIdle += dt;
-    if (!first && !this.isDragging && this.lookIdle > PERSON_CAMERA.recenterAfter && Math.abs(entity.speed) > 0.5) {
+    if (!first && !this.isDragging && !this.isLocked() && this.lookIdle > PERSON_CAMERA.recenterAfter && Math.abs(entity.speed) > 0.5) {
       const d = wrapAngle(entity.heading - look.yaw);
       if (Math.abs(d) < 1.75) look.yaw = wrapAngle(look.yaw + d * (1 - Math.exp(-PERSON_CAMERA.recenterRate * dt)));
     }
@@ -516,7 +601,10 @@ class CameraSystem {
       pivot.y += (feet.y - pivot.y) * ky;
     }
 
-    const pose = personCameraPose(pivot, look, view, this.zoomMultiplier);
+    // Crouched, the whole rig comes down with the body
+    const low = (entity.crouch || 0) * PERSON_MOVE.crouchDrop;
+    const feetAt = low ? { x: pivot.x, y: pivot.y - low, z: pivot.z } : pivot;
+    const pose = personCameraPose(feetAt, look, view, this.zoomMultiplier);
     let eye = pose.eye;
     let arm = 0;
     if (!first) {

@@ -1,0 +1,40 @@
+/**
+ * Takes a seat by the code a screen shows: POST. Open to somebody without an
+ * account where the host allowed it; the code and the seat's token are then the
+ * whole of what they can reach. Limited per address, wrong codes harder.
+ */
+
+import { z } from "zod";
+import * as http from "../../../../../../lib/party/http";
+import { player } from "../../../../../../lib/party/player";
+import { codeSchema, nicknameSchema } from "../../../../../../lib/party/schema";
+import { joinByCode, matchInfo } from "../../../../../../lib/party/match-store";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+const bodySchema = z.object({ name: nicknameSchema }).strict();
+
+/** Joins a minute from one address: a classroom shares one. */
+const JOINS = 120;
+const MISSES = 20;
+
+export async function POST(
+    request: Request,
+    { params }: { params: Promise<{ code: string }> }
+): Promise<Response> {
+    if (!(await http.addressAllows("join", JOINS))) return http.refuse("limited");
+    const code = codeSchema.safeParse((await params).code);
+    const body = await http.readBody(request, bodySchema);
+    if (!code.success || !body) return http.refuse("invalid");
+    const info = matchInfo(code.data);
+    if (!info) {
+        const allowed = await http.addressAllows("miss", MISSES);
+        return http.refuse(allowed ? "missing" : "limited");
+    }
+    if (!info.guests) {
+        const user = await player(true);
+        if (user instanceof Response) return user;
+    }
+    const joined = joinByCode(code.data, body.name);
+    return typeof joined === "string" ? http.refuse(joined) : http.answer(joined);
+}

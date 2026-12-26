@@ -139,7 +139,11 @@
             "maxMode": {
                 "label": "Most Polar may do without asking",
                 "hint": "Nobody can pick a permission mode above this one.",
-                "modes": { "ask": "Ask", "auto": "Auto", "bypass": "Bypass" }
+                "modes": {
+                    "ask": "Ask",
+                    "auto": "Auto",
+                    "bypass": "Bypass"
+                }
             }
         }
     },
@@ -3269,8 +3273,6 @@
             "home": "Home",
             "tools": "Tools",
             "tasks": "Tasks",
-            "inbox": "Email & SMS",
-            "family": "Family",
             "management": "Management",
             "crm": "CRM",
             "automations": "Automations",
@@ -3278,9 +3280,9 @@
             "games": "Games",
             "translate": "Translate",
             "polar": "Polar",
-            "terminal": "Terminal",
             "hospitality": "Hospitality",
-            "remoteDesktops": "Remote desktops"
+            "remoteDesktops": "Remote desktops",
+            "account": "Account"
         },
         "permissions": {
             "drive": {
@@ -4859,5 +4861,29 @@
         "title": "You are responsible for this instance",
         "body": "Polaris ships with automatic updates and strong defaults, such as two-step sign-in for everyone, and needs nothing from you if you leave them as they are. Polaris keeps fixing vulnerabilities as they are found.",
         "lowering": "Lowering a default - turning off two-step sign-in or updates, or staying on an old version - raises the risk. That risk is yours as the administrator, under this instance's terms."
+    },
+    "accessLimits": {
+        "title": "Limits",
+        "hint": "They reach only what you choose here, even if their role gives them more or nothing. Administrators are never limited.",
+        "all": "No limit",
+        "some": "Only chosen",
+        "none": "Nothing chosen: they reach nothing here.",
+        "search": "Add a site...",
+        "noMatch": "Nothing matches.",
+        "gone": "No longer exists",
+        "remove": "Remove {name}",
+        "save": "Save limit",
+        "discard": "Discard",
+        "failed": "That did not work. Try again.",
+        "modeLabel": "{app} limit",
+        "apps": {
+            "analytics": "Analytics"
+        },
+        "features": {
+            "view": "View",
+            "export": "Export",
+            "edit": "Edit",
+            "manage": "Share and delete"
+        }
     }
 }

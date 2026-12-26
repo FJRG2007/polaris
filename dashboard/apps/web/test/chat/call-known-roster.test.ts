@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { VoicePresence } from "@/lib/chat/meetings";
-import { knownMeeting, noteCallPeople } from "@/app/(app)/chat/call-known-roster";
+import { knownMeeting, noteCaller, noteCallPeople } from "@/app/(app)/chat/call-known-roster";
 
 const person = (name: string): VoicePresence => ({
     id: `seat-${name}`,
@@ -43,5 +43,13 @@ describe("joining a call the page already knows about", () => {
         noteCallPeople("gone", []);
         expect(listed("call-3", "gone")).toBeNull();
         expect(listed("call-3", "never")).toBeNull();
+    });
+});
+
+describe("whoever is ringing", () => {
+    it("is drawn before any read of the conversation, and only once", () => {
+        noteCaller("ring", "call-9", { userId: "user-ana", name: "Ana" });
+        noteCaller("ring", "call-9", { userId: "user-ana", name: "Ana" });
+        expect(listed("call-9", "ring")).toEqual(["ringing:user-ana"]);
     });
 });

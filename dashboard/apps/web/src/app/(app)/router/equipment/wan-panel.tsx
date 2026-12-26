@@ -17,6 +17,8 @@ import { isRosPortName, rosPortEntries, type PortRoles } from "@/lib/router/equi
 import { AdvancedSection } from "./advanced-section";
 import { ReadFailure } from "../read-failure";
 import { usePlanDraft } from "./plan-draft";
+import { useDisplayFormat } from "@/components/display-format";
+import type { Outage } from "@/lib/router/alerts/rules";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { newNetworkId } from "@/lib/router/equipment/networks";
@@ -31,6 +33,7 @@ import {
     distanceOf,
     readWanDraft,
     behindCarrierNat,
+    sharedSubnets,
     wanPlanSchema,
     touchesDhcpClient,
     DEFAULT_PROBES,
@@ -214,7 +217,8 @@ export function WanPanel({
                                 one.addressing === "pppoe" &&
                                 (typed[one.id] || kept.includes(one.id))
                         )
-                        .map((one) => one.id)
+                        .map((one) => one.id),
+                    outages: read.data?.outages ?? []
                 });
                 setTyped({});
                 onApplied?.(parsed.data);
@@ -275,6 +279,11 @@ export function WanPanel({
                     : t("equipment.wanFailoverHint")}
             </p>
             <ReadFailure error={read.error} onRetry={read.reload} />
+            {sharedSubnets(status.wans).map((ports) => (
+                <p key={ports.join()} className="text-xs text-muted-foreground">
+                    {t("equipment.wanSharedSubnet", { ports: ports.join(", ") })}
+                </p>
+            ))}
             {plan === null ? (
                 read.error ? null : (
                     <ui.Skeleton className="h-16 w-full" />
@@ -684,6 +693,7 @@ export function WanPanel({
                     {notice.text}
                 </p>
             ) : null}
+            <Outages outages={read.data?.outages ?? []} lines={saved?.lines ?? []} />
             {dirty ? (
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <span className="text-xs text-muted-foreground">{t("unsaved")}</span>
@@ -707,6 +717,8 @@ export function WanPanel({
 /** A line's state in the router's own terms: in use, waiting its turn, or not answering. */
 function LineBadge({ wan, t }: { wan: RosWan; t: ReturnType<typeof useTranslations> }) {
     const word = wan.status.toLowerCase();
+    if (wan.noInternet)
+        return <ui.Badge variant="danger">{t("equipment.lineNoInternet")}</ui.Badge>;
     return (
         <ui.Badge
             variant={wan.active ? "success" : word.startsWith("searching") ? "warning" : "neutral"}
@@ -719,6 +731,41 @@ function LineBadge({ wan, t }: { wan: RosWan; t: ReturnType<typeof useTranslatio
                     ? t("stopped")
                     : t("equipment.lineStandby")}
         </ui.Badge>
+    );
+}
+
+/** The last times a line was down, newest first. */
+function Outages({
+    outages,
+    lines
+}: {
+    outages: readonly Outage[];
+    lines: readonly RouterWanLine[];
+}) {
+    const t = useTranslations("router");
+    const format = useDisplayFormat();
+    if (outages.length === 0) return null;
+    return (
+        <div className="flex min-w-0 flex-col gap-1">
+            <h4 className="text-xs font-medium">{t("equipment.outagesTitle")}</h4>
+            <ul className="flex min-w-0 flex-col gap-0.5 text-xs text-muted-foreground">
+                {outages.map((one) => {
+                    const name =
+                        lines.find((line) => line.interface === one.line)?.name ?? one.line;
+                    return (
+                        <li key={`${one.line}:${one.from}`} className="break-words">
+                            {one.to === null
+                                ? t("equipment.outageOngoing", { name, from: format.dateTime(one.from) })
+                                : t("equipment.outageEnded", {
+                                      name,
+                                      from: format.dateTime(one.from),
+                                      to: format.dateTime(one.to)
+                                  })}
+                        </li>
+                    );
+                })}
+            </ul>
+        </div>
     );
 }
 

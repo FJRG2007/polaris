@@ -94,7 +94,7 @@ export async function startCallKeys(options: CallKeysOptions): Promise<CallKeys>
 
     const announce = () =>
         room.localParticipant
-            .setAttributes({ [e2ee.CALL_KEY_ATTRIBUTE]: JSON.stringify({ v: 1, pub, epoch: bind?.epoch ?? null }) })
+            .setAttributes({ [e2ee.CALL_KEY_ATTRIBUTE]: JSON.stringify({ v: 2, pub, epoch: bind?.epoch ?? null }) })
             .catch(() => undefined);
 
     function peers(): Map<string, e2ee.CallKeyAnnounce> {
@@ -110,6 +110,16 @@ export async function startCallKeys(options: CallKeysOptions): Promise<CallKeys>
     async function rekey(): Promise<void> {
         const known = peers();
         if (e2ee.keyLeader([self, ...known.keys()]) !== self) return;
+        // Somebody announced another epoch of the conversation's group than the
+        // one read at joining: this group may have moved on since (a message
+        // opened meanwhile), so read it again before wrapping unbound for them.
+        if ([...known.values()].some((said) => said.epoch !== null && said.epoch !== bind?.epoch)) {
+            const fresh = await options.binding().catch(() => null);
+            if (fresh && fresh.epoch !== bind?.epoch) {
+                bind = fresh;
+                await announce();
+            }
+        }
         const current = new Set([...known].map(([identity, said]) => `${identity}|${said.pub}|${said.epoch ?? ""}`));
         if (keyed && !e2ee.membershipChanged(members, current)) return;
         generation += 1;
@@ -124,7 +134,7 @@ export async function startCallKeys(options: CallKeysOptions): Promise<CallKeys>
             [...known].map(async ([identity, said]) => {
                 const shared = bind && said.epoch === bind.epoch ? bind : null;
                 if (!shared) allBound = false;
-                const message = await e2ee.wrapCallKey(key, pair, pub, said.pub, { room: roomName, gen, leader: self, to: identity, bind: shared });
+                const message = await e2ee.wrapCallKey(key, pub, said.pub, { room: roomName, gen, leader: self, to: identity, bind: shared });
                 await room.localParticipant
                     .publishData(encoder.encode(JSON.stringify(message)), {
                         reliable: true,
@@ -156,11 +166,17 @@ export async function startCallKeys(options: CallKeysOptions): Promise<CallKeys>
             return;
         }
         if (message.pub !== announced) return;
-        if (message.epoch !== null && message.epoch !== bind?.epoch) {
-            // The leader is at another epoch of the conversation's group: read
-            // ours again and say it, and the leader wraps again for it.
-            bind = await options.binding().catch(() => null);
-            await announce();
+        // The epoch the leader is at: the one it wrapped under, or, for a key
+        // it wrapped unbound because this browser said an older one, the one
+        // it announced. Either way this browser reads its group again and says
+        // where it is, and the leader wraps again for it, bound.
+        const leaderEpoch = message.epoch ?? peers().get(from.identity)?.epoch ?? null;
+        if (leaderEpoch !== null && leaderEpoch !== bind?.epoch) {
+            const fresh = await options.binding().catch(() => null);
+            if (fresh && fresh.epoch !== bind?.epoch) {
+                bind = fresh;
+                await announce();
+            }
         }
         const key = await e2ee.unwrapCallKey(message, pair, {
             room: roomName,

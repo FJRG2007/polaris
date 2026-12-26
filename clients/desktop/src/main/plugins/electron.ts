@@ -13,7 +13,7 @@ import { judgeViewCall, readViewUrl, resolveViewFile, viewContentType, viewProgr
 import { CHANNELS } from "@/shared/bridge";
 import type { PluginAction, PluginLive } from "@/shared/plugin-protocol";
 import { DeviceActions, heldActionNames, windowsKeyCodes } from "./device-actions";
-import { sendPolarisStep } from "./polaris-steps";
+import { sendPolarisDial, sendPolarisStep } from "./polaris-steps";
 import { openExternal } from "../open-external";
 import { launcherEntries, runLauncherEntry } from "../launcher";
 import { startProgram } from "../launcher-apps";
@@ -284,6 +284,21 @@ async function polarisState(id: string) {
     return { call: voiceStateNow(), games: runningGames(), actions, discord: discordNow().status() };
 }
 
+type DialParams = { setting: string; ticks: number; push?: boolean; };
+
+/**
+ * A knob set to a Polaris device: the device is the one saved in that plugin's
+ * settings, never one the plugin names. Locked, the knob waits for the person,
+ * as a custom action does.
+ */
+async function polarisDial(id: string, { setting, ticks, push }: DialParams) {
+    if (manager?.isLocked()) return { ok: false, message: "Unlock this computer to control devices." };
+    const values = (await manager?.settings(id).catch(() => null)) ?? {};
+    // A later page's knob with no device of its own uses page 1's, as the plugin does.
+    const target = values[setting] || values[setting.split("@")[0]!];
+    return sendPolarisDial(target, ticks, push === true, { server: () => polarisServer(), fetch: (url, init) => session.defaultSession.fetch(url, init) });
+}
+
 /** What a plugin's `polaris.action` names: a call action, a custom action or a launcher entry. */
 async function runActionRef(value: string): Promise<boolean> {
     const ref = readActionRef(value);
@@ -417,6 +432,7 @@ export function startDevicePlugins(showPolaris: (path?: string) => void, games: 
         call: async (id, method, params) => {
             if (method === "settings.get") return manager?.settings(id) ?? null;
             if (method === "polaris.state") return polarisState(id);
+            if (method === "polaris.dial") return polarisDial(id, params as DialParams);
             if (method === "system.launchOfficial") return launchOfficial(id);
             if (method === "discord.state") return discordNow().status();
             if (method === "discord.run") return discordNow().run((params as { action: DiscordAction }).action);
@@ -684,6 +700,7 @@ export function registerPluginIpc(
             if (verdict.kind === "programs") return { ok: true, value: viewPrograms(liveValues.get(parsed.data) ?? null, await runningNow()) };
             if (verdict.method === "settings.get") return { ok: true, value: await running.settings(parsed.data) };
             if (verdict.method === "polaris.state") return { ok: true, value: await polarisState(parsed.data) };
+            if (verdict.method === "polaris.dial") return { ok: true, value: await polarisDial(parsed.data, verdict.params as DialParams) };
             if (verdict.method === "system.launchOfficial") return { ok: true, value: await launchOfficial(parsed.data) };
             if (verdict.method === "discord.state") return { ok: true, value: discordNow().status() };
             if (verdict.method === "discord.run") return { ok: true, value: await discordNow().run(discordActionSchema.parse((verdict.params as { action: unknown }).action)) };

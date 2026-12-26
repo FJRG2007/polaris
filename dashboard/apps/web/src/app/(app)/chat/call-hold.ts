@@ -43,6 +43,13 @@ export interface CallSession {
      * or brought back after a reload - none of those is waiting on anybody.
      */
     readonly placedAt?: number;
+    /**
+     * Still being joined: the seat has been asked for and not given yet. The
+     * room is drawn at once - the reader's own face and whoever is known to be
+     * there - and nothing is opened or connected until the seat exists. See
+     * `call-known-roster`.
+     */
+    readonly pending?: boolean;
 }
 
 export interface CallHold {

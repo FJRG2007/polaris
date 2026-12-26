@@ -336,6 +336,9 @@ function areaOptions(
     ];
 }
 
+/** A picker shortcut, not a target: the place, kept to its lights. */
+const EVERY_LIGHT = "every:light";
+
 /** How many devices a block's areas come to right now, and how many it leaves
  *  out - the same reading the engine makes on each run. */
 export function targetCount(
@@ -424,6 +427,7 @@ export function PlaceTargetField<T extends AreaBlock>({
     };
     const options: SelectOption[] = [
         { value: "", label: t("automations.fields.whereChosen") },
+        ...(value ? [] : [{ value: EVERY_LIGHT, label: t("automations.fields.everyLight") }]),
         ...every.filter(
             (option) => !areas.slice(1).some((ref) => `${ref.kind}:${ref.id}` === option.value)
         )
@@ -465,6 +469,13 @@ export function PlaceTargetField<T extends AreaBlock>({
     };
     const pickFirst = (next: string) => {
         if (!next) return write([], undefined, undefined);
+        // The whole place kept to lights, in one press.
+        if (next === EVERY_LIGHT)
+            return write(
+                [{ kind: "place", id: auto.PLACE_TARGET }],
+                ["light"],
+                block.exclude
+            );
         write([refOf(next), ...areas.slice(1)], block.only, block.exclude);
     };
     const room = auto.LIMITS.targets - areas.length - devicesNamed.length;

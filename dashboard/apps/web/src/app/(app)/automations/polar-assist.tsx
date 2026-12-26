@@ -80,13 +80,16 @@ export function PolarAssist({
 
     const typed = words.trim();
     const draft = (): string => {
-        if (target.kind === "create")
-            return t("polarAssist.draftCreate", {
-                words: typed,
-                shelf: target.orgId
-                    ? t("polarAssist.shelfOrg", { name: target.orgName ?? "", id: target.orgId })
-                    : t("polarAssist.shelfPersonal")
-            });
+        if (target.kind === "create") {
+            const shelf = target.orgId
+                ? t("polarAssist.shelfOrg", { name: target.orgName ?? "", id: target.orgId })
+                : t("polarAssist.shelfPersonal");
+            // A request copied from an earlier one already opens with the line.
+            const lead = t("polarAssist.draftCreate", { words: "", shelf }).trim();
+            let asked = typed;
+            while (asked.startsWith(lead)) asked = asked.slice(lead.length).trim();
+            return t("polarAssist.draftCreate", { words: asked, shelf });
+        }
         if (target.edge)
             return t("polarAssist.draftNodesAt", {
                 words: typed,

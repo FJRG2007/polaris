@@ -20,6 +20,7 @@ import {
 import {
     appIntegrations,
     callControlRoute,
+    supportInviteRoute,
     integrationsView,
     launcherParsersOf,
     recordSearchApps,
@@ -64,6 +65,7 @@ describe("with no app installed", () => {
         expect(detectCommand("/crm acme")).toBeNull();
         expect(launcherParsersOf("clock")).toEqual([]);
         expect(callControlRoute()).toBeNull();
+        expect(supportInviteRoute()).toBeNull();
     });
 });
 
@@ -145,6 +147,7 @@ describe("with the apps installed", () => {
     it("asks for control of a call's shared screen through the app that declares it", () => {
         registerPackageIntegrations();
         expect(callControlRoute()).toBe("/api/apps/remote-desktops/call-control");
+        expect(supportInviteRoute()).toBe("/api/apps/remote-desktops/support/guest");
     });
 });
 
@@ -202,6 +205,10 @@ describe("an app's declaration", () => {
             )?.callControl
         ).toBeUndefined();
         expect(integrationsView("bakery", {}, own, "en-US")?.callControl).toBeUndefined();
+        const invites = (route: string) =>
+            integrationsView("bakery", { supportInvite: { route } }, own, "en-US")?.supportInvite;
+        expect(invites("/api/bakery/control")).toBe("/api/bakery/control");
+        expect(invites("/api/chat/control")).toBeUndefined();
     });
 
     it("is refused whole when malformed, and adds record words only to an app that searches records", () => {
