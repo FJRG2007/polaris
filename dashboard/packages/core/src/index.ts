@@ -103,6 +103,7 @@ export * from "./automation-list-query.js";
 export * from "./automation-schema.js";
 export * from "./solar.js";
 export * from "./automation-graph.js";
+export * from "./automation-transfer.js";
 export * from "./automation-webhook.js";
 export * from "./payload-shape.js";
 export * from "./automation-canvas.js";

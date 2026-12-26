@@ -17,6 +17,9 @@ vi.mock("@/components/access/share-dialog", () => ({ ShareDialog: () => null }))
 vi.mock("next/navigation", () => ({
     useRouter: () => ({ push, refresh: vi.fn(), replace: vi.fn() })
 }));
+vi.mock("@/app/(app)/automations/transfer-actions", () => ({
+    listTemplatesAction: async () => ({ ok: true, templates: [], inOrg: false })
+}));
 vi.mock("@/app/(app)/automations/actions", () => ({
     createAutomationAction: (...args: unknown[]) => createAutomationAction(...args),
     creatableShelvesAction: () => creatableShelvesAction()
@@ -40,7 +43,7 @@ afterEach(cleanup);
 
 describe("the new automation dialog", () => {
     it("lists the templates that fit and starts from the one picked", async () => {
-        render(<CreateDialog onClose={vi.fn()} />, { wrapper: MessagesWrapper });
+        render(<CreateDialog onClose={vi.fn()} onUseTemplate={vi.fn()} />, { wrapper: MessagesWrapper });
         fireEvent.click(await screen.findByText("Notify me when a deploy fails"));
         expect(screen.queryByText("Post in chat when a game server crashes")).toBeNull();
         await waitFor(() => expect(push).toHaveBeenCalledWith("/automations/new-id"));
@@ -71,7 +74,7 @@ describe("the new automation dialog", () => {
             appTemplates: [],
             linkedTemplates: linked
         });
-        render(<CreateDialog onClose={vi.fn()} />, { wrapper: MessagesWrapper });
+        render(<CreateDialog onClose={vi.fn()} onUseTemplate={vi.fn()} />, { wrapper: MessagesWrapper });
         await screen.findByText("Places mirror template");
         screen.getByText("Tell me when the internet comes back");
         fireEvent.change(screen.getByPlaceholderText("Search templates"), {
@@ -95,7 +98,7 @@ describe("the new automation dialog", () => {
                 { key: "home.b", app: "home", name: "B", description: "b", href: "/b" }
             ]
         });
-        render(<CreateDialog onClose={vi.fn()} />, { wrapper: MessagesWrapper });
+        render(<CreateDialog onClose={vi.fn()} onUseTemplate={vi.fn()} />, { wrapper: MessagesWrapper });
         await screen.findByText("Tell me when the internet comes back");
         fireEvent.change(screen.getByPlaceholderText("Search templates"), {
             target: { value: "zzz" }
@@ -104,7 +107,7 @@ describe("the new automation dialog", () => {
     });
 
     it("starts blank without asking for a name or a shelf", async () => {
-        render(<CreateDialog onClose={vi.fn()} />, { wrapper: MessagesWrapper });
+        render(<CreateDialog onClose={vi.fn()} onUseTemplate={vi.fn()} />, { wrapper: MessagesWrapper });
         await screen.findByText("Tell me when the internet comes back");
         expect(screen.queryByText("Belongs to")).toBeNull();
         fireEvent.click(screen.getByText("Start blank"));
@@ -120,7 +123,7 @@ describe("the new automation dialog", () => {
             ok: false,
             error: "This shelf has reached its limit."
         });
-        render(<CreateDialog onClose={vi.fn()} />, { wrapper: MessagesWrapper });
+        render(<CreateDialog onClose={vi.fn()} onUseTemplate={vi.fn()} />, { wrapper: MessagesWrapper });
         fireEvent.click(screen.getByText("Start blank"));
         expect((await screen.findByRole("alert")).textContent).toContain("reached its limit");
         expect(push).not.toHaveBeenCalled();

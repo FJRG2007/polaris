@@ -1580,5 +1580,56 @@
         "findPeople": "Find people or teams",
         "removePerson": "Remove {name}",
         "shared": "{count, plural, one {# automation shared} other {# automations shared}}"
+    },
+    "transfer": {
+        "import": "Import",
+        "dropFile": "Choose or drop a JSON file",
+        "importTitle": "Import automations",
+        "importHint": "Imported automations arrive as drafts, switched off.",
+        "source": "Where from",
+        "sources": {
+            "file": "A file",
+            "text": "Pasted JSON",
+            "url": "A web address"
+        },
+        "preview": "Preview",
+        "importCount": "Import {count}",
+        "imported": "{count, plural, one {# automation imported} other {# automations imported}}",
+        "importedSome": "{count} imported. Unreadable: {names}",
+        "unreadable": "Cannot be read: {where}",
+        "unknownSteps": "Steps this server does not have: {names}",
+        "problems": "{count, plural, one {# thing to fix} other {# things to fix}} before publishing",
+        "secretFor": "Secret for {name}",
+        "secretUnnamed": "a step",
+        "secretLater": "Choose later",
+        "export": "Export",
+        "exportEach": "One file each",
+        "saveTemplate": "Save as template",
+        "templateHint": "Secrets are never included.",
+        "templateSaved": "Template saved",
+        "visibility": "Who can use it",
+        "visibilities": {
+            "private": "Only you",
+            "org": "Your organization",
+            "link": "Anyone with the link"
+        },
+        "link": "Link",
+        "copy": "Copy",
+        "copied": "Copied",
+        "copyLink": "Copy link",
+        "close": "Close",
+        "save": "Save",
+        "saved": "Saved templates",
+        "use": "Use",
+        "download": "Download",
+        "tooMany": "Too many imports. Wait a few minutes.",
+        "unreachable": "That address did not give a file. It must be public.",
+        "refused": {
+            "tooLarge": "The file is over 2 MB.",
+            "notJson": "That is not JSON.",
+            "notAutomations": "That is not a Polaris automations file.",
+            "newerVersion": "Made by a newer Polaris. Update first.",
+            "invalid": "The file is damaged."
+        }
     }
 }

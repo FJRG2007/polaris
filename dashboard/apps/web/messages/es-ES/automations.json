@@ -1580,5 +1580,56 @@
         "findPeople": "Buscar personas o equipos",
         "removePerson": "Quitar a {name}",
         "shared": "{count, plural, one {# automatización compartida} other {# automatizaciones compartidas}}"
+    },
+    "transfer": {
+        "import": "Importar",
+        "dropFile": "Elige o suelta un archivo JSON",
+        "importTitle": "Importar",
+        "importHint": "Las importadas llegan como borrador, apagadas.",
+        "source": "Desde",
+        "sources": {
+            "file": "Archivo",
+            "text": "JSON pegado",
+            "url": "Una dirección web"
+        },
+        "preview": "Revisar",
+        "importCount": "Importar {count}",
+        "imported": "{count, plural, one {# automatización importada} other {# automatizaciones importadas}}",
+        "importedSome": "{count} importadas. Ilegibles: {names}",
+        "unreadable": "No se puede leer: {where}",
+        "unknownSteps": "Pasos que este servidor no tiene: {names}",
+        "problems": "{count, plural, one {# cosa que arreglar} other {# cosas que arreglar}} antes de publicar",
+        "secretFor": "Secreto para {name}",
+        "secretUnnamed": "un paso",
+        "secretLater": "Elegir luego",
+        "export": "Exportar",
+        "exportEach": "Por separado",
+        "saveTemplate": "Hacer plantilla",
+        "templateHint": "Los secretos nunca se incluyen.",
+        "templateSaved": "Plantilla guardada",
+        "visibility": "Quién puede usarla",
+        "visibilities": {
+            "private": "Solo tú",
+            "org": "Tu organización",
+            "link": "Quien tenga el enlace"
+        },
+        "link": "Enlace",
+        "copy": "Copiar",
+        "copied": "Copiado",
+        "copyLink": "Copiar URL",
+        "close": "Cerrar",
+        "save": "Guardar",
+        "saved": "Mis plantillas",
+        "use": "Usar",
+        "download": "Descargar",
+        "tooMany": "Demasiadas importaciones. Espera unos minutos.",
+        "unreachable": "Esa dirección no dio un archivo. Debe ser pública.",
+        "refused": {
+            "tooLarge": "El archivo pasa de 2 MB.",
+            "notJson": "Eso no es JSON.",
+            "notAutomations": "No es un archivo de automatizaciones de Polaris.",
+            "newerVersion": "Hecho con un Polaris más nuevo. Actualiza antes.",
+            "invalid": "El archivo está dañado."
+        }
     }
 }

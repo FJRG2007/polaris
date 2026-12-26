@@ -7,6 +7,7 @@ import { findApp } from "@/lib/apps/catalog";
 import { useRouter } from "next/navigation";
 import { PolarAssist } from "./polar-assist";
 import { useCachedAction } from "./shared";
+import { SavedTemplates } from "./transfer-dialogs";
 import { filterGallery, galleryCards } from "./gallery";
 import { useState, useTransition, type ReactNode } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -36,7 +37,14 @@ const TEMPLATE_ICONS: Record<core.BuiltInTemplate, LucideIcon> = {
  * from a template whose apps are here. Somebody who can also add to an
  * organization picks where it belongs.
  */
-export function CreateDialog({ onClose }: { onClose: () => void }) {
+export function CreateDialog({
+    onClose,
+    onUseTemplate
+}: {
+    onClose: () => void;
+    /** A saved template was picked: its file is imported. */
+    onUseTemplate: (text: string) => void;
+}) {
     const t = useTranslations("automations");
     const router = useRouter();
     const [orgId, setOrgId] = useState<string>("personal");
@@ -178,6 +186,7 @@ export function CreateDialog({ onClose }: { onClose: () => void }) {
                         )}
                     </section>
                 )}
+                <SavedTemplates onUse={onUseTemplate} />
                 {error ? (
                     <p role="alert" className="text-sm text-danger">
                         {error}
