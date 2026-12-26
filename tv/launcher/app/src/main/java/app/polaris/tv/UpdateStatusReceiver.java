@@ -25,6 +25,14 @@ public final class UpdateStatusReceiver extends BroadcastReceiver {
             CatalogInstall.onStatus(app, addon, status, intent);
             return;
         }
+        if (intent.getBooleanExtra(SelfUpdateRun.EXTRA_AUTOMATIC, false) && status != SelfUpdate.STATUS_SUCCESS) {
+            // Nobody asked for this one, so no dialog and no message over whatever they are doing: the session is
+            // dropped and Home offers the install.
+            if (status == SelfUpdate.STATUS_PENDING_USER_ACTION) abandon(app, intent);
+            SelfUpdateRun.hold(app);
+            AutoUpdate.changed();
+            return;
+        }
         if (status == SelfUpdate.STATUS_PENDING_USER_ACTION) {
             Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
             if (confirm != null) {
@@ -43,18 +51,34 @@ public final class UpdateStatusReceiver extends BroadcastReceiver {
             Toast.makeText(app, app.getString(R.string.update_failed, why), Toast.LENGTH_LONG).show();
         }
         boolean installed = status == SelfUpdate.STATUS_SUCCESS;
+        AutoUpdate.changed();
         if (requestId == null && !installed) return;
         int reported = status;
         PendingResult pending = goAsync();
         new Thread(() -> {
             try {
                 if (installed) SelfUpdateRun.discardDownload(app);
-                if (requestId == null) return;
-                SelfUpdate update = SelfUpdateRun.of(app);
-                if (update != null) update.onStatus(requestId, reported);
+                if (requestId != null) {
+                    SelfUpdate update = SelfUpdateRun.of(app);
+                    if (update != null) update.onStatus(requestId, reported);
+                }
+                // The state poll carries this build's version, so Account > TV shows it without waiting for Home.
+                PolarisLink link = installed ? PolarisLink.load(app) : null;
+                if (link != null) link.state();
+            } catch (java.io.IOException later) {
+                // Reported on the next poll instead.
             } finally {
                 pending.finish();
             }
         }, "polaris-update-status").start();
+    }
+
+    private static void abandon(Context context, Intent intent) {
+        int session = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1);
+        try {
+            context.getPackageManager().getPackageInstaller().abandonSession(session);
+        } catch (RuntimeException gone) {
+            // Already closed by the system.
+        }
     }
 }

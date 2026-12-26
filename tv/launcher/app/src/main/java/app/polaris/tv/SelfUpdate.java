@@ -9,6 +9,7 @@ import java.io.OutputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Locale;
+import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
 
 /**
@@ -175,7 +176,9 @@ final class SelfUpdate {
         /** The instance could not fetch or check the release. */
         FAILED,
         /** Handed to the system installer; the result arrives through {@link #onStatus}. */
-        INSTALLING
+        INSTALLING,
+        /** Downloaded and verified; waits for a moment that interrupts nobody. */
+        READY
     }
 
     /** Why an update did not finish. The sentence is what the instance is told; the TV shows its own words. */
@@ -229,6 +232,7 @@ final class SelfUpdate {
     private final Clock clock;
     private final String installedName;
     private final long installedCode;
+    private BooleanSupplier mayInstall = () -> true;
 
     SelfUpdate(Net net, Installer installer, Clock clock, String installedName, long installedCode) {
         this.net = net;
@@ -236,6 +240,12 @@ final class SelfUpdate {
         this.clock = clock;
         this.installedName = installedName;
         this.installedCode = installedCode;
+    }
+
+    /** Asked once the download is verified, right before the install. */
+    SelfUpdate installWhen(BooleanSupplier gate) {
+        mayInstall = gate;
+        return this;
     }
 
     /**
@@ -322,6 +332,7 @@ final class SelfUpdate {
             file.delete();
             return fail(requestId, Outcome.REFUSED, release, Failure.NOT_NEWER);
         }
+        if (!mayInstall.getAsBoolean()) return new Result(Outcome.READY, release, null);
         // Before the commit: a silent install replaces this process, and no report after it would be sent.
         if (requestId != null) report(requestId, INSTALLING, null);
         try {

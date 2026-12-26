@@ -32,6 +32,8 @@ import {
     TimeSeriesChart,
     cn
 } from "@polaris/ui";
+import { AnalyticsSection } from "./analytics-section";
+import { ClientMark, DeviceMark, screenKind } from "./client-mark";
 import { LabCard } from "./lab-card";
 import * as core from "@polaris/core";
 import * as polls from "./analytics-polls";
@@ -72,8 +74,18 @@ export function RowLabel({
     if (dimension === "channel" && (CHANNEL_SLUGS as readonly string[]).includes(value)) {
         return <>{t(`channels.${value as (typeof CHANNEL_SLUGS)[number]}`)}</>;
     }
-    if (dimension === "device" && (core.DEVICE_KINDS as readonly string[]).includes(value)) {
-        return <>{t(`devices.${value as core.DeviceKind}`)}</>;
+    if (dimension === "browser" || dimension === "browserVersion") {
+        return <Marked mark={<ClientMark type="browser" value={value} />}>{rowLabel(dimension, value)}</Marked>;
+    }
+    if (dimension === "os" || dimension === "osVersion") {
+        return <Marked mark={<ClientMark type="os" value={value} />}>{rowLabel(dimension, value)}</Marked>;
+    }
+    if (dimension === "device") {
+        const known = (core.DEVICE_KINDS as readonly string[]).includes(value);
+        return <Marked mark={<DeviceMark device={value} />}>{known ? t(`devices.${value as core.DeviceKind}`) : rowLabel(dimension, value)}</Marked>;
+    }
+    if (dimension === "screen") {
+        return <Marked mark={<DeviceMark device={screenKind(value)} />}>{rowLabel(dimension, value)}</Marked>;
     }
     if (dimension !== "country") return <>{rowLabel(dimension, value)}</>;
     return (
@@ -81,6 +93,16 @@ export function RowLabel({
             <CountryFlag code={value} eager={eager} className="me-1.5 align-middle" />
             {core.countryName(value)}
         </>
+    );
+}
+
+/** A logo beside a name: the name truncates, the logo never shrinks. */
+function Marked({ mark, children }: { mark: React.ReactNode; children: React.ReactNode }) {
+    return (
+        <span className="inline-flex min-w-0 max-w-full items-center gap-2 align-middle">
+            {mark}
+            <span className="min-w-0 truncate">{children}</span>
+        </span>
     );
 }
 
@@ -357,7 +379,9 @@ function RankCard({
 export function PagesSection(props: PanelProps) {
     const t = useTranslations("analytics");
     return (
-        <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+        <div className="flex flex-col gap-6">
+            <AnalyticsSection title={t("groups.pagesAndVisitors")}>
+                <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
             <RankCard
                 props={props}
                 title={t("breakdowns.pages")}
@@ -379,15 +403,15 @@ export function PagesSection(props: PanelProps) {
                     { value: "screen", label: t("breakdowns.screens"), empty: t("breakdowns.noScreens") }
                 ]}
             />
-            <div className="min-w-0 xl:col-span-2">
+                </div>
+            </AnalyticsSection>
+            <AnalyticsSection title={t("groups.performance")}>
                 <VitalsCard {...props} />
-            </div>
-            <div className="min-w-0 xl:col-span-2">
                 <LabCard scope={props.scope} siteId={props.siteId} canEdit={props.data.level !== "view"} />
-            </div>
-            <div className="min-w-0 xl:col-span-2">
+            </AnalyticsSection>
+            <AnalyticsSection title={t("groups.engagement")}>
                 <EngagementCard {...props} />
-            </div>
+            </AnalyticsSection>
         </div>
     );
 }
@@ -395,6 +419,7 @@ export function PagesSection(props: PanelProps) {
 export function SourcesSection(props: PanelProps) {
     const t = useTranslations("analytics");
     return (
+        <AnalyticsSection title={t("groups.sources")}>
         <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
             <RankCard
                 props={props}
@@ -412,6 +437,7 @@ export function SourcesSection(props: PanelProps) {
                 ]}
             />
         </div>
+        </AnalyticsSection>
     );
 }
 
@@ -420,7 +446,8 @@ export function GeographySection(props: PanelProps) {
     // Every country fits in one page, so the map is colored from the whole list.
     const countries = useRanked(props, "country", 200);
     return (
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-6">
+            <AnalyticsSection title={t("groups.map")}>
             <Card className="min-w-0">
                 <CardHeader className="pb-2">
                     <CardTitle className="flex items-center gap-2 text-sm">
@@ -432,6 +459,8 @@ export function GeographySection(props: PanelProps) {
                     <WorldMap rows={countries.rows} unavailable={countries.meta?.unavailable ?? false} />
                 </CardBody>
             </Card>
+            </AnalyticsSection>
+            <AnalyticsSection title={t("groups.places")}>
             <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
                 <RankCard
                     props={props}
@@ -443,10 +472,11 @@ export function GeographySection(props: PanelProps) {
                     title={t("breakdowns.languages")}
                     choices={[{ value: "language", label: t("breakdowns.languages"), empty: t("breakdowns.nothing") }]}
                 />
-                <div className="min-w-0 xl:col-span-2">
-                    <PeakHoursCard {...props} />
-                </div>
             </div>
+            </AnalyticsSection>
+            <AnalyticsSection title={t("groups.timing")}>
+                <PeakHoursCard {...props} />
+            </AnalyticsSection>
         </div>
     );
 }
@@ -567,8 +597,9 @@ export function RealtimeSection(props: PanelProps) {
     ];
 
     return (
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-6">
             <Failure message={error} />
+            <AnalyticsSection title={t("groups.now")}>
             {/* Three small numbers side by side even on a phone: stacked, they
                 pushed the chart a screen down. The labels wrap rather than cut. */}
             <div className="grid grid-cols-3 gap-2 sm:gap-3">
@@ -608,6 +639,8 @@ export function RealtimeSection(props: PanelProps) {
                     )}
                 </CardBody>
             </Card>
+            </AnalyticsSection>
+            <AnalyticsSection title={t("groups.liveActivity")}>
             <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
                 <Card className="min-w-0">
                     <CardHeader className="pb-2">
@@ -643,8 +676,9 @@ export function RealtimeSection(props: PanelProps) {
                                                 ? t("realtime.event", { name: entry.name ?? "" })
                                                 : entry.path}
                                         </button>
-                                        <span className="hidden min-w-0 max-w-[8rem] shrink truncate text-xs text-muted-foreground sm:inline">
-                                            {entry.browser ?? ""}
+                                        <span className="hidden min-w-0 max-w-[8rem] shrink items-center gap-1.5 text-xs text-muted-foreground sm:flex" title={entry.browser ?? undefined}>
+                                            {entry.browser ? <ClientMark type="browser" value={entry.browser} /> : null}
+                                            <span className="min-w-0 truncate">{entry.browser ?? ""}</span>
                                         </span>
                                     </li>
                                 ))}
@@ -661,10 +695,13 @@ export function RealtimeSection(props: PanelProps) {
                     </CardBody>
                 </Card>
             </div>
+            </AnalyticsSection>
+            <AnalyticsSection title={t("groups.topNow")}>
             <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
                 <TopCard title={t("breakdowns.pages")} rows={answer?.pages ?? null} dimension="path" empty={t("realtime.none")} />
                 <TopCard title={t("breakdowns.referrers")} rows={answer?.referrers ?? null} dimension="referrer" empty={t("breakdowns.nowhere")} />
             </div>
+            </AnalyticsSection>
         </div>
     );
 }
