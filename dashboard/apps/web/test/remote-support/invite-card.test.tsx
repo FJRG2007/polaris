@@ -22,7 +22,12 @@ async function show(url: string, route: string | null) {
     await act(async () => {
         render(
             <MessagesWrapper>
-                <InviteCard downloads={Promise.resolve([])} os="windows" releases="https://example.com/releases" route={route} />
+                <InviteCard
+                    downloads={Promise.resolve([])}
+                    os="windows"
+                    releases="https://example.com/releases"
+                    route={route}
+                />
             </MessagesWrapper>
         );
     });

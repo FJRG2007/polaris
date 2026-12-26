@@ -82,7 +82,20 @@ async function joined(hostSecret = code.secret) {
         }
     };
     const json = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
-    return { session, socket, say, sent, phases, videos, control, cipher: () => cipher!, binaries, fromHost, json, tick };
+    return {
+        session,
+        socket,
+        say,
+        sent,
+        phases,
+        videos,
+        control,
+        cipher: () => cipher!,
+        binaries,
+        fromHost,
+        json,
+        tick
+    };
 }
 
 const video = (size: number, keyframe: boolean) =>
@@ -100,7 +113,13 @@ describe("the viewer's end", () => {
             SUPPORT_CHANNELS.control,
             h.json({
                 type: "permissions",
-                permissions: { view: true, control: true, clipboard: false, files: false, audio: false }
+                permissions: {
+                    view: true,
+                    control: true,
+                    clipboard: false,
+                    files: false,
+                    audio: false
+                }
             })
         );
         expect(h.control).toEqual([true]);

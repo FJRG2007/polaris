@@ -47,7 +47,10 @@ export type ViewerPhase = "waiting" | "connecting" | "asking" | "live" | "ended"
 /** Why it ended. `lost` is a socket that closed without a word. */
 export type ViewerEnd = SupportEndReason | "lost";
 
-export type SupportDisplayInfo = Extract<SupportControlMessage, { type: "displays" }>["displays"][number];
+export type SupportDisplayInfo = Extract<
+    SupportControlMessage,
+    { type: "displays" }
+>["displays"][number];
 export type VideoFormat = Extract<SupportControlMessage, { type: "video-format" }>;
 
 export interface ViewerEvents {
@@ -122,7 +125,9 @@ export function startViewerSession(options: ViewerOptions): ViewerSession {
         clearInterval(ping);
         if (say) {
             try {
-                socket.send(JSON.stringify({ type: "bye", reason: why === "lost" ? "stopped" : why }));
+                socket.send(
+                    JSON.stringify({ type: "bye", reason: why === "lost" ? "stopped" : why })
+                );
             } catch {
                 // The socket is going anyway.
             }
@@ -136,7 +141,10 @@ export function startViewerSession(options: ViewerOptions): ViewerSession {
         }
     }
 
-    function seal(channel: typeof SUPPORT_CHANNELS.control | typeof SUPPORT_CHANNELS.input, value: unknown): void {
+    function seal(
+        channel: typeof SUPPORT_CHANNELS.control | typeof SUPPORT_CHANNELS.input,
+        value: unknown
+    ): void {
         const held = cipher;
         if (!held || phase !== "live") return;
         outgoing = outgoing
@@ -246,7 +254,9 @@ export function startViewerSession(options: ViewerOptions): ViewerSession {
         const data = event.data;
         incoming = incoming
             .then(() =>
-                typeof data === "string" ? onText(data) : onBinary(new Uint8Array(data as ArrayBuffer))
+                typeof data === "string"
+                    ? onText(data)
+                    : onBinary(new Uint8Array(data as ArrayBuffer))
             )
             .catch(() => finish("protocol"));
     };

@@ -140,7 +140,9 @@ export function SupportView({ ticket, code, binding, waiting, onClose }: Support
 
     const at = (event: { clientX: number; clientY: number }) => {
         const node = canvas.current;
-        return node ? pointOnPicture(event.clientX, event.clientY, node.getBoundingClientRect(), node) : null;
+        return node
+            ? pointOnPicture(event.clientX, event.clientY, node.getBoundingClientRect(), node)
+            : null;
     };
 
     const name = peer || t("help.view.other");
@@ -182,10 +184,16 @@ export function SupportView({ ticket, code, binding, waiting, onClose }: Support
                     }}
                 >
                     <X className="size-4 shrink-0" aria-hidden />
-                    {phase === "ended" ? t("help.view.back") : phase === "live" ? t("help.view.end") : t("help.view.cancel")}
+                    {phase === "ended"
+                        ? t("help.view.back")
+                        : phase === "live"
+                          ? t("help.view.end")
+                          : t("help.view.cancel")}
                 </Button>
             </div>
-            {undecodable ? <p className="text-sm text-danger">{t("help.view.undecodable")}</p> : null}
+            {undecodable ? (
+                <p className="text-sm text-danger">{t("help.view.undecodable")}</p>
+            ) : null}
             {phase === "waiting" ? waiting : null}
             <canvas
                 ref={canvas}

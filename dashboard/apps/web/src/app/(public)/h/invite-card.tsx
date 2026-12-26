@@ -4,7 +4,11 @@ import { z } from "zod";
 import { Suspense, use, useEffect, useState } from "react";
 import { Button, CopyButton, Input, Skeleton } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { formatSupportCode, parseSupportCode, type SupportCode } from "@polaris/core/support-protocol";
+import {
+    formatSupportCode,
+    parseSupportCode,
+    type SupportCode
+} from "@polaris/core/support-protocol";
 import {
     codeFromHash,
     helpDeepLink,
@@ -23,9 +27,16 @@ const inviteSchema = z.object({
 });
 
 /** `checking` while asking; `none` when the link carries no invite; `gone` once it is used or expired. */
-type Invite = { state: "checking" | "none" | "gone" | "unreachable" } | { state: "live"; name: string };
+type Invite =
+    { state: "checking" | "none" | "gone" | "unreachable" } | { state: "live"; name: string };
 
-function Downloads({ downloads, releases }: { downloads: Promise<InviteDownload[]>; releases: string }) {
+function Downloads({
+    downloads,
+    releases
+}: {
+    downloads: Promise<InviteDownload[]>;
+    releases: string;
+}) {
     const t = useTranslations("publicPages");
     const files = use(downloads);
     return (
@@ -35,7 +46,12 @@ function Downloads({ downloads, releases }: { downloads: Promise<InviteDownload[
                     <a href={file.url}>{t(`help.download.${file.key}`)}</a>
                 </Button>
             ))}
-            <a className="text-sm text-muted-foreground underline" href={releases} target="_blank" rel="noreferrer noopener">
+            <a
+                className="text-sm text-muted-foreground underline"
+                href={releases}
+                target="_blank"
+                rel="noreferrer noopener"
+            >
                 {t("help.download.all")}
             </a>
         </div>
@@ -112,7 +128,9 @@ export function InviteCard({
                     <Skeleton className="h-8 w-64 max-w-full" />
                 ) : (
                     <h1 className="text-2xl font-semibold break-words">
-                        {invite.state === "live" ? t("help.from", { name: invite.name }) : t("help.title")}
+                        {invite.state === "live"
+                            ? t("help.from", { name: invite.name })
+                            : t("help.title")}
                     </h1>
                 )}
                 <p className="text-muted-foreground">{t("help.lead", { host })}</p>
@@ -126,7 +144,11 @@ export function InviteCard({
             <ol className="flex list-decimal flex-col gap-5 ps-5">
                 <li className="space-y-2">
                     <p>{t("help.step.install")}</p>
-                    {os === "other" ? <p className="text-sm text-muted-foreground">{t("help.step.computerOnly")}</p> : null}
+                    {os === "other" ? (
+                        <p className="text-sm text-muted-foreground">
+                            {t("help.step.computerOnly")}
+                        </p>
+                    ) : null}
                     <Suspense fallback={<Skeleton className="h-9 w-48 max-w-full" />}>
                         <Downloads downloads={downloads} releases={releases} />
                     </Suspense>
@@ -141,7 +163,13 @@ export function InviteCard({
                     ) : (
                         <label className="flex max-w-xs flex-col gap-1 text-sm">
                             {t("help.codeLabel")}
-                            <Input value={typed} onChange={(event) => setTyped(event.target.value)} inputMode="numeric" autoComplete="off" placeholder="123 456 789" />
+                            <Input
+                                value={typed}
+                                onChange={(event) => setTyped(event.target.value)}
+                                inputMode="numeric"
+                                autoComplete="off"
+                                placeholder="123 456 789"
+                            />
                         </label>
                     )}
                     {origin.startsWith("http:") ? (

@@ -278,7 +278,12 @@ export function CallControlProvider({ call, children }: { call: CallState; child
             };
             stopBeingControlled();
             const granted = await post<{
-                code: { sessionId: string; rendezvous: string; ticket: SupportTicket; binding?: string };
+                code: {
+                    sessionId: string;
+                    rendezvous: string;
+                    ticket: SupportTicket;
+                    binding?: string;
+                };
             }>({ op: "grant" }).catch(() => null);
             if (!granted) return refuse(t("control.failed"));
             if (!granted.ok) return refuse(granted.error);

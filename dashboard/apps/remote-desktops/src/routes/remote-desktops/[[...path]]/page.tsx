@@ -32,14 +32,22 @@ async function helpAccess(user: Awaited<ReturnType<typeof host.session.requireUs
     return !on ? ("off" as const) : !may ? ("notHelper" as const) : ("ok" as const);
 }
 
-export default async function RemoteDesktopsPage({ params }: { params: Promise<Record<string, string | string[]>> }) {
-    const [user, raw] = await Promise.all([host.session.requirePermission(own("remote-desktops.use")), params.then((all) => all.path)]);
+export default async function RemoteDesktopsPage({
+    params
+}: {
+    params: Promise<Record<string, string | string[]>>;
+}) {
+    const [user, raw] = await Promise.all([
+        host.session.requirePermission(own("remote-desktops.use")),
+        params.then((all) => all.path)
+    ]);
     const path = raw === undefined ? [] : Array.isArray(raw) ? raw : [raw];
     if (path.length === 0) {
         const [shelf, support] = await Promise.all([currentShelf(user), helpAccess(user)]);
         return <ComputersScreen manager={shelf.manager} help={support} />;
     }
-    if (path.length === 2 && path[0] === "connect" && UUID.test(path[1] ?? "")) return <SessionScreen computerId={path[1]!} />;
+    if (path.length === 2 && path[0] === "connect" && UUID.test(path[1] ?? ""))
+        return <SessionScreen computerId={path[1]!} />;
     if (path.length === 1 && path[0] === "help") {
         const access = await helpAccess(user);
         return access === "ok" ? <HelpScreen /> : <HelpUnavailable reason={access} />;

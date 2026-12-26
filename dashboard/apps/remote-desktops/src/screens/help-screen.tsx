@@ -131,15 +131,26 @@ export function HelpScreen() {
                             <section className="flex flex-col items-start gap-3 rounded-lg border border-border p-4">
                                 <p className="text-sm">{t("help.code.send")}</p>
                                 <div className="flex max-w-full flex-wrap items-center gap-2">
-                                    <p className="font-mono text-4xl tracking-wider sm:text-5xl">{shown}</p>
+                                    <p className="font-mono text-4xl tracking-wider sm:text-5xl">
+                                        {shown}
+                                    </p>
                                     <CopyButton value={shown} label={t("help.code.copyCode")} />
                                 </div>
                                 <div className="flex w-full min-w-0 items-center gap-2">
-                                    <Link2 className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                                    <p className="min-w-0 truncate text-sm" title={running.shared.link}>
+                                    <Link2
+                                        className="size-4 shrink-0 text-muted-foreground"
+                                        aria-hidden
+                                    />
+                                    <p
+                                        className="min-w-0 truncate text-sm"
+                                        title={running.shared.link}
+                                    >
                                         {running.shared.link}
                                     </p>
-                                    <CopyButton value={running.shared.link} label={t("help.code.copyLink")} />
+                                    <CopyButton
+                                        value={running.shared.link}
+                                        label={t("help.code.copyLink")}
+                                    />
                                 </div>
                                 <Countdown
                                     until={running.shared.expiresAt}
@@ -173,7 +184,9 @@ export function HelpScreen() {
                 <section className="flex min-w-0 flex-col items-start gap-3 rounded-lg border border-border p-4">
                     <h2 className="text-sm font-medium">{t("help.invite.title")}</h2>
                     <p className="text-sm text-muted-foreground">{t("help.invite.body")}</p>
-                    {appUrl.startsWith("http:") ? <p className="text-sm">{t("help.invite.insecure")}</p> : null}
+                    {appUrl.startsWith("http:") ? (
+                        <p className="text-sm">{t("help.invite.insecure")}</p>
+                    ) : null}
                     <Button onClick={() => void create()} disabled={busy !== null}>
                         <LifeBuoy className="size-4 shrink-0" aria-hidden />
                         {busy === "create" ? t("help.invite.creating") : t("help.invite.create")}
@@ -196,7 +209,11 @@ export function HelpScreen() {
                             placeholder="123 456 789"
                         />
                     </label>
-                    <Button type="submit" variant="outline" aria-disabled={!parsed || busy !== null}>
+                    <Button
+                        type="submit"
+                        variant="outline"
+                        aria-disabled={!parsed || busy !== null}
+                    >
                         {busy === "join" ? t("help.join.connecting") : t("help.join.submit")}
                     </Button>
                 </form>
