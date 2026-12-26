@@ -11,6 +11,8 @@ import { resolveSession } from "@/lib/session";
 import { CONNECTION_PROVIDERS } from "@polaris/core";
 import { MAX_DEVICE_ACCOUNTS, deviceAccountRoom, listDeviceAccounts } from "@polaris/auth";
 import { safeRedirect } from "./post-login-target";
+import { withReturn } from "@/lib/safe-redirect";
+import { guardSession } from "@/lib/session-guard";
 import { LoginForm, type SignInProvider } from "./login-form";
 import { passwordLockEnabled, sealedChatServed } from "@/lib/chat/e2ee/flag";
 import { connectionSignInOffered } from "@/lib/connections/oauth";
@@ -156,9 +158,25 @@ export default async function LoginPage({
     // Unless they asked to add another account: then this screen is exactly
     // what they came for, and the account they are signed in to stays signed in.
     const adding = params.add === "1";
-    const session = await resolveSession().catch(() => null);
+    let session = await resolveSession().catch(() => null);
+    // The session being turned away here, when there is one.
+    let refused: string | null = null;
     if (session && !adding) {
-        redirect(safeRedirect(typeof params.redirect === "string" ? params.redirect : null));
+        const back = safeRedirect(typeof params.redirect === "string" ? params.redirect : null);
+        // Asked of the guard, not only of the cookie: sending a session it
+        // refuses back into the app sends it straight back here, for ever.
+        const verdict = await guardSession({
+            userId: session.id,
+            sessionId: session.sessionId,
+            sessionCreatedAt: session.sessionCreatedAt,
+            touch: false
+        });
+        if (verdict.ok) redirect(back);
+        // Held at a gate: that screen, which brings them on to `back`.
+        if (!/^\/oauth\/login(\?|$)/.test(verdict.redirect))
+            redirect(withReturn(verdict.redirect, back));
+        refused = session.sessionId;
+        session = null;
     }
     // Where to get an account from is only worth saying while there is no way in
     // at all. Once the instance has its first account the answer is "ask whoever
@@ -166,7 +184,9 @@ export default async function LoginPage({
     const [awaitingSetup, providers, onDevice] = await Promise.all([
         hasAnyUser().then((exists) => !exists),
         signInProviders(),
-        listDeviceAccounts(auth, new Headers(await headers())).catch(() => [])
+        listDeviceAccounts(auth, new Headers(await headers()))
+            .then((accounts) => accounts.filter((account) => account.sessionId !== refused))
+            .catch(() => [])
     ]);
     const add = session
         ? {

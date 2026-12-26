@@ -19,6 +19,7 @@
  * it the moment the rules underneath it move.
  */
 
+import { headers } from "next/headers";
 import { prisma } from "@polaris/db";
 import { recordAudit } from "@/lib/audit-service";
 import { recordEndedSession, type EndedReason } from "@/lib/ended-sessions";
@@ -454,6 +455,19 @@ async function phishingResistantVerdict(
         : null;
 }
 
+/** Whether the browser is loading a whole page, rather than a script asking. A
+ *  plain-HTTP address sends no fetch metadata, so what it accepts is read. */
+async function isPageLoad(): Promise<boolean> {
+    try {
+        const sent = await headers();
+        const mode = sent.get("sec-fetch-mode");
+        if (mode) return mode === "navigate" && sent.get("sec-fetch-dest") === "document";
+        return sent.get("accept")?.includes("text/html") === true;
+    } catch {
+        return false;
+    }
+}
+
 /**
  * Decide whether a session may serve this request, creating its Polaris-side
  * state on first sight. Callers redirect on a refusal; the pages that handle a
@@ -741,8 +755,20 @@ export async function guardSession({
         // The generation just before the newest, late: a phone's request that
         // stalled across a network change. This request is refused; the
         // session, and the browser holding the newest generation, go on.
+        //    A page load is not that request: the browser builds it from the
+        //    cookies it holds now, so it never got (or lost) the newest one and
+        //    would be refused for good. That session is over, and said so.
         if (stolen === "stale") {
             console.warn(`polaris: refused a stale rotating token on session ${sessionId.slice(0, 8)}`);
+            if ((await isPageLoad()) && (await revokeSession(sessionId, "stale"))) {
+                await recordAudit({
+                    actorId: userId,
+                    action: "account.session.expired",
+                    targetType: "session",
+                    targetId: sessionId,
+                    metadata: { reasons: ["stale-rotor"], ip: ip ?? null }
+                });
+            }
             return { ok: false, redirect: "/oauth/login" };
         }
         if (stolen) {
