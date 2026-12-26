@@ -423,7 +423,8 @@ async function initApp() {
         colliders: allColliders,
         canvas: renderer.domElement,
         damage: colorGrade.damage,
-        soundOn: () => audioSystem.enabled
+        soundOn: () => audioSystem.enabled,
+        quality
     });
     await stepDone("postFX");
 
@@ -898,7 +899,9 @@ async function initApp() {
         onOpenChange: setPaused,
         look: {
             get: () => cameraSystem.lookSensitivity,
-            set: (value) => cameraSystem.setLookSensitivity(value)
+            set: (value) => cameraSystem.setLookSensitivity(value),
+            inverted: () => cameraSystem.invertY,
+            setInverted: (value) => cameraSystem.setInvertY(value)
         }
     });
     gamepadControls.callbacks.menu = gameMenu;
@@ -912,8 +915,12 @@ async function initApp() {
         audioSystem.setPaused(open);
         // A frame that ran before the pause must not count the menu's time as one long step
         lastTime = performance.now();
-        if (open && document.pointerLockElement) document.exitPointerLock?.();
+        // Resume and Play are clicks, so the mouse goes straight back to looking around
+        if (open) cameraSystem.releaseLock();
+        else cameraSystem.requestLock();
     }
+    // Esc under the pointer lock is the browser's: losing the lock is what pauses the game
+    cameraSystem.onLockLost = () => gameMenu.openFromLockLoss();
     // The mouse is captured for on-foot look only while nothing else on screen needs the pointer
     cameraSystem.lockAllowed = () =>
         playing && !paused && !startScreen?.isOpen && !mapSystem.isFullMapOpen;

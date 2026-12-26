@@ -495,7 +495,8 @@
                 "shrink": "Shrink and turn",
                 "zoomOut": "Zoom out"
             }
-        }
+        },
+        "showOnTv": "Show on TV"
     },
     "positioning": {
         "twoThingsToMeasure": "Two things to measure",

@@ -4,8 +4,11 @@
  *
  * The home is the account's own - the oldest house on the personal shelf that has
  * a location, any other kind of place after the houses - or, for a visitor, a
- * place they were lent whole. The location itself never leaves: only the reading
- * and the place's name do.
+ * place they were lent whole. When no place of the household has a location, it
+ * is the weather where this Polaris reaches the internet from, approximately, so
+ * it shows with no setup; a visitor gets no such answer, since it would say where
+ * the household is. The location itself never leaves: only the reading and the
+ * place's (or town's) name do.
  *
  * Server-only.
  */
@@ -15,6 +18,7 @@ import { homeInstall } from "./access";
 import { lentPlaces } from "./sharing";
 import { host } from "@polaris/app-host";
 import { weatherAt } from "./panel-weather";
+import { serverSpot } from "./server-spot";
 import { weatherGroup } from "./weather-kinds";
 import type { AppHostTypes } from "@polaris/app-host";
 
@@ -44,9 +48,21 @@ export async function outsideWeather(user: SessionUser): Promise<OutsideWeather 
         select: { name: true, kind: true, latitude: true, longitude: true }
     });
     const home = places.find((place) => place.kind === "house") ?? places[0];
-    if (!home || home.latitude === null || home.longitude === null) return null;
-    const now = await weatherAt(home.latitude, home.longitude);
+    if (home && home.latitude !== null && home.longitude !== null) {
+        return reading(home.name, home.latitude, home.longitude);
+    }
+    if (lent) return null;
+    const spot = await serverSpot();
+    return spot ? reading(spot.name, spot.latitude, spot.longitude) : null;
+}
+
+async function reading(
+    place: string,
+    latitude: number,
+    longitude: number
+): Promise<OutsideWeather | null> {
+    const now = await weatherAt(latitude, longitude);
     const group = now && weatherGroup(now.code);
     if (!now || !group) return null;
-    return { place: home.name, group, temperature: now.temperature, high: now.high, low: now.low };
+    return { place, group, temperature: now.temperature, high: now.high, low: now.low };
 }

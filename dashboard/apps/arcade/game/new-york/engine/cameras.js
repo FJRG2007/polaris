@@ -6,6 +6,7 @@ import {
 
 const DEFAULT_NEAR = 0.35;
 const SENSITIVITY_KEY = 'nyc-look-sensitivity';
+const INVERT_KEY = 'nyc-look-invert-y';
 
 // Chase, action, cockpit, fixed-location and aerial cameras, with mouse/touch orbit and zoom.
 
@@ -66,6 +67,12 @@ class CameraSystem {
     this._personSide = NaN;
     this.lookSensitivity = 1;
     try { this.lookSensitivity = clampSensitivity(localStorage.getItem(SENSITIVITY_KEY)); } catch { /* Storage is optional. */ }
+    this.invertY = false;
+    try { this.invertY = localStorage.getItem(INVERT_KEY) === '1'; } catch { /* Storage is optional. */ }
+    this.hadLock = false;
+    this.releasing = false;
+    /** Set by main.js: called when the browser takes the mouse back (Esc, or the window losing focus). */
+    this.onLockLost = () => {};
     /** Set by main.js: whether the mouse may be captured now (no menu, map or start screen over the city). */
     this.lockAllowed = () => true;
 
@@ -81,11 +88,11 @@ class CameraSystem {
       if (e.button !== 0 || pointers.size >= 2) return;
       // Only two touch pointers may share a gesture; mouse and pen drags stay independent.
       if (pointers.size && (e.pointerType !== 'touch' || pointers.values().next().value.type !== 'touch')) return;
+      // With the mouse captured a click is a shot: cancelling it here would swallow the mousedown the weapon reads
+      if (e.pointerType === 'mouse' && this.isLocked()) return;
       e.preventDefault();
-      // On foot a click captures the mouse for look, as in a shooter; Esc gives it back (the browser's own rule)
-      if (e.pointerType === 'mouse' && document.pointerLockElement !== canvas && this.canLockPointer()) {
-        try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch { /* A frame without the permission drags instead. */ }
-      }
+      // A click captures the mouse for look, as in a shooter; Esc gives it back (the browser's own rule)
+      if (e.pointerType === 'mouse') this.requestLock();
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
       canvas.setPointerCapture(e.pointerId);
       this.isDragging = true;
@@ -139,13 +146,35 @@ class CameraSystem {
     });
 
     document.addEventListener('mousemove', (e) => {
-      if (document.pointerLockElement !== canvas || !this.isPersonView()) return;
+      if (!this.isLocked() || !this.isFollowView()) return;
       // Some browsers report one large jump as the lock starts
       const mx = Math.max(-300, Math.min(300, e.movementX || 0));
-      const my = Math.max(-300, Math.min(300, e.movementY || 0));
+      const my = Math.max(-300, Math.min(300, e.movementY || 0)) * (this.invertY ? -1 : 1);
+      if (!mx && !my) return;
       const k = PERSON_CAMERA.mouse * this.lookSensitivity;
-      this.lookBy(-mx * k, -my * k);
+      if (this.isPersonView()) return this.lookBy(-mx * k, -my * k);
+      // At the wheel, on the bike or flying, the mouse orbits the vehicle
+      this.orbitYawOffset -= mx * k;
+      this.orbitPitchOffset = Math.max(-0.32, Math.min(0.68, this.orbitPitchOffset + my * k));
+      this.userOrbitTimer = 4.0;
     });
+    document.addEventListener('pointerlockchange', () => {
+      if (this.isLocked()) {
+        this.hadLock = true;
+        this.releasing = false;
+        clearPointers();
+        // A request that lands after a menu or a map opened is given straight back
+        if (!this.canLockPointer()) this.releaseLock();
+        return;
+      }
+      if (!this.hadLock) return;
+      this.hadLock = false;
+      const asked = this.releasing;
+      this.releasing = false;
+      if (!asked && this.canLockPointer()) this.onLockLost();
+    });
+    // Refused (no gesture, or too soon after Esc): the next click asks again, and dragging still looks around
+    document.addEventListener('pointerlockerror', () => { this.releasing = false; });
 
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
@@ -170,8 +199,38 @@ class CameraSystem {
       (this.activePresetId === 'chase' || this.activePresetId === 'pov');
   }
 
+  /** The cameras that follow the player, which are the ones the mouse turns. */
+  isFollowView() {
+    return this.activePresetId === 'chase' || this.activePresetId === 'action' || this.activePresetId === 'pov';
+  }
+
   canLockPointer() {
-    return this.isPersonView() && this.lockAllowed() !== false;
+    return this.isFollowView() && this.lockAllowed() !== false;
+  }
+
+  isLocked() {
+    return typeof document !== 'undefined' && document.pointerLockElement === this.domElement;
+  }
+
+  /** Whether a mouse is in use that would look around once clicked. */
+  needsLock() {
+    return !this.isLocked() && this.canLockPointer() && Boolean(window.matchMedia?.('(pointer: fine)').matches);
+  }
+
+  requestLock() {
+    if (!this.needsLock()) return;
+    try { this.domElement.requestPointerLock?.()?.catch?.(() => {}); } catch { /* A frame without the permission drags instead. */ }
+  }
+
+  releaseLock() {
+    if (!this.isLocked()) return;
+    this.releasing = true;
+    document.exitPointerLock?.();
+  }
+
+  setInvertY(value) {
+    this.invertY = Boolean(value);
+    try { localStorage.setItem(INVERT_KEY, this.invertY ? '1' : '0'); } catch { /* Storage is optional. */ }
   }
 
   /** Turns the on-foot look, in radians (positive yaw left, positive pitch up). */
@@ -195,7 +254,8 @@ class CameraSystem {
       // The pad's radial deadzone is already off (gamepad-controls.js); the curve leaves small tilts for fine aim
       const c = lookCurve(lookX, lookY);
       const s = this.lookSensitivity;
-      if (c.x || c.y) this.lookBy(-c.x * PERSON_CAMERA.pad.yaw * s * dt, -c.y * PERSON_CAMERA.pad.pitch * s * dt);
+      const rise = this.invertY ? -c.y : c.y;
+      if (c.x || c.y) this.lookBy(-c.x * PERSON_CAMERA.pad.yaw * s * dt, -rise * PERSON_CAMERA.pad.pitch * s * dt);
       this.zoomMultiplier = Math.max(0.45, Math.min(2.4, this.zoomMultiplier + zoom * 0.9 * dt));
       return;
     }
@@ -472,7 +532,7 @@ class CameraSystem {
       this.camera.near = near;
       this.camera.updateProjectionMatrix();
     }
-    if (document.pointerLockElement === this.domElement && !this.canLockPointer()) document.exitPointerLock?.();
+    if (this.isLocked() && !this.canLockPointer()) this.releaseLock();
   }
 
   // On foot: an over-the-shoulder spring arm in third person, the eyes in first. Writes currentPos and currentLookAt.
@@ -500,7 +560,7 @@ class CameraSystem {
     // Back behind a body that is going somewhere, but only once the player has left the look alone a while, and never
     // swinging round in front of one that runs towards the camera
     this.lookIdle += dt;
-    if (!first && !this.isDragging && this.lookIdle > PERSON_CAMERA.recenterAfter && Math.abs(entity.speed) > 0.5) {
+    if (!first && !this.isDragging && !this.isLocked() && this.lookIdle > PERSON_CAMERA.recenterAfter && Math.abs(entity.speed) > 0.5) {
       const d = wrapAngle(entity.heading - look.yaw);
       if (Math.abs(d) < 1.75) look.yaw = wrapAngle(look.yaw + d * (1 - Math.exp(-PERSON_CAMERA.recenterRate * dt)));
     }

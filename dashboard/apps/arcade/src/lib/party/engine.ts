@@ -1,0 +1,464 @@
+/**
+ * One party game as a state machine: who is in it, whose turn it is, and what
+ * each person may see of it. Pure, so the server runs it for people on their
+ * own devices and the screen runs the same one for a game played on one device.
+ */
+
+import * as sea from "./rules/sea";
+import * as grid from "./rules/grid";
+import { quizPoints } from "./rules/quiz";
+import type { Action, PartyKind, Quiz } from "./schema";
+import { MAX_LOCAL_PLAYERS, MAX_QUIZ_PLAYERS } from "./schema";
+
+/** A question stays open, and its answer shown, at least this long: a second
+ *  press of the same button never skips the step it just opened. */
+export const MIN_STEP_MS = 600;
+/** The best players everyone is shown; the host is sent all of them. */
+export const STANDINGS = 10;
+
+export type Phase = "lobby" | "placing" | "question" | "reveal" | "playing" | "over";
+
+export interface Player {
+    readonly id: string;
+    readonly name: string;
+    readonly computer: boolean;
+    score: number;
+    /** Points from the question just asked. */
+    gain: number;
+    choice: number | null;
+}
+
+export interface Match {
+    readonly kind: PartyKind;
+    /** A quiz on one device: players answer one after another. */
+    readonly turns: boolean;
+    readonly quiz: Quiz | null;
+    phase: Phase;
+    players: Player[];
+    // Quiz
+    index: number;
+    askedAt: number;
+    deadline: number | null;
+    /** When the question last opened or closed. */
+    steppedAt: number;
+    /** In turns mode, whose turn it is to answer. */
+    answering: number;
+    // Board games: seats are the first two players
+    board: grid.Cell[];
+    fleets: [sea.Ship[] | null, sea.Ship[] | null];
+    /** The shots each seat has fired at the other. */
+    shots: [number[], number[]];
+    turn: grid.Seat;
+    starter: grid.Seat;
+    winner: grid.Seat | "draw" | null;
+    line: number[];
+    /** The last cell played or shot at. */
+    last: number | null;
+}
+
+/** Who is asking: the one running the game, one of its players, or both. */
+export interface Actor {
+    readonly host: boolean;
+    readonly playerId: string | null;
+}
+
+export function shapeOf(kind: PartyKind): grid.GridShape {
+    return kind === "four" ? grid.FOUR : grid.THREE;
+}
+
+export function maxPlayers(match: Pick<Match, "kind" | "turns">): number {
+    if (match.kind !== "quiz") return 2;
+    return match.turns ? MAX_LOCAL_PLAYERS : MAX_QUIZ_PLAYERS;
+}
+
+export function createMatch(
+    kind: PartyKind,
+    options: { quiz?: Quiz | null; turns?: boolean } = {}
+): Match {
+    return {
+        kind,
+        turns: options.turns ?? false,
+        quiz: options.quiz ?? null,
+        phase: "lobby",
+        players: [],
+        index: 0,
+        askedAt: 0,
+        deadline: null,
+        steppedAt: 0,
+        answering: 0,
+        board: grid.emptyBoard(shapeOf(kind)),
+        fleets: [null, null],
+        shots: [[], []],
+        turn: 0,
+        starter: 0,
+        winner: null,
+        line: [],
+        last: null
+    };
+}
+
+function copy(match: Match): Match {
+    return {
+        ...match,
+        players: match.players.map((player) => ({ ...player })),
+        board: [...match.board],
+        fleets: [match.fleets[0], match.fleets[1]],
+        shots: [[...match.shots[0]], [...match.shots[1]]]
+    };
+}
+
+/** Seats a player, or null where the game takes no more or the name is taken. A
+ *  board game starts by itself once both seats are filled. */
+export function joinMatch(
+    match: Match,
+    player: { id: string; name: string; computer?: boolean }
+): Match | null {
+    if (match.players.length >= maxPlayers(match) || match.phase === "over") return null;
+    if (match.kind !== "quiz" && match.phase !== "lobby") return null;
+    const name = player.name.toLocaleLowerCase();
+    if (match.players.some((other) => other.name.toLocaleLowerCase() === name)) return null;
+    const next = copy(match);
+    next.players.push({
+        id: player.id,
+        name: player.name,
+        computer: player.computer ?? false,
+        score: 0,
+        gain: 0,
+        choice: null
+    });
+    if (next.kind !== "quiz" && next.players.length === 2) beginRound(next);
+    return next;
+}
+
+function beginRound(match: Match) {
+    match.board = grid.emptyBoard(shapeOf(match.kind));
+    match.fleets = [null, null];
+    match.shots = [[], []];
+    match.turn = match.starter;
+    match.winner = null;
+    match.line = [];
+    match.last = null;
+    match.phase = match.kind === "sea" ? "placing" : "playing";
+}
+
+function ask(match: Match, index: number, now: number) {
+    match.index = index;
+    match.phase = "question";
+    match.answering = 0;
+    for (const player of match.players) {
+        player.choice = null;
+        player.gain = 0;
+    }
+    // In turns mode the clock starts when the player says they are ready
+    match.askedAt = now;
+    match.steppedAt = now;
+    match.deadline = match.turns ? null : now + (match.quiz?.questions[index]?.seconds ?? 0) * 1000;
+}
+
+function reveal(match: Match, now: number) {
+    match.phase = "reveal";
+    match.steppedAt = now;
+    match.deadline = null;
+}
+
+/** Ends the turn of whoever is answering on a shared device. */
+function passTurn(match: Match, now: number) {
+    match.deadline = null;
+    match.answering += 1;
+    if (match.answering >= match.players.length) reveal(match, now);
+}
+
+/** Closes a question whose time ran out; null where nothing is due. */
+export function tick(match: Match, now: number): Match | null {
+    if (match.phase !== "question" || match.deadline === null || now < match.deadline) return null;
+    const next = copy(match);
+    if (next.turns) passTurn(next, now);
+    else reveal(next, now);
+    return next;
+}
+
+function answer(match: Match, playerId: string, choice: number, now: number): Match | null {
+    const question = match.quiz?.questions[match.index];
+    if (match.phase !== "question" || !question || match.deadline === null) return null;
+    if (now > match.deadline || choice >= question.options.length) return null;
+    const next = copy(match);
+    const player = next.players.find((each) => each.id === playerId);
+    if (!player || player.choice !== null) return null;
+    if (next.turns && next.players[next.answering] !== player) return null;
+    player.choice = choice;
+    player.gain = quizPoints(
+        question.correct.includes(choice),
+        now - next.askedAt,
+        question.seconds * 1000
+    );
+    player.score += player.gain;
+    if (next.turns) passTurn(next, now);
+    else if (next.players.every((each) => each.choice !== null)) reveal(next, now);
+    return next;
+}
+
+function finish(match: Match, winner: grid.Seat | "draw", line: number[]) {
+    match.phase = "over";
+    match.winner = winner;
+    match.line = line;
+    const player = winner === "draw" ? undefined : match.players[winner];
+    if (player) player.score += 1;
+}
+
+function play(match: Match, seat: grid.Seat, move: number): Match | null {
+    if (match.kind !== "three" && match.kind !== "four") return null;
+    if (match.phase !== "playing" || match.turn !== seat) return null;
+    const shape = shapeOf(match.kind);
+    const cell = grid.landing(match.board, shape, move);
+    if (cell === null) return null;
+    const next = copy(match);
+    next.board[cell] = seat;
+    next.last = cell;
+    const line = grid.winningLine(next.board, shape);
+    if (line) finish(next, seat, line);
+    else if (grid.legalMoves(next.board, shape).length === 0) finish(next, "draw", []);
+    else next.turn = seat === 0 ? 1 : 0;
+    return next;
+}
+
+function place(match: Match, seat: grid.Seat, ships: sea.Ship[]): Match | null {
+    if (match.kind !== "sea" || match.phase !== "placing" || match.fleets[seat]) return null;
+    if (!sea.validFleet(ships)) return null;
+    const next = copy(match);
+    next.fleets[seat] = ships;
+    if (next.fleets[0] && next.fleets[1]) next.phase = "playing";
+    return next;
+}
+
+function shoot(match: Match, seat: grid.Seat, cell: number): Match | null {
+    if (match.kind !== "sea" || match.phase !== "playing" || match.turn !== seat) return null;
+    const other: grid.Seat = seat === 0 ? 1 : 0;
+    const fleet = match.fleets[other];
+    if (!fleet || match.shots[seat].includes(cell)) return null;
+    const next = copy(match);
+    next.shots[seat].push(cell);
+    next.last = cell;
+    if (sea.seaReport(fleet, next.shots[seat]).allSunk) finish(next, seat, []);
+    else next.turn = other;
+    return next;
+}
+
+/** Frees a player's seat. A board game goes back to waiting for its second. */
+function unseat(match: Match, playerId: string, now: number): Match | null {
+    const next = copy(match);
+    next.players = next.players.filter((player) => player.id !== playerId);
+    if (next.players.length === match.players.length) return null;
+    if (next.kind !== "quiz") {
+        next.phase = "lobby";
+        next.winner = null;
+    } else if (next.phase === "question" && next.players.every((each) => each.choice !== null))
+        reveal(next, now);
+    return next;
+}
+
+/** The match after `actor` does `action`, or null where they may not. */
+export function act(match: Match, actor: Actor, action: Action, now: number): Match | null {
+    const index = match.players.findIndex((player) => player.id === actor.playerId);
+    const seat = index === 0 || index === 1 ? (index as grid.Seat) : null;
+    switch (action.type) {
+        case "start": {
+            if (!actor.host || match.kind !== "quiz" || match.phase !== "lobby") return null;
+            if (!match.quiz || match.players.length === 0) return null;
+            const next = copy(match);
+            ask(next, 0, now);
+            return next;
+        }
+        case "next": {
+            if (!actor.host || !match.quiz) return null;
+            if (match.phase !== action.phase || match.index !== action.index) return null;
+            if (now - match.steppedAt < MIN_STEP_MS) return null;
+            const next = copy(match);
+            // During a question the host skips the rest of its time
+            if (match.phase === "question") reveal(next, now);
+            else if (match.index + 1 < match.quiz.questions.length) ask(next, match.index + 1, now);
+            else next.phase = "over";
+            return next;
+        }
+        case "ready": {
+            if (!match.turns || match.phase !== "question" || match.deadline !== null) return null;
+            const next = copy(match);
+            next.askedAt = now;
+            next.deadline = now + (next.quiz?.questions[next.index]?.seconds ?? 0) * 1000;
+            return next;
+        }
+        case "rematch": {
+            if (match.phase !== "over") return null;
+            // Either player may ask for another board; only the host restarts a quiz
+            if (!actor.host && (match.kind === "quiz" || seat === null)) return null;
+            const next = copy(match);
+            if (next.kind === "quiz") {
+                for (const player of next.players) player.score = 0;
+                ask(next, 0, now);
+            } else if (next.players.length === 2) {
+                next.starter = next.starter === 0 ? 1 : 0;
+                beginRound(next);
+            } else return null;
+            return next;
+        }
+        case "kick":
+            if (!actor.host || action.playerId === actor.playerId) return null;
+            return unseat(match, action.playerId, now);
+        case "leave":
+            // The host ends the match instead
+            return actor.host || !actor.playerId ? null : unseat(match, actor.playerId, now);
+        case "answer":
+            return actor.playerId ? answer(match, actor.playerId, action.choice, now) : null;
+        case "move":
+            return seat === null ? null : play(match, seat, action.move);
+        case "place":
+            return seat === null ? null : place(match, seat, action.ships);
+        case "shoot":
+            return seat === null ? null : shoot(match, seat, action.cell);
+    }
+}
+
+export interface PublicPlayer {
+    readonly id: string;
+    readonly name: string;
+    readonly score: number;
+    readonly computer: boolean;
+}
+
+export interface QuestionView {
+    readonly index: number;
+    readonly total: number;
+    readonly text: string;
+    readonly options: readonly string[];
+    readonly image: string | null;
+    readonly seconds: number;
+    readonly remainingMs: number | null;
+    readonly answered: number;
+    /** Only once the question is closed. */
+    readonly correct: readonly number[] | null;
+    readonly counts: readonly number[] | null;
+}
+
+export interface SeaSide {
+    readonly ready: boolean;
+    /** Its ships, to their owner, and to everyone once the game is over. */
+    readonly ships: readonly sea.Ship[] | null;
+    /** What the other side has fired at this one. */
+    readonly shots: readonly sea.Shot[];
+    readonly sunk: readonly (readonly number[])[];
+}
+
+export interface MatchView {
+    readonly kind: PartyKind;
+    readonly phase: Phase;
+    readonly turns: boolean;
+    readonly title: string | null;
+    /** Everyone, to the host and in a board game. In a quiz the others are sent
+     *  the first few and themselves: a full list to every phone on every change
+     *  grows with the square of the room. */
+    readonly players: readonly PublicPlayer[];
+    readonly playerCount: number;
+    readonly you: {
+        readonly host: boolean;
+        readonly playerId: string | null;
+        readonly seat: grid.Seat | null;
+        readonly choice: number | null;
+        readonly gain: number;
+        /** Its place once a question closes, from 1. */
+        readonly place: number | null;
+    };
+    readonly question: QuestionView | null;
+    readonly answering: number;
+    readonly board: readonly grid.Cell[];
+    readonly sides: readonly [SeaSide, SeaSide] | null;
+    readonly turn: grid.Seat;
+    readonly winner: grid.Seat | "draw" | null;
+    readonly line: readonly number[];
+    readonly last: number | null;
+}
+
+function questionView(match: Match, now: number): QuestionView | null {
+    const question = match.quiz?.questions[match.index];
+    if (!question || (match.phase !== "question" && match.phase !== "reveal")) return null;
+    // A shared device waits to show the question until its player is ready
+    const hidden = match.turns && match.phase === "question" && match.deadline === null;
+    const closed = match.phase === "reveal";
+    return {
+        index: match.index,
+        total: match.quiz!.questions.length,
+        text: hidden ? "" : question.text,
+        options: hidden ? [] : question.options,
+        image: hidden ? null : question.image,
+        seconds: question.seconds,
+        remainingMs: match.deadline === null ? null : Math.max(0, match.deadline - now),
+        answered: match.players.filter((player) => player.choice !== null).length,
+        correct: closed ? question.correct : null,
+        counts: closed
+            ? question.options.map(
+                  (_, choice) => match.players.filter((each) => each.choice === choice).length
+              )
+            : null
+    };
+}
+
+function seaSide(match: Match, seat: grid.Seat, viewer: grid.Seat | null): SeaSide {
+    const fleet = match.fleets[seat];
+    const report = fleet ? sea.seaReport(fleet, match.shots[seat === 0 ? 1 : 0]) : null;
+    return {
+        ready: fleet !== null,
+        ships: viewer === seat || match.phase === "over" ? fleet : null,
+        shots: report?.shots ?? [],
+        sunk: report?.sunk ?? []
+    };
+}
+
+const ranked = (players: readonly Player[]) => [...players].sort((a, b) => b.score - a.score);
+
+/** The players `actor` is sent, see `MatchView.players`. */
+function listed(match: Match, actor: Actor, me: Player | undefined): readonly Player[] {
+    if (match.kind !== "quiz" || actor.host) return match.players;
+    if (match.phase === "question") return me ? [me] : [];
+    const all = match.phase === "lobby" ? match.players : ranked(match.players);
+    const first = all.slice(0, STANDINGS);
+    return !me || first.includes(me) ? first : [...first, me];
+}
+
+/** What `actor` may see: no right answer before a question closes, and no ship
+ *  but their own before the game ends. */
+export function viewFor(match: Match, actor: Actor, now: number): MatchView {
+    const index = match.players.findIndex((player) => player.id === actor.playerId);
+    const me = match.players[index];
+    const seat =
+        match.kind !== "quiz" && (index === 0 || index === 1) ? (index as grid.Seat) : null;
+    // A question's points are not known until it closes
+    const open = match.phase === "question";
+    const placed = me && (match.phase === "reveal" || match.phase === "over");
+    return {
+        kind: match.kind,
+        phase: match.phase,
+        turns: match.turns,
+        title: match.quiz?.title ?? null,
+        players: listed(match, actor, me).map(({ id, name, score, gain, computer }) => ({
+            id,
+            name,
+            score: open ? score - gain : score,
+            computer
+        })),
+        playerCount: match.players.length,
+        you: {
+            host: actor.host,
+            playerId: me?.id ?? null,
+            seat,
+            choice: me?.choice ?? null,
+            gain: open ? 0 : (me?.gain ?? 0),
+            place: placed ? ranked(match.players).indexOf(me) + 1 : null
+        },
+        question: questionView(match, now),
+        answering: match.answering,
+        board: match.board,
+        sides: match.kind === "sea" ? [seaSide(match, 0, seat), seaSide(match, 1, seat)] : null,
+        turn: match.turn,
+        winner: match.winner,
+        line: match.line,
+        last: match.last
+    };
+}

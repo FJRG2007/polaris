@@ -485,12 +485,14 @@ describe("a new device of an account gets its key from the others", () => {
             .click();
         const phoneCode = phone.getByTestId("handover-code").first();
         await phoneCode.waitFor({ state: "visible", timeout: HANDOVER_BUDGET_MS });
+        await session.uxShot(phone, "device-trust-waiting-phone");
         const shown = (await phoneCode.innerText()).trim();
         expect(shown, "the phone's code").toMatch(/^\d{4} \d{4} \d{4}$/);
 
         // The computer asks instead of answering on its own, with the same code, and the account was told one waits.
         const ask = desk.getByRole("dialog", { name: WORDS.approveTitle });
         await ask.waitFor({ state: "visible", timeout: HANDOVER_BUDGET_MS });
+        await session.uxShot(desk, "device-trust-approve-desktop");
         await expect
             .poll(() => server.noticesNaming(seed.users.ivo, PHONE_SYSTEM), {
                 timeout: HANDOVER_BUDGET_MS,
@@ -518,6 +520,7 @@ describe("a new device of an account gets its key from the others", () => {
         const approvedAt = Date.now();
         await ask.getByRole("button", { name: WORDS.approve, exact: true }).click();
         await ask.waitFor({ state: "hidden", timeout: 30_000 });
+        await session.uxShot(phone, "device-trust-approved-phone");
 
         for (const body of history) await session.seen(phone, body, HANDOVER_BUDGET_MS);
         report(

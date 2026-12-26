@@ -190,7 +190,7 @@
             "down": "Descend",
             "turbo": "Turbo"
         },
-        "drag": "Drag",
+        "drag": "Mouse",
         "click": "Click",
         "general": "Everywhere",
         "modes": "Change mode",
@@ -247,6 +247,7 @@
         "off": "Off",
         "volume": "Volume",
         "lookSensitivity": "Look sensitivity",
+        "invertY": "Invert vertical look",
         "soundOn": "Play sound",
         "noAudio": "{surface, select, app {Sound is not available in this app.} other {Sound is not available in this browser.}}",
         "callMute": "Mute microphone",
@@ -282,6 +283,7 @@
     "shooter": {
         "hint": "Right mouse to aim, left mouse to fire, R to reload, wheel or G to switch weapon",
         "reloading": "Reloading",
+        "lookHint": "Click to look around",
         "wasted": "Wasted",
         "picked": "{weapon} picked up",
         "wanted": "Wanted level {level} of 5",

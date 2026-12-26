@@ -25,7 +25,8 @@ const bodySchema = z.object({
             volume: z.number().min(0).max(100).nullish(),
             muted: z.boolean().nullish(),
             page: pageNumber,
-            pages: pageNumber
+            pages: pageNumber,
+            step: z.number().int().min(0).max(100_000).nullish()
         })
         .nullable()
 });

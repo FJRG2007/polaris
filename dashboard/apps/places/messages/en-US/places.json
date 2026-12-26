@@ -890,6 +890,7 @@
         "tvNotThatKey": "That TV has no such key",
         "tvNoTyping": "That TV cannot be typed into",
         "tvUpdateToType": "Update Polaris to type on a TV.",
+        "tvUpdateToTalk": "Update Polaris to talk to a TV.",
         "tvRokuRestricted": "This Roku refuses remote control. On the TV: Settings, System, Advanced system settings, Control by mobile apps, Network access.",
         "speakerAddress": "Enter the speaker's address.",
         "speakerQuiet": "The speaker did not answer on the network.",
@@ -2552,7 +2553,24 @@
                 "num_6": "6",
                 "num_7": "7",
                 "num_8": "8",
-                "num_9": "9"
+                "num_9": "9",
+                "assistant": "Assistant"
+            },
+            "nowPlaying": {
+                "title": "Now playing",
+                "untitled": "Untitled",
+                "playing": "Playing",
+                "paused": "Paused",
+                "buffering": "Loading",
+                "play": "Play",
+                "pause": "Pause",
+                "back": "Back 10 seconds",
+                "forward": "Forward 10 seconds",
+                "stop": "Stop",
+                "position": "Position",
+                "gone": "That is no longer playing on the TV.",
+                "failed": "The TV could not be reached. Try again.",
+                "lost": "Connection lost. Retrying."
             },
             "openRemote": "Open remote",
             "back": "Back to devices",
@@ -2566,11 +2584,19 @@
             "colors": "Color keys",
             "apps": "Apps",
             "textLabel": "Text to type on the TV",
-            "textHint": "Select a text field on the TV, then type here.",
+            "textHint": "What you type appears on the TV as you write. Enter sends it.",
             "send": "Send",
             "volume": "Volume",
             "channel": "Channel",
-            "shortcuts": "Keyboard: arrows, Enter, Backspace goes back, Space plays or pauses, M mutes, + and - change volume."
+            "shortcuts": "Keyboard: arrows, Enter, Backspace goes back, Space plays or pauses, M mutes, + and - change volume.",
+            "textPlaceholder": "Type on the TV",
+            "voice": "Talk to the TV",
+            "voiceStop": "Stop listening",
+            "voiceStarting": "Opening the TV's voice search...",
+            "voiceListening": "Listening. Speak now, then let go or tap again.",
+            "voiceDenied": "The microphone was not allowed. Allow it for this site in the browser and try again.",
+            "voiceInsecure": "The microphone only works when Polaris is opened from its secure address.",
+            "voiceUnsupported": "{surface, select, app {This app cannot use the microphone.} other {This browser cannot use the microphone.}}"
         }
     },
     "roomsDialog": {
