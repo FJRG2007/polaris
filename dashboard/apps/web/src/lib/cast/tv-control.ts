@@ -17,6 +17,7 @@ import { discoverUnits } from "./discovery";
 import { selfSignedCertificate } from "./x509";
 import {
     ANDROID_APPS,
+    androidScreenName,
     ANDROID_KEYS,
     POLARIS_TV_APP,
     PairingCodeError,
@@ -195,7 +196,7 @@ async function readAndroid(target: TvTarget): Promise<TvRead> {
             muted: status.volume ? status.volume.muted : null,
             apps: ANDROID_APPS.map((app) => app.name),
             app: known?.name ?? null,
-            playing: known ? null : status.app,
+            playing: known || !status.app ? null : androidScreenName(status.app),
             keys: Object.keys(ANDROID_KEYS).filter(
                 (key) =>
                     key !== "power_toggle" &&

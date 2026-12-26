@@ -17,6 +17,7 @@ import { networkInterfaces } from "node:os";
 import makeMdns from "multicast-dns";
 import { createSocket } from "node:dgram";
 import {
+    addressFacing,
     defaultGateway,
     globalIpv6,
     lanAddresses,
@@ -372,9 +373,13 @@ mdns.on("response", (packet) => {
     void probe();
 });
 
-mdns.on("query", (query) => {
+mdns.on("query", (query, rinfo) => {
     if (state !== "claimed") return;
     const r = records();
+    // A querier on a network this box holds another address on (a leg) is told
+    // that one, directly: the house's address is not reachable from there.
+    const facing = rinfo ? addressFacing(networkInterfaces(), rinfo.address) : null;
+    const other = facing && facing !== r.a.data ? facing : null;
     const answers = [];
     const appSuffix = `.${claim.appDomain}`;
     for (const question of query.questions) {
@@ -400,7 +405,13 @@ mdns.on("query", (query) => {
             answers.push(r.srv, r.a);
         }
     }
-    if (answers.length > 0) mdns.respond({ answers });
+    if (answers.length === 0) return;
+    if (!other) {
+        mdns.respond({ answers });
+        return;
+    }
+    const local = answers.map((answer) => (answer.type === "A" ? { ...answer, data: other } : answer));
+    mdns.respond({ answers: local }, { port: rinfo.port, address: rinfo.address });
 });
 
 mdns.on("ready", () => {

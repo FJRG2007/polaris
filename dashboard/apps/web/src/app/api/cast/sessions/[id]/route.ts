@@ -11,6 +11,7 @@ export const dynamic = "force-dynamic";
 const controlSchema = z.discriminatedUnion("command", [
     z.object({ command: z.enum(["play", "pause", "stop"]) }),
     z.object({ command: z.enum(["next", "previous"]) }),
+    z.object({ command: z.literal("goto"), page: z.number().int().min(1).max(100_000) }),
     z.object({ command: z.literal("seek"), to: z.number().finite().min(0).max(86_400) }),
     z.object({ command: z.literal("volume"), level: z.number().finite().min(0).max(100) }),
     z.object({ command: z.literal("mute"), muted: z.boolean() })
@@ -31,7 +32,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         }
     }
     // Pages are a Polaris TV's: a cast device has none to turn.
-    if (control.command === "next" || control.command === "previous") {
+    if (control.command === "next" || control.command === "previous" || control.command === "goto") {
         return NextResponse.json({ error: "That is not a control." }, { status: 400 });
     }
     try {
