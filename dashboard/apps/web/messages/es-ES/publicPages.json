@@ -384,5 +384,33 @@
     "analytics": {
         "wrongPassword": "Esa contraseña no es correcta.",
         "tooManyAttempts": "Demasiados intentos. Prueba en unos minutos."
+    },
+    "help": {
+        "title": "Recibe ayuda en tu equipo",
+        "from": "{name} quiere ayudarte",
+        "lead": "Verá tu pantalla a través de {host}, solo si lo permites. Puedes cortar cuando quieras.",
+        "warning": "Continúa solo si conoces a esta persona y pediste ayuda.",
+        "unreachable": "No pudimos comprobar la invitación. Revisa la conexión y recarga.",
+        "copyCode": "el código",
+        "codeLabel": "El código que te dieron *",
+        "openApp": "Abrir en Polaris",
+        "step": {
+            "install": "Instala la app Polaris en este equipo. No hace falta cuenta.",
+            "computerOnly": "Abre esta página en el equipo que necesita ayuda.",
+            "open": "Abre la app con el código y pulsa Connect.",
+            "allow": "Pulsa Allow cuando Polaris pregunte. Stop corta al instante."
+        },
+        "download": {
+            "windows": "Descargar para Windows",
+            "macArm": "Descargar para Mac (Apple silicon)",
+            "macIntel": "Descargar para Mac (Intel)",
+            "appImage": "Descargar AppImage",
+            "deb": "Descargar .deb",
+            "all": "Ver todas"
+        },
+        "gone": {
+            "title": "Esta invitación ya no sirve",
+            "body": "Se usó o caducó. Pide un enlace nuevo."
+        }
     }
 }

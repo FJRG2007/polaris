@@ -28,7 +28,7 @@ import { DRAG_TYPE, GroupsRail } from "./groups-rail";
 import * as groupActions from "../actions/groups";
 import { ALL_GROUPS, MAX_BULK, groupPath, type GroupList, type GroupView } from "../model/groups";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from "react";
-import { ArrowRightLeft, FileUp, FolderInput, Monitor, MoreHorizontal, Plus, SearchX, SquareTerminal, Trash2, X } from "lucide-react";
+import { ArrowRightLeft, FileUp, FolderInput, LifeBuoy, Monitor, MoreHorizontal, Plus, SearchX, SquareTerminal, Trash2, X } from "lucide-react";
 import * as model from "../model/computers";
 import {
     Button,
@@ -73,7 +73,7 @@ function useDebounced<T>(value: T, delay: number): T {
 
 const connectHref = (computer: model.ComputerCard) => `/remote-desktops/connect/${computer.id}`;
 
-export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boolean }) {
+export function ComputersScreen({ manager: managerAtFirstPaint, help }: { manager: boolean; help?: "ok" | "off" | "notHelper" }) {
     const t = useRemoteT();
     const toast = useToast();
     const router = useRouter();
@@ -318,6 +318,22 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
         </>
     );
 
+    // Offered to everybody who has the app: who cannot is told why rather than left guessing.
+    const helpButton =
+        help === undefined ? null : help === "ok" ? (
+            <Button asChild variant="outline" size="sm">
+                <Link href="/remote-desktops/help">
+                    <LifeBuoy className="size-4 shrink-0" aria-hidden />
+                    {t("help.title")}
+                </Link>
+            </Button>
+        ) : (
+            <Button variant="outline" size="sm" disabled title={t(help === "off" ? "support.errors.off" : "support.errors.notHelper")}>
+                <LifeBuoy className="size-4 shrink-0" aria-hidden />
+                {t("help.title")}
+            </Button>
+        );
+
     // Nothing here at all, and nothing narrowing it: the first-run screen, not a table.
     const nothingYet = computers !== null && computers.length === 0 && !narrowed && !reading.error;
 
@@ -327,9 +343,10 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
                 title={t("title")}
                 description={manager ? t("manageDescription") : t("description")}
                 actions={
-                    manager ? (
-                        <div className="flex flex-wrap gap-2">{addButtons}</div>
-                    ) : null
+                    <div className="flex flex-wrap gap-2">
+                        {helpButton}
+                        {manager ? addButtons : null}
+                    </div>
                 }
             />
             {computers === null && reading.error ? (

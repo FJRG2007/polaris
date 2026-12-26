@@ -38,6 +38,14 @@ const VENDORED = "vendored diagram editor, same-origin asset and link checks";
 
 /** Path (from `dashboard/`) -> how many reads it holds and why they stay. */
 const ALLOWED: Record<string, { count: number; reason: string }> = {
+    "apps/remote-desktops/src/screens/support-view.tsx": {
+        count: 1,
+        reason: "the relay socket this tab dials"
+    },
+    "apps/web/src/app/(public)/h/invite-card.tsx": {
+        count: 1,
+        reason: "names the Polaris this page came from to the app on this same computer"
+    },
     "apps/arcade/src/screens/game-frame.tsx": { count: 1, reason: MESSAGE },
     "apps/arcade/src/screens/phone-pad-bridge.tsx": {
         count: 1,

@@ -384,5 +384,33 @@
     "analytics": {
         "wrongPassword": "That password is not right.",
         "tooManyAttempts": "Too many attempts. Try again in a few minutes."
+    },
+    "help": {
+        "title": "Get help on your computer",
+        "from": "{name} wants to help you",
+        "lead": "They will see your screen through {host}, only after you allow it. You can stop at any time.",
+        "warning": "Only continue if you know this person and asked for help.",
+        "unreachable": "We could not check this invite. Check your connection and reload.",
+        "copyCode": "the code",
+        "codeLabel": "The code they gave you *",
+        "openApp": "Open in Polaris",
+        "step": {
+            "install": "Install the Polaris app on this computer. No account is needed.",
+            "computerOnly": "Open this page on the computer that needs help.",
+            "open": "Open the app with the code, then press Connect.",
+            "allow": "Press Allow when Polaris asks. Stop ends it at once."
+        },
+        "download": {
+            "windows": "Download for Windows",
+            "macArm": "Download for Mac (Apple silicon)",
+            "macIntel": "Download for Mac (Intel)",
+            "appImage": "Download AppImage",
+            "deb": "Download .deb",
+            "all": "All downloads"
+        },
+        "gone": {
+            "title": "This invite no longer works",
+            "body": "It was used or it expired. Ask for a new link."
+        }
     }
 }
