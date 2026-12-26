@@ -2845,3 +2845,25 @@ describe("a camera privacy step", () => {
         expect(auto.actsOnDevices(definition)).toBe(true);
     });
 });
+
+describe("a switch's backlight", () => {
+    it("is sent as the indicator setting, leaving the power alone", async () => {
+        const dark: auto.Step = {
+            id: "dark1",
+            kind: "device",
+            deviceId: "wall",
+            do: "backlight-off"
+        };
+        store.automations.set("cinema", automation("cinema", { actions: [dark] }));
+        devices.set("wall", readout("wall", "switch", "on", { indicators: ["off", "on"] }));
+        await engine.runNow(store.automations.get("cinema")!, "Fixture person", "press-1");
+        await engine.drain();
+        expect(acted).toEqual([
+            {
+                deviceId: "wall",
+                action: "set-option",
+                setting: { action: "set-option", setting: "indicator", value: "off" }
+            }
+        ]);
+    });
+});

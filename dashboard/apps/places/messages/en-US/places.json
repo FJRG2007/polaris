@@ -3483,6 +3483,10 @@
             "hint": "Name it, then build it with every trigger and step: devices, web requests, webhooks and more. Nothing runs until you publish it.",
             "create": "Create"
         },
+        "backlight": {
+            "on": "Switch backlight: on",
+            "off": "Switch backlight: off"
+        },
         "mirror": {
             "action": "Match the one that changed",
             "note": "Every device here is switched on or off to match whichever of them just changed. One already there is left alone.",

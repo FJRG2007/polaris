@@ -999,7 +999,7 @@ export function StepCard({
                                     disabled={disabled || !device}
                                     className={invalid ? "border-danger-edge" : undefined}
                                     options={(device
-                                        ? auto.stepActionsFor(device.kind)
+                                        ? auto.stepActionsFor(device.kind, device.switchSettings)
                                         : [step.do]
                                     ).map((action) => ({
                                         value: action,

@@ -87,6 +87,8 @@ export function figureOptionText(
 
 export function stepActionText(action: auto.StepDeviceAction, t: PlacesTranslator): string {
     if (action === auto.MIRROR) return t("automations.mirror.action");
+    if (action === auto.BACKLIGHT_ON) return t("automations.backlight.on");
+    if (action === auto.BACKLIGHT_OFF) return t("automations.backlight.off");
     return action === auto.TOGGLE ? t("automations.toggle") : kinds.actionText(action, t);
 }
 
