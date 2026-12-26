@@ -70,6 +70,32 @@ export function lanAddresses(interfaces, routeTable) {
 }
 
 /**
+ * The host's IPv4 on the same network as `peer`, or null when it shares none.
+ *
+ * An isolated network the server holds a leg on (cameras, home automation) can
+ * reach only the leg's own address, so a device there asking for this box's
+ * `.local` name must be told that address, not the one the rest of the house uses.
+ */
+export function addressFacing(interfaces, peer) {
+    const toNumber = (ip) =>
+        String(ip)
+            .split(".")
+            .reduce((sum, part) => sum * 256 + Number(part), 0);
+    if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(String(peer ?? ""))) return null;
+    const target = toNumber(peer);
+    for (const [name, addrs] of Object.entries(interfaces ?? {})) {
+        if (VIRTUAL.test(name)) continue;
+        for (const addr of addrs ?? []) {
+            if (addr.family !== "IPv4" && addr.family !== 4) continue;
+            if (addr.internal || typeof addr.netmask !== "string") continue;
+            const mask = toNumber(addr.netmask);
+            if (((toNumber(addr.address) ^ target) & mask) >>> 0 === 0) return addr.address;
+        }
+    }
+    return null;
+}
+
+/**
  * The IPv4 networks the LAN addresses sit on, as `address/prefix` - what the
  * firewall needs to tell "somebody on this box's own network" from a stranger,
  * since behind hairpin NAT a LAN client arrives as the router. Same filtering as

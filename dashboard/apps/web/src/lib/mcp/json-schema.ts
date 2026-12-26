@@ -126,6 +126,8 @@ export function toJsonSchema(schema: z.ZodTypeAny): JsonSchema {
             const inner = toJsonSchema(node.innerType as z.ZodTypeAny);
             return described({ ...inner, default: (node.defaultValue as () => unknown)() });
         }
+        case "ZodUnion":
+            return described(primitiveUnionSchema(node.options as z.ZodTypeAny[]));
         // A refinement narrows a value without changing its shape, so the shape is
         // the inner one and the rule stays where it is enforced.
         case "ZodEffects":
@@ -135,6 +137,26 @@ export function toJsonSchema(schema: z.ZodTypeAny): JsonSchema {
                 `No JSON Schema for ${node.typeName}. Add it, or use a shape the tools already use.`
             );
     }
+}
+
+/**
+ * A union of plain values, such as a setting that is text, a number or a switch,
+ * as one schema naming every type it takes. JSON Schema applies each limit only
+ * to its own type, so they can sit side by side. Anything else throws: a union of
+ * objects or of choices cannot be merged without saying something untrue.
+ */
+function primitiveUnionSchema(options: readonly z.ZodTypeAny[]): JsonSchema {
+    const types: string[] = [];
+    let merged: JsonSchema = {};
+    for (const option of options) {
+        const { type, ...limits } = toJsonSchema(option);
+        if (typeof type !== "string" || type === "object" || type === "array" || limits.enum || types.includes(type)) {
+            throw new Error("No JSON Schema for this ZodUnion: only different plain types are supported.");
+        }
+        types.push(type);
+        merged = { ...merged, ...limits };
+    }
+    return { type: types, ...merged };
 }
 
 /** Whether a field may be left out. A default counts: the caller does not have to

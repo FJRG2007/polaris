@@ -7,7 +7,7 @@
 
 import { apiUser } from "@/lib/api-session";
 import { sameOriginRead } from "@/lib/same-origin";
-import { deviceStepActions, deviceStepAutomations, deviceStepCaller, mayRunAutomations } from "@/lib/deck/device-steps";
+import { deviceDialActions, deviceStepActions, deviceStepAutomations, deviceStepCaller, mayRunAutomations } from "@/lib/deck/device-steps";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,9 +17,9 @@ export async function GET(request: Request): Promise<Response> {
     const user = await apiUser();
     if (user instanceof Response) return user;
     const caller = await deviceStepCaller(user);
-    const [actions, automations] = await Promise.all([deviceStepActions(caller), deviceStepAutomations(caller, "", 0)]);
+    const [actions, dials, automations] = await Promise.all([deviceStepActions(caller), deviceDialActions(caller), deviceStepAutomations(caller, "", 0)]);
     return Response.json(
-        { actions, automations, canRunAutomations: mayRunAutomations(caller) },
+        { actions, dials, automations, canRunAutomations: mayRunAutomations(caller) },
         { headers: { "cache-control": "private, no-store" } }
     );
 }

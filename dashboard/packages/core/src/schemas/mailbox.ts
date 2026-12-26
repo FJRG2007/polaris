@@ -177,6 +177,12 @@ export const mailDiscoverySchema = z.object({ address: mailAddress });
  *  somebody starts, or on replies and forwards as well. */
 export const mailSignatureAuto = z.enum(["never", "new", "always"]);
 
+/** How a signature is written: in the editor, or pasted as HTML. */
+export const mailSignatureFormat = z.enum(["text", "html"]);
+
+/** How much markup an HTML signature may hold, embedded images included. */
+export const MAIL_SIGNATURE_HTML_MAX = 100_000;
+
 export const MAIL_SIGNATURE_AUTO_LABELS: Readonly<Record<string, string>> = {
     never: "Only when I insert it",
     new: "On messages I start",
@@ -213,6 +219,9 @@ export const mailAccountEditSchema = z.object({
     /** When it goes in without being asked for. A signature that has to be
      *  inserted by hand every time is one nobody ever sends. */
     signatureAuto: mailSignatureAuto.default("new"),
+    /** Whether the signature is written in the editor ("text") or pasted as HTML. */
+    signatureFormat: mailSignatureFormat.default("text"),
+    signatureHtml: z.string().max(MAIL_SIGNATURE_HTML_MAX).default(""),
     /**
      * How long this mailbox's trash keeps what was thrown away, in days.
      *
@@ -263,6 +272,8 @@ export const mailAccountPatchSchema = z.object({
     signature: z.string().max(20000).optional(),
     signatureAboveQuote: z.boolean().optional(),
     signatureAuto: mailSignatureAuto.optional(),
+    signatureFormat: mailSignatureFormat.optional(),
+    signatureHtml: z.string().max(MAIL_SIGNATURE_HTML_MAX).optional(),
     /** Whether a delegate who may reply sends as this address rather than on
      *  its behalf. */
     delegateSendAs: z.boolean().optional(),

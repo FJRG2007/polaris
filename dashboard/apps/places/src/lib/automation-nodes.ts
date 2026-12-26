@@ -34,7 +34,8 @@ export const STEP_NODE_KINDS = [
     "wait",
     "notify",
     "run",
-    "privacy"
+    "privacy",
+    "move"
 ] as const satisfies readonly auto.StepKind[];
 export type StepNodeKind = (typeof STEP_NODE_KINDS)[number];
 

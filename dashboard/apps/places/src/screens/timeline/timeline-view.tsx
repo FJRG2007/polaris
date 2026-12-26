@@ -360,7 +360,7 @@ export function TimelineView() {
                         setPicks([]);
                         setPlayhead(null);
                     }}
-                    className="w-52"
+                    className="w-full sm:w-52"
                     aria-label={t("cameras.columns.camera")}
                     options={[
                         { value: "", label: t("timeline.everyCamera") },
@@ -383,7 +383,7 @@ export function TimelineView() {
                         }
                     }}
                     aria-label={t("timeline.day")}
-                    className="w-44"
+                    className="w-full sm:w-44"
                 />
                 <DateInput
                     mode="datetime"
@@ -396,7 +396,7 @@ export function TimelineView() {
                     }}
                     placeholder={t("timeline.goTo")}
                     aria-label={t("timeline.goTo")}
-                    className="w-56"
+                    className="w-full sm:w-56"
                 />
                 <Button variant="secondary" size="sm" onClick={() => setFinding(true)}>
                     <Search className="size-4 shrink-0" />
@@ -547,7 +547,7 @@ export function TimelineView() {
                 className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-card p-3 outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
                 <div className="flex items-center gap-3">
-                    <span className="w-32 shrink-0 text-xs text-foreground-subtle">
+                    <span className="w-20 shrink-0 text-xs text-foreground-subtle sm:w-32">
                         {format.date(window_.from)}
                         {loading ? <Loader2 className="ms-1 inline size-3 animate-spin" /> : null}
                     </span>
@@ -567,7 +567,7 @@ export function TimelineView() {
                     <div className="flex flex-col gap-2">
                         {[0, 1, 2].map((index) => (
                             <div key={index} className="flex items-center gap-3">
-                                <Skeleton className="h-3 w-32 shrink-0" />
+                                <Skeleton className="h-3 w-20 shrink-0 sm:w-32" />
                                 <Skeleton className="h-8 min-w-0 flex-1" />
                             </div>
                         ))}
@@ -696,7 +696,7 @@ function Lane({
             style={{ contentVisibility: "auto", containIntrinsicSize: "auto 2.5rem" }}
         >
             <span
-                className="w-32 shrink-0 truncate text-sm text-foreground"
+                className="w-20 shrink-0 truncate text-sm text-foreground sm:w-32"
                 title={lane.name}
             >
                 {lane.name}

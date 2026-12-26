@@ -40,6 +40,8 @@ class GameMenu {
     this.lookSetting = look;
     this.look = document.getElementById('menu-look');
     this.lookValue = document.getElementById('menu-look-value');
+    this.invert = document.getElementById('menu-invert-y');
+    this.lockOpenedAt = -Infinity;
     this.view = 'main';
     this.isOpen = false;
 
@@ -68,6 +70,10 @@ class GameMenu {
     this.soundToggle.addEventListener('click', () => this.audio.setEnabled(!this.audio.enabled));
     this.volume.addEventListener('input', () => this.audio.setVolume(Number(this.volume.value) / 100));
     this.look?.addEventListener('input', () => this.setLook(Number(this.look.value) / 100));
+    this.invert?.addEventListener('click', () => {
+      this.lookSetting?.setInverted?.(!this.lookSetting.inverted());
+      this.refresh();
+    });
     document.getElementById('btn-menu')?.addEventListener('click', () => this.open());
 
     // Capture, ahead of every other key handler in the page: while the menu is open no key reaches the game
@@ -86,6 +92,8 @@ class GameMenu {
       return;
     }
     e.stopImmediatePropagation();
+    // The same press that freed the mouse must not close the menu it opened
+    if (e.code === 'Escape' && performance.now() - this.lockOpenedAt < 300) return e.preventDefault();
     const onRange = e.target instanceof HTMLInputElement && e.target.type === 'range';
     if (e.code === 'Escape') {
       e.preventDefault();
@@ -107,6 +115,12 @@ class GameMenu {
     this.dialog.showModal();
     this.focusFirst();
     this.onOpenChange(true);
+  }
+
+  openFromLockLoss() {
+    if (this.isOpen) return;
+    this.open();
+    if (this.isOpen) this.lockOpenedAt = performance.now();
   }
 
   close() {
@@ -213,6 +227,7 @@ class GameMenu {
       this.look.setAttribute('aria-valuetext', text);
       this.lookValue.textContent = text;
     }
+    this.invert?.setAttribute('aria-checked', String(Boolean(this.lookSetting?.inverted?.())));
     if (this.view === 'controls') this.drawControls();
   }
 

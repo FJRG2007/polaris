@@ -10,7 +10,7 @@
 
 import {
     SUPPORT_CHANNELS,
-    SUPPORT_END_REASONS,
+    readSupportEndReason,
     SUPPORT_VIEW_ONLY,
     decodeSupportFrame,
     encodeSupportVideo,
@@ -47,6 +47,7 @@ export class HostWire {
     #cipher: SupportCipher | null = null;
     #pending: HostHandshake | null = null;
     #allowed = false;
+    #control = false;
     #paused = false;
     #closed = false;
     #handshakes = 0;
@@ -86,17 +87,17 @@ export class HostWire {
         if (this.#closed) return;
         this.#closed = true;
         this.#forget();
-        this.emit({ type: "closed", reason: SUPPORT_END_REASONS.find((known) => known === reason) ?? "lost" });
+        this.emit({ type: "closed", reason: readSupportEndReason(reason) ?? "lost" });
     }
 
-    consent(decision: "allow" | "deny"): void {
+    consent(decision: "allow" | "deny", mode: "view" | "control" = "view"): void {
         if (this.#closed || !this.#cipher) return;
-        // Only viewing exists so far; input is phase 4.
-        this.#text({ type: "consent", decision, mode: "view" });
+        this.#text({ type: "consent", decision, mode });
         if (decision !== "allow") return;
         this.#allowed = true;
+        this.#control = mode === "control";
         this.needsKeyframe = true;
-        void this.control({ type: "permissions", permissions: SUPPORT_VIEW_ONLY });
+        void this.control({ type: "permissions", permissions: { ...SUPPORT_VIEW_ONLY, control: this.#control } });
         if (this.#displays.length) void this.control({ type: "displays", displays: [...this.#displays] });
     }
 
@@ -145,6 +146,7 @@ export class HostWire {
         this.#cipher = null;
         this.#pending = null;
         this.#allowed = false;
+        this.#control = false;
         this.#paused = false;
         this.needsKeyframe = true;
     }
@@ -194,7 +196,12 @@ export class HostWire {
         if (decodeSupportFrame(data).channel === SUPPORT_CHANNELS.handshake) return this.#handshake(data);
         if (!this.#cipher) return this.#fail("protocol");
         const opened = await this.#cipher.open(data);
-        // Input, clipboard and files are later phases: whatever arrives there is dropped unread.
+        // Input only while control was allowed and the picture is not paused; clipboard
+        // and files are not built, and whatever arrives there is dropped unread.
+        if (opened.channel === SUPPORT_CHANNELS.input) {
+            if (this.#control && this.sharing) this.emit({ type: "input", events: JSON.parse(new TextDecoder().decode(opened.payload)) });
+            return;
+        }
         if (opened.channel !== SUPPORT_CHANNELS.control) return;
         const parsed = supportControlMessageSchema.safeParse(JSON.parse(new TextDecoder().decode(opened.payload)));
         if (!parsed.success) return;

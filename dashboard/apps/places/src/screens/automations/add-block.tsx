@@ -43,6 +43,7 @@ import {
     Timer,
     Unplug,
     EyeOff,
+    Move,
     Workflow,
     Zap
 } from "lucide-react";
@@ -125,7 +126,8 @@ const VOCABULARY: {
         delay: { group: "time", icon: <Timer /> },
         notify: { group: "other", icon: <Bell /> },
         run: { group: "other", icon: <Workflow /> },
-        privacy: { group: "devices", icon: <EyeOff /> }
+        privacy: { group: "devices", icon: <EyeOff /> },
+        move: { group: "devices", icon: <Move /> }
     }
 };
 

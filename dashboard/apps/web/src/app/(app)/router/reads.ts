@@ -9,6 +9,8 @@
 import { openLockScreen } from "@/lib/router/locked-answer";
 import type * as equipment from "@/app/(app)/router/equipment/actions";
 import type * as ip from "@/app/(app)/router/equipment/ip-actions";
+import type * as queues from "@/app/(app)/router/equipment/queue-actions";
+import type * as wireguard from "@/app/(app)/router/equipment/wireguard-actions";
 import type * as system from "@/app/(app)/router/equipment/system-actions";
 import type * as sites from "@/app/(app)/router/sites/actions";
 import type * as machines from "@/app/(app)/router/actions";
@@ -55,6 +57,10 @@ export const listBackupsAction: Ask<typeof system.listBackupsAction> = (input?: 
     read("listBackupsAction", input);
 export const readSitesAction: Ask<typeof sites.readSitesAction> = (input?: unknown) =>
     read("readSitesAction", input);
+export const readQueuesAction: Ask<typeof queues.readQueuesAction> = (input?: unknown) =>
+    read("readQueuesAction", input);
+export const readWireguardAction: Ask<typeof wireguard.readWireguardAction> = (input?: unknown) =>
+    read("readWireguardAction", input);
 export const readCardAction: Ask<typeof overview.readCardAction> = (input?: unknown) =>
     read("readCardAction", input);
 export const listMachinesAction: Ask<typeof machines.listMachinesAction> = (input?: unknown) =>

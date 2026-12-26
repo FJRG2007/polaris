@@ -471,17 +471,15 @@
                 "home": "Home",
                 "tools": "Tools",
                 "tasks": "Tasks",
-                "inbox": "Email & SMS",
-                "family": "Family",
                 "administration": "Administration",
                 "polar": "Polar",
-                "terminal": "Terminal",
                 "automations": "Automations",
                 "translate": "Translate",
                 "statusPages": "Status pages",
                 "hospitality": "Hospitality",
                 "games": "Games",
-                "databases": "Databases"
+                "databases": "Databases",
+                "account": "Account"
             },
             "levelOf": "Access to {group}",
             "level": {
@@ -2842,6 +2840,14 @@
         }
     },
     "plugins": {
+        "dial": {
+            "placeholder": "Choose a device",
+            "search": "Search devices",
+            "empty": "No device with a value you can change.",
+            "gone": "A device that is no longer available",
+            "failed": "The devices could not be read.",
+            "retry": "Try again"
+        },
         "page": {
             "title": "Device plugins",
             "intro": "Support for hardware you plug into this computer. Installed here only, and works on any server.",

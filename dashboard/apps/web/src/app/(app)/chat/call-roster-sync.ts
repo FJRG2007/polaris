@@ -17,6 +17,8 @@
  * Pure, so the rules can be checked without a call.
  */
 
+import { isTvIdentity } from "@/lib/tv/show/room";
+
 /** Hands out a number per read, and lets answers land only forwards. */
 export interface ReadGate {
     /** Start a read and get its ticket. */
@@ -62,7 +64,8 @@ export function missingFromRoster(
     );
     const missing: string[] = [];
     for (const identity of inRoom) {
-        if (identity === self || listed.has(identity)) continue;
+        // A room's TV holds no seat, so the roster never lists it.
+        if (identity === self || listed.has(identity) || isTvIdentity(identity)) continue;
         missing.push(identity);
     }
     return missing;

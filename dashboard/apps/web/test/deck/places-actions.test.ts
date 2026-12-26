@@ -103,10 +103,11 @@ describe("places air conditioners", () => {
                 { push: true, current: { tone: "ok", on: true } }
             )
         ).toEqual({ deviceId: DEVICE, action: "turn-off", wait: false });
-        expect(dial.read!.pick(air("on", 22.5), "en-US")).toEqual({
+        expect(dial.read!.pick(air("on", 22.5), "en-US")).toMatchObject({
             tone: "ok",
             on: true,
-            value: "22.5°"
+            value: "22.5°",
+            level: { value: 22.5, min: 16, max: 30, step: 0.5, unit: "°", off: false }
         });
     });
 
@@ -385,5 +386,16 @@ describe("a key press does not wait on the device accounts", () => {
         expect(reads.length).toBeGreaterThan(0);
         for (const action of reads)
             expect(action.read!.input({ deviceId: "d1" })).toMatchObject({ stored: true });
+    });
+});
+
+describe("a TV's stored volume after its keys", () => {
+    it("moves with them, inside the TV's range, so the next turn counts from there", async () => {
+        const { afterTvPress, tvProfile, tvVolumePercent } = await import("../../../places/src/lib/tv-kinds");
+        const view = tvProfile({ on: true, volume: { level: 20, max: 100 }, muted: false, apps: [], app: null, playing: null });
+        const down = afterTvPress(view, { action: "press", key: "volume_down", times: 3 });
+        expect(tvVolumePercent(down)).toBe(17);
+        expect(tvVolumePercent(afterTvPress(view, { action: "press", key: "volume_up" }))).toBe(21);
+        expect(afterTvPress(view, { action: "press", key: "home" })).toBeNull();
     });
 });

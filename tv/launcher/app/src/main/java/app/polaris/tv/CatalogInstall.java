@@ -91,8 +91,8 @@ final class CatalogInstall {
     /** True when the instance served the whole file; false (nothing to rely on in {@code out}) otherwise. */
     private static boolean fromInstance(Context context, String name, OutputStream out, long max) {
         String path = Catalog.instancePath(name);
-        if (path == null || !PolarisLink.connected(context)) return false;
-        PolarisLink link = PolarisLink.load(context);
+        if (path == null || !PolarisLink.anyConnected(context)) return false;
+        PolarisLink link = PolarisLink.loadDevice(context);
         if (link == null) return false;
         try {
             SelfUpdate.Download reply = link.updateNet().download(path, 0, null);

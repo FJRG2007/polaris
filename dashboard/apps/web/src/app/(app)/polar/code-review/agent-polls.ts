@@ -6,6 +6,7 @@
  */
 
 import { readPoll } from "@/lib/poll-fetch";
+import type { RunsQuery } from "@/lib/code-review/runs";
 import type * as agentsActionsModule from "@/app/(app)/polar/code-review/agent-actions";
 
 type Answer<F extends (...args: never[]) => Promise<unknown>> = Awaited<ReturnType<F>>;
@@ -24,5 +25,13 @@ export const repoModels = (signal?: AbortSignal) =>
     readPoll<Answer<typeof agentsActionsModule.repoModelChoicesAction>>(
         "/api/agents/repo-models",
         {},
+        signal
+    );
+
+/** Asked again every few seconds while a run is going. */
+export const reviewRuns = (input: RunsQuery, signal?: AbortSignal) =>
+    readPoll<Answer<typeof agentsActionsModule.listReviewRunsAction>>(
+        "/api/code-review/runs",
+        { input: JSON.stringify(input) },
         signal
     );

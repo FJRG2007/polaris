@@ -15,6 +15,7 @@
  * Server-only.
  */
 
+import { switchSettingsView } from "./switch-kinds";
 import { placesTFor } from "./i18n";
 import { prisma } from "@polaris/db";
 import { homeInstall } from "./access";
@@ -32,7 +33,6 @@ import {
 } from "./device-kinds";
 import { prismaAutomationStore } from "./automation-store";
 import { targetScope } from "./automation-scope";
-import { switchSettingsView } from "./switch-kinds";
 import { parseTarget } from "./privacy-kinds";
 import {
     createEngine,
@@ -211,6 +211,10 @@ export function automationEngine(): AutomationEngine {
             if (!parsed) return [];
             const privacy = await import("./privacy");
             return privacy.switchPrivacy(installedAppId, parsed, on);
+        },
+        async moveCamera(installedAppId, cameraId, preset) {
+            const ptz = await import("./ptz");
+            await ptz.goTo(installedAppId, cameraId, preset);
         },
         async notify(automation, message, runId, delivery) {
             const t = await placesTFor(automation.ownerId);

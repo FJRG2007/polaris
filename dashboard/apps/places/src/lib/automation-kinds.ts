@@ -14,6 +14,7 @@
  * sentences: the editor and the action translate them for whoever is reading.
  */
 
+import { switchSettingsView } from "./switch-kinds";
 import { z } from "zod";
 import * as kinds from "./device-kinds";
 import { parseTarget } from "./privacy-kinds";
@@ -276,7 +277,7 @@ export type StepDeviceAction = (typeof STEP_DEVICE_ACTIONS)[number];
 export function stepAllowed(
     kind: string,
     action: StepDeviceAction,
-    settings?: kinds.SwitchSettings | null
+    settings?: Pick<kinds.SwitchSettings, "indicators"> | null
 ): boolean {
     const own = stepActionsFor(kind, settings);
     return action === MIRROR
@@ -284,10 +285,13 @@ export function stepAllowed(
         : own.includes(action);
 }
 
+/** Stands for the units of a whole room, whose own modes are read one by one. */
+export const ANY_BACKLIGHT: Pick<kinds.SwitchSettings, "indicators"> = { indicators: ["on"] };
+
 /** The backlight steps are only a unit's that lists indicator modes. */
 export function stepActionsFor(
     kind: string,
-    settings?: kinds.SwitchSettings | null
+    settings?: Pick<kinds.SwitchSettings, "indicators"> | null
 ): readonly StepDeviceAction[] {
     const own: StepDeviceAction[] = kinds
         .actionsFor(kind)
@@ -306,6 +310,12 @@ export function backlightMode(
 ): kinds.IndicatorMode {
     if (action === BACKLIGHT_OFF) return "off";
     return indicators.includes("on") ? "on" : "status";
+}
+
+export function isBacklightStep(
+    action: StepDeviceAction
+): action is typeof BACKLIGHT_ON | typeof BACKLIGHT_OFF {
+    return action === BACKLIGHT_ON || action === BACKLIGHT_OFF;
 }
 
 /** What a door or window sensor reads, and a motion sensor: open first, then
@@ -457,8 +467,8 @@ export interface TargetScope {
         readonly roomId?: string | null;
         /** The labels it carries. Absent is none. */
         readonly labelIds?: readonly string[];
-        /** A switch's or socket's settings: which have a backlight. */
-        readonly switchSettings?: kinds.SwitchSettings | null;
+        /** Its stored switch settings: whether it has a backlight. */
+        readonly switchSettings?: unknown;
     }[];
     readonly rooms: readonly { readonly id: string; readonly floorId?: string }[];
 }
@@ -488,7 +498,7 @@ function answersBlock(block: TargetBlock, device: TargetScope["devices"][number]
     if (asked.do !== undefined) {
         return (
             device.controllable !== false &&
-            stepAllowed(device.kind, asked.do, device.switchSettings)
+            stepAllowed(device.kind, asked.do, switchSettingsView(device.switchSettings))
         );
     }
     return attributesFor(device.kind).includes(asked.attribute ?? "state");
@@ -1024,6 +1034,22 @@ export const actionSchema = z.discriminatedUnion("kind", [
             .refine((value) => parseTarget(value) !== null, "automations.errors.privacyTarget"),
         /** True turns privacy on, false off. */
         on: z.boolean()
+    }),
+    z.object({
+        id: nodeId,
+        ...blockBase,
+        kind: z.literal("move"),
+        /** The pan-tilt camera to turn. */
+        cameraId: z
+            .string({ required_error: "automations.errors.moveCamera" })
+            .uuid("automations.errors.moveCamera"),
+        /** A position saved on the camera: its token, as the camera names it. */
+        preset: z
+            .string({ required_error: "automations.errors.movePosition" })
+            .min(1, "automations.errors.movePosition")
+            .max(64),
+        /** The position's name when it was chosen, for the sentence. */
+        presetName: z.string().max(100).optional()
     })
 ]);
 
@@ -1145,8 +1171,7 @@ export const definitionSchema = z
                 const needs =
                     action.do !== TOGGLE &&
                     action.do !== MIRROR &&
-                    action.do !== BACKLIGHT_ON &&
-                    action.do !== BACKLIGHT_OFF &&
+                    !isBacklightStep(action.do) &&
                     kinds.needsCommand(action.do);
                 // A setting goes with the action that sets it, and only there:
                 // "set the mode" with no mode, or a temperature riding on "turn
@@ -1283,7 +1308,8 @@ export const STEP_KINDS: readonly StepKind[] = [
     "wait",
     "notify",
     "run",
-    "privacy"
+    "privacy",
+    "move"
 ];
 
 // --- normalizing ------------------------------------------------------------
@@ -1568,7 +1594,14 @@ export function deviceIssues(
                 issues.push({ path: field, message: "automations.errors.deviceGone" });
             } else if (!device.controllable) {
                 issues.push({ path: field, message: "automations.errors.watchOnly" });
-            } else if (!stepAllowed(device.kind, step.do, device.switchSettings)) {
+            } else if (
+                !stepAllowed(
+                    device.kind,
+                    step.do,
+                    // Over a room, each unit is matched by its own modes later.
+                    placeTargets(step).length > 0 ? ANY_BACKLIGHT : device.switchSettings
+                )
+            ) {
                 issues.push({ path: [...at, "do"], message: "automations.errors.cannotDo" });
             } else if (step.setting) {
                 // Checked against the unit as it was last read: a mode it does
@@ -1610,8 +1643,10 @@ export function deviceIssues(
 /** Whether any step acts on a device or a camera, which is what needs the right
  *  to operate them as well as the right to write automations. */
 export function actsOnDevices(definition: AutomationDefinition): boolean {
-    // Switching a camera's privacy is controlling it, the same right as pointing it.
-    return definition.actions.some((step) => step.kind === "device" || step.kind === "privacy");
+    // Switching a camera's privacy or turning it is controlling it.
+    return definition.actions.some(
+        (step) => step.kind === "device" || step.kind === "privacy" || step.kind === "move"
+    );
 }
 
 /** Whether an automation reads what any device is doing - a change, a state
@@ -1765,6 +1800,8 @@ export function blankStep(kind: StepKind): Step {
             return { id, kind, automationId: "" };
         case "privacy":
             return { id, kind, target: "", on: true };
+        case "move":
+            return { id, kind, cameraId: "", preset: "" };
     }
 }
 
