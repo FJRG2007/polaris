@@ -1,9 +1,18 @@
 import { isTypingInField } from './city-config.js';
+import { controllerSettings } from './embed.js';
+import {
+  buttonAmount, menuButtons, normalizePad as readLayout, padName, usablePad, DEFAULT_SETTINGS
+} from '../../../src/lib/controllers/input.ts';
 
 const DEAD_ZONE = 0.15;
 const TRIGGER_DEAD_ZONE = 0.05;
 const BUTTON_COUNT = 17;
 const RUMBLE_GAP_MS = 250;
+
+/** A pad in the standard layout with the player's remapping (src/lib/controllers/input.ts, what every game reads). */
+function normalizePad(pad, state = {}, settings = DEFAULT_SETTINGS) {
+  return readLayout(pad, settings, state);
+}
 
 function axis(value) {
   return Number.isFinite(value) ? Math.max(-1, Math.min(1, value)) : 0;
@@ -12,52 +21,6 @@ function axis(value) {
 function steeringAxis(value) {
   const v = axis(value);
   return Math.sign(v) * Math.max(0, (Math.abs(v) - DEAD_ZONE) / (1 - DEAD_ZONE));
-}
-
-function rawButton(button) {
-  return Number.isFinite(button?.value) ? Math.max(0, Math.min(1, button.value)) : button?.pressed ? 1 : 0;
-}
-
-/** Whether a pad can drive the game at all: two sticks' worth of axes is too much to ask of a pad with no mapping. */
-function usablePad(pad) {
-  if (!pad?.connected) return false;
-  if (pad.mapping === 'standard') return true;
-  return (pad.axes?.length || 0) >= 2 && (pad.buttons?.length || 0) >= 4;
-}
-
-/**
- * A pad read as the W3C standard layout: `axes` [left x, left y, right x, right y] and 17 button values 0..1 in the
- * standard order. A standard pad passes through. A pad with no mapping (an older driver, Firefox on Linux, a generic
- * USB pad) keeps the face, shoulder, Back, Start and stick buttons where most of them put them (0-11), takes the right
- * stick from axes 3/4 when there are six or more (2 and 5 are then its analog triggers) and from 2/3 otherwise, and
- * reads the d-pad from a hat on the last two axes when it has no d-pad buttons. A trigger axis rests at -1, but some
- * browsers report 0 until it is first touched, so it counts only once it has been seen at rest (`state.restSeen`).
- */
-function normalizePad(pad, state = {}) {
-  const axes = pad?.axes || [];
-  const raw = pad?.buttons || [];
-  const values = Array.from({ length: BUTTON_COUNT }, (_, i) => rawButton(raw[i]));
-  if (pad?.mapping === 'standard') {
-    return { standard: true, axes: [axis(axes[0]), axis(axes[1]), axis(axes[2]), axis(axes[3])], buttons: values };
-  }
-  const wide = axes.length >= 6;
-  const right = wide ? 3 : 2;
-  if (wide) {
-    state.restSeen ??= [false, false];
-    [2, 5].forEach((index, side) => {
-      const value = axis(axes[index]);
-      if (value < -0.9) state.restSeen[side] = true;
-      if (state.restSeen[side]) values[6 + side] = Math.max(values[6 + side], (value + 1) / 2);
-    });
-  }
-  if (raw.length < 13 && axes.length >= (wide ? 8 : 6)) {
-    const hx = axis(axes[axes.length - 2]), hy = axis(axes[axes.length - 1]);
-    values[12] = hy < -0.5 ? 1 : 0;
-    values[13] = hy > 0.5 ? 1 : 0;
-    values[14] = hx < -0.5 ? 1 : 0;
-    values[15] = hx > 0.5 ? 1 : 0;
-  }
-  return { standard: false, axes: [axis(axes[0]), axis(axes[1]), axis(axes[right]), axis(axes[right + 1])], buttons: values };
 }
 
 function stick(pad, offset) {
@@ -70,14 +33,14 @@ function stick(pad, offset) {
 /** A button's value 0..1; `pad` is either a raw Gamepad or a normalized read (whose buttons are plain numbers). */
 function buttonValue(pad, index) {
   const button = pad.buttons?.[index];
-  const value = typeof button === 'number' ? Math.max(0, Math.min(1, button)) : rawButton(button);
+  const value = typeof button === 'number' ? Math.max(0, Math.min(1, button)) : buttonAmount(button);
   return index === 6 || index === 7 ? Math.max(0, (value - TRIGGER_DEAD_ZONE) / (1 - TRIGGER_DEAD_ZONE)) : value;
 }
 
 function buttons(pad) {
   return Array.from({ length: BUTTON_COUNT }, (_, i) => {
     const button = pad.buttons?.[i];
-    return typeof button === 'number' ? button > 0.5 : Boolean(button?.pressed) || rawButton(button) > 0.5;
+    return typeof button === 'number' ? button > 0.5 : Boolean(button?.pressed) || buttonAmount(button) > 0.5;
   });
 }
 
@@ -131,6 +94,7 @@ class GamepadControls {
     this.padIndex = null;
     this.padId = null;
     this.padName = '';
+    this.family = 'generic';
     this.standard = true;
     this.padState = {};
     this.lastRumble = -Infinity;
@@ -180,12 +144,20 @@ class GamepadControls {
     }
   }
 
+  /** The pad in use as the game reads it, for whoever takes single buttons (shooter.js). */
+  readButtons() {
+    const device = this.readPad();
+    if (!device) return null;
+    const pad = normalizePad(device, this.padState, controllerSettings());
+    return { buttons: pad.buttons.map((value) => ({ value, pressed: value > 0.5 })) };
+  }
+
   reset() {
     this.revision++;
     this.controller.clearGamepadInput();
     const pad = this.readPad();
     if (pad && pad.index === this.padIndex && pad.id === this.padId) {
-      this.previousButtons = buttons(normalizePad(pad, this.padState));
+      this.previousButtons = buttons(normalizePad(pad, this.padState, controllerSettings()));
       this.suppressedButtons = this.previousButtons.slice();
       this.syncButtons = false;
     } else {
@@ -219,8 +191,9 @@ class GamepadControls {
       this.controller.clearGamepadInput();
       this.padIndex = device ? device.index : null;
       this.padId = device ? device.id : null;
-      this.padName = device ? padLabel(device.id) : '';
+      this.padName = device ? padName(device.id) : '';
       this.standard = device ? device.mapping === 'standard' : true;
+      this.family = device ? readLayout(device).family : 'generic';
       this.padState = {};
       this.syncButtons = true;
       this.connected = connected;
@@ -229,7 +202,7 @@ class GamepadControls {
     this.connected = connected;
     if (!device) return;
 
-    const pad = normalizePad(device, this.padState);
+    const pad = normalizePad(device, this.padState, controllerSettings());
     const pressed = buttons(pad);
     if (this.syncButtons) {
       // Connecting, switching pads, or resetting must not turn a held button into a fresh action.
@@ -240,10 +213,12 @@ class GamepadControls {
     for (let i = 0; i < BUTTON_COUNT; i++) if (!pressed[i]) this.suppressedButtons[i] = false;
     const edge = (i) => pressed[i] && !this.previousButtons[i] && !this.suppressedButtons[i];
     const held = (i) => pressed[i] && !this.suppressedButtons[i];
+    // Confirm and back sit where the pad's family puts them (Nintendo's A is on the right)
+    const { confirm, back } = menuButtons(pad.family);
     // Capture edges before callbacks: changing mode or opening the map may synchronously call reset().
     // Start (9) is the game menu, Back (8) the map.
-    const toggleMenu = edge(9), toggleMap = edge(8), closeMap = edge(1);
-    const menuKeys = { up: edge(12), down: edge(13), left: edge(14), right: edge(15), accept: edge(0), back: edge(1) };
+    const toggleMenu = edge(9), toggleMap = edge(8), closeMap = edge(back);
+    const menuKeys = { up: edge(12), down: edge(13), left: edge(14), right: edge(15), accept: edge(confirm), back: edge(back) };
     const cycleMode = Number(Boolean(edge(5))) - Number(Boolean(edge(4)));
     const cycleCamera = edge(3), recenter = edge(11), horn = edge(2);
     // In the taxi the d-pad's sides set the indicator stalk and the left stick's click the hazard lamps
@@ -288,7 +263,7 @@ class GamepadControls {
     }
     if (!this.enabled) {
       this.controller.clearGamepadInput();
-      for (let i = 0; i < BUTTON_COUNT; i++) if (i !== 1 && i !== 8) this.suppressedButtons[i] = pressed[i];
+      for (let i = 0; i < BUTTON_COUNT; i++) if (i !== back && i !== 8) this.suppressedButtons[i] = pressed[i];
       if (closeMap) this.callbacks.onCloseMap?.();
       return;
     }
@@ -328,14 +303,4 @@ class GamepadControls {
   }
 }
 
-/** A pad's name for the screen, without the vendor and product codes browsers append (or put first, in Firefox). */
-function padLabel(id) {
-  const text = String(id || '')
-    .replace(/\s*\((?:STANDARD GAMEPAD\s*)?Vendor: [0-9a-f]+ Product: [0-9a-f]+\)\s*/gi, ' ')
-    .replace(/^[0-9a-f]{1,4}-[0-9a-f]{1,4}-/i, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return text.slice(0, 48);
-}
-
-export { GamepadControls, helicopterPadInput, normalizePad, usablePad, impactRumble, rumble, padLabel };
+export { GamepadControls, helicopterPadInput, normalizePad, usablePad, impactRumble, rumble, padName as padLabel };

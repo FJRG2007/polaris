@@ -1232,13 +1232,13 @@
         "lg-thinq": {
             "label": "LG ThinQ account",
             "summary": "Every LG appliance on your ThinQ account - air conditioners, washers, dryers, fridges, ovens and more - reachable from anywhere.",
-            "note": "Each appliance's controls come from what LG reports it can do. LG's ThinQ Connect API covers home appliances only: speakers, soundbars and the LG Sound Suite are not available through it, so they do not appear here.",
+            "note": "Each appliance's controls come from what LG reports it can do. LG's ThinQ Connect API covers home appliances only, so speakers and soundbars never come with the account: add them from the LG speakers found on your network.",
             "steps": {
                 "s0": "Open LG's token page and sign in with the account you use in the LG ThinQ app.",
                 "s1": "Tap Add new token, name it Polaris and select all six permissions: Permission to view all devices, Permission to view all device statuses, All device control rights, All device event subscription rights, All device push notification permissions, and Permission to inquiry device energy consumption. Then tap Create token.",
                 "s2": "Copy the token here and pick the country your LG account was made in."
             },
-            "empty": "LG listed no appliances on this account. Speakers and soundbars never appear here: add them as LG speaker. For appliances, check that they show in the LG ThinQ app under the same account, and that the token has all six permissions and the right country.",
+            "empty": "LG listed no appliances on this account. Speakers and soundbars never appear here: add those found on your network. For appliances, check that they show in the LG ThinQ app under the same account, and that the token has all six permissions and the right country.",
             "link": "Get a token from LG",
             "fields": {
                 "token": {
@@ -2728,6 +2728,13 @@
             "noMac": "MAC unknown",
             "vlan": "VLAN {vlan}",
             "copyMac": "Copy MAC {mac}"
+        },
+        "speakers": {
+            "title": "LG speakers on your network",
+            "none": "No LG speaker answered on your network.",
+            "failed": "The search did not finish. Search again.",
+            "add": "Add",
+            "addName": "Add {name}"
         }
     },
     "discover": {

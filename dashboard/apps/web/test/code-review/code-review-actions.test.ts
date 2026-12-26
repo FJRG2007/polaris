@@ -55,7 +55,7 @@ vi.mock("@/lib/agents/agent-repo-service", () => ({
     getAgentRepo: vi.fn(),
     setAgentRepoEnabled: mocks.setAgentRepoEnabled
 }));
-vi.mock("@/app/(app)/automations/code-review/actions", () => ({
+vi.mock("@/app/(app)/polar/code-review/agent-actions", () => ({
     enableRepoAction: mocks.enableRepoAction
 }));
 vi.mock("@/lib/code-review/repo-listing", () => ({
