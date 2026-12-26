@@ -88,6 +88,8 @@ export interface DirectPortService {
     readonly currentDeploymentId: string | null;
     /** The host port it publishes on when it is not derived from its id. */
     readonly hostPort: number | null;
+    /** The catalog app it was installed as, when it is one. */
+    readonly catalogId?: string;
     /** A release is up and listening: deployed, not stopped, not asleep. */
     readonly running: boolean;
     readonly facts: DirectPortFacts;
@@ -106,7 +108,7 @@ export async function directPortServices(
     const [installs, mail] = await Promise.all([
         prisma.installedApp.findMany({
             where: { applicationId: { in: ids }, status: { not: "removed" } },
-            select: { applicationId: true }
+            select: { applicationId: true, catalogId: true }
         }),
         prisma.mailServer.findMany({
             where: { applicationId: { in: ids } },
@@ -116,6 +118,7 @@ export async function directPortServices(
     const onPort = new Set(
         [...installs, ...mail].flatMap((row) => (row.applicationId ? [row.applicationId] : []))
     );
+    const catalogIds = new Map(installs.map((row) => [row.applicationId, row.catalogId]));
     return apps.map((app) => {
         const hostPort = pinnedHostPort(app.sourceConfig);
         return {
@@ -124,6 +127,7 @@ export async function directPortServices(
             ownerId: app.environment.project.ownerId,
             currentDeploymentId: app.currentDeploymentId,
             hostPort,
+            catalogId: catalogIds.get(app.id),
             running:
                 app.currentDeploymentId !== null &&
                 app.desiredState === "running" &&
@@ -215,6 +219,8 @@ export interface DirectAccess {
     readonly address: string;
     /** Null when closing it is a change-over Polaris can make here. */
     readonly held: DirectAccessHeld | null;
+    /** The catalog app it was installed as, to say what it is. */
+    readonly catalogId?: string;
     /** A deploy that closes the port is queued or running. */
     readonly closing: boolean;
 }
@@ -241,6 +247,7 @@ export function directAccessOf(
             name: service.name,
             address: machineAddress ? `${machineAddress}:${port}` : String(port),
             held: kept ? "keptRelease" : service.facts.reachedOnPort ? "installed" : null,
+            catalogId: service.catalogId,
             closing: closing.has(service.id)
         });
     }

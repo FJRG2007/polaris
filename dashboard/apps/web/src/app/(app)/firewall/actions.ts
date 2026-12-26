@@ -13,6 +13,9 @@ import * as intel from "@/lib/waf-intel-service";
 import { recordAudit } from "@/lib/audit-service";
 import { syncAppRoutes } from "@/lib/deploy-service";
 import * as directPort from "@/lib/deploy/direct-port";
+import * as dismissals from "@/lib/deploy/direct-dismissals";
+import { findApp } from "@/lib/apps/catalog";
+import { appSummary } from "@/lib/apps/app-words";
 import { closeDirectPorts } from "@/lib/deploy/direct-port-close";
 import { assertScopeOwner } from "@/lib/waf-service";
 import { principalIdsOf, principalsWithinReach, setWafLogin } from "@/lib/waf-login";
@@ -973,14 +976,30 @@ async function scopeServicesFor(
  */
 export async function getDirectAccessAction(
     input: ScopeInput
-): Promise<{ reachable?: directPort.DirectAccess[]; error?: string }> {
+): Promise<{ reachable?: dismissals.ListedDirectAccess[]; error?: string }> {
     const user = await requirePermission("deploy.manage");
     if (!scopeInputSchema.safeParse(input).success) return { error: await say("errors.load") };
     if (OPERATOR_SCOPES.has(input.scopeType)) await requirePermission("system.manage");
     try {
         const where = await scopeServicesFor(user.id, input);
         if (!where) return { reachable: [] };
-        return { reachable: await directPort.directAccessIn(where, await getPublicIp()) };
+        const reachable = await directPort.directAccessIn(where, await getPublicIp());
+        const listed = await dismissals.listDismissals(reachable);
+        const words = await getTranslations("catalog");
+        return {
+            reachable: listed.map((entry) =>
+                entry.catalogId
+                    ? {
+                          ...entry,
+                          about: appSummary(
+                              words,
+                              entry.catalogId,
+                              findApp(entry.catalogId)?.summary ?? ""
+                          )
+                      }
+                    : entry
+            )
+        };
     } catch (caught) {
         return { error: await failure(caught, "errors.load") };
     }
@@ -1023,6 +1042,50 @@ export async function closeDirectAccessAction(
             failed: outcome.failed.length,
             failedIds: [...outcome.failed]
         };
+    } catch (caught) {
+        return { error: await failure(caught, "errors.save") };
+    }
+}
+
+/**
+ * Hide a port this screen cannot close, or show it again. Held to what closing
+ * one is, and the signature is read here rather than taken from the client.
+ */
+export async function dismissDirectAccessAction(
+    input: ScopeInput & { applicationId: string; dismissed: boolean }
+): Promise<{ error?: string }> {
+    const user = await requirePermission("deploy.manage");
+    const row = z
+        .object({ applicationId: z.string().uuid(), dismissed: z.boolean() })
+        .safeParse(input);
+    if (!scopeInputSchema.safeParse(input).success || !row.success) {
+        return { error: await say("errors.save") };
+    }
+    if (OPERATOR_SCOPES.has(input.scopeType)) await requirePermission("system.manage");
+    try {
+        const scope = await scopeServicesFor(user.id, input);
+        const { applicationId, dismissed } = row.data;
+        const [entry] = scope
+            ? await directPort.directAccessIn(
+                  { AND: [scope, { id: applicationId }] },
+                  await getPublicIp()
+              )
+            : [];
+        if (!entry || entry.held === null) return { error: await say("errors.save") };
+        await dismissals.storeDismissal(
+            applicationId,
+            dismissed ? dismissals.directSignature(entry) : null
+        );
+        await recordAudit({
+            actorId: user.id,
+            action: dismissed
+                ? "deploy.waf.dismissDirectAccess"
+                : "deploy.waf.restoreDirectAccess",
+            targetType: "application",
+            targetId: applicationId,
+            metadata: { address: entry.address }
+        });
+        return {};
     } catch (caught) {
         return { error: await failure(caught, "errors.save") };
     }

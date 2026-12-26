@@ -439,6 +439,8 @@
     "deploy.volume.update": "Cambió un volumen",
     "deploy.volume.wipe": "Vació un volumen",
     "deploy.waf.closeDirectAccess": "Cerró el acceso directo que evita el cortafuegos",
+    "deploy.waf.dismissDirectAccess": "Descartó un aviso de acceso directo",
+    "deploy.waf.restoreDirectAccess": "Restauró un aviso de acceso directo",
     "deploy.waf.set": "Cambió el cortafuegos web de una aplicación",
     "firewall.site.create": "Añadió un sitio protegido",
     "firewall.site.update": "Cambió un sitio protegido",

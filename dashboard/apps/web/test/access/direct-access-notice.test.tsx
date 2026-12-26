@@ -31,7 +31,9 @@ const closeDirectAccessAction = vi.fn(
         failed: 0
     })
 );
+const dismissDirectAccessAction = vi.fn(async (): Promise<{ error?: string }> => ({}));
 vi.mock("../../src/app/(app)/firewall/actions", () => ({
+    dismissDirectAccessAction,
     getDirectAccessAction,
     closeDirectAccessAction
 }));
@@ -152,8 +154,18 @@ describe("the direct access warning", () => {
         const button = await screen.findByRole("button", { name: "Close the port of web" });
         expect(button.hasAttribute("disabled")).toBe(true);
         expect(
-            screen.getAllByText("Only whoever runs this instance can close these.").length
+            screen.getAllByText("Only whoever runs this instance can close or dismiss these.").length
         ).toBeGreaterThan(0);
+    });
+
+    it("hides a dismissed row, offers it back and undoes a failed restore", async () => {
+        show();
+        fireEvent.click(await screen.findByRole("button", { name: "Dismiss docs" }));
+        expect(screen.queryByText("docs on 203.0.113.7:31234")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "1 dismissed - show" }));
+        dismissDirectAccessAction.mockResolvedValueOnce({ error: "Could not save." });
+        fireEvent.click(screen.getByRole("button", { name: "Restore docs" }));
+        expect(await screen.findByRole("button", { name: "Restore docs" })).toBeTruthy();
     });
 
     it("reads in Spanish from the catalog", async () => {
