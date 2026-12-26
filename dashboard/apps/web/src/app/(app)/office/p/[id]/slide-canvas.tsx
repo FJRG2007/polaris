@@ -333,6 +333,7 @@ function LineArt({
                     strokeWidth={Math.max(width, hitWidth ?? 0)}
                     strokeLinecap="round"
                     pointerEvents="stroke"
+                    data-line={box.id}
                     className="cursor-move"
                     onPointerDown={onPress}
                 />
