@@ -158,7 +158,7 @@ describe("the launcher window", () => {
 
     it("checks the window once it settles, sets the bounds again when they differ, and traces one line a show", async () => {
         const display = { id: 7, scaleFactor: 1.25, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1040 } };
-        const wanted = { x: 560, y: 208, width: 800, height: 720 };
+        const wanted = { x: 560, y: 160, width: 800, height: 720 };
         vi.mocked(electron.screen.getDisplayNearestPoint).mockReturnValue(display as never);
         launcher.startLauncher({ server: () => null, showPolaris: vi.fn() });
         await vi.advanceTimersByTimeAsync(launcher.WARM_DELAY_MS);
@@ -176,9 +176,9 @@ describe("the launcher window", () => {
             screen: "0:0:1920:1080",
             work: "0:0:1920:1040",
             scale: "1.25",
-            asked: "560:208:800:720",
-            shown: "560:208:800:720",
-            settled: "560:208:800:720",
+            asked: "560:160:800:720",
+            shown: "560:160:800:720",
+            settled: "560:160:800:720",
             inner: "800:720",
             dpr: "1.25",
             zoom: "1",
