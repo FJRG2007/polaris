@@ -1458,6 +1458,32 @@ export const DEVICE_CONNECTIONS: readonly DeviceConnection[] = [
             "air purifier",
             "dehumidifier"
         ]
+    },
+    // LG speakers and soundbars: ThinQ Connect lists no audio product, so each
+    // is reached on the network, by LG's own protocol or as a Cast receiver.
+    {
+        id: "lg-speaker",
+        brand: "LG",
+        logo: "lg",
+        apps: ["LG ThinQ"],
+        label: en("connections.lg-speaker.label"),
+        reach: "same-network",
+        summary: en("connections.lg-speaker.summary"),
+        note: en("connections.lg-speaker.note"),
+        steps: [en("connections.lg-speaker.steps.s0"), en("connections.lg-speaker.steps.s1")],
+        fields: [
+            {
+                key: "host",
+                address: true,
+                label: en("connections.lg-speaker.fields.host.label"),
+                hint: en("connections.lg-speaker.fields.host.hint"),
+                placeholder: en("connections.lg-speaker.fields.host.placeholder"),
+                maxLength: 200
+            }
+        ],
+        kinds: ["speaker"],
+        discovery: true,
+        search: ["lg", "speaker", "soundbar", "sound bar", "sound suite", "music flow", "altavoz"]
     }
 ];
 

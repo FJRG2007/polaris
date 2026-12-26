@@ -661,10 +661,10 @@
         "templates": {
             "button": "From a template",
             "names": {
-                "legal-updates": "Legal update notices",
-                "mailing-lists": "Mailing lists",
-                "auto-replies": "Automatic replies",
-                "failed-ci": "Failed GitHub runs"
+                "legal-updates": "Trash legal update notices",
+                "mailing-lists": "Archive mailing lists",
+                "auto-replies": "Read and archive automatic replies",
+                "failed-ci": "Trash failed GitHub runs"
             },
             "hints": {
                 "legal-updates": "New privacy policies and changed terms go to the trash.",

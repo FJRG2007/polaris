@@ -28,6 +28,7 @@
 
 import * as actions from "./actions";
 import { PtzPad } from "./ptz-pad";
+import { usePhone } from "./use-phone";
 import { ViewerControl as Control } from "./viewer-control";
 import { TalkControl } from "./talk-control";
 import { TapoControlsPanel } from "./tapo-controls-panel";
@@ -357,7 +358,10 @@ export function CameraViewer({
      * Reset whenever the camera changes, so opening a second camera does not
      * open it halfway into a corner of the first one's framing.
      */
-    const look = useZoomPan();
+    // No double-tap zoom: two quick taps on an arrow are two steps. Zoom is
+    // its buttons, the wheel and a two-finger pinch.
+    const look = useZoomPan({ doubleToZoom: false });
+    const phone = usePhone();
     const { reset, measure, frameRef } = look;
     useEffect(() => reset({ animate: false }), [camera.id, reset]);
 
@@ -511,6 +515,26 @@ export function CameraViewer({
             `[camera-viewer] video ${videoWidth}x${videoHeight} (decoded shape ${coded.toFixed(3)}), still ${picture?.naturalWidth ?? 0}x${picture?.naturalHeight ?? 0}`
         );
     };
+
+    // Only a camera that moves, for somebody allowed to move it. A Tapo has no
+    // lens zoom, so it gets no zoom buttons.
+    const lensZoom = camera.ptz && !camera.privacyNative;
+    const pad =
+        canControl && (camera.ptz || tapo?.ptz === true)
+            ? (place: "overlay" | "below") => (
+                  <PtzPad
+                      key={camera.id}
+                      cameraId={camera.id}
+                      place={place}
+                      zoom={lensZoom}
+                      privacyPreset={lensZoom ? camera.privacyPreset : null}
+                      onPrivacyPreset={onPrivacyPreset}
+                  />
+              )
+            : null;
+    // On a phone the video is too short to cover: the pad goes under it, within
+    // thumb reach, and back on top of it in full screen.
+    const padBelow = phone && !full;
 
     return (
         <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -853,15 +877,7 @@ export function CameraViewer({
                         ) : null}
                     </div>
 
-                    {camera.ptz && canControl ? (
-                        <PtzPad
-                            cameraId={camera.id}
-                            privacyPreset={camera.privacyNative ? null : camera.privacyPreset}
-                            onPrivacyPreset={onPrivacyPreset}
-                        />
-                    ) : !camera.ptz && tapo?.ptz && canControl ? (
-                        <PtzPad cameraId={camera.id} zoom={false} />
-                    ) : null}
+                    {pad && !padBelow && !tapoOpen ? pad("overlay") : null}
 
                     {tapoOpen && camera.privacyNative && canControl ? (
                         <div
@@ -876,6 +892,7 @@ export function CameraViewer({
                         </div>
                     ) : null}
                 </div>
+                {pad && padBelow ? pad("below") : null}
             </DialogContent>
         </Dialog>
     );

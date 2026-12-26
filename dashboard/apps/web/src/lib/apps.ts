@@ -107,6 +107,7 @@ import {
     Timer,
     Trash2,
     Trophy,
+    Tv,
     UserCog,
     BadgeCheck,
     Users,
@@ -138,6 +139,7 @@ import {
 import { TOOL_GROUPS } from "@/lib/tools/catalog";
 import {
     bundledNavEntries,
+    bundledRailSections,
     bundledSections,
     bundledSubapps,
     placeNavEntries
@@ -528,6 +530,8 @@ export const POLARIS_APPS: AppEntry[] = placeNavEntries(
 
 export interface AppSection {
     label: string;
+    /** Its label per locale, for a screen another app files into this rail (`railSectionWord`); the rest are in `nav.labels`. */
+    words?: Readonly<Record<string, string>>;
     href: string;
     icon: LucideIcon;
     /** Extra terms the global search matches on, for sections whose label is not
@@ -682,7 +686,6 @@ export function guestFace(
  * (`test/navigation/rail-group-sizes.test.ts`).
  */
 const DEVELOPMENT_GROUP = "Development";
-const CODE_REVIEW_GROUP = "Code review";
 const MACHINES_GROUP = "Machines";
 const DATA_GROUP = "Data & services";
 
@@ -1888,51 +1891,6 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             href: "/automations/secrets",
             icon: KeyRound,
             keywords: ["tokens", "webhook urls", "credentials", "passwords"]
-        },
-        // The repository bot: an agent that reviews pull requests and works
-        // issues when GitHub says something happened. Which repositories it is
-        // on moved to Polar's settings (the "Code review" entry under Polar);
-        // its runs and detailed settings stay here.
-        {
-            label: "Agent runs", // i18n-ignore
-            href: "/automations/code-review/runs",
-            needs: "agents.read",
-            icon: History,
-            group: CODE_REVIEW_GROUP,
-            keywords: ["code review", "history", "logs", "failed", "what happened"]
-        },
-        {
-            label: "Orchestration", // i18n-ignore
-            href: "/automations/code-review/orchestration",
-            needs: "agents.read",
-            icon: Network,
-            group: CODE_REVIEW_GROUP,
-            keywords: ["tasks", "coordinator", "approve", "compare", "fan out", "needs you"]
-        },
-        {
-            label: "Review settings", // i18n-ignore
-            href: "/automations/code-review/settings",
-            needs: "agents.read",
-            icon: SlidersHorizontal,
-            group: CODE_REVIEW_GROUP,
-            keywords: [
-                "code review",
-                "defaults",
-                "organization",
-                "public",
-                "private",
-                "quality gate",
-                "enigma"
-            ]
-        },
-        {
-            label: "Set up", // i18n-ignore
-            href: "/automations/code-review/setup",
-            needs: "agents.read",
-            icon: BookOpen,
-            group: CODE_REVIEW_GROUP,
-            hidden: true,
-            keywords: ["code review", "wizard", "getting started", "connect", "install"]
         }
     ],
     /**
@@ -1973,6 +1931,47 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
                 "github",
                 "gitlab"
             ]
+        },
+        // The section's other pages, so search finds them by name.
+        {
+            label: "Agent runs", // i18n-ignore
+            href: "/polar/code-review/runs",
+            needs: "agents.read",
+            icon: History,
+            hidden: true,
+            keywords: ["code review", "history", "logs", "failed", "what happened"]
+        },
+        {
+            label: "Orchestration", // i18n-ignore
+            href: "/polar/code-review/orchestration",
+            needs: "agents.read",
+            icon: Network,
+            hidden: true,
+            keywords: ["tasks", "coordinator", "approve", "compare", "fan out", "needs you"]
+        },
+        {
+            label: "Review settings", // i18n-ignore
+            href: "/polar/code-review/settings",
+            needs: "agents.read",
+            icon: SlidersHorizontal,
+            hidden: true,
+            keywords: [
+                "code review",
+                "defaults",
+                "organization",
+                "public",
+                "private",
+                "quality gate",
+                "enigma"
+            ]
+        },
+        {
+            label: "Set up", // i18n-ignore
+            href: "/polar/code-review/setup",
+            needs: "agents.read",
+            icon: BookOpen,
+            hidden: true,
+            keywords: ["code review", "wizard", "getting started", "connect", "install"]
         },
         // What Polar may do without asking first: the "Always allow" answers
         // from its approval card, each with Revoke.
@@ -2129,6 +2128,14 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
                 "command line",
                 "tunnel"
             ]
+        },
+        // The TVs this account connected: linking a new one, their updates, and
+        // sending them the screen or a file. Only a QR code led here before.
+        {
+            label: "TV", // i18n-ignore
+            href: "/account/tv",
+            icon: Tv,
+            keywords: ["television", "polaris tv", "connect", "link", "share screen", "show a file", "cast"]
         },
         // The microphone, the camera and everything around them. Its own screen
         // rather than a card under Preferences: what is answered here is a fact
@@ -3020,6 +3027,9 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
     // Each bundled app's screens, from its manifest.
     ...bundledSections()
 };
+
+// The screens a bundled app files into another app's rail (a section of Servers), after that rail's own.
+for (const [rail, sections] of Object.entries(bundledRailSections())) APP_SECTIONS[rail] = [...(APP_SECTIONS[rail] ?? []), ...sections];
 
 /**
  * A section that grew into an app of its own.

@@ -1,6 +1,6 @@
 /**
  * The Pull requests page's timed read and the runs page's address: what each
- * accepts, and that a run outside the latest ones is still found.
+ * accepts, and the run a notification's link opens on.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -27,11 +27,11 @@ vi.mock("@/lib/agents/agent-pause", () => ({ readAgentPause: async () => null })
 vi.mock("@/lib/agents/agent-repo-service", () => ({ listAgentRepos: async () => [] }));
 vi.mock("@/lib/polar/shelf", () => ({ polarShelfOrg: async () => null, polarScope: () => ({}) }));
 vi.mock("@/lib/i18n/request", () => ({ getTranslations: async () => (key: string) => key }));
-vi.mock("@/app/(app)/automations/code-review/runs/runs-view", () => ({ RunsView: () => null }));
+vi.mock("@/app/(app)/polar/code-review/runs/runs-view", () => ({ RunsView: () => null }));
 
 import { GET } from "@/app/api/code-review/pulls/route";
-import AgentRunsPage from "@/app/(app)/automations/code-review/runs/page";
-import { RunsView } from "@/app/(app)/automations/code-review/runs/runs-view";
+import AgentRunsPage from "@/app/(app)/polar/code-review/runs/page";
+import { RunsView } from "@/app/(app)/polar/code-review/runs/runs-view";
 
 const ID = "4f0c1c6e-6f0e-4d2a-9a51-2a3f1f6c9d10";
 const ask = (pulls: string) =>
@@ -73,20 +73,12 @@ describe("the runs page's address", () => {
         return children.find((child) => child.type === RunsView)!.props;
     };
 
-    it("adds a run older than the latest ones, read as the caller's own", async () => {
-        mocks.one.mockResolvedValue({ id: ID });
-        expect(await open(ID)).toMatchObject({
-            runs: [{ id: "latest" }, { id: ID }],
-            selectedId: ID
-        });
-        expect(mocks.one).toHaveBeenCalledWith("owner", ID);
+    // The list reads the run itself, whether or not it is among the latest.
+    it("opens on the run a link names", async () => {
+        expect(await open(ID)).toMatchObject({ runId: ID });
     });
 
     it("ignores an address that names no run", async () => {
-        expect(await open("not-a-run")).toMatchObject({
-            runs: [{ id: "latest" }],
-            selectedId: null
-        });
-        expect(mocks.one).not.toHaveBeenCalled();
+        expect(await open("not-a-run")).toMatchObject({ runId: null });
     });
 });

@@ -10,6 +10,7 @@
  * change follows `level`, the same check every action makes on the server.
  */
 
+import { AnalyticsSection } from "./analytics-section";
 import { RejectionsCard } from "./rejections-card";
 import Link from "next/link";
 import * as core from "@polaris/core";
@@ -1122,7 +1123,8 @@ function SitePanel(props: PanelProps) {
     const exportHref = (format: "csv" | "json" | "xlsx") => `/api/analytics/export?${exportQuery}&format=${format}`;
 
     return (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-6">
+            <AnalyticsSection title={t("groups.collection")}>
             <IgnoredTraffic
                 rules={rules}
                 canEdit={canEdit}
@@ -1138,10 +1140,15 @@ function SitePanel(props: PanelProps) {
 
             <RejectionsCard scope={props.scope} siteId={props.siteId} />
 
+            </AnalyticsSection>
+
+            <AnalyticsSection title={t("groups.alerts")}>
             <AlertSettingsCard scope={props.scope} siteId={props.siteId} />
 
             {may(props.data.level, "own") && <ShareLinksCard scope={props.scope} siteId={props.siteId} />}
+            </AnalyticsSection>
 
+            <AnalyticsSection title={t("groups.data")}>
             <Card>
                 <CardHeader>
                     <CardTitle className="text-sm">{t("site.dataTitle")}</CardTitle>
@@ -1247,6 +1254,7 @@ function SitePanel(props: PanelProps) {
                     ))}
                 </CardBody>
             </Card>
+            </AnalyticsSection>
             {confirmDialog}
         </div>
     );

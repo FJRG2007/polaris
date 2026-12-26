@@ -33,6 +33,7 @@ import {
 import { ridesOnPort } from "./carrier";
 import { closedWindows, WEEK_DAYS } from "./firewall-time";
 import { isRosPortName } from "./port-roles";
+import { IPV6_FILTER, IPV6_WRITABLE } from "./ipv6";
 import { legAddress, poolRanges, reachesByDefault } from "./legs";
 import { portalSchema } from "../portal/schema";
 import { HOTSPOT_MENUS, HOTSPOT_WRITABLE, portalRecords } from "../portal/hotspot";
@@ -184,7 +185,9 @@ export const networkSchema = z
         /** The address Polaris takes there; null picks the first free one after the router's. */
         polarisAddress: z.string().trim().regex(IPV4, "badAddress").nullable().default(null),
         /** Captive portal: guests register or enter a code before they get the internet. Null is off. */
-        portal: portalSchema.nullable().default(null)
+        portal: portalSchema.nullable().default(null),
+        /** Hands out an IPv6 /64 from the prefix an internet line asks for. Off for networks from before. */
+        ipv6: z.boolean().default(false)
     })
     .superRefine((value, context) => {
         const issue = (message: string, path: (string | number)[]) =>
@@ -460,7 +463,8 @@ export function homeAutomationNetwork(plan: NetworkPlan, name: string): RouterNe
         reservations: [],
         polarisReach: reachesByDefault("iot"),
         polarisAddress: null,
-        portal: null
+        portal: null,
+        ipv6: false
     };
 }
 
@@ -503,7 +507,7 @@ export function blankNetwork(
         role: "trusted",
         internet: true,
         accessPorts: [],
-        wifi: withWifi ? newWifi("", "wpa2wpa3") : null,
+        wifi: withWifi ? newWifi("", "wpa2") : null,
         homeAutomation: false,
         polarisReach: false,
         polarisAddress: null,
@@ -513,7 +517,8 @@ export function blankNetwork(
         dnsServers: [],
         domain: "",
         ntpServer: "",
-        reservations: []
+        reservations: [],
+        ipv6: false
     };
 }
 
@@ -546,6 +551,8 @@ export interface RouterContext {
     readonly portalMenus?: boolean;
     /** Where the router keeps files, for the Hotspot's page directory: "" or "flash/". */
     readonly fileRoot?: string;
+    /** The pool the delegated IPv6 prefix is kept in; null when no line asks for one. */
+    readonly ipv6Pool?: string | null;
     /** The public name a portal's accounts sign in on over HTTPS; null offers none. */
     readonly signInHost?: string | null;
 }
@@ -759,6 +766,49 @@ export function desiredState(plan: NetworkPlan, context: RouterContext): Desired
             });
     }
 
+    const v6 = plan.networks.filter((one) => one.ipv6);
+    const pool = context.ipv6Pool ?? null;
+    if (pool)
+        for (const network of v6) {
+            const { vlanInterface } = namesOf(network);
+            owned.push({
+                menu: "/ipv6/address",
+                key: `net:${network.id}:v6`,
+                // The address the router computes from the pool is never compared.
+                fields: { "from-pool": pool, interface: vlanInterface, advertise: "yes" },
+                onAdd: { address: "::1/64" }
+            });
+        }
+    // The same isolation the IPv4 firewall gives a guest or IoT network.
+    for (const network of v6) {
+        if (!pool || (network.role === "trusted" && network.internet)) continue;
+        const { vlanInterface } = namesOf(network);
+        const rule = (key: string, fields: Record<string, string>) =>
+            owned.push({
+                menu: IPV6_FILTER,
+                key: `fw6:${network.id}:${key}`,
+                fields: { "in-interface": vlanInterface, ...fields }
+            });
+        if (network.role !== "trusted") {
+            rule("dns", {
+                chain: "input",
+                protocol: "udp",
+                "dst-port": "53,547",
+                action: "accept"
+            });
+            rule("icmp", { chain: "input", protocol: "icmpv6", action: "accept" });
+            rule("input", { chain: "input", "connection-state": "new", action: "drop" });
+            rule("lan", {
+                chain: "forward",
+                "out-interface-list": "LAN",
+                "connection-state": "new",
+                action: "drop"
+            });
+        }
+        if (!network.internet)
+            rule("internet", { chain: "forward", "out-interface-list": "!LAN", action: "drop" });
+    }
+
     if (needsVlanFiltering(plan))
         foreign.push({
             menu: "/interface/bridge",
@@ -789,11 +839,12 @@ export function desiredState(plan: NetworkPlan, context: RouterContext): Desired
             "/ip/dhcp-server/network",
             "/ip/dhcp-server/lease",
             ...(hotspot ? HOTSPOT_MENUS : []),
-            filter
+            filter,
+            ...(pool && v6.length > 0 ? ["/ipv6/address", IPV6_FILTER] : [])
         ],
         owned,
         foreign,
-        ordered: [filter],
+        ordered: [filter, ...(pool && v6.length > 0 ? [IPV6_FILTER] : [])],
         writable: NETWORK_WRITABLE
     };
 }
@@ -816,6 +867,7 @@ const NETWORK_WRITABLE: Readonly<Record<string, readonly string[]>> = {
     ],
     "/ip/dhcp-server/lease": ["server", "mac-address", "address"],
     "/ip/firewall/filter": FILTER_WRITABLE,
+    ...IPV6_WRITABLE,
     ...HOTSPOT_WRITABLE
 };
 

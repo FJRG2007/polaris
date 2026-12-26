@@ -95,6 +95,7 @@ export interface ProviderFailure {
 const CODES: Readonly<Record<string, FailureKind>> = {
     // No credit, or a spend ceiling the account set itself.
     insufficient_quota: "credit",
+    billing_hard_limit_reached: "credit",
     credit_balance_exhausted: "credit",
     organization_spend_limit_exceeded: "credit",
     project_spend_limit_exceeded: "credit",
@@ -184,7 +185,12 @@ const RANK: readonly FailureKind[] = ["credit", "paid", "busy", "rate", "model",
  *  DeepSeek's "Insufficient Balance", LiteLLM's budget. Never plain "billing":
  *  Gemini's and Groq's rate limits say that word too. */
 const CREDIT =
-    /payment[_ ]required|insufficient[_ ](quota|funds|balance|credits?)|insufficient \w+ or \w+ balance|credit balance|out of (credits?|balance)|(no|any) credits\b|used all (available )?credits|spend(ing)? (limit|cap)|budget has been exceeded/i;
+    /payment[_ ]required|insufficient[_ ](quota|funds|balance|credits?)|insufficient \w+ or \w+ balance|credit balance|out of (credits?|balance)|(no|any) credits\b|used all (available )?credits|spend(ing)? (limit|cap)|budget has been exceeded|billing[_ ]hard[_ ]limit|quota exceeded\. check your plan and billing/i;
+/** Whether a failure's words say the account cannot pay, for a tool that hands
+ *  over only text (Codex, Claude Code). Pure. */
+export function saysOutOfCredit(text: string): boolean {
+    return CREDIT.test(text);
+}
 /** Saturated for everybody, in words: OpenRouter's shared `:free` models
  *  "rate-limited upstream", an engine "overloaded". */
 const BUSY = /upstream|model[_ ]rate[_ ]limit|overloaded|over capacity|at capacity/i;
