@@ -321,6 +321,23 @@ export const ANDROID_APPS: ReadonlyArray<{
     }
 ];
 
+/**
+ * The system's own screens, by package, under the names a person knows them by:
+ * a TV on its screensaver reports the screensaver's package as the app in front,
+ * and that package means nothing to whoever reads it.
+ */
+const ANDROID_SYSTEM_SCREENS: Readonly<Record<string, string>> = {
+    "com.google.android.apps.tv.dreamx": "Screensaver",
+    "com.google.android.backdrop": "Screensaver",
+    "com.google.android.apps.tv.launcherx": "Home screen",
+    "com.google.android.tvlauncher": "Home screen"
+};
+
+/** The name of what a TV has in front, or its package when nothing names it. */
+export function androidScreenName(pkg: string): string {
+    return Object.hasOwn(ANDROID_SYSTEM_SCREENS, pkg) ? ANDROID_SYSTEM_SCREENS[pkg]! : pkg;
+}
+
 // --- sockets ---------------------------------------------------------------------
 
 /** How long a TV gets to accept the connection. Pairing waits on a person
