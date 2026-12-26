@@ -1,10 +1,12 @@
 import { t } from './i18n.js';
 import * as THREE from 'three/webgpu';
 import { falloff, lineOfSight, resolveShot } from './hit-resolution.js';
-import { WEAPONS, addAmmo, createWeaponState, isReloading, pullTrigger, recoverRecoil, startReload } from './weapons.js';
+import { WEAPONS, addAmmo, createWeaponState, currentSpread, isReloading, pullTrigger, recoverRecoil, startReload } from './weapons.js';
 import {
   AI, coolWanted, createCrewMember, createWanted, crewBudget, damageMember, raiseWanted, stars, think
 } from './combat-ai.js';
+import { WEAPON_POINTS, createWeaponModel } from './weapon-models.js';
+import { ShotEffects, surfaceNormal } from './shot-effects.js';
 
 // js/shooter.js
 // The GTA-style shooter on top of the city: on foot (and from the driver's seat) the player aims with the right
@@ -13,7 +15,8 @@ import {
 // (weapons.js), stop at the first building (hit-resolution.js) and hurt crews by body part. Crews patrol, hear and
 // see, fight, take cover and search (combat-ai.js); the wanted level brings more of them. Gunshots are synthesized
 // with WebAudio, so nothing is downloaded.
-// No light is added to the scene (every lit material would recompile): muzzle flashes and impacts are emissive.
+// The weapons are models (weapon-models.js): in the hand in third person, on the screen in first person. Flashes,
+// tracers, sparks and bullet holes are pooled (shot-effects.js).
 
 const ORDER = ['pistol', 'smg', 'rifle', 'shotgun'];
 const EYE = 1.6;
@@ -25,6 +28,16 @@ const _forward = new THREE.Vector3();
 const _right = new THREE.Vector3();
 const _up = new THREE.Vector3();
 const _dir = new THREE.Vector3();
+const _start = new THREE.Vector3();
+const _end = new THREE.Vector3();
+const _muzzle = new THREE.Vector3();
+const _normal = new THREE.Vector3();
+const _facing = new THREE.Quaternion();
+const _street = new THREE.Vector3(0, 1, 0);
+
+// The first-person weapon is drawn this much smaller and nearer: it looks the same size and never reaches a wall
+const VIEW_SCALE = 0.4;
+const SWITCH_SECONDS = 0.25;
 
 function crewMaterial(color, emissive = 0x000000) {
   return new THREE.MeshStandardNodeMaterial({ color, roughness: 0.7, metalness: 0.05, emissive });
@@ -40,8 +53,9 @@ class Shooter {
    * @param {HTMLElement} deps.canvas
    * @param {{ value: number }} deps.damage  post-processing's damage uniform
    * @param {() => boolean} deps.soundOn     whether the game's sound is on
+   * @param {string} [deps.quality]          the graphics level, which caps the effects
    */
-  constructor({ scene, cameraSystem, controllerManager, colliders, canvas, damage, soundOn }) {
+  constructor({ scene, cameraSystem, controllerManager, colliders, canvas, damage, soundOn, quality = 'high' }) {
     this.scene = scene;
     this.cameraSystem = cameraSystem;
     this.controllerManager = controllerManager;
@@ -77,44 +91,40 @@ class Shooter {
       jacket: crewMaterial(0x2a2f3a),
       skin: crewMaterial(0xb48a6a),
       legs: crewMaterial(0x1b1d22),
-      gun: crewMaterial(0x111111),
-      flash: new THREE.MeshBasicNodeMaterial({ color: 0xffd28a, transparent: true, depthWrite: false }),
-      tracer: new THREE.MeshBasicNodeMaterial({ color: 0xfff0c0, transparent: true, opacity: 0.7, depthWrite: false }),
-      spark: new THREE.MeshBasicNodeMaterial({ color: 0xffb060 }),
       pickup: crewMaterial(0x203040, 0x2aa8ff)
     };
     this.geometry = {
       body: new THREE.BoxGeometry(0.5, 0.72, 0.3),
       head: new THREE.SphereGeometry(0.13, 12, 8),
       legs: new THREE.BoxGeometry(0.4, 0.8, 0.24),
-      gun: new THREE.BoxGeometry(0.08, 0.12, 0.45),
-      flash: new THREE.SphereGeometry(0.12, 8, 6),
-      tracer: new THREE.BoxGeometry(0.025, 0.025, 1),
-      spark: new THREE.SphereGeometry(0.06, 6, 4),
-      pickup: new THREE.BoxGeometry(0.6, 0.25, 0.25)
+      pickup: new THREE.CylinderGeometry(0.4, 0.4, 0.03, 16)
     };
 
-    this.playerGun = new THREE.Mesh(this.geometry.gun, this.materials.gun);
-    this.root.add(this.playerGun);
-    this.flash = new THREE.Mesh(this.geometry.flash, this.materials.flash);
-    this.flash.visible = false;
-    this.root.add(this.flash);
-    this.flashUntil = 0;
-    this.tracers = Array.from({ length: 12 }, () => this.pooled(this.geometry.tracer, this.materials.tracer));
-    this.sparks = Array.from({ length: 24 }, () => this.pooled(this.geometry.spark, this.materials.spark));
-    this.tracerIndex = 0;
-    this.sparkIndex = 0;
+    // In the player's right hand, seen from behind, and on the screen in first person: one model per weapon each
+    this.playerGun = new THREE.Group();
+    this.viewRoot = new THREE.Group();
+    this.viewRoot.scale.setScalar(VIEW_SCALE);
+    this.viewGun = new THREE.Group();
+    this.viewRoot.add(this.viewGun);
+    this.handModels = {};
+    this.viewModels = {};
+    for (const id of ORDER) {
+      this.handModels[id] = createWeaponModel(id);
+      this.viewModels[id] = createWeaponModel(id);
+      this.viewModels[id].rotation.y = Math.PI;
+      for (const mesh of this.viewModels[id].children) mesh.frustumCulled = false;
+      this.playerGun.add(this.handModels[id]);
+      this.viewGun.add(this.viewModels[id]);
+    }
+    this.viewRoot.visible = false;
+    this.root.add(this.playerGun, this.viewRoot);
+    this.effects = new ShotEffects(this.root, quality);
+    // Animation: the kick of the last shot, the walk's phase, the sway behind a turning view, the draw of a weapon
+    this.anim = { kick: 0, punch: 0, bob: 0, stride: 0, swayX: 0, swayY: 0, aim: 0, switchAt: -1, shown: null, yaw: 0, pitch: 0 };
+    this.reloadSoundFor = 0;
 
     this.buildHud();
     this.bindInput(canvas);
-  }
-
-  pooled(geometry, material) {
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.visible = false;
-    mesh.userData.until = 0;
-    this.root.add(mesh);
-    return mesh;
   }
 
   // HUD
@@ -126,13 +136,19 @@ class Shooter {
     hud.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:5;font:600 14px/1.2 inherit;color:#fff;'
       + 'text-shadow:0 1px 2px rgba(0,0,0,.8)';
     hud.innerHTML = `
-      <div data-x="cross" style="position:absolute;left:50%;top:50%;width:22px;height:22px;transform:translate(-50%,-50%)">
-        <span style="position:absolute;left:10px;top:0;width:2px;height:7px;background:#fff"></span>
-        <span style="position:absolute;left:10px;bottom:0;width:2px;height:7px;background:#fff"></span>
-        <span style="position:absolute;top:10px;left:0;width:7px;height:2px;background:#fff"></span>
-        <span style="position:absolute;top:10px;right:0;width:7px;height:2px;background:#fff"></span>
+      <div data-x="cross" style="position:absolute;left:50%;top:50%;width:0;height:0">
+        <span style="position:absolute;left:-1.5px;top:-1.5px;width:3px;height:3px;background:#fff;box-shadow:0 0 2px #000;border-radius:2px"></span>
+        <span data-x="north" style="position:absolute;left:0;top:0;width:2px;height:8px;background:#fff;box-shadow:0 0 2px rgba(0,0,0,.9);border-radius:1px"></span>
+        <span data-x="south" style="position:absolute;left:0;top:0;width:2px;height:8px;background:#fff;box-shadow:0 0 2px rgba(0,0,0,.9);border-radius:1px"></span>
+        <span data-x="west" style="position:absolute;left:0;top:0;width:8px;height:2px;background:#fff;box-shadow:0 0 2px rgba(0,0,0,.9);border-radius:1px"></span>
+        <span data-x="east" style="position:absolute;left:0;top:0;width:8px;height:2px;background:#fff;box-shadow:0 0 2px rgba(0,0,0,.9);border-radius:1px"></span>
       </div>
-      <div data-x="hit" style="position:absolute;left:50%;top:50%;width:30px;height:30px;transform:translate(-50%,-50%) rotate(45deg);border:2px solid #ff5a4a;opacity:0"></div>
+      <div data-x="hit" style="position:absolute;left:50%;top:50%;width:0;height:0;color:#fff;opacity:0">
+        <span style="position:absolute;left:-1px;top:-13px;width:2px;height:7px;background:currentColor;transform-origin:1px 13px;transform:rotate(45deg)"></span>
+        <span style="position:absolute;left:-1px;top:-13px;width:2px;height:7px;background:currentColor;transform-origin:1px 13px;transform:rotate(135deg)"></span>
+        <span style="position:absolute;left:-1px;top:-13px;width:2px;height:7px;background:currentColor;transform-origin:1px 13px;transform:rotate(225deg)"></span>
+        <span style="position:absolute;left:-1px;top:-13px;width:2px;height:7px;background:currentColor;transform-origin:1px 13px;transform:rotate(315deg)"></span>
+      </div>
       <div style="position:absolute;right:24px;top:84px;text-align:right;min-width:0;max-width:40vw">
         <div data-x="stars" style="font-size:22px;letter-spacing:2px;color:#ffd24a"></div>
         <div data-x="weapon" style="margin-top:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></div>
@@ -141,12 +157,14 @@ class Shooter {
           <div data-x="health" style="height:100%;background:#4ade80;border-radius:3px;transform-origin:left"></div>
         </div>
       </div>
+      <div data-x="look" style="position:absolute;left:50%;top:58%;transform:translateX(-50%);max-width:90vw;text-align:center;display:none"></div>
       <div data-x="message" style="position:absolute;left:50%;top:38%;transform:translateX(-50%);font-size:40px;letter-spacing:1px;opacity:0;max-width:90vw;text-align:center"></div>
       <div data-x="hint" style="position:absolute;left:50%;bottom:150px;transform:translateX(-50%);font-size:13px;opacity:.85;max-width:90vw;text-align:center"></div>`;
     document.body.appendChild(hud);
     this.hud = Object.fromEntries([...hud.querySelectorAll('[data-x]')].map((el) => [el.dataset.x, el]));
     this.hudRoot = hud;
     this.hud.hint.textContent = t('shooter.hint');
+    this.hud.look.textContent = t('shooter.lookHint');
     this.hintUntil = 12;
     this.messageUntil = 0;
   }
@@ -168,9 +186,22 @@ class Shooter {
     this.hud.ammo.textContent = isReloading(state, this.time) ? t('shooter.reloading') : `${state.magazine} / ${state.reserve}`;
     this.hud.health.style.transform = `scaleX(${Math.max(0, this.health) / PLAYER_HEALTH})`;
     this.hud.health.style.background = this.health < 35 ? '#ef4444' : '#4ade80';
-    this.hud.cross.style.opacity = this.isAiming() ? '1' : '0.55';
+    this.renderCrosshair(state);
+    this.hud.look.style.display = document.body.dataset.input !== 'gamepad' && this.cameraSystem.needsLock?.() ? '' : 'none';
     if (this.time > this.messageUntil) this.hud.message.style.opacity = '0';
     if (this.time > this.hintUntil) this.hud.hint.style.opacity = '0';
+  }
+
+  /** The four lines sit at the edge of the cone the next shot can leave within. */
+  renderCrosshair(state) {
+    const moving = Math.abs(this.controllerManager.getActiveEntity().speed ?? 0) > 0.5;
+    const spread = currentSpread(state, { aiming: this.isAiming(), moving });
+    const half = Math.tan((this.cameraSystem.camera.fov * Math.PI) / 360);
+    const gap = Math.round(3 + (Math.tan(spread) / half) * (window.innerHeight / 2) + this.anim.kick * 10);
+    this.hud.north.style.transform = `translate(-1px,${-gap - 8}px)`;
+    this.hud.south.style.transform = `translate(-1px,${gap}px)`;
+    this.hud.west.style.transform = `translate(${-gap - 8}px,-1px)`;
+    this.hud.east.style.transform = `translate(${gap}px,-1px)`;
   }
 
   // Input
@@ -241,10 +272,10 @@ class Shooter {
 
   // Sound: a noise crack through a band-pass plus a falling low thump
 
-  sound(kind, volume = 1) {
-    if (!this.soundOn() || volume < 0.02) return;
+  audioContext() {
+    if (!this.soundOn()) return null;
     const Context = window.AudioContext || window.webkitAudioContext;
-    if (!Context) return;
+    if (!Context) return null;
     if (!this.audio) {
       const context = new Context();
       const length = Math.floor(context.sampleRate * 0.35);
@@ -253,8 +284,32 @@ class Shooter {
       for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / length) ** 2;
       this.audio = { context, noise };
     }
-    const { context, noise } = this.audio;
-    if (context.state === 'suspended') context.resume().catch(() => {});
+    if (this.audio.context.state === 'suspended') this.audio.context.resume().catch(() => {});
+    return this.audio;
+  }
+
+  /** A short mechanical tick: the reload's two clicks and the hit marker's. */
+  click(frequency, delay = 0, volume = 0.12) {
+    const audio = this.audioContext();
+    if (!audio) return;
+    const { context } = audio;
+    const at = context.currentTime + delay;
+    const tone = context.createOscillator();
+    tone.type = 'square';
+    tone.frequency.value = frequency;
+    const gain = context.createGain();
+    gain.gain.setValueAtTime(volume, at);
+    gain.gain.exponentialRampToValueAtTime(0.001, at + 0.04);
+    tone.connect(gain).connect(context.destination);
+    tone.start(at);
+    tone.stop(at + 0.05);
+  }
+
+  sound(kind, volume = 1) {
+    if (volume < 0.02) return;
+    const audio = this.audioContext();
+    if (!audio) return;
+    const { context, noise } = audio;
     const now = context.currentTime;
     const heavy = kind === 'shotgun' || kind === 'rifle';
     const out = context.createGain();
@@ -269,6 +324,18 @@ class Shooter {
     band.Q.value = 0.7;
     crack.connect(band).connect(out);
     crack.start(now);
+    // The sharp snap on top of the body of the shot
+    const snap = context.createBufferSource();
+    snap.buffer = noise;
+    const high = context.createBiquadFilter();
+    high.type = 'highpass';
+    high.frequency.value = 4000;
+    const snapGain = context.createGain();
+    snapGain.gain.setValueAtTime(0.35 * volume, now);
+    snapGain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+    snap.connect(high).connect(snapGain).connect(context.destination);
+    snap.start(now);
+    snap.stop(now + 0.06);
     const thump = context.createOscillator();
     thump.frequency.setValueAtTime(heavy ? 140 : 180, now);
     thump.frequency.exponentialRampToValueAtTime(40, now + 0.15);
@@ -278,26 +345,6 @@ class Shooter {
     thump.connect(thumpGain).connect(context.destination);
     thump.start(now);
     thump.stop(now + 0.2);
-  }
-
-  // Effects
-
-  tracer(from, to) {
-    const mesh = this.tracers[this.tracerIndex++ % this.tracers.length];
-    const length = from.distanceTo(to);
-    mesh.position.copy(from).lerp(to, 0.5);
-    mesh.scale.set(1, 1, length);
-    mesh.lookAt(to);
-    mesh.visible = true;
-    mesh.userData.until = this.time + 0.05;
-  }
-
-  spark(point) {
-    const mesh = this.sparks[this.sparkIndex++ % this.sparks.length];
-    mesh.position.set(point.x, point.y, point.z);
-    mesh.scale.setScalar(1);
-    mesh.visible = true;
-    mesh.userData.until = this.time + 0.25;
   }
 
   // Crew
@@ -318,8 +365,8 @@ class Shooter {
       body.position.y = 1.16;
       const head = new THREE.Mesh(this.geometry.head, this.materials.skin);
       head.position.y = 1.66;
-      const gun = new THREE.Mesh(this.geometry.gun, this.materials.gun);
-      gun.position.set(0.22, 1.2, 0.3);
+      const gun = createWeaponModel(member.weapon);
+      gun.position.set(-0.28, 1.2, 0.3);
       member.group.add(legs, body, head, gun);
       member.group.position.set(x, player.y, z);
       member.y = player.y;
@@ -337,14 +384,23 @@ class Shooter {
   }
 
   hitTargets() {
-    return this.crew.filter((m) => m.alive).map((m) => ({
-      id: m.id, member: m, alive: true,
-      parts: [
-        { part: 'head', x: m.x, y: m.y + 1.66, z: m.z, radius: 0.17 },
-        { part: 'body', x: m.x, y: m.y + 1.12, z: m.z, radius: 0.34 },
-        { part: 'legs', x: m.x, y: m.y + 0.45, z: m.z, radius: 0.3 }
-      ]
-    }));
+    this.targets ??= [];
+    this.targets.length = 0;
+    for (const m of this.crew) {
+      if (!m.alive) continue;
+      m.spheres ??= {
+        id: m.id, member: m, alive: true,
+        parts: [{ part: 'head', radius: 0.17 }, { part: 'body', radius: 0.34 }, { part: 'legs', radius: 0.3 }]
+      };
+      const [head, body, legs] = m.spheres.parts;
+      head.x = body.x = legs.x = m.x;
+      head.z = body.z = legs.z = m.z;
+      head.y = m.y + 1.66;
+      body.y = m.y + 1.12;
+      legs.y = m.y + 0.45;
+      this.targets.push(m.spheres);
+    }
+    return this.targets;
   }
 
   // The player's shots
@@ -363,34 +419,56 @@ class Shooter {
     _right.crossVectors(_forward, camera.up).normalize();
     _up.crossVectors(_right, _forward).normalize();
     // The ray leaves from the crosshair, starting level with the player so nothing behind them is hit
-    const toPlayer = new THREE.Vector3(player.x - camera.position.x, player.y + EYE - camera.position.y, player.z - camera.position.z);
-    const start = camera.position.clone().addScaledVector(_forward, Math.max(0, toPlayer.dot(_forward)));
-    const muzzle = this.playerGun.position.clone().addScaledVector(_forward, 0.3);
+    _start.set(player.x - camera.position.x, player.y + EYE - camera.position.y, player.z - camera.position.z);
+    const ahead = Math.max(0, _start.dot(_forward));
+    _start.copy(camera.position).addScaledVector(_forward, ahead);
+    const first = this.viewRoot.visible;
+    const holder = first ? this.viewModels[weapon.id] : this.handModels[weapon.id];
+    holder.updateWorldMatrix(true, false);
+    holder.localToWorld(_muzzle.fromArray(WEAPON_POINTS[weapon.id].muzzle));
+    holder.getWorldQuaternion(_facing);
     const targets = this.hitTargets();
     let hitSomeone = false;
+    let downed = false;
     for (const pellet of shot.pellets) {
       _dir.copy(_forward).addScaledVector(_right, pellet.yaw).addScaledVector(_up, pellet.pitch).normalize();
-      const hit = resolveShot(start, _dir, weapon.range, this.near, targets);
-      const end = new THREE.Vector3(hit.point.x, hit.point.y, hit.point.z);
-      this.tracer(muzzle, end);
-      if (hit.kind !== 'none') this.spark(hit.point);
+      const hit = resolveShot(_start, _dir, weapon.range, this.near, targets);
+      _end.set(hit.point.x, hit.point.y, hit.point.z);
+      // The street stops a bullet's marks too: nothing stands under it
+      const street = hit.kind !== 'target' && _end.y < player.y && _dir.y < 0 && _start.y > player.y;
+      if (street) _end.copy(_start).addScaledVector(_dir, (player.y - _start.y) / _dir.y);
+      this.effects.tracer(_muzzle, _end);
+      // Holes only where the flat face is the real surface: turned and polygon footprints only spark
+      if (street) this.effects.impact(_end, _street, true);
+      else if (hit.kind === 'world') {
+        const box = hit.collider;
+        this.effects.impact(_end, surfaceNormal(box, _end, _normal), !box.obb && !box.polygon);
+      }
       if (hit.kind === 'target') {
         hitSomeone = true;
+        this.effects.impact(_end, _normal.copy(_dir).negate());
         const member = hit.target.member;
         const amount = weapon.damage * hit.multiplier * falloff(hit.distance, weapon.range);
         member.lastSeen = { x: player.x, z: player.z };
         if (member.state !== 'engage') member.state = 'engage';
-        if (damageMember(member, amount)) this.takedown(member);
-        else raiseWanted(this.wanted, 'hit');
+        if (damageMember(member, amount)) {
+          downed = true;
+          this.takedown(member);
+        } else raiseWanted(this.wanted, 'hit');
       }
     }
     if (hitSomeone) {
       this.hud.hit.style.opacity = '1';
-      this.hitMarkUntil = this.time + 0.12;
+      this.hud.hit.style.color = downed ? '#ff5a4a' : '#fff';
+      this.hud.hit.style.transform = downed ? 'scale(1.4)' : 'scale(1)';
+      this.hitMarkUntil = this.time + (downed ? 0.3 : 0.14);
+      this.click(downed ? 900 : 1500, 0, 0.08);
     }
-    this.flash.position.copy(muzzle);
-    this.flash.visible = true;
-    this.flashUntil = this.time + 0.05;
+    const big = weapon.id === 'shotgun' || weapon.id === 'rifle';
+    // In first person the flash is as small and near as the weapon it leaves
+    this.effects.muzzle(_muzzle, _facing, (big ? 0.55 : 0.36) * (first ? VIEW_SCALE : 1));
+    this.anim.kick = Math.min(1.5, this.anim.kick + (big ? 1 : 0.6));
+    this.anim.punch = Math.min(0.03, this.anim.punch + weapon.recoil * 0.35);
     this.heardShotAt = { x: player.x, z: player.z };
     if (this.crew.some((m) => m.alive && Math.hypot(m.x - player.x, m.z - player.z) < AI.hearing)) raiseWanted(this.wanted, 'shot');
     this.sound(weapon.id, 1);
@@ -406,7 +484,12 @@ class Shooter {
   }
 
   dropPickup(x, z, weapon, y) {
-    const mesh = new THREE.Mesh(this.geometry.pickup, this.materials.pickup);
+    const mesh = new THREE.Group();
+    const model = createWeaponModel(weapon);
+    model.scale.setScalar(1.6);
+    const ring = new THREE.Mesh(this.geometry.pickup, this.materials.pickup);
+    ring.position.y = -0.38;
+    mesh.add(model, ring);
     mesh.position.set(x, y + 0.4, z);
     this.root.add(mesh);
     this.pickups.push({ x, z, weapon, mesh });
@@ -479,10 +562,10 @@ class Shooter {
         const weapon = WEAPONS[m.weapon];
         m.nextShotAt = this.time + (1 / weapon.rate) * (2.2 + Math.random() * 1.5);
         const chance = Math.min(0.5, Math.max(0.08, 0.55 - distance / 110)) * (inCar ? 0.55 : 1);
-        const from = new THREE.Vector3(m.x, m.y + 1.25, m.z);
+        const from = _muzzle.set(m.x, m.y + 1.25, m.z);
         const hit = Math.random() < chance;
-        const to = new THREE.Vector3(player.x + (hit ? 0 : (Math.random() - 0.5) * 3), player.y + 1.2, player.z + (hit ? 0 : (Math.random() - 0.5) * 3));
-        this.tracer(from, to);
+        const to = _end.set(player.x + (hit ? 0 : (Math.random() - 0.5) * 3), player.y + 1.2, player.z + (hit ? 0 : (Math.random() - 0.5) * 3));
+        this.effects.tracer(from, to);
         this.sound(weapon.id, Math.max(0, 1 - distance / 90) * 0.7);
         if (hit) this.hurtPlayer(weapon.damage * 0.22 * (inCar ? 0.6 : 1));
       }
@@ -518,6 +601,69 @@ class Shooter {
     this.nextSpawnAt = this.time + 8;
   }
 
+  /** The weapon in the hand and on the screen: draw, kick, walk bob, sway behind the view and the reload's dip. */
+  placeWeapons(dt, camera, player, entity, on) {
+    const anim = this.anim;
+    const state = this.inventory[this.current];
+    const onFoot = on && this.controllerManager.activeMode === 'person';
+    const first = onFoot && this.cameraSystem.activePresetId === 'pov';
+    if (anim.shown !== this.current) {
+      anim.shown = this.current;
+      anim.switchAt = this.time;
+      for (const id of ORDER) this.handModels[id].visible = this.viewModels[id].visible = id === this.current;
+    }
+    anim.kick *= Math.exp(-14 * dt);
+    anim.punch *= Math.exp(-18 * dt);
+    const speed = onFoot ? Math.abs(entity.speed ?? 0) : 0;
+    anim.stride += speed * dt * 2.2;
+    anim.bob += (Math.min(1, speed / 3) - anim.bob) * Math.min(1, dt * 8);
+    anim.aim += ((this.isAiming() ? 1 : 0) - anim.aim) * Math.min(1, dt * 14);
+
+    const reloading = isReloading(state, this.time);
+    if (reloading && state.reloadingUntil !== this.reloadSoundFor) {
+      this.reloadSoundFor = state.reloadingUntil;
+      this.click(320, 0.1);
+      this.click(520, Math.max(0.2, state.reloadingUntil - this.time - 0.15));
+    }
+    const done = reloading ? 1 - (state.reloadingUntil - this.time) / state.weapon.reload : 0;
+    const reload = Math.sin(Math.PI * Math.min(1, Math.max(0, done)));
+    const draw = Math.max(0, 1 - (this.time - anim.switchAt) / SWITCH_SECONDS);
+
+    const look = this.cameraSystem.personLook ?? { yaw: 0, pitch: 0 };
+    const turn = Math.atan2(Math.sin(look.yaw - anim.yaw), Math.cos(look.yaw - anim.yaw));
+    const rise = look.pitch - anim.pitch;
+    anim.yaw = look.yaw;
+    anim.pitch = look.pitch;
+    const ease = Math.min(1, dt * 10);
+    anim.swayX += (Math.max(-0.05, Math.min(0.05, turn * 0.6)) - anim.swayX) * ease;
+    anim.swayY += (Math.max(-0.05, Math.min(0.05, -rise * 0.6)) - anim.swayY) * ease;
+
+    const heading = entity.heading ?? 0;
+    this.playerGun.visible = onFoot && !first && !this.controllerManager.personHidden;
+    this.playerGun.position.set(
+      player.x + Math.cos(heading) * -0.28 + Math.sin(heading) * 0.35,
+      player.y + 1.2 - draw * 0.25 - reload * 0.12,
+      player.z - Math.sin(heading) * -0.28 + Math.cos(heading) * 0.35
+    );
+    this.playerGun.rotation.set((this.isAiming() ? -look.pitch : 0) - anim.kick * 0.18 + reload * 0.7, heading, 0, 'YXZ');
+
+    this.viewRoot.visible = first && this.deadUntil <= this.time;
+    if (!this.viewRoot.visible) return;
+    this.viewRoot.position.copy(camera.position);
+    this.viewRoot.quaternion.copy(camera.quaternion);
+    const still = 1 - anim.aim * 0.85;
+    const sight = WEAPON_POINTS[this.current].sight;
+    this.viewGun.position.set(
+      0.2 * (1 - anim.aim) + (Math.cos(anim.stride) * 0.014 * anim.bob + anim.swayX) * still,
+      -0.23 * (1 - anim.aim) - (sight + 0.012) * anim.aim
+        + (Math.abs(Math.sin(anim.stride)) * 0.014 * anim.bob + Math.sin(this.time * 1.7) * 0.003 + anim.swayY) * still
+        - draw * 0.3 - reload * 0.14,
+      -0.68 + anim.kick * 0.07
+    );
+    this.viewGun.rotation.set(anim.kick * 0.14 - draw * 0.8 + reload * 0.5, anim.swayX * still, reload * 0.6);
+    this.viewRoot.updateMatrixWorld(true);
+  }
+
   /** Once a frame while the city runs, after the camera has moved. */
   update(dt) {
     this.time += dt;
@@ -551,27 +697,24 @@ class Shooter {
     const state = this.inventory[this.current];
     const back = recoverRecoil(state, dt);
     if (on) {
-      if (this.isAiming() && this.controllerManager.activeMode === 'person' && this.cameraSystem.isPersonView?.()) {
+      // Over the shoulder in third person only: from the eyes it would push the view through a wall
+      const zoomed = this.isAiming() && this.controllerManager.activeMode === 'person' && this.cameraSystem.isPersonView?.();
+      if (zoomed && this.cameraSystem.activePresetId !== 'pov') {
         camera.translateX(0.6);
         camera.translateZ(-1.4);
         camera.fov *= state.weapon.aimFov;
         camera.updateProjectionMatrix();
+      } else if (zoomed) {
+        camera.fov *= state.weapon.aimFov;
+        camera.updateProjectionMatrix();
       }
-      camera.rotateX(state.recoilPitch);
+      camera.rotateX(state.recoilPitch + this.anim.punch);
       camera.rotateY(-state.recoilYaw);
       camera.updateMatrixWorld();
     }
     void back;
 
-    // The player's gun, in the right hand
-    const heading = entity.heading ?? 0;
-    this.playerGun.visible = on && this.controllerManager.activeMode === 'person';
-    this.playerGun.position.set(
-      player.x + Math.cos(heading) * -0.28 + Math.sin(heading) * 0.35,
-      player.y + 1.2,
-      player.z - Math.sin(heading) * -0.28 + Math.cos(heading) * 0.35
-    );
-    this.playerGun.rotation.set(0, heading, 0);
+    this.placeWeapons(dt, camera, player, entity, on);
 
     if (on) {
       this.fire(camera, player);
@@ -583,13 +726,8 @@ class Shooter {
     }
     this.updateCrew(dt, player, this.controllerManager.activeMode === 'car');
 
-    if (this.time > this.flashUntil) this.flash.visible = false;
     if (this.hitMarkUntil && this.time > this.hitMarkUntil) this.hud.hit.style.opacity = '0';
-    for (const mesh of [...this.tracers, ...this.sparks]) {
-      if (!mesh.visible) continue;
-      if (this.time > mesh.userData.until) mesh.visible = false;
-      else if (mesh.geometry === this.geometry.spark) mesh.scale.multiplyScalar(0.85);
-    }
+    this.effects.update(dt);
     this.root.updateMatrixWorld(true);
     this.renderHud(on);
   }

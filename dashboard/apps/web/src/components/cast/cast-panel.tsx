@@ -12,8 +12,8 @@
  * (`lib/cast/cast-service`, `lib/tv/show/service`).
  */
 
-import type { CastSource } from "@/lib/cast/grant";
 import type { RoomLayout } from "@/lib/tv/show/room";
+import type { ShowableSource } from "@/lib/tv/show/media";
 import type { ShowKind, ShowMedia, ShowReason, ShowCommandName } from "@/lib/tv/show/shows";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -26,6 +26,7 @@ import {
     Loader2,
     Pause,
     Play,
+    Presentation,
     RefreshCw,
     Square,
     Tv,
@@ -58,6 +59,10 @@ export interface CastSession {
     /** Set while a call is on the TV. */
     meetingId?: string | null;
     layout?: RoomLayout | null;
+    media?: ShowMedia | null;
+    step?: number | null;
+    pending?: number;
+    elapsedMs?: number;
 }
 
 /** A position as it reads on a player: m:ss, or h:mm:ss past the hour. */
@@ -88,10 +93,13 @@ export function CastPanel({
     media,
     title,
     initial = null,
-    resume = true
+    resume = true,
+    onPresent
 }: {
-    source: CastSource | null;
-    /** When a PDF: only a Polaris TV can show one, so nothing else is listed. */
+    source: ShowableSource | null;
+    /** Opens the presenter view, where the caller has room for one. */
+    onPresent?: (session: CastSession) => void;
+    /** A PDF or a presentation: only a Polaris TV can show one, so nothing else is listed. */
     media?: ShowMedia;
     title: string;
     initial?: CastSession | null;
@@ -104,17 +112,18 @@ export function CastPanel({
     const [starting, setStarting] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [choosing, setChoosing] = useState(false);
+    const ownOnly = media === "pdf" || media === "slides";
 
     const scan = useCallback(async (fresh: boolean) => {
         setScanning(true);
         setError(null);
         const result = await send<{ devices: Device[] }>(
-            `/api/cast/devices?${media === "pdf" ? "only=polaris&" : ""}${fresh ? "fresh=1" : ""}`
+            `/api/cast/devices?${ownOnly ? "only=polaris&" : ""}${fresh ? "fresh=1" : ""}`
         );
         setScanning(false);
         if (result.ok) setDevices(result.data.devices);
         else setError(result.error || t("devices.failed"));
-    }, [t, media]);
+    }, [t, ownOnly]);
 
     // By whether there is something to play: a caller may hand a new object each render.
     const playable = source !== null;
@@ -165,6 +174,8 @@ export function CastPanel({
         if (result.ok) {
             setSession(result.data.session);
             setChoosing(false);
+            // Sending a presentation is starting to present it.
+            if (result.data.session.media === "slides") onPresent?.(result.data.session);
         } else if (result.code === "cannotReceive" || result.code === "cannotTurnOn") setError(t(`errors.${result.code}`));
         else setError(result.error || t("devices.failed"));
     };
@@ -187,12 +198,17 @@ export function CastPanel({
                     session={session}
                     onControl={control}
                     onAnother={source ? () => setChoosing(true) : undefined}
+                    onPresent={
+                        onPresent && session.media === "slides"
+                            ? () => onPresent(session)
+                            : undefined
+                    }
                 />
             ) : source ? (
                 <DeviceList
                     devices={devices}
                     scanning={scanning}
-                    ownOnly={media === "pdf"}
+                    ownOnly={ownOnly}
                     starting={starting}
                     onPick={start}
                     onScan={() => void scan(true)}
@@ -286,11 +302,13 @@ function DeviceList({
 function Remote({
     session,
     onControl,
-    onAnother
+    onAnother,
+    onPresent
 }: {
     session: CastSession;
     onControl: (body: Record<string, unknown>) => Promise<void>;
     onAnother?: () => void;
+    onPresent?: () => void;
 }) {
     const t = useTranslations("cast");
     const { state } = session;
@@ -348,7 +366,7 @@ function Remote({
                         </Button>
                         {session.page && session.pages ? (
                             <span className="px-1 text-xs tabular-nums text-muted-foreground">
-                                {session.page} / {session.pages}
+                                {Math.min(session.page, session.pages)} / {session.pages}
                             </span>
                         ) : null}
                     </>
@@ -419,6 +437,12 @@ function Remote({
                     }}
                 />
             )}
+            {onPresent && state.phase !== "ended" && state.phase !== "failed" ? (
+                <Button type="button" size="sm" onClick={onPresent} className="gap-1.5 self-start">
+                    <Presentation className="size-3.5" />
+                    {t("tv.presenter.open")}
+                </Button>
+            ) : null}
             {onAnother ? (
             <Button type="button" variant="ghost" size="sm" onClick={onAnother} className="justify-start gap-1.5 self-start">
                 <Cast className="size-3.5" />

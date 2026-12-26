@@ -106,7 +106,8 @@
             "package": "A box or bag",
             "person": "Somebody",
             "tamper": "Camera tampered with",
-            "vehicle": "A vehicle"
+            "vehicle": "A vehicle",
+            "certificate": "New certificate trusted"
         }
     },
     "detectors": {
@@ -773,6 +774,7 @@
         "roomGone": "Room not found",
         "roomElsewhere": "That room is at another place",
         "ownPrivacy": "This camera has its own privacy mode",
+        "noPosition": "The camera does not have that position",
         "presetRefused": "The camera would not save that position",
         "setGone": "Camera set not found",
         "setElsewhere": "A camera in that set is not at this place",
@@ -888,6 +890,7 @@
         "tvNotThatKey": "That TV has no such key",
         "tvNoTyping": "That TV cannot be typed into",
         "tvUpdateToType": "Update Polaris to type on a TV.",
+        "tvUpdateToTalk": "Update Polaris to talk to a TV.",
         "tvRokuRestricted": "This Roku refuses remote control. On the TV: Settings, System, Advanced system settings, Control by mobile apps, Network access.",
         "speakerAddress": "Enter the speaker's address.",
         "speakerQuiet": "The speaker did not answer on the network.",
@@ -1594,7 +1597,8 @@
             "package": "Parcels",
             "motion": "Movement",
             "tamper": "Tampering",
-            "offline": "Cameras going quiet"
+            "offline": "Cameras going quiet",
+            "certificate": "Certificates"
         },
         "momentTitle": "{what} - {camera}, {at}",
         "what": "What happened",
@@ -2549,7 +2553,24 @@
                 "num_6": "6",
                 "num_7": "7",
                 "num_8": "8",
-                "num_9": "9"
+                "num_9": "9",
+                "assistant": "Assistant"
+            },
+            "nowPlaying": {
+                "title": "Now playing",
+                "untitled": "Untitled",
+                "playing": "Playing",
+                "paused": "Paused",
+                "buffering": "Loading",
+                "play": "Play",
+                "pause": "Pause",
+                "back": "Back 10 seconds",
+                "forward": "Forward 10 seconds",
+                "stop": "Stop",
+                "position": "Position",
+                "gone": "That is no longer playing on the TV.",
+                "failed": "The TV could not be reached. Try again.",
+                "lost": "Connection lost. Retrying."
             },
             "openRemote": "Open remote",
             "back": "Back to devices",
@@ -2563,11 +2584,19 @@
             "colors": "Color keys",
             "apps": "Apps",
             "textLabel": "Text to type on the TV",
-            "textHint": "Select a text field on the TV, then type here.",
+            "textHint": "What you type appears on the TV as you write. Enter sends it.",
             "send": "Send",
             "volume": "Volume",
             "channel": "Channel",
-            "shortcuts": "Keyboard: arrows, Enter, Backspace goes back, Space plays or pauses, M mutes, + and - change volume."
+            "shortcuts": "Keyboard: arrows, Enter, Backspace goes back, Space plays or pauses, M mutes, + and - change volume.",
+            "textPlaceholder": "Type on the TV",
+            "voice": "Talk to the TV",
+            "voiceStop": "Stop listening",
+            "voiceStarting": "Opening the TV's voice search...",
+            "voiceListening": "Listening. Speak now, then let go or tap again.",
+            "voiceDenied": "The microphone was not allowed. Allow it for this site in the browser and try again.",
+            "voiceInsecure": "The microphone only works when Polaris is opened from its secure address.",
+            "voiceUnsupported": "{surface, select, app {This app cannot use the microphone.} other {This browser cannot use the microphone.}}"
         }
     },
     "roomsDialog": {
@@ -2831,7 +2860,8 @@
             "wait": "Wait for a device",
             "notify": "Notify me",
             "run": "Run an automation",
-            "privacy": "Camera privacy"
+            "privacy": "Camera privacy",
+            "move": "Turn a camera"
         },
         "compare": {
             "gt": "Above",
@@ -2883,7 +2913,9 @@
             "triggeredBy": "Triggered by {count, plural, one {trigger} other {triggers}} {numbers}",
             "everywhere": "the whole place",
             "kindsInPlace": "{kinds} in {place}",
-            "except": "{set}, except {count, plural, one {one} other {#}}"
+            "except": "{set}, except {count, plural, one {one} other {#}}",
+            "move": "Turn {camera} to {position}",
+            "aCamera": "a camera"
         },
         "cause": {
             "automation": "Started by {name}",
@@ -2937,7 +2969,8 @@
             "automationGone": "That automation is no longer here.",
             "automationOff": "That automation is switched off, so it was not started.",
             "automationHeld": "That automation was not started: it ran too many times in the last few minutes, or this step had already started it.",
-            "toggleUnknown": "Its state was not known, so there was nothing to switch over."
+            "toggleUnknown": "Its state was not known, so there was nothing to switch over.",
+            "moveFailed": "The camera did not turn."
         },
         "errors": {
             "placeGone": "That room, floor or label is no longer here.",
@@ -2987,7 +3020,9 @@
             "triggerGone": "A trigger it names is gone. Uncheck it.",
             "allExcluded": "Everything there is left out.",
             "mirrorNeedsTwo": "Choose at least two devices to keep the same.",
-            "noTemperatureOff": "Pick a temperature and a number for it."
+            "noTemperatureOff": "Pick a temperature and a number for it.",
+            "moveCamera": "Choose a camera.",
+            "movePosition": "Choose a position."
         },
         "notice": {
             "title": "Automation: {name}"
@@ -3235,7 +3270,10 @@
                 "speaker": "{count, plural, one {# speaker} other {# speakers}}"
             },
             "key": "Remote key",
-            "app": "App"
+            "app": "App",
+            "moveCamera": "Camera",
+            "movePosition": "Position",
+            "chooseCamera": "Choose a camera"
         },
         "log": {
             "title": "What it did",
@@ -3603,11 +3641,12 @@
         "account": "Use the Tapo app password, not the camera account.",
         "locked": "Too many tries. Wait {seconds} s.",
         "unsupported": "This firmware asks for a sign-in step Polaris lacks.",
-        "certificate": "A different device answered at this address.",
+        "certificate": "Its security certificate changed.",
         "trustAgain": "Trust this camera",
         "unreachable": "The camera did not answer.",
         "failed": "The camera refused the change.",
-        "badTarget": "That is not a camera, room, set, zone or place."
+        "badTarget": "That is not a camera, room, set, zone or place.",
+        "notMoved": "Switched, but the lens did not turn: {names}"
     },
     "cameraSets": {
         "title": "Sets of cameras",
@@ -4013,5 +4052,19 @@
             "motion": "Recorded on movement",
             "manual": "Recorded by hand"
         }
+    },
+    "positions": {
+        "menu": "Privacy positions",
+        "title": "Privacy positions for {name}",
+        "about": "Positions come from the ones saved on the camera.",
+        "none": "Save a position in the camera's app first.",
+        "on": "When privacy turns on",
+        "off": "When privacy turns off",
+        "stay": "Stay where it is",
+        "saved": "Saved position",
+        "choose": "Choose a position",
+        "save": "Save",
+        "cancel": "Cancel",
+        "failed": "Could not save the positions."
     }
 }

@@ -207,12 +207,25 @@ describe("a new device in convenient mode (BUG-0307)", () => {
         expect(screen.queryByRole("button")).toBeNull();
     });
 
-    it("says to sign in elsewhere when no other device of the account is signed in", async () => {
+    it("says to sign in elsewhere when no other device of the account is signed in and nothing here opens the key", async () => {
         fake.request = waiting(0);
+        fake.status = missing();
         render(<ChatKeyNotice channelId="sealed-1" sealed />);
         await settle();
         expect(screen.getByText("chatKeyNotice.noDeviceBody")).toBeTruthy();
         expect(screen.getByRole("status").getAttribute("aria-busy")).toBeNull();
+    });
+
+    it("offers Unlock first, with the recovery code, when no other device is signed in and a kit is saved", async () => {
+        fake.request = waiting(0);
+        fake.status = missing({ saved: true });
+        render(<ChatKeyNotice channelId="sealed-1" sealed />);
+        await settle();
+        expect(screen.getByText("chatKeyNotice.noDeviceUnlockBody")).toBeTruthy();
+        expect(screen.queryByText("chatKeyNotice.noDeviceBody")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "chatKeyNotice.unlock" }));
+        await settle();
+        expect(screen.getByLabelText("chatKeyNotice.codeLabel")).toBeTruthy();
     });
 
     it("keeps Unlock in strict mode, where the code is compared in its dialog", async () => {

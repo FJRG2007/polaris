@@ -539,6 +539,7 @@ model User {
 
     // The @ picker in a large room walks people in name order up to its limit.
     @@index([name])
+    arcadeQuizzes ArcadeQuiz[]
 }
 
 // What somebody last searched for, so the panel opens on their own work.
@@ -10023,6 +10024,9 @@ model AgentRepo {
     // every row made before workspaces scoped them stays.
     orgId        String?       @db.Uuid
 
+    codeSecurityScans    CodeSecurityScan[]
+    codeSecurityFindings CodeSecurityFinding[]
+
     @@unique([ownerId, repoFullName])
     @@index([repoFullName])
     @@index([ownerId])
@@ -14657,6 +14661,8 @@ model Camera {
     /// An ONVIF preset to point a pan-tilt camera at when it goes private, for
     /// cameras with no privacy mode of their own. Null sends nothing.
     privacyPreset    String?
+    /// The preset to return to when privacy goes off. Null leaves it where it is.
+    publicPreset     String?
     /// SHA-256 fingerprint of the certificate the camera's own control API
     /// presented on the first privacy call; later calls must present the same.
     controlPin       String?
@@ -14706,7 +14712,8 @@ model CameraEvent {
     id        String    @id @default(uuid(7)) @db.Uuid
     cameraId  String    @db.Uuid
     at        DateTime  @default(now())
-    /// motion | person | vehicle | animal | package | face | offline | tamper -
+    /// motion | person | vehicle | animal | package | face | offline | tamper |
+    /// certificate (a camera's new certificate was taken) -
     /// what was seen, at the most specific stage that ran.
     kind      String
     /// Who or what, when the stage that ran can say: the name of a known face,
@@ -16046,6 +16053,12 @@ model MailAccount {
     // signature nobody ever sees because it has to be inserted by hand is not a
     // signature, which is what this was.
     signatureAuto       String  @default("new")
+    // "text" signs with `signature`, written in the composer's editor; "html" with
+    // `signatureHtml`, pasted markup kept to what a signature may carry
+    // (lib/mailbox/signature-html.ts) and sent as the HTML part, its plain-text
+    // rendition in the plain part. Switching back keeps both.
+    signatureFormat     String  @default("text")
+    signatureHtml       String  @default("")
 
     // Privacy, per account rather than per person: a work mailbox and a personal
     // one are not the same decision.
@@ -19094,6 +19107,8 @@ model Automation {
     // Whoever last published it: it runs as them, re-checked on every run. No FK,
     // it outlives them and stops running then.
     runAsId            String?   @db.Uuid
+    // Who made it. No FK, it outlives them.
+    createdById        String?   @db.Uuid
     // single | restart | queued | parallel
     mode               String    @default("single")
     maxRuns            Int       @default(10)
@@ -19123,6 +19138,24 @@ model Automation {
     @@index([orgId, updatedAt])
     @@index([userId, updatedAt])
     @@index([origin, originRef])
+}
+
+// An automation kept to start others from; `document` is the export file.
+model AutomationSavedTemplate {
+    id          String   @id @default(uuid(7)) @db.Uuid
+    ownerId     String   @db.Uuid
+    orgId       String?  @db.Uuid
+    // private | org | link
+    visibility  String   @default("private")
+    name        String
+    description String   @default("")
+    document    Json
+    linkToken   String?  @unique
+    createdAt   DateTime @default(now())
+    updatedAt   DateTime @updatedAt
+
+    @@index([ownerId, updatedAt])
+    @@index([orgId, visibility, updatedAt])
 }
 
 // A published graph. Immutable.
@@ -20579,6 +20612,21 @@ model ArcadeInvite {
 
     @@id([sessionId, userId])
     @@index([userId, expiresAt])
+}
+
+// A quiz somebody saved in Games, to run again. Its questions, with their
+// options, right answers and images, are one document read and written whole.
+model ArcadeQuiz {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    ownerId   String   @db.Uuid
+    title     String
+    questions Json
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+    @@index([ownerId, updatedAt])
 }
 
 // One person in a session. Playing while `seenAt` is within a pass's life
@@ -24358,6 +24406,100 @@ model ProtectedSite {
     share     PortShare? @relation(fields: [shareId], references: [id], onDelete: SetNull)
 
     @@index([ownerId, hostname])
+}
+
+// One security pass over a repository: a deep scan of the whole tree, a delta
+// scan of what changed since the last, or the security pass of a pull request
+// review. How it went is its run's to say.
+model CodeSecurityScan {
+    id            String    @id @default(uuid(7)) @db.Uuid
+    repoId        String    @db.Uuid
+    // The AgentRun that carries it out. A soft pointer: runs are pruned.
+    runId         String    @unique @db.Uuid
+    // deep | delta | pull.
+    scope         String
+    prNumber      Int?
+    headSha       String?
+    // The commit a delta scan starts from.
+    baseSha       String?
+    // low | moderate | high, with the reason. Null until the run reports.
+    riskLevel     String?
+    riskReason    String?
+    // Entry points the scan mapped, bounded at the write.
+    attackSurface Json?
+    // Set by the run's last report; a scan without it never finished.
+    completedAt   DateTime?
+    createdAt     DateTime  @default(now())
+
+    repo AgentRepo @relation(fields: [repoId], references: [id], onDelete: Cascade)
+
+    @@index([repoId, scope, createdAt])
+    @@index([repoId, prNumber, createdAt])
+}
+
+model CodeSecurityFinding {
+    id              String    @id @default(uuid(7)) @db.Uuid
+    repoId          String    @db.Uuid
+    // What identifies it from one scan to the next: category, CWE, file and the
+    // hash of the flawed code, so a moved line is the same finding.
+    fingerprint     String
+    title           String
+    explanation     String
+    category        String
+    // critical | high | medium | low, and its rank for sorting (4 to 1).
+    severity        String
+    severityRank    Int
+    // external | internal | none.
+    reachability    String
+    // easy | difficult.
+    exploitability  String
+    cwe             Int?
+    path            String
+    line            Int
+    attackPath      Json?
+    blastRadius     Json?
+    suggestedFix    String?
+    fixPrompt       String
+    // What the verifier found when it reopened the code.
+    evidence        String
+    // The commit the file and line refer to.
+    headSha         String?
+    // The pull request it was found in; null once the default branch has it.
+    prNumber        Int?
+    // open | fixed | dismissed.
+    status          String    @default("open")
+    // false_positive | accepted_risk | used_in_tests | wont_fix.
+    dismissReason   String?
+    dismissNote     String?
+    dismissedById   String?   @db.Uuid
+    statusChangedAt DateTime  @default(now())
+    firstSeenAt     DateTime  @default(now())
+    lastSeenAt      DateTime  @default(now())
+
+    repo   AgentRepo              @relation(fields: [repoId], references: [id], onDelete: Cascade)
+    events CodeSecurityFindingEvent[]
+
+    @@unique([repoId, fingerprint])
+    @@index([repoId, status, severityRank, id])
+    @@index([repoId, category, status])
+    @@index([repoId, reachability, status])
+    @@index([status, severityRank, id])
+    @@index([repoId, firstSeenAt])
+    @@index([repoId, statusChangedAt])
+}
+
+model CodeSecurityFindingEvent {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    findingId String   @db.Uuid
+    // found | seen | fixed | reopened | dismissed.
+    kind      String
+    actorId   String?  @db.Uuid
+    detail    String?
+    createdAt DateTime @default(now())
+
+    finding CodeSecurityFinding @relation(fields: [findingId], references: [id], onDelete: Cascade)
+
+    @@index([findingId, createdAt])
 }
 
 /// One person's year in review, computed once and kept (lib/recap).

@@ -4798,7 +4798,7 @@
         },
         "security": {
             "title": "Análisis de seguridad",
-            "intro": "Polar busca problemas de seguridad en cada repositorio con una frecuencia fija y guarda los hallazgos en una sola incidencia de GitHub.",
+            "intro": "Polar analiza cada repositorio en busca de fallos de seguridad. Los hallazgos están en Seguridad.",
             "empty": "Activa la revisión de un repositorio para programar su análisis.",
             "off": "Nunca",
             "daily": "Cada día",
@@ -4807,7 +4807,7 @@
             "cadence": "Análisis de seguridad de {name}",
             "custom": "Hay un horario propio en los ajustes del repositorio.",
             "last": "Último análisis <time></time>.",
-            "issue": "Abrir el issue de seguridad en GitHub"
+            "findings": "Ver los hallazgos de seguridad"
         },
         "setup": {
             "title": "Modelos y forma de revisar",
@@ -4852,7 +4852,8 @@
             "defaults": "Por defecto",
             "agent": "Agente",
             "settings": "Ajustes",
-            "usage": "Uso"
+            "usage": "Uso",
+            "security": "Seguridad"
         },
         "overview": {
             "repos": "Repositorios revisados",
@@ -4929,6 +4930,124 @@
                 "anyFindings": "Todo hallazgo",
                 "openFindings": "Con hallazgos abiertos",
                 "author": "Autor"
+            }
+        },
+        "findings": {
+            "title": "Hallazgos",
+            "empty": "Ningún hallazgo.",
+            "more": "Ver más",
+            "retry": "Reintentar",
+            "trend": "Últimos 30 días: {found} hallados, {fixed} resueltos, {dismissed} descartados.",
+            "filters": {
+                "repo": "Repositorio",
+                "status": "Estado",
+                "severity": "Gravedad",
+                "category": "Categoría",
+                "reachability": "Alcance"
+            },
+            "severity": {
+                "critical": "Crítica",
+                "high": "Alta",
+                "medium": "Media",
+                "low": "Baja"
+            },
+            "status": {
+                "open": "Abierto",
+                "fixed": "Resuelto",
+                "dismissed": "Descartado"
+            },
+            "category": {
+                "access-control": "Control de acceso",
+                "authentication": "Autenticación",
+                "injection": "Inyección",
+                "xss": "Scripts entre sitios",
+                "ssrf": "Peticiones falsas",
+                "path-traversal": "Salto de ruta",
+                "business-logic": "Lógica de negocio",
+                "info-disclosure": "Fuga de datos",
+                "secrets": "Secretos",
+                "cryptography": "Criptografía",
+                "deserialization": "Deserialización",
+                "dependency": "Dependencia",
+                "configuration": "Configuración",
+                "malicious-code": "Código malicioso",
+                "other": "Otra"
+            },
+            "reachability": {
+                "external": "Accesible desde fuera",
+                "internal": "Solo interno",
+                "none": "No accesible"
+            },
+            "exploitability": {
+                "easy": "Fácil",
+                "difficult": "Difícil"
+            },
+            "risk": {
+                "low": "Riesgo bajo",
+                "moderate": "Riesgo medio",
+                "high": "Riesgo alto"
+            },
+            "scans": {
+                "title": "Análisis",
+                "empty": "Añade un repositorio.",
+                "now": "Analizar",
+                "changes": "Ver cambios",
+                "never": "Sin análisis.",
+                "running": "En curso, desde",
+                "done": "Analizado",
+                "unfinished": "Análisis incompleto"
+            },
+            "surface": {
+                "title": "Superficie de ataque ({count})",
+                "public": "Pública",
+                "authenticated": "Con sesión",
+                "internal": "Interna"
+            },
+            "detail": {
+                "back": "Todos",
+                "exploitability": "Explotación",
+                "explanation": "Qué ocurre",
+                "evidence": "Verificación",
+                "blast": "Qué afecta",
+                "noBlast": "No conecta con nada más.",
+                "fix": "Corrección",
+                "prompt": "Para un agente",
+                "history": "Historial"
+            },
+            "blast": {
+                "dependencies": "Dependencias",
+                "consumers": "Usado por",
+                "tests": "Pruebas",
+                "sensitive_paths": "Rutas sensibles"
+            },
+            "history": {
+                "found": "Hallado",
+                "seen": "Revisto",
+                "fixed": "Resuelto",
+                "reopened": "Reabierto",
+                "dismissed": "Descartado"
+            },
+            "dismiss": {
+                "title": "Descartar hallazgo",
+                "action": "Descartar",
+                "reopen": "Reabrir",
+                "cancel": "Cancelar",
+                "reason": "Motivo",
+                "note": "Nota (opcional)",
+                "false_positive": "Falso positivo",
+                "accepted_risk": "Riesgo asumido",
+                "used_in_tests": "Solo en pruebas",
+                "wont_fix": "No se corregirá"
+            },
+            "errors": {
+                "request": "Revisa los datos.",
+                "failed": "Ha fallado. Reinténtalo.",
+                "changed": "Ha cambiado. Recarga la página.",
+                "running": "Ya hay un análisis.",
+                "notFound": "Activa primero la revisión.",
+                "noBase": "Haz un análisis completo.",
+                "unchanged": "Sin cambios desde el último.",
+                "unreachable": "GitHub no responde."
             }
         }
     }

@@ -51,19 +51,45 @@ function infoOf(purpose: string, binding: ReadonlyArray<string | number>): Uint8
     return owned(canonical(LABEL, purpose, ...binding));
 }
 
+/**
+ * A secret both ends already share, for RFC 9180's PSK mode: an envelope sealed
+ * with one opens only for a holder of the same secret, so a party that swapped
+ * the recipient's public key for its own still cannot open it. At least 32
+ * bytes (RFC 9180, section 5.1.2).
+ */
+export interface HybridPsk {
+    readonly id: string;
+    readonly key: Uint8Array;
+}
+
+function pskOf(psk: HybridPsk | undefined) {
+    if (!psk) return {};
+    if (psk.key.length < 32 || !psk.id) throw new RangeError("A pre-shared key is at least 32 bytes and has an id");
+    return { psk: { id: owned(new TextEncoder().encode(psk.id)).buffer, key: owned(psk.key).buffer } };
+}
+
+/** A fresh X-Wing pair: the private key stays a CryptoKey, the public key is serialized for sending. */
+export async function generateHybridKeyPair(): Promise<{ privateKey: CryptoKey; publicKey: Uint8Array }> {
+    const kem = new XWing();
+    const pair = await kem.generateKeyPair();
+    return { privateKey: pair.privateKey, publicKey: new Uint8Array(await kem.serializePublicKey(pair.publicKey)) };
+}
+
 /** Seal `plaintext` to an account's serialized X-Wing public key. */
 export async function sealHybrid(
     recipientPublicKey: Uint8Array,
     plaintext: Uint8Array,
     purpose: string,
-    binding: ReadonlyArray<string | number>
+    binding: ReadonlyArray<string | number>,
+    psk?: HybridPsk
 ): Promise<Uint8Array> {
     const cipherSuite = suite();
     const publicKey = await cipherSuite.kem.deserializePublicKey(owned(recipientPublicKey));
     const aad = header();
     const sender = await cipherSuite.createSenderContext({
         recipientPublicKey: publicKey,
-        info: infoOf(purpose, binding)
+        info: infoOf(purpose, binding),
+        ...pskOf(psk)
     });
     const sealed = await sender.seal(owned(plaintext), aad);
     return concat(aad, new Uint8Array(sender.enc), new Uint8Array(sealed));
@@ -74,7 +100,8 @@ export async function openHybrid(
     recipientPrivateKey: CryptoKey,
     envelope: Uint8Array,
     purpose: string,
-    binding: ReadonlyArray<string | number>
+    binding: ReadonlyArray<string | number>,
+    psk?: HybridPsk
 ): Promise<Uint8Array> {
     if (envelope.length < HEADER_BYTES + ENC_BYTES + 16) throw new HybridOpenError();
     const expected = header();
@@ -84,7 +111,8 @@ export async function openHybrid(
         const recipient = await suite().createRecipientContext({
             recipientKey: recipientPrivateKey,
             enc: owned(envelope.subarray(HEADER_BYTES, HEADER_BYTES + ENC_BYTES)),
-            info: infoOf(purpose, binding)
+            info: infoOf(purpose, binding),
+            ...pskOf(psk)
         });
         const opened = await recipient.open(
             owned(envelope.subarray(HEADER_BYTES + ENC_BYTES)),

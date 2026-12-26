@@ -27,7 +27,8 @@ const bodySchema = z.object({
             muted: z.boolean().nullish(),
             page: pageNumber,
             pages: pageNumber,
-            layout: z.enum(ROOM_LAYOUTS).optional()
+            layout: z.enum(ROOM_LAYOUTS).optional(),
+            step: z.number().int().min(0).max(100_000).nullish()
         })
         .nullable()
 });

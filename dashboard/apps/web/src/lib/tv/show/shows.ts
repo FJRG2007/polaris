@@ -27,10 +27,14 @@ import {
     type CastState
 } from "@/lib/cast/cast-session";
 
-export type ShowMedia = "image" | "video" | "audio" | "pdf";
+export type ShowMedia = "image" | "video" | "audio" | "pdf" | "slides";
 
 /** Where a shown file's bytes come from: anything a cast can read, or a file sent from a device. */
-export type ShowSource = CastSource | { readonly kind: "upload"; readonly id: string };
+export type ShowSource =
+    | CastSource
+    | { readonly kind: "upload"; readonly id: string }
+    /** A presentation made in Polaris. */
+    | { readonly kind: "office"; readonly documentId: string };
 
 export type ShowContent =
     | { readonly kind: "file"; readonly media: ShowMedia; readonly source: ShowSource }
@@ -38,11 +42,13 @@ export type ShowContent =
     | { readonly kind: "meeting"; readonly meetingId: string };
 export type ShowKind = ShowContent["kind"];
 
-export type ShowCommandName = CastCommand | "next" | "previous" | "layout";
+export type ShowCommandName = CastCommand | "next" | "previous" | "goto" | "layout";
 
 export type ShowCommand =
     | { readonly command: "play" | "pause" | "stop" | "next" | "previous" }
     | { readonly command: "seek"; readonly to: number }
+    /** Straight to one slide, counted from 1. */
+    | { readonly command: "goto"; readonly page: number }
     | { readonly command: "volume"; readonly level: number }
     | { readonly command: "mute"; readonly muted: boolean }
     | { readonly command: "layout"; readonly layout: RoomLayout };
@@ -60,6 +66,8 @@ export interface ShowReport {
     readonly pages?: number | null;
     /** How a call is laid out, which the TV's own remote changes too. */
     readonly layout?: RoomLayout;
+    /** How many of a slide's animation steps have played. */
+    readonly step?: number | null;
 }
 
 export interface Show {
@@ -78,6 +86,7 @@ export interface Show {
     layout: RoomLayout;
     /** The command that last set the layout; 0 before any. */
     layoutSeq: number;
+    step: number | null;
     offeredAt: number;
     offers: number;
     /** When the TV's page took it; null while it waits. */
@@ -135,6 +144,7 @@ export class ShowRegistry {
             pages: null,
             layout: "auto",
             layoutSeq: 0,
+            step: null,
             offeredAt: 0,
             offers: 0,
             claimedAt: null,
@@ -227,6 +237,7 @@ export class ShowRegistry {
             if (report.layout !== undefined && input.ack >= show.layoutSeq) {
                 show.layout = report.layout;
             }
+            if (report.step !== undefined) show.step = report.step;
             if (report.phase === "failed") {
                 show.reason = "failed";
                 show.state = reduceCast(show.state, { type: "failed", message: "" });
@@ -336,6 +347,8 @@ export function showCommands(show: Show): readonly ShowCommandName[] {
             return allowedCommands(show.state);
         case "pdf":
             return show.claimedAt === null ? ["stop"] : ["previous", "next", "stop"];
+        case "slides":
+            return show.claimedAt === null ? ["stop"] : ["previous", "next", "goto", "stop"];
         case "image":
             return ["stop"];
     }

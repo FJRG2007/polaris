@@ -981,6 +981,22 @@ export const actionSchema = z.discriminatedUnion("kind", [
             .refine((value) => parseTarget(value) !== null, "automations.errors.privacyTarget"),
         /** True turns privacy on, false off. */
         on: z.boolean()
+    }),
+    z.object({
+        id: nodeId,
+        ...blockBase,
+        kind: z.literal("move"),
+        /** The pan-tilt camera to turn. */
+        cameraId: z
+            .string({ required_error: "automations.errors.moveCamera" })
+            .uuid("automations.errors.moveCamera"),
+        /** A position saved on the camera: its token, as the camera names it. */
+        preset: z
+            .string({ required_error: "automations.errors.movePosition" })
+            .min(1, "automations.errors.movePosition")
+            .max(64),
+        /** The position's name when it was chosen, for the sentence. */
+        presetName: z.string().max(100).optional()
     })
 ]);
 
@@ -1236,7 +1252,8 @@ export const STEP_KINDS: readonly StepKind[] = [
     "wait",
     "notify",
     "run",
-    "privacy"
+    "privacy",
+    "move"
 ];
 
 // --- normalizing ------------------------------------------------------------
@@ -1561,8 +1578,10 @@ export function deviceIssues(
 /** Whether any step acts on a device or a camera, which is what needs the right
  *  to operate them as well as the right to write automations. */
 export function actsOnDevices(definition: AutomationDefinition): boolean {
-    // Switching a camera's privacy is controlling it, the same right as pointing it.
-    return definition.actions.some((step) => step.kind === "device" || step.kind === "privacy");
+    // Switching a camera's privacy or turning it is controlling it.
+    return definition.actions.some(
+        (step) => step.kind === "device" || step.kind === "privacy" || step.kind === "move"
+    );
 }
 
 /** Whether an automation reads what any device is doing - a change, a state
@@ -1716,6 +1735,8 @@ export function blankStep(kind: StepKind): Step {
             return { id, kind, automationId: "" };
         case "privacy":
             return { id, kind, target: "", on: true };
+        case "move":
+            return { id, kind, cameraId: "", preset: "" };
     }
 }
 

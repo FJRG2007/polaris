@@ -234,8 +234,14 @@ export const MAX_TREE_PARTS = 64;
 const treeParts = z.number().int().min(1).max(MAX_TREE_PARTS);
 /** The most stuck rows one `report-stuck` names; a larger count is said as this. */
 export const MAX_STUCK_ROWS = 100_000;
-/** The two suites polaris_core::mls speaks: hybrid 0x004F and RFC 9420's 0x0001. */
-const ciphersuite = z.union([z.literal(0x004f), z.literal(0x0001)]);
+/**
+ * The one suite the delivery service accepts: hybrid post-quantum 0x004F
+ * (X25519 + ML-KEM-768). polaris_core::mls also speaks RFC 9420's classic
+ * 0x0001 for its own tests, but no client publishes it, and a group or key
+ * package on it would let one modified client move a conversation off
+ * post-quantum keys, so it is refused here rather than stored.
+ */
+const ciphersuite = z.literal(0x004f);
 const epoch = z.string().regex(/^\d{1,19}$/);
 const channelId = z.string().uuid();
 /** A search segment's stretch number or generation. */

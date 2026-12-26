@@ -318,6 +318,11 @@
                     android:layout_marginTop="0dp" />
 
                 <app.polaris.tv.SettingRow
+                    android:id="@+id/nowPlayingChoice"
+                    style="@style/SettingsRow"
+                    android:layout_marginTop="8dp" />
+
+                <app.polaris.tv.SettingRow
                     android:id="@+id/dnsChoice"
                     style="@style/SettingsRow"
                     android:layout_marginTop="8dp" />

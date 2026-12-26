@@ -43,6 +43,8 @@ import * as queue from "@/lib/agents/session-queue";
 import * as runtime from "@/lib/agents/session-runtime";
 import * as sessions from "@/lib/agents/session-service";
 import { promptTitle } from "@/lib/agents/session-title-text";
+import type { ScanStart } from "@/lib/code-review/security-scan";
+import { isSecurityPrompt } from "@/lib/code-review/security-cadence";
 
 /** How many firings of one schedule are kept; older ones go as new ones arrive. */
 const KEPT_RUNS = 30;
@@ -407,6 +409,32 @@ async function fire(
                         : // i18n-ignore stored with the firing, so written once in the default language
                           "The session would not take the message.")
         );
+    }
+    // A security schedule starts a scan run, not a session: the findings go to
+    // Polaris rather than into a thread.
+    if (row.repoId && isSecurityPrompt(row.prompt)) {
+        const [{ startSecurityScan }, repo] = await Promise.all([
+            import("@/lib/code-review/security-scan"),
+            prisma.agentRepo.findUnique({ where: { id: row.repoId }, select: { ownerId: true } })
+        ]);
+        const started: ScanStart = repo
+            ? await startSecurityScan({
+                  repoId: row.repoId,
+                  ownerId: repo.ownerId,
+                  startedById: row.createdById,
+                  scope: "deep",
+                  scheduled: trigger === "schedule"
+              }).catch((error) => {
+                  console.error(`[security-scan] schedule ${row.id}:`, error);
+                  return { failed: "" };
+              })
+            : { error: "notFound" };
+        if ("runId" in started) return record("started", null, null);
+        if ("error" in started && started.error === "running")
+            // i18n-ignore stored with the firing, so written once in the default language
+            return record("skipped", null, "A security scan of this repository was still going.");
+        // i18n-ignore stored with the firing, so written once in the default language
+        return record("failed", null, ("failed" in started && started.failed) || "The security scan could not be started.");
     }
     if (row.lastSessionId) {
         const last = await prisma.agentSession.findUnique({

@@ -75,7 +75,8 @@
         "screen": {
             "opening": "Abriendo...",
             "waiting": "Esperando la pantalla...",
-            "failed": "Polaris no pudo mostrar esto. Pulsa Atrás."
+            "failed": "Polaris no pudo mostrar esto. Pulsa Atrás.",
+            "end": "Fin de la presentación"
         },
         "errors": {
             "notYourTv": "Esa TV no está conectada a tu cuenta, o necesita actualizarse.",
@@ -95,6 +96,14 @@
             "alone": "Todavía no hay nadie más en la llamada.",
             "reconnecting": "Reconectando...",
             "screenOf": "Pantalla de {name}"
+        },
+        "presenter": {
+            "open": "Vista del orador",
+            "leave": "Cerrar vista",
+            "stop": "Detener en TV",
+            "waiting": "Esperando a {device}...",
+            "ended": "Ya no está en la TV.",
+            "unreadable": "No se pudo cargar."
         },
         "place": {
             "none": "Esta TV no tiene Polaris TV con tu cuenta.",

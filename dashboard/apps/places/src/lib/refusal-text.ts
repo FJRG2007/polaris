@@ -240,6 +240,7 @@ const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
     ["There has to be somewhere for cameras to be", "refusals.lastPlace"],
     ["This camera does not move", "refusals.noPtz"],
     ["This camera has its own privacy mode", "refusals.ownPrivacy"],
+    ["The camera does not have that position", "refusals.noPosition"],
     ["The camera would not save that position", "refusals.presetRefused"],
     ["The camera did not take that move in time and was told to stop", "refusals.ptzLate"],
     ["Could not reach the camera to move it", "refusals.ptzUnreachable"],
@@ -626,6 +627,7 @@ const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
     ["That TV has no such key", "refusals.tvNotThatKey"],
     ["That TV cannot be typed into", "refusals.tvNoTyping"],
     ["Update Polaris to type on a TV.", "refusals.tvUpdateToType"],
+    ["Update Polaris to talk to a TV.", "refusals.tvUpdateToTalk"],
     [
         "This Roku refuses remote control. On the TV: Settings, System, Advanced system settings, Control by mobile apps, Network access.",
         "refusals.tvRokuRestricted"

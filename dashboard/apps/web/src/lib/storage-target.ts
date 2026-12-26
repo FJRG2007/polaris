@@ -194,7 +194,7 @@ export async function openForWriting(
         return opened;
     } catch (error) {
         console.error(`storage: ${target.name} could not be opened for writing:`, error);
-        markUnreachable(target.id, target.name);
+        markUnreachable(target.id, target.name, isUnreachable(error));
         return { ...(await here(localFolder)), fellBackFrom: target.name };
     }
 }
@@ -205,12 +205,16 @@ export async function openForWriting(
  * Not only for one that would not open: a share whose mount is still trusted can
  * open and then go quiet on the write, and unless that is remembered too, every
  * upload and every "Try again" goes back to it and waits out the stall again.
+ *
+ * `stalled`: it went quiet or dropped the connection, rather than refusing. That
+ * is said differently when it turns out to answer: a slow moment, not a sign-in
+ * or a share to go and check.
  */
-function markUnreachable(id: string, name: string): void {
+function markUnreachable(id: string, name: string, stalled = true): void {
     if (id === LOCAL_TARGET) return;
     FAILED.set(id, Date.now());
     DOWN.add(id);
-    void announce((alert) => alert.reportStorageUnreachable({ id, name }));
+    void announce((alert) => alert.reportStorageUnreachable({ id, name, stalled }));
 }
 
 /** `openForWriting` for a file on its way: when not even this server will open,
