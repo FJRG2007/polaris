@@ -32,7 +32,8 @@ import javax.crypto.spec.GCMParameterSpec;
  * This TV's connection to a Polaris, when it has one. Everything here is optional: with nothing stored
  * {@link #load} answers null and the launcher never opens a socket.
  *
- * The key sits sealed under the Android Keystore. Calls block, so they run off the main thread.
+ * A TV may hold several, one per slot ({@link TvAccounts}); without a slot, calls mean the active profile's.
+ * Each key sits sealed under the Android Keystore. Calls block, so they run off the main thread.
  */
 final class PolarisLink {
 
@@ -172,6 +173,8 @@ final class PolarisLink {
     }
 
     private final Context context;
+    /** Which of the TV's links this is. */
+    final String slot;
     final String origin;
     private final String token;
     private final PolarisFailover.Instance instance;
@@ -180,8 +183,9 @@ final class PolarisLink {
     private PolarisFailover waiting;
     private boolean relearned;
 
-    private PolarisLink(Context context, String origin, String token, PolarisFailover.Instance instance) {
+    private PolarisLink(Context context, String slot, String origin, String token, PolarisFailover.Instance instance) {
         this.context = context.getApplicationContext();
+        this.slot = slot;
         this.origin = origin;
         this.token = token;
         this.instance = instance;
@@ -189,15 +193,28 @@ final class PolarisLink {
         this.failover = new PolarisFailover(http(PolarisFailover.TIMEOUT_MS, localCa), origin, instance);
     }
 
-    /** The stored connection, or null when this TV has none. */
+    /** The active profile's connection, or null when it has none. */
     static PolarisLink load(Context context) {
-        SharedPreferences prefs = prefs(context);
+        return load(context, TvAccounts.activeSlot(context));
+    }
+
+    /** The connection for what is the TV's rather than a person's ({@link TvAccounts#deviceSlot}), or null. */
+    static PolarisLink loadDevice(Context context) {
+        List<String> connected = new ArrayList<>();
+        for (String slot : TvAccounts.slots(context)) if (connected(context, slot)) connected.add(slot);
+        return load(context, TvAccounts.deviceSlot(TvAccounts.activeSlot(context), connected));
+    }
+
+    /** The connection stored in {@code slot}, or null when there is none (or the slot is null). */
+    static PolarisLink load(Context context, String slot) {
+        if (slot == null) return null;
+        SharedPreferences prefs = prefs(context, slot);
         String origin = prefs.getString("origin", null);
         String sealed = prefs.getString("token", null);
         if (origin == null || sealed == null) return null;
         String token = unseal(sealed);
         if (token == null) return null;
-        return new PolarisLink(context, origin, token, instanceFrom(prefs.getString("instance", null)));
+        return new PolarisLink(context, slot, origin, token, instanceFrom(prefs.getString("instance", null)));
     }
 
     /** A string field, or null when it is missing, JSON null or not a string (optString would say "null"). */
@@ -206,19 +223,27 @@ final class PolarisLink {
         return value instanceof String ? (String) value : null;
     }
 
-    /** The linked account's first name as last heard, for the home greeting; "" when not linked or none. */
+    /** The active account's first name as last heard, for the home greeting; "" when not linked or none. */
     static String accountFirstName(Context context) {
-        return prefs(context).getString(ACCOUNT_FIRST_NAME, "");
+        String slot = TvAccounts.activeSlot(context);
+        return slot == null ? "" : prefs(context, slot).getString(ACCOUNT_FIRST_NAME, "");
     }
 
-    /** The linked account's language tag as last heard; "" when not linked or it has none. Unlinking clears it. */
+    /** The active account's language tag as last heard; "" when not linked or it has none. Unlinking clears it. */
     static String accountLocale(Context context) {
-        return prefs(context).getString(ACCOUNT_LOCALE, "");
+        String slot = TvAccounts.activeSlot(context);
+        return slot == null ? "" : prefs(context, slot).getString(ACCOUNT_LOCALE, "");
+    }
+
+    /** The address of a link this TV holds, to fill in when another account is added; null when none. */
+    static String knownOrigin(Context context) {
+        PolarisLink link = loadDevice(context);
+        return link == null ? null : link.origin;
     }
 
     /** Keeps what the instance said about the account; true when the language is not the one kept before. */
-    private static boolean rememberAccount(Context context, String firstName, String locale) {
-        SharedPreferences prefs = prefs(context);
+    private static boolean rememberAccount(Context context, String slot, String firstName, String locale) {
+        SharedPreferences prefs = prefs(context, slot);
         // Only while still linked: a poll answered after Disconnect must not write the account back.
         if (!prefs.contains("token")) return false;
         boolean changed = !locale.equals(prefs.getString(ACCOUNT_LOCALE, ""));
@@ -243,22 +268,40 @@ final class PolarisLink {
 
     /** Whether the linked account had a house to show when Polaris last said. */
     static boolean hasHouse(Context context) {
-        return prefs(context).getBoolean(HOUSE, false);
+        String slot = TvAccounts.activeSlot(context);
+        return slot != null && prefs(context, slot).getBoolean(HOUSE, false);
     }
 
     static void rememberHouse(Context context, boolean available) {
-        SharedPreferences prefs = prefs(context);
+        rememberHouse(context, TvAccounts.activeSlot(context), available);
+    }
+
+    private static void rememberHouse(Context context, String slot, boolean available) {
+        if (slot == null) return;
+        SharedPreferences prefs = prefs(context, slot);
         if (prefs.contains("token")) prefs.edit().putBoolean(HOUSE, available).apply();
     }
 
+    /** Whether the active profile has a connection. */
     static boolean connected(Context context) {
-        return prefs(context).contains("token");
+        return connected(context, TvAccounts.activeSlot(context));
     }
 
-    private static SharedPreferences prefs(Context context) {
+    static boolean connected(Context context, String slot) {
+        return slot != null && prefs(context, slot).contains("token");
+    }
+
+    /** Whether this TV holds any connection, whoever is watching. */
+    static boolean anyConnected(Context context) {
+        for (String slot : TvAccounts.slots(context)) if (connected(context, slot)) return true;
+        return false;
+    }
+
+    private static SharedPreferences prefs(Context context, String slot) {
         // Read from attachBaseContext too (LauncherLocale via Config), where the application may not be attached yet.
         Context app = context.getApplicationContext();
-        return (app != null ? app : context).getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        return (app != null ? app : context).getSharedPreferences(TvAccounts.scoped(PREFS, slot),
+                Context.MODE_PRIVATE);
     }
 
     private static PolarisFailover.Instance instanceFrom(String stored) {
@@ -296,8 +339,9 @@ final class PolarisLink {
         return name.isEmpty() ? "TV" : name.substring(0, Math.min(name.length(), 80));
     }
 
-    /** One look at a pairing: "pending", "denied", "expired", or "approved" with the connection stored. */
-    static String claim(Context context, String origin, String instance, Pairing pairing) throws IOException {
+    /** One look at a pairing: "pending", "denied", "expired", or "approved" with the connection in {@code slot}. */
+    static String claim(Context context, String slot, String origin, String instance, Pairing pairing)
+            throws IOException {
         try {
             String ask = new JSONObject().put("deviceCode", pairing.deviceCode).toString();
             PolarisFailover.Reply reply = HTTP.send("POST", origin + "/api/tv/authorize/claim", ask, null);
@@ -309,12 +353,16 @@ final class PolarisLink {
             if (sealed == null) throw new IOException("This TV could not store the sign-in");
             JSONObject account = answer.optJSONObject("account");
             String firstName = account == null ? "" : LinkedAccount.firstName(null, text(account, "name"));
-            prefs(context).edit().putString("origin", origin).putString("token", sealed)
+            prefs(context, slot).edit().putString("origin", origin).putString("token", sealed)
                     .putString("instance", instance).putLong(ASKED_AT, System.currentTimeMillis())
                     .putString(ACCOUNT_FIRST_NAME, firstName).commit();
-            // The link is the profile's that made it, so only that profile greets by the account's name.
-            String profile = ProfileSession.activeId(context);
-            if (profile != null) Profiles.setLinked(context, profile);
+            if (slot.equals(TvAccounts.SHARED)) {
+                // The TV's account belongs to the profile that linked it, so only that one is greeted by its name.
+                String profile = ProfileSession.activeId(context);
+                if (profile != null) Profiles.setLinked(context, profile);
+            } else {
+                TvAccounts.setMode(context, slot, TvAccounts.Mode.OWN);
+            }
             return status;
         } catch (JSONException notPolaris) {
             throw new IOException("Not a Polaris", notPolaris);
@@ -331,7 +379,7 @@ final class PolarisLink {
     private void relearn() {
         if (relearned || PolarisFailover.plain(origin)) return;
         relearned = true;
-        SharedPreferences prefs = prefs(context);
+        SharedPreferences prefs = prefs(context, slot);
         long now = System.currentTimeMillis();
         boolean pinned = instance != null && !instance.localCaSha256.isEmpty();
         if (!PolarisFailover.relearnDue(pinned, prefs.getLong(ASKED_AT, 0), now)) return;
@@ -349,7 +397,7 @@ final class PolarisLink {
      * and trackers ({@link RemoteBlocking}) and of the theme and add-ons picked ({@link RemoteCatalog}).
      */
     State state() throws IOException {
-        String path = RemoteCatalogRun.withReport(context, RemoteBlockingRun.withReport(context,
+        String path = RemoteCatalogRun.withReport(context, slot, RemoteBlockingRun.withReport(context, slot,
                 "/api/tv/state" + SelfUpdate.versionQuery(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)));
         PolarisFailover.Reply reply = failover.request("GET", path, null, token);
         if (reply.status == 401) return null;
@@ -367,8 +415,8 @@ final class PolarisLink {
             String firstName = LinkedAccount.firstName(text(account, "firstName"), text(account, "name"));
             rememberOutside(context, answer);
             Object house = answer.opt("house");
-            if (house instanceof Boolean) rememberHouse(context, (Boolean) house);
-            boolean localeChanged = rememberAccount(context, firstName, LinkedAccount.locale(text(account, "locale")));
+            if (house instanceof Boolean) rememberHouse(context, slot, (Boolean) house);
+            boolean localeChanged = rememberAccount(context, slot, firstName, LinkedAccount.locale(text(account, "locale")));
             return new State(instance.optString("name"), account.optString("name"),
                     Math.max(0, answer.optInt("unread")), Math.max(0, answer.optInt("alerts")), requestId,
                     requestId == null ? null : request.optString("versionName", null),
@@ -464,11 +512,15 @@ final class PolarisLink {
         } catch (IOException unreachable) {
             // The key expires by itself, and the owner can end it from their account.
         }
-        forget(context);
+        // Only this sign-in: the slot may have been linked again while the instance was being told.
+        String stored = prefs(context, slot).getString("token", null);
+        if (stored != null && token.equals(unseal(stored))) forget(context, slot);
     }
 
-    static void forget(Context context) {
-        prefs(context).edit().clear().commit();
+    static void forget(Context context, String slot) {
+        prefs(context, slot).edit().clear().commit();
+        // The calendar and weather stay while another link still brings them.
+        if (anyConnected(context)) return;
         SharedPreferences.Editor edit = context.getSharedPreferences(Config.SETTINGS_NAME, Context.MODE_PRIVATE).edit();
         Weather.forget(edit);
         edit.remove(Season.CALENDAR_KEY).apply();

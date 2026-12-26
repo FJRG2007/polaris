@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Which Polaris account each profile uses. -->
+<resources>
+    <string name="account_row">Polaris account: %1$s</string>
+    <string name="account_own">Own account</string>
+    <string name="account_shared">The TV\'s account</string>
+    <string name="account_none">No account</string>
+    <string name="account_title">Polaris account for %1$s</string>
+    <string name="account_remove_confirm">Remove %1$s\'s account from this TV? Other accounts stay connected.</string>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_row">Polaris 帳戶：%1$s</string>
+    <string name="account_own">自己的帳戶</string>
+    <string name="account_shared">電視的帳戶</string>
+    <string name="account_none">無帳戶</string>
+    <string name="account_title">%1$s 的 Polaris 帳戶</string>
+    <string name="account_remove_confirm">要從這台電視移除 %1$s 的帳戶嗎？其他帳戶會保持連結。</string>
+</resources>

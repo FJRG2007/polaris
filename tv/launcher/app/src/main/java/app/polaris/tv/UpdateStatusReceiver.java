@@ -59,11 +59,11 @@ public final class UpdateStatusReceiver extends BroadcastReceiver {
             try {
                 if (installed) SelfUpdateRun.discardDownload(app);
                 if (requestId != null) {
-                    SelfUpdate update = SelfUpdateRun.of(app);
+                    SelfUpdate update = SelfUpdateRun.forRequest(app);
                     if (update != null) update.onStatus(requestId, reported);
                 }
                 // The state poll carries this build's version, so Account > TV shows it without waiting for Home.
-                PolarisLink link = installed ? PolarisLink.load(app) : null;
+                PolarisLink link = installed ? PolarisLink.loadDevice(app) : null;
                 if (link != null) link.state();
             } catch (java.io.IOException later) {
                 // Reported on the next poll instead.

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_row">บัญชี Polaris: %1$s</string>
+    <string name="account_own">บัญชีของตัวเอง</string>
+    <string name="account_shared">บัญชีของทีวี</string>
+    <string name="account_none">ไม่มีบัญชี</string>
+    <string name="account_title">บัญชี Polaris ของ %1$s</string>
+    <string name="account_remove_confirm">นำบัญชีของ %1$s ออกจากทีวีนี้หรือไม่ บัญชีอื่นยังคงเชื่อมต่ออยู่</string>
+</resources>

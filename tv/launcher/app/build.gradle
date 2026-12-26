@@ -19,8 +19,8 @@ android {
         applicationId providers.gradleProperty('launcherApplicationId').getOrElse('app.polaris.tv')
         minSdk 26
         targetSdk 34
-        versionCode 25
-        versionName '3.16'
+        versionCode 27
+        versionName '3.18'
         manifestPlaceholders = [homeCategory: homeCategory ? 'android.intent.category.HOME' : 'app.polaris.tv.category.HOME_KEY']
         buildConfigField 'boolean', 'HOME_CATEGORY', String.valueOf(homeCategory)
     }

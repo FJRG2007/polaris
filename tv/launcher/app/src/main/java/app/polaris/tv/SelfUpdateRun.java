@@ -44,6 +44,8 @@ final class SelfUpdateRun {
 
     private static final String PREFS = "self_update";
     private static final String SEEN = "seen_request";
+    /** The link whose request is being carried out, so its progress goes back over the same key. */
+    private static final String REQUEST_SLOT = "request_slot";
     static final String CHECKED_AT = "checked_at";
     private static final String NEWEST = "newest";
     /** A version that did not install on its own, and when ({@link AutoUpdate#HELD_MS}). */
@@ -81,8 +83,17 @@ final class SelfUpdateRun {
         return of(context, false);
     }
 
+    /** The one that reports on the request last started. */
+    static SelfUpdate forRequest(Context context) {
+        String slot = prefs(context).getString(REQUEST_SLOT, TvAccounts.SHARED);
+        return over(context, PolarisLink.load(context, slot), false);
+    }
+
     private static SelfUpdate of(Context context, boolean automatic) {
-        PolarisLink link = PolarisLink.load(context);
+        return over(context, PolarisLink.loadDevice(context), automatic);
+    }
+
+    private static SelfUpdate over(Context context, PolarisLink link, boolean automatic) {
         if (link == null) return null;
         return new SelfUpdate(link.updateNet(), new SystemInstaller(context, automatic), Thread::sleep,
                 BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE);
@@ -135,21 +146,24 @@ final class SelfUpdateRun {
      * one runs does nothing.
      */
     static boolean start(Context context, String requestId, Listener listener) {
-        return start(context, requestId, false, listener);
+        return start(context, null, requestId, false, listener);
     }
 
     /** The update nobody asked for: installs only if the TV is still idle once the download is in. */
     static boolean startAutomatic(Context context, Listener listener) {
-        return start(context, null, true, listener);
+        return start(context, null, null, true, listener);
     }
 
-    private static boolean start(Context context, String requestId, boolean automatic, Listener listener) {
+    private static boolean start(Context context, String slot, String requestId, boolean automatic,
+            Listener listener) {
         if (!running.compareAndSet(false, true)) return false;
         Context app = context.getApplicationContext();
         new Thread(() -> {
             SelfUpdate.Result result;
             try {
-                SelfUpdate update = of(app, automatic);
+                if (slot != null) prefs(app).edit().putString(REQUEST_SLOT, slot).commit();
+                SelfUpdate update = slot == null ? of(app, automatic)
+                        : over(app, PolarisLink.load(app, slot), automatic);
                 if (update != null && automatic) update.installWhen(() -> AutoUpdate.idle(app));
                 result = update == null ? new SelfUpdate.Result(SelfUpdate.Outcome.UNREACHABLE, null, null)
                         : update.update(requestId, partialFor(app));
@@ -161,7 +175,7 @@ final class SelfUpdateRun {
                 // could not reach the instance is.
                 if (requestId != null && result.outcome != SelfUpdate.Outcome.UNREACHABLE
                         && result.outcome != SelfUpdate.Outcome.RATE_LIMITED) {
-                    prefs(app).edit().putString(SEEN, requestId).apply();
+                    prefs(app).edit().putString(TvAccounts.scoped(SEEN, slot), requestId).apply();
                 }
             } finally {
                 running.set(false);
@@ -172,9 +186,10 @@ final class SelfUpdateRun {
     }
 
     /** A request from Polaris seen on the state poll: started once per id, never while another runs. */
-    static void onRequest(Context context, String requestId) {
-        if (requestId == null || requestId.equals(prefs(context).getString(SEEN, null))) return;
-        start(context, requestId, result -> {
+    static void onRequest(Context context, String slot, String requestId) {
+        if (requestId == null
+                || requestId.equals(prefs(context).getString(TvAccounts.scoped(SEEN, slot), null))) return;
+        start(context, slot, requestId, false, result -> {
             if (result.outcome == SelfUpdate.Outcome.INSTALLING) {
                 Toast.makeText(context.getApplicationContext(), R.string.update_installing, Toast.LENGTH_LONG).show();
             }

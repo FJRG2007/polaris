@@ -14,6 +14,11 @@ that cannot take it.
 - **Connecting.** `PolarisActivity` opens a device grant at `/api/tv/authorize`, shows a code and a QR, and
   stores a key of kind `tv` sealed under the Android Keystore. That key has no scopes: it reads the owner's
   name and notification counts at `/api/tv/state`, and works their house through `/api/tv/house`.
+- **One account per profile.** In Manage profiles each profile uses its own account, the TV's account or none
+  (`TvAccounts`); unset, an adult uses the TV's and a kids profile none. Every account link is its own key, so
+  removing one leaves the others. Home, the house and Show on TV follow the profile watching. Updates and the
+  catalog use the TV's account, or any connected one. What an account asks from Account > TV (update, ad
+  blocking, theme) reaches the TV while a profile using it is watching.
 - **Local fallback.** `PolarisFailover` is the Java copy of `dashboard/packages/core/src/instance-fallback.ts`.
   An alternate address sees the key only after signing a fresh nonce with the instance's Ed25519 key, which
   `PolarisEd25519` verifies because the platform only has it from API 33. A change to that protocol changes

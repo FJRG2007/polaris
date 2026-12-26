@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_row">Polaris-account: %1$s</string>
+    <string name="account_own">Eigen account</string>
+    <string name="account_shared">Account van de tv</string>
+    <string name="account_none">Geen account</string>
+    <string name="account_title">Polaris-account van %1$s</string>
+    <string name="account_remove_confirm">Account van %1$s van deze tv verwijderen? Andere accounts blijven gekoppeld.</string>
+</resources>

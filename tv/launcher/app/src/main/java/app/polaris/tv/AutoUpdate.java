@@ -122,7 +122,7 @@ final class AutoUpdate {
     /** Checks or installs, as due. Main thread; {@code done} runs once nothing is left of this pass. */
     static void tick(Context context, Runnable done) {
         Context app = context.getApplicationContext();
-        if (!PolarisLink.connected(app) || SelfUpdateRun.running()) {
+        if (!PolarisLink.anyConnected(app) || SelfUpdateRun.running()) {
             finish(done);
             return;
         }

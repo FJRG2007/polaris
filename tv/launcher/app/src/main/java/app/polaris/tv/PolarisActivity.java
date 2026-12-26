@@ -45,6 +45,9 @@ public final class PolarisActivity extends Activity {
     private TextView addressLine;
     /** The address to link to, from the installer. */
     static final String EXTRA_ORIGIN = "origin";
+    /** The link to show or make: a profile's id for its own account, "" for the TV's. */
+    static final String EXTRA_SLOT = "slot";
+    private String slot;
     private volatile boolean closed;
     private int attempt;
 
@@ -81,6 +84,12 @@ public final class PolarisActivity extends Activity {
         instanceLine = findViewById(R.id.polarisInstance);
         countsLine = findViewById(R.id.polarisCounts);
         addressLine = findViewById(R.id.polarisAddressInUse);
+        slot = slotAsked();
+        if (!slot.equals(TvAccounts.SHARED)) {
+            Profiles.Profile owner = Profiles.active(Profiles.load(this), slot);
+            ((TextView) findViewById(R.id.polarisTitle))
+                    .setText(getString(R.string.account_title, ProfilePicker.displayName(this, owner)));
+        }
         findViewById(R.id.polarisConnect).setOnClickListener(v -> connect());
         findViewById(R.id.polarisCancel).setOnClickListener(v -> showForm(null));
         findViewById(R.id.polarisDisconnect).setOnClickListener(v -> disconnect());
@@ -92,7 +101,7 @@ public final class PolarisActivity extends Activity {
         });
         // A TV's on-screen keyboard covers most of the screen and stays up after Go unless it is put away.
         address.setOnFocusChangeListener((view, focused) -> { if (!focused) hideKeyboard(); });
-        if (PolarisLink.connected(this)) {
+        if (PolarisLink.connected(this, slot)) {
             showConnected();
             return;
         }
@@ -105,7 +114,25 @@ public final class PolarisActivity extends Activity {
             address.setText(origin);
             say(getString(R.string.polaris_from_install, origin));
             findViewById(R.id.polarisConnect).requestFocus();
+        } else {
+            // Somebody adding another account is almost always on the same Polaris.
+            String known = PolarisLink.knownOrigin(this);
+            if (known != null) address.setText(known);
         }
+    }
+
+    /**
+     * The installer links the TV's account. Otherwise the slot asked for, else the active profile's; a profile that
+     * uses no account adds its own.
+     */
+    private String slotAsked() {
+        if (getIntent().getStringExtra(EXTRA_ORIGIN) != null) return TvAccounts.SHARED;
+        String asked = getIntent().getStringExtra(EXTRA_SLOT);
+        if (asked != null) {
+            return Profiles.indexOf(Profiles.load(this), asked) >= 0 ? asked : TvAccounts.SHARED;
+        }
+        String used = TvAccounts.activeSlot(this);
+        return used != null ? used : ProfileSession.active(this).id;
     }
 
     @Override
@@ -187,7 +214,7 @@ public final class PolarisActivity extends Activity {
         new Thread(() -> {
             String status;
             try {
-                status = PolarisLink.claim(this, origin, instance, pairing);
+                status = PolarisLink.claim(this, slot, origin, instance, pairing);
             } catch (IOException blip) {
                 status = "pending";   // A Wi-Fi blip while somebody approves must not throw the sign-in away.
             }
@@ -243,9 +270,9 @@ public final class PolarisActivity extends Activity {
         addressLine.setText("");
         int mine = attempt;
         new Thread(() -> {
-            PolarisLink link = PolarisLink.load(this);
+            PolarisLink link = PolarisLink.load(this, slot);
             if (link == null) {
-                PolarisLink.forget(this);
+                PolarisLink.forget(this, slot);
                 main.post(() -> { if (mine == attempt) showForm(getString(R.string.polaris_sign_in_lost)); });
                 return;
             }
@@ -257,7 +284,7 @@ public final class PolarisActivity extends Activity {
                 reached = false;
             }
             if (reached && state == null) {
-                PolarisLink.forget(this);
+                PolarisLink.forget(this, slot);
                 main.post(() -> { if (mine == attempt) showForm(getString(R.string.polaris_sign_in_lost)); });
                 return;
             }
@@ -295,9 +322,11 @@ public final class PolarisActivity extends Activity {
     private void disconnect() {
         int mine = ++attempt;
         new Thread(() -> {
-            PolarisLink link = PolarisLink.load(this);
+            PolarisLink link = PolarisLink.load(this, slot);
             if (link != null) link.disconnect();
-            else PolarisLink.forget(this);
+            else PolarisLink.forget(this, slot);
+            // Back to the profile's default: the TV's account, or none for a kids profile.
+            if (!slot.equals(TvAccounts.SHARED)) TvAccounts.clearMode(this, slot);
             main.post(() -> { if (mine == attempt && !closed) showForm(null); });
         }, "polaris-disconnect").start();
     }
