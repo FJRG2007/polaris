@@ -368,6 +368,18 @@ Trust boundary:
   fails with one sentence - shown by Try it and in the press's notice - and the
   steps after it still run.
 
+## Knobs on Polaris devices
+
+A `text` setting with `"picker": "polarisDial"` holds what a knob controls,
+`<action>:<field>=<id>`: a dial of the catalog (`/api/plugins/steps`, `dials`)
+and one of the devices it takes. The plugin turns it with `polaris.dial`
+(`{ setting, ticks, push }`), naming only its own setting: the desktop reads the
+saved value and posts it to `POST /api/plugins/steps/turn` on the person's
+session, which steps from the value the device holds, inside its range, and
+checks permissions on every turn. Zero ticks only reads. The dials Places offers:
+air conditioner temperature, TV volume, light brightness and warmth, light group
+brightness and target humidity; a new dial action shows up with no plugin change.
+
 ## Publishing a plugin
 
 `clients/device-plugins/<id>/manifest.json`, optional `listing.json` (`icon`,

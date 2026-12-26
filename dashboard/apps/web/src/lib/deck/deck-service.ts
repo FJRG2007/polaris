@@ -32,6 +32,7 @@ import type {
     AppDeckAction,
     DeckActionView,
     DeckCaller,
+    DeckLevel,
     DeckLockedAction,
     DeckOptionField,
     DeckRunResult,
@@ -466,4 +467,49 @@ export async function readDeckStates(
         })
     );
     return { readings, chat, call };
+}
+
+/** One turn or push of a knob set to a dial action. */
+export interface DialTurn {
+    readonly action: string;
+    readonly options: Record<string, unknown>;
+    /** Detents: each is one of the device's own steps. Zero only reads. */
+    readonly ticks: number;
+    readonly push?: boolean;
+}
+
+/**
+ * Move a dial from where its device is now. The number is read, stepped and
+ * held inside the device's range here, so a caller sends only how far the knob
+ * turned, and a run is checked exactly as a key's press is.
+ */
+export async function turnDial(
+    caller: DeckCaller,
+    turn: DialTurn,
+    words: DeckWords
+): Promise<{ ok: true; level: DeckLevel } | { ok: false; message: string }> {
+    const action = (await everyAction(words, caller, false)).find((candidate) => candidate.id === turn.action);
+    const app = action?.app;
+    if (!action || !app || app.kind !== "dial" || !app.read)
+        return { ok: false, message: words("deck.errors.unknownAction") };
+    if (!allowed(action.scope, caller)) return { ok: false, message: words("deck.errors.notAllowed") };
+    const options = app.options.safeParse(turn.options);
+    if (!options.success) return { ok: false, message: words("deck.errors.badOptions") };
+    const read = await readApp(app, options.data, caller);
+    const level = read.level;
+    // No number: the device is gone, offline, not the caller's, or never reported one.
+    if (!level) return { ok: false, message: read.detail ?? words("deck.errors.refused") };
+
+    if (turn.push) {
+        const pressed = await runDeckAction(caller, { action: turn.action, options: turn.options, push: true }, words);
+        if (!pressed.ok) return { ok: false, message: pressed.message };
+        return { ok: true, level: { ...level, off: !level.off } };
+    }
+    if (turn.ticks === 0) return { ok: true, level };
+    if (level.value === null) return { ok: false, message: words("deck.errors.refused") };
+    const raw = Math.min(level.max, Math.max(level.min, level.value + turn.ticks * level.step));
+    const target = Math.round(raw * 10) / 10;
+    if (target === level.value) return { ok: true, level };
+    const result = await runDeckAction(caller, { action: turn.action, options: { ...turn.options, level: target } }, words);
+    return result.ok ? { ok: true, level: { ...level, value: target } } : { ok: false, message: result.message };
 }

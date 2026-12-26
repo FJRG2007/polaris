@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_row">Λογαριασμός Polaris: %1$s</string>
+    <string name="account_own">Δικός του λογαριασμός</string>
+    <string name="account_shared">Λογαριασμός της τηλεόρασης</string>
+    <string name="account_none">Χωρίς λογαριασμό</string>
+    <string name="account_title">Λογαριασμός Polaris για %1$s</string>
+    <string name="account_remove_confirm">Να αφαιρεθεί ο λογαριασμός του προφίλ %1$s από αυτή την τηλεόραση; Οι άλλοι λογαριασμοί μένουν συνδεδεμένοι.</string>
+</resources>

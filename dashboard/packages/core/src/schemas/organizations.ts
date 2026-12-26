@@ -113,6 +113,12 @@ export const ORG_PERMISSIONS = [
     // Starting the organization's agent sessions and scheduled tasks, and
     // running its shared environments. Seeing them is being on the roster.
     "agents.manage",
+    // The organization's automations. Every member sees them; each of these adds
+    // to the one before. `spaces.manage` still carries all three, so no role
+    // that could work on them loses it.
+    "automations.run",
+    "automations.edit",
+    "automations.manage",
     // Setting the rules Polar holds the organization's people and keys to:
     // the gateway keys and client profiles made for it, and every control a
     // later Polar screen adds at organization scope. Using Polar is not this:
@@ -217,6 +223,21 @@ export const ORG_PERMISSION_META: Readonly<
     "agents.manage": {
         area: "Apps",
         label: "Start agent sessions and run the organization's environments",
+        appIcon: "apps"
+    },
+    "automations.run": {
+        area: "Apps",
+        label: "Run the organization's automations by hand",
+        appIcon: "apps"
+    },
+    "automations.edit": {
+        area: "Apps",
+        label: "Create, change and publish the organization's automations",
+        appIcon: "apps"
+    },
+    "automations.manage": {
+        area: "Apps",
+        label: "Delete and share the organization's automations",
         appIcon: "apps"
     },
     "spaces.manage": {

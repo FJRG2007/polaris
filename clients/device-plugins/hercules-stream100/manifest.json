@@ -709,6 +709,13 @@
                 },
                 {
                     "label": {
+                        "en-US": "A Polaris device",
+                        "es-ES": "Un aparato de Polaris"
+                    },
+                    "value": "polaris"
+                },
+                {
+                    "label": {
                         "en-US": "Nothing",
                         "es-ES": "Nada"
                     },
@@ -785,6 +792,13 @@
                         "es-ES": "Toda la salida"
                     },
                     "value": "output"
+                },
+                {
+                    "label": {
+                        "en-US": "A Polaris device",
+                        "es-ES": "Un aparato de Polaris"
+                    },
+                    "value": "polaris"
                 },
                 {
                     "label": {
@@ -867,6 +881,13 @@
                 },
                 {
                     "label": {
+                        "en-US": "A Polaris device",
+                        "es-ES": "Un aparato de Polaris"
+                    },
+                    "value": "polaris"
+                },
+                {
+                    "label": {
                         "en-US": "Nothing",
                         "es-ES": "Nada"
                     },
@@ -946,6 +967,13 @@
                 },
                 {
                     "label": {
+                        "en-US": "A Polaris device",
+                        "es-ES": "Un aparato de Polaris"
+                    },
+                    "value": "polaris"
+                },
+                {
+                    "label": {
                         "en-US": "Nothing",
                         "es-ES": "Nada"
                     },
@@ -953,6 +981,74 @@
                 }
             ],
             "paged": true
+        },
+        {
+            "default": "",
+            "group": "knobs",
+            "hint": {
+                "en-US": "Turning changes its value; pressing switches or mutes it.",
+                "es-ES": "Girar cambia su valor; pulsar lo enciende, apaga o silencia."
+            },
+            "key": "dial1",
+            "kind": "text",
+            "label": {
+                "en-US": "Knob 1 device",
+                "es-ES": "Aparato de la rueda 1"
+            },
+            "maxLength": 100,
+            "paged": true,
+            "picker": "polarisDial"
+        },
+        {
+            "default": "",
+            "group": "knobs",
+            "hint": {
+                "en-US": "Turning changes its value; pressing switches or mutes it.",
+                "es-ES": "Girar cambia su valor; pulsar lo enciende, apaga o silencia."
+            },
+            "key": "dial2",
+            "kind": "text",
+            "label": {
+                "en-US": "Knob 2 device",
+                "es-ES": "Aparato de la rueda 2"
+            },
+            "maxLength": 100,
+            "paged": true,
+            "picker": "polarisDial"
+        },
+        {
+            "default": "",
+            "group": "knobs",
+            "hint": {
+                "en-US": "Turning changes its value; pressing switches or mutes it.",
+                "es-ES": "Girar cambia su valor; pulsar lo enciende, apaga o silencia."
+            },
+            "key": "dial3",
+            "kind": "text",
+            "label": {
+                "en-US": "Knob 3 device",
+                "es-ES": "Aparato de la rueda 3"
+            },
+            "maxLength": 100,
+            "paged": true,
+            "picker": "polarisDial"
+        },
+        {
+            "default": "",
+            "group": "knobs",
+            "hint": {
+                "en-US": "Turning changes its value; pressing switches or mutes it.",
+                "es-ES": "Girar cambia su valor; pulsar lo enciende, apaga o silencia."
+            },
+            "key": "dial4",
+            "kind": "text",
+            "label": {
+                "en-US": "Knob 4 device",
+                "es-ES": "Aparato de la rueda 4"
+            },
+            "maxLength": 100,
+            "paged": true,
+            "picker": "polarisDial"
         },
         {
             "default": null,
@@ -2025,6 +2121,6 @@
         }
     },
     "summary": "Knobs follow calls, music and games instead of one app each, and the lit buttons mute, deafen or hang up a Polaris call.",
-    "version": "0.1.48",
+    "version": "0.1.49",
     "view": "view/index.html"
 }

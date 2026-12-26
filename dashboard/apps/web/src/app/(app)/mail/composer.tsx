@@ -830,7 +830,7 @@ export function Composer() {
     const own = useMemo(() => identities[accountId] ?? [], [identities, accountId]);
     const identity = own.find((one) => one.id === identityId);
     /** What this message would sign with, for the Insert button. */
-    const signature = (identity?.signature || account?.signature || "").trim();
+    const signature = (identity?.signature || (account?.signatureText ?? account?.signature) || "").trim();
 
     // A message with nowhere to leave from is not a message: the shell sends a
     // Write with no mailbox to connecting one, and a mailbox removed while a

@@ -179,6 +179,7 @@ const load = {
     networkLegs: once(() => import("@/lib/router/equipment/leg-service")),
     tvControl: once(() => import("@/lib/cast/tv-control")),
     speakers: once(() => import("@/lib/cast/speakers")),
+    tvPlaying: once(() => import("@/lib/tv/playing/service")),
     serverOptions: once(() => import("@/lib/server-options")),
     neighbors: once(() => import("@/lib/storage-whereabouts/neighbors")),
     lanTable: once(() => import("@/lib/router/equipment/clients/table")),
@@ -612,6 +613,7 @@ export const serverHost = {
         tvPress: later(load.tvControl, "tvPress"),
         tvLaunch: later(load.tvControl, "tvLaunch"),
         tvText: later(load.tvControl, "tvText"),
+        tvVoice: later(load.tvControl, "tvVoice"),
         tvPower: later(load.tvControl, "tvPower"),
         tvWake: later(load.tvControl, "tvWake"),
         tvPairBegin: later(load.tvControl, "tvPairBegin"),
@@ -619,6 +621,12 @@ export const serverHost = {
         speakerFound: later(load.speakers, "speakerFound"),
         castRead: later(load.speakers, "castRead"),
         castSet: later(load.speakers, "castSet")
+    },
+    // What plays on the Polaris TV of a television, and what is asked of it.
+    tvPlayback: {
+        tvsAt: later(load.tvPlaying, "tvsAt"),
+        readPlaying: later(load.tvPlaying, "readPlaying"),
+        sendPlaybackCommand: later(load.tvPlaying, "sendPlaybackCommand")
     },
     // Discovery probes sent out of the isolated networks Polaris holds a leg on.
     networkLegs: {
@@ -803,7 +811,10 @@ export const serverHost = {
     // The country an address is in, for a screen that shows a reference to an
     // address instead of the address.
     geoip: {
-        countryForAddress: later(load.geoip, "countryForAddress")
+        countryForAddress: later(load.geoip, "countryForAddress"),
+        // Where an address is, down to the town: the server's own, for the
+        // weather when no place in Places has coordinates.
+        locate: later(load.geoip, "locate")
     },
     settingStore: {
         getSetting: later(load.settingStore, "getSetting"),

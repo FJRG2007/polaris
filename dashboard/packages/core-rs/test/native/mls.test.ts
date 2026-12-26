@@ -11,7 +11,7 @@ import { BindingMissingError } from "../../src/binding";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { packageDir, requireBuilt } from "../support/files";
-import { runGroupLife, runRefusals, runRestarts, SUITES, type MlsMemberClass } from "../support/mls";
+import { runGroupLife, runJunk, runLongAbsence, runRefusals, runRestarts, SUITES, type MlsMemberClass } from "../support/mls";
 
 const report = process.report.getReport() as { header?: { glibcVersionRuntime?: string } };
 const musl = process.platform === "linux" && !report.header?.glibcVersionRuntime;
@@ -22,6 +22,8 @@ describe("napi MlsMember", () => {
     for (const suite of SUITES) it(`runs a group's life on suite 0x${suite.toString(16)}`, () => runGroupLife(MlsMember, suite));
     it("carries every refusal's code", () => runRefusals(MlsMember));
     for (const suite of SUITES) it(`restarts from its store around a commit on suite 0x${suite.toString(16)}`, () => runRestarts(MlsMember, suite));
+    for (const suite of SUITES) it(`refuses junk from the delivery service on suite 0x${suite.toString(16)}`, () => runJunk(MlsMember, suite));
+    for (const suite of SUITES) it(`catches up after many missed epochs on suite 0x${suite.toString(16)}`, () => runLongAbsence(MlsMember, suite));
 });
 
 describe("nativeMlsMember", () => {

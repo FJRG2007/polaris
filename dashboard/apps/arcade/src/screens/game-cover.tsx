@@ -31,7 +31,9 @@ export function GameCover({ game }: { game: GameDefinition }) {
     return (
         <div className="flex aspect-video w-full flex-col items-center justify-center gap-2 border-b border-dashed border-border bg-muted text-muted-foreground">
             <Icon className="h-10 w-10 shrink-0" aria-hidden />
-            <span className="max-w-full truncate px-4 text-xs">{t("coverMissing")}</span>
+            {!game.party && (
+                <span className="max-w-full truncate px-4 text-xs">{t("coverMissing")}</span>
+            )}
         </div>
     );
 }

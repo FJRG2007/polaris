@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_row">Polaris nalog: %1$s</string>
+    <string name="account_own">Sopstveni nalog</string>
+    <string name="account_shared">Nalog televizora</string>
+    <string name="account_none">Bez naloga</string>
+    <string name="account_title">Polaris nalog za %1$s</string>
+    <string name="account_remove_confirm">Ukloniti nalog za %1$s sa ovog televizora? Ostali nalozi ostaju povezani.</string>
+</resources>

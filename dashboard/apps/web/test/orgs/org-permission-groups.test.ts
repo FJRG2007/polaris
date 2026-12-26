@@ -30,6 +30,9 @@ describe("organization permission groups", () => {
             [
                 "activity.read",
                 "agents.manage",
+                "automations.edit",
+                "automations.manage",
+                "automations.run",
                 "deploy.manage",
                 "domains.manage",
                 "drive.manage",

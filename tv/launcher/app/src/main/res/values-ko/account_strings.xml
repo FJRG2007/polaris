@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_row">Polaris 계정: %1$s</string>
+    <string name="account_own">개인 계정</string>
+    <string name="account_shared">TV 계정</string>
+    <string name="account_none">계정 없음</string>
+    <string name="account_title">%1$s의 Polaris 계정</string>
+    <string name="account_remove_confirm">이 TV에서 %1$s의 계정을 삭제할까요? 다른 계정은 계속 연결됩니다.</string>
+</resources>

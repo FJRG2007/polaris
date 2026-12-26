@@ -33,6 +33,8 @@ vi.mock("@/lib/cast/cast-service", () => ({
     readSource: async () => new Response("bytes", { headers: { "content-type": "video/mp4" } })
 }));
 vi.mock("@/lib/chat/call-server", () => ({ callServer: async () => null }));
+// Who is in a call is `meeting.test.ts`; its real reads pull in the whole chat.
+vi.mock("@/lib/tv/show/room-seat", () => ({ roomSeat: async () => null }));
 
 const inbox = await import("@/app/api/tv/inbox/route");
 const openRoute = await import("@/app/api/tv/show/open/route");

@@ -81,6 +81,7 @@ import {
 } from "./call-activity-panel";
 import { callSessionId } from "./activity-card-actions";
 import { GameInviteDialog } from "@/components/arcade/game-invite-dialog";
+import { RoomTvButton } from "./room-tv";
 import { MAX_VOLUME, OUTPUT_VOLUME_KEY, useCallVolume } from "./call-volumes";
 import { MicLevelMeter } from "./mic-level-meter";
 import { GAIN_MAX, GAIN_MIN, useMicGain } from "./mic-gain";
@@ -321,7 +322,15 @@ export function CallRoom({
     const narrow = useNarrow(bar, NARROW_BAR);
 
     const canShare = Boolean(viewerId) && call.meeting?.hostId === viewerId;
-    const admitted = call.meeting?.participants.filter((person) => person.admission === "admitted");
+    // Somebody the call server saw leave is not drawn, though the roster lists
+    // them until their seat is swept: the "left" notice and the tile say the
+    // same thing at the same moment. Back on the call server, they are drawn
+    // again - see `call-arrivals`.
+    const admitted = call.meeting?.participants.filter(
+        (person) => person.admission === "admitted" && !call.departed.has(person.id)
+    );
+    // The reader's own seat is not given yet.
+    const selfConnecting = call.participantId === null;
     /** Whether the call is being written down, and by whom - this browser
      *  included, since the person recording needs telling as much as anybody. */
     const recording = [...call.states].filter(([, state]) => state.recording).map(([id]) => id);
@@ -549,6 +558,7 @@ export function CallRoom({
                 }
                 reactions={reactionsFor(call.participantId)}
                 sameRoom={call.audioRole !== null}
+                connecting={selfConnecting}
             />
             {(admitted ?? [])
                 .filter((person) => person.id !== call.participantId)
@@ -1347,6 +1357,7 @@ export function CallRoom({
                                 }
                                 reactions={reactionsFor(call.participantId)}
                                 sameRoom={call.audioRole !== null}
+                                connecting={selfConnecting}
                                 focused={live === `camera:${call.participantId}`}
                                 onFocus={
                                     call.participantId
@@ -1594,6 +1605,9 @@ export function CallRoom({
                         not play. Its picker is anchored to its own button, so it
                         stays out even on a narrow bar. */}
                             <SoundboardButton meetingId={meetingId} call={call} />
+
+                            {/* The room's own screen, for whoever has a TV. */}
+                            {viewerId && <RoomTvButton meetingId={meetingId} />}
 
                             {/* Everything not reached for mid-sentence: recording,
                         bringing somebody in, what the caller adds - a meeting's
@@ -2515,7 +2529,8 @@ function Face({
     combineLocked = false,
     moderation,
     hosting,
-    volumeKey
+    volumeKey,
+    connecting = false
 }: {
     name: string;
     /** What the plate says, when it is not the name - your own face says "You". */
@@ -2548,12 +2563,18 @@ function Face({
     /** Who this face's volume is remembered against. Absent on your own, which
      *  has no volume to set - it is never played back. */
     volumeKey?: string;
+    /** The reader's own face before their seat is given. */
+    connecting?: boolean;
 }) {
     const t = useTranslations("chat");
     const [volume] = useCallVolume(volumeKey ?? "");
 
     const face = (
-        <li className="flex w-20 shrink-0 flex-col items-center gap-1">
+        <li
+            className="flex w-20 shrink-0 flex-col items-center gap-1"
+            data-call-tile={connecting ? "connecting" : "here"}
+            aria-busy={connecting || undefined}
+        >
             <span
                 className="relative"
                 title={muted && !deafened ? mutedWhy(t, muteReason) : undefined}
@@ -2619,6 +2640,11 @@ function Face({
             {guest && (
                 <span className="text-[0.6875rem] text-muted-foreground">
                     {t("callRoom.guest")}
+                </span>
+            )}
+            {connecting && (
+                <span className="animate-pulse text-xs text-muted-foreground">
+                    {t("callRoom.connecting")}
                 </span>
             )}
         </li>
@@ -2688,7 +2714,8 @@ function Tile({
     hosting,
     volumeKey,
     annotate,
-    paused
+    paused,
+    connecting = false
 }: {
     stream: MediaStream | null;
     name: string;
@@ -2781,6 +2808,8 @@ function Tile({
      *  the tile says "Stream paused" over the last frame instead of freezing on
      *  it or staying empty - see `call-share-pause`. */
     paused?: "own" | "theirs";
+    /** The reader's own tile before their seat is given. */
+    connecting?: boolean;
 }) {
     const t = useTranslations("chat");
     const video = useRef<HTMLVideoElement>(null);
@@ -3021,6 +3050,8 @@ function Tile({
                 if (zoomable) look.frameRef(node);
             }}
             {...frameProps}
+            data-call-tile={connecting ? "connecting" : "here"}
+            aria-busy={connecting || undefined}
             className={cn(
                 "group/tile relative min-h-0 overflow-hidden rounded-lg bg-elevated ring-1 transition-shadow duration-fast",
                 // Two rings rather than a thicker one: a border that appears and
@@ -3175,6 +3206,11 @@ function Tile({
                         title={t("callRoom.guest")}
                     >
                         {t("callRoom.guest")}
+                    </span>
+                )}
+                {connecting && (
+                    <span className="min-w-0 max-w-full shrink-0 animate-pulse truncate text-muted-foreground">
+                        {t("callRoom.connecting")}
                     </span>
                 )}
                 {sharing && <LiveBadge />}

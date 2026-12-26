@@ -261,6 +261,9 @@ export const pluginSettingSchema = z.discriminatedUnion("kind", [
         ...pagedFields,
         maxLength: z.number().int().min(1).max(PLUGIN_TEXT_MAX_LENGTH),
         secret: z.boolean().optional(),
+        /** `polarisDial`: the page offers the devices a knob can control instead
+         *  of a text box. One this build does not know reads as plain text. */
+        picker: z.enum(["polarisDial"]).optional().catch(undefined),
         default: z.string().max(PLUGIN_TEXT_MAX_LENGTH)
     })
 ]);
@@ -1313,6 +1316,8 @@ export function pluginSettingTargets(
             });
         }
         settings.forEach((setting, index) => {
+            // A knob's device shows only while its knob is on one: a search finds the knob.
+            if (setting.kind === "text" && setting.picker) return;
             const options =
                 setting.kind === "choice"
                     ? setting.options.map((option) => pluginText(option.label, locale))
@@ -2421,3 +2426,26 @@ export function applySyncedPluginProfiles(
             : profiles.manual;
     return { profiles: { manual, list }, actions };
 }
+
+/** A knob's Polaris device as a plugin's setting keeps it: `<action>:<field>=<value>`. */
+export function dialTargetValue(action: string, field: string, value: string): string {
+    return `${action}:${field}=${value}`;
+}
+
+/** The parts of a saved dial target, or null when it is not one. */
+export function readDialTarget(
+    value: unknown
+): { action: string; options: Record<string, string> } | null {
+    if (typeof value !== "string" || value.length > PLUGIN_TEXT_MAX_LENGTH) return null;
+    const colon = value.indexOf(":");
+    const equals = value.indexOf("=", colon + 1);
+    if (colon <= 0 || equals <= colon + 1) return null;
+    const action = polarisActionIdSchema.safeParse(value.slice(0, colon));
+    const field = value.slice(colon + 1, equals);
+    const chosen = value.slice(equals + 1);
+    if (!action.success || !/^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(field) || !chosen) return null;
+    return { action: action.data, options: { [field]: chosen } };
+}
+
+/** The most detents one dial request carries: no more than a TV takes key presses in one command (`TV_PRESS_MAX`). */
+export const DIAL_MAX_TICKS = 10;
