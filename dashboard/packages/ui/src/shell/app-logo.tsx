@@ -468,10 +468,10 @@ const LOGOS: Readonly<Record<string, LogoDefinition>> = {
     // The firewall: a shield with a tick, what got through was let in.
     firewall: {
         palette: ["#FCA5A5", "#DC2626", "#991B1B"],
-        draw: ({ base, face }) => (
+        draw: ({ base }) => (
             <>
                 <path d="M16 3.5l10 3.8v7.7c0 6.2-4.2 11.2-10 13.5C10.2 26.2 6 21.2 6 15V7.3z" fill={base} />
-                <path d="M11.2 15.4l3.4 3.4 6.2-6.6" {...LINE} stroke={face} strokeWidth={2.8} />
+                <path d="M11.2 15.4l3.4 3.4 6.2-6.6" {...LINE} stroke={WHITE} strokeWidth={2.8} />
             </>
         )
     },

@@ -718,10 +718,10 @@
     },
     "direct": {
         "title": "Accesibles sin el cortafuegos",
-        "description": "Estos servicios también responden en la dirección de la máquina y un puerto. Quien llegue a esa dirección se salta el inicio de sesión, las listas y las reglas de aquí.",
+        "description": "Cada uno también se puede abrir directamente en la dirección indicada. Por esa vía se saltan el inicio de sesión, las listas y las reglas de aquí.",
         "service": "{name} en {address}",
         "keptRelease": "Los despliegues anteriores siguen activos en puertos propios. Desactiva Conservar despliegues anteriores en el servicio para cerrarlos.",
-        "installed": "Una app instalada. Polaris llega a ella por este puerto, así que sigue abierto.",
+        "installed": "Es lo esperado: Polaris usa este puerto para llegar a él, así que sigue abierto. No hay que hacer nada.",
         "closingBadge": "Cerrando",
         "close": "Cerrar puerto",
         "closeNamed": "Cerrar el puerto de {name}",
@@ -731,7 +731,14 @@
         "confirm": "Cerrar puerto",
         "closing": "Cerrando. Cada servicio cambia en segundo plano.",
         "closeFailed": "No se pudo cerrar el puerto. El servicio sigue como estaba.",
-        "noPermission": "Solo quien administra esta instancia puede cerrarlos."
+        "noPermission": "Solo quien administra esta instancia puede cerrarlos o descartarlos.",
+        "closable": "Se puede cerrar: sigue funcionando en sus dominios.",
+        "dismiss": "Descartar",
+        "dismissNamed": "Descartar {name}",
+        "restore": "Restaurar",
+        "restoreNamed": "Restaurar {name}",
+        "showDismissed": "{count, plural, one {# descartado} other {# descartados}} - mostrar",
+        "hideDismissed": "Ocultar descartados"
     },
     "decide": {
         "title": "Decidir sobre esta dirección",
