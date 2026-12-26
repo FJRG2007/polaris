@@ -455,22 +455,17 @@ async function phishingResistantVerdict(
 }
 
 /**
- * End a session at the sign-in screen: one whose browser can only present an
- * outdated rotating token, or one caught in a redirect loop. Signing in again is
- * the way out, and the screen says why.
+ * End a session whose browser can only present an outdated rotating token.
+ * Signing in again is the way out, and the screen says why.
  */
-export async function endSessionAtSignIn(
-    userId: string,
-    sessionId: string,
-    reason: "stale" | "loop"
-): Promise<void> {
-    if (!(await revokeSession(sessionId, reason))) return;
+export async function endStaleSession(userId: string, sessionId: string): Promise<void> {
+    if (!(await revokeSession(sessionId, "stale"))) return;
     await recordAudit({
         actorId: userId,
         action: "account.session.expired",
         targetType: "session",
         targetId: sessionId,
-        metadata: { reasons: [reason === "stale" ? "stale-rotor" : "redirect-loop"] }
+        metadata: { reasons: ["stale-rotor"] }
     });
 }
 

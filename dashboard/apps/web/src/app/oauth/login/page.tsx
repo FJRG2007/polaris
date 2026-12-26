@@ -12,8 +12,8 @@ import { CONNECTION_PROVIDERS } from "@polaris/core";
 import { MAX_DEVICE_ACCOUNTS, deviceAccountRoom, listDeviceAccounts } from "@polaris/auth";
 import { safeRedirect } from "./post-login-target";
 import { withReturn } from "@/lib/safe-redirect";
-import { endSessionAtSignIn, guardSession } from "@/lib/session-guard";
-import { LOGIN_LOOP_HEADER, isPageLoad } from "@/lib/login-loop";
+import { endStaleSession, guardSession } from "@/lib/session-guard";
+import { isPageLoad } from "@/lib/redirect-loop";
 import { LoginForm, type SignInProvider } from "./login-form";
 import { passwordLockEnabled, sealedChatServed } from "@/lib/chat/e2ee/flag";
 import { connectionSignInOffered } from "@/lib/connections/oauth";
@@ -138,9 +138,7 @@ export default async function LoginPage({
     const params = await searchParams;
     // The destination goes with it, or the second factor ends on the dashboard.
     const sent = await headers();
-    // Caught going round (lib/login-loop): this screen sends nobody anywhere.
-    const loop = sent.get(LOGIN_LOOP_HEADER);
-    if (!loop && (await pendingTwoFactorUserId())) {
+    if (await pendingTwoFactorUserId()) {
         redirect(
             typeof params.redirect === "string"
                 ? `/oauth/2fa?redirect=${encodeURIComponent(safeRedirect(params.redirect))}`
@@ -165,11 +163,6 @@ export default async function LoginPage({
     let session = await resolveSession().catch(() => null);
     // The session being turned away here, when there is one.
     let refused: string | null = null;
-    if (session && !adding && loop) {
-        if (loop === "end") await endSessionAtSignIn(session.id, session.sessionId, "loop");
-        refused = session.sessionId;
-        session = null;
-    }
     if (session && !adding) {
         const back = safeRedirect(typeof params.redirect === "string" ? params.redirect : null);
         // Asked of the guard, not only of the cookie: sending a session it
@@ -190,7 +183,7 @@ export default async function LoginPage({
         if (verdict.stale && isPageLoad(sent)) {
             if (params.fresh !== "1")
                 redirect(`/oauth/login?fresh=1&redirect=${encodeURIComponent(back)}`);
-            await endSessionAtSignIn(session.id, session.sessionId, "stale");
+            await endStaleSession(session.id, session.sessionId);
         }
         refused = session.sessionId;
         session = null;

@@ -226,22 +226,6 @@ describe("a browser left holding the previous rotating token", () => {
         expect(alive).toBe(true);
     });
 
-    it("is signed out and shown the form once the loop breaker trips", async () => {
-        rotor.verdict = null;
-        sent.headers = page();
-        sent.headers.set("x-polaris-login-loop", "end");
-        await expect(signInPage()).resolves.toBeTruthy();
-        expect(db.endedSession.upsert.mock.calls[0]![0].create).toMatchObject({ reason: "loop" });
-    });
-
-    it("is shown the form and kept when another site started the loop", async () => {
-        rotor.verdict = null;
-        sent.headers = page();
-        sent.headers.set("x-polaris-login-loop", "show");
-        await expect(signInPage()).resolves.toBeTruthy();
-        expect(alive).toBe(true);
-    });
-
     it("still sends a session in good standing on to where it was going", async () => {
         rotor.verdict = null;
         sent.headers = page();

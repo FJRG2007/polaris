@@ -28,7 +28,6 @@ const SENDERS: Record<string, string> = {
     "components/device-accounts.tsx": "adding an account, or after signing out",
     "components/public-chrome.tsx": "a link a person presses",
     "components/session-risk/session-risk-keeper.tsx": "after the session ended",
-    "middleware.ts": "the loop breaker itself",
     "lib/passkey-sign-in.ts": "imports the screen's actions, sends nobody",
     "app/oauth/2fa/actions.ts": "only without a two-factor challenge",
     "app/oauth/accept-invite/invite-code-form.tsx": "a link a person presses",
@@ -65,7 +64,7 @@ const code = (text: string) => text.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, ""
 const verdict = { current: { ok: false, redirect: "/oauth/login" } as Record<string, unknown> };
 vi.mock("@/lib/session-guard", () => ({
     guardSession: async () => verdict.current,
-    endSessionAtSignIn: vi.fn()
+    endStaleSession: vi.fn()
 }));
 vi.mock("@/lib/session", () => ({
     resolveSession: async () => ({ id: "user-a", sessionId: "session-a", sessionCreatedAt: new Date() })

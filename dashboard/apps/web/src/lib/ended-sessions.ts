@@ -37,9 +37,7 @@ export const ENDED_REASONS = [
     // A sign-in from a device the account never used, under a rule that refuses one.
     "new-device",
     // The browser kept presenting an outdated copy of its rotating cookie.
-    "stale",
-    // The browser kept being sent round between screens.
-    "loop"
+    "stale"
 ] as const;
 export type EndedReason = (typeof ENDED_REASONS)[number];
 
