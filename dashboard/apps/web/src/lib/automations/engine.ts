@@ -209,6 +209,10 @@ export async function startRun(firing: Firing): Promise<StartedRun | null> {
             : null;
     const finished = core.runFinished(status);
 
+    // Kept on the run so the history can be narrowed by what started it.
+    const graph = await loadGraph(firing.versionId);
+    const triggerType = graph?.nodes.find((node) => node.id === firing.triggerNodeId)?.type;
+
     let run: StartedRun;
     try {
         run = await prisma.automationRun.create({
@@ -217,6 +221,7 @@ export async function startRun(firing: Firing): Promise<StartedRun | null> {
                 versionId: firing.versionId,
                 status,
                 triggerNodeId: firing.triggerNodeId,
+                triggerType: triggerType ?? null,
                 cause: capCause(firing.cause) as object,
                 firingKey: firing.firingKey,
                 depth: firing.depth,

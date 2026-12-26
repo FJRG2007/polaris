@@ -49,7 +49,8 @@ export async function speakerFound(): Promise<SpeakerFound[]> {
     ]);
     const known = new Map(units.map((unit) => [unit.address, unit]));
     for (const unit of units) {
-        const lg = /\bLG\b/i.test(`${unit.manufacturer} ${unit.model}`);
+        // A soundbar does not always name its maker; its own name often does.
+        const lg = /\bLG\b/i.test(`${unit.manufacturer} ${unit.model} ${unit.name}`);
         if (lg && unit.protocols.includes("cast") && !unit.protocols.includes("androidtv")) {
             found.add(unit.address);
         }
