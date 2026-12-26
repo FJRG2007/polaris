@@ -2803,7 +2803,7 @@
             "mode": "Su modo",
             "filter": "Sus filtros",
             "temperature": "Su temperatura",
-            "figure": "Lectura: {measure}",
+            "figure": "{measure}",
             "number": "Su lectura como número",
             "online": "Si responde",
             "battery": "Su batería",
@@ -2840,7 +2840,7 @@
         "triggers": {
             "change": "Un aparato cambia",
             "stays": "Sigue en un estado",
-            "threshold": "Una lectura cruza",
+            "threshold": "Una lectura sube o baja",
             "time": "A una hora",
             "interval": "Cada cierto tiempo",
             "manual": "Solo a mano",
@@ -3116,7 +3116,7 @@
         },
         "fields": {
             "where": "Qué dispositivos",
-            "whereChosen": "Los elegidos aquí",
+            "whereChosen": "Solo los que yo elija",
             "wholeFloor": "Todo en {floor}",
             "wholeRoom": "Todo en {room}",
             "placeGone": "Una sala, planta o etiqueta que ya no está",
@@ -3126,12 +3126,12 @@
             "manualHint": "Solo empieza con Lanzar ya o desde otra automatización.",
             "device": "Aparato",
             "sensor": "Sensor",
-            "watch": "Vigilar",
+            "watch": "Qué vigilar",
             "from": "Desde",
             "to": "Hasta",
             "is": "Está",
             "for": "Al menos",
-            "direction": "Sentido",
+            "direction": "Condición",
             "above": "Sube de",
             "below": "Baja de",
             "value": "Valor",
@@ -3523,6 +3523,38 @@
         "loops": {
             "self": "Esta automatización puede volver a activarse a sí misma y seguir sin parar. Añade una condición, o cambia lo que acciona.",
             "ring": "Esta automatización y {names} podrían activarse sin fin unas a otras en bucle. Añade una condición a una de ellas."
+        },
+        "summary": {
+            "pickDevice": "Elige un aparato para terminar este paso.",
+            "reading": "lectura",
+            "when": "Cuando {sentence}",
+            "onlyIf": "Solo si {sentence}",
+            "and": "y",
+            "or": "o",
+            "threshold": "Cuando el valor de {what} de {device} {direction, select, above {suba de {value}} below {baje de {value}} between {entre en {value} a {upper}} other {salga de {value} a {upper}}}{hasFor, select, yes { durante {span}} other {}}",
+            "state": "Cuando {device} pase a {value}{hasFor, select, yes { durante {span}} other {}}",
+            "flags": {
+                "tankFull": {
+                    "yes": "Cuando el depósito de agua de {device} se llene{hasFor, select, yes { durante {span}} other {}}",
+                    "no": "Cuando el depósito de agua de {device} deje de estar lleno{hasFor, select, yes { durante {span}} other {}}"
+                },
+                "filterReminder": {
+                    "yes": "Cuando haya que limpiar el filtro de {device}{hasFor, select, yes { durante {span}} other {}}",
+                    "no": "Cuando el filtro de {device} vuelva a estar bien{hasFor, select, yes { durante {span}} other {}}"
+                },
+                "binFull": {
+                    "yes": "Cuando el cajón de residuos de {device} se llene{hasFor, select, yes { durante {span}} other {}}",
+                    "no": "Cuando el cajón de residuos de {device} deje de estar lleno{hasFor, select, yes { durante {span}} other {}}"
+                },
+                "litterLow": {
+                    "yes": "Cuando quede poca arena en {device}{hasFor, select, yes { durante {span}} other {}}",
+                    "no": "Cuando se reponga la arena de {device}{hasFor, select, yes { durante {span}} other {}}"
+                },
+                "fault": {
+                    "yes": "Cuando {device} avise de una avería{hasFor, select, yes { durante {span}} other {}}",
+                    "no": "Cuando se resuelva la avería de {device}{hasFor, select, yes { durante {span}} other {}}"
+                }
+            }
         }
     },
     "overview": {

@@ -1060,7 +1060,7 @@ describe("the figures a device offers beside its attributes", () => {
 
     it("gives a purifier each of its figures", () => {
         expect(auto.figuresFor("air")).toEqual(auto.READING_MEASURES);
-        expect(words.figureOptionText("air", "pm25", en)).toBe("Reading: PM2.5");
+        expect(words.figureOptionText("air", "pm25", en)).toBe("PM2.5");
     });
 
     it("gives a sensor its reading only while that reading is a number", () => {

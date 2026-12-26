@@ -105,6 +105,7 @@ import { NodeFields, configValid, newNode } from "./node-fields";
 import { TestRunStarted } from "./webhook-fields";
 import { FailureFields, WhenFields } from "./flow-fields";
 import { isTriggerType, pickedNode } from "./node-catalog";
+import { StepAdvanced } from "./step-advanced";
 import { StepPanel, StepSelectionContext } from "./step-panel";
 import { AdvancedBox } from "./advanced-box";
 import { TestInputDialog } from "./test-input-dialog";
@@ -1646,18 +1647,28 @@ function NodeCard({
                 title={nodeTitle(t, step.node.type)}
                 isTrigger={core.nodeRole(step.node.type) === "trigger"}
                 settings={
-                    <fieldset disabled={readOnly} className="min-w-0 space-y-3">
-                        <ReferenceScope nodeId={step.node.id}>
-                            <NodeFields
-                                node={step.node}
-                                setConfig={setConfig}
-                                detail={detail}
-                                secrets={secrets}
-                                onChanged={onChanged}
-                            />
-                        </ReferenceScope>
-                        <FailureFields node={step.node} onChange={setNode} allowPort={false} />
-                    </fieldset>
+                    <>
+                        <fieldset disabled={readOnly} className="min-w-0 space-y-3">
+                            <ReferenceScope nodeId={step.node.id}>
+                                <NodeFields
+                                    node={step.node}
+                                    setConfig={setConfig}
+                                    detail={detail}
+                                    secrets={secrets}
+                                    onChanged={onChanged}
+                                />
+                            </ReferenceScope>
+                        </fieldset>
+                        <StepAdvanced>
+                            <fieldset disabled={readOnly} className="min-w-0 space-y-3">
+                                <FailureFields
+                                    node={step.node}
+                                    onChange={setNode}
+                                    allowPort={false}
+                                />
+                            </fieldset>
+                        </StepAdvanced>
+                    </>
                 }
             />
             {step.branches ? (

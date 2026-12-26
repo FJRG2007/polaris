@@ -2803,7 +2803,7 @@
             "mode": "Its mode",
             "filter": "Its filters",
             "temperature": "Its temperature",
-            "figure": "Reading: {measure}",
+            "figure": "{measure}",
             "number": "Its reading as a number",
             "online": "Whether it answers",
             "battery": "Its battery",
@@ -2840,7 +2840,7 @@
         "triggers": {
             "change": "A device changes",
             "stays": "A device stays",
-            "threshold": "A reading crosses",
+            "threshold": "A reading goes above or below",
             "time": "At a time",
             "interval": "Every so often",
             "manual": "Only by hand",
@@ -3116,7 +3116,7 @@
         },
         "fields": {
             "where": "Which devices",
-            "whereChosen": "The ones chosen here",
+            "whereChosen": "Only the ones I pick",
             "wholeFloor": "All on {floor}",
             "wholeRoom": "All in {room}",
             "placeGone": "A room, floor or label no longer here",
@@ -3126,12 +3126,12 @@
             "manualHint": "Starts only from Run now, or from another automation.",
             "device": "Device",
             "sensor": "Sensor",
-            "watch": "Watch",
+            "watch": "What to watch",
             "from": "From",
             "to": "To",
             "is": "Is",
             "for": "For at least",
-            "direction": "Direction",
+            "direction": "Condition",
             "above": "Goes above",
             "below": "Goes below",
             "value": "Value",
@@ -3523,6 +3523,38 @@
         "loops": {
             "self": "This automation can set itself off again and keep running. Add a condition, or change what it switches.",
             "ring": "This automation and {names} could keep setting each other off in a loop. Add a condition to one of them."
+        },
+        "summary": {
+            "pickDevice": "Choose a device to finish this step.",
+            "reading": "reading",
+            "when": "When {sentence}",
+            "onlyIf": "Only if {sentence}",
+            "and": "and",
+            "or": "or",
+            "threshold": "When the {device}'s {what} {direction, select, above {goes above {value}} below {goes below {value}} between {comes into {value} to {upper}} other {leaves {value} to {upper}}}{hasFor, select, yes { for {span}} other {}}",
+            "state": "When the {device} becomes {value}{hasFor, select, yes { for {span}} other {}}",
+            "flags": {
+                "tankFull": {
+                    "yes": "When the {device}'s water tank becomes full{hasFor, select, yes { for {span}} other {}}",
+                    "no": "When the {device}'s water tank is no longer full{hasFor, select, yes { for {span}} other {}}"
+                },
+                "filterReminder": {
+                    "yes": "When the {device}'s filter needs cleaning{hasFor, select, yes { for {span}} other {}}",
+                    "no": "When the {device}'s filter is fine again{hasFor, select, yes { for {span}} other {}}"
+                },
+                "binFull": {
+                    "yes": "When the {device}'s waste bin becomes full{hasFor, select, yes { for {span}} other {}}",
+                    "no": "When the {device}'s waste bin is no longer full{hasFor, select, yes { for {span}} other {}}"
+                },
+                "litterLow": {
+                    "yes": "When the {device}'s litter runs low{hasFor, select, yes { for {span}} other {}}",
+                    "no": "When the {device}'s litter is topped up{hasFor, select, yes { for {span}} other {}}"
+                },
+                "fault": {
+                    "yes": "When the {device} reports a fault{hasFor, select, yes { for {span}} other {}}",
+                    "no": "When the {device}'s fault clears{hasFor, select, yes { for {span}} other {}}"
+                }
+            }
         }
     },
     "overview": {
