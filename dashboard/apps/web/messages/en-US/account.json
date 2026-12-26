@@ -2247,9 +2247,9 @@
                 "mode": {
                     "label": "How to install it",
                     "system": "As the TV's system",
-                    "systemHint": "Becomes the Home screen and gets every permission this TV allows. The TV's own stays installed.",
+                    "systemHint": "Becomes the Home screen and gets every permission this TV allows. The TV's own stays installed, and is turned off where it would take the Home button back.",
                     "app": "Only as an app",
-                    "appHint": "Installs it and changes nothing else on the TV."
+                    "appHint": "Installs it and changes nothing else. A Home screen an earlier install turned off comes back."
                 },
                 "backupNote": "A backup of the TV's settings is saved on this computer first. Nothing is uninstalled, and network debugging is turned off at the end.",
                 "notStarted": "The install could not start. Check the address and try again.",
@@ -2295,6 +2295,8 @@
                     "appOnly": "Installed only as an app. Nothing else on the TV was changed.",
                     "rungs": {
                         "home": "Home screen",
+                        "stock-home": "Turn off the TV's own Home screen",
+                        "setup-wizard": "Turn off Google TV's setup screen",
                         "secure-settings": "Change system settings",
                         "notification-listener": "Restart itself when closed",
                         "install-packages": "Update itself",
@@ -2303,7 +2305,9 @@
                     "states": {
                         "got": "Allowed",
                         "refused": "Refused by this TV",
-                        "skipped": "Not tried here"
+                        "skipped": "Not tried here",
+                        "kept": "Left on to keep Wi-Fi",
+                        "restored": "Turned back on"
                     }
                 },
                 "outcomes": {
