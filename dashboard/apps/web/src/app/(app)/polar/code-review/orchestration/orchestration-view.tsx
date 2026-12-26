@@ -29,7 +29,9 @@ import {
     Input,
     Switch,
     Textarea,
-    pollWhileVisible
+    pollWhileVisible,
+    cn,
+    settingType
 } from "@polaris/ui";
 import { runAction } from "@/lib/run-action";
 import { agentText } from "@/lib/agents/words";
@@ -91,7 +93,7 @@ export function OrchestrationView({ overview }: { overview: RunsOverview }) {
                     {t("orchestration.newRun")}
                 </Button>
             </div>
-            {error ? <p className="text-sm text-danger">{error}</p> : null}
+            {error ? <p className={cn(settingType.body, "text-danger")}>{error}</p> : null}
 
             <section className="space-y-2">
                 <h2 className="text-sm font-medium">
@@ -99,12 +101,20 @@ export function OrchestrationView({ overview }: { overview: RunsOverview }) {
                     {needCount > 0 ? <Badge className="ms-2">{needCount}</Badge> : null}
                 </h2>
                 {needCount === 0 ? (
-                    <p className="text-sm text-muted-foreground">{t("orchestration.nothingNeeded")}</p>
+                    <p className={cn(settingType.body, "text-muted-foreground")}>
+                        {t("orchestration.nothingNeeded")}
+                    </p>
                 ) : (
                     <div className="space-y-2">
                         {overview.needs.map((need) => (
                             <NeedRow
-                                key={need.kind === "question" ? need.messageId : need.kind === "gate" ? need.taskId : need.groupId}
+                                key={
+                                    need.kind === "question"
+                                        ? need.messageId
+                                        : need.kind === "gate"
+                                          ? need.taskId
+                                          : need.groupId
+                                }
                                 need={need}
                                 objective={objectiveOf(need.runId)}
                                 onError={setError}
@@ -114,10 +124,18 @@ export function OrchestrationView({ overview }: { overview: RunsOverview }) {
                             <Card key={session.id}>
                                 <CardBody className="flex items-center gap-3">
                                     <div className="min-w-0 flex-1">
-                                        <p className="truncate text-sm" title={session.title}>
+                                        <p
+                                            className={cn(settingType.body, "truncate")}
+                                            title={session.title}
+                                        >
                                             {session.title}
                                         </p>
-                                        <p className="text-xs text-muted-foreground">
+                                        <p
+                                            className={cn(
+                                                settingType.small,
+                                                "text-muted-foreground"
+                                            )}
+                                        >
                                             {t("orchestration.sessionWaiting")}
                                         </p>
                                     </div>
@@ -141,7 +159,9 @@ export function OrchestrationView({ overview }: { overview: RunsOverview }) {
                         description={t("orchestration.noneHint")}
                     />
                 ) : (
-                    overview.runs.map((run) => <RunCard key={run.id} run={run} onError={setError} />)
+                    overview.runs.map((run) => (
+                        <RunCard key={run.id} run={run} onError={setError} />
+                    ))
                 )}
             </section>
 
@@ -179,16 +199,24 @@ function NeedRow({
     return (
         <Card>
             <CardBody className="space-y-2">
-                <p className="truncate text-xs text-muted-foreground" title={objective}>
+                <p
+                    className={cn(settingType.small, "truncate text-muted-foreground")}
+                    title={objective}
+                >
                     {objective}
                 </p>
                 {need.kind === "gate" ? (
                     <div className="flex flex-wrap items-center gap-3">
                         <div className="min-w-0 flex-[1_1_16rem]">
-                            <p className="truncate text-sm font-medium" title={need.title}>
+                            <p
+                                className={cn(settingType.body, "truncate font-medium")}
+                                title={need.title}
+                            >
                                 {need.title}
                             </p>
-                            <p className="text-sm">{need.question || t("orchestration.gateDefault")}</p>
+                            <p className={settingType.body}>
+                                {need.question || t("orchestration.gateDefault")}
+                            </p>
                         </div>
                         <Button
                             className="ms-auto"
@@ -196,7 +224,11 @@ function NeedRow({
                             disabled={busy}
                             onClick={() =>
                                 act(() =>
-                                    resolveGateAction({ runId: need.runId, taskId: need.taskId, approved: true })
+                                    resolveGateAction({
+                                        runId: need.runId,
+                                        taskId: need.taskId,
+                                        approved: true
+                                    })
                                 )
                             }
                         >
@@ -209,7 +241,11 @@ function NeedRow({
                             disabled={busy}
                             onClick={() =>
                                 act(() =>
-                                    resolveGateAction({ runId: need.runId, taskId: need.taskId, approved: false })
+                                    resolveGateAction({
+                                        runId: need.runId,
+                                        taskId: need.taskId,
+                                        approved: false
+                                    })
                                 )
                             }
                         >
@@ -220,7 +256,9 @@ function NeedRow({
                 ) : null}
                 {need.kind === "question" ? (
                     <div className="space-y-2">
-                        <p className="whitespace-pre-wrap break-words text-sm">{need.body}</p>
+                        <p className={cn(settingType.body, "whitespace-pre-wrap break-words")}>
+                            {need.body}
+                        </p>
                         <Textarea
                             value={answer}
                             onChange={(event) => setAnswer(event.target.value)}
@@ -250,8 +288,14 @@ function NeedRow({
                 ) : null}
                 {need.kind === "compare" ? (
                     <div className="flex items-center gap-3">
-                        <p className="min-w-0 flex-1 truncate text-sm" title={need.title}>
-                            {t("orchestration.compareReady", { count: need.count, title: need.title })}
+                        <p
+                            className={cn(settingType.body, "min-w-0 flex-1 truncate")}
+                            title={need.title}
+                        >
+                            {t("orchestration.compareReady", {
+                                count: need.count,
+                                title: need.title
+                            })}
                         </p>
                         <Button asChild size="sm" variant="secondary">
                             <Link href={`/polar/code-review/orchestration/compare/${need.groupId}`}>
@@ -277,7 +321,9 @@ function RunCard({ run, onError }: { run: Run; onError: (error: string | null) =
     // Columns by depth: a task sits one column right of what it waits for.
     const depths = [...new Set(run.tasks.map((task) => task.depth))].sort((a, b) => a - b);
     const titleOf = new Map(run.tasks.map((task) => [task.id, task.title]));
-    const runStatus = (RUN_STATUSES as readonly string[]).includes(run.status) ? run.status : "active";
+    const runStatus = (RUN_STATUSES as readonly string[]).includes(run.status)
+        ? run.status
+        : "active";
 
     const cancel = () =>
         startTransition(() => {
@@ -292,10 +338,18 @@ function RunCard({ run, onError }: { run: Run; onError: (error: string | null) =
         <Card>
             <CardBody className="space-y-3">
                 <div className="flex flex-wrap items-center gap-3">
-                    <p className="min-w-0 flex-[1_1_16rem] truncate text-sm font-medium" title={run.objective}>
+                    <p
+                        className={cn(
+                            settingType.body,
+                            "min-w-0 flex-[1_1_16rem] truncate font-medium"
+                        )}
+                        title={run.objective}
+                    >
                         {run.objective}
                     </p>
-                    <Badge>{t(`orchestration.runStatus.${runStatus as (typeof RUN_STATUSES)[number]}`)}</Badge>
+                    <Badge>
+                        {t(`orchestration.runStatus.${runStatus as (typeof RUN_STATUSES)[number]}`)}
+                    </Badge>
                     {run.coordinatorSessionId ? (
                         <Button className="ms-auto" asChild size="sm" variant="ghost">
                             <Link href={`/polar?session=${run.coordinatorSessionId}`}>
@@ -318,7 +372,7 @@ function RunCard({ run, onError }: { run: Run; onError: (error: string | null) =
                 </div>
 
                 {run.tasks.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">
+                    <p className={cn(settingType.body, "text-muted-foreground")}>
                         {run.coordinatorSessionId
                             ? t("orchestration.planning")
                             : t("orchestration.noTasks")}
@@ -344,7 +398,9 @@ function RunCard({ run, onError }: { run: Run; onError: (error: string | null) =
                         <DialogHeader>
                             <DialogTitle>{t("orchestration.cancelTitle")}</DialogTitle>
                         </DialogHeader>
-                        <p className="text-sm text-muted-foreground">{t("orchestration.cancelBody")}</p>
+                        <p className={cn(settingType.body, "text-muted-foreground")}>
+                            {t("orchestration.cancelBody")}
+                        </p>
                         <DialogFooter>
                             <Button variant="ghost" onClick={() => setConfirming(false)}>
                                 {tcommon("actions.cancel")}
@@ -379,25 +435,30 @@ function TaskNode({ task, titleOf }: { task: Task; titleOf: Map<string, string> 
         <div
             className={`space-y-1 rounded-md bg-muted/40 p-2 ${task.chosen ? "ring-1 ring-success" : ""}`}
         >
-            <p className="truncate text-sm" title={task.title}>
+            <p className={cn(settingType.body, "truncate")} title={task.title}>
                 {task.title}
             </p>
-            <p className={`text-xs ${STATUS_TONE[status]}`}>
+            <p className={cn(settingType.small, STATUS_TONE[status])}>
                 {word}
                 {task.chosen ? ` - ${t("orchestration.kept")}` : ""}
             </p>
             {after.length > 0 ? (
-                <p className="truncate text-xs text-muted-foreground" title={after.join(", ")}>
+                <p
+                    className={cn(settingType.small, "truncate text-muted-foreground")}
+                    title={after.join(", ")}
+                >
                     {t("orchestration.after", { tasks: after.join(", ") })}
                 </p>
             ) : null}
             {task.result && status !== "completed" ? (
-                <p className="line-clamp-2 text-xs text-muted-foreground">{agentText(t, task.result)}</p>
+                <p className={cn(settingType.small, "line-clamp-2 text-muted-foreground")}>
+                    {agentText(t, task.result)}
+                </p>
             ) : null}
             {task.sessionId ? (
                 <Link
                     href={`/polar?session=${task.sessionId}`}
-                    className="text-xs text-muted-foreground underline"
+                    className={cn(settingType.small, "text-muted-foreground underline")}
                 >
                     {t("orchestration.openSession")}
                 </Link>
@@ -459,7 +520,7 @@ function NewRunDialog({ onClose }: { onClose: () => void }) {
                 </DialogHeader>
                 <div className="space-y-3">
                     <label className="block space-y-1">
-                        <span className="text-xs text-muted-foreground">
+                        <span className={cn(settingType.small, "text-muted-foreground")}>
                             {t("orchestration.form.objective")} *
                         </span>
                         <Textarea
@@ -469,7 +530,7 @@ function NewRunDialog({ onClose }: { onClose: () => void }) {
                         />
                     </label>
                     <label className="block space-y-1">
-                        <span className="text-xs text-muted-foreground">
+                        <span className={cn(settingType.small, "text-muted-foreground")}>
                             {t("sessions.form.repository")} *
                         </span>
                         <PagedPicker<RepoOption>
@@ -486,13 +547,16 @@ function NewRunDialog({ onClose }: { onClose: () => void }) {
                         />
                     </label>
                     <label className="block space-y-1">
-                        <span className="text-xs text-muted-foreground">
+                        <span className={cn(settingType.small, "text-muted-foreground")}>
                             {t("sessions.form.branch")}
                         </span>
-                        <Input value={baseRef} onChange={(event) => setBaseRef(event.target.value)} />
+                        <Input
+                            value={baseRef}
+                            onChange={(event) => setBaseRef(event.target.value)}
+                        />
                     </label>
                     <label className="block space-y-1">
-                        <span className="text-xs text-muted-foreground">
+                        <span className={cn(settingType.small, "text-muted-foreground")}>
                             {t("sessions.form.agent")}
                         </span>
                         <AgentSelect
@@ -504,20 +568,26 @@ function NewRunDialog({ onClose }: { onClose: () => void }) {
                     </label>
                     <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
-                            <p className="text-sm">{t("orchestration.form.coordinator")}</p>
-                            <p className="text-xs text-muted-foreground">
+                            <p className={settingType.body}>
+                                {t("orchestration.form.coordinator")}
+                            </p>
+                            <p className={cn(settingType.small, "text-muted-foreground")}>
                                 {t("orchestration.form.coordinatorHint")}
                             </p>
                         </div>
                         <Switch checked={coordinator} onChange={setCoordinator} />
                     </div>
-                    {error ? <p className="text-sm text-danger">{error}</p> : null}
+                    {error ? <p className={cn(settingType.body, "text-danger")}>{error}</p> : null}
                 </div>
                 <DialogFooter>
                     <Button variant="ghost" onClick={onClose}>
                         {tcommon("actions.cancel")}
                     </Button>
-                    <Button onClick={submit} disabled={busy || !ready} aria-disabled={busy || !ready}>
+                    <Button
+                        onClick={submit}
+                        disabled={busy || !ready}
+                        aria-disabled={busy || !ready}
+                    >
                         {busy ? <Loader2 className="size-4 shrink-0 animate-spin" /> : null}
                         {t("orchestration.form.start")}
                     </Button>
@@ -547,7 +617,9 @@ function AddTaskDialog({ runId, onClose }: { runId: string; onClose: () => void 
                 seen.has(option.cli) ? false : (seen.add(option.cli), true)
             );
             setAgents(distinct);
-            setPicked((current) => (current.length > 0 ? current : distinct.slice(0, 1).map((a) => a.cli)));
+            setPicked((current) =>
+                current.length > 0 ? current : distinct.slice(0, 1).map((a) => a.cli)
+            );
         });
     }, []);
 
@@ -558,16 +630,17 @@ function AddTaskDialog({ runId, onClose }: { runId: string; onClose: () => void 
     const ready = title.trim() !== "" && spec.trim() !== "" && picked.length > 0;
     const submit = () =>
         startTransition(() => {
-            void runAction(() => addTaskAction({ runId, title, spec, gate, agents: picked }), setError).then(
-                (result) => {
-                    if (!result) return;
-                    if (result.error) setError(result.error);
-                    else {
-                        router.refresh();
-                        onClose();
-                    }
+            void runAction(
+                () => addTaskAction({ runId, title, spec, gate, agents: picked }),
+                setError
+            ).then((result) => {
+                if (!result) return;
+                if (result.error) setError(result.error);
+                else {
+                    router.refresh();
+                    onClose();
                 }
-            );
+            });
         });
 
     return (
@@ -578,28 +651,47 @@ function AddTaskDialog({ runId, onClose }: { runId: string; onClose: () => void 
                 </DialogHeader>
                 <div className="space-y-3">
                     <label className="block space-y-1">
-                        <span className="text-xs text-muted-foreground">{t("orchestration.form.taskTitle")} *</span>
-                        <Input value={title} maxLength={80} onChange={(event) => setTitle(event.target.value)} />
+                        <span className={cn(settingType.small, "text-muted-foreground")}>
+                            {t("orchestration.form.taskTitle")} *
+                        </span>
+                        <Input
+                            value={title}
+                            maxLength={80}
+                            onChange={(event) => setTitle(event.target.value)}
+                        />
                     </label>
                     <label className="block space-y-1">
-                        <span className="text-xs text-muted-foreground">{t("orchestration.form.spec")} *</span>
+                        <span className={cn(settingType.small, "text-muted-foreground")}>
+                            {t("orchestration.form.spec")} *
+                        </span>
                         <Textarea value={spec} onChange={(event) => setSpec(event.target.value)} />
                     </label>
                     <fieldset className="space-y-1">
-                        <legend className="text-xs text-muted-foreground">{t("orchestration.form.agents")} *</legend>
+                        <legend className={cn(settingType.small, "text-muted-foreground")}>
+                            {t("orchestration.form.agents")} *
+                        </legend>
                         {(agents ?? []).map((option) => (
-                            <label key={option.cli} className="flex items-center gap-2 text-sm">
+                            <label
+                                key={option.cli}
+                                className={cn(settingType.body, "flex items-center gap-2")}
+                            >
                                 <Checkbox
                                     checked={picked.includes(option.cli)}
                                     onChange={() => toggle(option.cli)}
                                 />
-                                <span className="min-w-0 truncate" title={option.label}>{option.label}</span>
+                                <span className="min-w-0 truncate" title={option.label}>
+                                    {option.label}
+                                </span>
                             </label>
                         ))}
-                        <p className="text-xs text-muted-foreground">{t("orchestration.form.agentsHint")}</p>
+                        <p className={cn(settingType.small, "text-muted-foreground")}>
+                            {t("orchestration.form.agentsHint")}
+                        </p>
                     </fieldset>
                     <label className="block space-y-1">
-                        <span className="text-xs text-muted-foreground">{t("orchestration.form.gate")}</span>
+                        <span className={cn(settingType.small, "text-muted-foreground")}>
+                            {t("orchestration.form.gate")}
+                        </span>
                         <Input
                             value={gate}
                             maxLength={500}
@@ -607,15 +699,21 @@ function AddTaskDialog({ runId, onClose }: { runId: string; onClose: () => void 
                             placeholder={t("orchestration.form.gatePlaceholder")}
                         />
                     </label>
-                    {error ? <p className="text-sm text-danger">{error}</p> : null}
+                    {error ? <p className={cn(settingType.body, "text-danger")}>{error}</p> : null}
                 </div>
                 <DialogFooter>
                     <Button variant="ghost" onClick={onClose}>
                         {tcommon("actions.cancel")}
                     </Button>
-                    <Button onClick={submit} disabled={busy || !ready} aria-disabled={busy || !ready}>
+                    <Button
+                        onClick={submit}
+                        disabled={busy || !ready}
+                        aria-disabled={busy || !ready}
+                    >
                         {busy ? <Loader2 className="size-4 shrink-0 animate-spin" /> : null}
-                        {picked.length > 1 ? t("orchestration.form.addCompare") : t("orchestration.form.add")}
+                        {picked.length > 1
+                            ? t("orchestration.form.addCompare")
+                            : t("orchestration.form.add")}
                     </Button>
                 </DialogFooter>
             </DialogContent>

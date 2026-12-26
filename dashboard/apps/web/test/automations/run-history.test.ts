@@ -41,6 +41,7 @@ describe("run history", () => {
                 // Pairs share a queuedAt, so the id has to break the tie.
                 data: {
                     automationId: automation.id,
+                    test: false,
                     status: "succeeded",
                     queuedAt: new Date(at - Math.floor(index / 2) * 1000)
                 }
@@ -49,8 +50,9 @@ describe("run history", () => {
         let next: string | null | undefined;
         let pages = 0;
         do {
-            const page = await history.listRuns(actor, shelf, automation.id as string, {
-                cursor: next ?? undefined
+            const page = await history.listRuns(actor, shelf, {
+                automationId: automation.id as string,
+                cursor: next ?? ""
             });
             seen.push(...page.rows.map((row) => row.id));
             next = page.next;

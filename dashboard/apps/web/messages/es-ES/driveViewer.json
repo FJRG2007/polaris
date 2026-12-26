@@ -34,7 +34,21 @@
         "previousSlide": "Anterior",
         "nextSlide": "Siguiente",
         "slideN": "Diapositiva {n}",
-        "slideOf": "Diapositiva {n} de {total}"
+        "slideOf": "Diapositiva {n} de {total}",
+        "present": "Presentar",
+        "fromStart": "Desde el inicio",
+        "fullScreen": "Pantalla completa",
+        "exitFullScreen": "Salir a ventana",
+        "zoomIn": "Acercar",
+        "zoomOut": "Alejar",
+        "fitSlide": "Ajustar",
+        "showTitle": "Presentación",
+        "laser": "Puntero láser (L)",
+        "endShow": "Terminar",
+        "endOfShow": "Fin de la presentación",
+        "endHint": "Clic o cualquier tecla para salir.",
+        "blackScreen": "Pantalla negra",
+        "whiteScreen": "Pantalla blanca"
     },
     "pdfSidebar": {
         "pages": "Páginas",

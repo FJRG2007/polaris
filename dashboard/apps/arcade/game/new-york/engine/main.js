@@ -42,6 +42,7 @@ import { buildRoadPaint } from "./road-paint.js";
 import { ThirdPersonControllerManager } from "./controllers.js";
 import { TouchControls } from "./touch-controls.js";
 import { GamepadControls } from "./gamepad-controls.js";
+import { buttonLabel } from "../../../src/lib/controllers/profiles.ts";
 import { StartScreen } from "../../shared/start-screen.js";
 import { PhonePad } from "./phone-pad.js";
 import { CameraSystem, CAMERA_PRESETS } from "./cameras.js";
@@ -548,6 +549,13 @@ async function initApp() {
             }
         ];
         const pad = gamepadControls.connected;
+        // Each button by what this pad's family prints on it
+        const b = (index) => {
+            const label = buttonLabel(gamepadControls.family, index);
+            if (label.kind === "text") return label.text;
+            if (label.kind === "shape") return t(`controls.shape.${label.shape}`);
+            return t(`controls.position.${label.direction}`);
+        };
         const gamepad = {
             title:
                 pad && gamepadControls.padName
@@ -556,36 +564,36 @@ async function initApp() {
             rows: [
                 [[t("controls.leftStick")], t("controls.padMove")],
                 [[t("controls.rightStick")], t("controls.padLook")],
-                ...(driving ? [[["RT", "LT"], t("controls.padThrottle")]] : []),
+                ...(driving ? [[[b(7), b(6)], t("controls.padThrottle")]] : []),
                 ...(mode === "helicopter"
                     ? [
-                          [["RT", "A"], t("controls.helicopter.up")],
-                          [["LT", "B"], t("controls.helicopter.down")],
-                          [["L3"], t("controls.helicopter.turbo")]
+                          [[b(7), b(0)], t("controls.helicopter.up")],
+                          [[b(6), b(1)], t("controls.helicopter.down")],
+                          [[b(10)], t("controls.helicopter.turbo")]
                       ]
                     : []),
                 ...(mode === "person"
                     ? [
-                          [["LT"], t("controls.padAim")],
-                          [["RT"], t("controls.padFire")],
-                          [["X"], t("controls.padReload")],
+                          [[b(6)], t("controls.padAim")],
+                          [[b(7)], t("controls.padFire")],
+                          [[b(2)], t("controls.padReload")],
                           [[t("controls.dpadSides")], t("controls.padWeapon")],
-                          [["A"], t("controls.padJump")],
-                          [["L3"], t("controls.person.sprint")]
+                          [[b(0)], t("controls.padJump")],
+                          [[b(10)], t("controls.person.sprint")]
                       ]
                     : []),
                 ...(mode === "car"
                     ? [
-                          [["X"], t("controls.car.horn")],
+                          [[b(2)], t("controls.car.horn")],
                           [[t("controls.dpadSides")], t("controls.car.signal")],
-                          [["L3"], t("controls.car.hazard")]
+                          [[b(10)], t("controls.car.hazard")]
                       ]
                     : []),
-                [["Y"], t("controls.padCamera")],
-                [["LB", "RB"], t("controls.padModes")],
+                [[b(3)], t("controls.padCamera")],
+                [[b(4), b(5)], t("controls.padModes")],
                 [["↑", "↓"], t("controls.padZoom")],
-                [["Back"], t("controls.padMap")],
-                [["Start"], t("controls.padMenu")],
+                [[b(8)], t("controls.padMap")],
+                [[b(9)], t("controls.padMenu")],
                 ...(pad && !gamepadControls.standard ? [[["?"], t("controls.padUnmapped")]] : [])
             ]
         };
@@ -914,7 +922,7 @@ async function initApp() {
     const phonePad = new PhonePad();
     gamepadControls.phone = () => phonePad.read();
     // Weapons answer the same pad as everything else, the phone included
-    shooter.pad = () => gamepadControls.readPad();
+    shooter.pad = () => gamepadControls.readButtons();
     touchControls.onShoot = (action, down) => shooter.touch(action, down);
     gameMenu.pads = {
         status: () =>
