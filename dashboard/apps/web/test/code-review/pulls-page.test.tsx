@@ -8,7 +8,6 @@
 
 import { MessagesWrapper } from "../setup/i18n";
 import type { ReviewPull } from "@/lib/code-review/pull-requests";
-import type { AgentRunView } from "@/lib/agents/agent-run-service";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
@@ -24,7 +23,6 @@ vi.mock("@/app/(app)/polar/code-review/agent-actions", () => ({
 }));
 
 import { PullsList } from "@/app/(app)/polar/code-review/pulls/pulls-list";
-import { RunsView } from "@/app/(app)/polar/code-review/runs/runs-view";
 
 const REPO = "019283f0-0000-7000-8000-000000000001";
 const pull = (number: number, change: Partial<ReviewPull> = {}): ReviewPull => ({
@@ -154,47 +152,5 @@ describe("the pull requests list", () => {
             expect(screen.getByRole("status").textContent).toContain("3 of 5 threads resolved")
         );
         expect(screen.getByText("2 open findings")).toBeTruthy();
-    });
-});
-
-describe("the runs page opened on one run", () => {
-    const run = (id: string): AgentRunView => ({
-        id,
-        repoId: REPO,
-        repoFullName: `acme/${id}`,
-        trigger: "manual",
-        execution: "server",
-        state: "succeeded",
-        mode: "Review",
-        model: "model",
-        issueNumber: null,
-        prNumber: 7,
-        githubRunId: null,
-        containerId: null,
-        startedAt: null,
-        finishedAt: null,
-        tokensIn: null,
-        tokensOut: null,
-        error: null,
-        gateSteps: [],
-        createdAt: new Date(0)
-    });
-
-    it("marks that run, brings it into view and leaves the others alone", () => {
-        const { container } = render(
-            <RunsView
-                runs={[run("one"), run("two")]}
-                selectedId="two"
-                repos={[]}
-                pause={null}
-                canManage={false}
-            />,
-            { wrapper: MessagesWrapper }
-        );
-        const marked = container.querySelectorAll("[aria-current=true]");
-        expect(marked).toHaveLength(1);
-        expect(marked[0]!.textContent).toContain("acme/two");
-        expect(document.activeElement).toBe(marked[0]);
-        expect(scrolled).toHaveBeenCalledTimes(1);
     });
 });

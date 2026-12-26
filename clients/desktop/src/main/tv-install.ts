@@ -2,8 +2,9 @@
  * Installing Polaris TV on a set on this network, from a window, with no terminal.
  *
  * What this keeps from the launcher's own PROMPT.md: a backup before the first
- * change, nothing uninstalled or disabled, the set's own launcher left enabled so
- * Home always has a way back, Home confirmed rather than assumed, and network and
+ * change, nothing uninstalled, the set's own launcher turned off only by the
+ * system mode once Home can move to Polaris TV (`tv-stock-home.ts`, undone by an
+ * app-only install), Home confirmed rather than assumed, and network and
  * USB debugging switched off afterwards with only a refused connection on port
  * 5555 counting as closed - or, over a USB cable, the TV no longer offering ADB.
  *
@@ -20,6 +21,7 @@ import { z } from "zod";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { connect as tcp } from "node:net";
+import { disableStockHome, HOME_RESOLVE, recordPath, restoreStockHome } from "./tv-stock-home";
 import { networkInterfaces } from "node:os";
 import { serverAddress } from "./settings";
 import { openLocalWindow } from "./windows";
@@ -391,7 +393,7 @@ function isGuardRevival(entry: string): boolean {
  * `check` is read afterwards and `got` says whether it shows the level in place.
  */
 export interface TvControlGrant {
-    readonly rung: Exclude<TvControlRung, "home">;
+    readonly rung: Exclude<TvControlRung, "home" | "stock-home" | "setup-wizard">;
     readonly before?: string;
     readonly commands: (before: string) => readonly string[] | null;
     readonly check: string;
@@ -788,6 +790,11 @@ async function install(target: TvTarget, mode: TvInstallMode, blockAds: boolean,
         for (const line of path.afterInstall) await adb.shell(`${line} 2>/dev/null; true`).catch(() => "");
 
         let outcome: TvOutcome = "installed";
+        let stockControl: readonly TvControl[] = [];
+        const record = async () => {
+            const serial = (await adb.shell("getprop ro.serialno").catch(() => "")).trim();
+            return recordPath(join(app.getPath("userData"), "tv-backups"), serial || targetLabel(target));
+        };
         if (makeHome && path.home === "offered" && path.edition === "home-key") {
             // set-home-activity changes nothing on these boxes: the remote's Home key opens it instead.
             publish({ phase: "home" });
@@ -796,17 +803,18 @@ async function install(target: TvTarget, mode: TvInstallMode, blockAds: boolean,
             outcome = homeKeyOn(await adb.shell(HOME_KEY_READ)) ? "installed-home-key" : "installed-home-key-off";
         } else if (makeHome && path.home === "offered") {
             publish({ phase: "home" });
+            const homeBefore = await adb.shell(HOME_RESOLVE).catch(() => "");
             await adb.shell(`cmd package set-home-activity --user 0 ${HOME_ACTIVITY}`);
-            const resolved = await adb.shell(
-                "cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME"
-            );
-            outcome = homeIsOurs(resolved) ? "installed-home" : "installed-home-refused";
+            const stock = await disableStockHome(adb, { record: await record(), homeBefore, homeActivity: HOME_ACTIVITY, isOurs: homeIsOurs });
+            stockControl = stock.control;
+            outcome = stock.ours ? "installed-home" : "installed-home-refused";
         }
         if (mode === "system") {
             // Each level past Home is tried and checked on its own; none of them can fail the install.
             publish({ phase: "control" });
-            publish({ control: [homeControl(path.home === "offered", outcome), ...(await grantControl(adb, controlGrants(sdkLevel)))] });
-        } else publish({ control: [] });
+            const home = homeControl(path.home === "offered", outcome);
+            publish({ control: [home, ...stockControl, ...(await grantControl(adb, controlGrants(sdkLevel)))] });
+        } else publish({ control: await restoreStockHome(adb, await record()) });
         const link = linkCommand(serverAddress());
         if (link && !alreadyLinked(await adb.shell(LINK_STATE_READ).catch(() => ""))) {
             publish({ linking: opened(await adb.shell(link).catch(() => "Error")) });

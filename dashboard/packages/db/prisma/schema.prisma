@@ -10646,6 +10646,13 @@ model AgentRun {
     // that invented its own prompt would be a different piece of work wearing the
     // first one's name.
     prompt      String?
+    // What the issue or pull request was called when the run started, so the
+    // list of runs names it without asking GitHub. Null on a run about neither,
+    // and on older ones until the list fills them in.
+    title       String?
+    // The name of the stored key or sign-in the model was reached with, copied so
+    // the list still says it after the key is renamed or removed.
+    accountName String?
     // The operator's instructions for this run, when an automation step gave
     // them. Null reads the repository's own rules, as runs always have.
     instructions String?
@@ -14650,6 +14657,8 @@ model Camera {
     /// An ONVIF preset to point a pan-tilt camera at when it goes private, for
     /// cameras with no privacy mode of their own. Null sends nothing.
     privacyPreset    String?
+    /// The preset to return to when privacy goes off. Null leaves it where it is.
+    publicPreset     String?
     /// SHA-256 fingerprint of the certificate the camera's own control API
     /// presented on the first privacy call; later calls must present the same.
     controlPin       String?
@@ -14699,7 +14708,8 @@ model CameraEvent {
     id        String    @id @default(uuid(7)) @db.Uuid
     cameraId  String    @db.Uuid
     at        DateTime  @default(now())
-    /// motion | person | vehicle | animal | package | face | offline | tamper -
+    /// motion | person | vehicle | animal | package | face | offline | tamper |
+    /// certificate (a camera's new certificate was taken) -
     /// what was seen, at the most specific stage that ran.
     kind      String
     /// Who or what, when the stage that ran can say: the name of a known face,
@@ -19259,6 +19269,8 @@ model AutomationRun {
     // queued | running | waiting | succeeded | failed | stopped | cancelled | refused | limited | skipped | timedOut
     status        String
     triggerNodeId String
+    // The trigger node's type, for the history's filter and search.
+    triggerType   String?
     cause         Json
     // Unique per automation, so an event or a due time processed twice starts one run.
     firingKey     String
@@ -19287,6 +19299,10 @@ model AutomationRun {
     @@index([automationId, queuedAt])
     @@index([status, dueAt])
     @@index([parentRunId])
+    @@index([queuedAt, id])
+    @@index([test, queuedAt, id])
+    @@index([status, queuedAt, id])
+    @@index([triggerType, queuedAt, id])
 }
 
 model AutomationStep {

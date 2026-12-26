@@ -19,6 +19,7 @@ import { getTranslations } from "@/lib/i18n/request";
 import { translate } from "@/lib/i18n/translate";
 import * as service from "@/lib/automations/service";
 import * as history from "@/lib/automations/history";
+import { runPageQuerySchema } from "@/lib/automations/run-query";
 import * as hooks from "@/lib/automations/webhook-service";
 import { stepUpGranted } from "@/lib/step-up-grant";
 import * as secrets from "@/lib/automations/secrets";
@@ -600,27 +601,35 @@ export async function runNowAction(automationId: unknown): Promise<Result> {
     }
 }
 
-const runsPageInput = z.object({
-    automationId: id.optional(),
-    cursor: z.string().max(120).optional(),
-    filter: z.enum(history.RUN_FILTERS).default("all")
-});
-
-export async function listRunsAction(
-    automationId: unknown,
-    page: unknown = {}
-): Promise<Result<history.RunsPage>> {
-    const parsed = runsPageInput.safeParse({
-        ...(page && typeof page === "object" ? page : {}),
-        automationId: automationId ?? undefined
-    });
+export async function listRunsAction(input: unknown = {}): Promise<Result<history.RunsPage>> {
+    const parsed = runPageQuerySchema.safeParse(input);
     if (!parsed.success) return invalid();
     try {
         const who = await actor();
-        const { automationId: one, cursor, filter } = parsed.data;
+        return { ok: true, ...(await history.listRuns(who, await openShelf(who), parsed.data)) };
+    } catch (caught) {
+        return failure(caught);
+    }
+}
+
+const runAutomationsInput = z
+    .object({
+        search: z.string().trim().max(120).optional(),
+        cursor: id.optional(),
+        id: id.optional()
+    })
+    .strict();
+
+export async function searchRunAutomationsAction(
+    input: unknown
+): Promise<Result<{ items: history.RunAutomationOption[]; next: string | null }>> {
+    const parsed = runAutomationsInput.safeParse(input);
+    if (!parsed.success) return invalid();
+    try {
+        const who = await actor();
         return {
             ok: true,
-            ...(await history.listRuns(who, await openShelf(who), one, { cursor, filter }))
+            ...(await history.runAutomations(who, await openShelf(who), parsed.data))
         };
     } catch (caught) {
         return failure(caught);

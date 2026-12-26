@@ -282,6 +282,14 @@ describe("a run held back in the queue", () => {
         expect(held).toMatchObject({ state: "queued", startedAt: null });
     });
 
+    it("starts a run done again by hand during the pause", async () => {
+        state.paused.add("owner-1");
+        add("before");
+        add("retried", { parentRunId: "before", createdAt: new Date("2026-01-02T03:05:00.000Z") });
+        await startWaitingServerRuns();
+        expect(startedIds()).toEqual(["retried"]);
+    });
+
     it("starts through a pause when somebody pressed Try now on it", async () => {
         state.paused.add("owner-1");
         add("held");

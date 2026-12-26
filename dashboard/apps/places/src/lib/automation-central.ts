@@ -270,6 +270,7 @@ type WaitConfig = Omit<Extract<auto.Step, { kind: "wait" }>, "id"> & { placeId: 
 type NotifyConfig = Omit<Extract<auto.Step, { kind: "notify" }>, "id"> & { placeId: string };
 type RunConfig = Omit<Extract<auto.Step, { kind: "run" }>, "id"> & { placeId: string };
 type PrivacyConfig = Omit<Extract<auto.Step, { kind: "privacy" }>, "id"> & { placeId: string };
+type MoveConfig = Omit<Extract<auto.Step, { kind: "move" }>, "id"> & { placeId: string };
 
 const deviceNode: ServerNode<DeviceConfig> = {
     type: nodes.stepNodeType("device"),
@@ -414,6 +415,24 @@ const privacyNode: ServerNode<PrivacyConfig> = {
     }
 };
 
+const moveNode: ServerNode<MoveConfig> = {
+    type: nodes.stepNodeType("move"),
+    meta: { role: "action", ports: [], idempotent: true } as never,
+    config: nodes.stepNodeConfig("move") as never,
+    run: async (config, context, io) => {
+        await requireRight(io.actor.id, "control");
+        const record = await recordFor(config.placeId, io, context.automation.name);
+        io.recordInput({ camera: config.cameraId, position: config.preset });
+        const ptz = await import("./ptz");
+        try {
+            await ptz.goTo(record.installedAppId, config.cameraId, config.preset);
+        } catch {
+            throw new StepError("moveFailed");
+        }
+        return { output: { camera: config.cameraId, position: config.preset } };
+    }
+};
+
 /** Every node type Places contributes. */
 export function placesAutomationNodes(): ServerNode[] {
     return [
@@ -423,6 +442,7 @@ export function placesAutomationNodes(): ServerNode[] {
         waitNode as ServerNode,
         notifyNode as ServerNode,
         runNode as ServerNode,
-        privacyNode as ServerNode
+        privacyNode as ServerNode,
+        moveNode as ServerNode
     ];
 }
