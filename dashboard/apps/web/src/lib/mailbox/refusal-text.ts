@@ -141,6 +141,10 @@ export const MAIL_REFUSALS: Readonly<Record<string, MailKey>> = {
     "That is more steps than one filter can hold": "schema.tooManySteps",
     "That is more conditions than one filter can hold": "schema.tooManyConditions",
     "Stop is already in this filter": "schema.stopTwice",
+    "A filter that moves, labels or forwards mail stays on its own mailbox": "schema.reachHome",
+    "Pick the mailboxes": "schema.reachPick",
+    "That is more mailboxes than one filter can name": "schema.reachMany",
+    "That mailbox is not one of yours": "schema.reachForeign",
     "Choose a folder": "schema.chooseFolder",
     "Choose a label": "schema.chooseLabel",
     "Choose where to send it": "schema.chooseForward"

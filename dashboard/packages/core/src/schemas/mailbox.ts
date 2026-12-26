@@ -21,6 +21,11 @@ import {
     MAIL_ADDRESS_PARTS,
     MAIL_ADDRESSED_VALUES,
     MAIL_FILTER_LIMITS,
+    MAIL_FILTER_REACH_LIMIT,
+    MAIL_FILTER_SCOPES,
+    mailFilterIsPortable,
+    type MailFilterDefinition,
+    type MailFilterReach,
     MAIL_HEADER_NAME,
     MAIL_YES_NO_FIELDS,
     mailNeedsValue,
@@ -1009,8 +1014,33 @@ export const mailFilterSchema = z.object({
     enabled: z.boolean().default(true),
     definition: mailFilterDefinitionSchema,
     /** Whether it also runs over what is already in the inbox, once. */
-    applyToExisting: z.boolean().default(false)
+    applyToExisting: z.boolean().default(false),
+    /** Which of this person's mailboxes it runs on; absent is its own only. */
+    reach: z
+        .object({
+            scope: z.enum(MAIL_FILTER_SCOPES),
+            accounts: z
+                .array(z.string().uuid())
+                .max(MAIL_FILTER_REACH_LIMIT, "That is more mailboxes than one filter can name")
+                .default([])
+        })
+        .default({ scope: "this", accounts: [] })
 });
+
+/**
+ * What is wrong with where a filter runs, or null. Apart from the schema so the
+ * schema keeps its shape (`mailFilterSchema.shape.name` is read on its own).
+ */
+export function mailFilterReachIssue(filter: {
+    readonly reach: MailFilterReach;
+    readonly definition: MailFilterDefinition;
+}): string | null {
+    if (filter.reach.scope !== "this" && !mailFilterIsPortable(filter.definition))
+        return "A filter that moves, labels or forwards mail stays on its own mailbox";
+    if ((filter.reach.scope === "only" || filter.reach.scope === "except") && filter.reach.accounts.length === 0)
+        return "Pick the mailboxes";
+    return null;
+}
 
 export type MailFilterInput = z.infer<typeof mailFilterSchema>;
 

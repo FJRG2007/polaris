@@ -113,7 +113,11 @@ vi.mock("@polaris/db", () => {
             )
         },
         mailLabel: { count: vi.fn(async () => 0) },
-        mailAccount: { findMany: vi.fn(async () => [{ address: "inbox@work.example" }]) }
+        mailAccount: {
+            findMany: vi.fn(async () => [{ address: "inbox@work.example" }]),
+            // No other mailbox on the shelf, so only the mailbox's own filters run.
+            findUnique: vi.fn(async () => null)
+        }
     };
     prisma.$transaction = vi.fn(async (work: unknown) =>
         typeof work === "function"
