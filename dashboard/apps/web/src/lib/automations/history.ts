@@ -8,7 +8,7 @@
  * apps' data, so only editors are sent it (design section 12).
  */
 
-import { prisma } from "@polaris/db";
+import { prisma, type Prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import type { RunActor } from "./types";
 import { getEpisode, type EpisodeView } from "./alarm-episodes";
@@ -16,6 +16,7 @@ import { randomUUID } from "node:crypto";
 import { graphProblems, serverNode } from "./node-registry";
 import { pinnedCause, resolveTestInput, type TestInput } from "./test-input";
 import { advanceRun, loadGraph, startRun } from "./engine";
+import { runPageQuerySchema, type RunPageInput, type RunPageQuery } from "./run-query";
 import { mayEditShelf, mayReadShelf, type Shelf } from "./runner";
 import { AutomationAccessError, checkSecrets, load, shelfWhere } from "./service";
 import { appAutomationHistory } from "@/lib/app-extensions/registry";
@@ -30,6 +31,9 @@ export interface RunRow {
     readonly status: string;
     readonly finally: string;
     readonly error: string | null;
+    readonly test: boolean;
+    /** The trigger's node type; null when its version no longer names it. */
+    readonly triggerType: string | null;
     readonly queuedAt: string;
     readonly startedAt: string | null;
     readonly finishedAt: string | null;
@@ -40,16 +44,8 @@ export interface RunsPage {
     readonly rows: RunRow[];
     /** Where the next page starts, or null on the last one. */
     readonly next: string | null;
-}
-
-export const RUN_FILTERS = ["all", "failed", "succeeded", "active"] as const;
-export type RunFilter = (typeof RUN_FILTERS)[number];
-
-function statusWhere(filter: RunFilter) {
-    if (filter === "failed") return { status: { in: ["failed", "refused", "timedOut"] } };
-    if (filter === "succeeded") return { status: "succeeded" };
-    if (filter === "active") return { status: { in: ["queued", "running", "waiting"] } };
-    return {};
+    /** Whether this reader may list test runs. */
+    readonly canSeeTests: boolean;
 }
 
 /** A page cursor: the last row's queue time and id, so a page never repeats or skips a row. */
@@ -62,34 +58,63 @@ export function readCursor(cursor: string | undefined): { at: Date; id: string }
         : null;
 }
 
-/** Live runs on a shelf (or of one automation), newest first, one page at a time. */
+/** The filters as the database reads them, the cursor included. */
+export function runWhere(
+    shelf: Shelf,
+    query: RunPageQuery,
+    canEdit: boolean
+): Prisma.AutomationRunWhereInput {
+    const where: Prisma.AutomationRunWhereInput[] = [];
+    // Test runs are opened by editors only (see getRun), so only they list them.
+    const mode = canEdit ? query.mode : "live";
+    if (mode !== "all") where.push({ test: mode === "test" });
+    if (query.automationId) where.push({ automationId: query.automationId });
+    if (query.status === "failures")
+        where.push({ status: { in: ["failed", "refused", "timedOut"] } });
+    else if (query.status === "active")
+        where.push({ status: { in: ["queued", "running", "waiting"] } });
+    else if (query.status !== "all") where.push({ status: query.status });
+    if (query.trigger) where.push({ triggerType: query.trigger });
+    if (query.from) where.push({ queuedAt: { gte: new Date(query.from) } });
+    if (query.to) where.push({ queuedAt: { lt: new Date(query.to) } });
+    if (query.search) {
+        const like = { contains: query.search, mode: "insensitive" as const };
+        const named = query.searchTriggers.split(",").filter(Boolean);
+        where.push({
+            OR: [
+                { automation: { name: like } },
+                { error: like },
+                { triggerType: like },
+                ...(named.length ? [{ triggerType: { in: named } }] : [])
+            ]
+        });
+    }
+    const after = readCursor(query.cursor);
+    if (after)
+        where.push({
+            OR: [{ queuedAt: { lt: after.at } }, { queuedAt: after.at, id: { lt: after.id } }]
+        });
+    return { automation: shelfWhere(shelf), AND: where };
+}
+
+/** What a read is checked against: a scoped account reads only the one automation it was given. */
+function gateOf(actor: RunActor, shelf: Shelf, automationId: string): Shelf {
+    return actor.scoped && automationId ? ({ ...shelf, id: automationId } as Shelf) : shelf;
+}
+
+/** Runs on a shelf, newest first, one page at a time. */
 export async function listRuns(
     actor: RunActor,
     shelf: Shelf,
-    automationId?: string,
-    page: { cursor?: string; filter?: RunFilter } = {}
+    input: RunPageInput = {}
 ): Promise<RunsPage> {
-    // A scoped account reads the runs of one automation it was given, never the shelf's.
-    const gate = actor.scoped && automationId ? { ...shelf, id: automationId } : shelf;
-    if (!(await mayReadShelf(actor, gate))) return { rows: [], next: null };
+    const query = runPageQuerySchema.parse(input);
+    const gate = gateOf(actor, shelf, query.automationId);
+    if (!(await mayReadShelf(actor, gate))) return { rows: [], next: null, canSeeTests: false };
     const canEdit = await mayEditShelf(actor, gate);
-    const after = readCursor(page.cursor);
     const size = L.runsPage;
     const rows = await prisma.automationRun.findMany({
-        where: {
-            test: false,
-            automation: shelfWhere(shelf),
-            ...(automationId ? { automationId } : {}),
-            ...statusWhere(page.filter ?? "all"),
-            ...(after
-                ? {
-                      OR: [
-                          { queuedAt: { lt: after.at } },
-                          { queuedAt: after.at, id: { lt: after.id } }
-                      ]
-                  }
-                : {})
-        },
+        where: runWhere(shelf, query, canEdit),
         orderBy: [{ queuedAt: "desc" }, { id: "desc" }],
         take: size + 1,
         select: {
@@ -98,6 +123,8 @@ export async function listRuns(
             status: true,
             finally: true,
             error: true,
+            test: true,
+            triggerType: true,
             queuedAt: true,
             startedAt: true,
             finishedAt: true,
@@ -107,6 +134,7 @@ export async function listRuns(
     const shown = rows.slice(0, size);
     const last = shown.at(-1);
     return {
+        canSeeTests: canEdit,
         next: rows.length > size && last ? `${last.queuedAt.toISOString()}|${last.id}` : null,
         rows: shown.map((row) => ({
             id: row.id,
@@ -115,12 +143,44 @@ export async function listRuns(
             status: row.status,
             finally: row.finally,
             error: row.error,
+            test: row.test,
+            triggerType: row.triggerType,
             queuedAt: row.queuedAt.toISOString(),
             startedAt: row.startedAt?.toISOString() ?? null,
             finishedAt: row.finishedAt?.toISOString() ?? null,
             canCancel: canEdit && !core.runFinished(row.status)
         }))
     };
+}
+
+export interface RunAutomationOption {
+    readonly id: string;
+    readonly name: string;
+}
+
+const PICKER_PAGE = 30;
+
+/** The automation filter's options: searched and paged by the server, or one looked up by id. */
+export async function runAutomations(
+    actor: RunActor,
+    shelf: Shelf,
+    ask: { search?: string; cursor?: string; id?: string }
+): Promise<{ items: RunAutomationOption[]; next: string | null }> {
+    if (!(await mayReadShelf(actor, gateOf(actor, shelf, ask.id ?? ""))))
+        return { items: [], next: null };
+    const rows = await prisma.automation.findMany({
+        where: {
+            ...shelfWhere(shelf),
+            ...(ask.id ? { id: ask.id } : {}),
+            ...(ask.search ? { name: { contains: ask.search, mode: "insensitive" as const } } : {})
+        },
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+        ...(ask.cursor ? { cursor: { id: ask.cursor }, skip: 1 } : {}),
+        take: PICKER_PAGE + 1,
+        select: { id: true, name: true }
+    });
+    const items = rows.slice(0, PICKER_PAGE);
+    return { items, next: rows.length > PICKER_PAGE ? (items.at(-1)?.id ?? null) : null };
 }
 
 export interface StepView {

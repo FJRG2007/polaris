@@ -67,5 +67,51 @@
     "openRooms": "Open rooms: {count}",
     "phonePad": "Phone controller",
     "phonePadIntro": "Control a game open on another screen",
-    "multiplayerBadge": "Multiplayer"
+    "multiplayerBadge": "Multiplayer",
+    "controllers": {
+        "title": "Controllers",
+        "intro": "Connect a controller by cable or Bluetooth. What you set here applies to every game.",
+        "back": "Games",
+        "connected": "Connected",
+        "none": "No controller yet. Connect one and press any button.",
+        "unrecognized": "Its layout is not recognized: check the buttons and change any that are wrong.",
+        "family": {
+            "xbox": "Xbox",
+            "playstation": "PlayStation",
+            "nintendo": "Nintendo Switch",
+            "joycon": "Single Joy-Con",
+            "generic": "Other"
+        },
+        "testing": "Press a button to test",
+        "stick": "Sticks: {left} / {right}",
+        "buttons": "Buttons",
+        "action": "Job of",
+        "uses": "is on",
+        "remap": "Change",
+        "remapLabel": "Change the button for {button}",
+        "waiting": "Press the button you want for {button}",
+        "cancel": "Cancel",
+        "needPad": "Connect a controller of this type to change its buttons.",
+        "reset": "Reset to default",
+        "saveFailed": "Could not save. Check your connection and try again.",
+        "home": "Home",
+        "shape": {
+            "cross": "Cross",
+            "circle": "Circle",
+            "square": "Square",
+            "triangle": "Triangle"
+        },
+        "arrow": {
+            "up": "D-pad to top",
+            "down": "D-pad down",
+            "left": "D-pad to left",
+            "right": "D-pad to right"
+        },
+        "position": {
+            "up": "Upper button",
+            "down": "Bottom button",
+            "left": "Left-side button",
+            "right": "Right button"
+        }
+    }
 }
