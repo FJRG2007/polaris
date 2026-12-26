@@ -1,4 +1,5 @@
 import { prisma } from "@polaris/db";
+import { settingType } from "@polaris/ui";
 import { SettingsView } from "./settings-view";
 import { requirePermission } from "@/lib/session";
 import { providersFor } from "@/lib/agents/model-keys";
@@ -7,7 +8,6 @@ import {
     listAgentDefaults,
     repoScopes
 } from "@/lib/agents/agent-defaults-service";
-import { PageHead } from "../page-head";
 import { getTranslations } from "@/lib/i18n/request";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +33,7 @@ export default async function AgentSettingsPage() {
 
     return (
         <>
-            <PageHead title={t("pages.settingsTitle")} description={t("pages.settings")} />
+            <p className={settingType.hint}>{t("pages.settings")}</p>
             <SettingsView
                 tiers={tiers}
                 owners={owners}

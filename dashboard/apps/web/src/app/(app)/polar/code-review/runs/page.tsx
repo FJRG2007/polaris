@@ -1,6 +1,6 @@
 import { z } from "zod";
+import { settingType } from "@polaris/ui";
 import { RunsView } from "./runs-view";
-import { PageHead } from "../page-head";
 import { polarShelfOrg } from "@/lib/polar/shelf";
 import { getTranslations } from "@/lib/i18n/request";
 import { readAgentPause } from "@/lib/agents/agent-pause";
@@ -27,7 +27,7 @@ export default async function AgentRunsPage({
 
     return (
         <div data-wide="" className="flex min-w-0 flex-col gap-4">
-            <PageHead title={t("pages.runsTitle")} description={t("pages.runs")} />
+            <p className={settingType.hint}>{t("pages.runs")}</p>
             <RunsView
                 key={runId ?? ""}
                 repos={repos

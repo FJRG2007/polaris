@@ -13,7 +13,8 @@
 
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
-import { AGENT_RULE_PREFIX, isReviewRule } from "./review-rule";
+import { isReviewRule } from "./review-rule";
+import { AGENT_RULE_PREFIX } from "@/lib/agents/rule-prefix";
 
 /** The most moved rules read for one repository. */
 const MOVED_MAX = 50;

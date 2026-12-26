@@ -199,6 +199,6 @@ export async function savePlatformAgentDefaultsAction(input: unknown): Promise<{
     await savePlatformAgentDefaults(parsed.data);
     await recordAudit({ actorId: admin.id, action: "agents.defaults.updated" });
     revalidatePath("/admin/apps/polar/settings");
-    revalidatePath("/polar/code-review/defaults");
+    revalidatePath("/polar/code-review/settings");
     return {};
 }

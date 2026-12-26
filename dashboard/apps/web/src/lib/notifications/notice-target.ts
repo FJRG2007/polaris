@@ -73,14 +73,14 @@ const RULES: ReadonlyArray<readonly [RegExp, NoticeTargetKind]> = [
     [/^\/chat\/c\/[^/?#]+/, "conversation"],
     [/^\/chat\/s\/[^/?#]+/, "space"],
     [/^\/chat(?:[/?#]|$)/, "chat"],
-    [/^\/polar\/(?:settings\/)?code-review\/runs(?:\/[^/?#]+|\?(?:[^#]*&)?run=)/, "run"],
+    [/^\/polar\/code-review\/runs(?:\/[^/?#]+|\?(?:[^#]*&)?run=)/, "run"],
     [/^\/polar(?:[/?#]|$)/, "conversation"],
     [/^\/mail-server\/[^/?#]+/, "mailServer"],
     [/^\/mail(?:[/?#]|$)/, "mail"],
-    [/^\/automations\/(?:runs\/[^/?#]+|code-review\/runs(?:\/[^/?#]+|\?(?:[^#]*&)?run=))/, "run"],
+    [/^\/automations\/runs\/[^/?#]+/, "run"],
     [/^\/automations\/webhooks\?(?:[^#]*&)?webhook=/, "webhook"],
     [/^\/automations\/webhooks(?:[/?#]|$)/, "webhooks"],
-    [/^\/automations\/(?!code-review)[^/?#]+/, "automation"],
+    [/^\/automations\/[^/?#]+/, "automation"],
     [/^\/automations(?:[/?#]|$)/, "automations"],
     [/^\/(?:drive|d|f)(?:[/?#]|$)/, "files"],
     [/^\/watch\/[^#]*\?(?:[^#]*&)?alarm=/, "alarm"],
@@ -115,10 +115,7 @@ export function noticeTargetKind(href: string): NoticeTargetKind {
  * The words on a notice's "Open ..." button: core's own for its screens, the
  * installed app's for one of its pages, a bare "Open page" for anything else.
  */
-export function noticeOpenLabel(
-    href: string,
-    t: (key: `notice.open.${NoticeTargetKind}`) => string
-): string {
+export function noticeOpenLabel(href: string, t: (key: `notice.open.${NoticeTargetKind}`) => string): string {
     const kind = noticeTargetKind(href);
     return (kind === "page" ? appNoticeOpens(href) : null) ?? t(`notice.open.${kind}`);
 }
@@ -128,16 +125,12 @@ export function noticeOpenLabel(
  * or an http(s) address that opens in a new tab. Anything else - a
  * protocol-relative or `javascript:` link - is no link at all.
  */
-export function safeNoticeHref(
-    href: string | null | undefined
-): { href: string; external: boolean } | null {
+export function safeNoticeHref(href: string | null | undefined): { href: string; external: boolean } | null {
     if (!href) return null;
     if (href.startsWith("/") && !href.startsWith("//")) return { href, external: false };
     try {
         const url = new URL(href);
-        return url.protocol === "https:" || url.protocol === "http:"
-            ? { href: url.toString(), external: true }
-            : null;
+        return url.protocol === "https:" || url.protocol === "http:" ? { href: url.toString(), external: true } : null;
     } catch {
         return null;
     }

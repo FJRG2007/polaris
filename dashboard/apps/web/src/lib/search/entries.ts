@@ -108,14 +108,12 @@ export function navigationEntries(
         gate ? sectionOffered(section, { ...gate, isAdmin }) : !section.desktopOnly;
     for (const app of POLARIS_APPS) {
         if (app.adminOnly && !isAdmin) continue;
-        const open = allowed.has(app.id);
-        const sections = (APP_SECTIONS[app.id] ?? []).filter(
-            (section) => (open || (gate && section.standalone)) && offered(section)
-        );
+        if (!allowed.has(app.id)) continue;
+        const sections = (APP_SECTIONS[app.id] ?? []).filter(offered);
         // An app whose landing page is already one of its sections would otherwise
         // be listed twice under the same href.
         const root = sections.find((section) => section.href === app.href);
-        if (open && !root) {
+        if (!root) {
             entries.push({
                 id: `app:${app.id}`,
                 label: app.label,

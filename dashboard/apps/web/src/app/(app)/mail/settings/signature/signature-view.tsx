@@ -18,7 +18,8 @@ import type { MailAccountView } from "@/lib/mailbox/accounts";
 import * as core from "@polaris/core";
 import { mailOptionLabel } from "@/app/(app)/mail/option-label";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { Button, cn, Select, settingType, Switch, Textarea, useToast } from "@polaris/ui";
+import { Button, cn, Select, settingType, Switch, useToast } from "@polaris/ui";
+import { RichTextEditor } from "@/components/rich-text/rich-text-editor";
 
 export function SignatureView({ accounts }: { accounts: MailAccountView[] }) {
     const router = useRouter();
@@ -33,12 +34,15 @@ export function SignatureView({ accounts }: { accounts: MailAccountView[] }) {
     const [above, setAbove] = useState(account.signatureAboveQuote);
     const [auto, setAuto] = useState(account.signatureAuto);
     const [saving, startSaving] = useBusy();
+    // Another mailbox's signature replaces the editor's text in place.
+    const [resetAt, setResetAt] = useState(0);
 
     function pick(next: string): void {
         const chosen = accounts.find((one) => one.id === next);
         if (!chosen) return;
         setAccountId(next);
         setSignature(chosen.signature);
+        setResetAt((at) => at + 1);
         setAbove(chosen.signatureAboveQuote);
         setAuto(chosen.signatureAuto);
     }
@@ -53,17 +57,22 @@ export function SignatureView({ accounts }: { accounts: MailAccountView[] }) {
             <AccountPicker accounts={accounts} value={accountId} onChange={pick} />
 
             <div className="space-y-3">
-                <label className="block">
+                <div>
                     <span className={cn(settingType.hint, "mb-1 block")}>
                         {t("signature.signedFrom", { address: account.address })}
                     </span>
-                    <Textarea
-                        value={signature}
-                        rows={6}
-                        onChange={(event) => setSignature(event.target.value)}
-                        placeholder={t("signature.placeholder")}
-                    />
-                </label>
+                    {/* The composer's own editor: what is bold here is bold in the message. */}
+                    <div className="rounded-md border border-border px-2 py-1.5">
+                        <RichTextEditor
+                            value={signature}
+                            framed
+                            resetAt={resetAt}
+                            onChange={setSignature}
+                            placeholder={t("signature.placeholder")}
+                            className="min-h-[8rem]"
+                        />
+                    </div>
+                </div>
 
                 <label className="mb-3 block">
                     <span className={cn(settingType.hint, "mb-1 block")}>

@@ -1,4 +1,4 @@
-import { PageHead } from "../page-head";
+import { settingType } from "@polaris/ui";
 import { getTranslations } from "@/lib/i18n/request";
 import { SectionSkeleton } from "../../settings/section-skeleton";
 
@@ -7,7 +7,7 @@ export default async function Loading() {
     return (
         <div data-wide="" className="flex min-w-0 flex-col gap-4">
             <SectionSkeleton
-                head={<PageHead title={t("pages.runsTitle")} description={t("pages.runs")} />}
+                head={<p className={settingType.hint}>{t("pages.runs")}</p>}
                 parts={[{ kind: "rows", count: 8 }]}
             />
         </div>

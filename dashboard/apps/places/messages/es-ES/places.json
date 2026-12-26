@@ -327,8 +327,11 @@
         "down": "Abajo",
         "failed": "Ese movimiento no llegó a la cámara",
         "in": "Acercar",
+        "joystick": "Mover la cámara",
         "left": "Izquierda",
+        "noPositions": "Sin posiciones guardadas",
         "out": "Alejar",
+        "positions": "Posiciones",
         "privacyClear": "No girar en privado",
         "privacyMove": "Girar aquí en privado (sustituye)",
         "privacySave": "Girar aquí en privado",
@@ -885,7 +888,11 @@
         "tvNotThatKey": "No tiene esa tecla",
         "tvNoTyping": "No admite texto escrito",
         "tvUpdateToType": "Actualiza Polaris para escribir en un televisor.",
-        "tvRokuRestricted": "Este Roku rechaza el control remoto. En el televisor: Ajustes, Sistema, Ajustes avanzados del sistema, Control por aplicaciones móviles, Acceso a la red."
+        "tvRokuRestricted": "Este Roku rechaza el control remoto. En el televisor: Ajustes, Sistema, Ajustes avanzados del sistema, Control por aplicaciones móviles, Acceso a la red.",
+        "speakerAddress": "Escribe la dirección del altavoz.",
+        "speakerQuiet": "El altavoz no ha respondido en la red.",
+        "speakerCannot": "A un altavoz no se le puede pedir eso.",
+        "speakerPower": "Este altavoz no se puede encender ni apagar por la red."
     },
     "connections": {
         "nuki-web": {
@@ -1225,13 +1232,13 @@
         "lg-thinq": {
             "label": "Cuenta de LG ThinQ",
             "summary": "Todos los electrodomésticos LG de tu cuenta ThinQ - aires acondicionados, lavadoras, secadoras, frigoríficos, hornos y más - desde cualquier sitio.",
-            "note": "Los controles de cada aparato salen de lo que LG dice que puede hacer. La API ThinQ Connect de LG solo cubre electrodomésticos: los altavoces, las barras de sonido y el LG Sound Suite no están disponibles en ella, así que no aparecen aquí.",
+            "note": "Los controles de cada electrodoméstico salen de lo que LG dice que puede hacer. La API ThinQ Connect de LG solo cubre electrodomésticos, así que los altavoces y barras de sonido nunca llegan con la cuenta: añádelos desde los altavoces LG encontrados en tu red.",
             "steps": {
                 "s0": "Abre la página de tokens de LG e inicia sesión con la cuenta que usas en la app LG ThinQ.",
                 "s1": "Toca Add new token, llámalo Polaris y marca los seis permisos: Permission to view all devices, Permission to view all device statuses, All device control rights, All device event subscription rights, All device push notification permissions y Permission to inquiry device energy consumption. Después toca Create token.",
                 "s2": "Copia aquí el token y elige el país en el que se creó tu cuenta de LG."
             },
-            "empty": "LG no ha devuelto ningún aparato de esta cuenta. Comprueba que aparecen en la app LG ThinQ con la misma cuenta, y que el token tiene los seis permisos y el país correcto; si no, crea uno nuevo y vuelve a conectar.",
+            "empty": "LG no ha listado electrodomésticos en esta cuenta. Los altavoces y barras de sonido nunca aparecen aquí: añade los encontrados en tu red. Para electrodomésticos, comprueba que salen en la app LG ThinQ con la misma cuenta y que el token tiene los seis permisos y el país correcto.",
             "link": "Conseguir un token de LG",
             "fields": {
                 "token": {
@@ -1242,7 +1249,8 @@
                     "label": "País",
                     "hint": "El país en el que se creó tu cuenta de LG ThinQ, que puede no ser donde estás ahora. LG rechaza cualquier otro."
                 }
-            }
+            },
+            "emptyWithSpeakers": "LG ThinQ no lista electrodomésticos en esta cuenta, y nunca lista altavoces: tus altavoces LG se controlan por tu red. Aquí no hay que cambiar nada."
         },
         "reach": {
             "anywhere": "Desde donde sea",
@@ -1457,6 +1465,22 @@
                     "label": "Dirección",
                     "hint": "Deja la dirección del Roku que Polaris encontró, o escríbela.",
                     "placeholder": "192.168.1.50"
+                }
+            }
+        },
+        "lg-speaker": {
+            "label": "Altavoz LG",
+            "summary": "Un altavoz o barra de sonido LG de tu red: volumen, silencio, entrada y modo de sonido.",
+            "note": "Lo que ofrece depende del modelo. Uno que solo funcione como altavoz Google Cast tiene volumen, silencio, reproducir y pausar.",
+            "steps": {
+                "s0": "Conecta el altavoz a la misma red que Polaris con la app LG ThinQ.",
+                "s1": "Elige uno de los altavoces encontrados o escribe su dirección IP."
+            },
+            "fields": {
+                "host": {
+                    "label": "Dirección",
+                    "hint": "La dirección IP que le ha dado tu router.",
+                    "placeholder": "192.168.1.60"
                 }
             }
         }
@@ -1773,7 +1797,8 @@
             "litter": "Arenero",
             "machine": "Electrodoméstico",
             "equipment": "Electrodoméstico",
-            "tv": "Televisor"
+            "tv": "Televisor",
+            "speaker": "Altavoz"
         },
         "groups": {
             "lock": "Puertas",
@@ -1790,7 +1815,8 @@
             "litter": "Gatos",
             "machine": "Electrodomésticos",
             "equipment": "Electrodomésticos",
-            "tv": "Televisores"
+            "tv": "Televisores",
+            "speaker": "Altavoces"
         },
         "states": {
             "locked": "Cerrada",
@@ -2202,7 +2228,54 @@
                 "disney_plus": "Disney Plus",
                 "spotify": "Spotify",
                 "plex": "Plex",
-                "settings": "Ajustes"
+                "settings": "Ajustes",
+                "source": "Entrada",
+                "sound_mode": "Sonido",
+                "playback": "Audio",
+                "PLAY": "Play",
+                "INPUT_WIFI": "Wi-Fi",
+                "INPUT_BLUETOOTH": "Bluetooth",
+                "INPUT_PORTABLE": "Portátil",
+                "INPUT_AUX": "Aux",
+                "INPUT_OPTICAL": "Óptica",
+                "INPUT_CP": "CP",
+                "INPUT_HDMI": "HDMI",
+                "INPUT_ARC": "ARC",
+                "INPUT_SPOTIFY": "Spotify",
+                "INPUT_OPTICAL_2": "Óptica 2",
+                "INPUT_HDMI_2": "HDMI 2",
+                "INPUT_HDMI_3": "HDMI 3",
+                "INPUT_LG_TV": "TV LG",
+                "INPUT_MIC": "Micrófono",
+                "INPUT_CHROMECAST": "Chromecast",
+                "INPUT_OPTICAL_ARC": "Óptica / HDMI ARC",
+                "INPUT_LG_OPTICAL": "Óptica LG",
+                "INPUT_FM": "FM",
+                "INPUT_USB": "USB",
+                "INPUT_USB_2": "USB 2",
+                "MODE_STANDARD": "Estándar",
+                "MODE_BASS": "Graves",
+                "MODE_FLAT": "Plano",
+                "MODE_BOOST": "Refuerzo",
+                "MODE_TREBLE_BASS": "Agudos y graves",
+                "MODE_USER": "Usuario",
+                "MODE_MUSIC": "Música",
+                "MODE_CINEMA": "Cine",
+                "MODE_NIGHT": "Noche",
+                "MODE_NEWS": "News",
+                "MODE_VOICE": "Voz",
+                "MODE_IA_SOUND": "Sonido IA",
+                "MODE_ADAPTIVE": "Control de sonido adaptativo",
+                "MODE_MOVIE": "Película",
+                "MODE_BASS_BLAST": "Graves+",
+                "MODE_DOLBY_ATMOS": "Dolby Atmos",
+                "MODE_DTS_VIRTUAL_X": "DTS Virtual:X",
+                "MODE_BASS_BOOST_PLUS": "Graves extra",
+                "MODE_DTS_X": "DTS:X",
+                "MODE_AI_SOUND_PRO": "AI Sound Pro",
+                "MODE_SPORTS": "Deportes",
+                "MODE_GAME": "Juegos",
+                "MODE_CLEAR_VOICE_PRO": "Clear Voice Pro"
             }
         }
     },
@@ -2655,6 +2728,13 @@
             "noMac": "Sin MAC",
             "vlan": "VLAN {vlan}",
             "copyMac": "Copiar MAC {mac}"
+        },
+        "speakers": {
+            "title": "Altavoces LG en tu red",
+            "none": "Ningún altavoz LG ha respondido en tu red.",
+            "failed": "La búsqueda no terminó. Vuelve a buscar.",
+            "add": "Añadir",
+            "addName": "Añadir {name}"
         }
     },
     "discover": {
@@ -3151,7 +3231,8 @@
                 "litter": "{count, plural, one {# arenero} other {# areneros}}",
                 "machine": "{count, plural, one {# electrodoméstico del hogar} other {# electrodomésticos del hogar}}",
                 "equipment": "{count, plural, one {# electrodoméstico del hogar} other {# electrodomésticos del hogar}}",
-                "tv": "{count, plural, one {# televisor} other {# televisores}}"
+                "tv": "{count, plural, one {# televisor} other {# televisores}}",
+                "speaker": "{count, plural, one {# altavoz} other {# altavoces}}"
             },
             "key": "Tecla",
             "app": "App"

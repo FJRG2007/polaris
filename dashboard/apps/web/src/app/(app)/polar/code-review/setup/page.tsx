@@ -6,7 +6,6 @@ import { providersFor } from "@/lib/agents/model-keys";
 import { listAgentRepos } from "@/lib/agents/agent-repo-service";
 import { polarShelfOrg } from "@/lib/polar/shelf";
 import { Button, Card, CardBody, cn, settingType } from "@polaris/ui";
-import { PageHead } from "../page-head";
 import { getTranslations } from "@/lib/i18n/request";
 import { aiProvidersHref } from "@/lib/connections/hub-href";
 import { polarAccessFor } from "@/lib/polar/access";
@@ -37,7 +36,8 @@ export default async function AgentSetupPage() {
 
     return (
         <>
-            <PageHead title={t("overview.setUp")} description={t("setup.description")} />
+            <h2 className={cn(settingType.title, "font-semibold")}>{t("overview.setUp")}</h2>
+            <p className={settingType.hint}>{t("setup.description")}</p>
             <div className="flex flex-col gap-4">
                 <div className="space-y-3">
                     <Step
@@ -69,7 +69,7 @@ export default async function AgentSetupPage() {
                 {appReady && modelReady && repoReady ? (
                     <Card>
                         <CardBody className="space-y-2 py-6">
-                            <p className={settingType.body}>
+                            <p className="text-sm">
                                 {t.rich("setup.ready", {
                                     app: `@${github?.login ?? t("setup.theApp")}`,
                                     code: (chunks) => (
@@ -79,9 +79,7 @@ export default async function AgentSetupPage() {
                                     )
                                 })}
                             </p>
-                            <p className={cn(settingType.body, "text-muted-foreground")}>
-                                {t("setup.readyHint")}
-                            </p>
+                            <p className="text-sm text-muted-foreground">{t("setup.readyHint")}</p>
                         </CardBody>
                     </Card>
                 ) : null}
@@ -117,8 +115,8 @@ function Step({
                     {done ? <Check className="size-3.5 shrink-0" /> : null}
                 </span>
                 <div className="min-w-0 flex-1 space-y-1">
-                    <p className={cn(settingType.body, "font-medium")}>{title}</p>
-                    <p className={cn(settingType.body, "text-muted-foreground")}>{body}</p>
+                    <p className="text-sm font-medium">{title}</p>
+                    <p className="text-sm text-muted-foreground">{body}</p>
                 </div>
                 {done ? null : (
                     <Button asChild size="sm" variant="secondary">

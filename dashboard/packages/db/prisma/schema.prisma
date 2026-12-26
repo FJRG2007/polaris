@@ -16836,6 +16836,10 @@ model MailRule {
     actions    Json      @default("[]")
     // Whether a match here ends the walk.
     stop       Boolean   @default(false)
+    // Which of the owner's mailboxes it also runs on: "this" (its own only),
+    // "all", "only" or "except" the ones in scopeAccountIds (`MailFilterReach`).
+    scope           String   @default("this")
+    scopeAccountIds String[] @default([]) @db.Uuid
     // The filter as an automation: a trigger, groups of conditions combined
     // all/any, and ordered steps (`MailFilterDefinition` in @polaris/core). Null
     // on a filter nobody has saved since filters became automations; it is read
@@ -16852,6 +16856,7 @@ model MailRule {
     account MailAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
 
     @@index([accountId, position])
+    @@index([accountId, scope])
 }
 
 // Somebody this mailbox has written to or heard from.

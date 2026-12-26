@@ -200,6 +200,7 @@
         "reportedFailure": "La ejecución informó de un fallo sin decir por qué. Su log está en la ejecución de GitHub Actions.",
         "accountSwitched": "Cambiado a {to} - {from} llegó a su límite, se restablece a las {at}.",
         "accountSwitchedBack": "Cambiado a {to} - {from} llegó a su límite, vuelve a la rotación a las {at}.",
+        "accountOutOfCredits": "Cambiado a {to} - {from} sin créditos, se reintenta el {at}.",
         "accountsCooling": "Todas las cuentas de este agente están en su límite ({accounts}). La sesión espera y sigue a las {at} con {account}.",
         "accountsOut": "Todas las cuentas de este agente están en su límite o rechazadas ({accounts}). La sesión espera a que una se vuelva a vincular o vuelva a la rotación.",
         "accountResumed": "Sigue con {account} ahora que su límite se ha restablecido.",
@@ -309,6 +310,7 @@
             "intro": "El siguiente turno usa la cuenta elegida y sigue la misma conversación.",
             "current": "En uso",
             "cooling": "En su límite hasta {at}",
+            "outOfCredits": "Sin créditos hasta {at}",
             "loadFailed": "Polaris no pudo listar las cuentas. Inténtalo de nuevo.",
             "cancel": "Cancelar",
             "errors": {
@@ -1022,14 +1024,11 @@
         }
     },
     "pages": {
-        "orchestrationTitle": "Orquestación",
         "orchestration": "Reparte un objetivo entre varios agentes, aprueba lo que haga falta y quédate con la mejor versión.",
         "compare": "Lo que cambió cada agente para la misma tarea. Quédate con una; las demás se detienen.",
         "repos": "En qué repositorios trabaja el agente y dónde ocurren las ejecuciones de cada uno. Polaris recomienda la opción más barata que encaje; la elección es tuya.",
-        "runsTitle": "Ejecuciones",
         "runs": "Qué hizo Polar en tus repositorios, qué lo inició y cómo terminó.",
         "sessions": "Agentes en marcha ahora mismo, cada uno en su propia rama. Mira uno, respóndele o envíale lo siguiente.",
-        "settingsTitle": "Por defecto",
         "settings": "Lo que heredan tus repositorios. Defínelo una vez aquí, acótalo por cuenta y sobrescríbelo en los repositorios que necesiten algo distinto."
     },
     "setup": {
@@ -1261,6 +1260,11 @@
         "missing": {
             "title": "Este repositorio no está conectado",
             "body": "Puede que se haya quitado o que sea de otra cuenta. Los repositorios conectados están en la página Revisión."
+        },
+        "eventRules": {
+            "title": "Por evento",
+            "intro": "Qué más inicia trabajo en este repositorio.",
+            "edit": "Editar"
         }
     },
     "repoModel": {

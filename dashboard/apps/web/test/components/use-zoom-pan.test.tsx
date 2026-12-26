@@ -24,8 +24,14 @@ function flushFrames() {
     for (const callback of due) callback(0);
 }
 
-function Probe({ looseAtFit = false }: { looseAtFit?: boolean }) {
-    const look = useZoomPan({ looseAtFit });
+function Probe({
+    looseAtFit = false,
+    doubleToZoom
+}: {
+    looseAtFit?: boolean;
+    doubleToZoom?: boolean;
+}) {
+    const look = useZoomPan({ looseAtFit, doubleToZoom });
     renders += 1;
     return (
         <div data-testid="frame" ref={look.frameRef} {...look.frameProps}>
@@ -177,6 +183,18 @@ describe("useZoomPan", () => {
         expect(renders).toBe(before + 1);
         // Spread from 100px to 300px: three times.
         expect(screen.getByTestId("scale").textContent).toBe("3.00");
+    });
+
+    it("never zooms on two presses when told not to", () => {
+        render(<Probe doubleToZoom={false} />);
+        const frame = screen.getByTestId("frame");
+        for (let tap = 0; tap < 2; tap += 1) {
+            const at = { pointerId: 1, pointerType: "touch", button: 0, clientX: 500, clientY: 250 };
+            fireEvent.pointerDown(frame, at);
+            fireEvent.pointerUp(frame, at);
+        }
+        fireEvent.doubleClick(frame, { clientX: 500, clientY: 250 });
+        expect(screen.getByTestId("scale").textContent).toBe("1.00");
     });
 
     it("toggles on a double-tap and on a double-click", () => {

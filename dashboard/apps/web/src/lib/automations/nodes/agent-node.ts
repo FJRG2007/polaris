@@ -11,7 +11,8 @@
 
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
-import { AGENT_RULE_PREFIX, isReviewRule } from "@/lib/code-review/review-rule";
+import { isReviewRule } from "@/lib/code-review/review-rule";
+import { AGENT_RULE_PREFIX } from "@/lib/agents/rule-prefix";
 import { movedReviewWords } from "@/lib/code-review/review-words";
 import { StepError, StepRefusal, type ServerNode } from "../types";
 

@@ -1,5 +1,5 @@
+import { settingType } from "@polaris/ui";
 import { requirePermission } from "@/lib/session";
-import { PageHead } from "../page-head";
 import { getTranslations } from "@/lib/i18n/request";
 import { OrchestrationView } from "./orchestration-view";
 import { runsOverview } from "@/lib/agents/orchestration-service";
@@ -12,12 +12,9 @@ export default async function AgentOrchestrationPage() {
     const t = await getTranslations("agents");
 
     return (
-        <div data-wide="" className="flex min-w-0 flex-col gap-4">
-            <PageHead
-                title={t("pages.orchestrationTitle")}
-                description={t("pages.orchestration")}
-            />
+        <>
+            <p className={settingType.hint}>{t("pages.orchestration")}</p>
             <OrchestrationView overview={overview} />
-        </div>
+        </>
     );
 }

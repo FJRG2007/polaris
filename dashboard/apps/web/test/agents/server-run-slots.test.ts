@@ -285,7 +285,7 @@ describe("a run held back in the queue", () => {
     it("starts a run done again by hand during the pause", async () => {
         state.paused.add("owner-1");
         add("before");
-        add("retried", { createdAt: new Date("2026-01-02T03:05:00.000Z") });
+        add("retried", { parentRunId: "before", createdAt: new Date("2026-01-02T03:05:00.000Z") });
         await startWaitingServerRuns();
         expect(startedIds()).toEqual(["retried"]);
     });

@@ -298,9 +298,7 @@ function NeedRow({
                             })}
                         </p>
                         <Button asChild size="sm" variant="secondary">
-                            <Link
-                                href={`/polar/code-review/orchestration/compare/${need.groupId}`}
-                            >
+                            <Link href={`/polar/code-review/orchestration/compare/${need.groupId}`}>
                                 <GitCompare className="size-4 shrink-0" />
                                 {t("orchestration.compare")}
                             </Link>

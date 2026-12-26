@@ -10,9 +10,6 @@
 
 import type { AgentTrigger } from "@polaris/core";
 
-/** What the `legacyRef` of an automation that used to be a repository rule starts with. */
-export const AGENT_RULE_PREFIX = "agent:";
-
 /** The mode a review runs in, spelled as the runtime's own catalog spells it. */
 export const REVIEW_MODE = "Review";
 

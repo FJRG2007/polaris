@@ -2811,6 +2811,7 @@
             "down": "Provider down",
             "model": "Model unavailable",
             "signin": "Sign-in expired",
+            "spent": "Out of credits",
             "other": "Failed"
         },
         "admin": {
@@ -4846,11 +4847,12 @@
             "overview": "Overview",
             "pulls": "Pull requests",
             "repositories": "Repositories",
-            "agent": "Agent",
-            "usage": "Usage",
-            "runs": "History",
+            "runs": "Run history",
             "orchestration": "Orchestration",
-            "defaults": "Defaults"
+            "defaults": "Defaults",
+            "agent": "Agent",
+            "settings": "Settings",
+            "usage": "Usage"
         },
         "overview": {
             "repos": "Repositories reviewed",

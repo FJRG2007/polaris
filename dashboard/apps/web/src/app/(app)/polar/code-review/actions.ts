@@ -83,7 +83,7 @@ export async function saveCodeReviewPreferencesAction(
         return { error: await say("saveFailed") };
     }
     revalidatePath(CODE_REVIEW_PATH);
-    revalidatePath("/polar/code-review/defaults");
+    revalidatePath("/polar/code-review/settings");
     return { saved: parsed.data };
 }
 

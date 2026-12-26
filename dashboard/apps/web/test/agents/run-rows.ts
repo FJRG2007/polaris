@@ -19,7 +19,7 @@ export function matches(row: Record<string, unknown>, where: Record<string, unkn
         };
         if (rule.in) return rule.in.includes(have);
         if (rule.notIn) return !rule.notIn.includes(have);
-        if ("not" in rule) return have !== rule.not;
+        if ("not" in rule) return (have ?? null) !== rule.not;
         if (rule.lt) return have instanceof Date && have < rule.lt;
         if (rule.gte) return have instanceof Date && have >= rule.gte;
         if (rule.lte) return have instanceof Date && have <= rule.lte;

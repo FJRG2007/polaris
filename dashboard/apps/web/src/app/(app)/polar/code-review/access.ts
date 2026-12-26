@@ -7,18 +7,6 @@ import { polarAccessFor } from "@/lib/polar/access";
 import { getTranslations } from "@/lib/i18n/request";
 import { homePathForUser, requireUser, sessionCan } from "@/lib/session";
 
-/** Who may open the section at all. Runs, orchestration, defaults and setup need
- *  no more than this: a run's notification has to open for whoever got it. */
-export const requireCodeReviewReader = cache(async () => {
-    const user = await requireUser();
-    const [access, canRead] = await Promise.all([
-        polarAccessFor(user.id),
-        sessionCan(user, "agents.read")
-    ]);
-    if (!canRead) redirect(access.use ? "/polar" : await homePathForUser(user));
-    return { user, polar: access.use };
-});
-
 export const requireCodeReviewAccess = cache(async () => {
     const user = await requireUser();
     if (!(await polarAccessFor(user.id)).use) redirect(await homePathForUser(user));

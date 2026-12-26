@@ -6,14 +6,10 @@ export const CODE_REVIEW_PAGES = [
     "repositories",
     "runs",
     "orchestration",
-    "defaults",
     "agent",
+    "settings",
     "usage"
 ] as const;
-
-/** The pages that open on `agents.read` alone, for somebody Polar is closed to:
- *  what ran and what every repository inherits. The others need Polar. */
-export const AGENT_PAGES: readonly CodeReviewPage[] = ["runs", "orchestration", "defaults"];
 
 export type CodeReviewPage = (typeof CODE_REVIEW_PAGES)[number];
 
