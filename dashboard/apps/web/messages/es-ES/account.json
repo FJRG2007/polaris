@@ -471,17 +471,15 @@
                 "home": "Lugares",
                 "tools": "Herramientas",
                 "tasks": "Tareas",
-                "inbox": "Correo y SMS",
-                "family": "Familia",
                 "administration": "Administración",
                 "polar": "Polar",
-                "terminal": "Terminal",
                 "automations": "Automatismos",
                 "translate": "Traducir",
                 "statusPages": "Estado",
                 "hospitality": "Hostelería",
                 "games": "Juegos",
-                "databases": "Datos"
+                "databases": "Datos",
+                "account": "Cuenta"
             },
             "levelOf": "Acceso a {group}",
             "level": {

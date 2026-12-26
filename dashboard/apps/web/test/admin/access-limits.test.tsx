@@ -1,0 +1,97 @@
+// @vitest-environment jsdom
+
+/**
+ * The limit editor on a person, a group or a policy, rendered for real: a site
+ * is searched, added and saved, sharing visibly brings what it implies, and a
+ * search that failed is not drawn as one that found nothing.
+ */
+
+import { MessagesWrapper } from "../setup/i18n";
+import { AccessLimits } from "@/components/access-limits";
+import * as actions from "@/app/(app)/admin/access-limits/actions";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+
+vi.mock("@/app/(app)/admin/access-limits/actions", () => ({
+    loadLimitsAction: vi.fn(),
+    saveLimitAction: vi.fn(),
+    searchLimitResourcesAction: vi.fn()
+}));
+
+const SHOP = { id: "application:shop", label: "shop" };
+const FAILED = "That did not work. Try again.";
+const box = (name: string) => screen.getByRole<HTMLInputElement>("checkbox", { name });
+
+function open() {
+    render(<AccessLimits type="group" id="g" />, { wrapper: MessagesWrapper });
+}
+
+beforeEach(() => {
+    vi.mocked(actions.loadLimitsAction).mockResolvedValue({
+        limits: [{ app: "analytics", entries: null }]
+    });
+    vi.mocked(actions.saveLimitAction).mockResolvedValue({});
+    vi.mocked(actions.searchLimitResourcesAction).mockResolvedValue([SHOP]);
+});
+
+afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+});
+
+describe("the limit editor", () => {
+    it("adds a site and saves it with the features ticked", async () => {
+        open();
+        fireEvent.click(await screen.findByRole("radio", { name: "Only chosen" }));
+        fireEvent.focus(screen.getByRole("searchbox"));
+        fireEvent.click(await screen.findByRole("button", { name: "shop" }));
+        expect(box("View").disabled).toBe(true);
+        fireEvent.click(box("Export"));
+        fireEvent.click(screen.getByRole("button", { name: "Save limit" }));
+        await waitFor(() =>
+            expect(actions.saveLimitAction).toHaveBeenCalledWith({
+                principal: { type: "group", id: "g" },
+                app: "analytics",
+                entries: [{ id: SHOP.id, features: ["view", "export"] }]
+            })
+        );
+    });
+
+    it("ticks and locks what sharing implies", async () => {
+        vi.mocked(actions.loadLimitsAction).mockResolvedValue({
+            limits: [{ app: "analytics", entries: [{ ...SHOP, features: ["view"] }] }]
+        });
+        open();
+        await screen.findByText("shop");
+        expect(box("Edit").checked).toBe(false);
+        fireEvent.click(box("Share and delete"));
+        for (const name of ["Edit", "Export"]) {
+            expect(box(name).checked).toBe(true);
+            expect(box(name).disabled).toBe(true);
+        }
+        fireEvent.click(box("Share and delete"));
+        expect(box("Edit").checked).toBe(false);
+        expect(box("Edit").disabled).toBe(false);
+    });
+
+    it("says a search failed instead of that nothing matches", async () => {
+        vi.mocked(actions.searchLimitResourcesAction).mockRejectedValueOnce(new Error("offline"));
+        open();
+        fireEvent.click(await screen.findByRole("radio", { name: "Only chosen" }));
+        fireEvent.focus(screen.getByRole("searchbox"));
+        expect((await screen.findByRole("alert")).textContent).toBe(FAILED);
+        expect(screen.queryByText("Nothing matches.")).toBeNull();
+        fireEvent.change(screen.getByRole("searchbox"), { target: { value: "sh" } });
+        await screen.findByRole("button", { name: "shop" });
+        expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("shows why a save was refused and keeps what was chosen", async () => {
+        vi.mocked(actions.saveLimitAction).mockResolvedValue({ error: FAILED });
+        open();
+        fireEvent.click(await screen.findByRole("radio", { name: "Only chosen" }));
+        fireEvent.click(screen.getByRole("button", { name: "Save limit" }));
+        expect((await screen.findByRole("alert")).textContent).toBe(FAILED);
+        expect(screen.getByRole("button", { name: "Save limit" })).toBeTruthy();
+    });
+});

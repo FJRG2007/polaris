@@ -20,16 +20,27 @@ const querySchema = z.object({
     scopeId: z.string().max(64)
 });
 
-export async function GET(request: Request, context: { params: Promise<{ visitorId: string }> }): Promise<Response> {
+export async function GET(
+    request: Request,
+    context: { params: Promise<{ visitorId: string }> }
+): Promise<Response> {
     const { user } = await requireAnalyticsReader();
     const { visitorId } = await context.params;
     const query = querySchema.safeParse(Object.fromEntries(new URL(request.url).searchParams));
     const id = z.string().uuid().safeParse(visitorId);
     // i18n-ignore: status bodies no screen shows
-    if (!query.success || !id.success) return NextResponse.json({ error: "Bad request" }, { status: 400 });
-    const access = await siteAccess(user.id, await userHasManage(user, "system.manage"), query.data.scopeType, query.data.scopeId);
+    if (!query.success || !id.success)
+        return NextResponse.json({ error: "Bad request" }, { status: 400 });
+    const access = await siteAccess(
+        user.id,
+        await userHasManage(user, "system.manage"),
+        query.data.scopeType,
+        query.data.scopeId
+    );
     // i18n-ignore: status bodies no screen shows
     if (!access) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    // i18n-ignore: status bodies no screen shows
+    if (!access.canExport) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     const record = await exportVisitor(access.site.id, id.data);
     // i18n-ignore: status bodies no screen shows
     if (!record) return NextResponse.json({ error: "Not found" }, { status: 404 });

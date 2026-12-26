@@ -24518,3 +24518,23 @@ model YearRecap {
 
     @@id([userId, year])
 }
+
+// A limit on one app for one principal: they reach only the listed resources,
+// with the listed features (see resource-scopes in @polaris/core). A row with an
+// empty list means nothing at all; no row means no limit. principalId is a soft
+// pointer (user, group or policy), following PolicyAttachment.
+model ResourceScope {
+    id            String   @id @default(uuid(7)) @db.Uuid
+    // user | group | policy.
+    principalType String
+    principalId   String   @db.Uuid
+    // The app being limited, e.g. "analytics".
+    app           String
+    // JSON array of { id, features }.
+    entries       String
+    updatedById   String   @db.Uuid
+    createdAt     DateTime @default(now())
+    updatedAt     DateTime @updatedAt
+
+    @@unique([principalType, principalId, app])
+}

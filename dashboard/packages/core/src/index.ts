@@ -153,6 +153,7 @@ export * from "./authz.js";
 export * from "./external-sharing.js";
 export * from "./policy-templates.js";
 export * from "./resources.js";
+export * from "./resource-scopes.js";
 export * from "./runners.js";
 export * from "./runner-policy.js";
 export * from "./runner-runs.js";

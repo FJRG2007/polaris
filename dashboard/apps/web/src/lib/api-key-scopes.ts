@@ -113,7 +113,8 @@ export const SCOPE_HINTS: Readonly<Record<Permission, string>> = {
     "polar.use": "Open Polar and talk to it.",
     "polar.spend": "Run Polar on the deployment's own provider keys instead of your own.",
     "polar.servers": "Pick the models running on this deployment's servers in Polar.",
-    "terminal.control": "Reach your signed-in Polaris Terminals from elsewhere and run their actions.",
+    "terminal.control":
+        "Reach your signed-in Polaris Terminals from elsewhere and run their actions.",
     "chat.meetings": "Create meetings anybody holding the link can join, and host them.",
     "deploy.read": "Inspect apps, deployments, and logs.",
     "deploy.manage": "Deploy, restart, and remove apps.",
@@ -201,6 +202,7 @@ export const SCOPE_GROUPS: readonly ScopeGroup[] = [
         // i18n-ignore said in the reader's words by account/api-keys/scope-picker
         title: "Deployments",
         scopes: ["deploy.read", "deploy.manage"],
+        app: "apps",
         levels: { read: ["deploy.read"], write: ["deploy.read", "deploy.manage"] }
     },
     {
@@ -223,12 +225,11 @@ export const SCOPE_GROUPS: readonly ScopeGroup[] = [
         // i18n-ignore said in the reader's words by account/api-keys/scope-picker
         title: "Agents",
         scopes: ["agents.read", "agents.manage", "agents.environments"],
+        app: "apps",
         levels: { read: ["agents.read"], write: ["agents.read", "agents.manage"] }
     },
     // i18n-ignore said in the reader's words by account/api-keys/scope-picker
     { title: "Polar", scopes: ["polar.use", "polar.spend", "polar.servers"], app: "polar" },
-    // i18n-ignore said in the reader's words by account/api-keys/scope-picker
-    { title: "Terminal", scopes: ["terminal.control"] },
     {
         // i18n-ignore said in the reader's words by account/api-keys/scope-picker
         title: "Home",
@@ -247,12 +248,6 @@ export const SCOPE_GROUPS: readonly ScopeGroup[] = [
     },
     {
         // i18n-ignore said in the reader's words by account/api-keys/scope-picker
-        title: "Inbox",
-        scopes: ["inbox.read", "inbox.manage"],
-        levels: { read: ["inbox.read"], write: ["inbox.read", "inbox.manage"] }
-    },
-    {
-        // i18n-ignore said in the reader's words by account/api-keys/scope-picker
         title: "Automations",
         scopes: ["automations.use", "automations.secrets", "alerts.topics"],
         app: "automations"
@@ -266,11 +261,11 @@ export const SCOPE_GROUPS: readonly ScopeGroup[] = [
     // i18n-ignore said in the reader's words by account/api-keys/scope-picker
     { title: "Games", scopes: ["arcade.open", "arcade.calls"], app: "arcade" },
     // i18n-ignore said in the reader's words by account/api-keys/scope-picker
-    { title: "Family", scopes: ["family.manage"] },
+    { title: "Account", scopes: ["terminal.control", "family.manage"], app: "account" },
     {
         // i18n-ignore said in the reader's words by account/api-keys/scope-picker
         title: "Administration",
-        scopes: ["users.manage", "settings.manage", "system.manage"],
+        scopes: ["users.manage", "settings.manage", "system.manage", "inbox.read", "inbox.manage"],
         app: "admin"
     }
 ];
@@ -314,7 +309,9 @@ export function scopeLabel(scope: Permission): string {
 
 /** The longer sentence under a scope: the table's, or the one an installed app's manifest gives it. */
 export function scopeHint(scope: Permission): string {
-    return (SCOPE_HINTS as Readonly<Record<string, string>>)[scope] ?? permissionMeta(scope).hint ?? "";
+    return (
+        (SCOPE_HINTS as Readonly<Record<string, string>>)[scope] ?? permissionMeta(scope).hint ?? ""
+    );
 }
 
 /** The area an installed app's own permission is filed under (its name), or null for a built-in one. */

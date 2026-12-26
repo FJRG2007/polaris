@@ -18,10 +18,25 @@ import { RelativeTime } from "@/components/relative-time";
 import { ArrowLeft, Download, Plus, Trash2 } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { VisitorProfile } from "@/lib/analytics-visitor-reads";
-import { editVisitorTraitsAction, getVisitorAction, listMergesAction, unmergeVisitorAction } from "./actions";
+import {
+    editVisitorTraitsAction,
+    getVisitorAction,
+    listMergesAction,
+    unmergeVisitorAction
+} from "./actions";
 import type { MergeEntry } from "@/lib/analytics-visitor-merge";
 import { ClientMark } from "../client-mark";
-import { Button, Card, CardBody, CardHeader, CardTitle, CountryFlag, flagKey, Input, Skeleton } from "@polaris/ui";
+import {
+    Button,
+    Card,
+    CardBody,
+    CardHeader,
+    CardTitle,
+    CountryFlag,
+    flagKey,
+    Input,
+    Skeleton
+} from "@polaris/ui";
 
 /** Profiles opened this session, so going back to one draws it before it is read again. */
 const kept = new Map<string, VisitorProfile>();
@@ -33,14 +48,25 @@ function readTraitValue(raw: string): Trait {
     const text = raw.trim();
     if (text === "true") return true;
     if (text === "false") return false;
-    return text !== "" && Number.isFinite(Number(text)) && String(Number(text)) === text ? Number(text) : raw;
+    return text !== "" && Number.isFinite(Number(text)) && String(Number(text)) === text
+        ? Number(text)
+        : raw;
 }
 
-export function VisitorProfileView({ scope, siteId, visitorId }: { scope: AnalyticsScope; siteId: string; visitorId: string }) {
+export function VisitorProfileView({
+    scope,
+    siteId,
+    visitorId
+}: {
+    scope: AnalyticsScope;
+    siteId: string;
+    visitorId: string;
+}) {
     const t = useTranslations("analytics");
     const key = `${scope}:${siteId}:${visitorId}`;
     const [profile, setProfile] = useState<VisitorProfile | null>(() => kept.get(key) ?? null);
     const [canEdit, setCanEdit] = useState(false);
+    const [canExport, setCanExport] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const site = `scope=${scope}&id=${encodeURIComponent(siteId)}`;
 
@@ -52,6 +78,7 @@ export function VisitorProfileView({ scope, siteId, visitorId }: { scope: Analyt
                 kept.set(key, result.data);
                 setProfile(result.data);
                 setCanEdit(result.canEdit === true);
+                setCanExport(result.canExport === true);
                 setError(null);
             } else if (!kept.has(key)) {
                 setError(result.error ?? t("visitors.failed"));
@@ -80,7 +107,14 @@ export function VisitorProfileView({ scope, siteId, visitorId }: { scope: Analyt
                 <Card>
                     <CardBody className="flex flex-col items-start gap-2">
                         <p className="text-sm text-danger">{error}</p>
-                        <Button size="sm" variant="secondary" onClick={() => { setError(null); load(); }}>
+                        <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => {
+                                setError(null);
+                                load();
+                            }}
+                        >
                             {t("visitors.retry")}
                         </Button>
                     </CardBody>
@@ -93,9 +127,19 @@ export function VisitorProfileView({ scope, siteId, visitorId }: { scope: Analyt
                             <div className="flex min-w-0 flex-col">
                                 {profile ? (
                                     <>
-                                        <h1 className="truncate text-[1.0625rem] font-semibold leading-tight" title={name}>{name}</h1>
+                                        <h1
+                                            className="truncate text-[1.0625rem] font-semibold leading-tight"
+                                            title={name}
+                                        >
+                                            {name}
+                                        </h1>
                                         {profile.email && profile.email !== name ? (
-                                            <span className="truncate text-sm text-muted-foreground" title={profile.email}>{profile.email}</span>
+                                            <span
+                                                className="truncate text-sm text-muted-foreground"
+                                                title={profile.email}
+                                            >
+                                                {profile.email}
+                                            </span>
                                         ) : null}
                                     </>
                                 ) : (
@@ -106,12 +150,17 @@ export function VisitorProfileView({ scope, siteId, visitorId }: { scope: Analyt
                                 )}
                             </div>
                         </div>
-                        <Button asChild size="sm" variant="secondary">
-                            <a href={`/api/analytics/visitors/${visitorId}/export?${site}`} download>
-                                <Download className="size-3.5" aria-hidden />
-                                {t("visitors.export")}
-                            </a>
-                        </Button>
+                        {canExport ? (
+                            <Button asChild size="sm" variant="secondary">
+                                <a
+                                    href={`/api/analytics/visitors/${visitorId}/export?${site}`}
+                                    download
+                                >
+                                    <Download className="size-3.5" aria-hidden />
+                                    {t("visitors.export")}
+                                </a>
+                            </Button>
+                        ) : null}
                     </div>
 
                     <Facts profile={profile} />
@@ -124,7 +173,14 @@ export function VisitorProfileView({ scope, siteId, visitorId }: { scope: Analyt
                             siteId={siteId}
                             onChange={(traits) => {
                                 if (!profile) return;
-                                const next = { ...profile, traits, email: typeof traits.email === "string" ? traits.email : profile.email };
+                                const next = {
+                                    ...profile,
+                                    traits,
+                                    email:
+                                        typeof traits.email === "string"
+                                            ? traits.email
+                                            : profile.email
+                                };
                                 kept.set(key, next);
                                 setProfile(next);
                             }}
@@ -132,7 +188,13 @@ export function VisitorProfileView({ scope, siteId, visitorId }: { scope: Analyt
                         <DevicesCard profile={profile} />
                     </div>
 
-                    <MergesCard scope={scope} siteId={siteId} visitorId={visitorId} canEdit={canEdit} onUndone={load} />
+                    <MergesCard
+                        scope={scope}
+                        siteId={siteId}
+                        visitorId={visitorId}
+                        canEdit={canEdit}
+                        onUndone={load}
+                    />
                     <SessionsCard profile={profile} site={site} />
                     <ActivityCard profile={profile} />
                 </>
@@ -151,14 +213,20 @@ function Facts({ profile }: { profile: VisitorProfile | null }) {
         { label: t("visitors.browsers"), value: profile.browsers },
         {
             label: t("visitors.country"),
-            value: flagKey(profile.country) ? <CountryFlag code={profile.country} /> : t("sessions.unknown")
+            value: flagKey(profile.country) ? (
+                <CountryFlag code={profile.country} />
+            ) : (
+                t("sessions.unknown")
+            )
         }
     ];
     return (
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-3 lg:grid-cols-5">
             {facts.map((fact) => (
                 <div key={fact.label} className="flex min-w-0 flex-col gap-0.5">
-                    <dt className="truncate text-xs text-muted-foreground" title={fact.label}>{fact.label}</dt>
+                    <dt className="truncate text-xs text-muted-foreground" title={fact.label}>
+                        {fact.label}
+                    </dt>
                     <dd className="min-w-0 truncate">{fact.value}</dd>
                 </div>
             ))}
@@ -194,7 +262,13 @@ function TraitsCard({
         onChange(optimistic);
         setBusy(true);
         setFailure(null);
-        const result = await editVisitorTraitsAction({ scopeType: scope, scopeId: siteId, visitorId: profile.id, set, remove });
+        const result = await editVisitorTraitsAction({
+            scopeType: scope,
+            scopeId: siteId,
+            visitorId: profile.id,
+            set,
+            remove
+        });
         setBusy(false);
         if (result.traits) onChange(result.traits);
         else {
@@ -205,7 +279,10 @@ function TraitsCard({
 
     const entries = profile ? Object.entries(profile.traits) : [];
     const draft = name.trim();
-    const noop = draft === "" || value === "" || (profile ? String(profile.traits[draft]) === value.trim() : true);
+    const noop =
+        draft === "" ||
+        value === "" ||
+        (profile ? String(profile.traits[draft]) === value.trim() : true);
 
     return (
         <Card className="min-w-0">
@@ -221,8 +298,18 @@ function TraitsCard({
                     <dl className="flex flex-col divide-y divide-border">
                         {entries.map(([trait, current]) => (
                             <div key={trait} className="flex min-w-0 items-center gap-2 py-1.5">
-                                <dt className="w-2/5 min-w-0 shrink-0 truncate text-sm text-muted-foreground" title={trait}>{trait}</dt>
-                                <dd className="min-w-0 flex-1 truncate text-sm" title={String(current)}>{String(current)}</dd>
+                                <dt
+                                    className="w-2/5 min-w-0 shrink-0 truncate text-sm text-muted-foreground"
+                                    title={trait}
+                                >
+                                    {trait}
+                                </dt>
+                                <dd
+                                    className="min-w-0 flex-1 truncate text-sm"
+                                    title={String(current)}
+                                >
+                                    {String(current)}
+                                </dd>
                                 {canEdit ? (
                                     <Button
                                         size="icon"
@@ -265,7 +352,13 @@ function TraitsCard({
                             maxLength={500}
                             className="min-w-0 flex-1 basis-32"
                         />
-                        <Button type="submit" size="sm" variant="secondary" disabled={noop || busy} aria-disabled={noop || busy}>
+                        <Button
+                            type="submit"
+                            size="sm"
+                            variant="secondary"
+                            disabled={noop || busy}
+                            aria-disabled={noop || busy}
+                        >
                             <Plus className="size-3.5" aria-hidden />
                             {t("visitors.addTrait")}
                         </Button>
@@ -293,16 +386,35 @@ function DevicesCard({ profile }: { profile: VisitorProfile | null }) {
                     <ul className="flex flex-col divide-y divide-border">
                         {profile.devices.map((device, index) => {
                             const hardware = [device.brand, device.model].filter(Boolean).join(" ");
-                            const label = t("recent.clientOn", { browser: device.browser, os: device.os });
+                            const label = t("recent.clientOn", {
+                                browser: device.browser,
+                                os: device.os
+                            });
                             return (
-                                <li key={index} className="flex min-w-0 items-center gap-3 py-1.5 text-sm">
+                                <li
+                                    key={index}
+                                    className="flex min-w-0 items-center gap-3 py-1.5 text-sm"
+                                >
                                     <ClientMark type="browser" value={device.browser} />
                                     <span className="flex min-w-0 flex-1 flex-col">
-                                        <span className="truncate" title={label}>{label}</span>
-                                        {hardware ? <span className="truncate text-xs text-muted-foreground" title={hardware}>{hardware}</span> : null}
+                                        <span className="truncate" title={label}>
+                                            {label}
+                                        </span>
+                                        {hardware ? (
+                                            <span
+                                                className="truncate text-xs text-muted-foreground"
+                                                title={hardware}
+                                            >
+                                                {hardware}
+                                            </span>
+                                        ) : null}
                                     </span>
-                                    <span className="shrink-0 text-xs text-muted-foreground">{t("visitors.visitsCount", { count: device.sessions })}</span>
-                                    <span className="w-24 shrink-0 text-end text-xs text-muted-foreground"><RelativeTime iso={device.lastSeen} /></span>
+                                    <span className="shrink-0 text-xs text-muted-foreground">
+                                        {t("visitors.visitsCount", { count: device.sessions })}
+                                    </span>
+                                    <span className="w-24 shrink-0 text-end text-xs text-muted-foreground">
+                                        <RelativeTime iso={device.lastSeen} />
+                                    </span>
                                 </li>
                             );
                         })}
@@ -334,17 +446,37 @@ function SessionsCard({ profile, site }: { profile: VisitorProfile | null; site:
                                     prefetch={false}
                                     className="flex min-w-0 items-center gap-3 py-1.5 text-sm hover:bg-muted/40"
                                 >
-                                    <span className="w-28 shrink-0 text-xs text-muted-foreground"><RelativeTime iso={session.startedAt} /></span>
+                                    <span className="w-28 shrink-0 text-xs text-muted-foreground">
+                                        <RelativeTime iso={session.startedAt} />
+                                    </span>
                                     <ClientMark type="browser" value={session.browser} />
-                                    <span className="min-w-0 flex-1 truncate">{t("recent.clientOn", { browser: session.browser, os: session.os })}</span>
-                                    <span className="hidden min-w-0 max-w-40 truncate text-xs text-muted-foreground sm:block">{session.referrerSource ?? t("recent.direct")}</span>
+                                    <span className="min-w-0 flex-1 truncate">
+                                        {t("recent.clientOn", {
+                                            browser: session.browser,
+                                            os: session.os
+                                        })}
+                                    </span>
+                                    <span className="hidden min-w-0 max-w-40 truncate text-xs text-muted-foreground sm:block">
+                                        {session.referrerSource ?? t("recent.direct")}
+                                    </span>
                                     {session.city || session.region ? (
-                                        <span className="hidden min-w-0 max-w-32 truncate text-xs text-muted-foreground md:block" title={[session.city, session.region].filter(Boolean).join(", ")}>
-                                            {[session.city, session.region].filter(Boolean).join(", ")}
+                                        <span
+                                            className="hidden min-w-0 max-w-32 truncate text-xs text-muted-foreground md:block"
+                                            title={[session.city, session.region]
+                                                .filter(Boolean)
+                                                .join(", ")}
+                                        >
+                                            {[session.city, session.region]
+                                                .filter(Boolean)
+                                                .join(", ")}
                                         </span>
                                     ) : null}
-                                    {flagKey(session.country) ? <CountryFlag code={session.country} /> : null}
-                                    <span className="w-16 shrink-0 text-end text-xs text-muted-foreground">{t("recent.pagesShort", { count: session.views })}</span>
+                                    {flagKey(session.country) ? (
+                                        <CountryFlag code={session.country} />
+                                    ) : null}
+                                    <span className="w-16 shrink-0 text-end text-xs text-muted-foreground">
+                                        {t("recent.pagesShort", { count: session.views })}
+                                    </span>
                                 </Link>
                             </li>
                         ))}
@@ -370,12 +502,27 @@ function ActivityCard({ profile }: { profile: VisitorProfile | null }) {
                 ) : (
                     <ul className="flex flex-col divide-y divide-border">
                         {profile.events.map((event, index) => (
-                            <li key={index} className="flex min-w-0 items-center gap-3 py-1.5 text-sm">
-                                <span className="w-28 shrink-0 text-xs text-muted-foreground"><RelativeTime iso={event.at} /></span>
-                                <span className="min-w-0 flex-1 truncate" title={event.name ?? event.path}>
+                            <li
+                                key={index}
+                                className="flex min-w-0 items-center gap-3 py-1.5 text-sm"
+                            >
+                                <span className="w-28 shrink-0 text-xs text-muted-foreground">
+                                    <RelativeTime iso={event.at} />
+                                </span>
+                                <span
+                                    className="min-w-0 flex-1 truncate"
+                                    title={event.name ?? event.path}
+                                >
                                     {event.kind === "event" ? (event.name ?? "") : event.path}
                                 </span>
-                                {event.kind === "event" ? <span className="truncate text-xs text-muted-foreground" title={event.path}>{event.path}</span> : null}
+                                {event.kind === "event" ? (
+                                    <span
+                                        className="truncate text-xs text-muted-foreground"
+                                        title={event.path}
+                                    >
+                                        {event.path}
+                                    </span>
+                                ) : null}
                             </li>
                         ))}
                     </ul>
@@ -405,7 +552,9 @@ function MergesCard({
     const [failure, setFailure] = useState<string | null>(null);
 
     const read = useCallback(() => {
-        void listMergesAction({ scopeType: scope, scopeId: siteId, visitorId }).then((result) => setMerges(result.merges ?? []));
+        void listMergesAction({ scopeType: scope, scopeId: siteId, visitorId }).then((result) =>
+            setMerges(result.merges ?? [])
+        );
     }, [scope, siteId, visitorId]);
     useEffect(read, [read]);
 
@@ -415,7 +564,11 @@ function MergesCard({
         if (busy) return;
         setBusy(id);
         setFailure(null);
-        const result = await unmergeVisitorAction({ scopeType: scope, scopeId: siteId, mergeId: id }).catch(() => ({ error: t("visitors.unmergeFailed") }));
+        const result = await unmergeVisitorAction({
+            scopeType: scope,
+            scopeId: siteId,
+            mergeId: id
+        }).catch(() => ({ error: t("visitors.unmergeFailed") }));
         setBusy(null);
         if ("error" in result && result.error) {
             setFailure(result.error);
@@ -433,7 +586,10 @@ function MergesCard({
             <CardBody className="pt-0">
                 <ul className="flex flex-col divide-y divide-border">
                     {merges.map((entry) => (
-                        <li key={entry.id} className="flex min-w-0 flex-wrap items-center gap-3 py-1.5 text-sm">
+                        <li
+                            key={entry.id}
+                            className="flex min-w-0 flex-wrap items-center gap-3 py-1.5 text-sm"
+                        >
                             <span className="min-w-0 flex-1 basis-40 truncate" title={entry.label}>
                                 {entry.label}
                             </span>
@@ -441,8 +597,16 @@ function MergesCard({
                                 <RelativeTime iso={entry.at} />
                             </span>
                             {canEdit ? (
-                                <Button type="button" size="sm" variant="secondary" aria-disabled={busy !== null} onClick={() => void undo(entry.id)}>
-                                    {busy === entry.id ? t("visitors.unmerging") : t("visitors.unmerge")}
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="secondary"
+                                    aria-disabled={busy !== null}
+                                    onClick={() => void undo(entry.id)}
+                                >
+                                    {busy === entry.id
+                                        ? t("visitors.unmerging")
+                                        : t("visitors.unmerge")}
                                 </Button>
                             ) : null}
                         </li>

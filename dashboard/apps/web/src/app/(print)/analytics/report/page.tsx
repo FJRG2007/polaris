@@ -39,14 +39,14 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function AnalyticsReportPage({
     searchParams
 }: {
-    searchParams: Promise<Record<string, string | string[] | undefined>>
+    searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
     const { user } = await requireAnalyticsReader();
     const query = querySchema.safeParse(await searchParams);
     if (!query.success) notFound();
     const isOperator = await userHasManage(user, "system.manage");
     const access = await siteAccess(user.id, isOperator, query.data.scopeType, query.data.scopeId);
-    if (!access) notFound();
+    if (!access?.canExport) notFound();
     const filters = core.parseVisitFilters(query.data.filters);
     const [view, display] = await Promise.all([
         readAnalytics(access.site, query.data.range, Date.now(), filters),

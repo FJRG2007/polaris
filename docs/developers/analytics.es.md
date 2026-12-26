@@ -299,7 +299,9 @@ Por sitio, en **Ajustes**:
   visita, en CSV: `at, visit, kind, event, path, url, properties, visitor,
   browser, os, device, country, language, screen, channel, referrer, campaign,
   medium`. Hasta 500.000 filas por exportación. Requiere una cuenta con sesión
-  iniciada y acceso al sitio; no es una API pública.
+  iniciada y acceso al sitio; no es una API pública. Una cuenta que un
+  administrador limitó a ver este sitio, sin la función de exportar, lo ve en
+  Analytics pero no puede exportarlo ni imprimir su informe.
 - **Borrar datos** - elimina todas las visitas, eventos y totales diarios. Los
   ajustes y los informes guardados se mantienen.
 

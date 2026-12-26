@@ -40,7 +40,10 @@ export interface GroupMemberInfo {
 export async function markPrincipalsMoved(userIds: readonly string[]): Promise<void> {
     const ids = [...new Set(userIds.filter((id) => id))];
     if (ids.length === 0) return;
-    await prisma.user.updateMany({ where: { id: { in: ids } }, data: { principalsMovedAt: new Date() } });
+    await prisma.user.updateMany({
+        where: { id: { in: ids } },
+        data: { principalsMovedAt: new Date() }
+    });
 }
 
 /** Create a group. Throws if the name is already taken. */
@@ -57,8 +60,15 @@ export async function createGroup(name: string, description?: string): Promise<{
 export async function deleteGroup(id: string): Promise<void> {
     // Read the members before the cascade takes them: after the delete there is
     // nothing left to say whose membership just changed.
-    const members = await prisma.groupMember.findMany({ where: { groupId: id }, select: { userId: true } });
+    const members = await prisma.groupMember.findMany({
+        where: { groupId: id },
+        select: { userId: true }
+    });
     const removed = await prisma.group.deleteMany({ where: { id, isSystem: false } });
+    if (removed.count > 0)
+        await prisma.resourceScope.deleteMany({
+            where: { principalType: "group", principalId: id }
+        });
     if (removed.count > 0) await markPrincipalsMoved(members.map((member) => member.userId));
 }
 
@@ -66,7 +76,13 @@ export async function deleteGroup(id: string): Promise<void> {
 export async function listGroups(): Promise<GroupSummary[]> {
     const rows = await prisma.group.findMany({
         orderBy: { name: "asc" },
-        select: { id: true, name: true, description: true, isSystem: true, _count: { select: { members: true } } }
+        select: {
+            id: true,
+            name: true,
+            description: true,
+            isSystem: true,
+            _count: { select: { members: true } }
+        }
     });
     return rows.map((row) => ({
         id: row.id,
@@ -78,9 +94,12 @@ export async function listGroups(): Promise<GroupSummary[]> {
 }
 
 /** A group with its resolved members, or null if it does not exist. */
-export async function getGroupWithMembers(
-    id: string
-): Promise<{ id: string; name: string; description: string | null; members: GroupMemberInfo[] } | null> {
+export async function getGroupWithMembers(id: string): Promise<{
+    id: string;
+    name: string;
+    description: string | null;
+    members: GroupMemberInfo[];
+} | null> {
     const group = await prisma.group.findUnique({
         where: { id },
         select: {
@@ -117,6 +136,9 @@ export async function removeGroupMember(groupId: string, userId: string): Promis
 
 /** The ids of every group a user belongs to (used to resolve group-scoped grants). */
 export async function getUserGroupIds(userId: string): Promise<string[]> {
-    const rows = await prisma.groupMember.findMany({ where: { userId }, select: { groupId: true } });
+    const rows = await prisma.groupMember.findMany({
+        where: { userId },
+        select: { groupId: true }
+    });
     return rows.map((row) => row.groupId);
 }

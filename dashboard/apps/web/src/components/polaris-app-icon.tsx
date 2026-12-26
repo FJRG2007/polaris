@@ -24,11 +24,12 @@ import { POLARIS_APPS } from "@/lib/apps";
 import { initialsInk, tintFor } from "@polaris/core";
 import { AppLogo, cn, hasAppLogo } from "@polaris/ui";
 
-const REGISTRY = new Map(POLARIS_APPS.map((app) => [app.id, app]));
+/** Asked each time: the published catalog's apps join the registry at runtime. */
+const registered = (appId: string) => POLARIS_APPS.find((app) => app.id === appId);
 
 /** Whether this id names a Polaris app the icon can draw as itself. */
 export function isPolarisApp(appId: string): boolean {
-    return hasAppLogo(appId) || REGISTRY.has(appId);
+    return hasAppLogo(appId) || registered(appId) !== undefined;
 }
 
 export function PolarisAppIcon({
@@ -49,7 +50,7 @@ export function PolarisAppIcon({
         return <AppLogo appId={appId} size={size} className={cn("shrink-0", className)} />;
     }
 
-    const entry = appId ? REGISTRY.get(appId) : undefined;
+    const entry = appId ? registered(appId) : undefined;
     const initial = label?.trim().charAt(0).toUpperCase();
     if (!entry && !initial) return null;
 
