@@ -2850,9 +2850,9 @@
             "number": "Su lectura como número",
             "online": "Si responde",
             "battery": "Su batería",
-            "tankFull": "Depósito de agua",
+            "tankFull": "Depósito agua",
             "filterReminder": "Limpieza del filtro",
-            "binFull": "Cajón de residuos",
+            "binFull": "Cajón basura",
             "litterLow": "Nivel de arena",
             "fault": "Averías",
             "status": "Lo que está haciendo"
@@ -2864,7 +2864,7 @@
             },
             "filterReminder": {
                 "yes": "Hay que limpiar el filtro",
-                "no": "Filtro en buen estado"
+                "no": "Filtro correcto"
             },
             "binFull": {
                 "yes": "Cajón lleno",

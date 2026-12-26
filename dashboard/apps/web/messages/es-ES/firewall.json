@@ -738,7 +738,7 @@
         "restore": "Restaurar",
         "restoreNamed": "Restaurar {name}",
         "showDismissed": "{count, plural, one {# descartado} other {# descartados}} - mostrar",
-        "hideDismissed": "Ocultar descartados"
+        "hideDismissed": "Ocultar ignorados"
     },
     "decide": {
         "title": "Decidir sobre esta dirección",

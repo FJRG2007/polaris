@@ -89,7 +89,7 @@ export const INSTALL_SCOPED_MODELS = [
     "placeLabel",
     "cameraSet",
     "placePanel",
-    "placeSceneActivation",
+    "placeSceneTv",
     "camera",
     "homePerson",
     "place",
