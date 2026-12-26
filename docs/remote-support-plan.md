@@ -1,10 +1,11 @@
 # Remote support in Polaris - research and phased plan
 
 Status: P0 (wire format and end-to-end encryption) and P1 (server side) are
-built. A slice of P2 and P4 (consent, always-visible indicator and Stop,
-control) shipped through a different entry point than planned below: Chat,
-controlling a screen shared in a call, rather than the app's own "Get help"
-code-entry screen - see "Implementation notes" at the end. Written 2026-12-13
+built. Most of P2-P4 (consent, always-visible indicator and Stop, view and
+Windows-only control) are built too, through two entry points: Chat,
+controlling a screen shared in a call, and the app's own code/invite flow -
+Polaris desktop's "Get help", the web app's "Help someone", and guests with no
+account - see "Implementation notes" at the end. Written 2026-12-13
 against `main` (7ed7094b7b75). Every path below is on main.
 
 Projects studied are referred to by label (G1, R1, M1...). Repo rule: no
@@ -541,7 +542,8 @@ helper, end). A Polaris without it answers 404, which the app says in words.
   `keyframe` when it loses one.
 - **Origin binding.** The host binds the address the desktop app was set up
   with. A viewer reaching the same Polaris under another address fails the
-  confirmation; P3 has to settle how both ends agree on it.
+  confirmation; section 13's Binding note settles this for P3 with a value
+  the instance derives from its own secret, used here too.
 
 ## 13. Implementation notes (P3, P4, invites and guests)
 
