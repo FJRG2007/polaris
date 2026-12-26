@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { UserAccessView } from "@/app/(app)/admin/users/[id]/access-view";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
+vi.mock("@/components/access-limits", () => ({ AccessLimits: () => null }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 vi.mock("@/app/(app)/admin/users/actions", () => ({ setUserRoleAction: vi.fn() }));

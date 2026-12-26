@@ -29,7 +29,12 @@ async function reach(
     const words = await getTranslations("analytics");
     const scope = scopeSchema.safeParse(input);
     if (!scope.success) return { error: words("errors.notMeasured") };
-    const access = await siteAccess(user.id, await userHasManage(user, "system.manage"), scope.data.scopeType, scope.data.scopeId);
+    const access = await siteAccess(
+        user.id,
+        await userHasManage(user, "system.manage"),
+        scope.data.scopeType,
+        scope.data.scopeId
+    );
     if (!access) return { error: words("errors.notYoursToSee") };
     if (!allows(access.level, needed)) return { error: words("errors.notYoursToChange") };
     return { access, userId: user.id };
@@ -52,14 +57,24 @@ export async function listVisitorsAction(input: {
     if ("error" in reached) return reached;
     const parsed = listSchema.safeParse(input);
     if (!parsed.success) return { error: (await getTranslations("analytics"))("visitors.failed") };
-    return { data: { ...(await reads.listVisitors(reached.access.site.id, parsed.data)), canEdit: allows(reached.access.level, "edit") } };
+    return {
+        data: {
+            ...(await reads.listVisitors(reached.access.site.id, parsed.data)),
+            canEdit: allows(reached.access.level, "edit")
+        }
+    };
 }
 
 export async function getVisitorAction(input: {
     scopeType: string;
     scopeId: string;
     visitorId: string;
-}): Promise<{ data?: reads.VisitorProfile; error?: string; canEdit?: boolean }> {
+}): Promise<{
+    data?: reads.VisitorProfile;
+    error?: string;
+    canEdit?: boolean;
+    canExport?: boolean;
+}> {
     const reached = await reach(input, "view");
     if ("error" in reached) return reached;
     const id = z.string().uuid().safeParse(input.visitorId);
@@ -67,13 +82,20 @@ export async function getVisitorAction(input: {
     if (!id.success) return { error: words("visitors.missing") };
     const profile = await reads.readVisitor(reached.access.site.id, id.data);
     if (!profile) return { error: words("visitors.missing") };
-    return { data: profile, canEdit: allows(reached.access.level, "edit") };
+    return {
+        data: profile,
+        canEdit: allows(reached.access.level, "edit"),
+        canExport: reached.access.canExport
+    };
 }
 
 const editSchema = z.object({
     visitorId: z.string().uuid(),
     set: z
-        .record(z.string().trim().min(1).max(60), z.union([z.string().max(PROP_STRING_MAX), z.number().finite(), z.boolean()]))
+        .record(
+            z.string().trim().min(1).max(60),
+            z.union([z.string().max(PROP_STRING_MAX), z.number().finite(), z.boolean()])
+        )
         .refine((traits) => Object.keys(traits).length <= PROPS_MAX),
     remove: z.array(z.string().max(60)).max(PROPS_MAX)
 });
@@ -90,7 +112,11 @@ export async function editVisitorTraitsAction(input: {
     const words = await getTranslations("analytics");
     const parsed = editSchema.safeParse(input);
     if (!parsed.success) return { error: words("visitors.invalidTraits") };
-    const traits = await reads.editVisitorTraits(reached.access.site.id, parsed.data.visitorId, parsed.data);
+    const traits = await reads.editVisitorTraits(
+        reached.access.site.id,
+        parsed.data.visitorId,
+        parsed.data
+    );
     if (!traits) return { error: words("visitors.missing") };
     await recordAudit({
         actorId: reached.userId,
@@ -118,7 +144,12 @@ export async function mergeVisitorsAction(input: {
     const words = await getTranslations("analytics");
     const parsed = mergeSchema.safeParse(input);
     if (!parsed.success) return { error: words("visitors.mergeInvalid") };
-    const result = await merges.mergeVisitors(reached.access.site.id, parsed.data.keepId, parsed.data.mergeIds, reached.userId);
+    const result = await merges.mergeVisitors(
+        reached.access.site.id,
+        parsed.data.keepId,
+        parsed.data.mergeIds,
+        reached.userId
+    );
     if ("refused" in result) return { error: words(`visitors.mergeRefused.${result.refused}`) };
     await recordAudit({
         actorId: reached.userId,

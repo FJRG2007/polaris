@@ -249,6 +249,18 @@ export async function requireMayShare(
                       select: { scopeType: true, scopeId: true }
                   })
                 : null;
+            // Somebody limited in Analytics passes on only what they manage there.
+            const { scopeFor } = await import("@polaris/auth");
+            const limit = user.isAdmin ? null : await scopeFor(user.id, "analytics");
+            if (limit) {
+                const key = !record
+                    ? `application:${subjectId}`
+                    : record.scopeType === "polaris"
+                      ? "polaris"
+                      : `${record.scopeType}:${record.scopeId}`;
+                if (!limit.get(key)?.has("manage")) throw new GrantError("You cannot share that");
+                return;
+            }
             // Polaris's own traffic is handed out by an operator only.
             if (record?.scopeType === "polaris") {
                 const { userHasManage } = await import("@/lib/session");
