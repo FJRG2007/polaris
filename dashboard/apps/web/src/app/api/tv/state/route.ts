@@ -19,6 +19,9 @@
  * `weather` is the weather outside the account's home, or null when no installed
  * app knows it. A TV older than either ignores it.
  *
+ * `house` says whether Places has anything this account may see (`/api/tv/house`),
+ * null when it could not be told in time.
+ *
  * `account` carries a `firstName` for the home greeting and the account's
  * `locale`, both null when there is none (lib/tv/account).
  */
@@ -31,6 +34,7 @@ import { withKeyUsage } from "@/lib/api-usage/recorder";
 import { actingUser } from "@/lib/mcp/acting-user";
 import { appOutsideWeather } from "@/lib/app-extensions/registry";
 import { seasonCalendar, seasonsAllowed } from "@/lib/seasonal-service";
+import { tvHouse } from "@/lib/tv/house";
 import * as updates from "@/lib/tv/update-requests";
 import type { OutsideWeather } from "@/lib/app-extensions/types";
 import * as preferences from "@/lib/tv/preferences";
@@ -57,6 +61,24 @@ function reportedVersion(request: Request): updates.TvVersion | null {
 
 /** The longest a poll waits for the weather; the TV asks again in minutes. */
 const WEATHER_MS = 2_500;
+
+/** Whether this TV has a house to show, so it offers the way in only then.
+ *  Null when it could not be told in time: the TV keeps what it knew. */
+async function houseFor(tv: { userId: string; keyId: string }): Promise<boolean | null> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+        const late = new Promise<null>((resolve) => {
+            timer = setTimeout(() => resolve(null), WEATHER_MS);
+        });
+        const asked = tvHouse(tv, true).then((house) => house !== null);
+        return await Promise.race([asked, late]);
+    } catch (caught) {
+        console.error("polaris: a TV was answered without the house:", caught);
+        return null;
+    } finally {
+        clearTimeout(timer);
+    }
+}
 
 /** The weather outside, never at the cost of the rest of the answer. */
 async function weatherFor(userId: string): Promise<OutsideWeather | null> {
@@ -88,7 +110,8 @@ export const GET = withKeyUsage(async (request: Request): Promise<Response> => {
     const catalog = picks.reportedCatalog(request);
     if (catalog) await picks.noteTvCatalog(caller.keyId, caller.userId, catalog);
     const unreadWhere = { userId: caller.userId, readAt: null };
-    const [user, unread, alerts, updateRequest, desired, weather, calendar] = await Promise.all([
+    const [user, unread, alerts, updateRequest, desired, weather, calendar, house] =
+        await Promise.all([
         prisma.user.findUnique({
             where: { id: caller.userId },
             select: { name: true, firstName: true, locale: true }
@@ -100,7 +123,8 @@ export const GET = withKeyUsage(async (request: Request): Promise<Response> => {
         updates.pendingTvUpdate(caller.keyId),
         preferences.desiredFor(caller.keyId),
         weatherFor(caller.userId),
-        seasonsAllowed().then((allowed) => (allowed ? seasonCalendar() : null))
+        seasonsAllowed().then((allowed) => (allowed ? seasonCalendar() : null)),
+        houseFor(caller)
     ]);
     if (!user) return new Response(null, { status: 401 });
     return Response.json(
@@ -112,7 +136,8 @@ export const GET = withKeyUsage(async (request: Request): Promise<Response> => {
             updateRequest,
             desired,
             weather,
-            season: { calendar }
+            season: { calendar },
+            house
         },
         { headers: { "cache-control": "no-store" } }
     );

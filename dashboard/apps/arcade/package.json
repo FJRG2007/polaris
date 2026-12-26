@@ -81,6 +81,9 @@
                 "category": "games",
                 "permission": "arcade.open",
                 "after": "telemetry",
+                "scopes": [
+                    "games"
+                ],
                 "description": {
                     "en-US": "Play on your own, or together from a call",
                     "es-ES": "Juega solo o con otros desde una llamada"
@@ -104,7 +107,9 @@
             "auditTypes": [],
             "settingsAt": null,
             "userSettingsAt": null,
-            "apiRoutes": [],
+            "apiRoutes": [
+                "/api/arcade"
+            ],
             "provides": {
                 "overviewCards": [],
                 "deckActions": [],
