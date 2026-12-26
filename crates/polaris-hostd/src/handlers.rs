@@ -304,6 +304,7 @@ pub fn dispatch<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Respo
         ("GET", "/v1/host/legs") => host_legs_read(),
         ("POST", "/v1/host/legs") => host_legs_apply(state, req, body),
         ("POST", "/v1/host/legs/probe") => host_legs_probe(req, body),
+        ("POST", "/v1/host/legs/neighbors") => host_legs_neighbors(req, body),
         ("GET", "/v1/ups") => ups_list(),
         ("POST", "/v1/ups/snmp") => ups_snmp(req, body),
         ("POST", "/v1/ups/snmp/set") => ups_snmp_set(req, body),
@@ -1505,6 +1506,22 @@ fn host_legs_probe<R: Read>(req: &Request, body: &mut R) -> Response {
     };
     match crate::legs::probe(&request) {
         Ok(answers) => Response::json(200, "OK", &serde_json::json!({ "answers": answers })),
+        Err(msg) => Response::text(422, "Unprocessable Entity", &msg),
+    }
+}
+
+/// Tell the legs the hardware address of devices that miss broadcast ARP.
+fn host_legs_neighbors<R: Read>(req: &Request, body: &mut R) -> Response {
+    let raw = match read_control_body(req, body) {
+        Ok(b) => b,
+        Err(resp) => return resp,
+    };
+    let request: crate::legs::NeighborsRequest = match serde_json::from_slice(&raw) {
+        Ok(r) => r,
+        Err(_) => return Response::bad_request("invalid neighbors request"),
+    };
+    match crate::legs::set_neighbors(&request.neighbors) {
+        Ok(set) => Response::json(200, "OK", &serde_json::json!({ "set": set })),
         Err(msg) => Response::text(422, "Unprocessable Entity", &msg),
     }
 }
