@@ -2556,6 +2556,22 @@
                 "num_9": "9",
                 "assistant": "Asistente"
             },
+            "nowPlaying": {
+                "title": "Reproduciendo",
+                "untitled": "Sin título",
+                "playing": "En curso",
+                "paused": "En pausa",
+                "buffering": "Cargando",
+                "play": "Iniciar",
+                "pause": "Pausar",
+                "back": "Atrás 10 segundos",
+                "forward": "Avanzar 10 segundos",
+                "stop": "Detener",
+                "position": "Posición",
+                "gone": "Eso ya no se está reproduciendo en la tele.",
+                "failed": "No se pudo contactar con la tele. Vuelve a intentarlo.",
+                "lost": "Sin conexión. Reintentando."
+            },
             "openRemote": "Abrir mando",
             "back": "Ir a dispositivos",
             "power": "Energía",

@@ -151,4 +151,8 @@
     <string name="clock_format_system">Sistema</string>
     <string name="clock_format_12">12 horas</string>
     <string name="clock_format_24">24 horas</string>
+    <string name="now_playing_row">Reproduciendo</string>
+    <string name="now_playing_about">Ve y controla desde tu Polaris lo que se reproduce</string>
+    <string name="now_playing_needs_access">Pulsa para dar acceso a las notificaciones a Polaris TV</string>
+    <string name="now_playing_no_screen">Esta tele no tiene pantalla para el acceso a las notificaciones. En Polaris Desktop, vuelve a instalar Polaris TV en esta tele y haz que sea el sistema de la tele.</string>
 </resources>
