@@ -106,7 +106,8 @@
             "package": "Caja o bolsa",
             "person": "Alguien",
             "tamper": "Cámara manipulada",
-            "vehicle": "Un vehículo"
+            "vehicle": "Un vehículo",
+            "certificate": "Certificado nuevo aceptado"
         }
     },
     "detectors": {
@@ -773,6 +774,7 @@
         "roomGone": "Sala inexistente",
         "roomElsewhere": "Esa sala es de otro sitio",
         "ownPrivacy": "Esta cámara tiene su modo privado",
+        "noPosition": "La cámara no tiene esa posición",
         "presetRefused": "La cámara no guardó esa posición",
         "setGone": "Ese grupo ya no existe",
         "setElsewhere": "Una cámara del grupo es de otro sitio",
@@ -1594,7 +1596,8 @@
             "package": "Paquetes",
             "motion": "Movimiento",
             "tamper": "Manipulación",
-            "offline": "Cámaras sin respuesta"
+            "offline": "Cámaras sin respuesta",
+            "certificate": "Certificados"
         },
         "momentTitle": "{what} - {camera}, {at}",
         "what": "Qué pasó",
@@ -2831,7 +2834,8 @@
             "wait": "Esperar a un aparato",
             "notify": "Avisarme",
             "run": "Lanzar automatización",
-            "privacy": "Privacidad"
+            "privacy": "Privacidad",
+            "move": "Girar cámara"
         },
         "compare": {
             "gt": "Más de",
@@ -2883,7 +2887,9 @@
             "triggeredBy": "Lanzada por {count, plural, one {el disparador} other {los disparadores}} {numbers}",
             "everywhere": "todo el lugar",
             "kindsInPlace": "{kinds} en {place}",
-            "except": "{set}, salvo {count, plural, one {uno} other {#}}"
+            "except": "{set}, salvo {count, plural, one {uno} other {#}}",
+            "move": "Girar {camera} a {position}",
+            "aCamera": "una cámara"
         },
         "cause": {
             "automation": "La lanzó {name}",
@@ -2937,7 +2943,8 @@
             "automationGone": "Esa automatización ya no está.",
             "automationOff": "Esa automatización está apagada, así que no se lanzó.",
             "automationHeld": "Esa automatización no se lanzó: se ejecutó demasiadas veces en los últimos minutos, o este paso ya la había lanzado.",
-            "toggleUnknown": "No se sabía su estado, así que no había nada que cambiar."
+            "toggleUnknown": "No se sabía su estado, así que no había nada que cambiar.",
+            "moveFailed": "La cámara no giró."
         },
         "errors": {
             "placeGone": "Esa sala, planta o etiqueta ya no está.",
@@ -2987,7 +2994,9 @@
             "triggerGone": "Nombra un disparador que ya no está. Desmárcalo.",
             "allExcluded": "Todo lo de ahí queda fuera.",
             "mirrorNeedsTwo": "Elige al menos dos dispositivos a igualar.",
-            "noTemperatureOff": "Elige una temperatura y un valor."
+            "noTemperatureOff": "Elige una temperatura y un valor.",
+            "moveCamera": "Elige una cámara.",
+            "movePosition": "Elige posición."
         },
         "notice": {
             "title": "Automatización: {name}"
@@ -3235,7 +3244,10 @@
                 "speaker": "{count, plural, one {# altavoz} other {# altavoces}}"
             },
             "key": "Tecla",
-            "app": "App"
+            "app": "App",
+            "moveCamera": "Cámara",
+            "movePosition": "Posición",
+            "chooseCamera": "Elige una cámara"
         },
         "log": {
             "title": "Qué hizo",
@@ -3603,11 +3615,12 @@
         "account": "Usa la clave de la app Tapo, no la de cámara.",
         "locked": "Muchos intentos. Espera {seconds} s.",
         "unsupported": "Este firmware pide un acceso que Polaris aún no conoce.",
-        "certificate": "Respondió otro aparato en esta dirección.",
+        "certificate": "Cambió su certificado de seguridad.",
         "trustAgain": "Confiar en la cámara",
         "unreachable": "La cámara no respondió.",
         "failed": "La cámara rechazó el cambio.",
-        "badTarget": "No es cámara, sala, grupo, zona ni lugar."
+        "badTarget": "No es cámara, sala, grupo, zona ni lugar.",
+        "notMoved": "Cambiada, pero la lente no giró: {names}"
     },
     "cameraSets": {
         "title": "Grupos de cámaras",
@@ -4013,5 +4026,19 @@
             "motion": "Grabada por movimiento",
             "manual": "Grabada a mano"
         }
+    },
+    "positions": {
+        "menu": "Posiciones privacidad",
+        "title": "Posiciones privadas de {name}",
+        "about": "Son las posiciones guardadas en la cámara.",
+        "none": "Guarda una posición en la app de la cámara.",
+        "on": "Al activar privacidad",
+        "off": "Al quitar privacidad",
+        "stay": "Dejarla donde está",
+        "saved": "Posición guardada",
+        "choose": "Elige una posición",
+        "save": "Guardar",
+        "cancel": "Cancelar",
+        "failed": "No se guardaron las posiciones."
     }
 }

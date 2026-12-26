@@ -13,7 +13,7 @@ import { usePlacesT } from "../use-places-t";
 import type { PlacesKey } from "../../../messages";
 import type { CameraView } from "../../lib/cameras";
 import { RECORDING_MODES } from "../../lib/schemas";
-import { Check, MoreHorizontal, Pencil, Power, Shapes, Share2, Trash2 } from "lucide-react";
+import { Check, MoreHorizontal, Move, Pencil, Power, Shapes, Share2, Trash2 } from "lucide-react";
 import {
     Button,
     DropdownMenu,
@@ -30,6 +30,7 @@ import {
 export interface CameraManagement {
     edit: (camera: CameraView) => void;
     drawAreas: (camera: CameraView) => void;
+    positions: (camera: CameraView) => void;
     share: (camera: CameraView) => void;
     remove: (camera: CameraView) => void;
     switchCamera: (
@@ -86,6 +87,12 @@ export function CameraMenu({
                     <Power className="size-4 shrink-0" />
                     {camera.enabled ? t("cameras.switchOff") : t("cameras.switchOn")}
                 </DropdownMenuItem>
+                {camera.ptz || camera.privacyNative ? (
+                    <DropdownMenuItem onSelect={() => manage.positions(camera)}>
+                        <Move className="size-4 shrink-0" />
+                        {t("positions.menu")}
+                    </DropdownMenuItem>
+                ) : null}
                 <DropdownMenuSub>
                     <DropdownMenuSubTrigger>{t("cameras.whatItKeeps")}</DropdownMenuSubTrigger>
                     <DropdownMenuSubContent>

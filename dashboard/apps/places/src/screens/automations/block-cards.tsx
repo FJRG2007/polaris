@@ -10,6 +10,7 @@
  * the server runs, so a problem is said under the field it is about.
  */
 
+import { useCameraPositions } from "../use-camera-positions";
 import { Button, Select, Textarea, cn } from "@polaris/ui";
 import * as flow from "@polaris/ui/automation";
 import { usePlacesT } from "../use-places-t";
@@ -1212,6 +1213,15 @@ export function StepCard({
                     </flow.Field>
                 </>
             )}
+            {step.kind === "move" && (
+                <MoveFields
+                    step={step}
+                    path={path}
+                    cameras={privacyTargets.filter((row) => row.target.startsWith("camera:"))}
+                    disabled={disabled}
+                    onChange={onChange}
+                />
+            )}
             {step.kind === "run" && (
                 <flow.Field
                     label={t("automations.fields.automation")}
@@ -1275,5 +1285,90 @@ function HeldFor<T extends { forMinutes?: number }>({
                 onChange((Number.isNaN(minutes) ? rest : { ...rest, forMinutes: minutes }) as T);
             }}
         />
+    );
+}
+
+/** Which camera a move step turns, and to which of the positions saved on it.
+ *  The positions are asked of the camera once it is chosen. */
+function MoveFields({
+    step,
+    path,
+    cameras,
+    disabled,
+    onChange
+}: {
+    step: Extract<auto.Step, { kind: "move" }>;
+    path: (string | number)[];
+    cameras: readonly { target: string; label: string }[];
+    disabled: boolean;
+    onChange: (step: auto.Step) => void;
+}) {
+    const t = usePlacesT();
+    const positions = useCameraPositions(step.cameraId);
+    const saved = positions ?? [];
+    return (
+        <>
+            <flow.Field
+                label={t("automations.fields.moveCamera")}
+                path={[...path, "cameraId"]}
+                required
+            >
+                {(id, invalid) => (
+                    <Select
+                        id={id}
+                        value={step.cameraId}
+                        disabled={disabled}
+                        placeholder={t("automations.fields.chooseCamera")}
+                        className={invalid ? "border-danger-edge" : undefined}
+                        options={cameras.map((row) => ({
+                            value: row.target.slice("camera:".length),
+                            label: row.label
+                        }))}
+                        onValueChange={(cameraId) =>
+                            onChange({ ...step, cameraId, preset: "", presetName: undefined })
+                        }
+                    />
+                )}
+            </flow.Field>
+            <flow.Field
+                label={t("automations.fields.movePosition")}
+                path={[...path, "preset"]}
+                required
+            >
+                {(id, invalid) =>
+                    step.cameraId && positions?.length === 0 && !step.preset ? (
+                        <p id={id} className="text-xs text-muted-foreground">
+                            {t("positions.none")}
+                        </p>
+                    ) : (
+                        <Select
+                            id={id}
+                            value={step.preset}
+                            disabled={disabled || !step.cameraId || positions === null}
+                            placeholder={t("positions.choose")}
+                            className={invalid ? "border-danger-edge" : undefined}
+                            options={[
+                                ...saved.map((row) => ({ value: row.token, label: row.name })),
+                                ...(step.preset && !saved.some((row) => row.token === step.preset)
+                                    ? [
+                                          {
+                                              value: step.preset,
+                                              label: step.presetName || step.preset
+                                          }
+                                      ]
+                                    : [])
+                            ]}
+                            onValueChange={(preset) =>
+                                onChange({
+                                    ...step,
+                                    preset,
+                                    presetName: saved.find((row) => row.token === preset)?.name
+                                })
+                            }
+                        />
+                    )
+                }
+            </flow.Field>
+        </>
     );
 }

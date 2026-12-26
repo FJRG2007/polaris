@@ -60,6 +60,7 @@ vi.mock("@/lib/tv/preferences", async (original) => ({
         reportedNow: { report: string; choice: string | null }
     ) => void reported.push({ keyId, userId, ...reportedNow })
 }));
+vi.mock("@/lib/tv/house", () => ({ tvHouse: async () => null }));
 vi.mock("@/lib/mcp/acting-user", () => ({ actingUser: async (id: string) => ({ id }) }));
 vi.mock("@/lib/app-extensions/registry", () => ({ appOutsideWeather: async () => weather() }));
 vi.mock("@/lib/seasonal-service", () => ({
@@ -114,7 +115,8 @@ describe("the state a TV reads", () => {
             updateRequest: null,
             desired: null,
             weather: SNOW,
-            season: { calendar: { winter: { enabled: true } } }
+            season: { calendar: { winter: { enabled: true } } },
+            house: false
         });
         expect(counted).toContainEqual({ userId: "user-1", readAt: null });
     });

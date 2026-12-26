@@ -509,6 +509,14 @@ export function describeStep(
             return t("automations.say.run", {
                 name: automationName(step.automationId) ?? t("automations.missingAutomation")
             });
+        case "move": {
+            const camera =
+                lookup.privacy?.(`camera:${step.cameraId}`) ?? t("automations.say.aCamera");
+            return t("automations.say.move", {
+                camera,
+                position: step.presetName || step.preset
+            });
+        }
         case "privacy": {
             const target = lookup.privacy?.(step.target) ?? t("automations.say.someCameras");
             return step.on
@@ -601,6 +609,7 @@ const NOTES = [
     "notifyFailed",
     "privacyFailed",
     "camerasGone",
+    "moveFailed",
     "automationGone",
     "automationOff",
     "automationHeld",
