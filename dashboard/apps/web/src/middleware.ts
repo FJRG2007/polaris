@@ -65,6 +65,7 @@ import {
     refusedLanguage,
     signIpAccess
 } from "@/lib/public-ip-access-token";
+import { TRAIL_COOKIE, TRAIL_GAP_S, followHop, isPageLoad } from "@/lib/redirect-loop";
 
 const PATH_HEADER = "x-polaris-path";
 /** The query of that path, kept apart: readers of the path compare it bare, and
@@ -261,6 +262,8 @@ async function askGate(
     }
 }
 function pass(request: NextRequest): NextResponse {
+    const hop = pageHop(request);
+    if (hop?.loop) return redirectLoop(request);
     const headers = new Headers(request.headers);
     const read = readWireCookies(request.headers.get("cookie"));
     const transport = cookieTransport(
@@ -293,6 +296,14 @@ function pass(request: NextRequest): NextResponse {
     headers.set("content-security-policy-report-only", policy);
     const response = NextResponse.next({ request: { headers } });
     response.headers.set("Content-Security-Policy-Report-Only", policy);
+    if (hop) {
+        // Readable by the page, which clears it once it has rendered.
+        response.cookies.set(TRAIL_COOKIE, hop.cookie, {
+            sameSite: "lax",
+            path: "/",
+            maxAge: TRAIL_GAP_S
+        });
+    }
     if (minted) {
         const cookie = {
             name: BROWSER_MARK_COOKIE,
@@ -308,6 +319,26 @@ function pass(request: NextRequest): NextResponse {
             response.cookies.set(wire.name, wire.value, wire.options);
     }
     return response;
+}
+
+const FILE_PATHS = /^\/(cli\/|c\/[^/]+\/files\/|p\/[^/]+\/raw$)/;
+
+/** This page load against the loop breaker (lib/redirect-loop), or null when it
+ *  is not one: a script's request, or a browser fetching ahead. */
+function pageHop(request: NextRequest): { loop: boolean; cookie: string } | null {
+    const headers = request.headers;
+    const ahead = `${headers.get("sec-purpose") ?? ""}${headers.get("purpose") ?? ""}`;
+    if (request.method !== "GET" || ahead.includes("prefetch") || !isPageLoad(headers))
+        return null;
+    const { pathname, search } = request.nextUrl;
+    // A file handed over by its own address renders nothing, however often it is
+    // asked for, and is no chain.
+    if (FILE_PATHS.test(pathname)) return null;
+    return followHop(
+        request.cookies.get(TRAIL_COOKIE)?.value,
+        `${pathname}${search}`,
+        Date.now()
+    );
 }
 
 /** A Cookie header's parts, each with the stem of its name ("" for a part with no name). */
@@ -344,17 +375,9 @@ function forwardedCookies(
         .join("; ");
 }
 
-/**
- * The public address without access: no credential, an access link that expired
- * or was revoked, or rules that do not let this client in. Plain, with no app
- * shell: the whole point is that a scan of the address learns nothing about what
- * is here. The person who installed Polaris has the link that opens it.
- */
-function publicIpRefused(
-    acceptLanguage: string | null,
-    variant: "default" | "linkInvalid" = "default"
-): NextResponse {
-    // No account to read a language from: the browser's own first choice of the two shipped.
+/** A message from the auth catalog in the browser's own first choice of the two
+ *  shipped: there is no account to read a language from. */
+function reader(acceptLanguage: string | null) {
     const spanish = refusedLanguage(acceptLanguage) === "es";
     const catalog: unknown = spanish ? esAuth : enAuth;
     const read = (key: string) =>
@@ -366,24 +389,75 @@ function publicIpRefused(
                     catalog
                 ) ?? ""
         );
-    const words =
-        variant === "linkInvalid"
-            ? { title: read("publicIpRefused.linkTitle"), body: read("publicIpRefused.linkBody") }
-            : { title: read("publicIpRefused.title"), body: read("publicIpRefused.body") };
-    const escape = (text: string) =>
-        text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-    const body =
-        `<!DOCTYPE html><html lang="${spanish ? "es" : "en"}"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1"><title>403</title></head>` +
+    return { lang: spanish ? "es" : "en", read };
+}
+
+const escapeHtml = (text: string) =>
+    text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/** A screen with no app shell and no script, answered by the middleware itself. */
+function plainPage(
+    status: number,
+    lang: string,
+    title: string,
+    body: string,
+    links: readonly { href: string; label: string }[] = []
+): NextResponse {
+    const buttons = links
+        .map(
+            (link) =>
+                `<a href="${escapeHtml(link.href)}" style="display:inline-block;margin:0 .5rem .5rem 0;padding:.5rem 1rem;border:1px solid currentColor;border-radius:.5rem;color:inherit;text-decoration:none">${escapeHtml(link.label)}</a>`
+        )
+        .join("");
+    const html =
+        `<!DOCTYPE html><html lang="${lang}"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>${escapeHtml(title)}</title></head>` +
         `<body style="font-family:system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem;line-height:1.5;overflow-wrap:anywhere">` +
-        `<h1 style="font-size:1.25rem">${escape(words.title)}</h1><p>${escape(words.body)}</p></body></html>`;
-    return new NextResponse(body, {
-        status: 403,
+        `<h1 style="font-size:1.25rem">${escapeHtml(title)}</h1><p>${escapeHtml(body)}</p>${buttons}</body></html>`;
+    return new NextResponse(html, {
+        status,
         headers: {
             "content-type": "text/html; charset=utf-8",
             "cache-control": "no-store",
             vary: "Accept-Language"
         }
     });
+}
+
+/**
+ * The public address without access: no credential, an access link that expired
+ * or was revoked, or rules that do not let this client in. The whole point is
+ * that a scan of the address learns nothing about what is here. The person who
+ * installed Polaris has the link that opens it.
+ */
+function publicIpRefused(
+    acceptLanguage: string | null,
+    variant: "default" | "linkInvalid" = "default"
+): NextResponse {
+    const { lang, read } = reader(acceptLanguage);
+    return variant === "linkInvalid"
+        ? plainPage(403, lang, read("publicIpRefused.linkTitle"), read("publicIpRefused.linkBody"))
+        : plainPage(403, lang, read("publicIpRefused.title"), read("publicIpRefused.body"));
+}
+
+/** A chain of redirects, cut: what happened, and a way out of it either way. */
+function redirectLoop(request: NextRequest): NextResponse {
+    const { lang, read } = reader(request.headers.get("accept-language"));
+    const { pathname, search } = request.nextUrl;
+    console.warn(`polaris: cut a redirect loop at ${pathname}`);
+    const response = plainPage(
+        508,
+        lang,
+        read("redirectLoop.title"),
+        read("redirectLoop.body"),
+        [
+            // Clears the session cookies, the usual thing a loop is made of.
+            { href: "/oauth/reset", label: read("redirectLoop.signIn") },
+            // A path of this origin, never read as another host's.
+            { href: `/${pathname.replace(/^\/+/, "")}${search}`, label: read("redirectLoop.retry") }
+        ]
+    );
+    response.cookies.delete(TRAIL_COOKIE);
+    return response;
 }
 
 /**

@@ -60,13 +60,18 @@ const rows = new Map<string, Row>();
 const marks = new Map<string, { browserMark: string | null; machineMark: string | null }>();
 const riskDevices: { userId: string; mark: string; recognition: unknown }[] = [];
 const updates: unknown[] = [];
+/** The network operator each address belongs to, where a test names one. */
+const operators = new Map<string, string>();
+vi.mock("@/lib/ip-location", () => ({
+    locate: async (ip: string) => ({ network: operators.get(ip) ?? null })
+}));
 const prisma = {
     sessionRisk: {
         findUnique: async ({ where }: { where: { sessionId: string } }) =>
             rows.get(where.sessionId) ?? null,
         create: async ({ data }: { data: Row }) => data,
         count: async () => 0,
-        findMany: async () => [],
+        findMany: async () => [...rows.values()],
         update: async ({
             where,
             data
@@ -104,6 +109,7 @@ const prisma = {
         }
     },
     userSecurity: { findUnique: async () => null },
+    session: { findUnique: async () => ({ createdAt: new Date() }) },
     sessionState: {
         findUnique: async ({ where }: { where: { sessionId: string } }) =>
             marks.get(where.sessionId) ?? null
@@ -169,7 +175,7 @@ vi.mock("@/lib/same-origin", () => ({ sameOrigin: () => true }));
 vi.mock("@/lib/request-context", () => ({ clientUserAgentPlatform: async () => request.platform }));
 vi.mock("@/lib/session-risk/extension", () => ({ attestationValid: async () => false }));
 
-const { applyRiskReport, judgeSessionRisk } = await import("../../../src/lib/session-risk/engine");
+const { applyRiskReport, judgeSessionRisk, rescoreStoredSessions, resetComparedNetworksForTests } = await import("../../../src/lib/session-risk/engine");
 const { rotorValue } = await import("../../../src/lib/session-risk/cookies");
 const keys = await import("../../../src/lib/session-risk/keys");
 const route = await import("../../../src/app/api/session/risk/route");
@@ -229,6 +235,141 @@ beforeEach(() => {
     stepUp.asked.length = 0;
     request.cookie = "";
     request.platform = "Windows";
+    operators.clear();
+    resetComparedNetworksForTests();
+});
+
+describe("signals that are no evidence", () => {
+    const codes = () =>
+        (rows.get("session-a")!.reasons as { code: string }[]).map((reason) => reason.code);
+    const seenAt = (ip: string) => [{ ip, at: Date.now() - 60 * 60_000 }];
+
+    it("does not flag a request already in flight when the first rotor was issued", async () => {
+        const risk = row({ rotorIssued: 1 });
+        rows.set("session-a", risk);
+        expect(await judge(risk)).toBeNull();
+        expect(codes()).toEqual([]);
+    });
+
+    it("does not flag a rotor left by another account on the same browser", async () => {
+        request.cookie = `polaris.session_rotor=${rotorValue("session-b", 3)}`;
+        const risk = row({ rotorIssued: 1, rotorSeen: 1, rotorSeenAt: new Date() });
+        rows.set("session-a", risk);
+        expect(await judge(risk)).toBeNull();
+        expect(codes()).toEqual([]);
+    });
+
+    it.each([
+        ["within one /16", "198.51.100.7", "198.51.200.9"],
+        ["within one operator", "203.0.113.7", "198.51.100.9"],
+        ["within one IPv6 allocation", "2001:db8:1::1", "2001:db8:ffff::2"]
+    ])("does not call a move %s another network", async (_name, from, to) => {
+        operators.set("203.0.113.7", "Carrier Fixture");
+        operators.set("198.51.100.9", "Carrier Fixture");
+        const risk = row({ addressTrail: seenAt(from) });
+        rows.set("session-a", risk);
+        expect(await judge(risk, "Windows", to)).toBeNull();
+        expect(codes()).toEqual([]);
+    });
+
+    it("still records a move to another operator", async () => {
+        operators.set("203.0.113.7", "Carrier Fixture");
+        operators.set("198.51.100.9", "Another Fixture");
+        const risk = row({ addressTrail: seenAt("203.0.113.7") });
+        rows.set("session-a", risk);
+        expect(await judge(risk, "Windows", "198.51.100.9")).toBeNull();
+        expect(codes()).toEqual(["network-jump"]);
+    });
+
+    const flagged = (from: string, to: string, overrides: Partial<Row> = {}) =>
+        row({
+            score: 40,
+            level: "elevated",
+            reasons: [
+                { code: "network-jump", weight: 10 },
+                { code: "concurrent-use", weight: 30 }
+            ],
+            addressTrail: [
+                { ip: from, at: Date.now() - 60_000 },
+                { ip: to, at: Date.now() - 30_000 }
+            ],
+            ...overrides
+        });
+
+    it("clears a same-operator move across blocks without waiting for another", async () => {
+        operators.set("203.0.113.7", "Carrier Fixture");
+        operators.set("198.51.100.9", "Carrier Fixture");
+        const risk = flagged("203.0.113.7", "198.51.100.9");
+        rows.set("session-a", risk);
+        expect(await judge(risk, "Windows", "198.51.100.9")).toBeNull();
+        expect(codes()).toEqual([]);
+    });
+
+    it("does not call a carrier flipping between two addresses two places", async () => {
+        operators.set("203.0.113.7", "Carrier Fixture");
+        operators.set("198.51.100.9", "Carrier Fixture");
+        const risk = row({
+            addressTrail: [
+                { ip: "203.0.113.7", at: Date.now() - 60_000 },
+                { ip: "198.51.100.9", at: Date.now() - 30_000 }
+            ]
+        });
+        rows.set("session-a", risk);
+        expect(await judge(risk, "Windows", "203.0.113.7")).toBeNull();
+        expect(codes()).toEqual([]);
+    });
+
+    it.each([
+        ["does not call", 1, ["network-jump"]],
+        ["calls", 0, ["concurrent-use", "network-jump"]]
+    ])("%s Wi-Fi and mobile data alternating two places (token %i)", async (_n, held, expected) => {
+        if (held) request.cookie = `polaris.session_rotor=${rotorValue("session-a", held)}`;
+        const risk = row({
+            rotorIssued: held,
+            rotorSeen: held,
+            rotorSeenAt: held ? new Date() : null,
+            addressTrail: [
+                { ip: "203.0.113.7", at: Date.now() - 60_000 },
+                { ip: "198.51.100.9", at: Date.now() - 30_000 }
+            ]
+        });
+        rows.set("session-a", risk);
+        expect(await judge(risk, "Windows", "203.0.113.7")).toBeNull();
+        expect(codes().sort()).toEqual(expected);
+    });
+
+    it("corrects idle sessions in one sweep, and leaves real moves", async () => {
+        rows.set("session-a", flagged("198.51.100.7", "198.51.200.9"));
+        rows.set("session-b", { ...flagged("203.0.113.7", "198.51.100.9"), sessionId: "session-b" });
+        expect(await rescoreStoredSessions()).toEqual({ corrected: 1 });
+        expect(rows.get("session-a")).toMatchObject({ score: 0, level: "low" });
+        expect(rows.get("session-b")).toMatchObject({ score: 40 });
+    });
+
+    it("re-scores a stored session that was flagged by them", async () => {
+        const risk = row({
+            rotorIssued: 1,
+            rotorSeen: 1,
+            rotorSeenAt: new Date(),
+            score: 30,
+            level: "elevated",
+            stepUpFactor: 0.5,
+            policyReasons: ["elevated-risk"],
+            reasons: [
+                { code: "rotor-missing", weight: 20 },
+                { code: "network-jump", weight: 10 }
+            ],
+            addressTrail: [
+                { ip: "198.51.100.7", at: Date.now() - 60 * 60_000 },
+                { ip: "198.51.200.9", at: Date.now() - 30 * 60_000 }
+            ]
+        });
+        request.cookie = `polaris.session_rotor=${rotorValue("session-a", 1)}`;
+        rows.set("session-a", risk);
+        expect(await judge(risk, "Windows", "198.51.200.9")).toBeNull();
+        expect(rows.get("session-a")).toMatchObject({ score: 0, level: "low", stepUpFactor: 1 });
+        expect(codes()).toEqual([]);
+    });
 });
 
 describe("judgeSessionRisk", () => {
@@ -285,7 +426,7 @@ describe("judgeSessionRisk", () => {
             ],
             addressTrail: [
                 { ip: "10.0.0.1", at: Date.now() - 60_000 },
-                { ip: "10.0.0.2", at: Date.now() - 30_000 }
+                { ip: "10.2.0.2", at: Date.now() - 30_000 }
             ]
         });
         // No rotor cookie on a browser that never showed one (soft), and back to
@@ -388,7 +529,7 @@ describe("judgeSessionRisk", () => {
             ],
             addressTrail: [
                 { ip: "10.0.0.1", at: Date.now() - 60_000 },
-                { ip: "10.0.0.2", at: Date.now() - 30_000 }
+                { ip: "10.2.0.2", at: Date.now() - 30_000 }
             ]
         });
         rows.set("session-a", risk);
@@ -420,7 +561,7 @@ describe("judgeSessionRisk", () => {
             policyReasons: ["new-device", "elevated-risk"],
             addressTrail: [
                 { ip: "10.0.0.1", at: Date.now() - 60_000 },
-                { ip: "10.0.0.2", at: Date.now() - 30_000 }
+                { ip: "10.2.0.2", at: Date.now() - 30_000 }
             ]
         });
         rows.set("session-a", risk);

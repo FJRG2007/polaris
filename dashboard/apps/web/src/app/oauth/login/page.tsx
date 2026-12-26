@@ -11,6 +11,9 @@ import { resolveSession } from "@/lib/session";
 import { CONNECTION_PROVIDERS } from "@polaris/core";
 import { MAX_DEVICE_ACCOUNTS, deviceAccountRoom, listDeviceAccounts } from "@polaris/auth";
 import { safeRedirect } from "./post-login-target";
+import { withReturn } from "@/lib/safe-redirect";
+import { endStaleSession, guardSession } from "@/lib/session-guard";
+import { isPageLoad } from "@/lib/redirect-loop";
 import { LoginForm, type SignInProvider } from "./login-form";
 import { passwordLockEnabled, sealedChatServed } from "@/lib/chat/e2ee/flag";
 import { connectionSignInOffered } from "@/lib/connections/oauth";
@@ -134,6 +137,7 @@ export default async function LoginPage({
     // challenge first so this does not bounce them straight into it again.
     const params = await searchParams;
     // The destination goes with it, or the second factor ends on the dashboard.
+    const sent = await headers();
     if (await pendingTwoFactorUserId()) {
         redirect(
             typeof params.redirect === "string"
@@ -156,9 +160,33 @@ export default async function LoginPage({
     // Unless they asked to add another account: then this screen is exactly
     // what they came for, and the account they are signed in to stays signed in.
     const adding = params.add === "1";
-    const session = await resolveSession().catch(() => null);
+    let session = await resolveSession().catch(() => null);
+    // The session being turned away here, when there is one.
+    let refused: string | null = null;
     if (session && !adding) {
-        redirect(safeRedirect(typeof params.redirect === "string" ? params.redirect : null));
+        const back = safeRedirect(typeof params.redirect === "string" ? params.redirect : null);
+        // Asked of the guard, not only of the cookie: sending a session it
+        // refuses back into the app sends it straight back here, for ever.
+        const verdict = await guardSession({
+            userId: session.id,
+            sessionId: session.sessionId,
+            sessionCreatedAt: session.sessionCreatedAt,
+            touch: false
+        });
+        if (verdict.ok) redirect(back);
+        // Held at a gate: that screen, which brings them on to `back`.
+        if (!/^\/oauth\/login(\?|$)/.test(verdict.redirect))
+            redirect(withReturn(verdict.redirect, back));
+        // An outdated rotating token on a page load. A request that merely
+        // arrived late is answered by the next one, which carries what the
+        // browser holds now; still outdated then, the session is over.
+        if (verdict.stale && isPageLoad(sent)) {
+            if (params.fresh !== "1")
+                redirect(`/oauth/login?fresh=1&redirect=${encodeURIComponent(back)}`);
+            await endStaleSession(session.id, session.sessionId);
+        }
+        refused = session.sessionId;
+        session = null;
     }
     // Where to get an account from is only worth saying while there is no way in
     // at all. Once the instance has its first account the answer is "ask whoever
@@ -166,7 +194,9 @@ export default async function LoginPage({
     const [awaitingSetup, providers, onDevice] = await Promise.all([
         hasAnyUser().then((exists) => !exists),
         signInProviders(),
-        listDeviceAccounts(auth, new Headers(await headers())).catch(() => [])
+        listDeviceAccounts(auth, new Headers(await headers()))
+            .then((accounts) => accounts.filter((account) => account.sessionId !== refused))
+            .catch(() => [])
     ]);
     const add = session
         ? {

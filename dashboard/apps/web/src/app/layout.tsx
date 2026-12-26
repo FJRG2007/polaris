@@ -6,6 +6,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { FONT_CLASSES } from "./fonts";
 import { IdleWatch } from "@/components/idle-watch";
 import { DropGuard } from "@/components/drop-guard";
+import { RedirectTrail } from "@/components/redirect-trail";
 import { CopyFallback } from "@/components/copy-fallback";
 import { ContextMenuFallback } from "@/components/context-menu-fallback";
 import { PhoneRegionProvider, TitleTooltips } from "@polaris/ui";
@@ -127,6 +128,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
                 {build ? <meta name="polaris-build" content={build} /> : null}
             </head>
             <body>
+                <RedirectTrail />
                 {/* What the desktop app's window is dragged by on a page with no
                     header; zero-sized in a browser - see tokens.css. */}
                 <div aria-hidden className="app-drag-strip" />

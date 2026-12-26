@@ -25,6 +25,7 @@
  */
 
 import { cookies } from "next/headers";
+import { locate } from "@/lib/ip-location";
 import { prisma, Prisma } from "@polaris/db";
 import { TRUST_DEVICE_COOKIE_NAMES, currentTrustedDevice } from "@polaris/auth";
 import {
@@ -42,6 +43,7 @@ import {
     policyCeiling,
     riskSessionPolicy,
     rotorVerdict,
+    sameAddressBlock,
     securityProfileForSession,
     SESSION_RISK_SIGNALS,
     shorterCeiling,
@@ -570,31 +572,43 @@ export async function judgeSessionRisk(input: {
                 if (dbsc === "start-overdue") data.dbscOverdueSince = now;
             }
         }
-        // Soft: the rotor missing, and two places at once.
+        // Soft: a move to another network, and two places at once. A rotor that
+        // is absent is not one: a request already in flight when the first
+        // generation was handed out, or a cookie left by another account on the
+        // same browser, reads the same (a real loss is `deviceKeyLost`, above).
         const soft: SessionRiskSignal[] = [];
-        if (rotor === "missing") soft.push("rotor-missing");
+        let trail = storedTrail(risk.addressTrail);
+        // A request presenting the newest token is the one browser, however
+        // many addresses its carrier moves it between.
+        const oneFamily = rotor === "ok" || rotor === "advance";
         if (input.ip) {
-            const trail = storedTrail(risk.addressTrail);
             const next = followAddress(trail, input.ip, now.getTime());
             if (
                 next.length !== trail.length ||
                 next.some((entry, index) => entry.ip !== trail[index]?.ip)
             ) {
                 data.addressTrail = next as unknown as Prisma.InputJsonValue;
-                if (concurrentUse(next, now.getTime())) soft.push("concurrent-use");
-                if (trail.length > 0 && trail[trail.length - 1]?.ip !== input.ip)
+                const last = trail[trail.length - 1]?.ip;
+                const moved = last !== undefined && last !== input.ip;
+                if (moved && !(await sameNetwork(last as string, input.ip)))
                     soft.push("network-jump");
+                if (!oneFamily && concurrentUse(await byNetwork(next), now.getTime()))
+                    soft.push("concurrent-use");
+                trail = next;
             }
         }
-        const reasons = storedReasons(risk.reasons);
+        const stored = storedReasons(risk.reasons);
+        const reasons = await withoutFalseSignals(stored, trail, oneFamily);
+        const corrected = reasons.length < stored.length;
         const added = soft.filter((code) => !reasons.some((reason) => reason.code === code));
         const overCut = ceilingFromUseSignals(storedStrings(risk.policyReasons)[0], reasons);
-        if (added.length > 0 || overCut) {
+        if (added.length > 0 || overCut || corrected) {
             const { rememberMs: _rememberMs, ...columns } = await rescored(
                 risk,
                 [...reasons, ...added.map((code) => riskReason(code))],
                 risk.privateMode === true,
-                input.sessionCreatedAt
+                input.sessionCreatedAt,
+                corrected
             );
             Object.assign(data, columns);
         }
@@ -650,12 +664,137 @@ export async function standingCeiling(
     }
 }
 
-/** The columns a new set of soft signals rewrites. Only tightens. */
+/** Answers for address pairs already compared, so a session that did change
+ *  networks costs no lookup on each later request. Bounded. */
+const comparedNetworks = new Map<string, boolean>();
+const COMPARED_MAX = 5_000;
+
+export function resetComparedNetworksForTests(): void {
+    comparedNetworks.clear();
+}
+
+/** Whether a move between two addresses stayed with one network operator. */
+async function sameNetwork(left: string, right: string): Promise<boolean> {
+    if (left === right || sameAddressBlock(left, right)) return true;
+    const key = `${left} ${right}`;
+    const known = comparedNetworks.get(key);
+    if (known !== undefined) return known;
+    try {
+        const [from, to] = await Promise.all([locate(left), locate(right)]);
+        // An operator nobody named is asked about again, not remembered.
+        if (!from.network || !to.network) return false;
+        const same = from.network === to.network;
+        if (comparedNetworks.size >= COMPARED_MAX) comparedNetworks.clear();
+        comparedNetworks.set(key, same);
+        return same;
+    } catch {
+        return false;
+    }
+}
+
+/** The trail with each address written as the first one seen on its network, and
+ *  moves inside one network folded away. */
+async function byNetwork(trail: readonly AddressSighting[]): Promise<AddressSighting[]> {
+    const networks: string[] = [];
+    const out: AddressSighting[] = [];
+    for (const entry of trail) {
+        let network: string | undefined;
+        for (const candidate of networks) {
+            if (await sameNetwork(candidate, entry.ip)) {
+                network = candidate;
+                break;
+            }
+        }
+        if (network === undefined) networks.push((network = entry.ip));
+        const last = out[out.length - 1];
+        if (last?.ip === network) out[out.length - 1] = { ip: network, at: entry.at };
+        else out.push({ ip: network, at: entry.at });
+    }
+    return out;
+}
+
+/**
+ * A stored session's reasons without the ones that were never evidence: a
+ * missing rotor, a "move" the address trail shows stayed with one network, and
+ * "two places at once" where the rotating token shows one token family - a copy
+ * of it is caught by the rotor itself (`token-reuse`).
+ */
+async function withoutFalseSignals(
+    stored: SessionRiskReason[],
+    trail: readonly AddressSighting[],
+    oneFamily: boolean
+): Promise<SessionRiskReason[]> {
+    const has = (code: SessionRiskSignal) => stored.some((reason) => reason.code === code);
+    const dropped = new Set<SessionRiskSignal>(["rotor-missing"]);
+    if (oneFamily) dropped.add("concurrent-use");
+    const moved = trail.some((entry, index) => index > 0 && trail[index - 1]?.ip !== entry.ip);
+    if (moved && (has("network-jump") || has("concurrent-use"))) {
+        if ((await byNetwork(trail)).length === 1) {
+            dropped.add("network-jump");
+            dropped.add("concurrent-use");
+        }
+    }
+    return stored.filter((reason) => !dropped.has(reason.code));
+}
+
+/**
+ * Re-score every stored session still carrying a signal that was no evidence, so
+ * one that never makes another request is corrected too. Pages through the rows;
+ * running it again changes nothing.
+ */
+export async function rescoreStoredSessions(): Promise<{ corrected: number }> {
+    const suspect: SessionRiskSignal[] = ["rotor-missing", "network-jump", "concurrent-use"];
+    let corrected = 0;
+    let after: string | undefined;
+    for (;;) {
+        const rows = await prisma.sessionRisk.findMany({
+            where: {
+                OR: suspect.map((code) => ({ reasons: { array_contains: [{ code }] } })),
+                ...(after ? { sessionId: { gt: after } } : {})
+            },
+            orderBy: { sessionId: "asc" },
+            take: 200
+        });
+        for (const risk of rows) {
+            const stored = storedReasons(risk.reasons);
+            const reasons = await withoutFalseSignals(
+                stored,
+                storedTrail(risk.addressTrail),
+                risk.rotorSeen > 0 && !risk.rotorLostAt
+            );
+            if (reasons.length === stored.length) continue;
+            const session = await prisma.session.findUnique({
+                where: { id: risk.sessionId },
+                select: { createdAt: true }
+            });
+            if (!session) continue;
+            const { rememberMs: _rememberMs, ...columns } = await rescored(
+                risk,
+                reasons,
+                risk.privateMode === true,
+                session.createdAt,
+                true
+            );
+            // Only the row that was read: one judged meanwhile corrected itself.
+            const { count } = await prisma.sessionRisk.updateMany({
+                where: { sessionId: risk.sessionId, score: risk.score },
+                data: columns as Prisma.SessionRiskUpdateManyMutationInput
+            });
+            corrected += count;
+        }
+        after = rows[rows.length - 1]?.sessionId;
+        if (rows.length < 200) return { corrected };
+    }
+}
+
+/** The columns a new set of soft signals rewrites. Only tightens, unless
+ *  `corrected` says a signal was taken back: then what it had tightened goes too. */
 async function rescored(
     risk: SessionRiskRow,
     reasons: SessionRiskReason[],
     privateMode: boolean,
-    sessionCreatedAt: Date
+    sessionCreatedAt: Date,
+    corrected = false
 ) {
     const device = (risk.deviceState ?? "known") as DeviceTrustState;
     const { decision, policy, ceiling } = await decide({
@@ -666,8 +805,12 @@ async function rescored(
         previousCeiling: await signInCeiling(risk, sessionCreatedAt),
         ageMinutes: (Date.now() - sessionCreatedAt.getTime()) / 60_000
     });
-    const stepUpFactor = Math.min(risk.stepUpFactor ?? 1, policy.stepUpFactor);
-    const policyReasons = [...new Set([...storedStrings(risk.policyReasons), ...policy.reasons])];
+    const stepUpFactor = corrected
+        ? policy.stepUpFactor
+        : Math.min(risk.stepUpFactor ?? 1, policy.stepUpFactor);
+    const policyReasons = corrected
+        ? [...policy.reasons]
+        : [...new Set([...storedStrings(risk.policyReasons), ...policy.reasons])];
     return {
         reasons: decision.reasons as unknown as Prisma.InputJsonValue,
         score: decision.score,
