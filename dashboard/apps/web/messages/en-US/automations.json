@@ -1541,5 +1541,44 @@
         "pickerHint": "The braces button offers the values from the last test.",
         "fromRun": "From the last test",
         "select": "Open the details of this step"
+    },
+    "table": {
+        "search": "Search automations",
+        "selectAll": "Select all",
+        "selectNamed": "Select {name}",
+        "name": "Name",
+        "status": "Status",
+        "trigger": "Trigger",
+        "anyTrigger": "Any trigger",
+        "lastRun": "Last run",
+        "owner": "Owner",
+        "updated": "Updated",
+        "actions": "Actions",
+        "state": {
+            "all": "Any status",
+            "live": "Live",
+            "off": "Off",
+            "draft": "Draft"
+        },
+        "result": {
+            "all": "Any result",
+            "succeeded": "Succeeded",
+            "failed": "Failed",
+            "never": "Never run"
+        }
+    },
+    "bulk": {
+        "label": "Chosen automations",
+        "enable": "Turn on",
+        "disable": "Turn off",
+        "readOnly": "You can only view some of these.",
+        "done": "{count, plural, one {# automation updated} other {# automations updated}}",
+        "partly": "{done} done, {failed} refused: {reason}",
+        "count": "{count, plural, one {# automation} other {# automations}}",
+        "shareTitle": "Share {count, plural, one {# automation} other {# automations}}",
+        "shareHint": "The people you add can view them, not change them.",
+        "findPeople": "Find people or teams",
+        "removePerson": "Remove {name}",
+        "shared": "{count, plural, one {# automation shared} other {# automations shared}}"
     }
 }

@@ -19107,6 +19107,8 @@ model Automation {
     // Whoever last published it: it runs as them, re-checked on every run. No FK,
     // it outlives them and stops running then.
     runAsId            String?   @db.Uuid
+    // Who made it. No FK, it outlives them.
+    createdById        String?   @db.Uuid
     // single | restart | queued | parallel
     mode               String    @default("single")
     maxRuns            Int       @default(10)
