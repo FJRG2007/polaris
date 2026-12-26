@@ -85,7 +85,11 @@ export function ClimateControls({
                 />
                 {detailed && (
                     <p className="text-xs text-muted-foreground">
-                        {t("devicePanel.climate.unknown")}
+                        {t(
+                            device.online
+                                ? "devicePanel.climate.unknown"
+                                : "devicePanel.climate.offline"
+                        )}
                     </p>
                 )}
             </div>
