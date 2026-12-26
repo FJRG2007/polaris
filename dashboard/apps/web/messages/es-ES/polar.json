@@ -4301,6 +4301,8 @@
             "ready": "Funciona",
             "refused": "Rechazada por el proveedor",
             "unknown": "Sin confirmar",
+            "limited": "No puede atender ahora",
+            "unsupported": "No se comprueba",
             "checked": "Comprobada",
             "left": "Quedan {left}",
             "leftOf": "Quedan {left} de {limit}",
