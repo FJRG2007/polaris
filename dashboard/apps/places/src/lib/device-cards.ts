@@ -107,6 +107,7 @@ export function channelNames(names: readonly string[]): { title: string; channel
 export function hasPowerButton(device: DeviceView): boolean {
     const kind = kinds.deviceKind(device.kind);
     if (kind === "litter" || kind === "equipment") return false;
+    if (kind === "speaker" && !device.profile?.power) return false;
     const actions = kinds.actionsFor(kind);
     return actions.includes("turn-on") && actions.includes("turn-off");
 }

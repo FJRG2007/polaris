@@ -32,6 +32,7 @@ import { waitForTv, type TvWaitResult, type TvWaitStep } from "./tv-wait";
 import { choosePath, HOME_GUARD_PACKAGE, listsPackage, type TvEdition, type TvPath } from "./tv-path";
 import { browseTvs, mergeFound, namesOf, sightingOf, type TvAnnouncement } from "./tv-mdns";
 import { CHECKSUMS, parseChecksums, releaseSource } from "./releases";
+import { githubApi, publishedByTags } from "./release-lookup";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { readTvAddress } from "@/shared/tv-address";
 import { CHANNELS, type TvControl, type TvControlRung, type TvInstallMode, type TvInstallState, type TvOutcome, type TvWaiting } from "@/shared/bridge";
@@ -194,21 +195,29 @@ const releasesSchema = z.array(
 
 type PublishedRelease = z.infer<typeof releasesSchema>[number];
 
+type Source = NonNullable<ReturnType<typeof releaseSource>>;
+
 /** The newest TV release. One list holds every kind of release, so it can be
- *  pages back from the first. */
-async function newestRelease(api: string): Promise<PublishedRelease | null> {
+ *  pages back from the first; its tags name it when the API does not answer. */
+async function newestRelease(source: Source): Promise<PublishedRelease | null> {
     for (let page = 1; page <= MAX_PAGES; page += 1) {
-        const response = await fetch(`${api}&page=${page}`, {
-            headers: { accept: "application/vnd.github+json" },
-            signal: AbortSignal.timeout(LOOKUP_MS)
-        });
-        if (!response.ok) throw new Error("download");
-        const releases = releasesSchema.parse(await response.json());
-        const release = releases.find((one) => one.tag_name.startsWith(TAG_PREFIX) && !one.draft && !one.prerelease);
+        const answer = await githubApi.get(fetch, `${source.api}&page=${page}`);
+        const releases = "response" in answer ? releasesSchema.safeParse(await answer.response.json().catch(() => null)) : null;
+        if (!releases?.success) return taggedRelease(source);
+        const release = releases.data.find((one) => one.tag_name.startsWith(TAG_PREFIX) && !one.draft && !one.prerelease);
         if (release) return release;
-        if (releases.length < PAGE_SIZE) return null;
+        if (releases.data.length < PAGE_SIZE) return null;
     }
     return null;
+}
+
+/** The newest TV release as the API would have described it, read without it. */
+async function taggedRelease(source: Source): Promise<PublishedRelease | null> {
+    const found = await publishedByTags(fetch, source, TAG_PREFIX, null);
+    if (!found) return null;
+    const folder = source.download(found.tag);
+    const assets = [...found.names, CHECKSUMS].map((name) => ({ name, browser_download_url: `${folder}/${encodeURIComponent(name)}` }));
+    return { tag_name: found.tag, draft: false, prerelease: false, assets };
 }
 
 /** The release asset an edition is published as (`.github/workflows/tv.yml`). */
@@ -220,7 +229,7 @@ export function apkNameOf(edition: TvEdition): string {
 async function latestTvRelease(): Promise<PublishedRelease | null> {
     const source = releaseSource(repository);
     if (!source) return null;
-    const release = await newestRelease(source.api);
+    const release = await newestRelease(source);
     return release?.assets.some((one) => one.name === APK_NAME) ? release : null;
 }
 
@@ -243,7 +252,7 @@ async function apkOf(release: PublishedRelease, edition: TvEdition): Promise<{ a
 export async function latestApk(edition: TvEdition = "standard"): Promise<{ apk: Buffer; version: string; } | null> {
     const source = releaseSource(repository);
     if (!source) return null;
-    const release = await newestRelease(source.api);
+    const release = await newestRelease(source);
     return release ? apkOf(release, edition) : null;
 }
 

@@ -16,6 +16,7 @@ import { isRosPortName } from "./port-roles";
 import {
     behindCarrierNat,
     DEFAULT_PROBES,
+    EMPTY_WAN_PLAN,
     wanPlanSchema,
     type RouterWanLine,
     type WanPlan
@@ -165,7 +166,7 @@ function idOf(port: string, ids: ReadonlySet<string>): string {
 export function autoPlan(
     uplinks: readonly Uplink[],
     dns: ReadonlySet<string> = new Set(),
-    kept: WanPlan = { mode: "failover", lines: [] }
+    kept: WanPlan = EMPTY_WAN_PLAN
 ): WanPlan | null {
     if (uplinks.length < 2) return null;
     const known = new Map(kept.lines.map((line, at) => [line.interface, { line, at }]));
@@ -199,11 +200,20 @@ export function autoPlan(
             weight: 1,
             distance: null,
             clampMss: false,
-            peerDns: null
+            peerDns: null,
+            pppoe: null,
+            ipv6: line?.ipv6 ?? false
         };
     });
     if (lines.some((line) => line.probe === "")) return null;
-    const plan = wanPlanSchema.safeParse({ mode: "failover", lines });
+    // Ports opened stay open, except on a line that is no longer there.
+    const forwards = kept.forwards.filter((one) => one.wan === null || ids.has(one.wan));
+    const plan = wanPlanSchema.safeParse({
+        mode: "failover",
+        lines,
+        forwards,
+        hairpin: kept.hairpin
+    });
     return plan.success ? plan.data : null;
 }
 
