@@ -6,8 +6,9 @@
 
 import type { GameDefinition } from "./types";
 import { newYork } from "./new-york/definition";
+import { PARTY_GAMES } from "./party/definitions";
 
-export const GAMES: readonly GameDefinition[] = [newYork];
+export const GAMES: readonly GameDefinition[] = [newYork, ...PARTY_GAMES];
 
 /** The game with this id, or null. */
 export function findGame(id: string): GameDefinition | null {

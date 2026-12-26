@@ -46,6 +46,8 @@ const SEARCH_WAIT_MS = 75_000;
 export async function reportStorageUnreachable(storage: {
     id: string;
     name: string;
+    /** It timed out or dropped the connection, rather than refusing the file. */
+    stalled?: boolean;
 }): Promise<void> {
     const at = announced.get(storage.id);
     if (at !== undefined && Date.now() - at < ANNOUNCE_EVERY_MS) return;
@@ -61,7 +63,7 @@ export async function reportStorageUnreachable(storage: {
         await toAdmins(async (t) => ({
             event: "storage.unreachable",
             title: t("storage.unreachableTitle", { name: storage.name }),
-            body: unreachableBody(t, storage.name, outcome),
+            body: unreachableBody(t, storage.name, outcome, storage.stalled ?? false),
             level: "warning"
         }));
     } catch (error) {
@@ -89,10 +91,20 @@ async function lookFor(id: string): Promise<Outcome | null> {
 }
 
 /** The body of the unreachable notice, with what the search found in it. */
-export function unreachableBody(t: Words, name: string, outcome: Outcome | null): string {
+export function unreachableBody(
+    t: Words,
+    name: string,
+    outcome: Outcome | null,
+    stalled = false
+): string {
     if (outcome?.kind === "gone") return t("storage.unreachableGone", { name });
+    // Answering again right after it went quiet is a slow moment, not a sign-in
+    // to check: a refused password has its own notice (`reportSignInRefused`).
     if (outcome?.kind === "answering")
-        return t("storage.unreachableAnswering", { name, address: outcome.address });
+        return t(stalled ? "storage.unreachableSlow" : "storage.unreachableAnswering", {
+            name,
+            address: outcome.address
+        });
     if (outcome?.kind === "impostor") {
         return t(outcome.unverified ? "storage.unreachableUnverified" : "storage.unreachableImpostor", {
             name,

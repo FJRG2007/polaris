@@ -685,6 +685,8 @@ export interface PolarisLocal {
         switchTo(origin: string): Promise<Outcome>;
         /** Put the hosts window away. */
         close(): Promise<void>;
+        /** Ask somebody for help with this computer, with or without a Polaris set up. */
+        getHelp(): Promise<void>;
         /** Heard each time the page, kept open between visits, is shown again. */
         onShown?(listener: () => void): () => void;
         /** Open the host's update page (`readHostPath`) in the Polaris window,
@@ -744,12 +746,12 @@ export interface TvInstallBridge {
 export type TvInstallMode = "system" | "app";
 
 /** One level of control the system mode tries, strongest first. */
-export type TvControlRung = "home" | "secure-settings" | "notification-listener" | "install-packages" | "battery";
+export type TvControlRung = "home" | "stock-home" | "setup-wizard" | "secure-settings" | "notification-listener" | "install-packages" | "battery";
 
-/** got: the TV allowed it, checked afterwards. refused: this TV said no. skipped: not tried on this TV. */
+/** got: the TV allowed it, checked afterwards. refused: this TV said no. skipped: not tried on this TV. kept: left on to protect the saved Wi-Fi. restored: turned back on. */
 export interface TvControl {
     readonly rung: TvControlRung;
-    readonly state: "got" | "refused" | "skipped";
+    readonly state: "got" | "refused" | "skipped" | "kept" | "restored";
 }
 
 /** Where installing on a TV has got to. */
@@ -1059,6 +1061,7 @@ export const CHANNELS = {
     connectSwitch: "local:connect-switch",
     connectCheck: "local:connect-check",
     connectClose: "local:connect-close",
+    connectGetHelp: "local:connect-get-help",
     connectShown: "local:connect-shown",
     connectOpenOnHost: "local:connect-open-on-host",
     keyState: "local:key-state",

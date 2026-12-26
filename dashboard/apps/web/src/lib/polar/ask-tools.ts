@@ -26,7 +26,9 @@ const FORM_DESCRIPTION = [
     "Show the person a small form inside your answer when you need several details from them at once, such as the fields of a request, a booking, a survey or a rating.",
     "Fields (1-12, each with a unique id and a short label): text, textarea, choice (options 2-12, multiple true for several), rating (max 3-10 stars), number (optional min, max, step), date (optional min, max as YYYY-MM-DD). Mark required fields with required true.",
     "Optional title, description and submitLabel. What they submit arrives as their next message, one line per field.",
-    "Use polar_ask instead for a single choice; do not use a form for one free-text answer."
+    "Use polar_ask instead for a single choice; do not use a form for one free-text answer.",
+    "Never use a form for what the person already told you, to confirm what they asked, or to ask whether to do what they asked: when the request says what to do, do it with the other tools and ask only for a detail it truly leaves out.",
+    "Do not repeat the form's fields in your text."
 ].join(" ");
 
 export function polarAskTools(): ToolSet {

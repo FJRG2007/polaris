@@ -41,11 +41,29 @@ export async function mayReadShelf(actor: RunActor, shelf: Shelf): Promise<boole
     return shelf.userId === actor.id;
 }
 
-/** Create, edit, publish, run by hand. The same check the screens use to hide what it refuses. */
-export async function mayEditShelf(actor: RunActor, shelf: Shelf): Promise<boolean> {
+/** What somebody may do with a shelf's automations beyond seeing them; each includes the ones before. */
+export type ShelfAction = "run" | "edit" | "manage";
+
+const ORG_GRANTS: Readonly<Record<ShelfAction, readonly core.OrgPermission[]>> = {
+    run: [ORG_EDIT_PERMISSION, "automations.run", "automations.edit", "automations.manage"],
+    edit: [ORG_EDIT_PERMISSION, "automations.edit", "automations.manage"],
+    manage: [ORG_EDIT_PERMISSION, "automations.manage"]
+};
+
+/**
+ * Run by hand, edit and publish (the default), or delete and share. The same
+ * check the screens use to hide what it refuses. A personal shelf is its
+ * owner's for all three.
+ */
+export async function mayEditShelf(
+    actor: RunActor,
+    shelf: Shelf,
+    action: ShelfAction = "edit"
+): Promise<boolean> {
     if (actor.scoped) return lentOne(actor, shelf);
-    if (shelf.orgId) return orgCan(await resolveOrgAccess(actor, shelf.orgId), ORG_EDIT_PERMISSION);
-    return shelf.userId === actor.id;
+    if (!shelf.orgId) return shelf.userId === actor.id;
+    const held = await resolveOrgAccess(actor, shelf.orgId);
+    return ORG_GRANTS[action].some((permission) => orgCan(held, permission));
 }
 
 /**

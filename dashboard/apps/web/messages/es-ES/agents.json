@@ -3,7 +3,7 @@
         "execution": {
             "actions": "GitHub Actions",
             "runners": "Runners de Polaris",
-            "server": "Servidor Polaris"
+            "server": "Este servidor"
         },
         "executionNote": {
             "actions": "Se ejecuta en una máquina de GitHub. Gratis en repositorios públicos, se cobra por minuto en los privados.",
@@ -237,7 +237,9 @@
         "githubAppMissing": "Polaris no está instalado en {owner} en GitHub, así que tu cuenta no llega a este repositorio. Instálalo allí y vuelve a probar.",
         "githubAppPrivate": "La app de GitHub de Polaris es privada, así que no se puede instalar en {owner} y tu cuenta no llega a este repositorio. Hazla pública, instálala allí y vuelve a probar.",
         "githubAppPrivateMember": "La app de GitHub de Polaris es privada, así que no se puede instalar en {owner} y tu cuenta no llega a este repositorio. Antes, un administrador tiene que hacerla pública.",
-        "githubRepoNotSelected": "{repository} no está entre los repositorios que Polaris tiene en {owner}. Añádelo a la instalación y vuelve a probar."
+        "githubRepoNotSelected": "{repository} no está entre los repositorios que Polaris tiene en {owner}. Añádelo a la instalación y vuelve a probar.",
+        "runNotOver": "Esa ejecución sigue en curso",
+        "runTooOld": "Es demasiado antigua para repetirla. Inicia otra."
     },
     "sessions": {
         "errors": {
@@ -879,8 +881,7 @@
     },
     "runs": {
         "start": "Ejecutar",
-        "none": "Aún no se ha ejecutado nada. Menciona la app en una issue o una pull request, añade una automatización o inicia una ejecución aquí.",
-        "startedBy": "Iniciada por",
+        "none": "Abre una pull request en un repositorio conectado, menciona la app o lanza una aquí.",
         "ranOn": "Ejecutó en",
         "state": "Estado",
         "waitingLimit": "Esperando el límite del plan - empieza el {time}",
@@ -901,7 +902,53 @@
         },
         "what": "¿Qué debe hacer?",
         "whatPlaceholder": "Añade un test de regresión para el fallo de zona horaria del exportador de informes y abre una pull request.",
-        "starting": "Iniciando..."
+        "starting": "Iniciando...",
+        "noneTitle": "Aún no hay ejecuciones",
+        "gone": "Esa ejecución ya no está",
+        "showAll": "Ver todas",
+        "search": "Busca por título, número o repositorio",
+        "searchRepos": "Buscar repositorios",
+        "noRepo": "Ningún repositorio coincide",
+        "allRepos": "Todos los repos",
+        "noMatch": "Nada coincide",
+        "pull": "Pull request",
+        "issue": "Issue",
+        "showDetails": "Ver detalles",
+        "hideDetails": "Ocultar",
+        "group": "{count} ejecuciones fallidas: {cause}",
+        "groupMore": "{count}+ ejecuciones fallidas: {cause}",
+        "column": {
+            "run": "Tarea",
+            "when": "Cuándo",
+            "took": "Duró",
+            "model": "Modelo",
+            "actions": "Acciones"
+        },
+        "filter": {
+            "all": "Todo estado",
+            "active": "En curso",
+            "succeeded": "Correctas",
+            "failed": "Fallidas",
+            "cancelled": "Canceladas"
+        },
+        "cause": {
+            "provider": "el proveedor",
+            "credit": "Sin crédito en {provider}.",
+            "key": "Clave de {provider} rechazada.",
+            "model": "{model} no está disponible aquí.",
+            "busy": "{provider} limitó las peticiones.",
+            "context": "Demasiado código para {model}.",
+            "credentials": "No se pudo leer la clave del modelo.",
+            "stuck": "Dejó de responder.",
+            "other": "Se detuvo por un error."
+        },
+        "fix": {
+            "credit": "Recargar",
+            "key": "Cambiar clave",
+            "model": "Cambiar modelo",
+            "retry": "Repetir",
+            "retryLatest": "Repetir la última"
+        }
     },
     "settings": {
         "all": "Todos tus repositorios",
@@ -980,7 +1027,7 @@
         "orchestration": "Reparte un objetivo entre varios agentes, aprueba lo que haga falta y quédate con la mejor versión.",
         "compare": "Lo que cambió cada agente para la misma tarea. Quédate con una; las demás se detienen.",
         "repos": "En qué repositorios trabaja el agente y dónde ocurren las ejecuciones de cada uno. Polaris recomienda la opción más barata que encaje; la elección es tuya.",
-        "runs": "Cada vez que se ejecutó un agente, qué lo inició y cómo terminó.",
+        "runs": "Qué hizo Polar en tus repositorios, qué lo inició y cómo terminó.",
         "sessions": "Agentes en marcha ahora mismo, cada uno en su propia rama. Mira uno, respóndele o envíale lo siguiente.",
         "settings": "Lo que heredan tus repositorios. Defínelo una vez aquí, acótalo por cuenta y sobrescríbelo en los repositorios que necesiten algo distinto."
     },
@@ -1001,7 +1048,7 @@
         },
         "theApp": "la app",
         "ready": "Todo está listo. Abre una issue en uno de tus repositorios y menciona <code>{app}</code> para probarlo.",
-        "readyHint": "Para que actúe sin que se lo pidan, añade una regla en Automatizaciones."
+        "readyHint": "Las pull requests nuevas se revisan al abrirse. Cámbialo en cada repositorio."
     },
     "defaultsCard": {
         "scopes": {

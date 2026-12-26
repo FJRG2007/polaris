@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_row">Polaris-konto: %1$s</string>
+    <string name="account_own">Eget konto</string>
+    <string name="account_shared">TV:ns konto</string>
+    <string name="account_none">Inget konto</string>
+    <string name="account_title">Polaris-konto för %1$s</string>
+    <string name="account_remove_confirm">Ta bort kontot för %1$s från den här TV:n? Andra konton förblir anslutna.</string>
+</resources>

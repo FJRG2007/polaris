@@ -71,3 +71,16 @@ its name with a drifted trigger id) and `test/chat/delivered-stream.test.ts`
 Download the job's `chat-e2ee-1` artifact and open `trace-trust-*.zip`: compare
 the bell trigger's `id` with the menu's `aria-labelledby`. For ticks, read the
 "What Lea's phone told the server" list in the job log.
+
+## Sealed messages (2026-12-26)
+
+`sealed: Kai's ticks while Lea was elsewhere: none -> sent`. Lea's freshly
+loaded phone did nothing about the sealed message, and nothing made it look
+again: the stream's catch-up covers plain messages only, because a sealed one
+needs the device to open it. The next message opened only itself, so the mark
+stayed before the missed one. Why that frame was not acted on is not identified;
+the test now lists what the phone's stream was handed.
+
+Fix: the unread count also names the sealed messages no device has opened
+(`sealedWaiting`), asked when the stream opens and on every recount, and the
+asking tab opens them (`openWaiting`).

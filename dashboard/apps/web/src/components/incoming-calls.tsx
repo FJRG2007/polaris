@@ -45,6 +45,7 @@ import { useDoNotDisturb } from "./do-not-disturb";
 import { claimForDevice } from "@/lib/device-once";
 import { noticeAllowed } from "@/lib/notifications/browser-notices";
 import { useHeldCall } from "@/app/(app)/chat/call-hold";
+import { noteCaller } from "@/app/(app)/chat/call-known-roster";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useChatStream } from "@/app/(app)/chat/use-chat-stream";
 import {
@@ -763,7 +764,17 @@ export function IncomingCalls({ viewerId }: { viewerId: string }) {
                             asChild
                             size="sm"
                             className="flex-1"
-                            onClick={() => settle(entry.meetingId)}
+                            onClick={() => {
+                                // Whoever rang is drawn the moment the room
+                                // opens - see `call-known-roster`.
+                                if (entry.userId) {
+                                    noteCaller(entry.channelId, entry.meetingId, {
+                                        userId: entry.userId,
+                                        name: entry.name
+                                    });
+                                }
+                                settle(entry.meetingId);
+                            }}
                         >
                             {/* Answering answers. The conversation is still
                                 where the room is drawn, but arriving there and

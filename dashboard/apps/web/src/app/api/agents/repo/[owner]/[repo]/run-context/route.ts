@@ -145,7 +145,8 @@ export async function GET(
         runToken: await issueRunToken(caller.runId),
         model: run?.model ?? (await resolveRepoModel(row.ownerId, row.model)),
         effort: row.effort,
-        push: row.push,
+        // A security scan reads; it never pushes.
+        push: run?.mode === "SecurityAudit" ? "disabled" : row.push,
         shell: row.shell,
         instructions: [instructions, rules].filter(Boolean).join("\n\n"),
         mode: run?.mode ?? null,

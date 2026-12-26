@@ -65,7 +65,8 @@ export async function createPolicy(
 ): Promise<{ id: string }> {
     const trimmed = name.trim();
     if (!trimmed) throw new Error("Enter a policy name");
-    if (trimmed.startsWith(POLICY_TEMPLATE_PREFIX)) throw new Error(`A policy name cannot start with "${POLICY_TEMPLATE_PREFIX}"`);
+    if (trimmed.startsWith(POLICY_TEMPLATE_PREFIX))
+        throw new Error(`A policy name cannot start with "${POLICY_TEMPLATE_PREFIX}"`);
     return prisma.policy.create({
         data: {
             name: trimmed,
@@ -102,7 +103,11 @@ export async function updatePolicy(
 
 /** Delete a policy (its attachments cascade). System policies are protected. */
 export async function deletePolicy(id: string): Promise<void> {
-    await prisma.policy.deleteMany({ where: { id, isSystem: false } });
+    const removed = await prisma.policy.deleteMany({ where: { id, isSystem: false } });
+    if (removed.count > 0)
+        await prisma.resourceScope.deleteMany({
+            where: { principalType: "policy", principalId: id }
+        });
 }
 
 /** All policies with attachment counts, alphabetical. */
@@ -278,7 +283,10 @@ export async function syncPolicyTemplates(): Promise<boolean> {
                 .catch(() => null);
             changed ||= created !== null;
         } else if (row.document !== document || !row.isSystem) {
-            await prisma.policy.update({ where: { id: row.id }, data: { document, isSystem: true } });
+            await prisma.policy.update({
+                where: { id: row.id },
+                data: { document, isSystem: true }
+            });
             changed = true;
         }
     }

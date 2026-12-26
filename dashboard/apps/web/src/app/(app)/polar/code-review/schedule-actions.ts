@@ -37,7 +37,10 @@ export async function listSessionSchedulesAction(repoId: unknown): Promise<{
         schedules.listSessionSchedules(repo.id),
         agentChoicesFor(user.id)
     ]);
-    return { schedules: rows, agents: choices.map((choice) => ({ id: choice.id, label: choice.label })) };
+    return {
+        schedules: rows,
+        agents: choices.map((choice) => ({ id: choice.id, label: choice.label }))
+    };
 }
 
 export async function saveSessionScheduleAction(
@@ -54,7 +57,9 @@ export async function saveSessionScheduleAction(
         return {
             error:
                 saved.refusal === "tooMany"
-                    ? t("repoSchedules.errors.tooMany", { max: schedules.SESSION_SCHEDULES_PER_REPO })
+                    ? t("repoSchedules.errors.tooMany", {
+                          max: schedules.SESSION_SCHEDULES_PER_REPO
+                      })
                     : t("repoSchedules.errors.notFound")
         };
     return { schedule: saved.view };
@@ -67,7 +72,11 @@ export async function setSessionScheduleEnabledAction(input: unknown): Promise<{
     if (!parsed.success) return { error: t("repoSchedules.errors.invalid") };
     const repo = await getAgentRepo(user.id, parsed.data.repoId, await polarShelfOrg(user));
     if (!repo) return { error: t("errors.repoNotFound") };
-    const done = await schedules.setSessionScheduleEnabled(repo.id, parsed.data.id, parsed.data.enabled);
+    const done = await schedules.setSessionScheduleEnabled(
+        repo.id,
+        parsed.data.id,
+        parsed.data.enabled
+    );
     return done ? {} : { error: t("repoSchedules.errors.notFound") };
 }
 
@@ -78,5 +87,7 @@ export async function deleteSessionScheduleAction(input: unknown): Promise<{ err
     if (!parsed.success) return { error: t("repoSchedules.errors.invalid") };
     const repo = await getAgentRepo(user.id, parsed.data.repoId, await polarShelfOrg(user));
     if (!repo) return { error: t("errors.repoNotFound") };
-    return (await schedules.deleteSessionSchedule(repo.id, parsed.data.id)) ? {} : { error: t("repoSchedules.errors.notFound") };
+    return (await schedules.deleteSessionSchedule(repo.id, parsed.data.id))
+        ? {}
+        : { error: t("repoSchedules.errors.notFound") };
 }

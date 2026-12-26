@@ -312,6 +312,20 @@ export async function goTo(
  *  recognizable in the camera's own app. */
 const PRIVACY_PRESET_NAME = "Polaris privacy";
 
+/** The saved token when the preset behind it is the one Polaris made. A
+ *  position somebody chose from the camera's own list is theirs: it is never
+ *  overwritten or removed. */
+async function ownPreset(
+    controls: { endpoint: Parameters<typeof getPresets>[0]; profileToken: string },
+    token: string | null
+): Promise<string | null> {
+    if (!token) return null;
+    const list = await getPresets(controls.endpoint, controls.profileToken).catch(() => []);
+    return list.some((each) => each.token === token && each.name === PRIVACY_PRESET_NAME)
+        ? token
+        : null;
+}
+
 async function privacyRow(installedAppId: string, cameraId: string) {
     const row = await prisma.camera.findFirst({
         where: { id: cameraId, installedAppId },
@@ -342,7 +356,7 @@ export async function savePrivacyPosition(
             controls.endpoint,
             controls.profileToken,
             PRIVACY_PRESET_NAME,
-            row.privacyPreset
+            await ownPreset(controls, row.privacyPreset)
         );
     } catch (error) {
         if (error instanceof OnvifError && error.failure !== "refused")
@@ -362,9 +376,32 @@ export async function clearPrivacyPosition(
     const row = await privacyRow(installedAppId, cameraId);
     if (!row.privacyPreset) return;
     const controls = await controlsFor(installedAppId, cameraId).catch(() => null);
-    if (controls)
-        await removePreset(controls.endpoint, controls.profileToken, row.privacyPreset).catch(
-            () => undefined
-        );
+    const own = controls ? await ownPreset(controls, row.privacyPreset) : null;
+    if (controls && own)
+        await removePreset(controls.endpoint, controls.profileToken, own).catch(() => undefined);
     await prisma.camera.update({ where: { id: cameraId }, data: { privacyPreset: null } });
+}
+
+/** Store where the camera turns as privacy goes on and off. Each must be a
+ *  position the camera holds now; null leaves the camera where it is. */
+export async function setPrivacyPositions(
+    installedAppId: string,
+    cameraId: string,
+    on: string | null,
+    off: string | null
+): Promise<void> {
+    const row = await prisma.camera.findFirst({
+        where: { id: cameraId, installedAppId },
+        select: { id: true }
+    });
+    if (!row) throw new HomeError("Camera not found");
+    if (on || off) {
+        const known = new Set((await presets(installedAppId, cameraId)).map((each) => each.token));
+        if ([on, off].some((token) => token && !known.has(token)))
+            throw new HomeError("The camera does not have that position");
+    }
+    await prisma.camera.update({
+        where: { id: cameraId },
+        data: { privacyPreset: on, publicPreset: off }
+    });
 }

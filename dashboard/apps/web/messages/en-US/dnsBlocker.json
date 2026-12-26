@@ -220,6 +220,14 @@
         "servicesOffline": "Could not download the services' domains, so nothing was saved. Check this machine's internet connection and save again.",
         "servicesMissing": "Some services are no longer in the public list, so nothing was saved. Turn them off and save again."
     },
+    "notReached": {
+        "router": "No device is using the filter: the router answers DNS itself. Force the filter to send their lookups here.",
+        "address": "No device is using the filter yet. Set this address as the DNS server on your router or devices.",
+        "needsUpdate": "No device is using the filter: the router answers DNS itself. Update RouterOS to 7.16 or later, then force the filter.",
+        "force": "Force the Polaris filter",
+        "openRouter": "Open the router",
+        "done": "Done. Lookups appear here as devices ask again."
+    },
     "insights": {
         "title": "Activity",
         "refresh": "Refresh",

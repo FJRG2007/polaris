@@ -31,6 +31,25 @@ export interface RepoHappening {
     readonly body: string;
 }
 
+/** The event as automations receive it. */
+export function repoEvent(happening: RepoHappening) {
+    const number = happening.prNumber ?? happening.issueNumber;
+    return {
+        name: CODE_EVENT_OF[happening.trigger],
+        payload: {
+            repoId: happening.repo.id,
+            repo: happening.repo.repoFullName,
+            number: number !== null && number > 0 ? number : null,
+            pullRequest: happening.prNumber !== null,
+            title: happening.title.slice(0, 500),
+            actor: happening.actor.slice(0, 100),
+            labels: happening.labels.slice(0, 50).map((label) => label.slice(0, 100)),
+            branch: happening.branch?.slice(0, 255) ?? null,
+            body: happening.body.slice(0, 4000)
+        }
+    };
+}
+
 /**
  * Send it; whether any automation took it. `delivery` is GitHub's id for the
  * webhook, so a delivery GitHub retries starts nothing twice; without one the
@@ -41,27 +60,13 @@ export async function announceRepoEvent(
     delivery: string | null
 ): Promise<boolean> {
     const number = happening.prNumber ?? happening.issueNumber;
-    const name = CODE_EVENT_OF[happening.trigger];
-    return emitAppEvent(
-        name,
-        {
-            repoId: happening.repo.id,
-            repo: happening.repo.repoFullName,
-            number: number !== null && number > 0 ? number : null,
-            pullRequest: happening.prNumber !== null,
-            title: happening.title.slice(0, 500),
-            actor: happening.actor.slice(0, 100),
-            labels: happening.labels.slice(0, 50).map((label) => label.slice(0, 100)),
-            branch: happening.branch?.slice(0, 255) ?? null,
-            body: happening.body.slice(0, 4000)
-        },
-        {
-            key: `${happening.repo.id}:${delivery ?? `${number}:${Math.floor(Date.now() / 60_000)}`}`,
-            mayReceive: async (runner) => {
-                if (runner.id !== happening.repo.ownerId) return false;
-                const user: SessionUser = { ...runner, email: "", name: "", sessionId: "" };
-                return sessionCan(user, "agents.read");
-            }
+    const { name, payload } = repoEvent(happening);
+    return emitAppEvent(name, payload, {
+        key: `${happening.repo.id}:${delivery ?? `${number}:${Math.floor(Date.now() / 60_000)}`}`,
+        mayReceive: async (runner) => {
+            if (runner.id !== happening.repo.ownerId) return false;
+            const user: SessionUser = { ...runner, email: "", name: "", sessionId: "" };
+            return sessionCan(user, "agents.read");
         }
-    );
+    });
 }

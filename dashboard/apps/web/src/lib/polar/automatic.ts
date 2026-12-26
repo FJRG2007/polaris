@@ -31,6 +31,8 @@ export interface TurnSignals {
      *  Polar chat turn is: its devices, files and apps are tools. Such a turn
      *  never goes to a model too small to drive them while a larger one fits. */
     agentic?: boolean;
+    /** The turn asks for an automation to be built. */
+    builds?: boolean;
 }
 
 export const PLAIN_TURN: TurnSignals = { files: 0, tools: false, contextChars: 0, lastChars: 0 };
@@ -50,6 +52,24 @@ const CHARS_PER_TOKEN = 4;
  *  to drive tools reliably: it calls none, or the wrong one, and then answers
  *  that it cannot help. */
 export const AGENTIC_MIN_BILLIONS = 10;
+/**
+ * The size tiers a family names instead of a parameter count - Nova Micro,
+ * GPT nano - which are the smallest of their line and drive tools no better
+ * than a model too small by `AGENTIC_MIN_BILLIONS`. Their catalog entry states
+ * no size, so without this the fast route's cheapest-first order lands on them
+ * for every first turn: one was handed "create an automation" and answered
+ * with a form asking for what the message already said.
+ */
+const TOO_SMALL_FOR_TOOLS = /(?:^|[^a-z])(?:micro|nano)(?:[^a-z]|$)/i;
+
+/** Whether a model is too small to call tools reliably, by its stated size or
+ *  the tier its name gives. Pure. */
+export function tooSmallForTools(model: Pick<PolarModelOption, "model" | "name">): boolean {
+    const billions = statedBillions(model);
+    if (billions !== null) return billions < AGENTIC_MIN_BILLIONS;
+    const id = model.model.split("/").pop() ?? "";
+    return TOO_SMALL_FOR_TOOLS.test(id) || TOO_SMALL_FOR_TOOLS.test(model.name);
+}
 
 /**
  * How recent a model has to be for Polar to offer it, in months before today.
@@ -113,6 +133,8 @@ export function turnSignals(messages: readonly MessageLike[]): TurnSignals {
 
 /** The route a turn takes. */
 export function autoRoute(signals: TurnSignals): AutoRoute {
+    // Building an automation is several tool calls that have to agree.
+    if (signals.builds) return "reasoning";
     if (signals.files > 0 || signals.tools) return "reasoning";
     if (signals.lastChars > LONG_MESSAGE_CHARS) return "reasoning";
     if (signals.contextChars > LONG_CONTEXT_CHARS) return "reasoning";
@@ -233,10 +255,7 @@ export function automaticCandidates(
     if (signals.files > 0) keep((model) => model.attachment);
     if (signals.agentic) {
         keep((model) => !garbled.has(`${model.provider}/${model.model}`));
-        keep((model) => {
-            const billions = statedBillions(model);
-            return billions === null || billions >= AGENTIC_MIN_BILLIONS;
-        });
+        keep((model) => !tooSmallForTools(model));
     }
     const tokens = Math.ceil(signals.contextChars / CHARS_PER_TOKEN);
     keep((model) => {

@@ -30,6 +30,7 @@ import { addressesFrom, asJson, stringsFrom } from "./json";
 import { withImap, type MailConnectionSource } from "./imap";
 import { ACCOUNT_COLUMNS, MailAccessError, ownedAccount } from "./access";
 import { delegateSender } from "./delegate";
+import { accountSignatureText } from "./signature-html";
 import { recordGrantUse } from "@/lib/access/grants";
 import { composeMime, sendMime, MailRejectedError, type OutgoingMessage } from "./send";
 import {
@@ -673,7 +674,12 @@ export async function outgoingFromDraft(
         name: draft.identity?.displayName || account.displayName || account.user.name,
         address: draft.identity?.address || account.address
     };
-    const signature = draft.identity?.signature || account.signature;
+    const signature = draft.identity?.signature || accountSignatureText(account);
+    // A sending address with a signature of its own signs with that one, as text.
+    const signatureHtml =
+        !draft.identity?.signature && account.signatureFormat === "html" && signature
+            ? { html: account.signatureHtml, text: signature }
+            : undefined;
     return {
         from,
         to: addressesFrom(draft.toJson),
@@ -691,6 +697,7 @@ export async function outgoingFromDraft(
                       answering: Boolean(draft.inReplyToHeader)
                   })
                 : draft.body,
+        ...(signatureHtml && !draft.reaction ? { signatureHtml } : {}),
         attachments,
         inReplyTo: draft.inReplyToHeader,
         references: stringsFrom(draft.references),

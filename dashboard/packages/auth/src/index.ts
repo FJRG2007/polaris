@@ -61,6 +61,7 @@ export {
     type ResourceGrantRow,
     type SetResourceGrantInput
 } from "./resource-grants.js";
+export { scopeFor, scopesOn, setScope } from "./resource-scopes.js";
 export {
     createGroup,
     deleteGroup,

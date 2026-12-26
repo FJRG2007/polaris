@@ -42,6 +42,7 @@ const ALLOWED: Readonly<Record<string, readonly [number, string]>> = {
         3,
         "full screen on a TV, driven by the remote with no pointer: a file, and a shared screen's live video and sound"
     ],
+    "apps/web/src/app/tv-show/meeting-view.tsx": [2, "a meeting-room call on a TV: live tiles and their sound"],
     "apps/web/src/app/(app)/chat/call-audio.tsx": [1, "a call's sound"],
     "apps/web/src/lib/polar/realtime-link.ts": [1, "a live voice conversation's sound"],
     "apps/web/src/app/(app)/year/slides.tsx": [

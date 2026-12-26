@@ -1,3 +1,4 @@
+import { cn, settingType } from "@polaris/ui";
 import Link from "next/link";
 import { requirePermission } from "@/lib/session";
 import { providersFor } from "@/lib/agents/model-keys";
@@ -164,7 +165,12 @@ export async function SetupNotice() {
 
 function Notice({ children }: { children: React.ReactNode }) {
     return (
-        <div className="rounded-lg border border-warning-edge bg-warning-soft px-4 py-3 text-[0.8125rem] text-warning-ink">
+        <div
+            className={cn(
+                settingType.body,
+                "rounded-lg border border-warning-edge bg-warning-soft px-4 py-3 text-warning-ink"
+            )}
+        >
             {children}
         </div>
     );

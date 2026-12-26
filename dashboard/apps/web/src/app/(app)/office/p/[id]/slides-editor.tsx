@@ -36,6 +36,7 @@ import { DesignBar, LayoutItems } from "./design-bar";
 import { SlideList } from "./slide-list";
 import { NotesPanel } from "./notes-panel";
 import { PresenterView } from "./presenter";
+import { ShowOnTvDialog } from "@/components/cast/show-on-tv-dialog";
 import { MotionPanel } from "./motion-panel";
 import { PreviewShow, useDeckMotion } from "./show-stage";
 import { isPicture, readPicture, type PictureRefusal } from "./image-file";
@@ -78,6 +79,7 @@ import {
     Play,
     Plus,
     Presentation,
+    Tv,
     Redo2,
     Shapes,
     SkipBack,
@@ -234,6 +236,7 @@ export function SlidesEditor({
         []
     );
     const [helpOpen, setHelpOpen] = useState(false);
+    const [onTv, setOnTv] = useState(false);
     const root = useRef<HTMLDivElement | null>(null);
 
     const at = Math.min(atIndex, deckSlides.length - 1);
@@ -999,6 +1002,13 @@ export function SlidesEditor({
                                                     <Presentation aria-hidden />
                                                     {t("slides.presenter.title")}
                                                 </DropdownMenuItem>
+                                                {/* The signed-in editor only: a TV is somebody's own. */}
+                                                {audienceWindow ? (
+                                                    <DropdownMenuItem onSelect={() => setOnTv(true)}>
+                                                        <Tv aria-hidden />
+                                                        {t("slides.showOnTv")}
+                                                    </DropdownMenuItem>
+                                                ) : null}
                                             </DropdownMenuContent>
                                         </DropdownMenu>
                                     </div>
@@ -1146,6 +1156,14 @@ export function SlidesEditor({
                         motionOf={motionOf}
                         from={presenting.from}
                         onClose={() => setPresenting(null)}
+                    />
+                ) : null}
+                {onTv ? (
+                    <ShowOnTvDialog
+                        title={t("slides.presenting")}
+                        media="slides"
+                        source={{ kind: "office", documentId }}
+                        onClose={() => setOnTv(false)}
                     />
                 ) : null}
                 <ShortcutsDialog app="office" open={helpOpen} onOpenChange={setHelpOpen} />

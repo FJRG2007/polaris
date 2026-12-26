@@ -207,6 +207,10 @@ export interface AppExtension {
      */
     readonly automationNodes?: () => Promise<readonly AutomationServerNode[]>;
 
+    /** Which of its node types a scene can switch off again: an automation
+     *  with one of them may be offered as a scene. */
+    readonly sceneSteps?: readonly string[];
+
     /**
      * What does each automation step its manifest declares (`automationSteps`),
      * by step type. The dashboard checks the settings against the declared
@@ -1058,7 +1062,7 @@ export type SkyGroup =
 
 /** The weather outside one account's home. Temperatures in Celsius. */
 export interface OutsideWeather {
-    /** What they call the place. */
+    /** What they call the place; the town, or empty, when it is where the server is. */
     readonly place: string;
     readonly group: SkyGroup;
     readonly temperature: number;
