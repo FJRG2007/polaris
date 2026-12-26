@@ -31,6 +31,9 @@ const FILTER_KEY = "@filter";
 const ONLINE_KEY = "@online";
 const BATTERY_KEY = "@battery";
 
+/** Before the attribute of each reported state kept among the figures. */
+const STATE_PREFIX = "@state:";
+
 const storedFigure = z.object({ value: z.string().max(200), since: z.string().datetime() });
 
 /** Where the values before each attribute's last change are kept, and since
@@ -76,6 +79,7 @@ export function figuresOf(
     | "onlineSince"
     | "battery"
     | "batterySince"
+    | "states"
 > {
     const parsed = z.record(z.string(), z.unknown()).safeParse(stored);
     if (!parsed.success) return {};
@@ -83,12 +87,13 @@ export function figuresOf(
     let filter: Figure | undefined;
     let online: Figure | undefined;
     let battery: Figure | undefined;
+    const states: Record<string, Figure> = {};
     let before: Observation["before"];
     let held: Record<string, Record<string, Held>> | undefined;
     for (const [key, value] of Object.entries(parsed.data)) {
         if (key === BEFORE_KEY) {
             before = Object.fromEntries(
-                entriesOf(value, z.string().max(200), z.enum(auto.AUTOMATION_ATTRIBUTES))
+                entriesOf(value, z.string().max(200), auto.attributeSchema)
             );
             continue;
         }
@@ -114,6 +119,7 @@ export function figuresOf(
         if (key === FILTER_KEY) filter = figure;
         else if (key === ONLINE_KEY) online = figure;
         else if (key === BATTERY_KEY) battery = figure;
+        else if (key.startsWith(STATE_PREFIX)) states[key.slice(STATE_PREFIX.length)] = figure;
         else figures[key] = figure;
     }
     return {
@@ -121,6 +127,7 @@ export function figuresOf(
         ...(filter ? { filter: filter.value, filterSince: filter.since } : {}),
         ...(online ? { online: online.value, onlineSince: online.since } : {}),
         ...(battery ? { battery: battery.value, batterySince: battery.since } : {}),
+        ...(Object.keys(states).length > 0 ? { states } : {}),
         ...(before && Object.keys(before).length > 0 ? { before } : {}),
         ...(held && Object.keys(held).length > 0 ? { held } : {})
     };
@@ -136,6 +143,7 @@ export function rowOf(observation: Observation) {
         onlineSince,
         battery,
         batterySince,
+        states,
         before,
         held,
         ...rest
@@ -150,6 +158,9 @@ export function rowOf(observation: Observation) {
         stored[ONLINE_KEY] = { value: online, since: (onlineSince ?? new Date()).toISOString() };
     if (battery)
         stored[BATTERY_KEY] = { value: battery, since: (batterySince ?? new Date()).toISOString() };
+    for (const [key, state] of Object.entries(states ?? {})) {
+        stored[`${STATE_PREFIX}${key}`] = { value: state.value, since: state.since.toISOString() };
+    }
     if (before && Object.keys(before).length > 0) stored[BEFORE_KEY] = before;
     if (held && Object.keys(held).length > 0) {
         stored[HELD_KEY] = Object.fromEntries(

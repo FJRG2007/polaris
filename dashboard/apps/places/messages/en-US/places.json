@@ -2806,8 +2806,37 @@
             "figure": "Reading: {measure}",
             "number": "Its reading as a number",
             "online": "Whether it answers",
-            "battery": "Its battery"
+            "battery": "Its battery",
+            "tankFull": "Water tank",
+            "filterReminder": "Filter cleaning",
+            "binFull": "Waste bin",
+            "litterLow": "Litter level",
+            "fault": "Faults",
+            "status": "What it is doing"
         },
+        "flags": {
+            "tankFull": {
+                "yes": "Tank full",
+                "no": "Tank not full"
+            },
+            "filterReminder": {
+                "yes": "Filter needs cleaning",
+                "no": "Filter is fine"
+            },
+            "binFull": {
+                "yes": "Bin full",
+                "no": "Bin not full"
+            },
+            "litterLow": {
+                "yes": "Litter running low",
+                "no": "Litter is fine"
+            },
+            "fault": {
+                "yes": "Reporting a fault",
+                "no": "No fault"
+            }
+        },
+        "propertyValue": "{name}: {value}",
         "triggers": {
             "change": "A device changes",
             "stays": "A device stays",

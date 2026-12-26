@@ -140,6 +140,9 @@ export interface Observation {
      *  reported none. */
     readonly battery?: string;
     readonly batterySince?: Date;
+    /** What it reports beside its state (a full tank, a fault), by attribute,
+     *  each with when it last changed. */
+    readonly states?: Readonly<Record<string, Figure>>;
     /** What each attribute was before its last change, so a change held for a
      *  while can still be told apart by where it came from. Absent until the
      *  first change is seen. */
@@ -241,6 +244,8 @@ export interface DeviceReadout {
     readonly online: boolean;
     /** Its battery as `batteryWord` reads it (low, ok), or absent for none. */
     readonly battery?: string;
+    /** What `reportedStates` reads off it, by attribute. */
+    readonly states?: Readonly<Record<string, string>>;
 }
 
 export interface AutomationStore {
@@ -383,6 +388,7 @@ function attributeOf(
         filter?: string;
         online?: boolean | string;
         battery?: string;
+        states?: Readonly<Record<string, string | { readonly value: string }>>;
     },
     attribute: auto.AutomationAttribute
 ): string {
@@ -395,7 +401,9 @@ function attributeOf(
     if (attribute === "reading") return source.reading;
     if (attribute === "mode") return source.mode;
     if (attribute === "filter") return source.filter ?? "";
-    return source.state;
+    if (attribute === "state") return source.state;
+    const said = source.states?.[attribute];
+    return typeof said === "string" ? said : (said?.value ?? "");
 }
 
 /** Two words for the same thing. A reading is whatever the sensor sends, in
@@ -713,6 +721,16 @@ export function createEngine(ports: EnginePorts) {
                 online,
                 onlineSince: now,
                 ...(device.battery ? { battery: device.battery, batterySince: now } : {}),
+                ...(device.states
+                    ? {
+                          states: Object.fromEntries(
+                              Object.entries(device.states).map(([key, value]) => [
+                                  key,
+                                  { value, since: now }
+                              ])
+                          )
+                      }
+                    : {}),
                 version: 0
             });
             return [];
@@ -735,6 +753,7 @@ export function createEngine(ports: EnginePorts) {
             onlineSince: previous.onlineSince,
             battery: previous.battery,
             batterySince: previous.batterySince,
+            states: previous.states,
             before: { ...(previous.before ?? {}) } as Partial<
                 Record<auto.AutomationAttribute, string>
             >,
@@ -879,6 +898,25 @@ export function createEngine(ports: EnginePorts) {
             next.battery = device.battery;
             next.batterySince = now;
         }
+        // Each reported state on its edge only: a tank that stays full is one
+        // change, and one seen for the first time is learned. A state the unit
+        // stopped saying keeps its last word.
+        for (const [key, value] of Object.entries(device.states ?? {})) {
+            const attribute = key as auto.AutomationAttribute;
+            const before = previous.states?.[attribute];
+            if (before?.value === value) continue;
+            next.states = { ...(next.states ?? {}), [attribute]: { value, since: now } };
+            if (!before) continue;
+            changed.push({
+                deviceId: device.id,
+                attribute,
+                from: before.value,
+                to: value,
+                at: now,
+                version
+            });
+            next.before = { ...next.before, [attribute]: before.value };
+        }
         if (!wasOnline) {
             // Back: whatever else differs is where it is now, kept but not fired.
             const returned = changed.filter((change) => change.attribute === "online");
@@ -894,6 +932,7 @@ export function createEngine(ports: EnginePorts) {
                 (device.filter && !previous.filter) ||
                 (device.battery && !previous.battery) ||
                 previous.online === undefined ||
+                Object.keys(device.states ?? {}).some((key) => !previous.states?.[key]) ||
                 Object.keys(device.figures ?? {}).some((measure) => !previous.figures?.[measure]);
             if (learned) await store.swapObservation(device.id, previous, next);
             return [];
@@ -1834,7 +1873,8 @@ function sinceOf(seen: Observation, attribute: auto.AutomationAttribute): Date {
     if (attribute === "filter") return seen.filterSince ?? seen.stateSince;
     if (attribute === "online") return seen.onlineSince ?? seen.stateSince;
     if (attribute === "battery") return seen.batterySince ?? seen.stateSince;
-    return seen.stateSince;
+    if (attribute === "state") return seen.stateSince;
+    return seen.states?.[attribute]?.since ?? seen.stateSince;
 }
 
 /**
