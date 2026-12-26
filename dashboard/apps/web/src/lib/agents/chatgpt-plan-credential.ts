@@ -104,28 +104,31 @@ export async function planAccounts(userId: string): Promise<PlanAccount[]> {
 
 const inFlight = coalescer<PlanAccess>();
 
+/** Reads the same sign-in row again, for a login another writer rotated. */
+type Reread = () => Promise<SigninRow | null>;
+
 /** The login another writer stored since `row` was read, when it is a newer one that works. */
-async function newerThan(userId: string, row: SigninRow, now: number): Promise<string | null> {
-    const latest = await signinRowFor(userId, CHATGPT_PLAN_ENV, row.id);
+async function newerThan(reread: Reread, row: SigninRow, now: number): Promise<string | null> {
+    const latest = await reread();
     if (!latest || latest.id !== row.id || latest.secret === row.secret) return null;
     const file = readPlanFile(latest.secret);
     return file && !planLapsed(file, now) ? latest.secret : null;
 }
 
-async function settle(userId: string, row: SigninRow, request: LoginRequest, now: number): Promise<PlanAccess> {
+async function settle(reread: Reread, row: SigninRow, request: LoginRequest, now: number): Promise<PlanAccess> {
     const used = readPlanFile(row.secret);
     if (!used) return { state: "signed-out" };
     const outcome = await renewPlanFile(row.secret, request, now);
     if (outcome.kind === "renewed") {
         if (await rewriteSigninSecret(row, outcome.stored)) return { state: "ready", stored: outcome.stored };
         // Somebody wrote the row between the read and now: theirs is the newer login.
-        return { state: "ready", stored: (await newerThan(userId, row, now)) ?? outcome.stored };
+        return { state: "ready", stored: (await newerThan(reread, row, now)) ?? outcome.stored };
     }
     if (outcome.kind === "transient") {
         return planLapsed(used, now) ? { state: "unreachable" } : { state: "ready", stored: row.secret };
     }
     // The refusal may be a rotation by another writer: look again before giving up.
-    const newer = await newerThan(userId, row, now);
+    const newer = await newerThan(reread, row, now);
     if (newer) return { state: "ready", stored: newer };
     await flagSigninExpired(row.id);
     return { state: "expired" };
@@ -137,16 +140,25 @@ async function settle(userId: string, row: SigninRow, request: LoginRequest, now
  * the person signs in again (which clears the flag).
  */
 export async function planAccess(userId: string, options: PlanAccessOptions = {}): Promise<PlanAccess> {
+    const row = await signinRowFor(userId, CHATGPT_PLAN_ENV, options.account);
+    if (!row) return { state: "none" };
+    return planAccessForRow(row, () => signinRowFor(userId, CHATGPT_PLAN_ENV, row.id), options);
+}
+
+/** `planAccess` for a row already read, whoever owns it. */
+export async function planAccessForRow(
+    row: SigninRow,
+    reread: () => Promise<SigninRow | null>,
+    options: Omit<PlanAccessOptions, "account"> = {}
+): Promise<PlanAccess> {
     const request = options.request ?? loginRequest;
     const now = options.now ?? Date.now();
     const margin = options.margin ?? PLAN_REFRESH_MARGIN_MS;
-    const row = await signinRowFor(userId, CHATGPT_PLAN_ENV, options.account);
-    if (!row) return { state: "none" };
     const file = readPlanFile(row.secret);
     if (!file) return { state: "signed-out" };
     if (row.expired) return { state: "expired" };
     if (!planNeedsRefresh(file, now, margin)) return { state: "ready", stored: row.secret };
-    return inFlight.run(row.id, () => settle(userId, row, request, now));
+    return inFlight.run(row.id, () => settle(reread, row, request, now));
 }
 
 /** The plan login was refused by ChatGPT itself with a fresh token: flag it. */

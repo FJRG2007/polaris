@@ -79,6 +79,23 @@ export function parsePlanModels(json: unknown): NativeModel[] {
     return rows.map(({ id, name }) => ({ id, name, provider: "openai" }));
 }
 
+/** The plan's model list asked with its login: a read that runs no model, and
+ *  the health probe's identity check too. */
+export function planModelsRequest(
+    credential: { token: string; accountId: string | null },
+    request: LoginRequest
+) {
+    return request(`${CODEX_MODELS_URL}?client_version=${CLIENT_VERSION}`, {
+        method: "GET",
+        maxBytes: PLAN_MODELS_MAX_BYTES,
+        headers: {
+            authorization: `Bearer ${credential.token}`,
+            accept: "application/json",
+            ...(credential.accountId ? { "chatgpt-account-id": credential.accountId } : {})
+        }
+    });
+}
+
 /** The access token and account id inside a stored `auth.json` (base64), or null. */
 export function planCredential(stored: string): { token: string; accountId: string | null } | null {
     try {
@@ -137,15 +154,7 @@ export async function chatgptPlanListing(
         listing = { models: [], problem: "expired" };
     } else {
         try {
-            const response = await request(`${CODEX_MODELS_URL}?client_version=${CLIENT_VERSION}`, {
-                method: "GET",
-                maxBytes: PLAN_MODELS_MAX_BYTES,
-                headers: {
-                    authorization: `Bearer ${credential.token}`,
-                    accept: "application/json",
-                    ...(credential.accountId ? { "chatgpt-account-id": credential.accountId } : {})
-                }
-            });
+            const response = await planModelsRequest(credential, request);
             if (response.status >= 200 && response.status < 300) {
                 const models = parsePlanModels(response.json);
                 listing = { models, problem: models.length > 0 ? null : "failed" };

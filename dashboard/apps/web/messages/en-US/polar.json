@@ -4301,6 +4301,8 @@
             "ready": "Working",
             "refused": "Refused by the provider",
             "unknown": "Not confirmed",
+            "limited": "Cannot serve right now",
+            "unsupported": "Not checked",
             "checked": "Checked",
             "left": "{left} left",
             "leftOf": "{left} left of {limit}",
