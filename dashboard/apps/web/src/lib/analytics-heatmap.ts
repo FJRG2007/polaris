@@ -92,12 +92,14 @@ const PAGE_SIZE = 30;
 /** The pages with heatmap data, most recently seen first, a page at a time. */
 export async function listHeatmapPages(
     siteId: string,
-    after: string | null
+    after: string | null,
+    query = ""
 ): Promise<{ rows: HeatmapPageRow[]; next: string | null }> {
     const cursor = after ? decodeCursor(after) : null;
     const rows = await prisma.analyticsHeatmapPage.findMany({
         where: {
             siteId,
+            ...(query ? { path: { contains: query, mode: "insensitive" as const } } : {}),
             ...(cursor
                 ? {
                       OR: [

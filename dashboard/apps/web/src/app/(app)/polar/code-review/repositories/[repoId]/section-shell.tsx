@@ -20,8 +20,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { AgentRepoView } from "@/lib/agents/agent-repo-service";
 import type { RepoModelChoices } from "@/lib/agents/repo-model-service";
-import * as polls from "@/app/(app)/automations/code-review/repos-polls";
-import { updateRepoConfigAction } from "@/app/(app)/automations/code-review/actions";
+import * as polls from "@/app/(app)/polar/code-review/agent-polls";
+import { updateRepoConfigAction } from "@/app/(app)/polar/code-review/agent-actions";
 import {
     DEFAULT_REVIEW,
     type AgentPolicy,

@@ -170,6 +170,38 @@ export async function retireEmptied(accountIds: readonly string[]): Promise<void
     }
 }
 
+/**
+ * Retire every failing connection that holds nothing while a newer one of the
+ * same identity holds devices and works. Read off what is stored rather than off
+ * the move itself, so one whose devices moved before it started failing is
+ * retired too, instead of warning about a connection nothing depends on.
+ */
+export async function retireSuperseded(installedAppId: string): Promise<void> {
+    const accounts = await prisma.placeDeviceAccount.findMany({
+        where: { installedAppId },
+        select: {
+            id: true,
+            connection: true,
+            status: true,
+            createdAt: true,
+            _count: { select: { devices: { where: { goneAt: null } } } }
+        }
+    });
+    const superseded = accounts.filter((old) => {
+        if (!RETIRING.has(old.status) || old._count.devices > 0) return false;
+        const sharing = connectionsSharingIds(old.connection);
+        return accounts.some(
+            (each) =>
+                each.id !== old.id &&
+                each.status === "ok" &&
+                each._count.devices > 0 &&
+                each.createdAt.getTime() > old.createdAt.getTime() &&
+                sharing.includes(each.connection)
+        );
+    });
+    if (superseded.length > 0) await retireEmptied(superseded.map((old) => old.id));
+}
+
 /** How long a move is reported on the screen. */
 const SHOWN_FOR_MS = 14 * 24 * 60 * 60 * 1000;
 const SHOWN_CEILING = 500;

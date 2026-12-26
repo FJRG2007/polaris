@@ -286,6 +286,19 @@ export const ANDROID_KEYS: Readonly<Record<string, number>> = {
 };
 
 /** Apps launched by link, which a Google TV opens when the app is installed. */
+/**
+ * Polaris TV, opened by package: `market://launch?id=` is what the stock
+ * launcher answers for the Android TV Remote's "launch app", and Polaris TV's
+ * own AppLaunchActivity answers it too when it is the home screen. Kept out of
+ * `ANDROID_APPS`, which every Android TV is offered whether it has the app or
+ * not: Polaris shows this one only where an account's Polaris TV is on the TV.
+ */
+export const POLARIS_TV_APP = {
+    name: "Polaris TV",
+    link: "market://launch?id=app.polaris.tv",
+    pkg: "app.polaris.tv"
+} as const;
+
 export const ANDROID_APPS: ReadonlyArray<{
     readonly name: string;
     readonly link: string;

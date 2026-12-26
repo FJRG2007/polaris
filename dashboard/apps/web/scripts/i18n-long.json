@@ -76,7 +76,6 @@
     "web/agents:errors.runNotFound (es-ES)",
     "web/agents:labels.shellPolicy.enabled (es-ES)",
     "web/agents:overview.setUp (es-ES)",
-    "web/agents:pages.runsTitle (es-ES)",
     "web/agents:repoDialog.pool (es-ES)",
     "web/agents:runs.ranOn (es-ES)",
     "web/agents:settingsFields.gate (es-ES)",

@@ -30,18 +30,20 @@ import type { AccountNetwork } from "../../lib/network-details";
 import { DeviceDialog } from "./device-dialog";
 import { LightGroups } from "./light-groups";
 import { ConnectDialog, type Connected } from "./connect-dialog";
+import { LgSpeakers } from "./lg-speakers";
 import { NukiLocalDialog } from "./nuki-local-dialog";
 import { RoomsDialog } from "./rooms-dialog";
 import { AccountOptionsDialog } from "./account-options-dialog";
 import { AccountsTable, AccountsTableSkeleton } from "./accounts-table";
 import { GoneDevices, HandoverNotes } from "./handover-notes";
 import type { PlaceView } from "../../lib/place-kinds";
+import type { BannerDismissals } from "../../lib/account-dismissals";
 import type { DeviceAccountView } from "../../lib/device-accounts";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as registry from "../../lib/device-connections";
 import * as cards from "../../lib/device-cards";
 import { DeviceCard, DeviceGridSkeleton, GRID_CLASS, HardwareCard } from "./device-cards";
-import { DoorOpen, Link2, Plus, RefreshCw } from "lucide-react";
+import { DoorOpen, Link2, Plus, RefreshCw, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import * as list from "../../lib/device-list";
 import type { HardwareView, ListEntry } from "../../lib/device-list";
@@ -86,6 +88,7 @@ function markRead(devices: readonly DeviceView[]): void {
 const PAGE = 100;
 
 export function DevicesView({
+    dismissedBanners,
     places,
     placeId,
     cacheKey,
@@ -95,6 +98,7 @@ export function DevicesView({
     initialAccount = null,
     initialDevice = null
 }: {
+    dismissedBanners?: BannerDismissals;
     places: readonly PlaceView[];
     /** The place being looked at. */
     placeId: string;
@@ -134,6 +138,28 @@ export function DevicesView({
     const [adjusting, setAdjusting] = useState<string | null>(null);
     const [linking, setLinking] = useState<DeviceAccountView | null>(null);
     const [refreshing, setRefreshing] = useState(false);
+    const [dismissed, setDismissed] = useState<BannerDismissals>(dismissedBanners ?? {});
+    useEffect(() => {
+        if (dismissedBanners) setDismissed(dismissedBanners);
+    }, [dismissedBanners]);
+    // One that works again forgets the dismissal, as the server just did.
+    useEffect(() => {
+        const fixed = accounts.filter((each) => each.status === "ok").map((each) => each.id);
+        setDismissed((current) =>
+            fixed.some((id) => id in current)
+                ? Object.fromEntries(Object.entries(current).filter(([id]) => !fixed.includes(id)))
+                : current
+        );
+    }, [accounts]);
+    const dismiss = async (account: DeviceAccountView) => {
+        const before = dismissed;
+        setDismissed({ ...before, [account.id]: account.status });
+        const result = await actions.dismissAccountBannerAction(account.id);
+        if (result.error) {
+            setDismissed(before);
+            setError(result.error);
+        }
+    };
     const [error, setError] = useState("");
     // A device that left the house is listed apart, off limits, not among these.
     const here = useMemo(() => (devices ?? []).filter((device) => !device.gone), [devices]);
@@ -567,6 +593,8 @@ export function DevicesView({
             open={connecting || reconnecting !== null}
             reconnect={reconnecting}
             start={startOn}
+            accounts={accounts}
+            onAdded={take}
             onClose={closeConnect}
             onConnected={settleConnection}
         />
@@ -690,6 +718,12 @@ export function DevicesView({
                 />
             )}
 
+            {onAccounts &&
+                canManage &&
+                accounts.some(
+                    (each) => each.connection === "lg-thinq" && each.deviceCount === 0
+                ) && <LgSpeakers accounts={accounts} onAdded={take} quiet />}
+
             {!onAccounts && accountShown && (
                 <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
                     <span className="min-w-0 truncate font-medium" title={accountShown.label}>
@@ -723,7 +757,11 @@ export function DevicesView({
                     (account) =>
                         account.status !== "ok" &&
                         account.status !== "replaced" &&
-                        !account.movedOut
+                        !account.movedOut &&
+                        // Switched off is not broken, and a dismissed one stays
+                        // on the accounts table.
+                        !(account.status === "unreachable" && account.quietWhenOff) &&
+                        dismissed[account.id] !== account.status
                 )
                 .map((account) => {
                     // A plan that ran out at the maker: where the make has a way
@@ -736,12 +774,27 @@ export function DevicesView({
                     const offerInstead =
                         account.status === "lapsed" && instead && instead.id !== account.connection;
                     const switchable = canManage && offerInstead;
+                    // Refused by the maker's cloud, with every device still
+                    // answering another way: said, but not in alarm.
+                    const own = (devices ?? []).filter((each) => each.accountId === account.id);
+                    const calm =
+                        account.status === "lapsed" &&
+                        own.length > 0 &&
+                        own.every((each) => each.online);
                     return (
                         <div
                             key={account.id}
-                            className="flex flex-wrap items-center gap-3 rounded-lg border border-danger-edge bg-danger-soft px-3 py-2"
+                            className={cn(
+                                "flex flex-wrap items-center gap-3 rounded-lg border px-3 py-2",
+                                calm ? "border-border bg-card" : "border-danger-edge bg-danger-soft"
+                            )}
                         >
-                            <p className="min-w-0 flex-[1_1_16rem] text-sm text-danger">
+                            <p
+                                className={cn(
+                                    "min-w-0 flex-[1_1_16rem] text-sm",
+                                    !calm && "text-danger"
+                                )}
+                            >
                                 {account.status === "unauthorized"
                                     ? t("devicesView.refused", { name: account.label })
                                     : account.status === "lapsed"
@@ -760,6 +813,25 @@ export function DevicesView({
                                     {t("devicesView.reconnect")}
                                 </Button>
                             )}
+                            {/* Refused, holding nothing, and another of the same
+                                kind works: a leftover to delete. */}
+                            {canManage &&
+                                account.status === "unauthorized" &&
+                                own.length === 0 &&
+                                accounts.some(
+                                    (other) =>
+                                        other.id !== account.id &&
+                                        other.connection === account.connection &&
+                                        other.status === "ok"
+                                ) && (
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        onClick={() => setDisconnecting(account)}
+                                    >
+                                        {t("devicesView.disconnectTitle")}
+                                    </Button>
+                                )}
                             {/* A plan extended at the maker, or a cloud back
                                 up, is noticed by the next background read;
                                 this is that read now, for somebody who has
@@ -796,6 +868,15 @@ export function DevicesView({
                                     })}
                                 </Button>
                             )}
+                            <Button
+                                size="icon"
+                                variant="ghost"
+                                className="size-8 shrink-0"
+                                aria-label={t("devicesView.dismissBanner", { name: account.label })}
+                                onClick={() => void dismiss(account)}
+                            >
+                                <X className="size-4" />
+                            </Button>
                         </div>
                     );
                 })}

@@ -27,6 +27,7 @@ import { clearAutomationAccess, grantedAutomationIds } from "./access";
 import { checkChatWebhooks } from "./chat-webhooks";
 import { checkNoticeTargets } from "./notice-targets";
 import { dropGrantsFor, grantedSubjects } from "@/lib/access/grants";
+import { AGENT_RULE_PREFIX } from "@/lib/agents/rule-prefix";
 
 export { AutomationAccessError };
 
@@ -87,7 +88,17 @@ export async function listAutomations(
                   : shelfWhere(shelf)),
             ...(from
                 ? { origin: from.origin, ...(from.originRef ? { originRef: from.originRef } : {}) }
-                : {})
+                : {}),
+            // Repository rules are listed per repository, in Polar's code review.
+            // (A bare NOT would also drop every row with no legacyRef.)
+            AND: [
+                {
+                    OR: [
+                        { legacyRef: null },
+                        { NOT: { legacyRef: { startsWith: AGENT_RULE_PREFIX } } }
+                    ]
+                }
+            ]
         },
         orderBy: { updatedAt: "desc" },
         take: L.perShelf,

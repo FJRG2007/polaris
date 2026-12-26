@@ -157,6 +157,8 @@ export interface SiteListRow {
 export interface SiteTableRow extends SiteListRow {
     /** The addresses it answers on: a service's domains, an external site's host. */
     readonly hostnames: readonly string[];
+    /** What a service's Telemetry project reports as its runtime, for its logo. */
+    readonly platform?: string | null;
     readonly trackerEnabled: boolean;
     /** Null until the site was first opened, which is when its record is made. */
     readonly createdAt: string | null;
