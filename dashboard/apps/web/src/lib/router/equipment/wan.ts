@@ -346,13 +346,22 @@ function routeSwitch(comments: readonly string[], disabled: boolean): string {
     return `:foreach c in={${list}} do={/ip route set [find where comment=$c] disabled=${disabled ? "yes" : "no"}}`;
 }
 
+/** How many of these lines' watches the router currently holds "up". */
+function upWatches(ids: readonly string[]): string {
+    const named = ids
+        .flatMap((id) => [`wan:${id}:watch`, `wan:${id}:watch2`])
+        .map((key) => `comment=${quote(commentOf(key))}`)
+        .join(" or ");
+    return `[:len [/tool netwatch find where (${named}) and status="up"]]`;
+}
+
 /**
- * What the router runs the moment one of a line's probes stops answering (the
- * watch looks every second). With a second probe it acts only when that one is
- * silent too: a single lost ping is not a dead line. Then it takes the line's
- * default routes out of service, which moves traffic to the next line at once
- * instead of waiting for `check-gateway` (about 20 s), and drops only the dead
- * line's connections so each starts again on the line now carrying it.
+ * What the router runs when one of a line's probes stops answering. With a second
+ * probe it acts only when that one is silent too, and it only moves away from the
+ * line while another line's own check is up: with nowhere better to go, the routes
+ * stay and `check-gateway` keeps judging them. Acting takes the line's default
+ * routes out of service and drops only the dead line's connections so each starts
+ * again on the line now carrying it.
  */
 export function downScript(
     plan: Pick<WanPlan, "mode" | "lines">,
@@ -361,16 +370,23 @@ export function downScript(
     partner: string | null,
     dns: ReadonlySet<string> = new Set()
 ): string {
-    const act = `${routeSwitch(routesVia(plan, line, dns), true)};:global ${downFlag(line)} true;${flushScript([{ interface: deviceOf(line) }])}`;
+    const move = `${routeSwitch(routesVia(plan, line, dns), true)};:global ${downFlag(line)} true;${flushScript([{ interface: deviceOf(line) }])}`;
+    const others = plan.lines.filter((one) => one.id !== line.id).map((one) => one.id);
+    const act = others.length ? `:if (${upWatches(others)}>0) do={${move}}` : move;
     if (!partner) return act;
     const status = `[/tool netwatch get [find where comment=${quote(commentOf(partner))}] status]`;
     return `:if (${status}="down") do={${act}}`;
 }
 
+/** How long a line has to stay up before traffic goes back to it. */
+const RETURN_HOLD = "15s";
+
 /**
- * What it runs when a probe answers again: the line's routes are back in service
- * (whichever probe, so one is enough), and after a real outage the connections
- * that moved to the other lines come back to this one.
+ * What it runs when a probe answers again. A line that was taken out of service
+ * returns only once it has stayed up for `RETURN_HOLD`, so a line that comes and
+ * goes does not drag every connection with it each time; then the connections that
+ * moved to the other lines come back. A line never taken out (a restarted router)
+ * is put in service at once.
  */
 export function upScript(
     plan: Pick<WanPlan, "mode" | "lines">,
@@ -381,7 +397,9 @@ export function upScript(
     const others = plan.lines
         .filter((one) => one.id !== line.id)
         .map((one) => ({ interface: deviceOf(one) }));
-    return `${routeSwitch(routesVia(plan, line, dns), false)};:global ${flag};:if ($${flag}=true) do={:set ${flag} false;:delay 3s;${flushScript(others)}}`;
+    const enable = routeSwitch(routesVia(plan, line, dns), false);
+    const back = `:delay ${RETURN_HOLD};:if (${upWatches([line.id])}>0) do={${enable};:set ${flag} false;:delay 3s;${flushScript(others)}}`;
+    return `:global ${flag};:if ($${flag}=true) do={${back}} else={${enable}}`;
 }
 
 /**
@@ -394,25 +412,52 @@ export function viaInterface(gateway: string, port: string): string {
 }
 
 /**
- * The probe's netwatch records. ICMP every second with one packet and a time
- * limit under the interval, so a train never overruns it. The thresholds are
- * raised to the timeout: the defaults (average 100 ms) call a slow satellite hop dead.
- * `startup-delay` is 5 minutes by default, which would leave a rebooted router
- * unwatched.
+ * The probe's netwatch records. A test every three seconds of five pings: the
+ * probe counts as down only when the whole test is lost, never on one dropped
+ * ping. The thresholds are raised to the timeout: the defaults (average 100 ms)
+ * call a slow satellite hop dead. `startup-delay` is 5 minutes by default, which
+ * would leave a rebooted router unwatched.
+ * https://help.mikrotik.com/docs/spaces/ROS/pages/8323208/Netwatch
  */
 function watchFields(host: string, down: string, up: string): Record<string, string> {
     return {
         host,
         type: "icmp",
-        interval: "1s",
+        interval: "3s",
         timeout: "900ms",
-        "packet-count": "1",
+        "packet-count": "5",
+        "packet-interval": "300ms",
         "thr-avg": "900ms",
         "thr-max": "900ms",
         "startup-delay": "0s",
         "down-script": down,
         "up-script": up
     };
+}
+
+/**
+ * Bumped whenever the records a saved plan renders to change, so routers that
+ * already run one are brought to it without anybody pressing Apply.
+ */
+export const WAN_RENDER_VERSION = "2";
+
+/**
+ * Lines whose addresses sit in the same network (two providers both on
+ * 192.168.1.0/24), as groups of ports. Polaris routes each by its own port.
+ */
+export function sharedSubnets(
+    lines: readonly { readonly interface: string; readonly address: string | null }[]
+): string[][] {
+    const groups = new Map<string, string[]>();
+    for (const line of lines) {
+        const [ip = "", bits = ""] = (line.address ?? "").split("/");
+        if (!IPV4.test(ip) || bits === "" || !line.interface) continue;
+        const size = 2 ** (32 - Number(bits));
+        const value = ip.split(".").reduce((all, part) => all * 256 + Number(part), 0);
+        const key = `${Math.floor(value / size)}/${bits}`;
+        groups.set(key, [...(groups.get(key) ?? []), line.interface]);
+    }
+    return [...groups.values()].filter((ports) => ports.length > 1);
 }
 
 /** A Starlink line hands out an address from the carrier-grade NAT range. */
@@ -854,6 +899,7 @@ const WAN_WRITABLE: Readonly<Record<string, readonly string[]>> = {
         "interval",
         "timeout",
         "packet-count",
+        "packet-interval",
         "thr-avg",
         "thr-max",
         "startup-delay",

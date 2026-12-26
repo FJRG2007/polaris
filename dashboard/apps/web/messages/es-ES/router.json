@@ -288,6 +288,11 @@
             "trunk": "Troncal"
         },
         "lineActive": "En uso",
+        "lineNoInternet": "Sin internet",
+        "outagesTitle": "Cortes recientes",
+        "outageOngoing": "{name}: sin conexión desde {from}",
+        "outageEnded": "{name}: sin conexión de {from} a {to}",
+        "wanSharedSubnet": "Las líneas de {ports} usan el mismo rango de direcciones. Cada una se enruta por su propio puerto, así que no hay que cambiar nada.",
         "lineStandby": "En reserva",
         "portDisabled": "Desactivado",
         "filterAll": "Todos",

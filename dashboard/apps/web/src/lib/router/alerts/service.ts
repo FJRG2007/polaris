@@ -20,7 +20,13 @@ import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import { notifyOperators } from "@/lib/notifications/operators";
 import { nativeView } from "@/lib/router/equipment/inform/service";
-import { adoptLines, storedPlan, type FoundLines } from "@/lib/router/equipment/network-service";
+import { durationSeconds } from "@/lib/router/equipment/firewall-time";
+import {
+    adoptLines,
+    refreshLines,
+    storedPlan,
+    type FoundLines
+} from "@/lib/router/equipment/network-service";
 import { readClients } from "@/lib/router/equipment/clients/service";
 import type { EquipmentRefusalCode, EquipmentReading } from "@/lib/router/equipment/service";
 import {
@@ -31,6 +37,7 @@ import {
 } from "@/lib/router/equipment/service";
 
 const WATCH_KEY = "router.alerts.state";
+const BOOT_KEY = "router.alerts.boots";
 const NATIVE_SCOPE = "native";
 /** A status read this recently, by anyone, is what the pass uses. */
 const FRESH_MS = 30_000;
@@ -99,6 +106,16 @@ function wordsOf(notice: rules.Notice, context: Context): Words {
                         network: notice.networkName ?? t("routerAlerts.noNetwork")
                     })
                 };
+            case "network.routerRebooted":
+                return {
+                    title: t("routerAlerts.rebootedTitle", { router }),
+                    body: t("routerAlerts.rebootedBody", { router })
+                };
+            case "network.routerApRebooted":
+                return {
+                    title: t("routerAlerts.apRebootedTitle", { count: notice.count }),
+                    body: t("routerAlerts.apRebootedBody", { names })
+                };
             default:
                 return {
                     title: t("routerAlerts.unreachableTitle", { router }),
@@ -115,7 +132,9 @@ const HREF_OF: Record<rules.AlertEvent, string> = {
     "network.routerApOnline": EQUIPMENT_HREF,
     "network.routerNewDevice": CLIENTS_HREF,
     "network.routerApplyFailed": EQUIPMENT_HREF,
-    "network.routerUnreachable": EQUIPMENT_HREF
+    "network.routerUnreachable": EQUIPMENT_HREF,
+    "network.routerRebooted": EQUIPMENT_HREF,
+    "network.routerApRebooted": EQUIPMENT_HREF
 };
 
 const LEVEL_OF: Partial<Record<rules.AlertEvent, "success" | "info">> = {
@@ -148,6 +167,37 @@ async function readWatches(): Promise<rules.Watches> {
     }
 }
 
+async function readBoots(): Promise<rules.Boots> {
+    const raw = await getSetting(BOOT_KEY);
+    if (!raw) return {};
+    try {
+        const parsed = rules.bootsSchema.safeParse(JSON.parse(raw));
+        return parsed.success ? parsed.data : {};
+    } catch {
+        return {};
+    }
+}
+
+async function recordOutages(
+    before: rules.Watches,
+    next: rules.Watches,
+    now: number
+): Promise<void> {
+    const routers = new Set(
+        Object.entries(next).flatMap(([key, watch]) => {
+            const parts = rules.keyOf(key);
+            const was = before[key];
+            return parts?.subject === "line" && was && was.up !== watch.up ? [parts.scope] : [];
+        })
+    );
+    if (routers.size === 0) return;
+    const held = new Map<string, rules.Outage[]>();
+    for (const id of routers)
+        held.set(id, rules.parseOutages(await getSetting(rules.outagesKey(id))));
+    for (const [id, list] of rules.outageChanges(before, next, held, now))
+        await setSetting(rules.outagesKey(id), JSON.stringify(list));
+}
+
 async function reading(id: string, now: number): Promise<EquipmentReading> {
     return observedReading(id, now, FRESH_MS) ?? (await readEquipment(id));
 }
@@ -159,11 +209,13 @@ interface Seen {
     readonly silent: Set<string>;
     /** Internet lines each router showed in this pass, for the ones with two or more. */
     readonly lines: Map<string, number>;
+    /** Seconds each router and access point says it has been up. */
+    readonly uptimes: Map<string, number>;
 }
 
 /** What this pass observes of every router, controller and adopted access point. */
 async function observe(now: number): Promise<Seen> {
-    const seen: Seen = { up: new Map(), names: new Map(), silent: new Set(), lines: new Map() };
+    const seen: Seen = { up: new Map(), names: new Map(), silent: new Set(), lines: new Map(), uptimes: new Map() };
     for (const one of await listEquipment()) {
         const answer = await reading(one.id, now);
         seen.names.set(rules.routerKey(one.id), one.name);
@@ -174,6 +226,8 @@ async function observe(now: number): Promise<Seen> {
         }
         const status = answer.reading;
         if (status.kind === "routeros") {
+            const uptime = durationSeconds(status.status.uptime);
+            if (uptime !== null) seen.uptimes.set(rules.routerKey(one.id), uptime);
             seen.lines.set(
                 one.id,
                 status.status.wans.filter((wan) => wan.status.toLowerCase() === "bound" || wan.status === "static")
@@ -184,7 +238,9 @@ async function observe(now: number): Promise<Seen> {
                 if (name === "") continue;
                 const state = wan.status.toLowerCase();
                 const key = rules.lineKey(one.id, name);
-                seen.up.set(key, state === "static" ? wan.unreachable !== true : state === "bound");
+                const reached = state === "static" ? wan.unreachable !== true : state === "bound";
+                // A line with a lease and no internet behind it is down too.
+                seen.up.set(key, reached && wan.noInternet !== true);
                 seen.names.set(key, name);
             }
             continue;
@@ -193,6 +249,8 @@ async function observe(now: number): Promise<Seen> {
             if (device.type !== "uap" || !device.adopted || device.state === "pending") continue;
             const key = rules.accessPointKey(one.id, device.mac);
             seen.up.set(key, device.state === "connected");
+            if (device.state === "connected" && device.uptime !== null)
+                seen.uptimes.set(key, device.uptime);
             seen.names.set(key, device.name || device.model || device.mac);
         }
     }
@@ -201,6 +259,8 @@ async function observe(now: number): Promise<Seen> {
         if (device.stage !== "adopted" || device.reading === null) continue;
         const key = rules.accessPointKey(NATIVE_SCOPE, device.mac);
         seen.up.set(key, device.online);
+        if (device.online && device.reading.uptime !== null)
+            seen.uptimes.set(key, device.reading.uptime);
         seen.names.set(key, device.reading.name || device.reading.model || device.mac);
     }
     return seen;
@@ -246,11 +306,16 @@ async function watchDevices(now: number): Promise<rules.Notice[]> {
 export async function watchRouters(now = Date.now()): Promise<number> {
     const names = new Map((await listEquipment()).map((one) => [one.id, one.name]));
     const seen = await observe(now);
-    const { next, changes } = rules.stepAll(await readWatches(), seen.up, now, (key) =>
+    const before = await readWatches();
+    const { next, changes } = rules.stepAll(before, seen.up, now, (key) =>
         rules.inScopes(key, seen.silent)
     );
     await setSetting(WATCH_KEY, JSON.stringify(next));
+    await recordOutages(before, next, now);
+    const boots = rules.restarts(await readBoots(), seen.uptimes, now);
+    await setSetting(BOOT_KEY, JSON.stringify(boots.next));
     const notices = [
+        ...rules.groupRestarts(boots.restarted, (key) => seen.names.get(key) ?? key),
         ...rules.groupChanges(changes, (key) => seen.names.get(key) ?? key),
         ...changes
             .filter(
@@ -270,6 +335,9 @@ export async function watchRouters(now = Date.now()): Promise<number> {
         await announce(notice, { routerName: names.get(notice.routerId) ?? "" });
     const found = await adoptAll(seen.lines);
     for (const one of found) await announceLines(one, names.get(one.routerId) ?? "");
+    // Routers already running a plan are brought to what Polaris writes now.
+    for (const routerId of seen.lines.keys())
+        await refreshLines(routerId).catch(() => undefined);
     return notices.length + found.length;
 }
 

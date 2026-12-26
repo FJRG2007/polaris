@@ -56,7 +56,9 @@ function routerWith(extra: fx.Route[] = []) {
     return { router, transport };
 }
 
-const changes = (sent: readonly TransportRequest[]) => sent.filter((one) => one.method !== "GET");
+/** What writes the router's configuration: the copy kept beforehand changes none of it. */
+const changes = (sent: readonly TransportRequest[]) =>
+    sent.filter((one) => one.method !== "GET" && !one.url.endsWith("/system/backup/save"));
 
 describe("applying to the router", () => {
     it("starts the undo job before the first change and cancels it once the router answers", async () => {
@@ -65,6 +67,9 @@ describe("applying to the router", () => {
         const ported = { ...plan, networks: [{ ...plan.networks[0]!, accessPorts: ["ether3"] }] };
         expect(await applyToRouter(router, ported, "192.168.88.10")).toBe("applied");
         const sent = changes(transport.sent);
+        // A copy of the configuration is kept before anything is touched.
+        const written = transport.sent.filter((one) => one.method !== "GET");
+        expect(written[0]?.url).toMatch(/\/rest\/system\/backup\/save$/);
         expect(sent[0]?.url).toMatch(/\/rest\/execute$/);
         const job = JSON.parse(sent[0]!.body!) as { script: string };
         expect(job.script.startsWith(":delay 120s")).toBe(true);

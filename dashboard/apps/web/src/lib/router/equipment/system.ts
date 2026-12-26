@@ -368,6 +368,25 @@ export function backupsBeyondKept(history: readonly BackupFile[]): BackupFile[] 
     );
 }
 
+/**
+ * Copies Polaris takes on its own before changing the router, apart from the ones
+ * a person asks for, so they never push those out.
+ */
+const PREAPPLY_NAME = /^polaris-preapply-\d{8}-\d{6}\.backup$/;
+export const PREAPPLY_KEPT = 3;
+
+export function preApplyStem(now: Date): string {
+    return backupStem(now).replace(BACKUP_PREFIX, "polaris-preapply-");
+}
+
+/** The pre-change copies past the newest `PREAPPLY_KEPT`. */
+export function preApplyBeyondKept(files: readonly RosRecord[]): RosRecord[] {
+    return files
+        .filter((one) => PREAPPLY_NAME.test(one.name ?? ""))
+        .sort((a, b) => (b.name ?? "").localeCompare(a.name ?? ""))
+        .slice(PREAPPLY_KEPT);
+}
+
 export const backupCreateSchema = z.object({
     routerId: routerIdSchema,
     kind: z.enum(BACKUP_KINDS)

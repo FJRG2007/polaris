@@ -1,0 +1,130 @@
+import { describe, expect, it } from "vitest";
+import * as rules from "@/lib/router/alerts/rules";
+import { loopGuardPorts } from "@/lib/router/equipment/loop-guard";
+import { readStatus, RouterOs } from "@/lib/router/equipment/routeros";
+import { preApplyBeyondKept, preApplyStem, isBackupName } from "@/lib/router/equipment/system";
+import {
+    downScript,
+    sharedSubnets,
+    upScript,
+    wanDesiredState,
+    wanPlanSchema,
+    type WanPlan
+} from "@/lib/router/equipment/wan";
+
+const line = (id: string, port: string, probe: string) => ({
+    id,
+    name: id,
+    interface: port,
+    addressing: "static" as const,
+    gateway: "192.168.1.1",
+    probe,
+    weight: 1,
+    distance: null,
+    clampMss: false,
+    peerDns: null
+});
+const PLAN: WanPlan = wanPlanSchema.parse({
+    mode: "failover",
+    lines: [line("a", "ether1", "208.67.222.222"), line("b", "ether2", "208.67.220.220")]
+});
+
+describe("line checks", () => {
+    it("tests several pings at a time, through each line's own port", () => {
+        const state = wanDesiredState(PLAN, new Map());
+        const watch = state.owned.find((one) => one.key === "wan:a:watch")!;
+        expect(watch.fields).toMatchObject({ interval: "3s", "packet-count": "5", "packet-interval": "300ms" });
+        const probe = state.owned.find((one) => one.key === "wan:b:probe")!;
+        expect(probe.fields.gateway).toBe("192.168.1.1%ether2");
+    });
+
+    it("leaves a line only while another line's own check is up", () => {
+        const script = downScript(PLAN, PLAN.lines[0]!, null);
+        expect(script).toContain('comment="polaris:wan:b:watch" or comment="polaris:wan:b:watch2"');
+        expect(script).toMatch(/status="up"\]\]>0\) do=\{.*disabled=yes/);
+    });
+
+    it("goes back only once the line has stayed up", () => {
+        const script = upScript(PLAN, PLAN.lines[0]!);
+        expect(script).toContain(":delay 15s;:if ([:len");
+        expect(script).toContain("else={:foreach c in=");
+    });
+
+    it("marks a leased line without internet", () => {
+        const status = readStatus({
+            resource: {},
+            interfaces: [],
+            addresses: [],
+            routes: [{ comment: "polaris:wan:a:probe", gateway: "192.168.1.1%ether1", "dst-address": "1.1.1.1/32" }],
+            dhcpClients: [{ interface: "ether1", status: "bound" }],
+            listMembers: [],
+            watches: [
+                { comment: "polaris:wan:a:watch", status: "down" },
+                { comment: "polaris:wan:a:watch2", status: "down" }
+            ]
+        });
+        expect(status.wans[0]!.noInternet).toBe(true);
+    });
+
+    it("finds two lines in one address range", () => {
+        expect(
+            sharedSubnets([
+                { interface: "ether1", address: "192.168.1.128/24" },
+                { interface: "ether2", address: "192.168.1.234/24" },
+                { interface: "ether3", address: "100.64.0.2/10" }
+            ])
+        ).toEqual([["ether1", "ether2"]]);
+    });
+});
+
+describe("router file ids", () => {
+    it("accepts the long ids RouterOS 7.23 gives files, and nothing that changes the path", async () => {
+        const urls: string[] = [];
+        const router = new RouterOs({ base: "https://r", username: "u", password: "p" }, async (request) => {
+            urls.push(request.url);
+            return { status: 200, cookies: [], header: () => null, text: "" };
+        });
+        await router.set("/file", "**KCRj5cH0AjMSQN4zp3mkXDhQmPdCdpARQWRxatdXusjC7wbpMwNI", { contents: "x" });
+        expect(urls[0]).toContain("/rest/file/**KCRj5c");
+        await expect(router.remove("/file", "**a/../b")).rejects.toThrow("bad record");
+    });
+});
+
+describe("protection", () => {
+    it("keeps its own copies apart from the ones a person takes", () => {
+        const stem = preApplyStem(new Date("2026-12-25T10:00:00Z"));
+        expect(stem).toBe("polaris-preapply-20261225-100000");
+        expect(isBackupName(`${stem}.backup`)).toBe(false);
+        const files = [1, 2, 3, 4].map((day) => ({ name: `polaris-preapply-2026122${day}-100000.backup` }));
+        expect(preApplyBeyondKept(files)).toEqual([files[0]]);
+    });
+
+    it("guards only access ports of a bridge without spanning tree", () => {
+        const members = ["ether3", "ether4"].map((port) => ({ bridge: "bridge", interface: port }));
+        const ethernets = ["ether1", "ether3", "ether4"].map((name) => ({ name, "loop-protect": "default" }));
+        const keep = new Set(["ether4"]);
+        expect(loopGuardPorts([{ name: "bridge", "protocol-mode": "none" }], members, ethernets, keep)).toEqual(["ether3"]);
+        expect(loopGuardPorts([{ name: "bridge", "protocol-mode": "rstp" }], members, ethernets, keep)).toEqual([]);
+    });
+});
+
+describe("restarts and outages", () => {
+    it("tells a restart from a drifting clock", () => {
+        const first = rules.restarts({}, new Map([["router:r:self", 1000]]), 2_000_000);
+        expect(first.restarted).toEqual([]);
+        const same = rules.restarts(first.next, new Map([["router:r:self", 1055]]), 2_060_000);
+        expect(same.restarted).toEqual([]);
+        const again = rules.restarts(same.next, new Map([["router:r:self", 20]]), 2_120_000);
+        expect(again.restarted).toEqual(["router:r:self"]);
+        expect(rules.groupRestarts(again.restarted, () => "Router")[0]!.event).toBe("network.routerRebooted");
+    });
+
+    it("opens an outage when a line drops and closes it when it returns", () => {
+        const key = rules.lineKey("r", "ether1");
+        const watch = (up: boolean) => ({ [key]: { up, since: 0, differing: 0, told: false, toldAt: null } });
+        const down = rules.outageChanges(watch(true), watch(false), new Map(), 10);
+        expect(down.get("r")).toEqual([{ line: "ether1", from: 10, to: null }]);
+        const up = rules.outageChanges(watch(false), watch(true), down, 20);
+        expect(up.get("r")).toEqual([{ line: "ether1", from: 10, to: 20 }]);
+    });
+});
