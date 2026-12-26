@@ -17,14 +17,14 @@ vi.mock("next/navigation", () => ({
     usePathname: () => "/polar/code-review/pulls",
     useRouter: () => ({ push: () => undefined, refresh: () => undefined })
 }));
-vi.mock("@/app/(app)/automations/code-review/actions", () => ({
+vi.mock("@/app/(app)/polar/code-review/agent-actions", () => ({
     cancelRunAction: vi.fn(),
     setAgentPauseAction: vi.fn(),
     startRunAction: vi.fn()
 }));
 
 import { PullsList } from "@/app/(app)/polar/code-review/pulls/pulls-list";
-import { RunsView } from "@/app/(app)/automations/code-review/runs/runs-view";
+import { RunsView } from "@/app/(app)/polar/code-review/runs/runs-view";
 
 const REPO = "019283f0-0000-7000-8000-000000000001";
 const pull = (number: number, change: Partial<ReviewPull> = {}): ReviewPull => ({

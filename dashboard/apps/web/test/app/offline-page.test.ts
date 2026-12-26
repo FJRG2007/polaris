@@ -67,10 +67,21 @@ function pageLocation() {
 
 let page = pageLocation();
 
+/** Which run of the page is the live one. A page left from an earlier test
+ *  still has its probes on the real clock, and one firing during a later test
+ *  would move that test's page twice: each run's timers act only while it is
+ *  the latest. Read through globalThis at the call, so fake timers still drive. */
+let generation = 0;
+
 function run() {
     page = pageLocation();
     document.body.innerHTML = BODY;
-    new Function("location", SCRIPT)(page);
+    const mine = ++generation;
+    const timeout = (work: () => void, ms?: number) =>
+        globalThis.setTimeout(() => {
+            if (generation === mine) work();
+        }, ms);
+    new Function("location", "setTimeout", SCRIPT)(page, timeout);
 }
 
 /** Lets signatures verify, which fake timers do not drive. WebCrypto finishes on

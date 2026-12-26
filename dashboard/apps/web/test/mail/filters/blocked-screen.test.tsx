@@ -134,8 +134,8 @@ describe("the Blocked screen", () => {
         await act(async () => {
             await vi.advanceTimersByTimeAsync(300);
         });
-        fireEvent.click(screen.getByRole("checkbox", { name: "Select sender1@example.com" }));
-        fireEvent.click(screen.getByRole("checkbox", { name: "Select sender2@example.com" }));
+        fireEvent.click(screen.getByRole("button", { name: "Select sender1@example.com" }));
+        fireEvent.click(screen.getByRole("button", { name: "Select sender2@example.com" }));
         fireEvent.click(screen.getByRole("button", { name: "Unblock 2" }));
 
         const dialog = await screen.findByRole("dialog");

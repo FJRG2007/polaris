@@ -36,6 +36,10 @@ vi.mock("@polaris-app/places/src/lib/onvif", () => ({
     }
 }));
 
+vi.mock("@polaris/db", () => ({
+    prisma: { camera: { findFirst: async () => ({ vendor: "reolink", modelId: null }) } }
+}));
+
 vi.mock("@polaris-app/places/src/lib/cameras", () => ({
     cameraTarget: async () => ({
         address: "10.0.9.9",
@@ -47,6 +51,8 @@ vi.mock("@polaris-app/places/src/lib/cameras", () => ({
 
 const ptz = await import("@polaris-app/places/src/lib/ptz");
 
+const left = { pan: -1, tilt: 0, zoom: 0 } as const;
+
 beforeEach(() => {
     calls.length = 0;
     moveAnswer = async () => undefined;
@@ -56,7 +62,7 @@ describe("a start that answers after the release", () => {
     it("is followed by another stop", async () => {
         let answer: () => void = () => undefined;
         moveAnswer = () => new Promise<void>((resolve) => (answer = resolve));
-        const pressing = ptz.move("install", "camera-a", "left");
+        const pressing = ptz.move("install", "camera-a", left);
         await vi.waitFor(() => expect(calls).toContain("move"));
         await ptz.stop("install", "camera-a");
         answer();
@@ -65,14 +71,14 @@ describe("a start that answers after the release", () => {
     });
 
     it("is left alone when the arrow is still held", async () => {
-        await ptz.move("install", "camera-b", "left");
+        await ptz.move("install", "camera-b", left);
         expect(calls).toEqual(["move"]);
     });
 
     it("is not stopped by an older release when a newer press overtook it", async () => {
         let answer: () => void = () => undefined;
         moveAnswer = () => new Promise<void>((resolve) => (answer = resolve));
-        const first = ptz.move("install", "camera-c", "left");
+        const first = ptz.move("install", "camera-c", left);
         await vi.waitFor(() => expect(calls).toContain("move"));
         await ptz.stop("install", "camera-c");
         moveAnswer = async () => undefined;

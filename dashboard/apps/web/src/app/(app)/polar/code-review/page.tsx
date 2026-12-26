@@ -12,7 +12,7 @@ import { providersFor } from "@/lib/agents/model-keys";
 import { reviewedGitlabProjects, reviewUsage } from "@/lib/code-review/usage";
 import { reviewRepoNames } from "@/lib/code-review/pull-requests";
 import { Card, CardBody, Skeleton, cn, settingType } from "@polaris/ui";
-import { SetupNotice } from "@/app/(app)/automations/code-review/setup-notice";
+import { SetupNotice } from "@/app/(app)/polar/code-review/setup-notice";
 
 export const dynamic = "force-dynamic";
 

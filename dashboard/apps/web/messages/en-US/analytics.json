@@ -403,7 +403,10 @@
         "more": "Load more",
         "editTitle": "Edit website",
         "cancel": "Cancel",
-        "save": "Save"
+        "save": "Save",
+        "visit": "Open the website",
+        "copyAddress": "Copy address",
+        "copyKey": "Copy tag key"
     },
     "add": {
         "title": "Add a website",
@@ -438,7 +441,11 @@
             "vue": "Vue",
             "astro": "Astro",
             "wordpress": "WordPress",
-            "gtm": "Tag Manager"
+            "gtm": "Tag Manager",
+            "nuxt": "Nuxt",
+            "sveltekit": "SvelteKit",
+            "remix": "Remix",
+            "angular": "Angular"
         },
         "where": {
             "html": "Paste it into the page head, on every page.",
@@ -447,7 +454,11 @@
             "vue": "Paste it into the head of index.html.",
             "astro": "Add it to the layout every page uses.",
             "wordpress": "Add it to your theme or a snippets plugin.",
-            "gtm": "Create a Custom HTML tag that fires on all pages."
+            "gtm": "Create a Custom HTML tag that fires on all pages.",
+            "nuxt": "Add it to the app head in nuxt.config.ts.",
+            "sveltekit": "Paste it into the head of src/app.html.",
+            "remix": "Paste it inside the head in app/root.tsx.",
+            "angular": "Paste it into the head of src/index.html."
         },
         "checkTitle": "Check the installation",
         "checking": "Checking...",
@@ -456,7 +467,21 @@
         "arrived": "First visit recorded, on {path}.",
         "arrivedTracker": "The tag works: first visit recorded on {path}.",
         "open": "Open its numbers",
-        "toSites": "All websites"
+        "toSites": "All websites",
+        "method": "How to install",
+        "byHand": "By hand",
+        "byAgent": "With an agent",
+        "byPolar": "Ask Polar",
+        "detected": "Detected {name} in this service's repository.",
+        "stepPaste": "Add the code below to {file}.",
+        "stepPasteGtm": "Create a Custom HTML tag with the code below.",
+        "stepDeploy": "Publish the change.",
+        "stepVisit": "Open the site once. The check below confirms it.",
+        "agentHint": "Paste this into Claude Code, Codex or any coding agent.",
+        "copyPrompt": "Copy prompt",
+        "polarHint": "Polar opens a new chat with the instructions written. Review them and send.",
+        "askPolar": "Ask Polar",
+        "prompt": "Install the Polaris Analytics tag on this website.\n\nTag (keep the src and data-key exactly as written):\n{tag}\n\nSite key: {key}\n\nWhere it goes, depending on the stack:\n{places}\n\nRules: add it exactly once, on every page, without removing other scripts. If a Content Security Policy is set, allow {origin} in script-src and connect-src.\n\nVerify: build the project, then check the served HTML contains data-key=\"{key}\" and that {origin}/analytics.js loads."
     },
     "ignore": {
         "add": "Add",
@@ -833,13 +858,11 @@
     },
     "heatmaps": {
         "pages": "Pages",
-        "pick": "Pick a page to see where visitors clicked.",
         "none": "No heatmap data yet. Pages show up after a visitor has stayed on them for a moment.",
         "off": "Heatmaps are off for this site",
         "offHint": "Turn them on to count clicks and scroll depth. Nothing visitors typed is kept.",
         "turnOn": "Turn on",
         "failed": "Heatmaps could not be loaded.",
-        "views": "{count} views",
         "viewport": {
             "mobile": "Mobile",
             "tablet": "Tablet",
@@ -855,7 +878,28 @@
         "summary": "{views} views, {clicks} clicks",
         "blocked": "This page cannot be shown here. It may refuse frames, need a sign-in, or not run the tracker. The counts are drawn on an empty page.",
         "noAddress": "Polaris does not know this site's address, so the page cannot be shown. The counts are drawn on an empty page.",
-        "targets": "Most clicked elements"
+        "targets": "Most clicked elements",
+        "search": "Search pages",
+        "noMatch": "No pages match your search.",
+        "emptyTitle": "No heatmaps yet",
+        "device": "Device",
+        "zoom": "Zoom",
+        "fit": "Fit",
+        "overlay": "Heat layer",
+        "statViews": "Views",
+        "statClicks": "Clicks",
+        "statDepth": "Average scroll depth",
+        "statHalf": "Half of views reach",
+        "noDevice": "No data for this device",
+        "noDeviceHint": "Try another device or a longer period.",
+        "noMoves": "No pointer movement recorded for this page.",
+        "noTargets": "No clicked elements in this period.",
+        "reached": "{share}% reached {depth}%",
+        "reachTitle": "Scroll reach",
+        "legendLow": "Fewer",
+        "legendHigh": "More (up to {count})",
+        "legendFewViews": "Few views",
+        "legendAllViews": "All views"
     },
     "recording": {
         "turningOn": "Turning on...",
@@ -905,5 +949,36 @@
         "cancel": "Cancel",
         "gone": "This recording is no longer stored.",
         "playerFailed": "The recording could not be played."
+    },
+    "sectionHints": {
+        "overview": "Visitors, sources and pages for the chosen period.",
+        "realtime": "What is happening on the site right now.",
+        "pages": "Which pages are read, on what, and how fast they load.",
+        "sources": "Where your visitors come from.",
+        "geography": "Where in the world your visitors are.",
+        "heatmaps": "Where visitors click, move and how far they scroll.",
+        "sessions": "Individual visits, one by one.",
+        "events": "Actions your site reports, with their properties.",
+        "reports": "Funnels, journeys, goals, retention and revenue.",
+        "site": "How this site is measured and who can see it."
+    },
+    "groups": {
+        "traffic": "Traffic",
+        "content": "Content and sources",
+        "audience": "Audience",
+        "activity": "Activity",
+        "pagesAndVisitors": "Pages and visitors",
+        "performance": "Performance",
+        "engagement": "Engagement",
+        "sources": "Traffic sources",
+        "map": "World map",
+        "places": "Countries and languages",
+        "timing": "Busiest hours",
+        "now": "Right now",
+        "liveActivity": "Live activity",
+        "topNow": "Top right now",
+        "collection": "Data collection",
+        "alerts": "Alerts and sharing",
+        "data": "Data and code"
     }
 }

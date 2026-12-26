@@ -469,7 +469,7 @@ vi.mock("@/app/(app)/telemetry/actions", () => ({
     telemetryOverviewAction: actions.telemetryOverviewAction,
     openIssueAction: actions.openIssueAction
 }));
-vi.mock("@/app/(app)/automations/code-review/actions", () => ({
+vi.mock("@/app/(app)/polar/code-review/agent-actions", () => ({
     adviseRepoAction: actions.adviseRepoAction,
     repoModelChoicesAction: actions.repoModelChoicesAction
 }));
@@ -2480,8 +2480,8 @@ const CASES: Case[] = [
         path: "/api/agents/repo-advice",
         ask: async () =>
             (
-                await actual<typeof import("@/app/(app)/automations/code-review/repos-polls")>(
-                    "@/app/(app)/automations/code-review/repos-polls"
+                await actual<typeof import("@/app/(app)/polar/code-review/agent-polls")>(
+                    "@/app/(app)/polar/code-review/agent-polls"
                 )
             ).repoAdvice({ kind: "sample" }),
         action: "adviseRepoAction",
@@ -2492,8 +2492,8 @@ const CASES: Case[] = [
         path: "/api/agents/repo-models",
         ask: async () =>
             (
-                await actual<typeof import("@/app/(app)/automations/code-review/repos-polls")>(
-                    "@/app/(app)/automations/code-review/repos-polls"
+                await actual<typeof import("@/app/(app)/polar/code-review/agent-polls")>(
+                    "@/app/(app)/polar/code-review/agent-polls"
                 )
             ).repoModels({ kind: "sample" }),
         action: "repoModelChoicesAction",
