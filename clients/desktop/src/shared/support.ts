@@ -28,6 +28,9 @@ export interface HelpView {
     /** The Polaris the session goes through, as a host name. */
     readonly instance: string | null;
     readonly helper: { readonly name: string; readonly picture: string | null; } | null;
+    /** Whether this computer can be controlled at all (Windows), and whether the helper is allowed to now. */
+    readonly controllable: boolean;
+    readonly control: boolean;
     /** A sentence for the person: why it ended, or why it could not start. */
     readonly message: string | null;
     /** macOS only: the system has not let Polaris record the screen yet. */
@@ -60,7 +63,7 @@ export interface SupportDisplay {
 
 export type StreamCommand =
     | { readonly type: "start"; readonly config: StreamConfig; }
-    | { readonly type: "consent"; readonly decision: "allow" | "deny"; }
+    | { readonly type: "consent"; readonly decision: "allow" | "deny"; readonly mode?: "view" | "control"; }
     | { readonly type: "displays"; readonly displays: readonly SupportDisplay[]; }
     | { readonly type: "pause"; readonly paused: boolean; }
     | { readonly type: "stop"; readonly reason: SupportEndReason; };
@@ -71,18 +74,28 @@ export type StreamEvent =
     | { readonly type: "peer-left"; }
     | { readonly type: "display"; readonly id: string; }
     | { readonly type: "closed"; readonly reason: SupportEndReason | "lost"; }
-    | { readonly type: "capture-failed"; };
+    | { readonly type: "capture-failed"; }
+    /** The helper's input, only sent once control was allowed; checked again by the main process. */
+    | { readonly type: "input"; readonly events: unknown; };
 
-export type HelpInput =
-    | { readonly kind: "code"; readonly code: SupportCode; }
-    | { readonly kind: "elsewhere"; readonly host: string; };
+export type HelpInput = {
+    readonly kind: "code";
+    readonly code: SupportCode;
+    /** The Polaris a link names, or null for bare digits. */
+    readonly origin: string | null;
+    /** The link's `?i=`: shows this Polaris that its helper sent it. */
+    readonly invite: string | null;
+};
 
-const LINK = /^(?:polaris:\/\/help\/([^/\s]+)\/|(https?:\/\/[^/\s]+)\/h\/)([\d-]{9,11})\/?$/i;
+const INVITE = /[?&]i=([0-9a-f-]{36}\.[A-Za-z0-9_-]{43})(?:[&#]|$)/;
+
+/** `polaris://help/<instance>/<code>` (with any `?i=`), `https://<instance>/h#<code>` (with any `?i=`) or `/h/<code>`. */
+const LINK = /^(?:polaris:\/\/help\/([^/\s]+)\/|(https?:\/\/[^/\s?#]+)\/h(?:\/|(?:\?[^#\s]*)?#))([\d-]{9,11})\/?(?:\?[^#\s]*)?$/i;
 
 /**
- * What a person typed or pasted: nine digits, `polaris://help/<instance>/<code>`
- * or `https://<instance>/h/<code>`. A link for another Polaris is named rather
- * than followed: both ends have to be on the same one.
+ * What a person typed or pasted: nine digits, or an invite link naming any
+ * Polaris. A link for the Polaris in use keeps that address (and its scheme); any
+ * other one must be reached over https.
  */
 export function readHelpInput(typed: string, origin: string | null): HelpInput | null {
     const text = typed.trim();
@@ -97,11 +110,13 @@ export function readHelpInput(typed: string, origin: string | null): HelpInput |
         }
         const code = parseSupportCode(link[3]!);
         if (!code) return null;
-        const here = origin ? new URL(origin).host : null;
-        return named.host === here ? { kind: "code", code } : { kind: "elsewhere", host: named.host };
+        const invite = INVITE.exec(text)?.[1] ?? null;
+        if (origin && new URL(origin).host === named.host) return { kind: "code", code, origin, invite };
+        if (named.protocol !== "https:" || named.username || named.password) return null;
+        return { kind: "code", code, origin: named.origin, invite };
     }
     const code = parseSupportCode(text);
-    return code ? { kind: "code", code } : null;
+    return code ? { kind: "code", code, origin: null, invite: null } : null;
 }
 
 /** The `polaris://help...` link among a process's arguments or an opened URL, or null. */

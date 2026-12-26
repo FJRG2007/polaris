@@ -234,6 +234,22 @@ export function newSupportSecret(): string {
     return randomDigits(SUPPORT_CODE_LIMITS.secretDigits);
 }
 
+// --- Guests ---------------------------------------------------------------------
+
+/**
+ * Somebody being helped who has no account: a random id with the version nibble
+ * of a UUID set to 8, which no account id has, so both the relay's checks and the
+ * server's can tell it apart without a column of its own.
+ */
+export function newSupportGuestId(): string {
+    const id = crypto.randomUUID();
+    return `${id.slice(0, 14)}8${id.slice(15)}`;
+}
+
+export function isSupportGuestId(id: string | null | undefined): boolean {
+    return typeof id === "string" && id.length === 36 && id[14] === "8";
+}
+
 // --- The relay's control messages (text frames) -------------------------------
 
 export const SUPPORT_ROLES = ["host", "viewer"] as const;
@@ -414,6 +430,114 @@ export const supportInputBatchSchema = z
     .array(supportInputEventSchema)
     .min(1)
     .max(SUPPORT_INPUT_BATCH);
+
+/** Why a socket closed, when its close frame carries a reason this version knows. */
+export function readSupportEndReason(value: unknown): SupportEndReason | null {
+    return SUPPORT_END_REASONS.find((reason) => reason === value) ?? null;
+}
+
+export type SupportPointerButton = Extract<SupportInputEvent, { t: "button" }>["b"];
+
+/** A `PointerEvent.button` the controlled computer can press; null for the others. */
+export function supportPointerButton(value: number): SupportPointerButton | null {
+    return value === 0 || value === 1 || value === 2 ? value : null;
+}
+
+/** A key press as the controlled computer types it: by its place, so the layout never matters. */
+export function supportKey(code: string): string | null {
+    return /^[A-Za-z0-9]{1,24}$/.test(code) ? code : null;
+}
+
+/** Wheel movement in notches, from a wheel event's pixels or lines; zero when it is too small to count. */
+export function supportWheelNotches(delta: number, mode: number): number {
+    const lines = mode === 1 ? delta : mode === 2 ? delta * 3 : delta / 40;
+    const turned = Math.trunc(lines / 3);
+    return Math.max(
+        -20,
+        Math.min(20, turned === 0 && Math.abs(lines) >= 1 ? Math.sign(lines) : turned)
+    );
+}
+
+export interface SupportInputQueue {
+    move(x: number, y: number): void;
+    wheel(dx: number, dy: number): void;
+    button(b: SupportPointerButton, down: boolean): void;
+    key(code: string, down: boolean, repeat?: boolean): void;
+    /** Let go of the pointer buttons still held. */
+    releaseButtons(): void;
+    /** Send what is waiting and let go of everything held, now. */
+    release(): void;
+}
+
+/** Events sent without waiting for the next frame. */
+const INPUT_QUEUE = 32;
+
+/** Keys worth sending again while held; the controlled computer repeats no key by itself. */
+function repeats(code: string): boolean {
+    return code.startsWith("Arrow") || code === "Backspace" || code === "Delete";
+}
+
+/**
+ * A controller's pointer and keys as one batch per frame. Only the latest
+ * position of a burst is kept, and a button or key goes up only when it went
+ * down here. `nextFrame` runs a callback on the next frame and returns its cancel.
+ */
+export function createSupportInputQueue(
+    send: (events: readonly SupportInputEvent[]) => void,
+    nextFrame: (run: () => void) => () => void
+): SupportInputQueue {
+    const events: SupportInputEvent[] = [];
+    const buttons = new Set<SupportPointerButton>();
+    const keys = new Set<string>();
+    let cancel: (() => void) | null = null;
+
+    function flush(): void {
+        cancel?.();
+        cancel = null;
+        while (events.length) send(events.splice(0, INPUT_QUEUE));
+    }
+
+    function push(event: SupportInputEvent): void {
+        if (event.t === "move" && events.at(-1)?.t === "move") events[events.length - 1] = event;
+        else events.push(event);
+        if (events.length >= INPUT_QUEUE) return flush();
+        cancel ??= nextFrame(() => {
+            cancel = null;
+            flush();
+        });
+    }
+
+    function releaseButtons(): void {
+        for (const b of buttons) push({ t: "button", b, down: false });
+        buttons.clear();
+    }
+
+    return {
+        move: (x, y) => push({ t: "move", x, y }),
+        wheel(dx, dy) {
+            if (dx || dy) push({ t: "wheel", dx, dy });
+        },
+        button(b, down) {
+            if (down) buttons.add(b);
+            else if (!buttons.delete(b)) return;
+            push({ t: "button", b, down });
+        },
+        key(code, down, repeat = false) {
+            if (down) {
+                if (repeat && !repeats(code)) return;
+                keys.add(code);
+            } else if (!keys.delete(code)) return;
+            push({ t: "key", code, down });
+        },
+        releaseButtons,
+        release() {
+            releaseButtons();
+            for (const code of keys) push({ t: "key", code, down: false });
+            keys.clear();
+            flush();
+        }
+    };
+}
 
 // --- Messages larger than one frame, and the video channel ---------------------
 

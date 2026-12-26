@@ -51,8 +51,10 @@ export interface ControlSessionOptions {
     readonly role: "host" | "viewer";
     readonly ticket: SupportTicket;
     readonly code: SupportCode;
-    /** The instance's origin, which the handshake is bound to. */
+    /** The address the socket is dialed on: this page's own. */
     readonly origin: string;
+    /** What the handshake is bound to, the same whatever address each end uses; `origin` when the server names none. */
+    readonly binding?: string;
     /** Host only: each batch of the controller's input, parsed. */
     readonly onInput?: (events: SupportInputEvent[]) => void;
     /** Viewer only: the session is up and input may be sent. */
@@ -105,7 +107,7 @@ export function startControlSession(options: ControlSessionOptions): ControlSess
     const binding = () => ({
         session: session!,
         rendezvous: options.code.rendezvous,
-        origin: options.origin
+        origin: options.binding ?? options.origin
     });
 
     const onText = async (text: string) => {

@@ -685,6 +685,8 @@ export interface PolarisLocal {
         switchTo(origin: string): Promise<Outcome>;
         /** Put the hosts window away. */
         close(): Promise<void>;
+        /** Ask somebody for help with this computer, with or without a Polaris set up. */
+        getHelp(): Promise<void>;
         /** Heard each time the page, kept open between visits, is shown again. */
         onShown?(listener: () => void): () => void;
         /** Open the host's update page (`readHostPath`) in the Polaris window,
@@ -1059,6 +1061,7 @@ export const CHANNELS = {
     connectSwitch: "local:connect-switch",
     connectCheck: "local:connect-check",
     connectClose: "local:connect-close",
+    connectGetHelp: "local:connect-get-help",
     connectShown: "local:connect-shown",
     connectOpenOnHost: "local:connect-open-on-host",
     keyState: "local:key-state",

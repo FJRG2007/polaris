@@ -86,9 +86,13 @@ later by default), the .deb uses Chromium's setuid sandbox helper instead. The
 AppImage cannot, so on those systems, and only there, it starts without the
 sandbox.
 
-**Get help** (tray icon, or File on macOS) lets somebody on the same Polaris see
-this screen: show them the code or type theirs, then allow or deny. A bar stays
-on every display while they look, with Pause and Stop. Viewing only, for now.
+**Get help** (tray icon, File on macOS, or the first-run screen before any
+Polaris is set) shows a code or takes an invite link or one typed by the
+helper, then asks to allow or deny viewing or controlling this screen. A bar
+stays on every display while they look, with Pause and Stop. Control is
+Windows only; macOS and Linux stay viewing only. No Polaris account is needed
+to be helped - an invite link opens the public page for whichever Polaris sent
+it, with a button to this app.
 
 ## Developing
 

@@ -55,6 +55,7 @@ export const POLARIS_ROUTE_ROOTS: readonly string[] = [
     "forms",
     "game-servers",
     "games",
+    "h",
     "home",
     "icon.svg",
     "images",

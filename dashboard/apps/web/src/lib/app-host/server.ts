@@ -201,6 +201,7 @@ const load = {
     notificationsPreferences: once(() => import("@/lib/notifications/preferences")),
     rateLimitService: once(() => import("@/lib/rate-limit-service")),
     registry: once(() => import("@/lib/registry")),
+    requestBody: once(() => import("@/lib/request-body")),
     requestContext: once(() => import("@/lib/request-context")),
     safeFetch: once(() => import("@/lib/safe-fetch")),
     seasonalService: once(() => import("@/lib/seasonal-service")),
@@ -743,6 +744,10 @@ export const serverHost = {
     rateLimitService: {
         rateLimit: later(load.rateLimitService, "rateLimit"),
         resetRateLimit: later(load.rateLimitService, "resetRateLimit")
+    },
+    // Host API 1.28: a public route's body, read no further than its own limit.
+    requestBody: {
+        readCappedBody: later(load.requestBody, "readCappedBody")
     },
     requestContext: {
         clientIp: later(load.requestContext, "clientIp")

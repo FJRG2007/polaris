@@ -144,6 +144,8 @@ export const appIntegrationsSchema = z.object({
     notificationKinds: z.array(notificationKindSchema).max(32).default([]),
     /** The route a call asks when somebody wants control of a screen shared in it (`GET` what the reader may do, `POST` the session). */
     callControl: z.object({ route: API_ROUTE }).optional(),
+    /** The public route the page behind a remote support link (`/h`) asks who sent it. */
+    supportInvite: z.object({ route: API_ROUTE }).optional(),
 
     /* ---------------------------------------------------------------------- */
     /* Shortcuts, badges and automations (refactor/apps-automations-shortcuts-badges) */
@@ -250,6 +252,8 @@ export interface AppIntegrationsView {
     readonly launcherParsers: readonly AppIntegrations["launcherParsers"][number][];
     /** Where a call asks for control of a shared screen, one of its own API routes. */
     readonly callControl?: string;
+    /** Where the page behind a remote support link asks who sent it, one of its own API routes. */
+    readonly supportInvite?: string;
     /** The top segments of its own routes: what its notification kinds' ids and groups may start with.
      *  These three are absent from a view that carries no notifications. */
     readonly namespaces?: readonly string[];
@@ -330,6 +334,9 @@ export function integrationsView(
         namespaces,
         ...(block.callControl && own(block.callControl.route)
             ? { callControl: block.callControl.route }
+            : {}),
+        ...(block.supportInvite && own(block.supportInvite.route)
+            ? { supportInvite: block.supportInvite.route }
             : {}),
         notificationGroups: block.notificationGroups,
         notificationKinds: block.notificationKinds.flatMap((kind) => {
@@ -475,6 +482,11 @@ export function appBadge(id: string): (AppBadgeView & { app: string }) | null {
 /** The route of the installed app that answers control of a screen shared in a call; null when none does. */
 export function callControlRoute(): string | null {
     return state.views.find((view) => view.callControl)?.callControl ?? null;
+}
+
+/** The route of the installed app that says who sent a remote support link; null when none does. */
+export function supportInviteRoute(): string | null {
+    return state.views.find((view) => view.supportInvite)?.supportInvite ?? null;
 }
 
 /** Every app's integrations registered now. */

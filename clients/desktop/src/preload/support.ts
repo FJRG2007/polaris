@@ -16,7 +16,7 @@ contextBridge.exposeInMainWorld("polarisSupport", {
     },
     offer: () => ipcRenderer.send(SUPPORT_IPC.offer),
     enter: (text: string) => ipcRenderer.send(SUPPORT_IPC.enter, text),
-    allow: () => ipcRenderer.send(SUPPORT_IPC.allow),
+    allow: (mode: "view" | "control") => ipcRenderer.send(SUPPORT_IPC.allow, mode),
     deny: () => ipcRenderer.send(SUPPORT_IPC.deny),
     pause: (paused: boolean) => ipcRenderer.send(SUPPORT_IPC.pause, paused),
     stop: () => ipcRenderer.send(SUPPORT_IPC.stop),

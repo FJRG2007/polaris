@@ -29,6 +29,15 @@ export const SUPPORT_LIMITS = Object.freeze({
     liveSessionMs: 12 * 60 * 60_000,
     /** Rendezvous digits drawn before giving up because too many codes are live. */
     rendezvousTries: 20,
+    /**
+     * What somebody with no account may try per window, per address and across the
+     * instance. A helper's invite is exempt from the second, so tries at codes
+     * cannot keep out the people who were sent a link.
+     */
+    guestRedeemsPerAddress: 8,
+    guestRedeemsPerInstance: 60,
+    /** Invite pages one address may open per window. */
+    invitesPerAddress: 60,
     codeTtlMs: SUPPORT_CODE_LIMITS.ttlMs,
     attemptsPerCode: SUPPORT_CODE_LIMITS.attempts
 });
@@ -44,6 +53,20 @@ export const createSupportCodeSchema = z
     .strict();
 
 export const redeemSupportCodeSchema = z.object({ rendezvous: supportRendezvousSchema }).strict();
+
+/** A session's invite: its id and a keyed tag, carried by the link the helper sends. */
+export const supportInviteSchema = z
+    .string()
+    .max(128)
+    .regex(/^[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}$/);
+
+/** A guest's redemption; `invite` is there when they came by the helper's link. */
+export const redeemSupportCodeAsGuestSchema = redeemSupportCodeSchema.extend({
+    invite: supportInviteSchema.optional()
+});
+
+/** The key a guest holds for the one session they redeemed. */
+export const supportGuestKeySchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 
 export const supportSessionIdSchema = z.object({ id: z.string().uuid() }).strict();
 
@@ -61,6 +84,24 @@ export interface IssuedSupportCode {
     readonly rendezvous: string;
     readonly expiresAt: number;
     readonly ticket: SupportTicket;
+    /** What both ends bind the handshake to: the same on every address of this Polaris. */
+    readonly binding: string;
+    /** For the invite link, when the helper shows the code; null when the helped computer does. */
+    readonly invite: string | null;
+}
+
+/** What an invite link says before anything is taken. */
+export interface SupportInviteInfo {
+    readonly helperName: string;
+    readonly expiresAt: number;
+}
+
+export interface GuestSupportSession {
+    readonly sessionId: string;
+    readonly issuerName: string;
+    readonly ticket: SupportTicket;
+    readonly binding: string;
+    readonly guestKey: string;
 }
 
 export interface RedeemedSupportCode {
@@ -69,4 +110,5 @@ export interface RedeemedSupportCode {
     /** Who showed the code, for the person deciding whether to let them in. */
     readonly issuerName: string;
     readonly ticket: SupportTicket;
+    readonly binding: string;
 }

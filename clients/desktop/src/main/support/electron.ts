@@ -22,8 +22,10 @@ import {
     type Session,
     type Streams
 } from "electron";
-import { createSupportApi } from "./api";
-import { SupportSession, type SupportIndicator, type SupportStream } from "./session";
+import { createGuestSupportApi, createSupportApi } from "./api";
+import { SupportSession, type SupportIndicator, type SupportInput, type SupportStream } from "./session";
+import { startInputDriver, type InputDriver } from "../remote-control";
+import { parseControlBatch, type PixelRect } from "@/shared/remote-control";
 import { textSize } from "../settings";
 import { textScale } from "@/shared/text-size";
 import { kindOf, openSupportBar, openSupportStream, openSupportWindow } from "../windows";
@@ -40,6 +42,8 @@ export interface SupportHost {
 }
 
 const PARTITION = "polaris-support";
+/** What a guest asks from: no cookies, in memory only. */
+const GUEST_PARTITION = "polaris-support-guest";
 const WATCH_MS = 2_000;
 /** A bar that has not drawn by now is not going to. */
 const BAR_MS = 5_000;
@@ -121,7 +125,8 @@ function capturePrimary(): void {
 const onCookie = (_event: unknown, cookie: Electron.Cookie, cause: string, removed: boolean) => {
     if (!removed || cause === "overwrite" || !cookie.name.endsWith("polaris.session_token")) return;
     const origin = help?.origin;
-    if (origin && new URL(origin).hostname.endsWith((cookie.domain ?? "").replace(/^\./, ""))) ended("The session ended because you signed out.");
+    // A guest session is nobody's sign-in to lose.
+    if (origin && origin === host?.server() && new URL(origin).hostname.endsWith((cookie.domain ?? "").replace(/^\./, ""))) ended("The session ended because you signed out.");
 };
 
 function startWatching(): void {
@@ -134,7 +139,7 @@ function startWatching(): void {
     watch = setInterval(() => {
         // Linux sends no lock event, so the lock is asked for too.
         if (powerMonitor.getSystemIdleState(3600) === "locked") onLock();
-        else if (help?.origin && help.origin !== host?.server()) ended("The session ended because this app moved to another Polaris.");
+        else if (help?.movedAway) ended("The session ended because this app moved to another Polaris.");
     }, WATCH_MS);
 }
 
@@ -245,6 +250,41 @@ const indicator: SupportIndicator = {
     }
 };
 
+// --- Typing for the helper ------------------------------------------------------
+
+let driver: InputDriver | null = null;
+
+/** The shared screen's rectangle in physical pixels, the only place input can land. */
+function sharedRect(): PixelRect | null {
+    const display = screen.getAllDisplays().find((each) => String(each.id) === displayId);
+    if (!display) return null;
+    return process.platform === "win32" ? screen.dipToScreenRect(null, display.bounds) : display.bounds;
+}
+
+const input: SupportInput = {
+    // SendInput is Windows's; elsewhere the helper can only look.
+    available: process.platform === "win32",
+    start(lost) {
+        this.stop();
+        driver = startInputDriver(lost);
+        return driver !== null;
+    },
+    apply(raw) {
+        const events = parseControlBatch(raw);
+        const area = sharedRect();
+        if (events && area) driver?.apply(events, area);
+    },
+    release() {
+        if (!driver) return;
+        const area = sharedRect();
+        if (area) driver?.release(area);
+    },
+    stop() {
+        driver?.close(sharedRect() ?? { x: 0, y: 0, width: 1, height: 1 });
+        driver = null;
+    }
+};
+
 // --- The screen ----------------------------------------------------------------
 
 function displays(): SupportDisplay[] {
@@ -311,9 +351,9 @@ function createStream(heard: (event: StreamEvent) => void): SupportStream {
             await window.loadFile(join(__dirname, "..", "renderer", "support-stream.html"));
             send(window, SUPPORT_IPC.command, { type: "start", config } satisfies StreamCommand);
         },
-        consent(decision) {
+        consent(decision, mode) {
             if (decision === "allow") command({ type: "displays", displays: displays() });
-            command({ type: "consent", decision });
+            command({ type: "consent", decision, ...(mode ? { mode } : {}) });
         },
         capture,
         pause: (paused) => command({ type: "pause", paused }),
@@ -339,7 +379,13 @@ function screenBlocked(): boolean {
 
 function createSession(): SupportSession {
     return new SupportSession({
-        api: (origin) => createSupportApi(origin, (url, init) => sessions.defaultSession.fetch(url, init)),
+        api: (origin, guest) => {
+            if (!guest) return createSupportApi(origin, (url, init) => sessions.defaultSession.fetch(url, init));
+            const partition = sessions.fromPartition(GUEST_PARTITION);
+            host?.prepare(partition);
+            return createGuestSupportApi(origin, (url, init) => partition.fetch(url, init));
+        },
+        input,
         stream: createStream,
         indicator,
         server: () => host?.server() ?? null,
@@ -392,8 +438,8 @@ export function startSupport(given: SupportHost): void {
     on(SUPPORT_IPC.enter, ["support"], (session, value) => {
         if (typeof value === "string") void session.enter(value);
     });
-    on(SUPPORT_IPC.allow, ["support"], (session) => {
-        void session.allow().then(() => {
+    on(SUPPORT_IPC.allow, ["support"], (session, value) => {
+        void session.allow(value === "control" ? "control" : "view").then(() => {
             if (session.mayCapture) helpWindow?.minimize();
         });
     });
@@ -404,7 +450,9 @@ export function startSupport(given: SupportHost): void {
     ipcMain.on(SUPPORT_IPC.event, (event, raw: unknown) => {
         if (!stream || event.sender !== stream.window.webContents) return;
         const heard = raw as StreamEvent;
+        // A new screen or a moved one: nothing stays held where it was.
         if (heard?.type === "display") {
+            input.release();
             if (!help?.mayCapture || !screen.getAllDisplays().some((each) => String(each.id) === heard.id)) return;
             displayId = heard.id;
             void capture().catch(() => stream?.heard({ type: "capture-failed" }));

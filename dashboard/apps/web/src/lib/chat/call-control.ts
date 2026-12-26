@@ -157,18 +157,3 @@ export async function openControlCode(
 
 /** The key on the controlled computer that ends control, as the desktop app registers it. */
 export const STOP_KEYS = "Ctrl+Alt+End";
-
-/** A key press as the controlled computer types it: by its place, so the layout never matters. */
-export function controlKey(code: string): string | null {
-    return /^[A-Za-z0-9]{1,24}$/.test(code) ? code : null;
-}
-
-/** Wheel movement in notches, from a wheel event's pixels or lines; zero when it is too small to count. */
-export function wheelNotches(delta: number, mode: number): number {
-    const lines = mode === 1 ? delta : mode === 2 ? delta * 3 : delta / 40;
-    const notches = Math.trunc(lines / 3);
-    return Math.max(
-        -20,
-        Math.min(20, notches === 0 && Math.abs(lines) >= 1 ? Math.sign(lines) : notches)
-    );
-}

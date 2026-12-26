@@ -162,7 +162,7 @@
         "@polaris-app/game-servers": "0.1.7",
         "@polaris-app/places": "0.1.0",
         "@polaris-app/finance": "0.1.0",
-        "@polaris-app/remote-desktops": "0.1.4",
+        "@polaris-app/remote-desktops": "0.1.5",
         "@polaris-app/hospitality": "0.1.0",
         "@polaris-app/status-pages": "0.1.0",
         "@polaris-app/translate": "0.1.0",
