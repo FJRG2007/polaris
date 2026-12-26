@@ -2145,6 +2145,8 @@
             "no": "No",
             "running": "En marcha",
             "words": {
+                "screensaver": "Salvapantallas",
+                "home_screen": "Inicio",
                 "POWER_ON": "Sí",
                 "POWER_OFF": "No",
                 "START": "Iniciar",
