@@ -85,8 +85,7 @@ export function PolarAssist({
                 words: typed,
                 shelf: target.orgId
                     ? t("polarAssist.shelfOrg", { name: target.orgName ?? "", id: target.orgId })
-                    : t("polarAssist.shelfPersonal"),
-                zone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
+                    : t("polarAssist.shelfPersonal")
             });
         if (target.edge)
             return t("polarAssist.draftNodesAt", {

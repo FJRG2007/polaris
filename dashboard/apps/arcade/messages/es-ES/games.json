@@ -217,5 +217,51 @@
             "refused": "Eso no se puede hacer ahora.",
             "failed": "No ha funcionado. Inténtalo de nuevo."
         }
+    },
+    "controllers": {
+        "title": "Mandos",
+        "intro": "Conecta un mando por cable o Bluetooth. Lo que ajustes aquí vale para todos los juegos.",
+        "back": "Juegos",
+        "connected": "Conectados",
+        "none": "Aún no hay ningún mando. Conecta uno y pulsa cualquier botón.",
+        "unrecognized": "Su distribución no se reconoce: comprueba los botones y cambia los que no coincidan.",
+        "family": {
+            "xbox": "Xbox",
+            "playstation": "PlayStation",
+            "nintendo": "Nintendo Switch",
+            "joycon": "Un solo Joy-Con",
+            "generic": "Otro"
+        },
+        "testing": "Pulsa un botón para probar",
+        "stick": "Palancas: {left} / {right}",
+        "buttons": "Botones",
+        "action": "Acción de",
+        "uses": "está en",
+        "remap": "Cambiar",
+        "remapLabel": "Cambiar el botón de {button}",
+        "waiting": "Pulsa el botón que quieras para {button}",
+        "cancel": "Cancelar",
+        "needPad": "Conecta un mando de este tipo para cambiar sus botones.",
+        "reset": "Restablecer",
+        "saveFailed": "No se pudo guardar. Revisa tu conexión e inténtalo de nuevo.",
+        "home": "Inicio",
+        "shape": {
+            "cross": "Cruz",
+            "circle": "Círculo",
+            "square": "Cuadrado",
+            "triangle": "Triángulo"
+        },
+        "arrow": {
+            "up": "Cruceta arriba",
+            "down": "Cruceta abajo",
+            "left": "Cruceta izquierda",
+            "right": "Cruceta derecha"
+        },
+        "position": {
+            "up": "Botón superior",
+            "down": "Botón inferior",
+            "left": "Botón izquierdo",
+            "right": "Botón derecho"
+        }
     }
 }

@@ -86,3 +86,13 @@ menu or list elsewhere on the page; the first driving key does the same later. A
 catalog is the namespace named by its id in `messages/<locale>/`. A call screen that runs a game inside a
 call draws the app's `call-activity` slot (`{ gameId }`), then relays `join`,
 `players` and `state` between that frame and the call.
+
+## Controllers
+
+USB and Bluetooth controllers are read through one module,
+`src/lib/controllers/input.ts` (its header documents the API), by New York and
+any other game. The family (Xbox, PlayStation, Nintendo, a single Joy-Con,
+other) comes from `Gamepad.id` and picks the button labels and which button
+confirms. Players remap at `/games/controllers`; the result is saved to their
+account (`/api/arcade/controllers`), cached in the browser, and sent to a game's
+page with `polaris-game:setup`.

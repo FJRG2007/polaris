@@ -1,4 +1,4 @@
-// Games' routes. They are the app's own (see lib/app-bundles/serve-route).
+// The Games app's routes. They are the app's own (see lib/app-bundles/serve-route).
 import "@/lib/app-host/server";
 import { appRouteHandler } from "@/lib/app-bundles/serve-route";
 

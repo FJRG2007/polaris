@@ -1300,6 +1300,8 @@
         "web/src/app/(app)/drive/viewer/pdf-sidebar.tsx",
         "web/src/app/(app)/drive/viewer/pdf-toolbar.tsx",
         "web/src/app/(app)/drive/viewer/pdf-tools.tsx",
+        "web/src/app/(app)/drive/viewer/pptx-show-state.ts",
+        "web/src/app/(app)/drive/viewer/pptx-show.tsx",
         "web/src/app/(app)/drive/viewer/pptx-view.tsx",
         "web/src/app/(app)/drive/viewer/rich-markdown.tsx",
         "web/src/app/(app)/drive/viewer/save.ts",
@@ -2513,6 +2515,9 @@
         "web/src/lib/app-usage.ts",
         "web/src/components/shortcuts/shortcut-settings.tsx",
         "web/src/components/shortcuts/shortcuts-dialog.tsx",
+        "web/src/components/slides-show/show-button.tsx",
+        "web/src/components/slides-show/use-deck-images.ts",
+        "web/src/components/slides-show/use-show-surface.ts",
         "web/src/app/(app)/account/shortcuts/page.tsx",
         "web/src/components/seasonal/seasonal-card.tsx",
         "web/src/components/seasonal/seasonal-frame.tsx",
@@ -3247,6 +3252,7 @@
         "web/src/lib/recap/music.ts",
         "web/src/lib/recap/service.ts",
         "web/src/lib/recap/stats.ts",
-        "web/src/lib/recap/unlocks.ts"
+        "web/src/lib/recap/unlocks.ts",
+        "web/src/app/(app)/polar/code-review/runs/run-row.tsx"
     ]
 }

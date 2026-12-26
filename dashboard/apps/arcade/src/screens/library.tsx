@@ -10,7 +10,7 @@ import { useArcadeT } from "./i18n";
 import { GameCover } from "./game-cover";
 import { useEffect, useState } from "react";
 import { GAMES } from "../games/registry";
-import { Gamepad2, Play } from "lucide-react";
+import { Gamepad2, Play, Settings2 } from "lucide-react";
 import { hostUi } from "@polaris/app-host/client";
 import { Badge, Button, Card, CardBody } from "@polaris/ui";
 
@@ -41,6 +41,12 @@ export function GamesScreen({ together }: { together: boolean }) {
                     <p className="mt-1 text-sm text-muted-foreground">{t("intro")}</p>
                 </div>
                 <Button asChild variant="outline" className="ms-auto max-sm:w-full">
+                    <Link href="/games/controllers">
+                        <Settings2 className="h-4 w-4" aria-hidden />
+                        {t("controllers.title")}
+                    </Link>
+                </Button>
+                <Button asChild variant="outline" className="max-sm:w-full">
                     <Link href="/games/pad" title={t("phonePadIntro")}>
                         <Gamepad2 className="h-4 w-4" aria-hidden />
                         {t("phonePad")}

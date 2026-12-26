@@ -204,7 +204,7 @@ export function CliApproveView({ account, kind = "cli" }: { account?: string; ki
                 title={t(`${words}.asksTo`)}
                 items={
                     kind === "tv"
-                        ? [t("tv.seesName"), t("tv.seesCounts")]
+                        ? [t("tv.seesName"), t("tv.seesCounts"), t("tv.worksHouse")]
                         : pending.scopes.length === 0
                           ? [t("terminal.linkOnly")]
                           : pending.scopes.map((scope) => t(SCOPE_WORDS[scope]))

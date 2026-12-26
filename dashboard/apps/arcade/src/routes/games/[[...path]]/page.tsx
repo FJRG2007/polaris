@@ -11,6 +11,7 @@ import { GamesScreen } from "../../../screens/library";
 import { GamePlayer } from "../../../screens/game-player";
 import { PartyHub } from "../../../screens/party/hub";
 import { codeSchema } from "../../../lib/party/schema";
+import { ControllersScreen } from "../../../screens/controllers-screen";
 import { PhonePadScreen } from "../../../screens/phone-pad-screen";
 
 export const dynamic = "force-dynamic";
@@ -29,6 +30,7 @@ export default async function GamesPage({
     const [id] = path;
     // A phone used as a controller for a game open elsewhere (phone-pad-screen.tsx)
     if (id === "pad") return <PhonePadScreen />;
+    if (id === "controllers") return <ControllersScreen />;
     const game = id === undefined ? null : findGame(id);
     if (id !== undefined && !game) notFound();
     // Rooms are offered only to whoever may play with others, the same check
