@@ -200,6 +200,7 @@
         "reportedFailure": "The run reported a failure without saying why. Its log is on the run in GitHub Actions.",
         "accountSwitched": "Switched to {to} - {from} hit its limit, resets at {at}.",
         "accountSwitchedBack": "Switched to {to} - {from} hit its limit, back in rotation at {at}.",
+        "accountOutOfCredits": "Switched to {to} - {from} is out of credits, tried again at {at}.",
         "accountsCooling": "Every account for this agent is at its limit ({accounts}). The session waits and carries on at {at} on {account}.",
         "accountsOut": "Every account for this agent is at its limit or refused ({accounts}). The session waits until one is linked again or put back in rotation.",
         "accountResumed": "Carrying on with {account} now that its limit has reset.",
@@ -307,6 +308,7 @@
             "intro": "The next turn runs on the account you pick and carries on the same conversation.",
             "current": "In use",
             "cooling": "At its limit until {at}",
+            "outOfCredits": "Out of credits, tried again {at}",
             "loadFailed": "Polaris could not list the accounts. Try again.",
             "cancel": "Cancel",
             "errors": {

@@ -200,6 +200,7 @@
         "reportedFailure": "La ejecución informó de un fallo sin decir por qué. Su log está en la ejecución de GitHub Actions.",
         "accountSwitched": "Cambiado a {to} - {from} llegó a su límite, se restablece a las {at}.",
         "accountSwitchedBack": "Cambiado a {to} - {from} llegó a su límite, vuelve a la rotación a las {at}.",
+        "accountOutOfCredits": "Cambiado a {to} - {from} sin créditos, se reintenta el {at}.",
         "accountsCooling": "Todas las cuentas de este agente están en su límite ({accounts}). La sesión espera y sigue a las {at} con {account}.",
         "accountsOut": "Todas las cuentas de este agente están en su límite o rechazadas ({accounts}). La sesión espera a que una se vuelva a vincular o vuelva a la rotación.",
         "accountResumed": "Sigue con {account} ahora que su límite se ha restablecido.",
@@ -307,6 +308,7 @@
             "intro": "El siguiente turno usa la cuenta elegida y sigue la misma conversación.",
             "current": "En uso",
             "cooling": "En su límite hasta {at}",
+            "outOfCredits": "Sin créditos hasta {at}",
             "loadFailed": "Polaris no pudo listar las cuentas. Inténtalo de nuevo.",
             "cancel": "Cancelar",
             "errors": {
