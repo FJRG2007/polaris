@@ -82,6 +82,8 @@ export interface CodexDriverDeps {
     ask(sessionId: string, prompt: { tool: string; detail: string }, signal: AbortSignal): Promise<PermissionStatus>;
     /** A turn completed: the session's next queued message goes now. */
     turnEnded?(sessionId: string): Promise<unknown>;
+    /** A turn failed, in Codex's own words: the account rotation reads them. */
+    turnFailed?(sessionId: string, message: string): Promise<unknown>;
     touch(sessionId: string): void;
     /** Where the message being written is sent while it grows
      *  (`session-drafts.ts`); none when absent. */
@@ -166,7 +168,7 @@ export class CodexSessionDriver {
             // Kept for the next message: this one never reached the thread.
             this.carried ??= carried;
             this.deps.log(`${this.sessionId}: the turn did not start`, error);
-            turn.end("failed", null);
+            turn.end("failed", error instanceof Error ? error.message : null);
             await turn.done;
             return;
         }
@@ -394,6 +396,10 @@ export class CodexSessionDriver {
             await this.deps
                 .recordEvents(this.sessionId, [{ kind: "turn.failed", detail: "The agent stopped before it answered.", subject: "" }])
                 .catch(() => undefined);
+            if (error && this.deps.turnFailed)
+                void this.deps
+                    .turnFailed(this.sessionId, error)
+                    .catch((error: unknown) => this.deps.log(`${this.sessionId}: the failure was not followed up`, error));
             return;
         }
         await this.deps.recordEvents(this.sessionId, [{ kind: "turn.end", detail: "", subject: "" }]).catch(() => undefined);

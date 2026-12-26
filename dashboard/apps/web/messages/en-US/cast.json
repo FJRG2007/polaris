@@ -96,6 +96,11 @@
             "waiting": "Waiting for {device}...",
             "ended": "No longer on the TV.",
             "unreadable": "Could not load the slides."
+        },
+        "place": {
+            "none": "This TV is not running Polaris TV on your account.",
+            "install": "Get Polaris TV",
+            "open": "Open Polaris TV"
         }
     }
 }

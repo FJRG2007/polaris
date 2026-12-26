@@ -96,6 +96,11 @@
             "waiting": "Esperando a {device}...",
             "ended": "Ya no está en la TV.",
             "unreadable": "No se pudo cargar."
+        },
+        "place": {
+            "none": "Esta TV no tiene Polaris TV con tu cuenta.",
+            "install": "Descargar app",
+            "open": "Abrir Polaris TV"
         }
     }
 }

@@ -14,6 +14,7 @@ import { REPEAT_WINDOW_MS, derivedDedupKey } from "@/lib/notifications/alert-ide
 import { noticeDetails, type NoticeDetail } from "@/lib/notifications/notice-details";
 import { eventFallbackHref, notificationEvent } from "@polaris/core";
 import type { NotificationLevel } from "@polaris/core";
+import { movedHref } from "@/lib/moved-pages";
 
 export type { NotificationLevel };
 export { REPEAT_WINDOW_MS };
@@ -170,7 +171,7 @@ interface NotificationRow {
  * one, opens its kind's page rather than nothing.
  */
 function rowHref(row: Pick<NotificationRow, "type" | "href">): string | null {
-    if (row.href) return row.href;
+    if (row.href) return movedHref(row.href);
     const event = notificationEvent(row.type);
     return event ? eventFallbackHref(event) : null;
 }

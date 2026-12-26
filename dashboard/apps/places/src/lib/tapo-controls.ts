@@ -26,7 +26,7 @@ import {
     MOTOR_CAPABILITY,
     PROBE,
     controlsOf,
-    motorMove,
+    motorStep,
     requestFor
 } from "./integrations/tapo-camera-controls";
 import {
@@ -180,26 +180,63 @@ export async function tapoCommand(
     return next;
 }
 
-/** One step of the motor, for a Tapo camera that answered for it. */
-export async function tapoStep(
+/** The pause between two steps of a held arrow. */
+export const STEP_GAP_MS = 300;
+export interface TapoHeading {
+    readonly pan: number;
+    readonly tilt: number;
+}
+
+/**
+ * Step the motor for as long as `heading` answers one, over a single sign-in.
+ *
+ * The Tapo API has no continuous move, so holding an arrow is steps one after
+ * another: signing in once per hold rather than once per step is what keeps
+ * them without gaps. Resolves as soon as the first step was taken (a tap is
+ * that one step); the rest carry on behind it.
+ */
+export async function tapoDrive(
     installedAppId: string,
     cameraId: string,
-    direction: "up" | "down" | "left" | "right",
-    send?: TapoTransport
+    first: TapoHeading,
+    heading: () => TapoHeading | null,
+    send?: TapoTransport,
+    pause: (ms: number) => Promise<unknown> = (ms) =>
+        new Promise((resolve) => setTimeout(resolve, ms))
 ): Promise<void> {
     const row = await controlRow(installedAppId, cameraId);
-    const moved = answer(
-        await askTapo(
+    return new Promise((resolve, reject) => {
+        void askTapo(
             installedAppId,
             row,
             async (link) => {
                 if (!(await held(link, cameraId)).ptz) return false;
-                const step = motorMove(direction);
-                await link.call(step.method, step.params);
+                const take = async (to: TapoHeading) => {
+                    const step = motorStep(to.pan, to.tilt);
+                    await link.call(step.method, step.params);
+                };
+                await take(first);
+                resolve();
+                for (;;) {
+                    await pause(STEP_GAP_MS);
+                    const to = heading();
+                    if (!to) break;
+                    try {
+                        await take(to);
+                    } catch (caught) {
+                        // End of travel or a busy motor: the next step, or
+                        // the next direction, may still be taken.
+                        if (!(caught instanceof TapoError)) throw caught;
+                    }
+                }
                 return true;
             },
             send
         )
-    );
-    if (!moved) throw new HomeError("This camera does not move");
+            .then((asked) => {
+                if (answer(asked)) resolve();
+                else reject(new HomeError("This camera does not move"));
+            })
+            .catch(reject);
+    });
 }

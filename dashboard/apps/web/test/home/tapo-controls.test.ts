@@ -14,6 +14,7 @@ import {
     PROBE,
     controlsOf,
     motorMove,
+    motorStep,
     requestFor,
     sensitivityOf
 } from "@polaris-app/places/src/lib/integrations/tapo-camera-controls";
@@ -63,6 +64,12 @@ describe("the requests, as pytapo sends them", () => {
         });
         expect(motorMove("up").params).toEqual({
             motor: { move: { x_coord: "0", y_coord: "10" } }
+        });
+    });
+
+    it("steps both axes at once for a diagonal", () => {
+        expect(motorStep(1, -1).params).toEqual({
+            motor: { move: { x_coord: "10", y_coord: "-10" } }
         });
     });
 
