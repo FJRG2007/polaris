@@ -27,6 +27,7 @@ import {
     Textarea
 } from "@polaris/ui";
 import { usePolarReach } from "@/components/polar/polar-reach";
+import { usePolarContext, type ExtraContext } from "@/components/polar/polar-state";
 import { openNextCreated } from "@/lib/polar/tool-changes";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { createContext, useContext, useId, useState } from "react";
@@ -58,6 +59,20 @@ export function assistEdgeOf(key: string | null): AssistEdge | null {
     return match ? { from: match[1]!, port: match[2]!, to: match[3]! } : null;
 }
 
+/** What Polar is told, out of sight, about where the new steps go. */
+function assistContext(target: AssistTarget): ExtraContext | null {
+    if (target.kind === "create")
+        return target.orgId
+            ? { selection: [`create in organization ${target.orgId}`] }
+            : { selection: ["create in the personal space"] };
+    return {
+        record: { kind: "automation", id: target.automationId },
+        selection: target.edge
+            ? [`insert on connection ${target.edge.from} (${target.edge.port}) -> ${target.edge.to}`]
+            : undefined
+    };
+}
+
 export function PolarAssist({
     target,
     onSent,
@@ -76,26 +91,27 @@ export function PolarAssist({
     const [words, setWords] = useState("");
     const [sending, setSending] = useState(false);
     const fieldId = useId();
+    usePolarContext(open ? assistContext(target) : null);
     if (!polar?.allowed) return null;
 
     const typed = words.trim();
+    // The person's words are what the chat shows. Which automation, which
+    // connection, which organization travel as the page's context, which the
+    // model reads and the person never sees.
     const draft = (): string => {
-        if (target.kind === "create")
-            return t("polarAssist.draftCreate", {
-                words: typed,
-                shelf: target.orgId
-                    ? t("polarAssist.shelfOrg", { name: target.orgName ?? "", id: target.orgId })
-                    : t("polarAssist.shelfPersonal")
-            });
-        if (target.edge)
-            return t("polarAssist.draftNodesAt", {
-                words: typed,
-                id: target.automationId,
-                from: target.edge.from,
-                port: target.edge.port,
-                to: target.edge.to
-            });
-        return t("polarAssist.draftNodes", { words: typed, id: target.automationId });
+        if (target.kind === "create") {
+            const shelf = target.orgId
+                ? t("polarAssist.shelfOrg", { name: target.orgName ?? "" })
+                : t("polarAssist.shelfPersonal");
+            // A request copied from an earlier one already opens with the line.
+            const lead = t("polarAssist.draftCreate", { words: "", shelf }).trim();
+            let asked = typed;
+            while (asked.startsWith(lead)) asked = asked.slice(lead.length).trim();
+            return t("polarAssist.draftCreate", { words: asked, shelf });
+        }
+        return t(target.edge ? "polarAssist.draftNodesAt" : "polarAssist.draftNodes", {
+            words: typed
+        });
     };
 
     const send = async () => {
@@ -187,9 +203,9 @@ export function PolarAssist({
  * person cannot use Polar.
  */
 export function PolarAutomationMenu({
-    automationId,
     disabled = false
 }: {
+    /** Which automation travels as the editor's page context (`usePolarContext`). */
     automationId: string;
     disabled?: boolean;
 }) {
@@ -227,12 +243,12 @@ export function PolarAutomationMenu({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
                 <DropdownMenuItem
-                    onSelect={() => void ask(t("polarAssist.draftImprove", { id: automationId }))}
+                    onSelect={() => void ask(t("polarAssist.draftImprove"))}
                 >
                     {t("polarAssist.improve")}
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                    onSelect={() => void ask(t("polarAssist.draftFix", { id: automationId }))}
+                    onSelect={() => void ask(t("polarAssist.draftFix"))}
                 >
                     {t("polarAssist.fix")}
                 </DropdownMenuItem>

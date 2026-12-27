@@ -5,6 +5,7 @@
  * way a recorder is actually used: pick a moment on a track and watch from there.
  */
 
+import { z } from "zod";
 import { PageHeader } from "@polaris/ui";
 import { TimelineView } from "../../../screens/timeline/timeline-view";
 import { requireHomeUser } from "../../../lib/access";
@@ -14,9 +15,20 @@ import { PlaceSwitcher } from "../../../screens/place-switcher";
 
 export const dynamic = "force-dynamic";
 
-export default async function TimelinePage() {
+/** A copied link: one camera at one instant. Anything else is ignored. */
+const LINK = z.object({
+    camera: z.string().min(1).max(64),
+    at: z.coerce.number().int().positive().max(8.64e15)
+});
+
+export default async function TimelinePage({
+    searchParams
+}: {
+    searchParams?: Promise<Record<string, string | string[] | undefined>>;
+}) {
+    const link = LINK.safeParse((await searchParams) ?? {});
     const t = await placesT();
-    const { install, canManage } = await requireHomeUser("home.read");
+    const { install, canControl, canManage } = await requireHomeUser("home.read");
     const place = await currentPlace(install.id);
 
     return (
@@ -32,7 +44,11 @@ export default async function TimelinePage() {
                     canManage={canManage}
                 />
             </div>
-            <TimelineView />
+            <TimelineView
+                canControl={canControl}
+                canManage={canManage}
+                link={link.success ? link.data : null}
+            />
         </div>
     );
 }

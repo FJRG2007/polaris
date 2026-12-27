@@ -36,7 +36,11 @@ const MIME_BY_EXTENSION: Record<string, string> = {
     md: "text/markdown; charset=utf-8",
     json: "application/json",
     xml: "application/xml",
-    csv: "text/csv"
+    csv: "text/csv",
+    pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ppsx: "application/vnd.openxmlformats-officedocument.presentationml.slideshow",
+    potx: "application/vnd.openxmlformats-officedocument.presentationml.template",
+    pptm: "application/vnd.ms-powerpoint.presentation.macroEnabled.12"
 };
 
 /** Best-effort MIME type for a filename, or undefined when unknown. */

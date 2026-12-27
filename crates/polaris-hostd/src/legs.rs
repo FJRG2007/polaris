@@ -22,9 +22,15 @@
 //! twin of the input policy. Where that policy cannot be installed, IPv6 stays
 //! off on the legs and IPv4 works as before.
 //!
-//! The one door in is a guest network's captive portal: a leg marked `portal`
-//! takes new TCP connections to its own address on port 80, which the edge
-//! answers with the sign-in page, and nothing else.
+//! There are two doors in, each opt-in per leg and each only to the leg's own
+//! address. A guest network's captive portal (`portal`) takes new TCP
+//! connections on port 80, which the edge answers with the sign-in page. The
+//! edge door (`edge`) takes them on port 443, so a device on an isolated network
+//! (a TV) reaches its Polaris server over https. Nothing else is opened. A
+//! firewall cannot tell host names apart, so the dashboard publishes an edge
+//! route by source subnet that answers such a request with the dashboard, never
+//! a deployed app. The door keeps the device's own source address, which that
+//! route depends on.
 //!
 //! The desired set is persisted and re-applied when the daemon starts.
 
@@ -40,10 +46,13 @@ pub const PREFIX: &str = "plg";
 const MAX_LEGS: usize = 16;
 /// The chain that holds the leg input policy.
 const CHAIN: &str = "POLARIS-LEGS";
-/// The chain that lets a guest reach the captive portal on a portal leg.
-const PORTAL_CHAIN: &str = "POLARIS-PORTAL";
+/// The chain that lets new connections through a leg's doors. The name predates
+/// the edge door and is kept, so an update leaves no orphaned chain behind.
+const DOOR_CHAIN: &str = "POLARIS-PORTAL";
 /// The port the captive portal's sign-in page is served on.
 const PORTAL_PORT: &str = "80";
+/// The port the edge serves https on.
+const EDGE_PORT: &str = "443";
 /// Interface-name wildcard iptables uses for every leg.
 const WILDCARD: &str = "plg+";
 
@@ -61,6 +70,39 @@ pub struct LegSpec {
     /// needs port 80 on the leg's address. Absent from older dashboards: no door.
     #[serde(default)]
     pub portal: bool,
+    /// Whether devices on this network may reach the server's https edge on the
+    /// leg's address. Absent from older dashboards and saved sets: no door.
+    #[serde(default)]
+    pub edge: bool,
+}
+
+/// One port opened on one leg's own address.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Door {
+    pub vlan: u16,
+    pub address: Ipv4Addr,
+    pub port: &'static str,
+}
+
+/// The doors a desired set asks for. An address that does not parse has none;
+/// `validate` refuses it anyway.
+pub fn doors(legs: &[LegSpec]) -> Vec<Door> {
+    let mut out = Vec::new();
+    for leg in legs {
+        let Ok(address) = leg.address.parse() else {
+            continue;
+        };
+        for (open, port) in [(leg.portal, PORTAL_PORT), (leg.edge, EDGE_PORT)] {
+            if open {
+                out.push(Door {
+                    vlan: leg.vlan,
+                    address,
+                    port,
+                });
+            }
+        }
+    }
+    out
 }
 
 #[derive(Debug, Deserialize)]
@@ -383,23 +425,23 @@ pub fn hook_rules6(forward: &'static str) -> Hooks {
 /// The rules of the leg input chain, in order (iptables arguments after `-A CHAIN`).
 /// Replies and the answers to Places's own discovery are let in; everything else
 /// a device sends to the server is dropped.
-pub fn chain_rules(portals: &[(u16, Ipv4Addr)]) -> Vec<Vec<String>> {
+pub fn chain_rules(doors: &[Door]) -> Vec<Vec<String>> {
     let mut rules: Vec<Vec<String>> = base_chain_rules()
         .into_iter()
         .map(|rule| rule.into_iter().map(String::from).collect())
         .collect();
     let drop = rules.pop().expect("the chain ends in a drop");
-    for (vlan, address) in portals {
+    for door in doors {
         rules.push(
             [
                 "-i",
-                &link_name(*vlan),
+                &link_name(door.vlan),
                 "-d",
-                &address.to_string(),
+                &door.address.to_string(),
                 "-p",
                 "tcp",
                 "--dport",
-                PORTAL_PORT,
+                door.port,
                 "-j",
                 "ACCEPT",
             ]
@@ -412,16 +454,16 @@ pub fn chain_rules(portals: &[(u16, Ipv4Addr)]) -> Vec<Vec<String>> {
 }
 
 /// The forward chain a leg's new connections pass through before the drop: a
-/// guest's connection to the portal leg's own address on port 80, which docker
-/// has already rewritten to the edge container, is let through; anything else
-/// returns to the drop.
-pub fn portal_rules(portals: &[(u16, Ipv4Addr)]) -> Vec<Vec<String>> {
-    portals
+/// connection to a door on the leg's own address, which docker has already
+/// rewritten to the edge container, is let through; anything else returns to the
+/// drop.
+pub fn door_rules(doors: &[Door]) -> Vec<Vec<String>> {
+    doors
         .iter()
-        .map(|(vlan, address)| {
+        .map(|door| {
             [
                 "-i",
-                &link_name(*vlan),
+                &link_name(door.vlan),
                 "-p",
                 "tcp",
                 "-m",
@@ -429,9 +471,9 @@ pub fn portal_rules(portals: &[(u16, Ipv4Addr)]) -> Vec<Vec<String>> {
                 "--ctstate",
                 "NEW",
                 "--ctorigdst",
-                &address.to_string(),
+                &door.address.to_string(),
                 "--ctorigdstport",
-                PORTAL_PORT,
+                door.port,
                 "-j",
                 "ACCEPT",
             ]
@@ -507,7 +549,7 @@ pub fn hook_rules(forward: &'static str) -> Hooks {
                 "ACCEPT",
             ],
         ),
-        (forward, vec!["-i", WILDCARD, "-j", PORTAL_CHAIN]),
+        (forward, vec!["-i", WILDCARD, "-j", DOOR_CHAIN]),
         (forward, vec!["-i", WILDCARD, "-j", "DROP"]),
         (
             forward,
@@ -531,11 +573,8 @@ fn iptables_program() -> &'static str {
 }
 
 /// Make the IPv4 firewall policy exist exactly once.
-fn ensure_firewall(any_legs: bool, portals: &[(u16, Ipv4Addr)]) -> Result<(), String> {
-    let chains = [
-        (CHAIN, chain_rules(portals)),
-        (PORTAL_CHAIN, portal_rules(portals)),
-    ];
+fn ensure_firewall(any_legs: bool, doors: &[Door]) -> Result<(), String> {
+    let chains = [(CHAIN, chain_rules(doors)), (DOOR_CHAIN, door_rules(doors))];
     ensure_policy(iptables_program(), &chains, hook_rules, any_legs)
 }
 
@@ -745,17 +784,12 @@ pub fn apply(legs: &[LegSpec]) -> Result<Report, String> {
     if !want.is_empty() || !present.is_empty() {
         ensure(Tool::Iptables)?;
     }
-    // Validated above, so every address parses.
-    let portals: Vec<(u16, Ipv4Addr)> = legs
-        .iter()
-        .filter(|leg| leg.portal)
-        .filter_map(|leg| leg.address.parse().ok().map(|address| (leg.vlan, address)))
-        .collect();
+    let doors = doors(legs);
     // The policy goes in before any leg has an address to be reached on.
     let mut ipv6 = false;
     let mut failed = Vec::new();
     if !want.is_empty() {
-        ensure_firewall(true, &portals)?;
+        ensure_firewall(true, &doors)?;
         if kernel_has_ipv6() {
             match ensure_firewall6(true) {
                 Ok(()) => ipv6 = true,
@@ -918,6 +952,109 @@ pub fn restore(path: &Path) {
     }
 }
 
+// --- neighbor entries for devices that sleep through broadcasts ---------------
+
+/// Most entries one call takes.
+const MAX_NEIGHBORS: usize = 256;
+
+/// A device's address and the hardware address the router knows it by.
+#[derive(Debug, Deserialize)]
+pub struct Neighbor {
+    pub address: String,
+    pub mac: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct NeighborsRequest {
+    pub neighbors: Vec<Neighbor>,
+}
+
+/// A unicast, non-zero MAC in `aa:bb:cc:dd:ee:ff` form, lowercased.
+fn unicast_mac(text: &str) -> Option<String> {
+    let parts: Vec<&str> = text.split(':').collect();
+    if parts.len() != 6 || parts.iter().any(|p| p.len() != 2) {
+        return None;
+    }
+    let bytes: Vec<u8> = parts
+        .iter()
+        .map(|p| u8::from_str_radix(p, 16))
+        .collect::<Result<_, _>>()
+        .ok()?;
+    if bytes[0] & 1 != 0 || bytes.iter().all(|b| *b == 0) {
+        return None;
+    }
+    Some(text.to_ascii_lowercase())
+}
+
+/// The addresses the kernel already has a good answer for, from `ip neigh show`.
+fn settled(table: &str) -> std::collections::HashSet<Ipv4Addr> {
+    table
+        .lines()
+        .filter(|line| line.contains("REACHABLE") || line.contains("PERMANENT"))
+        .filter_map(|line| line.split_whitespace().next()?.parse().ok())
+        .collect()
+}
+
+/// The `ip neigh` commands for the entries that fall inside a leg. Anything
+/// outside a leg, the leg's own, network and broadcast addresses, and bad
+/// values are dropped: this can never touch the server's own network.
+pub fn neighbor_commands(neighbors: &[Neighbor], legs: &[HostNet]) -> Vec<(Ipv4Addr, Vec<String>)> {
+    neighbors
+        .iter()
+        .filter_map(|entry| {
+            let address: Ipv4Addr = entry.address.parse().ok()?;
+            let mac = unicast_mac(&entry.mac)?;
+            let leg = legs.iter().find(|leg| {
+                let host_bits = u32::from(address) & !mask(leg.prefix);
+                managed_vlan(&leg.iface).is_some()
+                    && network_of(address, leg.prefix) == network_of(leg.address, leg.prefix)
+                    && address != leg.address
+                    && host_bits != 0
+                    && host_bits != !mask(leg.prefix)
+            })?;
+            let command = [
+                "neigh",
+                "replace",
+                &address.to_string(),
+                "lladdr",
+                &mac,
+                "dev",
+                &leg.iface,
+                "nud",
+                "reachable",
+            ]
+            .map(String::from)
+            .to_vec();
+            Some((address, command))
+        })
+        .collect()
+}
+
+/// Give the legs the MAC of devices that do not answer a broadcast ARP, so a
+/// datagram to them leaves at all. The entry ages like a learned one: the
+/// kernel then asks the device directly. An address the kernel already reaches
+/// is left alone. Answers how many were set.
+pub fn set_neighbors(neighbors: &[Neighbor]) -> Result<usize, String> {
+    if neighbors.len() > MAX_NEIGHBORS {
+        return Err("too many neighbors".into());
+    }
+    let _guard = APPLY.lock().unwrap_or_else(|e| e.into_inner());
+    let commands = neighbor_commands(neighbors, &host_nets()?);
+    if commands.is_empty() {
+        return Ok(0);
+    }
+    let known = settled(&ip(&["-4", "neigh", "show"])?);
+    let mut set = 0;
+    for (address, command) in commands {
+        if known.contains(&address) {
+            continue;
+        }
+        run("ip", &command)?;
+        set += 1;
+    }
+    Ok(set)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -928,6 +1065,7 @@ mod tests {
             address: address.into(),
             prefix,
             portal: false,
+            edge: false,
         }
     }
 
@@ -1086,7 +1224,10 @@ br0\t0002000A\t00000000\t0001\t0\t0\t100\t00FFFFFF\t0\t0\t0
 
     #[test]
     fn a_portal_leg_opens_port_80_on_its_own_address_only() {
-        let portal = [(20u16, Ipv4Addr::new(10, 64, 5, 2))];
+        let portal = doors(&[LegSpec {
+            portal: true,
+            ..leg(20, "10.64.5.2", 24)
+        }]);
         let input = chain_rules(&portal);
         assert_eq!(input.last().unwrap(), &vec!["-j", "DROP"]);
         let door = &input[input.len() - 2];
@@ -1094,7 +1235,8 @@ br0\t0002000A\t00000000\t0001\t0\t0\t100\t00FFFFFF\t0\t0\t0
             door.join(" "),
             "-i plg20 -d 10.64.5.2 -p tcp --dport 80 -j ACCEPT"
         );
-        let forward = portal_rules(&portal);
+        let forward = door_rules(&portal);
+        assert_eq!(forward.len(), 1);
         assert_eq!(
             forward[0].join(" "),
             "-i plg20 -p tcp -m conntrack --ctstate NEW --ctorigdst 10.64.5.2 --ctorigdstport 80 -j ACCEPT"
@@ -1114,13 +1256,49 @@ br0\t0002000A\t00000000\t0001\t0\t0\t100\t00FFFFFF\t0\t0\t0
     fn a_dashboard_that_predates_portals_opens_no_door() {
         let spec: LegSpec =
             serde_json::from_str(r#"{"vlan":20,"address":"10.64.5.2","prefix":24}"#).unwrap();
-        assert!(!spec.portal);
+        assert!(!spec.portal && !spec.edge);
+        assert!(doors(&[spec]).is_empty());
+    }
+
+    #[test]
+    fn an_edge_leg_opens_port_443_on_its_own_address_only() {
+        let edge = doors(&[
+            LegSpec {
+                edge: true,
+                ..leg(30, "10.64.6.2", 24)
+            },
+            leg(31, "10.64.7.2", 24),
+        ]);
+        let input = chain_rules(&edge);
+        assert_eq!(input.len(), chain_rules(&[]).len() + 1);
+        assert_eq!(input.last().unwrap(), &vec!["-j", "DROP"]);
+        assert_eq!(
+            input[input.len() - 2].join(" "),
+            "-i plg30 -d 10.64.6.2 -p tcp --dport 443 -j ACCEPT"
+        );
+        let forward: Vec<String> = door_rules(&edge).iter().map(|r| r.join(" ")).collect();
+        assert_eq!(
+            forward,
+            vec!["-i plg30 -p tcp -m conntrack --ctstate NEW --ctorigdst 10.64.6.2 --ctorigdstport 443 -j ACCEPT"]
+        );
+        // IPv6 opens nothing for it.
+        assert!(chain_rules6().iter().all(|r| !r.contains(&"443")));
+    }
+
+    #[test]
+    fn a_saved_set_keeps_its_doors() {
+        let spec = LegSpec {
+            edge: true,
+            ..leg(30, "10.64.6.2", 24)
+        };
+        let back: LegSpec = serde_json::from_str(&serde_json::to_string(&spec).unwrap()).unwrap();
+        assert_eq!(back, spec);
     }
 
     #[test]
     fn leg_policy_drops_by_default() {
         assert_eq!(chain_rules(&[]).last().unwrap(), &vec!["-j", "DROP"]);
-        assert!(portal_rules(&[]).is_empty());
+        assert!(door_rules(&[]).is_empty());
         assert!(sysctls(30)
             .iter()
             .any(|(p, v)| p.ends_with("plg30/arp_ignore") && *v == "1"));
@@ -1202,5 +1380,41 @@ br0\t0002000A\t00000000\t0001\t0\t0\t100\t00FFFFFF\t0\t0\t0
                 "FORWARD -o plg+ -j DROP",
             ]
         );
+    }
+
+    #[test]
+    fn neighbor_entries_stay_inside_a_leg() {
+        let net = |iface: &str, address: Ipv4Addr| HostNet {
+            iface: iface.into(),
+            address,
+            prefix: 24,
+        };
+        let legs = [
+            net("plg10", Ipv4Addr::new(10, 77, 0, 2)),
+            net("eth0", Ipv4Addr::new(192, 168, 1, 10)),
+        ];
+        let entry = |address: &str, mac: &str| Neighbor {
+            address: address.into(),
+            mac: mac.into(),
+        };
+        let commands = neighbor_commands(
+            &[
+                entry("10.77.0.112", "C0:39:37:AA:BB:CC"),
+                entry("192.168.1.1", "c0:39:37:aa:bb:cc"),
+                entry("10.77.0.2", "c0:39:37:aa:bb:cc"),
+                entry("10.77.0.255", "c0:39:37:aa:bb:cc"),
+                entry("10.77.0.9", "ff:ff:ff:ff:ff:ff"),
+                entry("10.77.0.9", "00:00:00:00:00:00"),
+                entry("10.77.0.9", "-h"),
+            ],
+            &legs,
+        );
+        assert_eq!(commands.len(), 1);
+        assert_eq!(
+            commands[0].1.join(" "),
+            "neigh replace 10.77.0.112 lladdr c0:39:37:aa:bb:cc dev plg10 nud reachable"
+        );
+        let table = "10.77.0.112 dev plg10 lladdr aa REACHABLE\n10.77.0.3 dev plg10 FAILED";
+        assert_eq!(settled(table).len(), 1);
     }
 }

@@ -7,7 +7,7 @@
 import { smallJson } from "@/lib/tv/show/small-json";
 import { z } from "zod";
 import { callServer } from "@/lib/chat/call-server";
-import { openShow, screenTicket } from "@/lib/tv/show/service";
+import { meetingTicket, openShow, screenTicket } from "@/lib/tv/show/service";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,13 +22,17 @@ export async function POST(request: Request): Promise<Response> {
         : null;
     if (!opened) return new Response(null, { status: 404 });
     const { show, cookie } = opened;
-    const endpoint = show.content.kind === "screen" ? await callServer() : null;
+    const endpoint = show.content.kind === "file" ? null : await callServer();
     return Response.json(
         {
             kind: show.content.kind,
             media: show.content.kind === "file" ? show.content.media : null,
             title: show.title,
-            call: endpoint ? await screenTicket(endpoint, show, "tv") : null
+            call:
+                endpoint && show.content.kind === "screen"
+                    ? await screenTicket(endpoint, show, "tv")
+                    : null,
+            room: endpoint ? await meetingTicket(endpoint, show) : null
         },
         { headers: { "set-cookie": cookie, "cache-control": "no-store" } }
     );

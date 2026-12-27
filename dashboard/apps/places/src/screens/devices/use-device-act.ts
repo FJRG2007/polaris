@@ -70,7 +70,13 @@ export function useDeviceAct({
         []
     );
 
-    const act = async (device: DeviceView, action: DeviceAction, command?: DeviceCommand) => {
+    const act = async (
+        device: DeviceView,
+        action: DeviceAction,
+        command?: DeviceCommand,
+        /** How this one press is sent, for one that travels with others. */
+        via?: OperateDevice
+    ) => {
         const press: PendingPress = { id: device.id, action };
         wait([...waiting.current, press]);
         setError("");
@@ -111,7 +117,13 @@ export function useDeviceAct({
         let failure = "";
         const send = (where?: ReportedLocation) =>
             runAction(
-                () => (operate ?? actions.operateDeviceAction)(device.id, action, command, where),
+                () =>
+                    (via ?? operate ?? actions.operateDeviceAction)(
+                        device.id,
+                        action,
+                        command,
+                        where
+                    ),
                 (message) => {
                     failure = message;
                     setError(message);

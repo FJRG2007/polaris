@@ -40,6 +40,8 @@ import {
 const L = core.AUTOMATION_LIMITS;
 const MAIN = core.MAIN_ITERATION;
 const FINALLY = core.FINALLY_ITERATION;
+/** How many steps of one run execute at the same time. */
+const STEPS_AT_ONCE = 8;
 
 let stopping = false;
 
@@ -506,7 +508,21 @@ const ACTIVE = ["ready", "running", "waiting"];
 // Stepping
 // ---------------------------------------------------------------------------
 
-type RunRow = NonNullable<Awaited<ReturnType<typeof readRun>>>;
+type RunRow = NonNullable<Awaited<ReturnType<typeof readRun>>> & {
+    /** Set while a batch executes: what ends a scope or a lane, held until every step of it is done. */
+    ends?: (() => Promise<void>)[];
+};
+
+/**
+ * End a scope or a lane. A step executing beside others only notes it: ending
+ * now would miss what its siblings enqueue after, and could finish the run
+ * while they are still sending.
+ */
+async function endAfterBatch(run: RunRow, end: (run: RunRow) => Promise<void>): Promise<void> {
+    const settled = { ...run, ends: undefined };
+    if (run.ends) run.ends.push(() => end(settled));
+    else await end(settled);
+}
 
 async function readRun(runId: string) {
     return prisma.automationRun.findUnique({
@@ -584,6 +600,7 @@ interface StepRow {
 
 async function stepLoop(runId: string, token: string): Promise<void> {
     let repaired = false;
+    let checkedFailures = false;
     for (let guard = 0; guard <= L.stepsPerRun + 10; guard++) {
         if (stopping) return;
         const run = await readRun(runId);
@@ -613,17 +630,27 @@ async function stepLoop(runId: string, token: string): Promise<void> {
             if (await repairLeftTokens(runId, graph, steps)) continue;
         }
 
-        // A step left `running` under a lease this process just took was cut off.
-        const cutOff = steps.find((step) => step.status === "running");
-        if (cutOff) {
-            await recoverInterrupted(run, graph, cutOff);
+        // Every step left `running` under a lease this process just took was cut
+        // off. All are recovered before any of them ends the lane.
+        const cutOff = steps.filter((step) => step.status === "running");
+        if (cutOff.length > 0) {
+            const ends: (() => Promise<void>)[] = [];
+            for (const step of cutOff) await recoverInterrupted({ ...run, ends }, graph, step);
+            for (const end of ends) await end();
             continue;
         }
 
-        const ready = steps.find(
+        // A process that died after a step failed, but before the failure ended
+        // its scope, must not let the lane go on as if nothing had happened.
+        if (!checkedFailures) {
+            checkedFailures = true;
+            if (await repairUnendedFailures(run, graph, steps)) continue;
+        }
+
+        const ready = steps.filter(
             (step) => step.status === "ready" && !joinHeld(graph, steps, step)
         );
-        if (!ready) {
+        if (ready.length === 0) {
             if (await rethrowUnrecovered(run, graph, steps)) continue;
             if (await settleTries(run, graph, steps)) continue;
             if (await settleLoops(run, graph, steps)) continue;
@@ -662,8 +689,89 @@ async function stepLoop(runId: string, token: string): Promise<void> {
             data: { lockedUntil: new Date(Date.now() + L.leaseMs) }
         });
         if (renewed.count !== 1) return;
-        await executeStep(run, graph, ready, steps);
+        await executeBatch(run, graph, nextBatch(run, graph, ready), steps);
     }
+}
+
+/**
+ * The ready steps to execute together, oldest first, never more than the run's
+ * step and data limits have room for. A Stop runs alone, in its turn, so it
+ * ends the lane at the same point it always did. One call to another automation
+ * at a time: the called one's mode is checked by counting its runs.
+ */
+function nextBatch(run: RunRow, graph: core.AutomationGraph, ready: readonly StepRow[]): StepRow[] {
+    const room = Math.min(
+        STEPS_AT_ONCE,
+        L.stepsPerRun - run.stepCount,
+        Math.max(1, Math.floor((L.runDataBytes - run.bytes) / L.stepDataBytes))
+    );
+    const batch: StepRow[] = [];
+    let calls = false;
+    for (const step of ready) {
+        if (batch.length >= room) break;
+        const node = graph.nodes.find((entry) => entry.id === step.nodeId);
+        const type = node && node.enabled !== false ? node.type : null;
+        if (type === "core.stop") {
+            if (batch.length === 0) batch.push(step);
+            break;
+        }
+        if (type === "core.run") {
+            if (calls) continue;
+            calls = true;
+        }
+        batch.push(step);
+    }
+    return batch;
+}
+
+/** Execute a batch and wait for all of it, then end what its failures ended. */
+async function executeBatch(
+    run: RunRow,
+    graph: core.AutomationGraph,
+    batch: readonly StepRow[],
+    steps: readonly StepRow[]
+): Promise<void> {
+    const ends: (() => Promise<void>)[] = [];
+    // Settled, not all: the lease must not be given up while a sibling is still
+    // executing, or another process would take it for cut off.
+    const done = await Promise.allSettled(
+        batch.map((step) => executeStep({ ...run, ends }, graph, step, steps))
+    );
+    const broken = done.find((result) => result.status === "rejected");
+    if (broken) throw broken.reason;
+    for (const end of ends) await end();
+}
+
+/**
+ * Act on a failed step that left by no port in a lane still going: a crash
+ * between the failure and what it ends. Harmless when a Try already took it.
+ */
+async function repairUnendedFailures(
+    run: RunRow,
+    graph: core.AutomationGraph,
+    steps: readonly StepRow[]
+): Promise<boolean> {
+    let acted = false;
+    for (const step of steps) {
+        if (!["failed", "refused", "timedOut", "interrupted"].includes(step.status) || step.port)
+            continue;
+        const row = await prisma.automationStep.findUnique({
+            where: { id: step.id },
+            select: { error: true }
+        });
+        const error = row?.error ?? "failed";
+        if (step.status === "refused")
+            await failLane(run, graph, laneOf(step.iteration), "refused", error);
+        else if (!enclosingTry(graph, step.iteration))
+            await failLane(run, graph, laneOf(step.iteration), "failed", error);
+        else {
+            await failScope(run, graph, step.iteration, error, step.nodeId);
+            acted = true;
+            continue;
+        }
+        return true;
+    }
+    return acted;
 }
 
 const STEP_SELECT = {
@@ -875,6 +983,12 @@ function withTimeout<T>(work: Promise<T>, ms: number, controller: AbortControlle
     return Promise.race([work, limit]).finally(() => clearTimeout(timer));
 }
 
+/** Who a run acts as: a test, the person who started it; otherwise the account it was published as. */
+function runAs(run: Pick<RunRow, "test" | "cause" | "automation">): string | null {
+    const by = run.test ? ((run.cause ?? {}) as Record<string, unknown>).testBy : undefined;
+    return typeof by === "string" ? by : run.automation.runAsId;
+}
+
 /** Nodes the engine runs itself, because they steer the run rather than do anything outside it. */
 const CONTROL_TYPES = new Set([
     "core.join",
@@ -912,7 +1026,7 @@ async function executeStep(
     if (!node) {
         // i18n-ignore: a stored error code, read through runErrors
         await finishStep(step.id, { status: "failed", error: "nodeMissing" });
-        await failLane(run, graph, lane, "failed", "nodeMissing");
+        await endAfterBatch(run, (ran) => failLane(ran, graph, lane, "failed", "nodeMissing"));
         return;
     }
     const pass = core.passPort(node.type, node);
@@ -941,21 +1055,21 @@ async function executeStep(
     if (!impl || (!impl.run && !CONTROL_TYPES.has(node.type))) {
         // i18n-ignore: a stored error code, read through runErrors
         await finishStep(step.id, { status: "refused", error: "appMissing", from: "ready" });
-        await failLane(run, graph, lane, "refused", "appMissing");
+        await endAfterBatch(run, (ran) => failLane(ran, graph, lane, "refused", "appMissing"));
         return;
     }
-    const actor = await automationRunner(run.automation);
+    const actor = await automationRunner({ ...run.automation, runAsId: runAs(run) });
     if (!actor) {
         // i18n-ignore: a stored error code, read through runErrors
         await finishStep(step.id, { status: "refused", error: "runAsGone", from: "ready" });
-        await failLane(run, graph, lane, "refused", "runAsGone");
+        await endAfterBatch(run, (ran) => failLane(ran, graph, lane, "refused", "runAsGone"));
         return;
     }
     const config = impl.config.safeParse(node.config);
     if (!config.success) {
         // i18n-ignore: a stored error code, read through runErrors
         await finishStep(step.id, { status: "failed", error: "badConfig", from: "ready" });
-        await failLane(run, graph, lane, "failed", "badConfig");
+        await endAfterBatch(run, (ran) => failLane(ran, graph, lane, "failed", "badConfig"));
         return;
     }
     const context = await buildContext(run, step.iteration, graph);
@@ -1164,8 +1278,11 @@ async function handleFailure(
     }
     await finishStep(step.id, { status: failure.status, error: code, output, input, from });
     // A refusal is about the run, not the step: no Try catches it.
-    if (refused) await failLane(run, graph, lane, "refused", code);
-    else await failScope(run, graph, step.iteration, code, node.id);
+    await endAfterBatch(run, (ran) =>
+        refused
+            ? failLane(ran, graph, lane, "refused", code)
+            : failScope(ran, graph, step.iteration, code, node.id)
+    );
 }
 
 /**

@@ -377,7 +377,7 @@ export class HostdClient {
      * with the daemon's sentence.
      */
     public async setNetworkLegs(
-        legs: ReadonlyArray<{ vlan: number; address: string; prefix: number; portal?: boolean }>
+        legs: ReadonlyArray<{ vlan: number; address: string; prefix: number; portal?: boolean; edge?: boolean }>
     ): Promise<HostdLegsReport | { update: true }> {
         const response = await this.call("POST", "/v1/host/legs", JSON.stringify({ legs }));
         if (response.status === 404 || response.status === 501) return { update: true };
@@ -405,6 +405,24 @@ export class HostdClient {
         return Array.isArray(parsed.answers)
             ? (parsed.answers as Array<{ from: string; leg: string; body: string }>)
             : [];
+    }
+
+    /**
+     * Give the legs the hardware address of devices that sleep through
+     * broadcast ARP, as a router knows it. Null from a daemon that predates it.
+     */
+    public async setLegNeighbors(
+        neighbors: ReadonlyArray<{ address: string; mac: string }>
+    ): Promise<{ set: number } | null> {
+        const response = await this.call(
+            "POST",
+            "/v1/host/legs/neighbors",
+            JSON.stringify({ neighbors })
+        );
+        if (response.status === 404 || response.status === 501) return null;
+        if (response.status !== 200)
+            throw new Error(`hostd leg neighbors failed (${response.status})`);
+        return JSON.parse(response.body) as { set: number };
     }
 
     /** The legs the host holds, its LAN interface and that interface's MAC. Null from an older daemon. */

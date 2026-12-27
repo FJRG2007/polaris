@@ -247,8 +247,10 @@
             "title": "Needs attention",
             "reasons": {
                 "jammed": "Stuck",
+                "tank-full": "Tank full",
                 "offline": "Not answering",
                 "battery": "Battery low",
+                "filter": "Change filter",
                 "door-open": "Door open"
             }
         },
@@ -601,6 +603,8 @@
         "mideaCloudCrowded": "Too many phones and apps are signed in to that MSmartHome account. Sign out of one and try again.",
         "mideaCloudOtherAccount": "That appliance belongs to another MSmartHome account.",
         "mideaCloudUnreachable": "MSmartHome could not be reached. Try again in a moment.",
+        "greeCloudUnreachable": "Gree's cloud could not be reached.",
+        "greeCloudSignIn": "Gree did not accept that sign-in. Check the email, password and region of your Gree+ account.",
         "mideaCloudUnknownEmail": "MSmartHome does not know that email.",
         "mideaCloudUnfinished": "MSmartHome did not finish the sign-in. Try again in a moment.",
         "mideaCloudCode": "MSmartHome answered with error {code}{said}.",
@@ -890,6 +894,7 @@
         "tvNotThatKey": "That TV has no such key",
         "tvNoTyping": "That TV cannot be typed into",
         "tvUpdateToType": "Update Polaris to type on a TV.",
+        "tvUpdateToTalk": "Update Polaris to talk to a TV.",
         "tvRokuRestricted": "This Roku refuses remote control. On the TV: Settings, System, Advanced system settings, Control by mobile apps, Network access.",
         "speakerAddress": "Enter the speaker's address.",
         "speakerQuiet": "The speaker did not answer on the network.",
@@ -1283,6 +1288,16 @@
                     "label": "Unit address",
                     "hint": "Optional. Empty pairs every unit found. The Gree+ app shows each unit's MAC.",
                     "placeholder": "192.168.1.40"
+                },
+                "cloudEmail": {
+                    "label": "Gree+ email (backup)",
+                    "hint": "Optional. Used only when a unit does not answer on your network."
+                },
+                "cloudPassword": {
+                    "label": "Gree+ password"
+                },
+                "cloudRegion": {
+                    "label": "Gree+ region"
                 }
             }
         },
@@ -2145,6 +2160,8 @@
             "no": "No",
             "running": "Running",
             "words": {
+                "screensaver": "Screensaver",
+                "home_screen": "Home screen",
                 "POWER_ON": "On",
                 "POWER_OFF": "Off",
                 "START": "Start",
@@ -2422,6 +2439,7 @@
             "typedRange": "Between {min} and {max}",
             "typedStep": "In steps of {step}",
             "optionName": "{option} on {name}",
+            "offline": "It is not answering on the network. Switch it off at the wall for a minute, then check its own app shows it connected.",
             "unknown": "It has not said what it can be set to yet. It will once it answers a check."
         },
         "air": {
@@ -2552,7 +2570,24 @@
                 "num_6": "6",
                 "num_7": "7",
                 "num_8": "8",
-                "num_9": "9"
+                "num_9": "9",
+                "assistant": "Assistant"
+            },
+            "nowPlaying": {
+                "title": "Now playing",
+                "untitled": "Untitled",
+                "playing": "Playing",
+                "paused": "Paused",
+                "buffering": "Loading",
+                "play": "Play",
+                "pause": "Pause",
+                "back": "Back 10 seconds",
+                "forward": "Forward 10 seconds",
+                "stop": "Stop",
+                "position": "Position",
+                "gone": "That is no longer playing on the TV.",
+                "failed": "The TV could not be reached. Try again.",
+                "lost": "Connection lost. Retrying."
             },
             "openRemote": "Open remote",
             "back": "Back to devices",
@@ -2566,11 +2601,19 @@
             "colors": "Color keys",
             "apps": "Apps",
             "textLabel": "Text to type on the TV",
-            "textHint": "Select a text field on the TV, then type here.",
+            "textHint": "What you type appears on the TV as you write. Enter sends it.",
             "send": "Send",
             "volume": "Volume",
             "channel": "Channel",
-            "shortcuts": "Keyboard: arrows, Enter, Backspace goes back, Space plays or pauses, M mutes, + and - change volume."
+            "shortcuts": "Keyboard: arrows, Enter, Backspace goes back, Space plays or pauses, M mutes, + and - change volume.",
+            "textPlaceholder": "Type on the TV",
+            "voice": "Talk to the TV",
+            "voiceStop": "Stop listening",
+            "voiceStarting": "Opening the TV's voice search...",
+            "voiceListening": "Listening. Speak now, then let go or tap again.",
+            "voiceDenied": "The microphone was not allowed. Allow it for this site in the browser and try again.",
+            "voiceInsecure": "The microphone only works when Polaris is opened from its secure address.",
+            "voiceUnsupported": "{surface, select, app {This app cannot use the microphone.} other {This browser cannot use the microphone.}}"
         }
     },
     "roomsDialog": {
@@ -2808,15 +2851,44 @@
             "mode": "Its mode",
             "filter": "Its filters",
             "temperature": "Its temperature",
-            "figure": "Reading: {measure}",
+            "figure": "{measure}",
             "number": "Its reading as a number",
             "online": "Whether it answers",
-            "battery": "Its battery"
+            "battery": "Its battery",
+            "tankFull": "Water tank",
+            "filterReminder": "Filter cleaning",
+            "binFull": "Waste bin",
+            "litterLow": "Litter level",
+            "fault": "Faults",
+            "status": "What it is doing"
         },
+        "flags": {
+            "tankFull": {
+                "yes": "Tank full",
+                "no": "Tank not full"
+            },
+            "filterReminder": {
+                "yes": "Filter needs cleaning",
+                "no": "Filter is fine"
+            },
+            "binFull": {
+                "yes": "Bin full",
+                "no": "Bin not full"
+            },
+            "litterLow": {
+                "yes": "Litter running low",
+                "no": "Litter is fine"
+            },
+            "fault": {
+                "yes": "Reporting a fault",
+                "no": "No fault"
+            }
+        },
+        "propertyValue": "{name}: {value}",
         "triggers": {
             "change": "A device changes",
             "stays": "A device stays",
-            "threshold": "A reading crosses",
+            "threshold": "A reading goes above or below",
             "time": "At a time",
             "interval": "Every so often",
             "manual": "Only by hand",
@@ -2971,7 +3043,6 @@
             "noTrigger": "Add at least one trigger.",
             "noStep": "Add at least one step.",
             "emptyGroup": "A group needs at least one condition.",
-            "sameState": "From and to are the same.",
             "sameTime": "The start and the end are the same time.",
             "name": "Give it a name.",
             "place": "That place is no longer here.",
@@ -3098,7 +3169,7 @@
         },
         "fields": {
             "where": "Which devices",
-            "whereChosen": "The ones chosen here",
+            "whereChosen": "Only the ones I pick",
             "wholeFloor": "All on {floor}",
             "wholeRoom": "All in {room}",
             "placeGone": "A room, floor or label no longer here",
@@ -3108,12 +3179,12 @@
             "manualHint": "Starts only from Run now, or from another automation.",
             "device": "Device",
             "sensor": "Sensor",
-            "watch": "Watch",
+            "watch": "What to watch",
             "from": "From",
             "to": "To",
             "is": "Is",
             "for": "For at least",
-            "direction": "Direction",
+            "direction": "Condition",
             "above": "Goes above",
             "below": "Goes below",
             "value": "Value",
@@ -3509,6 +3580,38 @@
         "loops": {
             "self": "This automation can set itself off again and keep running. Add a condition, or change what it switches.",
             "ring": "This automation and {names} could keep setting each other off in a loop. Add a condition to one of them."
+        },
+        "summary": {
+            "pickDevice": "Choose a device to finish this step.",
+            "reading": "reading",
+            "when": "When {sentence}",
+            "onlyIf": "Only if {sentence}",
+            "and": "and",
+            "or": "or",
+            "threshold": "When the {device}'s {what} {direction, select, above {goes above {value}} below {goes below {value}} between {comes into {value} to {upper}} other {leaves {value} to {upper}}}{hasFor, select, yes { for {span}} other {}}",
+            "state": "When the {device} becomes {value}{hasFor, select, yes { for {span}} other {}}",
+            "flags": {
+                "tankFull": {
+                    "yes": "When the {device}'s water tank becomes full{hasFor, select, yes { for {span}} other {}}",
+                    "no": "When the {device}'s water tank is no longer full{hasFor, select, yes { for {span}} other {}}"
+                },
+                "filterReminder": {
+                    "yes": "When the {device}'s filter needs cleaning{hasFor, select, yes { for {span}} other {}}",
+                    "no": "When the {device}'s filter is fine again{hasFor, select, yes { for {span}} other {}}"
+                },
+                "binFull": {
+                    "yes": "When the {device}'s waste bin becomes full{hasFor, select, yes { for {span}} other {}}",
+                    "no": "When the {device}'s waste bin is no longer full{hasFor, select, yes { for {span}} other {}}"
+                },
+                "litterLow": {
+                    "yes": "When the {device}'s litter runs low{hasFor, select, yes { for {span}} other {}}",
+                    "no": "When the {device}'s litter is topped up{hasFor, select, yes { for {span}} other {}}"
+                },
+                "fault": {
+                    "yes": "When the {device} reports a fault{hasFor, select, yes { for {span}} other {}}",
+                    "no": "When the {device}'s fault clears{hasFor, select, yes { for {span}} other {}}"
+                }
+            }
         }
     },
     "overview": {
@@ -4020,6 +4123,16 @@
         "close": "Close",
         "views": "Cameras on screen",
         "viewsOf": "{count, plural, one {# camera at a time} other {# cameras at a time}}",
+        "downloadLimit": "Only the first {count} are downloaded.",
+        "linkCopied": "Link copied.",
+        "linkFailed": "The link could not be copied.",
+        "downloadStill": "Download snapshot",
+        "copyLink": "Copy link",
+        "keptStay": "Kept clips are not deleted",
+        "deleteEventTitle": "Delete event",
+        "deleteEventBody": "The event and its snapshot are removed. The recording stays.",
+        "clearSelection": "Clear selection",
+        "gestures": "Ctrl+wheel or pinch to zoom. Drag the time ruler to pan.",
         "nothingHereNow": "Nothing was recorded at this moment.",
         "noDetector": "Set to record on movement, but nothing detects movement here. Choose a detection option in the camera's settings.",
         "startedBy": "Started by {what} at {time}",
@@ -4060,6 +4173,18 @@
             "save": "Save",
             "cancel": "Cancel"
         }
+    },
+    "quickActions": {
+        "title": "Selected actions",
+        "count": "{count, plural, one {# action selected} other {# actions selected}}",
+        "runAll": "Run all",
+        "clear": "Clear",
+        "close": "Close",
+        "running": "Running...",
+        "allDone": "All done",
+        "someFailed": "{count} failed",
+        "ok": "ok",
+        "reorder": "Move {name}: drag or use arrow keys"
     },
     "positions": {
         "menu": "Privacy positions",

@@ -43,6 +43,9 @@ vi.mock("@/lib/host-address", () => ({
     getHostLanIp: async () => "192.168.1.20",
     getHostLanIps: async () => ["192.168.1.20"]
 }));
+vi.mock("@/lib/router/equipment/leg-service", () => ({
+    edgeLegAddresses: async () => ["10.99.30.2", "192.168.1.20"]
+}));
 vi.mock("@/lib/domain-edge", () => ({ dashboardHosts: async () => ["polaris.example.com"] }));
 vi.mock("@/lib/domain-service", () => ({
     appBaseUrl: async () => "https://polaris.example.com",
@@ -106,6 +109,7 @@ describe("GET /api/instance", () => {
             "https://polaris.example.com",
             // The LAN address before the `.local` name: with two boxes on one network the name may be the other one's.
             "https://192.168.1.20",
+            "https://10.99.30.2",
             "https://polaris.local"
         ]);
         expect(body.publicKey).toMatch(/^[A-Za-z0-9_-]{43}$/);

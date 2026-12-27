@@ -12,8 +12,7 @@ import {
     offersControl,
     openControlCode,
     readControlMessage,
-    sealControlCode,
-    wheelNotches
+    sealControlCode
 } from "@/lib/chat/call-control";
 import { startControlSession, type SupportSocket } from "@/lib/chat/call-control-session";
 
@@ -70,14 +69,6 @@ describe("handing the code over in the call", () => {
         expect(offersControl({ "polaris.control": "1" })).toBe(true);
         expect(offersControl({ "polaris.control": "" })).toBe(false);
         expect(offersControl(undefined)).toBe(false);
-    });
-
-    it("counts wheel movement in notches", () => {
-        expect(wheelNotches(120, 0)).toBe(1);
-        expect(wheelNotches(-360, 0)).toBe(-3);
-        expect(wheelNotches(3, 1)).toBe(1);
-        expect(wheelNotches(0, 0)).toBe(0);
-        expect(wheelNotches(1e9, 0)).toBe(20);
     });
 });
 

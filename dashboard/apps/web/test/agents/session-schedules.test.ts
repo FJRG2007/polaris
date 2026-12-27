@@ -60,6 +60,7 @@ vi.mock("@polaris/db", () => ({
             findMany: vi.fn(async () => []),
             deleteMany: vi.fn()
         },
+        agentRepo: { findUnique: vi.fn(async () => ({ ownerId: "owner-1" })) },
         agentSession: {
             findUnique: vi.fn(async ({ where }: { where: { id: string } }) =>
                 store.sessionState.has(where.id) ? { state: store.sessionState.get(where.id) } : null
@@ -73,6 +74,9 @@ vi.mock("@/lib/agents/session-service", () => {
     class SessionRefusal extends Error {}
     return { SessionRefusal, readableFailure: () => "failed" };
 });
+
+const startSecurityScan = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/code-review/security-scan", () => ({ startSecurityScan }));
 
 import * as schedules from "@/lib/agents/session-schedules";
 
@@ -172,6 +176,19 @@ describe("tickSessionSchedules", () => {
         expect(store.runs[0]).toMatchObject({ status: "failed", error: "failed" });
         expect(store.rows[0]!.enabled).toBe(true);
         expect(store.rows[0]!.lastError).toBe("failed");
+    });
+
+    it("starts a scan run, not a session, for a security schedule", async () => {
+        store.rows = [hourly({ prompt: "[Polaris security analysis]\nOlder wording" })];
+        startSecurityScan.mockResolvedValue({ runId: "run1" });
+
+        await schedules.tickSessionSchedules(NOW);
+
+        expect(startSecurityScan).toHaveBeenCalledWith(
+            expect.objectContaining({ ownerId: "owner-1", scope: "deep", scheduled: true })
+        );
+        expect(mocks.admitSession).not.toHaveBeenCalled();
+        expect(store.runs.map((run) => run.status)).toEqual(["started"]);
     });
 
     it("leaves a schedule that is not due alone", async () => {

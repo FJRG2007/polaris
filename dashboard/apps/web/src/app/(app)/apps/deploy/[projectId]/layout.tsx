@@ -6,7 +6,12 @@ import { polarisProjectIds } from "@/lib/deploy/managed-projects";
 import { requirePermission, userHasManage } from "@/lib/session";
 import { readerProjectGlance } from "@/lib/deploy/project-glance";
 import { listProjectStagedChanges } from "@/lib/deploy-staged-changes";
-import { accessCan, accessInEnvironment, requireProjectAccess } from "@/lib/deploy-project-access";
+import {
+    accessCan,
+    accessInEnvironment,
+    requireProjectAccess,
+    deployLimit
+} from "@/lib/deploy-project-access";
 
 export const dynamic = "force-dynamic";
 
@@ -70,6 +75,7 @@ export default async function ProjectLayout({
             projects={projects.map((item) => ({ id: item.id, name: item.name }))}
             staged={staged}
             canManage={canManage}
+            canAddProject={canManage && !(await deployLimit(user.id))}
             syncEnvironmentIds={syncEnvironmentIds}
         >
             {children}

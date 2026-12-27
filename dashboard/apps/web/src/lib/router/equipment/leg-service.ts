@@ -12,7 +12,16 @@
 import type { RouterOs } from "./routeros";
 import type { NetworkPlan } from "./networks";
 import { HostdClient } from "@polaris/hostd-client";
-import { legSpecs, legsWaitingForPort, readPortHosts, serverPortByMac, type LegSpec } from "./legs";
+import {
+    legSpecs,
+    legsWaitingForPort,
+    networkCidr,
+    readPortHosts,
+    serverPortByMac,
+    type LegSpec
+} from "./legs";
+
+export { networkCidr };
 
 export type LegOutcome = "none" | "applied" | "limited" | "update" | "failed" | "needsPort";
 
@@ -26,7 +35,48 @@ export interface LegResult {
 export interface LegsDaemon {
     health(): Promise<unknown | null>;
     setNetworkLegs(legs: readonly LegSpec[]): Promise<unknown>;
-    networkLegs(): Promise<{ mac: string | null } | null>;
+    networkLegs(): Promise<{
+        mac: string | null;
+        legs?: ReadonlyArray<{ vlan: number; address: string; prefix: number }>;
+    } | null>;
+}
+
+/**
+ * Writes the edge route that holds devices on these legs' networks to the
+ * dashboard (`leg-edge.ts`). False when it could not be written.
+ */
+async function publishRoute(legs: readonly LegSpec[]): Promise<boolean> {
+    const networks = legs.flatMap((leg) => {
+        const cidr = leg.edge ? networkCidr(leg.address, leg.prefix) : null;
+        return cidr ? [cidr] : [];
+    });
+    try {
+        const { syncLegRoute } = await import("./leg-edge");
+        await syncLegRoute([...new Set(networks)].sort());
+        return true;
+    } catch (error) {
+        console.error("polaris: publishing the isolated networks' route failed:", error);
+        return false;
+    }
+}
+
+/**
+ * Sends the daemon its legs with the edge route in place first: the route covers
+ * the old doors and the new ones until the daemon has taken the set, and where it
+ * cannot be written no https door is asked for, so none opens onto the whole edge.
+ */
+async function sendLegs(
+    client: LegsDaemon,
+    wanted: readonly LegSpec[],
+    held: readonly LegSpec[]
+): Promise<{ answer: unknown; routed: boolean }> {
+    const routed = await publishRoute([...wanted, ...held]);
+    const answer = await client.setNetworkLegs(
+        routed ? wanted : wanted.map(({ edge: _edge, ...leg }) => leg)
+    );
+    const taken = !(typeof answer === "object" && answer !== null && "update" in answer);
+    if (routed && taken && held.length > 0) await publishRoute(wanted);
+    return { answer, routed };
 }
 
 /** Brings the host's legs to those of `plan`; says what could not be done. */
@@ -37,7 +87,8 @@ export async function applyLegs(
 ): Promise<LegResult> {
     const wanted = legSpecs(plan);
     const waiting = legsWaitingForPort(plan);
-    if (wanted.length === 0 && legSpecs(previous).length === 0)
+    const held = legSpecs(previous);
+    if (wanted.length === 0 && held.length === 0)
         return waiting.length
             ? { state: "needsPort", detail: waiting.join(", ") }
             : { state: "none", detail: "" };
@@ -47,9 +98,10 @@ export async function applyLegs(
         const client = daemon ?? new HostdClient();
         if ((await client.health().catch(() => null)) === null)
             return { state: "limited", detail: "" };
-        const answer = await client.setNetworkLegs(wanted);
+        const { answer, routed } = await sendLegs(client, wanted, held);
         if (typeof answer === "object" && answer !== null && "update" in answer)
             return { state: "update", detail: "" };
+        if (!routed) return { state: "failed", detail: "" };
         return waiting.length
             ? { state: "needsPort", detail: waiting.join(", ") }
             : { state: "applied", detail: "" };
@@ -107,17 +159,6 @@ export interface LegNetwork {
     readonly name: string | null;
 }
 
-/** The network an address and prefix sit on, written as a CIDR, or null for anything not IPv4. */
-export function networkCidr(address: string, prefix: number): string | null {
-    const octets = address.split(".").map((part) => Number.parseInt(part, 10));
-    if (octets.length !== 4 || octets.some((octet) => !(octet >= 0 && octet <= 255))) return null;
-    if (!Number.isInteger(prefix) || prefix < 1 || prefix > 32) return null;
-    const value = ((octets[0]! << 24) | (octets[1]! << 16) | (octets[2]! << 8) | octets[3]!) >>> 0;
-    const mask = ~((1 << (32 - prefix)) - 1) >>> 0;
-    const base = (value & mask) >>> 0;
-    return `${[base >>> 24, (base >>> 16) & 255, (base >>> 8) & 255, base & 255].join(".")}/${prefix}`;
-}
-
 /** The names the stored router plans give their networks, keyed by VLAN and CIDR. */
 async function plannedNames(): Promise<Map<string, string>> {
     const names = new Map<string, string>();
@@ -164,25 +205,104 @@ export async function legNetworks(): Promise<LegNetwork[]> {
     }
 }
 
+/** A router client, as much of it as a neighbor entry needs. */
+export interface KnownClient {
+    readonly mac: string;
+    readonly ip: string | null;
+    readonly online: boolean;
+}
+
+/** The entries for the clients that are on a leg's network: one per address,
+ *  an online client winning over one the router only remembers. */
+export function legNeighbors(
+    clients: readonly KnownClient[],
+    networks: readonly Pick<LegNetwork, "network">[]
+): Array<{ address: string; mac: string }> {
+    const onLeg = (ip: string) =>
+        networks.some((one) => networkCidr(ip, Number(one.network.split("/")[1])) === one.network);
+    const byAddress = new Map<string, string>();
+    for (const client of [...clients].sort((a, b) => Number(a.online) - Number(b.online)))
+        if (client.ip && client.mac && onLeg(client.ip))
+            byAddress.set(client.ip, client.mac.toLowerCase());
+    return [...byAddress].slice(-256).map(([address, mac]) => ({ address, mac }));
+}
+
+/** At most this often, whoever asks. */
+const NEIGHBORS_EVERY_MS = 5_000;
+let neighbors: { at: number; done: Promise<void> } | null = null;
+
 /**
- * Re-sends the stored routers' legs on start when one of them is a guest
- * network's portal, so a host daemon that learned to open the portal's port
- * after the plan was applied opens it with the update, without another Apply.
- * Best effort and idempotent: the daemon changes only what differs.
+ * Lets the host reach devices on its legs that miss broadcast ARP (many Wi-Fi
+ * modules sleep through it): the router knows their MAC, so the host is told it
+ * instead of asking the network. Called before anything local is dialed or
+ * scanned. Never throws; nothing where there is no leg, router or daemon.
  */
-export async function syncPortalLegs(daemon?: LegsDaemon): Promise<void> {
-    try {
-        const [{ storedEquipment }, { storedPlan }] = await Promise.all([
+export function keepLegNeighbors(): Promise<void> {
+    if (neighbors && Date.now() - neighbors.at < NEIGHBORS_EVERY_MS) return neighbors.done;
+    const done = (async () => {
+        const networks = await legNetworks();
+        if (networks.length === 0) return;
+        const [{ storedEquipment }, { readClients }, { withinWait }] = await Promise.all([
             import("./service"),
-            import("./network-service")
+            import("./clients/service"),
+            import("./clients/table")
         ]);
         const routers = (await storedEquipment()).filter((one) => one.kind === "routeros");
-        const plans = await Promise.all(routers.map((one) => storedPlan(one.id)));
-        const legs = plans.flatMap((plan) => legSpecs(plan));
-        if (!legs.some((leg) => leg.portal)) return;
+        const lists = await Promise.all(
+            routers.map((one) => withinWait(readClients(one.id).then((held) => held.clients)))
+        );
+        const entries = legNeighbors(
+            lists.flatMap((list) => list ?? []),
+            networks
+        );
+        if (entries.length > 0) await new HostdClient().setLegNeighbors(entries);
+    })().catch((error) => {
+        console.error("polaris: telling the host the legs' devices failed:", error);
+    });
+    neighbors = { at: Date.now(), done };
+    return done;
+}
+
+/** The legs of every router Polaris manages, as its stored plan asks for them. */
+async function storedLegs(): Promise<LegSpec[]> {
+    const [{ storedEquipment }, { storedPlan }] = await Promise.all([
+        import("./service"),
+        import("./network-service")
+    ]);
+    const routers = (await storedEquipment()).filter((one) => one.kind === "routeros");
+    const plans = await Promise.all(routers.map((one) => storedPlan(one.id)));
+    return plans.flatMap((plan) => legSpecs(plan));
+}
+
+/** The server's addresses on the networks whose devices may reach it over https. */
+export async function edgeLegAddresses(): Promise<string[]> {
+    const legs = await storedLegs();
+    return [...new Set(legs.filter((leg) => leg.edge).map((leg) => leg.address))].sort();
+}
+
+/**
+ * Re-publishes the isolated networks' edge route on start and, when a stored leg
+ * has a door in (a guest portal, or https to the server), re-sends the legs, so a
+ * host daemon that learned to open it after the plan was applied does so with the
+ * update, without another Apply. A leg the daemon holds that no stored plan
+ * accounts for (its router was removed) stays covered by the route while it is
+ * held. Best effort and idempotent: the daemon changes only what differs.
+ */
+export async function syncLegDoors(daemon?: LegsDaemon): Promise<void> {
+    try {
         const client = daemon ?? new HostdClient();
+        // No daemon, no doors to change: the route on disk stays as it was.
         if ((await client.health().catch(() => null)) === null) return;
-        await client.setNetworkLegs(legs);
+        const legs = await storedLegs();
+        const report = await client.networkLegs().catch(() => null);
+        const orphans = (report?.legs ?? [])
+            .filter((held) => !legs.some((leg) => leg.vlan === held.vlan))
+            .map(({ vlan, address, prefix }) => ({ vlan, address, prefix, edge: true as const }));
+        if (!legs.some((leg) => leg.portal || leg.edge)) {
+            await publishRoute(orphans);
+            return;
+        }
+        await sendLegs(client, legs, orphans);
     } catch (error) {
         console.error("polaris: re-sending the networks' legs failed:", error);
     }

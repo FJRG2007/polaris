@@ -40,7 +40,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             {/* Apps published after this image: what the held catalog lists, never waiting on it. */}
             {/* And how each installed app plugs into the shared surfaces (`polaris.integrations`). */}
             <RuntimeAppsRegistrar
-                apps={heldRuntimeAppViews(locale)}
+                apps={heldRuntimeAppViews("en-US")}
+                localized={locale === "en-US" ? undefined : heldRuntimeAppViews(locale)}
                 integrations={integrationViewsOf(loadedBundles(), locale)}
             />
             <SessionKeeper />

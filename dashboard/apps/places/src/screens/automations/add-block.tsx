@@ -10,7 +10,9 @@
 import { Button } from "@polaris/ui";
 import * as fields from "./flow-fields";
 import { usePlacesT } from "../use-places-t";
-import { useState, type ReactNode } from "react";
+import * as actions from "./actions";
+import { loadDevices, useDevices } from "./device-select";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { roomsByFloor, type RoomView } from "../../lib/room-kinds";
 import * as kinds from "../../lib/device-kinds";
 import * as auto from "../../lib/automation-kinds";
@@ -235,18 +237,23 @@ const LABELS: Record<AddRole, string> = {
     step: "steps"
 };
 
+const NO_LAYOUT: { groups: { roomId: string; kind: string }[]; samples: DeviceView[] } = {
+    groups: [],
+    samples: []
+};
+
 export function AddBlockButton({
     role,
     label,
-    devices = [],
+    byTarget = false,
     canControl = false,
     onPick,
     onPaste
 }: {
     role: AddRole;
     label: string;
-    /** The place's devices, for "By target"; without any the tab is not shown. */
-    devices?: readonly DeviceView[];
+    /** Offer "By target"; the tab is shown when the place has a device for it. */
+    byTarget?: boolean;
     canControl?: boolean;
     /** `target` is the device chosen on "By target", when the block was picked there. */
     onPick: (kind: string, target?: DeviceView) => void;
@@ -256,6 +263,27 @@ export function AddBlockButton({
     const t = usePlacesT();
     const rooms = fields.useRooms();
     const [open, setOpen] = useState(false);
+    const known = useDevices();
+    const seen = useRef(new Map<string, DeviceView>());
+    const [layout, setLayout] = useState<{
+        groups: { roomId: string; kind: string }[];
+        samples: DeviceView[];
+    }>(NO_LAYOUT);
+    const placeId = byTarget && role !== "step" ? known.placeId : "";
+    useEffect(() => {
+        if (!placeId) return;
+        let live = true;
+        actions
+            .automationTargetsAction(placeId, role)
+            .then(({ groups, samples }) => {
+                if (live && groups && samples) setLayout({ groups, samples });
+            })
+            .catch(() => undefined);
+        return () => {
+            live = false;
+        };
+    }, [placeId, role]);
+    const devices = layout.samples;
     const vocabulary: Record<string, Vocable | undefined> = VOCABULARY[role];
     const blockItem = (kind: string) => ({
         value: kind,
@@ -287,28 +315,53 @@ export function AddBlockButton({
         KINDS[role].filter((kind) => FITS[role][kind]?.(device, canControl));
     const purposesFor = (device: DeviceView) =>
         PURPOSES[role].filter((entry) => entry.fits(device));
-    const reachable = devices.filter(
-        (device) => fits(device).length > 0 || purposesFor(device).length > 0
-    );
-    const grouped = targetGroups(reachable, rooms, (device) => kinds.groupText(device.kind, t), {
+    const item = (device: DeviceView) => ({
+        value: device.id,
+        label: device.name,
+        description: device.zone || kinds.kindText(device.kind, t)
+    });
+    // Where the devices are is read up front; which they are, group by group,
+    // as the dialog asks.
+    const places = layout.groups.map((group) => ({ id: `${group.roomId}:${group.kind}`, ...group }));
+    const grouped = targetGroups(places, rooms, (place) => kinds.groupText(place.kind, t), {
         noFloor: t("automations.add.noFloor"),
         noRoom: t("automations.add.noRoom")
     });
     const targets: AddTargets | undefined =
-        reachable.length > 0
+        grouped.length > 0
             ? {
                   groups: grouped.map((group) => ({
                       id: group.id,
                       label: group.label,
                       ...(group.section ? { section: group.section } : {}),
-                      items: group.devices.map((device) => ({
-                          value: device.id,
-                          label: device.name,
-                          description: device.zone || kinds.kindText(device.kind, t)
-                      }))
+                      items: []
                   })),
+                  paged: {
+                      cacheKey: `places-targets:${placeId}`,
+                      load: async ({ group, query, cursor }) => {
+                          const found = grouped.find((each) => each.id === group);
+                          const page = await loadDevices({
+                              placeId,
+                              query,
+                              cursor,
+                              filter: "watchable",
+                              ...(found?.id.startsWith("room:")
+                                  ? { roomId: found.id.slice("room:".length) }
+                                  : found
+                                    ? {
+                                          roomId: "",
+                                          kindsIn: [
+                                              ...new Set(found.devices.map((place) => place.kind))
+                                          ]
+                                      }
+                                    : {})
+                          });
+                          for (const device of page.items) seen.current.set(device.id, device);
+                          return { items: page.items.map(item), next: page.next };
+                      }
+                  },
                   itemsFor: (id) => {
-                      const device = reachable.find((each) => each.id === id);
+                      const device = seen.current.get(id);
                       return device
                           ? [
                                 ...purposesFor(device).map(purposeItem),
@@ -356,15 +409,15 @@ export function AddBlockButton({
                         : undefined
                 }
                 onPick={(kind, target) => {
-                    const chosen = target
-                        ? reachable.find((device) => device.id === target)
-                        : undefined;
+                    const chosen = target ? seen.current.get(target) : undefined;
                     const purpose = kind.startsWith(purposes.PURPOSE_PREFIX)
                         ? PURPOSES[role].find(
                               (entry) => entry.id === kind.slice(purposes.PURPOSE_PREFIX.length)
                           )
                         : undefined;
-                    onPick(kind, chosen ?? (purpose ? devices.find(purpose.fits) : undefined));
+                    const device = chosen ?? (purpose ? devices.find(purpose.fits) : undefined);
+                    if (device) known.remember([device]);
+                    onPick(kind, device);
                 }}
                 onClose={() => setOpen(false)}
             />

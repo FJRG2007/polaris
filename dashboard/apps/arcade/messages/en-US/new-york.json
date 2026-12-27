@@ -168,7 +168,10 @@
             "sprint": "Sprint",
             "up": "Jump",
             "orbit": "Look around",
-            "lock": "Look with the mouse"
+            "lock": "Look with the mouse",
+            "crouch": "Crouch",
+            "aim": "Aim",
+            "fire": "Fire"
         },
         "car": {
             "move": "Drive / Reverse",
@@ -176,21 +179,27 @@
             "horn": "Horn",
             "signal": "Turn signal",
             "hazard": "Hazard lights",
-            "orbit": "Look around"
+            "orbit": "Look around",
+            "handbrake": "Handbrake",
+            "aim": "Aim",
+            "fire": "Fire"
         },
         "cyclist": {
             "move": "Pedal / Brake",
             "turn": "Turn",
-            "orbit": "Look around"
+            "orbit": "Look around",
+            "handbrake": "Brake hard"
         },
         "helicopter": {
             "move": "Pitch",
             "turn": "Yaw",
             "up": "Ascend",
             "down": "Descend",
-            "turbo": "Turbo"
+            "turbo": "Turbo",
+            "lock": "Look with the mouse",
+            "orbit": "Look around"
         },
-        "drag": "Drag",
+        "drag": "Mouse",
         "click": "Click",
         "general": "Everywhere",
         "modes": "Change mode",
@@ -232,7 +241,8 @@
             "down": "Bottom",
             "left": "Left side",
             "right": "Right"
-        }
+        },
+        "rightClick": "Right click"
     },
     "menu": {
         "title": "Paused",
@@ -247,6 +257,7 @@
         "off": "Off",
         "volume": "Volume",
         "lookSensitivity": "Look sensitivity",
+        "invertY": "Invert vertical look",
         "soundOn": "Play sound",
         "noAudio": "{surface, select, app {Sound is not available in this app.} other {Sound is not available in this browser.}}",
         "callMute": "Mute microphone",
@@ -282,6 +293,7 @@
     "shooter": {
         "hint": "Right mouse to aim, left mouse to fire, R to reload, wheel or G to switch weapon",
         "reloading": "Reloading",
+        "lookHint": "Click to look around",
         "wasted": "Wasted",
         "picked": "{weapon} picked up",
         "wanted": "Wanted level {level} of 5",

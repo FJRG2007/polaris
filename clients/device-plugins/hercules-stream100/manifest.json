@@ -410,28 +410,28 @@
             },
             "key": "buttons",
             "label": {
-                "en-US": "Lit buttons",
-                "es-ES": "Botones iluminados"
+                "en-US": "Buttons",
+                "es-ES": "Botones"
             },
             "look": "buttons"
         },
         {
             "hint": {
-                "en-US": "Each knob lists its programs above, with search. The raw text is here for anything else, as 2: Brave Browser, Spotify",
-                "es-ES": "Cada rueda lista sus programas arriba, con búsqueda. El texto en bruto es para lo demás, como 2: Brave Browser, Spotify"
+                "en-US": "Each knob also lists its own, with search.",
+                "es-ES": "Cada rueda lista también las suyas."
             },
             "key": "programs",
             "label": {
-                "en-US": "Programs a knob follows",
-                "es-ES": "Programas que sigue cada rueda"
+                "en-US": "Apps",
+                "es-ES": "Apps"
             },
             "look": "rows"
         },
         {
             "key": "turning",
             "label": {
-                "en-US": "How the knobs turn",
-                "es-ES": "Cómo giran las ruedas"
+                "en-US": "Turning",
+                "es-ES": "Giro"
             },
             "look": "rows"
         },
@@ -442,28 +442,28 @@
             },
             "key": "screen",
             "label": {
-                "en-US": "Screen",
+                "en-US": "Display",
                 "es-ES": "Pantalla"
             },
             "look": "rows"
         },
         {
             "hint": {
-                "en-US": "Colors and images on the screen, like Stream Control's graphic settings.",
-                "es-ES": "Colores e imágenes de la pantalla, como los ajustes gráficos de Stream Control."
+                "en-US": "Colors and images on the screen.",
+                "es-ES": "Colores e imágenes de la pantalla."
             },
             "key": "look",
             "label": {
-                "en-US": "Look",
-                "es-ES": "Aspecto"
+                "en-US": "Appearance",
+                "es-ES": "Apariencia"
             },
             "look": "rows"
         },
         {
             "key": "deviceActions",
             "label": {
-                "en-US": "Mute and volume actions",
-                "es-ES": "Acciones de silencio y volumen"
+                "en-US": "Audio",
+                "es-ES": "Audio"
             },
             "look": "rows"
         },
@@ -474,8 +474,8 @@
             },
             "key": "stream",
             "label": {
-                "en-US": "OBS Studio or Streamlabs",
-                "es-ES": "OBS Studio o Streamlabs"
+                "en-US": "Streaming",
+                "es-ES": "Directos"
             },
             "look": "rows"
         }
@@ -709,6 +709,13 @@
                 },
                 {
                     "label": {
+                        "en-US": "A Polaris device",
+                        "es-ES": "Un aparato de Polaris"
+                    },
+                    "value": "polaris"
+                },
+                {
+                    "label": {
                         "en-US": "Nothing",
                         "es-ES": "Nada"
                     },
@@ -785,6 +792,13 @@
                         "es-ES": "Toda la salida"
                     },
                     "value": "output"
+                },
+                {
+                    "label": {
+                        "en-US": "A Polaris device",
+                        "es-ES": "Un aparato de Polaris"
+                    },
+                    "value": "polaris"
                 },
                 {
                     "label": {
@@ -867,6 +881,13 @@
                 },
                 {
                     "label": {
+                        "en-US": "A Polaris device",
+                        "es-ES": "Un aparato de Polaris"
+                    },
+                    "value": "polaris"
+                },
+                {
+                    "label": {
                         "en-US": "Nothing",
                         "es-ES": "Nada"
                     },
@@ -946,6 +967,13 @@
                 },
                 {
                     "label": {
+                        "en-US": "A Polaris device",
+                        "es-ES": "Un aparato de Polaris"
+                    },
+                    "value": "polaris"
+                },
+                {
+                    "label": {
                         "en-US": "Nothing",
                         "es-ES": "Nada"
                     },
@@ -953,6 +981,74 @@
                 }
             ],
             "paged": true
+        },
+        {
+            "default": "",
+            "group": "knobs",
+            "hint": {
+                "en-US": "Turning changes its value; pressing switches or mutes it.",
+                "es-ES": "Girar cambia su valor; pulsar lo enciende, apaga o silencia."
+            },
+            "key": "dial1",
+            "kind": "text",
+            "label": {
+                "en-US": "Knob 1 device",
+                "es-ES": "Aparato de la rueda 1"
+            },
+            "maxLength": 100,
+            "paged": true,
+            "picker": "polarisDial"
+        },
+        {
+            "default": "",
+            "group": "knobs",
+            "hint": {
+                "en-US": "Turning changes its value; pressing switches or mutes it.",
+                "es-ES": "Girar cambia su valor; pulsar lo enciende, apaga o silencia."
+            },
+            "key": "dial2",
+            "kind": "text",
+            "label": {
+                "en-US": "Knob 2 device",
+                "es-ES": "Aparato de la rueda 2"
+            },
+            "maxLength": 100,
+            "paged": true,
+            "picker": "polarisDial"
+        },
+        {
+            "default": "",
+            "group": "knobs",
+            "hint": {
+                "en-US": "Turning changes its value; pressing switches or mutes it.",
+                "es-ES": "Girar cambia su valor; pulsar lo enciende, apaga o silencia."
+            },
+            "key": "dial3",
+            "kind": "text",
+            "label": {
+                "en-US": "Knob 3 device",
+                "es-ES": "Aparato de la rueda 3"
+            },
+            "maxLength": 100,
+            "paged": true,
+            "picker": "polarisDial"
+        },
+        {
+            "default": "",
+            "group": "knobs",
+            "hint": {
+                "en-US": "Turning changes its value; pressing switches or mutes it.",
+                "es-ES": "Girar cambia su valor; pulsar lo enciende, apaga o silencia."
+            },
+            "key": "dial4",
+            "kind": "text",
+            "label": {
+                "en-US": "Knob 4 device",
+                "es-ES": "Aparato de la rueda 4"
+            },
+            "maxLength": 100,
+            "paged": true,
+            "picker": "polarisDial"
         },
         {
             "default": null,
@@ -2025,6 +2121,6 @@
         }
     },
     "summary": "Knobs follow calls, music and games instead of one app each, and the lit buttons mute, deafen or hang up a Polaris call.",
-    "version": "0.1.48",
+    "version": "0.1.51",
     "view": "view/index.html"
 }

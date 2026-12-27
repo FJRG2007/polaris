@@ -37,6 +37,8 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("@/lib/session", () => ({ resolveSession: async () => session }));
+// In good standing: the sign-in page asks the guard before it sends anybody on.
+vi.mock("@/lib/session-guard", () => ({ guardSession: async () => ({ ok: true }) }));
 vi.mock("@/lib/two-factor-challenge", () => ({
     pendingTwoFactorUserId: async () => pendingChallenge
 }));

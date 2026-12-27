@@ -1,4 +1,14 @@
 {
+    "partyInvite": {
+        "invite": "Invite",
+        "dialogTitle": "Invite to this match",
+        "dialogBody": "Each person gets a message with a button to join.",
+        "people": "People",
+        "send": "Send invites",
+        "sent": "{count, plural, one {Invite sent.} other {# invites sent.}}",
+        "missed": "Not sent to {names}. Share the code with them instead.",
+        "failed": "The invites could not be sent. Try again."
+    },
     "passkeyElsewhere": {
         "browser": "{surface, select, app {This app can't use passkeys from {host} on this address.} other {This browser can't use passkeys from {host} on this address.}}",
         "host": "Passkeys from {host} don't work on this address.",

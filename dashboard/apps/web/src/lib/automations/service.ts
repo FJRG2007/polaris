@@ -21,7 +21,7 @@ import { armVersion, disarm, hookPath, manualSubject } from "./triggers";
 import { callCycle } from "./calls";
 import { automationIssues } from "./node-registry";
 import { appAutomationWarnings } from "@/lib/app-extensions/registry";
-import { mayAllowLocalNetwork, mayEditShelf, mayReadShelf, type Shelf } from "./runner";
+import { mayAllowLocalNetwork, mayEditShelf, mayReadShelf, type Shelf, type ShelfAction } from "./runner";
 import { AutomationAccessError } from "./access-error";
 import { clearAutomationAccess, grantedAutomationIds } from "./access";
 import { checkChatWebhooks } from "./chat-webhooks";
@@ -162,7 +162,8 @@ export async function listAutomations(
     };
 }
 
-export async function load(actor: RunActor, id: string, write: boolean) {
+/** `write` is what is about to be done: true edits. */
+export async function load(actor: RunActor, id: string, write: boolean | ShelfAction) {
     const row = await prisma.automation.findUnique({
         where: { id },
         select: {
@@ -194,7 +195,8 @@ export async function load(actor: RunActor, id: string, write: boolean) {
         if (write) throw new AutomationAccessError("forbidden");
         return row;
     }
-    if (write && !(await mayEditShelf(actor, row))) throw new AutomationAccessError("forbidden");
+    if (write && !(await mayEditShelf(actor, row, write === true ? "edit" : write)))
+        throw new AutomationAccessError("forbidden");
     return row;
 }
 
@@ -382,6 +384,7 @@ export async function createAutomation(
         data: {
             orgId: shelf.orgId,
             userId: shelf.userId,
+            createdById: actor.id,
             name: input.name,
             description: input.description,
             draft: graph as object,
@@ -627,6 +630,7 @@ export async function duplicateAutomation(
         data: {
             orgId: shelf.orgId,
             userId: shelf.userId,
+            createdById: actor.id,
             name: nameFor(row.name).slice(0, core.AUTOMATION_LIMITS.nameLength),
             description: row.description,
             folderId: extra?.folderId ?? null,
@@ -642,7 +646,7 @@ export async function duplicateAutomation(
 }
 
 export async function deleteAutomation(actor: RunActor, id: string): Promise<void> {
-    const row = await load(actor, id, true);
+    const row = await load(actor, id, "manage");
     await prisma.$transaction([
         prisma.alarm.updateMany({
             where: { carriedToId: id },
@@ -669,7 +673,7 @@ export async function deleteAutomation(actor: RunActor, id: string): Promise<voi
 
 /** Run the published version by hand, through its first "Run by hand" trigger. */
 export async function runNow(actor: RunActor, id: string): Promise<void> {
-    const row = await load(actor, id, true);
+    const row = await load(actor, id, "run");
     if (!row.publishedVersionId || !row.enabled) throw new AutomationAccessError("notPublished");
     const trigger = await prisma.automationTrigger.findFirst({
         where: { automationId: id, eventType: "core.manual", versionId: row.publishedVersionId },
@@ -692,6 +696,6 @@ export async function cancelRunFor(actor: RunActor, runId: string): Promise<void
         select: { automationId: true }
     });
     if (!run) throw new AutomationAccessError("notFound");
-    await load(actor, run.automationId, true);
+    await load(actor, run.automationId, "run");
     await cancelRun(runId, "cancelledByPerson");
 }

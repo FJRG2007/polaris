@@ -58,28 +58,59 @@ pub const ACK: u8 = 0x14;
 pub const SCREEN_ON: [u8; 5] = [0x12, 0, 0, 0, 0];
 /// Screen off (standby).
 pub const SCREEN_OFF: [u8; 5] = [0x13, 0, 0, 0, 0];
+/// The action-zone style (byte 11 of [`CUSTOM_BACKGROUND`]) every page asks
+/// for. Read from firmware 1.42 (BUG-0276): its renderer over the host's
+/// background (`0x0800c5f0`) draws, in the action-zone color,
+///
+/// - style 0 (and 3): a line across `y = 208`, both screen edges, three
+///   dividers and a rounded bottom border with black corners;
+/// - style 2 (and 5): the line across, the edges, short dividers and corners;
+/// - style 1 (and 4): only the dividers' short marks ([`SEPARATOR_ROWS`]);
+/// - 6 and above: nothing.
+///
+/// From style 3 up the rows from 208 down are filled black instead of showing
+/// the host's background, so 1 is the only style that keeps it and draws no
+/// line across.
+pub const ACTION_ZONE_STYLE: u8 = 1;
+
 /// Screen configuration showing the host's own background. The layout is
 /// `38 screenType bkgType [darkest u32] [lightest u32] azStyle [azColor u32]`
 /// (bytes 1, 2, 3..7, 7..11, 11, 12..16), each color `0x00RRGGBB`
 /// little-endian (New-Hera-lunx `docs/protocol/commands.md`, and its drivers'
 /// `ScreenConfig` encoders). Here: screen type 0, background type `0xff`, no
-/// gradient colors (unused by a custom background), style 0 and a zero
-/// action-zone color.
-pub const CUSTOM_BACKGROUND: [u8; 16] = [0x38, 0x00, 0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+/// gradient colors (unused by a custom background), [`ACTION_ZONE_STYLE`] and
+/// a zero action-zone color.
+pub const CUSTOM_BACKGROUND: [u8; 16] = [
+    0x38,
+    0x00,
+    0xff,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    ACTION_ZONE_STYLE,
+    0,
+    0,
+    0,
+    0,
+];
 
-/// Where the firmware draws its own action-zone separators over any
-/// background, custom ones included: a line across at `y = 208` and lines
-/// down at `x = 120, 240, 360` from there to the bottom, in the action-zone
-/// color (New-Hera-lunx `docs/app/firmware-officiel.md`, read from firmware
-/// 1.42). Nothing the host sends removes them, so they are drawn in a color.
-pub const SEPARATOR_ROW: usize = 208;
+/// Where the firmware draws over any background with [`ACTION_ZONE_STYLE`]:
+/// one pixel wide, at `x = 120, 240, 360`, from `y = 223` to `256`, in the
+/// action-zone color. No style that keeps the background removes them, so
+/// they are drawn in a color.
+pub const SEPARATOR_ROWS: std::ops::RangeInclusive<usize> = 223..=256;
 pub const SEPARATOR_COLUMNS: [usize; 3] = [120, 240, 360];
 
 /// [`CUSTOM_BACKGROUND`] with the action-zone color (bytes 12..16) set to
 /// `separator` (`0x00RRGGBB`, little-endian, with an opaque top byte as the
 /// official software sends it: `38 00 04 ffffffff ffffffff 04 ffffffff`).
-/// With [`CUSTOM_BACKGROUND`]'s zero the separators come out black over
-/// every page, the lock page included.
+/// With [`CUSTOM_BACKGROUND`]'s zero they come out black over every page,
+/// the lock page included.
 pub fn screen_configuration(separator: (u8, u8, u8)) -> [u8; 16] {
     let (red, green, blue) = separator;
     let color = 0xff00_0000 | u32::from(red) << 16 | u32::from(green) << 8 | u32::from(blue);

@@ -31,12 +31,16 @@ const ROOTS = readdirSync(APPS)
  */
 const HEARD_IN: Readonly<Record<string, readonly string[]>> = {
     "web/src/app/(app)/chat/message-menu.tsx": ["web/src/app/(app)/chat/message-list.tsx"],
+    "web/src/app/(app)/office/p/[id]/canvas-menu.tsx": [
+        "web/src/app/(app)/office/p/[id]/slides-editor.tsx"
+    ],
     "web/src/app/(app)/office/p/[id]/format-bar.tsx": [
         "web/src/app/(app)/office/p/[id]/slides-editor.tsx"
     ],
     "web/src/app/(app)/office/p/[id]/slide-list.tsx": [
         "web/src/app/(app)/office/p/[id]/slides-editor.tsx"
-    ]
+    ],
+    "places/src/screens/timeline/timeline-menu.tsx": ["places/src/screens/timeline/timeline-view.tsx"]
 };
 
 function sources(root: string): string[] {

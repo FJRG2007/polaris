@@ -76,7 +76,9 @@ function snapshotOf(read: Awaited<ReturnType<typeof host.tvControl.tvRead>>): De
         playing: read.playing,
         playback: read.playback,
         keys: read.keys,
-        text: read.text
+        text: read.text,
+        // An older dashboard does not say, and has no voice to offer.
+        voice: (read as { voice?: boolean }).voice === true
     };
     return {
         externalId: EXTERNAL_ID,
@@ -110,7 +112,8 @@ async function wake(targets: readonly WakeTarget[], retry: () => Promise<void>):
             // Absent on a Polaris older than this app.
             sent = (await host.tvControl.tvWake?.(target.address, target.mac)) === true || sent;
         }
-        if (!sent) break;
+        // With no packet to send, the switch-on is still asked once more: the
+        // first one may have reached a TV that came on and dropped the line.
         await new Promise((resolve) => setTimeout(resolve, WAKE_EVERY_MS));
         try {
             await retry();
@@ -118,6 +121,7 @@ async function wake(targets: readonly WakeTarget[], retry: () => Promise<void>):
         } catch (error) {
             if (!(error instanceof DriverError) || error.kind !== "unreachable") throw error;
         }
+        if (!sent) break;
     }
     throw new DriverError(TV_STAYED_OFF, "unreachable");
 }
@@ -133,6 +137,19 @@ async function discovered(protocol: Protocol) {
         .map((unit) => ({ name: unit.name, model: unit.model, mac: null, address: unit.address }));
 }
 
+/** How long a TV whose power press failed is given before it is read back. */
+const SETTLE_MS = 1_500;
+
+/** Whether the TV, read again, is in the power state it was told. */
+async function settledAs(target: Target, on: boolean): Promise<boolean> {
+    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+    try {
+        return (await host.tvControl.tvRead(target))?.on === on;
+    } catch {
+        return false;
+    }
+}
+
 async function act(
     protocol: Protocol,
     credentials: Credentials,
@@ -142,7 +159,17 @@ async function act(
     const target = targetOf(protocol, credentials);
     await guarded(async () => {
         if (action === "turn-on" || action === "turn-off") {
-            await host.tvControl.tvPower(target, action === "turn-on");
+            const on = action === "turn-on";
+            try {
+                await host.tvControl.tvPower(target, on);
+            } catch (error) {
+                // A TV changing power often drops the connection the key went out
+                // on, so the press fails and the TV switches anyway: ask it before
+                // saying it did not. A switch-on that reached nothing is left to
+                // `wake`, which asks again itself.
+                const unreachable = (error as { kind?: unknown }).kind === "unreachable";
+                if ((on && unreachable) || !(await settledAs(target, on))) throw error;
+            }
             return;
         }
         if (action === "press" || action === "launch") {
@@ -151,8 +178,20 @@ async function act(
                 throw new DriverError("Say which key to press or which app to open.", "refused");
             if (parsed.data.action === "launch")
                 await host.tvControl.tvLaunch(target, parsed.data.app);
-            else if ("key" in parsed.data) await host.tvControl.tvPress(target, parsed.data.key);
-            else if (host.tvControl.tvText) await host.tvControl.tvText(target, parsed.data.text);
+            else if ("key" in parsed.data) {
+                for (let press = 0; press < (parsed.data.times ?? 1); press += 1)
+                    await host.tvControl.tvPress(target, parsed.data.key);
+            } else if ("voice" in parsed.data || "audio" in parsed.data) {
+                const voice = (host.tvControl as { tvVoice?: typeof host.tvControl.tvVoice })
+                    .tvVoice;
+                if (!voice) throw new DriverError("Update Polaris to talk to a TV.", "refused");
+                await voice(
+                    target,
+                    "audio" in parsed.data
+                        ? { step: "audio", audio: parsed.data.audio }
+                        : { step: parsed.data.voice }
+                );
+            } else if (host.tvControl.tvText) await host.tvControl.tvText(target, parsed.data.text);
             else throw new DriverError("Update Polaris to type on a TV.", "refused");
             return;
         }

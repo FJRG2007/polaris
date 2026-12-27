@@ -199,10 +199,13 @@ function origin(value: string): string | null {
  * purpose - a client only sends its credential to an alternate over TLS.
  */
 export async function instanceAddresses(): Promise<string[]> {
-    const [app, hosts, lanIp, lanName, local] = await Promise.all([
+    const [app, hosts, lanIp, legIps, lanName, local] = await Promise.all([
         appBaseUrl().catch(() => null),
         dashboardHosts().catch(() => [] as string[]),
         getHostLanIp().catch(() => null),
+        import("@/lib/router/equipment/leg-service")
+            .then((legs) => legs.edgeLegAddresses())
+            .catch((): string[] => []),
         currentLanHostname().catch(() => null),
         getLocalName().catch(() => configuredLocalName())
     ]);
@@ -214,6 +217,8 @@ export async function instanceAddresses(): Promise<string[]> {
         // The LAN address before any `.local` name: it is this box for certain, while
         // a `.local` name is whoever won it on the network the client is on now.
         ...(lanIp ? [lanIp] : []),
+        // The only addresses a device on an isolated network can reach the server on.
+        ...legIps,
         // The name this box's responder really holds - never a hard-coded
         // `polaris.local`, which on a network with two Polaris boxes is the other one.
         local.fqdn

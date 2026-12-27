@@ -58,7 +58,7 @@
 import * as core from "@polaris/core";
 import type { McpCategory, McpScope } from "./scope-table";
 import { toolScopes, type McpCaller, type McpTool } from "./protocol";
-import { leansTo, searchIntent } from "./search-intent";
+import { leansTo, namedApps, searchIntent } from "./search-intent";
 
 /** A call a model can make next about a hit. */
 export interface McpNextStep {
@@ -94,6 +94,16 @@ export interface McpSearchProvider {
     /** The scope the caller must hold, or a list of which any one will do -
      *  the same rule as a tool's. */
     readonly scope: McpScope | readonly McpScope[];
+    /**
+     * The words that name this app's things, in every language it is asked in:
+     * lowercase, singular, no accents. A query with one of them is asked only
+     * of the apps it names, so list no word people use about anything else
+     * ("all", "service", "event").
+     */
+    readonly words?: readonly string[];
+    /** It holds the house's devices and rooms: a question about the house is
+     *  asked of it, whether or not the question names the app. */
+    readonly answersHouse?: boolean;
     /** Candidates for the query, at most `limit` of them. */
     search(query: string, caller: McpCaller, limit: number): Promise<readonly McpSearchHit[]>;
 }
@@ -154,7 +164,15 @@ export interface SearchAnswer {
     readonly matched: boolean;
     /** Providers that were asked and did not answer, by app. */
     readonly missing: string[];
+    /** The only apps asked, when the words of the query narrowed it to some;
+     *  empty when every app was. */
+    readonly only: string[];
+    /** Apps the query is about that this caller cannot search. */
+    readonly unavailable: string[];
 }
+
+/** What a question about the house needed, when no installed app holds one. */
+const HOUSE_APP = "smart home";
 
 class ProviderTimeout extends Error {}
 
@@ -186,7 +204,24 @@ export async function searchEverywhere(input: {
     const usable = new Set(
         input.tools.filter((tool) => holds(toolScopes(tool))).map((tool) => tool.name)
     );
-    const asked = input.providers.filter((provider) => holds(toolScopes(provider)));
+    const intent = searchIntent(query);
+    const named = namedApps(query, input.providers);
+    const aboutHouse = intent.kinds.size > 0;
+    const about = (provider: McpSearchProvider) =>
+        named.has(provider.app) || (aboutHouse && provider.answersHouse === true);
+    const held = input.providers.filter((provider) => holds(toolScopes(provider)));
+    // Only the apps the question is about are asked: the ones it names, and the
+    // home app for a question about the house. Another app's rows are neither
+    // read nor shown, even when the app it is about is not there to answer. A
+    // question that says neither asks them all.
+    const narrowed = named.size > 0 || aboutHouse;
+    const asked = narrowed ? held.filter(about) : held;
+    const only = narrowed ? [...new Set(asked.map((provider) => provider.app))] : [];
+    const unavailable = [
+        ...new Set(input.providers.filter(about).map((provider) => provider.app))
+    ].filter((app) => !only.includes(app));
+    if (aboutHouse && !input.providers.some((provider) => provider.answersHouse))
+        unavailable.push(HOUSE_APP);
     const missing: string[] = [];
 
     const answers = await Promise.all(
@@ -196,19 +231,17 @@ export async function searchEverywhere(input: {
                     provider.search(query, caller, PROVIDER_LIMIT),
                     input.timeoutMs ?? PROVIDER_TIMEOUT_MS
                 );
-                return hits.slice(0, PROVIDER_LIMIT).map(
-                    (hit): Ranked => ({
-                        ref: {
-                            app: provider.app,
-                            kind: hit.kind,
-                            id: hit.id,
-                            name: hit.name,
-                            where: hit.where ?? null,
-                            next: hit.next.filter((step) => usable.has(step.tool))
-                        },
-                        keywords: hit.keywords ?? []
-                    })
-                );
+                return hits.slice(0, PROVIDER_LIMIT).map((hit): Ranked => ({
+                    ref: {
+                        app: provider.app,
+                        kind: hit.kind,
+                        id: hit.id,
+                        name: hit.name,
+                        where: hit.where ?? null,
+                        next: hit.next.filter((step) => usable.has(step.tool))
+                    },
+                    keywords: hit.keywords ?? []
+                }));
             } catch (caught) {
                 if (caught instanceof ProviderTimeout) {
                     console.warn(`mcp: search provider ${provider.id} did not answer in time`);
@@ -226,14 +259,15 @@ export async function searchEverywhere(input: {
         one: "thing this connection can reach",
         other: "things this connection can reach"
     };
-    const intent = searchIntent(query);
-    if (intent.kinds.size === 0) {
+    if (!aboutHouse) {
         const found = core.matchForModel(rows, query, REF_FIELDS, noun, limit);
         return {
             refs: found.items.map((row) => row.ref),
             note: found.note,
             matched: found.matched,
-            missing
+            missing,
+            only,
+            unavailable
         };
     }
     // The query is about the house: what the home app has leads, its
@@ -259,7 +293,9 @@ export async function searchEverywhere(input: {
             noun
         ),
         matched: found.outcome === "matched" || found.outcome === "all",
-        missing
+        missing,
+        only,
+        unavailable
     };
 }
 

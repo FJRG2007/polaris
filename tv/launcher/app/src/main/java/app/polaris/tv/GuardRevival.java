@@ -12,7 +12,8 @@ import android.service.notification.NotificationListenerService;
  *
  * A notification listener keeps its approval across a force stop, and the system binds it again
  * once the process is gone. That rebind is what brings Home back on TCL and Xiaomi. No notification
- * is read. Enable with {@code cmd notification allow_listener app.polaris.tv/.GuardRevival}.
+ * is read. The same approval is what lets this app read what is playing ({@link NowPlayingRun}).
+ * Enable with {@code cmd notification allow_listener app.polaris.tv/.GuardRevival}.
  */
 public class GuardRevival extends NotificationListenerService {
     private BroadcastReceiver unlocked;
@@ -26,17 +27,28 @@ public class GuardRevival extends NotificationListenerService {
                 @Override
                 public void onReceive(Context context, Intent intent) {
                     stopWaiting();
-                    GuardKeep.ensureHomeKey(GuardRevival.this);
+                    ready();
                 }
             };
             registerReceiver(unlocked, new IntentFilter(Intent.ACTION_USER_UNLOCKED));
             if (users.isUserUnlocked()) {
                 stopWaiting();
-                GuardKeep.ensureHomeKey(this);
+                ready();
             }
             return;
         }
+        ready();
+    }
+
+    /** Once the user's storage, and so the link to a Polaris, can be read. */
+    private void ready() {
         GuardKeep.ensureHomeKey(this);
+        NowPlayingRun.start(this);
+    }
+
+    @Override
+    public void onListenerDisconnected() {
+        NowPlayingRun.stop();
     }
 
     private void stopWaiting() {
@@ -51,6 +63,7 @@ public class GuardRevival extends NotificationListenerService {
     @Override
     public void onDestroy() {
         stopWaiting();
+        NowPlayingRun.stop();
         super.onDestroy();
     }
 }

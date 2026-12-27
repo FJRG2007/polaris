@@ -303,6 +303,11 @@ const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
     ],
     ["That appliance belongs to another MSmartHome account.", "refusals.mideaCloudOtherAccount"],
     ["MSmartHome could not be reached. Try again in a moment.", "refusals.mideaCloudUnreachable"],
+    ["Gree's cloud could not be reached.", "refusals.greeCloudUnreachable"],
+    [
+        "Gree did not accept that sign-in. Check the email, password and region of your Gree+ account.",
+        "refusals.greeCloudSignIn"
+    ],
     ["MSmartHome does not know that email.", "refusals.mideaCloudUnknownEmail"],
     [
         "MSmartHome did not finish the sign-in. Try again in a moment.",
@@ -627,6 +632,7 @@ const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
     ["That TV has no such key", "refusals.tvNotThatKey"],
     ["That TV cannot be typed into", "refusals.tvNoTyping"],
     ["Update Polaris to type on a TV.", "refusals.tvUpdateToType"],
+    ["Update Polaris to talk to a TV.", "refusals.tvUpdateToTalk"],
     [
         "This Roku refuses remote control. On the TV: Settings, System, Advanced system settings, Control by mobile apps, Network access.",
         "refusals.tvRokuRestricted"

@@ -36,7 +36,7 @@
 
 import * as auto from "./automation-kinds";
 import type { NoticeDelivery } from "@polaris/core";
-import type { DeviceAction, DeviceCommand } from "./device-kinds";
+import type { DeviceAction, DeviceCommand, IndicatorMode } from "./device-kinds";
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
     durationSeconds,
@@ -140,6 +140,9 @@ export interface Observation {
      *  reported none. */
     readonly battery?: string;
     readonly batterySince?: Date;
+    /** What it reports beside its state (a full tank, a fault), by attribute,
+     *  each with when it last changed. */
+    readonly states?: Readonly<Record<string, Figure>>;
     /** What each attribute was before its last change, so a change held for a
      *  while can still be told apart by where it came from. Absent until the
      *  first change is seen. */
@@ -239,10 +242,12 @@ export interface DeviceReadout {
     readonly filter?: string;
     readonly figures?: Readonly<Record<string, string>>;
     readonly online: boolean;
-    /** The backlight modes a switch has; absent for none. */
-    readonly indicators?: readonly string[];
     /** Its battery as `batteryWord` reads it (low, ok), or absent for none. */
     readonly battery?: string;
+    /** What `reportedStates` reads off it, by attribute. */
+    readonly states?: Readonly<Record<string, string>>;
+    /** A switch's or socket's indicator modes, or absent for none. */
+    readonly indicators?: readonly IndicatorMode[];
 }
 
 export interface AutomationStore {
@@ -391,6 +396,7 @@ function attributeOf(
         filter?: string;
         online?: boolean | string;
         battery?: string;
+        states?: Readonly<Record<string, string | { readonly value: string }>>;
     },
     attribute: auto.AutomationAttribute
 ): string {
@@ -403,7 +409,9 @@ function attributeOf(
     if (attribute === "reading") return source.reading;
     if (attribute === "mode") return source.mode;
     if (attribute === "filter") return source.filter ?? "";
-    return source.state;
+    if (attribute === "state") return source.state;
+    const said = source.states?.[attribute];
+    return typeof said === "string" ? said : (said?.value ?? "");
 }
 
 /** Two words for the same thing. A reading is whatever the sensor sends, in
@@ -721,6 +729,16 @@ export function createEngine(ports: EnginePorts) {
                 online,
                 onlineSince: now,
                 ...(device.battery ? { battery: device.battery, batterySince: now } : {}),
+                ...(device.states
+                    ? {
+                          states: Object.fromEntries(
+                              Object.entries(device.states).map(([key, value]) => [
+                                  key,
+                                  { value, since: now }
+                              ])
+                          )
+                      }
+                    : {}),
                 version: 0
             });
             return [];
@@ -743,6 +761,7 @@ export function createEngine(ports: EnginePorts) {
             onlineSince: previous.onlineSince,
             battery: previous.battery,
             batterySince: previous.batterySince,
+            states: previous.states,
             before: { ...(previous.before ?? {}) } as Partial<
                 Record<auto.AutomationAttribute, string>
             >,
@@ -887,6 +906,25 @@ export function createEngine(ports: EnginePorts) {
             next.battery = device.battery;
             next.batterySince = now;
         }
+        // Each reported state on its edge only: a tank that stays full is one
+        // change, and one seen for the first time is learned. A state the unit
+        // stopped saying keeps its last word.
+        for (const [key, value] of Object.entries(device.states ?? {})) {
+            const attribute = key as auto.AutomationAttribute;
+            const before = previous.states?.[attribute];
+            if (before?.value === value) continue;
+            next.states = { ...(next.states ?? {}), [attribute]: { value, since: now } };
+            if (!before) continue;
+            changed.push({
+                deviceId: device.id,
+                attribute,
+                from: before.value,
+                to: value,
+                at: now,
+                version
+            });
+            next.before = { ...next.before, [attribute]: before.value };
+        }
         if (!wasOnline) {
             // Back: whatever else differs is where it is now, kept but not fired.
             const returned = changed.filter((change) => change.attribute === "online");
@@ -902,6 +940,7 @@ export function createEngine(ports: EnginePorts) {
                 (device.filter && !previous.filter) ||
                 (device.battery && !previous.battery) ||
                 previous.online === undefined ||
+                Object.keys(device.states ?? {}).some((key) => !previous.states?.[key]) ||
                 Object.keys(device.figures ?? {}).some((measure) => !previous.figures?.[measure]);
             if (learned) await store.swapObservation(device.id, previous, next);
             return [];
@@ -1034,7 +1073,9 @@ export function createEngine(ports: EnginePorts) {
             // A change of reading is the device's one reading, never one of a
             // purifier's figures: those are crossed, with a threshold.
             if (change.measure !== undefined) return false;
-            if (trigger.from && !same(trigger.from, change.from)) return false;
+            // "From X to X" was offered once and saved: it can never happen as
+            // written, so it is read as "from any other value to X".
+            if (trigger.from && !same(trigger.from, trigger.to) && !same(trigger.from, change.from)) return false;
             if (trigger.to && !same(trigger.to, change.to)) return false;
             return true;
         }
@@ -1196,7 +1237,7 @@ export function createEngine(ports: EnginePorts) {
             const before = seen.before?.[trigger.attribute];
             if (before === undefined) return null;
             const value = attributeOf(seen, trigger.attribute);
-            if (trigger.from && !same(trigger.from, before)) return null;
+            if (trigger.from && !same(trigger.from, trigger.to) && !same(trigger.from, before)) return null;
             if (trigger.to && !same(trigger.to, value)) return null;
             const since = sinceOf(seen, trigger.attribute);
             if (since.getTime() < armed) return null;
@@ -1661,23 +1702,22 @@ export function createEngine(ports: EnginePorts) {
             action = forced;
         } else if (step.do === auto.MIRROR) {
             return { outcome: "failed", code: "failed" };
-        } else if (step.do === auto.BACKLIGHT_ON || step.do === auto.BACKLIGHT_OFF) {
-            const device = await ports.devices.read(automation.installedAppId, deviceId);
-            if (!device) return { outcome: "failed", code: "deviceGone" };
-            // A backlight that only shows a state is "on" as showing it.
-            const on = device.indicators?.includes("on") ? "on" : "status";
-            action = "set-option";
-            setting = {
-                action,
-                setting: "indicator",
-                value: step.do === auto.BACKLIGHT_ON ? on : "off"
-            };
         } else if (step.do === auto.TOGGLE) {
             const device = await ports.devices.read(automation.installedAppId, deviceId);
             if (!device) return { outcome: "failed", code: "deviceGone" };
             if (device.state !== "on" && device.state !== "off")
                 return { outcome: "failed", code: "toggleUnknown" };
             action = device.state === "on" ? "turn-off" : "turn-on";
+        } else if (step.do === auto.BACKLIGHT_ON || step.do === auto.BACKLIGHT_OFF) {
+            const device = await ports.devices.read(automation.installedAppId, deviceId);
+            if (!device) return { outcome: "failed", code: "deviceGone" };
+            action = "set-option";
+            // A unit with no backlight is refused by the device service, in its words.
+            setting = {
+                action,
+                setting: "indicator",
+                value: auto.backlightMode(step.do, device.indicators ?? [])
+            };
         } else {
             action = step.do;
         }
@@ -1872,7 +1912,8 @@ function sinceOf(seen: Observation, attribute: auto.AutomationAttribute): Date {
     if (attribute === "filter") return seen.filterSince ?? seen.stateSince;
     if (attribute === "online") return seen.onlineSince ?? seen.stateSince;
     if (attribute === "battery") return seen.batterySince ?? seen.stateSince;
-    return seen.stateSince;
+    if (attribute === "state") return seen.stateSince;
+    return seen.states?.[attribute]?.since ?? seen.stateSince;
 }
 
 /**

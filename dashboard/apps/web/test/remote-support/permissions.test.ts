@@ -183,6 +183,7 @@ vi.mock("@polaris/db", () => ({
     }
 }));
 
+import { host } from "@polaris/app-host";
 import * as support from "@polaris-app/remote-desktops/src/lib/support";
 import { POST } from "@polaris-app/remote-desktops/src/routes/api/apps/remote-desktops/support/route";
 import { RemoteRefusal } from "@polaris-app/remote-desktops/src/lib/outcome";
@@ -340,6 +341,47 @@ describe("issuing a code", () => {
         expect(
             await refusal(support.createSupportCode(user(ME), { role: "host", mode: "view" }))
         ).toBe("support.errors.busy");
+    });
+
+    it.each(["expiresAt", "revokedAt"])(
+        "ends an unredeemed session when its rendezvous is handed out again (%s)",
+        async (died) => {
+            const first = await support.createSupportCode(user(ME), { role: "host", mode: "view" });
+            for (let index = 1; index < SUPPORT_LIMITS.liveSessionsPerAccount; index++)
+                await support.createSupportCode(user(ME), { role: "host", mode: "view" });
+            const dead = [...state.codes.values()][0]!;
+            dead[died] = new Date(Date.now() - 1);
+            const draw = vi.mocked(host.remoteDesktopsHost.hashSupportRendezvous);
+            draw.mockResolvedValueOnce(dead.rendezvousHash as string);
+            const second = await support.createSupportCode(user(ME), {
+                role: "host",
+                mode: "view"
+            });
+            expect(state.codes.has(dead.id as string)).toBe(false);
+            expect(state.sessions.get(first.sessionId)).toMatchObject({
+                outcome: "expired",
+                reason: "expired",
+                endedAt: expect.any(Date)
+            });
+            // Its slot is free again: ending one of the live ones is enough for another.
+            await support.endSupportSession(user(ME), second.sessionId);
+            expect(
+                await support.createSupportCode(user(ME), { role: "host", mode: "view" })
+            ).toBeTruthy();
+        }
+    );
+
+    it("leaves a redeemed session open when its rendezvous is handed out again", async () => {
+        const first = await support.createSupportCode(user(ME), { role: "host", mode: "view" });
+        const spent = [...state.codes.values()][0]!;
+        spent.consumedAt = new Date();
+        spent.expiresAt = new Date(Date.now() - 1);
+        vi.mocked(host.remoteDesktopsHost.hashSupportRendezvous).mockResolvedValueOnce(
+            spent.rendezvousHash as string
+        );
+        await support.createSupportCode(user(ME), { role: "host", mode: "view" });
+        expect(state.codes.has(spent.id as string)).toBe(false);
+        expect(state.sessions.get(first.sessionId)).toMatchObject({ endedAt: null });
     });
 });
 
@@ -503,7 +545,7 @@ describe("the desktop app's route", () => {
     async function ask(
         who: string | null,
         body: unknown,
-        headers: Record<string, string> = { "x-polaris-support": "1" }
+        headers: Record<string, string> = { "x-polaris-support": "2" }
     ): Promise<{ status: number; json: Record<string, unknown> | null }> {
         state.caller = who ? user(who) : null;
         const response = await POST(
@@ -521,7 +563,7 @@ describe("the desktop app's route", () => {
         const code = { op: "code" };
         expect((await ask(ME, code, {})).status).toBe(403);
         expect(
-            (await ask(ME, code, { "x-polaris-support": "1", "sec-fetch-site": "cross-site" }))
+            (await ask(ME, code, { "x-polaris-support": "2", "sec-fetch-site": "cross-site" }))
                 .status
         ).toBe(403);
         expect((await ask(null, code)).status).toBe(401);
@@ -531,6 +573,13 @@ describe("the desktop app's route", () => {
         state.use = true;
         expect((await ask(ME, { op: "code", role: "viewer" })).status).toBe(400);
         expect((await ask(ME, code)).status).toBe(200);
+    });
+
+    it("tells an app from before the binding change to update", async () => {
+        const { status, json } = await ask(ME, { op: "code" }, { "x-polaris-support": "1" });
+        expect(status).toBe(409);
+        expect(json?.error).toContain("Update Polaris");
+        expect(state.sessions.size).toBe(0);
     });
 
     it("takes the helped end of a code a helper shows", async () => {

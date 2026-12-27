@@ -347,11 +347,11 @@ describe("Hercules Stream 100 plugin", () => {
         expect(fake.reset).toHaveBeenCalledTimes(1);
     });
 
-    describe("its screen preview", () => {
+    describe("its view", () => {
         const manifest = readPluginManifest(JSON.parse(readFileSync(new URL("manifest.json", folder), "utf8")))!;
         const root = fileURLToPath(new URL("any/", folder));
         const view = createRequire(import.meta.url)(fileURLToPath(new URL("any/view/view.js", folder))) as {
-            wordsFor(locale: string): { categories: Record<string, string>; displays: Record<string, string>; labelSizes: Record<string, string>; fits: Record<string, string>; caption: string; driver: Record<string, unknown> & { failed: Record<string, string> } };
+            wordsFor(locale: string): { categories: Record<string, string>; displays: Record<string, string>; labelSizes: Record<string, string>; fits: Record<string, string>; driver: Record<string, unknown> & { failed: Record<string, string> } };
             readDriver(value: unknown): { state: string; hercules: boolean; installed: boolean; failure: string | null } | null;
             driverSentence(driver: unknown): string | null;
             DRIVER_FAILURES: readonly string[];
@@ -438,7 +438,7 @@ describe("Hercules Stream 100 plugin", () => {
                 button4: "call.hangup",
                 brightness: 100
             });
-            expect(view.fill(view.wordsFor("en-US").caption, { display: "Off", brightness: 40 })).toBe("Off, 40% brightness. Sample volumes: on the device each bar follows its knob.");
+            expect(view.fill("{name} out", { name: "VLC" })).toBe("VLC out");
             expect(view.tokenEntries({ "--primary": "1 2% 3%", "color": "red", "--x": 4 })).toEqual([["--primary", "1 2% 3%"]]);
         });
         it("lays its settings out as the controller: knobs as dials, buttons as buttons", () => {

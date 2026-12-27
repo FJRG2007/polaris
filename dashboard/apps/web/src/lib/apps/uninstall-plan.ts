@@ -84,6 +84,7 @@ export const INSTALL_SCOPED_MODELS = [
     "placeDeviceAccount",
     "placeDevice",
     "placeFavorite",
+    "placeDeviceOrder",
     "placeRoom",
     "placeFloor",
     "placeLabel",

@@ -93,10 +93,16 @@ vi.mock("next/navigation", async (original) => ({
 vi.mock("@polaris-app/places/src/screens/actions", () => ({
     deviceHistoryAction: async () => ({ events: [] }),
     deviceUsageAction: async () => ({ used: [] }),
+    listDeviceOrderAction: async () => ({ keys: [] }),
+    saveDeviceOrderAction: async () => ({}),
     operateDeviceAction: async (id: string, action: string) => {
         pressed.push([id, action]);
         return { error: "The light did not answer." };
     }
+}));
+
+vi.mock("@polaris-app/places/src/screens/scenes/actions", () => ({
+    listScenesAction: async () => ({ data: { scenes: [], canCreate: false } })
 }));
 
 vi.mock("@polaris-app/places/src/screens/automations/actions", () => ({
@@ -308,5 +314,43 @@ describe("the Overview", () => {
             "2 de 3 en línea"
         );
         expect(screen.getByText("Sin sala")).toBeTruthy();
+    });
+});
+
+describe("arranging and running several from a room", () => {
+    const PAIR: PlaceOverview = {
+        ...HOUSE,
+        devices: [device({}), device({ id: "desk", name: "Desk lamp" })]
+    };
+
+    it("moves a card within its room with the arrow keys", async () => {
+        served = PAIR;
+        draw();
+        const names = () =>
+            screen
+                .getAllByRole("button", { name: /^Move / })
+                .map((handle) => handle.getAttribute("aria-label")!);
+        await screen.findByText("Reading lamp");
+        expect(names()[0]).toContain("Desk lamp");
+        await act(async () => {
+            fireEvent.keyDown(screen.getByRole("button", { name: /^Move Desk lamp/ }), {
+                key: "ArrowRight"
+            });
+        });
+        await waitFor(() => expect(names()[0]).toContain("Reading lamp"));
+    });
+
+    it("collects Ctrl-clicks instead of running them", async () => {
+        served = PAIR;
+        draw();
+        await screen.findByText("Reading lamp");
+        fireEvent.click(screen.getByRole("switch", { name: "Turn Reading lamp on or off" }), {
+            ctrlKey: true
+        });
+        fireEvent.click(screen.getByRole("switch", { name: "Turn Desk lamp on or off" }), {
+            ctrlKey: true
+        });
+        expect(screen.getByText("2 actions selected")).toBeTruthy();
+        expect(pressed).toEqual([]);
     });
 });

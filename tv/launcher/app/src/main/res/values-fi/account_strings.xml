@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_row">Polaris-tili: %1$s</string>
+    <string name="account_own">Oma tili</string>
+    <string name="account_shared">Television tili</string>
+    <string name="account_none">Ei tiliä</string>
+    <string name="account_title">Profiilin %1$s Polaris-tili</string>
+    <string name="account_remove_confirm">Poistetaanko profiilin %1$s tili tästä televisiosta? Muut tilit pysyvät yhdistettyinä.</string>
+</resources>

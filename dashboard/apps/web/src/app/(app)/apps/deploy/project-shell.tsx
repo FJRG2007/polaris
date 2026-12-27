@@ -70,6 +70,7 @@ export function ProjectShell({
     projects,
     staged,
     canManage,
+    canAddProject = canManage,
     syncEnvironmentIds = [],
     children
 }: {
@@ -77,6 +78,7 @@ export function ProjectShell({
     projects: { id: string; name: string }[];
     staged: StagedChangeView[];
     canManage: boolean;
+    canAddProject?: boolean;
     /** Environments the reader may sync between: deploy rights in each. */
     syncEnvironmentIds?: readonly string[];
     children: ReactNode;
@@ -131,7 +133,7 @@ export function ProjectShell({
         router.push(`${pathname}?${params.toString()}`);
     }
 
-    const newProjectOption = canManage ? [newOption(NEW_PROJECT, t("shell.newProject"))] : [];
+    const newProjectOption = canAddProject ? [newOption(NEW_PROJECT, t("shell.newProject"))] : [];
     const newEnvOption = newEnvironmentOption(canManage, td("newEnvironment.option"));
 
     const projectSelect = (

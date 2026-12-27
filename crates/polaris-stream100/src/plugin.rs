@@ -25,7 +25,7 @@ use serde_json::{json, Map, Value};
 
 /// What a knob can follow from a plain choice.
 pub const KNOB_CHOICES: &[&str] = &[
-    "calls", "music", "games", "browser", "system", "other", "apps", "output", "none",
+    "calls", "music", "games", "browser", "system", "other", "apps", "output", "polaris", "none",
 ];
 pub const DISPLAY_CHOICES: &[&str] = &["mixer", "call", "nowPlaying", "off"];
 
@@ -106,6 +106,7 @@ pub fn screen_name(value: &str) -> (&'static str, &'static str) {
         "output" => ("Output", "Salida"),
         "apps" => ("Programs", "Programas"),
         "none" => ("", ""),
+        "polaris" => ("Polaris", "Polaris"),
         other => choice_label(other),
     }
 }
@@ -120,6 +121,7 @@ fn choice_label(value: &str) -> (&'static str, &'static str) {
         "other" => ("Other apps", "Otras apps"),
         "output" => ("Whole output", "Toda la salida"),
         "none" => ("Nothing", "Nada"),
+        "polaris" => ("A Polaris device", "Un aparato de Polaris"),
         "apps" => ("Programs I pick", "Programas que elijo"),
         "same" => ("Same as page 1", "Igual que la página 1"),
         "mixer" => ("Volume of each knob", "Volumen de cada rueda"),
@@ -152,6 +154,7 @@ pub(crate) fn knob_value(target: &Target) -> &'static str {
             Category::Other => "other",
         },
         Target::Output => "output",
+        Target::Device => "polaris",
         Target::Apps { .. } => "apps",
         Target::None | Target::Program { .. } => "none",
     }
@@ -172,6 +175,7 @@ fn knob_target(value: &str, apps: &[String]) -> Option<Target> {
         "system" => Category::System,
         "other" => Category::Other,
         "output" => return Some(Target::Output),
+        "polaris" => return Some(Target::Device),
         "none" => return Some(Target::None),
         _ => return None,
     };
@@ -199,13 +203,13 @@ fn range(
 pub fn plugin_groups() -> Value {
     json!([
         { "key": "knobs", "label": label("Knobs", "Ruedas"), "hint": label("What each knob turns up and down.", "Lo que sube y baja cada rueda."), "look": "dials" },
-        { "key": "buttons", "label": label("Lit buttons", "Botones iluminados"), "hint": label("What each button does in a Polaris call.", "Lo que hace cada botón en una llamada de Polaris."), "look": "buttons" },
-        { "key": "programs", "label": label("Programs a knob follows", "Programas que sigue cada rueda"), "hint": label("Each knob lists its programs above, with search. The raw text is here for anything else, as 2: Brave Browser, Spotify", "Cada rueda lista sus programas arriba, con búsqueda. El texto en bruto es para lo demás, como 2: Brave Browser, Spotify"), "look": "rows" },
-        { "key": "turning", "label": label("How the knobs turn", "Cómo giran las ruedas"), "look": "rows" },
-        { "key": "screen", "label": label("Screen", "Pantalla"), "hint": label("What the controller's screen shows with Polaris' driver.", "Lo que muestra la pantalla del controlador con el driver de Polaris."), "look": "rows" },
-        { "key": "look", "label": label("Look", "Aspecto"), "hint": label("Colors and images on the screen, like Stream Control's graphic settings.", "Colores e imágenes de la pantalla, como los ajustes gráficos de Stream Control."), "look": "rows" },
-        { "key": "deviceActions", "label": label("Mute and volume actions", "Acciones de silencio y volumen"), "look": "rows" },
-        { "key": "stream", "label": label("OBS Studio or Streamlabs", "OBS Studio o Streamlabs"), "hint": label("For the record, live, scene and source actions.", "Para las acciones de grabar, emitir, escena y fuente."), "look": "rows" },
+        { "key": "buttons", "label": label("Buttons", "Botones"), "hint": label("What each button does in a Polaris call.", "Lo que hace cada botón en una llamada de Polaris."), "look": "buttons" },
+        { "key": "programs", "label": label("Apps", "Apps"), "hint": label("Each knob also lists its own, with search.", "Cada rueda lista también las suyas."), "look": "rows" },
+        { "key": "turning", "label": label("Turning", "Giro"), "look": "rows" },
+        { "key": "screen", "label": label("Display", "Pantalla"), "hint": label("What the controller's screen shows with Polaris' driver.", "Lo que muestra la pantalla del controlador con el driver de Polaris."), "look": "rows" },
+        { "key": "look", "label": label("Appearance", "Apariencia"), "hint": label("Colors and images on the screen.", "Colores e imágenes de la pantalla."), "look": "rows" },
+        { "key": "deviceActions", "label": label("Audio", "Audio"), "look": "rows" },
+        { "key": "stream", "label": label("Streaming", "Directos"), "hint": label("For the record, live, scene and source actions.", "Para las acciones de grabar, emitir, escena y fuente."), "look": "rows" },
     ])
 }
 
@@ -225,6 +229,21 @@ pub fn plugin_settings() -> Value {
             "default": knob_value(target),
             "paged": true,
             "formerly": { "2": format!("page2Knob{}", index + 1) },
+        }));
+    }
+    // What each knob set to a Polaris device controls, as `<action>:<field>=<id>`.
+    // `picker` makes the page offer the devices instead of a text box.
+    for index in 0..4 {
+        list.push(json!({
+            "kind": "text",
+            "key": format!("dial{}", index + 1),
+            "group": "knobs",
+            "label": label(&format!("Knob {} device", index + 1), &format!("Aparato de la rueda {}", index + 1)),
+            "hint": label("Turning changes its value; pressing switches or mutes it.", "Girar cambia su valor; pulsar lo enciende, apaga o silencia."),
+            "picker": "polarisDial",
+            "maxLength": 100,
+            "default": "",
+            "paged": true,
         }));
     }
     for index in 0..4 {

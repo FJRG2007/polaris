@@ -49,7 +49,8 @@ export interface GreeFound {
 /** A unit Polaris is bound to: where it is and the key it gave. */
 export const greeUnitSchema = z.object({
     mac: z.string().regex(/^[0-9a-f]{12}$/i),
-    address: z.string().min(7).max(15),
+    // Empty for a unit paired from the Gree+ account and not yet seen here.
+    address: z.string().max(15),
     key: z.string().length(16),
     cipher: z.enum(["v1", "v2"]),
     name: z.string().max(120),
@@ -231,6 +232,18 @@ export const STATUS_COLUMNS = [
     "hid"
 ] as const;
 
+/** A `dat` answer's columns and values side by side, or null for a broken one. */
+export function greeStatusOf(answer: Record<string, unknown>): GreeStatus | null {
+    const cols = answer.cols;
+    const values = answer.dat;
+    if (!Array.isArray(cols) || !Array.isArray(values)) return null;
+    const status: Record<string, unknown> = {};
+    cols.forEach((column, index) => {
+        if (typeof column === "string") status[column] = values[index];
+    });
+    return status;
+}
+
 /** Read a unit. Asked twice before it counts as not answering. */
 export async function readGree(
     unit: Pick<GreeUnit, "address" | "mac" | "key" | "cipher">,
@@ -247,13 +260,8 @@ export async function readGree(
             REQUEST_WINDOW_MS
         );
         if (!answer) continue;
-        const cols = answer.cols;
-        const values = answer.dat;
-        if (!Array.isArray(cols) || !Array.isArray(values)) break;
-        const status: Record<string, unknown> = {};
-        cols.forEach((column, index) => {
-            if (typeof column === "string") status[column] = values[index];
-        });
+        const status = greeStatusOf(answer);
+        if (!status) break;
         return status;
     }
     throw new DriverError("The air conditioner did not answer.", "unreachable");

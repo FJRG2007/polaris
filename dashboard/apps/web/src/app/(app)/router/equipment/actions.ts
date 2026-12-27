@@ -6,6 +6,8 @@
  * on the network can reach.
  */
 
+import { outagesKey, parseOutages, type Outage } from "@/lib/router/alerts/rules";
+import { getSetting } from "@/lib/setting-store";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/session";
 import { recordAudit } from "@/lib/audit-service";
@@ -220,11 +222,12 @@ export async function readStarlinkAction(): Promise<Result<{ starlink: StarlinkV
 
 export async function readWanPlanAction(
     input: unknown
-): Promise<Result<{ wan: WanPlan; pppoeKept: string[] }>> {
+): Promise<Result<{ wan: WanPlan; pppoeKept: string[]; outages: Outage[] }>> {
     await requireAdmin();
     try {
         const { id } = idSchema.parse(input);
-        return await networks.readWanView(id);
+        const view = await networks.readWanView(id);
+        return { ...view, outages: parseOutages(await getSetting(outagesKey(id))) };
     } catch (error) {
         return failed(error);
     }

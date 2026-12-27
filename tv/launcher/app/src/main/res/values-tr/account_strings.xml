@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_row">Polaris hesabı: %1$s</string>
+    <string name="account_own">Kendi hesabı</string>
+    <string name="account_shared">TV\'nin hesabı</string>
+    <string name="account_none">Hesap yok</string>
+    <string name="account_title">%1$s için Polaris hesabı</string>
+    <string name="account_remove_confirm">%1$s hesabı bu TV\'den kaldırılsın mı? Diğer hesaplar bağlı kalır.</string>
+</resources>

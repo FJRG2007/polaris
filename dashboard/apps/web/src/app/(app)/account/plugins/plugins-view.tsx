@@ -101,12 +101,12 @@ import {
 } from "@/lib/device-plugins-client";
 import { pageIsDark } from "@/lib/page-theme";
 import { OfficialSoftware } from "./official-software";
+import { DialPicker } from "./dial-picker";
 import { PluginProfiles } from "./plugin-profiles";
+import { actionGroups } from "./plugin-integrations";
 import { DiscordConnection } from "./discord-connection";
 import { PluginActions, PluginOwnActionsContext, useDeviceActionOptions } from "./plugin-actions";
 import { DeviceReplica, replicaLayout } from "./device-replica";
-import { KnobPrograms } from "./knob-programs";
-import { scopeFor } from "./device-programs";
 import { PluginPageBar, pagePatch, pageView } from "./plugin-pages";
 import type { AppScreenshot } from "@/lib/apps/app-screenshots";
 import { ScreenshotGallery } from "@/app/(app)/apps/marketplace/[appId]/screenshot-gallery";
@@ -1034,6 +1034,17 @@ function SettingControl({
             );
             break;
         case "text":
+            if (setting.picker === "polarisDial") {
+                control = (
+                    <DialPicker
+                        value={typeof value === "string" ? value : setting.default}
+                        label={label}
+                        onChange={onChange}
+                        className={width}
+                    />
+                );
+                break;
+            }
             control = (
                 <TextSettingControl
                     setting={setting}
@@ -1233,8 +1244,8 @@ function PluginSettings({
     }, [loaded]);
 
     const layout = replicaLayout(manifest);
-    const onDevice = (group: PluginSettingGroup | null) =>
-        layout !== null && group !== null && (group.look === "dials" || group.look === "buttons");
+    // A device is edited on its drawing, from General and from any group's address alike.
+    const onDevice = layout !== null && part.kind !== "transfer";
     // General draws the settings in no group; a group's screen draws that group.
     const sections = pluginSettingSections(manifest).filter(({ group }) =>
         part.kind === "general"
@@ -1250,18 +1261,14 @@ function PluginSettings({
                 {say(t, "detail.noSettings")}
             </p>
         ) : null;
-    // General draws the whole device when the plugin declares one, so every control is edited from the first screen.
-    const deviceOnGeneral = part.kind === "general" && layout !== null;
-    if (part.kind === "general" && sections.length === 0 && !deviceOnGeneral) return null;
+    if (part.kind === "general" && sections.length === 0 && !onDevice) return null;
     // Only a first visit waits (later ones draw the kept values at once); a device's drawing is tall, so its wait is too, and nothing jumps when it lands.
     if (!values)
         return (
             <Skeleton
                 className={cn(
                     "w-full",
-                    deviceOnGeneral || sections.some(({ group }) => onDevice(group))
-                        ? "h-[28rem]"
-                        : "h-24"
+                    onDevice ? "h-[28rem]" : "h-24"
                 )}
             />
         );
@@ -1313,7 +1320,7 @@ function PluginSettings({
     // A device with pages: the keys drawn are the picked page's, and a change lands on that page's own keys.
     const paged =
         pluginHasPages(manifest.settings) &&
-        (deviceOnGeneral ||
+        (onDevice ||
             sections.some(({ settings }) => settings.some((setting) => setting.paged === true)));
     const count = pluginPageCount(values);
     const pageNo = paged
@@ -1374,11 +1381,19 @@ function PluginSettings({
                         onRequest={changePages}
                     />
                 ) : null}
-                {deviceOnGeneral && layout ? (
+                {onDevice && layout ? (
                     <DeviceReplica
+                        focus={part.kind === "group" ? part.key : undefined}
                         manifest={manifest}
                         layout={layout}
                         values={view}
+                        stored={values}
+                        note={(group) => live?.notes?.find((item) => item.group === group) ?? null}
+                        discord={
+                            bridge.discord && manifest.actions?.some((action) => action.group === "discord")
+                                ? (used) => <DiscordConnection bridge={bridge} used={used} />
+                                : undefined
+                        }
                         live={shownLive}
                         levels={levels}
                         frame={frame}
@@ -1395,44 +1410,11 @@ function PluginSettings({
                         )}
                     />
                 ) : null}
-                {sections.map(({ group, settings }) => {
-                    if (onDevice(group) && group && layout) {
-                        // The knobs and the buttons are one device: each one's screen draws all of it, with its own controls selected first.
-                        return (
-                            <div key="device" className="flex min-w-0 flex-col gap-4">
-                                <ScreenTitle
-                                    title={pluginText(group.label, locale)}
-                                    hint={group.hint ? pluginText(group.hint, locale) : null}
-                                    note={
-                                        live?.notes?.find((item) => item.group === group.key) ??
-                                        null
-                                    }
-                                />
-                                <DeviceReplica
-                                    focus={group.key}
-                                    manifest={manifest}
-                                    layout={layout}
-                                    values={view}
-                                    live={shownLive}
-                                    levels={levels}
-                                    frame={frame}
-                                    locale={locale}
-                                    onChange={pageChange}
-                                    control={(setting) => (
-                                        <SettingControl
-                                            setting={setting}
-                                            value={view[setting.key] ?? null}
-                                            locale={locale}
-                                            onChange={(value) =>
-                                                pageChange({ [setting.key]: value })
-                                            }
-                                            width="w-full"
-                                        />
-                                    )}
-                                />
-                            </div>
-                        );
-                    }
+                {/* A plugin with no drawing has no control panel to hold it. */}
+                {!layout && part.kind === "general" && bridge.discord && manifest.actions?.some((action) => action.group === "discord") ? (
+                    <DiscordConnection bridge={bridge} used={actionGroups(manifest, Object.values(values), []).has("discord")} />
+                ) : null}
+                {(onDevice && part.kind === "group" ? [] : sections).map(({ group, settings }) => {
                     return (
                         <SettingGroup
                             key={group?.key ?? ""}
@@ -1445,33 +1427,6 @@ function PluginSettings({
                                     : null
                             }
                         >
-                            {group?.key === "programs" && layout
-                                ? layout.knobs.map((_, index) => {
-                                      const action = view[`knob${index + 1}`];
-                                      const scope = scopeFor(
-                                          typeof action === "string" ? action : "",
-                                          index
-                                      );
-                                      const programs = settings.find(
-                                          (setting) => setting.key === "programs"
-                                      );
-                                      if (!scope || programs?.kind !== "text") return null;
-                                      return (
-                                          <KnobPrograms
-                                              key={`knob-${index}`}
-                                              scope={scope}
-                                              text={
-                                                  typeof view.programs === "string"
-                                                      ? view.programs
-                                                      : String(programs.default ?? "")
-                                              }
-                                              live={live}
-                                              limit={programs.maxLength}
-                                              onChange={(text) => pageChange({ programs: text })}
-                                          />
-                                      );
-                                  })
-                                : null}
                             {settings.map((setting) => (
                                 <div
                                     key={setting.key}
@@ -2022,7 +1977,7 @@ function PluginScreen({
                             <Link href={`${hrefOf(id)}#settings`}>{say(t, "detail.settings")}</Link>
                         </Button>
                     ) : null}
-                    {actions.map((action) => (
+                    {actions.filter((action) => !hostActionWords(t, action, locale).detail).map((action) => (
                         <Button
                             key={action.id}
                             variant="secondary"
@@ -2056,14 +2011,19 @@ function PluginScreen({
                     ) : null}
                 </div>
                 {actions.map((action) => {
-                    const detail = hostActionWords(t, action, locale).detail;
-                    return detail ? (
-                        <p
+                    const words = hostActionWords(t, action, locale);
+                    return words.detail ? (
+                        <Notice
                             key={action.id}
-                            className={cn(settingType.body, "text-muted-foreground break-words")}
+                            action={
+                                <Button size="sm" variant="secondary" disabled={hostAction.running !== null || busy} onClick={() => runHostAction(action)}>
+                                    {hostAction.running === action.id ? <Loader2 aria-hidden className="size-4 shrink-0 animate-spin" /> : null}
+                                    {words.label}
+                                </Button>
+                            }
                         >
-                            {detail}
-                        </p>
+                            {words.detail}
+                        </Notice>
                     ) : null;
                 })}
                 {installed ? (
@@ -2101,7 +2061,13 @@ function PluginScreen({
 
             {opened && installed?.manifest ? (
                 <DetailSection id="settings" title={say(t, "detail.settings")}>
-                    <AutoUpdateRow bridge={state.bridge} snapshot={state.snapshot} id={id} />
+                    {/* Profiles and custom actions are screens of their own, in the plugin's rail. */}
+                    <PluginSettings
+                        bridge={state.bridge}
+                        manifest={installed.manifest}
+                        part={{ kind: "general" }}
+                        appVersion={state.snapshot.appVersion}
+                    />
                     {installed.manifest.view ? (
                         <PluginView
                             bridge={state.bridge}
@@ -2109,17 +2075,6 @@ function PluginScreen({
                             view={installed.manifest.view}
                         />
                     ) : null}
-                    {state.bridge.discord &&
-                    installed.manifest.actions?.some((action) => action.group === "discord") ? (
-                        <DiscordConnection bridge={state.bridge} />
-                    ) : null}
-                    {/* Profiles, custom actions and each group of settings are screens of their own, in the plugin's rail. */}
-                    <PluginSettings
-                        bridge={state.bridge}
-                        manifest={installed.manifest}
-                        part={{ kind: "general" }}
-                        appVersion={state.snapshot.appVersion}
-                    />
                 </DetailSection>
             ) : null}
 
@@ -2182,6 +2137,7 @@ function PluginScreen({
 
             {!opened ? (
                 <DetailSection title={say(t, "detail.information")}>
+                    {installed ? <AutoUpdateRow bridge={state.bridge} snapshot={state.snapshot} id={id} /> : null}
                     <DetailFacts>
                         <Fact label={say(t, "detail.version")}>
                             {installed?.version ?? manifest.version}

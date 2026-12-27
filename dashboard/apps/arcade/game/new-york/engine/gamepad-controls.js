@@ -222,6 +222,7 @@ class GamepadControls {
     const cycleMode = Number(Boolean(edge(5))) - Number(Boolean(edge(4)));
     const cycleCamera = edge(3), recenter = edge(11), horn = edge(2);
     // In the taxi the d-pad's sides set the indicator stalk and the left stick's click the hazard lamps
+    const crouch = edge(1);
     const signalLeft = edge(14), signalRight = edge(15), hazard = edge(10);
     this.previousButtons = pressed;
 
@@ -278,6 +279,8 @@ class GamepadControls {
     if (mode === 'car' && (signalLeft || signalRight)) this.callbacks.onSignal?.(signalLeft ? 1 : -1);
     if (mode === 'car' && hazard) this.callbacks.onHazard?.();
     const driving = mode === 'car' || mode === 'cyclist';
+    // On foot the east button crouches; at the wheel or on the bike the south one is the handbrake
+    if (crouch && mode === 'person') this.controller.toggleCrouch?.();
     const movement = driving ? { x: steeringAxis(pad.axes?.[0]), y: 0 } : stick(pad, 0);
     const look = stick(pad, 2);
     let drive = -movement.y;
@@ -298,6 +301,7 @@ class GamepadControls {
     this.controller.setGamepadInput('up', mode === 'person' ? Number(Boolean(held(0))) : Math.max(0, vertical));
     this.controller.setGamepadInput('down', Math.max(0, -vertical));
     this.controller.setGamepadInput('turbo', turbo);
+    this.controller.setGamepadInput('handbrake', driving ? Number(Boolean(held(0))) : 0);
     const zoom = Number(Boolean(held(13))) - Number(Boolean(held(12)));
     this.camera.applyGamepadInput(look.x, look.y, zoom, Number.isFinite(dt) ? Math.max(0, Math.min(0.1, dt)) : 0);
   }

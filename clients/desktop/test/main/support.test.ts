@@ -1,12 +1,13 @@
 /** Get help: the code flow, consent, and how a session ends (`main/support/session`). */
 
-import { createSupportApi } from "../../src/main/support/api";
+import { createGuestSupportApi, createSupportApi } from "../../src/main/support/api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { helpLinkIn, readHelpInput, type HelpView, type StreamEvent } from "../../src/shared/support";
 import { CONSENT_MS, END_MS, SupportSession, type SupportApi, type SupportDeps } from "../../src/main/support/session";
 
 const ORIGIN = "https://polaris.example";
 const ID = "11111111-1111-4111-8111-111111111111";
+const INVITE = `${ID}.${"a".repeat(43)}`;
 
 function harness(overrides: { server?: string | null; indicatorShows?: boolean; } = {}) {
     const api = {
@@ -26,9 +27,11 @@ function harness(overrides: { server?: string | null; indicatorShows?: boolean; 
         pause: vi.fn(),
         hide: vi.fn()
     };
+    const input = { available: true, start: vi.fn(() => true), apply: vi.fn(), release: vi.fn(), stop: vi.fn() };
     const views: HelpView[] = [];
     const deps: SupportDeps = {
         api: () => api,
+        input,
         stream: (listener) => {
             heard = listener;
             return stream;
@@ -41,7 +44,7 @@ function harness(overrides: { server?: string | null; indicatorShows?: boolean; 
         ask: vi.fn()
     };
     const session = new SupportSession(deps);
-    return { session, api, stream, indicator, deps, emit: (event: StreamEvent) => heard(event), loseIndicator: () => lost() };
+    return { session, api, stream, indicator, input, deps, emit: (event: StreamEvent) => heard(event), loseIndicator: () => lost() };
 }
 
 async function asked(h: ReturnType<typeof harness>) {
@@ -69,7 +72,7 @@ describe("the code", () => {
     it("joins with a typed code, sending the server only the first four digits", async () => {
         const h = harness();
         await h.session.enter("123 456-789");
-        expect(h.api.redeem).toHaveBeenCalledWith("1234");
+        expect(h.api.redeem).toHaveBeenCalledWith("1234", undefined);
         expect(h.session.view()).toMatchObject({ phase: "waiting", code: null });
         expect((h.stream.start.mock.calls[0] as unknown[])[0]).toMatchObject({ secret: "56789" });
     });
@@ -80,8 +83,9 @@ describe("the code", () => {
         expect(none.session.view().message).toContain("sign in");
         const bad = harness();
         await bad.session.enter("12");
-        await bad.session.enter("https://other.example/h/123456789");
-        expect(bad.session.view().message).toContain("other.example");
+        // A plain http link to another Polaris is not one it connects to.
+        await bad.session.enter("http://other.example/h/123456789");
+        expect(bad.session.view().message).toContain("https link");
         expect(bad.api.redeem).not.toHaveBeenCalled();
     });
 
@@ -135,7 +139,7 @@ describe("consent", () => {
         await asked(h);
         await h.session.allow();
         expect(h.indicator.show.mock.invocationCallOrder[0]).toBeLessThan(h.stream.capture.mock.invocationCallOrder[0]!);
-        expect(h.stream.consent).toHaveBeenCalledWith("allow");
+        expect(h.stream.consent).toHaveBeenCalledWith("allow", "view");
         expect(h.session.mayCapture).toBe(true);
     });
 
@@ -252,7 +256,14 @@ describe("links", () => {
     it("reads codes and links for this Polaris only", () => {
         expect(readHelpInput("polaris://help/polaris.example/123456789", ORIGIN)).toMatchObject({ kind: "code" });
         expect(readHelpInput("https://polaris.example/h/123456789", ORIGIN)).toMatchObject({ kind: "code" });
-        expect(readHelpInput("polaris://help/evil.example/123456789", ORIGIN)).toEqual({ kind: "elsewhere", host: "evil.example" });
+        // Another Polaris is followed over https, and its address is the one shown.
+        expect(readHelpInput("polaris://help/other.example/123456789", ORIGIN)).toMatchObject({ origin: "https://other.example" });
+        expect(readHelpInput("https://other.example/h?i=x.y#123456789", null)).toMatchObject({ origin: "https://other.example", code: { rendezvous: "1234", secret: "56789" } });
+        expect(readHelpInput(`https://other.example/h?i=${INVITE}#123456789`, null)).toMatchObject({ invite: INVITE });
+        expect(readHelpInput(`polaris://help/other.example/123456789?i=${INVITE}`, null)).toMatchObject({ invite: INVITE });
+        expect(readHelpInput("polaris://help/other.example/123456789?i=x", null)).toMatchObject({ invite: null });
+        expect(readHelpInput("http://other.example/h#123456789", ORIGIN)).toBeNull();
+        expect(readHelpInput("https://user@other.example/h#123456789", ORIGIN)).toBeNull();
         expect(readHelpInput("javascript:alert(1)", ORIGIN)).toBeNull();
         expect(helpLinkIn(["app", "polaris://help/polaris.example/123456789"])).toBeTruthy();
         expect(helpLinkIn(["polaris://open?server=x"])).toBeNull();
@@ -268,12 +279,92 @@ describe("the server", () => {
         const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
         expect(url).toBe(`${ORIGIN}/api/apps/remote-desktops/support`);
         expect(init.credentials).toBe("include");
-        expect((init.headers as Record<string, string>)["x-polaris-support"]).toBe("1");
+        expect((init.headers as Record<string, string>)["x-polaris-support"]).toBe("2");
     });
 
     it("turns refusals into sentences", async () => {
         await expect(createSupportApi(ORIGIN, answering(409, { error: "Remote support is off." })).code()).rejects.toThrow("Remote support is off.");
         await expect(createSupportApi(ORIGIN, answering(401, {})).code()).rejects.toThrow("Sign in");
         await expect(createSupportApi(ORIGIN, answering(404, "Not found")).code()).rejects.toThrow("update Polaris");
+    });
+
+    it("says to update a Polaris that does not know this version yet, never its machine word", async () => {
+        const refused = await createSupportApi(ORIGIN, answering(403, { error: "forbidden" })).redeem("1234").catch((caught: unknown) => caught);
+        expect((refused as Error).message).toContain("update Polaris");
+        expect(refused).not.toHaveProperty("guestMay");
+    });
+
+    it("sends the link's invite as a guest, and never with an account", async () => {
+        const sent = async (create: typeof createSupportApi) => {
+            const fetch = answering(409, { error: "x" });
+            await create(ORIGIN, fetch).redeem("1234", INVITE).catch(() => undefined);
+            return JSON.parse(String((fetch.mock.calls[0] as unknown as [string, RequestInit])[1].body)) as object;
+        };
+        expect(await sent(createGuestSupportApi)).toEqual({ op: "redeem", rendezvous: "1234", invite: INVITE });
+        expect(await sent(createSupportApi)).toEqual({ op: "redeem", rendezvous: "1234" });
+    });
+});
+
+describe("with no account, and control", () => {
+    it("takes a helper's link with no Polaris set up, as a guest", async () => {
+        const h = harness({ server: null });
+        const asked: [string, boolean][] = [];
+        (h.deps as { api: SupportDeps["api"]; }).api = (origin, guest) => {
+            asked.push([origin, guest]);
+            return h.api;
+        };
+        await h.session.enter("https://other.example/h#123456789");
+        expect(asked).toEqual([["https://other.example", true]]);
+        expect(h.stream.start).toHaveBeenCalled();
+    });
+
+    it("asks again as a guest when nobody is signed in here", async () => {
+        const h = harness();
+        h.api.redeem.mockRejectedValueOnce(Object.assign(new Error("Sign in"), { name: "SupportRefusal", guestMay: true }));
+        await h.session.enter("123456789");
+        expect(h.api.redeem).toHaveBeenCalledTimes(2);
+        expect(h.session.view().phase).toBe("waiting");
+    });
+
+    it("asks again as a guest when the account here has no Remote desktops, but only to be helped", async () => {
+        const h = harness();
+        const guests: boolean[] = [];
+        const account = createSupportApi(ORIGIN, async () => new Response(JSON.stringify({ error: "Not yours." }), { status: 403 }));
+        (h.deps as { api: SupportDeps["api"]; }).api = (_origin, guest) => {
+            guests.push(guest);
+            return guest ? h.api : account;
+        };
+        await h.session.offer();
+        expect(h.session.view()).toMatchObject({ phase: "ended", message: "Not yours." });
+        expect(guests).toEqual([false]);
+        await h.session.enter("123456789");
+        expect(guests).toEqual([false, false, true]);
+        expect(h.session.view().phase).toBe("waiting");
+    });
+
+    it("types only after control was allowed, and lets go on pause and stop", async () => {
+        const h = harness();
+        await asked(h);
+        h.emit({ type: "input", events: [] });
+        expect(h.input.apply).not.toHaveBeenCalled();
+        await h.session.allow("control");
+        expect(h.stream.consent).toHaveBeenCalledWith("allow", "control");
+        h.emit({ type: "input", events: [1] });
+        expect(h.input.apply).toHaveBeenCalledWith([1]);
+        h.session.pause(true);
+        expect(h.input.release).toHaveBeenCalled();
+        h.emit({ type: "input", events: [2] });
+        expect(h.input.apply).toHaveBeenCalledTimes(1);
+        h.session.stop();
+        expect(h.input.stop).toHaveBeenCalled();
+    });
+
+    it("never types when only viewing was allowed", async () => {
+        const h = harness();
+        await asked(h);
+        await h.session.allow("view");
+        h.emit({ type: "input", events: [1] });
+        expect(h.input.start).not.toHaveBeenCalled();
+        expect(h.input.apply).not.toHaveBeenCalled();
     });
 });

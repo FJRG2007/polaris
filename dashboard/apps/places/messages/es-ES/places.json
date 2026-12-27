@@ -247,8 +247,10 @@
             "title": "Requiere atención",
             "reasons": {
                 "jammed": "Atascado",
+                "tank-full": "Tanque lleno",
                 "offline": "No responde",
                 "battery": "Batería baja",
+                "filter": "Cambiar filtro",
                 "door-open": "Abierta"
             }
         },
@@ -601,6 +603,8 @@
         "mideaCloudCrowded": "Hay demasiados móviles y apps con sesión iniciada en esa cuenta de MSmartHome. Cierra la sesión en uno y vuelve a probar.",
         "mideaCloudOtherAccount": "Ese aparato pertenece a otra cuenta de MSmartHome.",
         "mideaCloudUnreachable": "No se pudo contactar con MSmartHome. Vuelve a probar en un momento.",
+        "greeCloudUnreachable": "No se pudo contactar con la nube de Gree.",
+        "greeCloudSignIn": "Gree no aceptó ese inicio de sesión. Revisa el correo, la contraseña y la región de tu cuenta Gree+.",
         "mideaCloudUnknownEmail": "MSmartHome no conoce ese email.",
         "mideaCloudUnfinished": "MSmartHome no terminó el inicio de sesión. Vuelve a probar en un momento.",
         "mideaCloudCode": "MSmartHome respondió con el error {code}{said}.",
@@ -890,6 +894,7 @@
         "tvNotThatKey": "No tiene esa tecla",
         "tvNoTyping": "No admite texto escrito",
         "tvUpdateToType": "Actualiza Polaris para escribir en un televisor.",
+        "tvUpdateToTalk": "Actualiza Polaris para hablar con un televisor.",
         "tvRokuRestricted": "Este Roku rechaza el control remoto. En el televisor: Ajustes, Sistema, Ajustes avanzados del sistema, Control por aplicaciones móviles, Acceso a la red.",
         "speakerAddress": "Escribe la dirección del altavoz.",
         "speakerQuiet": "El altavoz no ha respondido en la red.",
@@ -1283,6 +1288,16 @@
                     "label": "Dirección",
                     "hint": "Opcional. Vacía empareja todos los que encuentre. La app Gree+ muestra la MAC de cada uno.",
                     "placeholder": "192.168.1.40"
+                },
+                "cloudEmail": {
+                    "label": "Correo Gree+ (respaldo)",
+                    "hint": "Opcional. Solo se usa si un equipo no responde en tu red."
+                },
+                "cloudPassword": {
+                    "label": "Contraseña Gree+"
+                },
+                "cloudRegion": {
+                    "label": "Región de Gree+"
                 }
             }
         },
@@ -2145,6 +2160,8 @@
             "no": "No",
             "running": "En marcha",
             "words": {
+                "screensaver": "Salvapantallas",
+                "home_screen": "Inicio",
                 "POWER_ON": "Sí",
                 "POWER_OFF": "No",
                 "START": "Iniciar",
@@ -2422,6 +2439,7 @@
             "typedRange": "Entre {min} y {max}",
             "typedStep": "En pasos de {step}",
             "optionName": "{option} en {name}",
+            "offline": "No responde en la red. Desenchúfalo un minuto y comprueba que su propia app lo muestra conectado.",
             "unknown": "Aún no ha dicho qué admite. Lo hará en cuanto responda a una comprobación."
         },
         "air": {
@@ -2552,7 +2570,24 @@
                 "num_6": "6",
                 "num_7": "7",
                 "num_8": "8",
-                "num_9": "9"
+                "num_9": "9",
+                "assistant": "Asistente"
+            },
+            "nowPlaying": {
+                "title": "Reproduciendo",
+                "untitled": "Sin título",
+                "playing": "En curso",
+                "paused": "En pausa",
+                "buffering": "Cargando",
+                "play": "Iniciar",
+                "pause": "Pausar",
+                "back": "Atrás 10 segundos",
+                "forward": "Avanzar 10 segundos",
+                "stop": "Detener",
+                "position": "Posición",
+                "gone": "Eso ya no se está reproduciendo en la tele.",
+                "failed": "No se pudo contactar con la tele. Vuelve a intentarlo.",
+                "lost": "Sin conexión. Reintentando."
             },
             "openRemote": "Abrir mando",
             "back": "Ir a dispositivos",
@@ -2566,11 +2601,19 @@
             "colors": "Colores",
             "apps": "Apps",
             "textLabel": "Texto para escribir en la TV",
-            "textHint": "Elige un campo de texto en la TV y escribe aquí.",
+            "textHint": "Lo que escribes aparece en la TV mientras escribes. Intro lo envía.",
             "send": "Enviar",
             "volume": "Volumen",
             "channel": "Canal",
-            "shortcuts": "Teclado: flechas, Intro, Retroceso vuelve atrás, Espacio reproduce o pausa, M silencia, + y - cambian el volumen."
+            "shortcuts": "Teclado: flechas, Intro, Retroceso vuelve atrás, Espacio reproduce o pausa, M silencia, + y - cambian el volumen.",
+            "textPlaceholder": "Escribe en la TV",
+            "voice": "Hablar a la TV",
+            "voiceStop": "Dejar de escuchar",
+            "voiceStarting": "Abriendo la búsqueda por voz de la TV...",
+            "voiceListening": "Escuchando. Habla ahora y suelta o vuelve a tocar.",
+            "voiceDenied": "No se permitió el micrófono. Permítelo para este sitio en el navegador y vuelve a intentarlo.",
+            "voiceInsecure": "El micrófono solo funciona si Polaris se abre desde su dirección segura.",
+            "voiceUnsupported": "{surface, select, app {Esta aplicación no puede usar el micrófono.} other {Este navegador no puede usar el micrófono.}}"
         }
     },
     "roomsDialog": {
@@ -2808,15 +2851,44 @@
             "mode": "Su modo",
             "filter": "Sus filtros",
             "temperature": "Su temperatura",
-            "figure": "Lectura: {measure}",
+            "figure": "{measure}",
             "number": "Su lectura como número",
             "online": "Si responde",
-            "battery": "Su batería"
+            "battery": "Su batería",
+            "tankFull": "Depósito",
+            "filterReminder": "Limpieza del filtro",
+            "binFull": "Residuos",
+            "litterLow": "Nivel de arena",
+            "fault": "Averías",
+            "status": "Lo que está haciendo"
         },
+        "flags": {
+            "tankFull": {
+                "yes": "Tanque lleno",
+                "no": "Tanque no lleno"
+            },
+            "filterReminder": {
+                "yes": "Hay que limpiar el filtro",
+                "no": "Filtro correcto"
+            },
+            "binFull": {
+                "yes": "Cajón lleno",
+                "no": "Cajón no lleno"
+            },
+            "litterLow": {
+                "yes": "Queda poca arena",
+                "no": "Arena suficiente"
+            },
+            "fault": {
+                "yes": "Indica una avería",
+                "no": "Sin averías"
+            }
+        },
+        "propertyValue": "{name}: {value}",
         "triggers": {
             "change": "Un aparato cambia",
             "stays": "Sigue en un estado",
-            "threshold": "Una lectura cruza",
+            "threshold": "Una lectura sube o baja",
             "time": "A una hora",
             "interval": "Cada cierto tiempo",
             "manual": "Solo a mano",
@@ -2971,7 +3043,6 @@
             "noTrigger": "Añade al menos un evento.",
             "noStep": "Añade al menos un paso.",
             "emptyGroup": "Un grupo necesita al menos una condición.",
-            "sameState": "Desde y hasta son lo mismo.",
             "sameTime": "El inicio y el final son la misma hora.",
             "name": "Ponle un nombre.",
             "place": "Ese sitio ya no está.",
@@ -3098,7 +3169,7 @@
         },
         "fields": {
             "where": "Qué dispositivos",
-            "whereChosen": "Los elegidos aquí",
+            "whereChosen": "Solo los que yo elija",
             "wholeFloor": "Todo en {floor}",
             "wholeRoom": "Todo en {room}",
             "placeGone": "Una sala, planta o etiqueta que ya no está",
@@ -3108,12 +3179,12 @@
             "manualHint": "Solo empieza con Lanzar ya o desde otra automatización.",
             "device": "Aparato",
             "sensor": "Sensor",
-            "watch": "Vigilar",
+            "watch": "Qué vigilar",
             "from": "Desde",
             "to": "Hasta",
             "is": "Está",
             "for": "Al menos",
-            "direction": "Sentido",
+            "direction": "Condición",
             "above": "Sube de",
             "below": "Baja de",
             "value": "Valor",
@@ -3509,6 +3580,38 @@
         "loops": {
             "self": "Esta automatización puede volver a activarse a sí misma y seguir sin parar. Añade una condición, o cambia lo que acciona.",
             "ring": "Esta automatización y {names} podrían activarse sin fin unas a otras en bucle. Añade una condición a una de ellas."
+        },
+        "summary": {
+            "pickDevice": "Elige un aparato para terminar este paso.",
+            "reading": "lectura",
+            "when": "Cuando {sentence}",
+            "onlyIf": "Solo si {sentence}",
+            "and": "y",
+            "or": "o",
+            "threshold": "Cuando el valor de {what} de {device} {direction, select, above {suba de {value}} below {baje de {value}} between {entre en {value} a {upper}} other {salga de {value} a {upper}}}{hasFor, select, yes { durante {span}} other {}}",
+            "state": "Cuando {device} pase a {value}{hasFor, select, yes { durante {span}} other {}}",
+            "flags": {
+                "tankFull": {
+                    "yes": "Cuando el depósito de agua de {device} se llene{hasFor, select, yes { durante {span}} other {}}",
+                    "no": "Cuando el depósito de agua de {device} deje de estar lleno{hasFor, select, yes { durante {span}} other {}}"
+                },
+                "filterReminder": {
+                    "yes": "Cuando haya que limpiar el filtro de {device}{hasFor, select, yes { durante {span}} other {}}",
+                    "no": "Cuando el filtro de {device} vuelva a estar bien{hasFor, select, yes { durante {span}} other {}}"
+                },
+                "binFull": {
+                    "yes": "Cuando el cajón de residuos de {device} se llene{hasFor, select, yes { durante {span}} other {}}",
+                    "no": "Cuando el cajón de residuos de {device} deje de estar lleno{hasFor, select, yes { durante {span}} other {}}"
+                },
+                "litterLow": {
+                    "yes": "Cuando quede poca arena en {device}{hasFor, select, yes { durante {span}} other {}}",
+                    "no": "Cuando se reponga la arena de {device}{hasFor, select, yes { durante {span}} other {}}"
+                },
+                "fault": {
+                    "yes": "Cuando {device} avise de una avería{hasFor, select, yes { durante {span}} other {}}",
+                    "no": "Cuando se resuelva la avería de {device}{hasFor, select, yes { durante {span}} other {}}"
+                }
+            }
         }
     },
     "overview": {
@@ -4020,6 +4123,16 @@
         "close": "Cerrar",
         "views": "Cámaras en pantalla",
         "viewsOf": "{count, plural, one {# cámara a la vez} other {# cámaras a la vez}}",
+        "downloadLimit": "Solo bajan los {count} primeros.",
+        "linkCopied": "Enlace copiado.",
+        "linkFailed": "No se pudo copiar el enlace.",
+        "downloadStill": "Bajar captura",
+        "copyLink": "Copiar URL",
+        "keptStay": "Lo guardado no se borra",
+        "deleteEventTitle": "Borrar evento",
+        "deleteEventBody": "Se borran el evento y su captura. La grabación queda.",
+        "clearSelection": "Quitar selección",
+        "gestures": "Ctrl+rueda o pellizco: zoom. Arrastra la regla para mover.",
         "nothingHereNow": "No se grabó nada en este momento.",
         "noDetector": "Configurada para grabar al haber movimiento, pero nada lo detecta aquí. Elige una opción de detección en los ajustes de la cámara.",
         "startedBy": "Iniciada por {what} a las {time}",
@@ -4060,6 +4173,18 @@
             "save": "Guardar",
             "cancel": "Cancelar"
         }
+    },
+    "quickActions": {
+        "title": "Acciones elegidas",
+        "count": "{count, plural, one {# acción elegida} other {# acciones elegidas}}",
+        "runAll": "Ejecutar",
+        "clear": "Quitar",
+        "close": "Cerrar",
+        "running": "Ejecutando...",
+        "allDone": "Todo hecho",
+        "someFailed": "{count} con error",
+        "ok": "bien",
+        "reorder": "Mover {name}: arrastra o usa flechas"
     },
     "positions": {
         "menu": "Posiciones privacidad",

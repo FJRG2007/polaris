@@ -28,6 +28,7 @@ import {
     Info,
     Keyboard,
     Menu,
+    Mic,
     Minus,
     MonitorSmartphone,
     Play,
@@ -39,6 +40,7 @@ import {
     Search,
     Settings,
     SkipBack,
+    Sparkles,
     SkipForward,
     Square,
     TvMinimal,
@@ -48,6 +50,8 @@ import {
 import { usePlacesT } from "../use-places-t";
 import * as kinds from "../../lib/device-kinds";
 import { controlReason } from "./device-switch";
+import { tvAppLogo } from "./tv-app-logos";
+import * as voice from "./tv-voice";
 import { Button, Input, Select, cn } from "@polaris/ui";
 import type { DeviceAction, DeviceCommand, DeviceView } from "../../lib/device-kinds";
 import {
@@ -64,21 +68,6 @@ export type RemoteAct = (
     action: DeviceAction,
     command?: DeviceCommand
 ) => void | Promise<void | boolean>;
-
-/**
- * The apps the remote draws as their logo rather than their name, each on the
- * tile it reads on in every theme. Files under `public/logos/tv-apps`: Simple
- * Icons 16.40.0 (CC0) for YouTube, Netflix, Spotify and Plex in their brand
- * colors, svgl for the Prime Video and Disney+ wordmarks.
- */
-const APP_LOGOS: Readonly<Record<string, { readonly src: string; readonly tile: string }>> = {
-    YouTube: { src: "/logos/tv-apps/youtube.svg", tile: "bg-white" },
-    Netflix: { src: "/logos/tv-apps/netflix.svg", tile: "bg-black" },
-    "Prime Video": { src: "/logos/tv-apps/primevideo.svg", tile: "bg-white" },
-    "Disney Plus": { src: "/logos/tv-apps/disneyplus.svg", tile: "bg-white" },
-    Spotify: { src: "/logos/tv-apps/spotify.svg", tile: "bg-black" },
-    Plex: { src: "/logos/tv-apps/plex.svg", tile: "bg-black" }
-};
 
 /** The keys a held button repeats. */
 const REPEATS: ReadonlySet<kinds.TvKey> = new Set([
@@ -116,6 +105,9 @@ const SHORTCUTS: Readonly<Record<string, kinds.TvKey>> = {
     )
 };
 
+/** The apps drawn as keys; the rest are picked from a list. */
+const APP_KEYS = 12;
+
 /** A swipe this far moves once; each further step moves again. */
 const SWIPE_PX = 40;
 
@@ -135,7 +127,7 @@ export function TvRemote({
     device: DeviceView;
     canControl: boolean;
     onAct: RemoteAct;
-    /** The Polaris key, beside Home, which the host draws only where Polaris TV runs. */
+    /** The Polaris key, first among the app keys, which the host draws only where Polaris TV runs. */
     polaris?: ReactNode;
     /** Read the computer keyboard: only where the remote is the whole page. */
     shortcuts?: boolean;
@@ -151,6 +143,9 @@ export function TvRemote({
     const [touch, setTouch] = useState(false);
     const [panel, setPanel] = useState<"keyboard" | "numbers" | null>(null);
     const [text, setText] = useState("");
+    const [listening, setListening] = useState<"off" | "starting" | "on">("off");
+    const [voiceProblem, setVoiceProblem] = useState<string | null>(null);
+    const capture = useRef<voice.VoiceCapture | null>(null);
 
     const act = useRef(onAct);
     act.current = onAct;
@@ -299,6 +294,10 @@ export function TvRemote({
 
     const apps =
         device.profile?.properties.find((entry) => entry.id === kinds.TV_PROPERTY.app) ?? null;
+    // Apps with a logo take the keys first: a Roku lists channels by the hundred.
+    const appKeys = (apps?.choices ?? [])
+        .map(String)
+        .sort((a, b) => Number(tvAppLogo(b) !== null) - Number(tvAppLogo(a) !== null));
     const inputs = kinds.TV_INPUT_KEYS.filter(has);
     const muted =
         device.profile?.properties.find((entry) => entry.id === kinds.TV_PROPERTY.muted)?.value ===
@@ -321,23 +320,102 @@ export function TvRemote({
             aria-pressed={panel === name}
             title={reason || t(`devicePanel.tv.${name}`)}
             aria-label={t(`devicePanel.tv.${name}`)}
-            onClick={() => setPanel(panel === name ? null : name)}
+            onClick={() =>
+                name === "keyboard"
+                    ? openKeyboard(panel !== "keyboard")
+                    : setPanel(panel === name ? null : name)
+            }
             className={large ? "size-14" : "size-10"}
         >
             {glyph}
         </Button>
     );
 
-    const send = () => {
-        const typed = text.slice(0, kinds.TV_TEXT_MAX);
-        if (!typed) return;
-        buzz();
+    // Typed as it is written: what changed since the TV was last told goes out,
+    // a deletion as backspaces and the rest as text, one after the other.
+    // A piece that did not land leaves what the TV holds unknown: what was
+    // queued behind it is dropped and the field starts over (`round`).
+    const sent = useRef("");
+    const round = useRef(0);
+    const typing = useRef<Promise<unknown>>(Promise.resolve());
+    const startOver = () => {
+        round.current += 1;
+        sent.current = "";
         setText("");
-        // A refusal is shown by the screen; the words are put back to try again.
-        void tell("press", { action: "press", text: typed }).then((landed) => {
-            if (!landed) setText((now) => now || typed);
+    };
+    const queue = (work: () => Promise<boolean>) => {
+        const mine = round.current;
+        typing.current = typing.current.then(async () => {
+            if (round.current !== mine) return;
+            if (!(await work()) && round.current === mine) startOver();
         });
     };
+    const typeLive = (next: string) => {
+        setText(next);
+        const before = sent.current;
+        sent.current = next;
+        let same = 0;
+        while (same < before.length && same < next.length && before[same] === next[same]) same++;
+        const deletes = has("backspace") ? before.length - same : 0;
+        const added = next.slice(same);
+        for (let n = 0; n < deletes; n++) queue(() => press("backspace"));
+        for (let at = 0; at < added.length; at += kinds.TV_TEXT_MAX) {
+            const piece = added.slice(at, at + kinds.TV_TEXT_MAX);
+            queue(() => tell("press", { action: "press", text: piece }));
+        }
+    };
+    const openKeyboard = (open: boolean) => {
+        // Each time it opens it starts empty: the TV's field is its own.
+        startOver();
+        setPanel(open ? "keyboard" : null);
+    };
+    const submitTyped = () => {
+        buzz();
+        queue(() => press(has("enter") ? "enter" : "ok"));
+        // Typed and sent: the next words are new ones, after what is there.
+        sent.current = "";
+        setText("");
+    };
+
+    const microphone = voice.microphoneIssue();
+    const listenedAt = useRef(0);
+    useEffect(() => () => void capture.current?.stop(), []);
+    const listen = async () => {
+        if (capture.current) return capture.current.stop();
+        if (listening !== "off") return;
+        setVoiceProblem(null);
+        setListening("starting");
+        listenedAt.current = Date.now();
+        buzz();
+        try {
+            capture.current = await voice.startVoice(
+                (command) => tell("press", command),
+                () => {
+                    capture.current = null;
+                    setListening("off");
+                }
+            );
+            setListening("on");
+        } catch (caught) {
+            capture.current = null;
+            setListening("off");
+            // A TV that did not start listening is told by the screen already.
+            if (caught instanceof Error && caught.message === "denied")
+                setVoiceProblem(t("devicePanel.tv.voiceDenied"));
+        }
+    };
+    /** Held and let go talks while held; a tap listens until the next tap. */
+    const letGoOfMic = () => {
+        if (capture.current && Date.now() - listenedAt.current > 700) void capture.current.stop();
+    };
+    const micReason =
+        reason ||
+        (microphone === "insecure"
+            ? t("devicePanel.tv.voiceInsecure")
+            : microphone === "unsupported"
+              ? t("devicePanel.tv.voiceUnsupported")
+              : "");
+    const micLabel = t(listening === "off" ? "devicePanel.tv.voice" : "devicePanel.tv.voiceStop");
 
     return (
         <div
@@ -370,6 +448,37 @@ export function TvRemote({
                     {button("input_pick", <MonitorSmartphone className={icon} />)}
                     {button("settings", <Settings className={icon} />)}
                     {button("search", <Search className={icon} />)}
+                    {button("assistant", <Sparkles className={icon} />)}
+                    {remote.voice && (
+                        <Button
+                            type="button"
+                            variant={listening === "off" ? "secondary" : "primary"}
+                            size="icon"
+                            disabled={micReason !== ""}
+                            aria-pressed={listening !== "off"}
+                            title={micReason || micLabel}
+                            aria-label={micLabel}
+                            onPointerDown={(event) => {
+                                if (event.button !== 0) return;
+                                event.preventDefault();
+                                void listen();
+                            }}
+                            onPointerUp={letGoOfMic}
+                            onPointerCancel={letGoOfMic}
+                            onContextMenu={(event) => event.preventDefault()}
+                            onClick={(event) => {
+                                if (event.detail === 0) void listen();
+                            }}
+                            className={cn(
+                                "touch-manipulation select-none",
+                                large ? "size-14" : "size-10",
+                                listening === "on" && "animate-pulse"
+                            )}
+                        >
+                            <Mic className={icon} />
+                        </Button>
+                    )}
+                    {remote.text && toggle("keyboard", <Keyboard className={icon} />)}
                     <Button
                         type="button"
                         variant="secondary"
@@ -388,6 +497,60 @@ export function TvRemote({
                     <p className="text-center text-sm text-muted-foreground">
                         {t("devicePanel.tv.offHint")}
                     </p>
+                )}
+
+                <p
+                    aria-live="polite"
+                    className={cn(
+                        "text-center text-sm",
+                        voiceProblem ? "text-danger" : "text-muted-foreground",
+                        listening === "off" && !voiceProblem && "sr-only"
+                    )}
+                >
+                    {voiceProblem ??
+                        (listening === "starting"
+                            ? t("devicePanel.tv.voiceStarting")
+                            : listening === "on"
+                              ? t("devicePanel.tv.voiceListening")
+                              : "")}
+                </p>
+
+                {panel === "keyboard" && remote.text && (
+                    <form
+                        className="flex min-w-0 flex-col gap-2"
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            submitTyped();
+                        }}
+                    >
+                        <Input
+                            value={text}
+                            onChange={(event) => typeLive(event.target.value)}
+                            onKeyDown={(event) => {
+                                // Deleting past what was typed here deletes on the TV.
+                                if (event.key === "Backspace" && text === "" && has("backspace")) {
+                                    event.preventDefault();
+                                    queue(() => press("backspace"));
+                                }
+                            }}
+                            maxLength={kinds.TV_TEXT_MAX}
+                            disabled={disabled}
+                            autoFocus
+                            autoComplete="off"
+                            autoCapitalize="none"
+                            enterKeyHint="search"
+                            placeholder={t("devicePanel.tv.textPlaceholder")}
+                            aria-label={t("devicePanel.tv.textLabel")}
+                            className="min-w-0"
+                        />
+                        <p className="text-xs text-muted-foreground">
+                            {t("devicePanel.tv.textHint")}
+                        </p>
+                        <div className={row}>
+                            {button("backspace", <Delete className={icon} />)}
+                            {button("enter", <CornerDownLeft className={icon} />)}
+                        </div>
+                    </form>
                 )}
 
                 {touch ? (
@@ -427,7 +590,6 @@ export function TvRemote({
                 <div className={row}>
                     {button("back", <CornerUpLeft className={icon} />)}
                     {button("home", <House className={icon} />)}
-                    {polaris}
                     {button("menu", <Menu className={icon} />)}
                 </div>
             </div>
@@ -479,48 +641,9 @@ export function TvRemote({
                     {button("captions", <Captions className={icon} />)}
                     {button("last_channel", <History className={icon} />)}
                     {button("find_remote", <Radio className={icon} />)}
-                    {remote.text && toggle("keyboard", <Keyboard className={icon} />)}
                     {numbers.length > 0 &&
                         toggle("numbers", <span className="text-sm font-medium">123</span>)}
                 </div>
-
-                {panel === "keyboard" && remote.text && (
-                    <form
-                        className="flex min-w-0 flex-col gap-2"
-                        onSubmit={(event) => {
-                            event.preventDefault();
-                            send();
-                        }}
-                    >
-                        <div className="flex min-w-0 items-center gap-2">
-                            <Input
-                                value={text}
-                                onChange={(event) => setText(event.target.value)}
-                                maxLength={kinds.TV_TEXT_MAX}
-                                disabled={disabled}
-                                autoFocus
-                                autoComplete="off"
-                                enterKeyHint="send"
-                                aria-label={t("devicePanel.tv.textLabel")}
-                                className="min-w-0 flex-1"
-                            />
-                            <Button
-                                type="submit"
-                                disabled={disabled || text === ""}
-                                className="shrink-0"
-                            >
-                                {t("devicePanel.tv.send")}
-                            </Button>
-                        </div>
-                        <p className="text-xs text-muted-foreground">
-                            {t("devicePanel.tv.textHint")}
-                        </p>
-                        <div className={row}>
-                            {button("backspace", <Delete className={icon} />)}
-                            {button("enter", <CornerDownLeft className={icon} />)}
-                        </div>
-                    </form>
-                )}
 
                 {panel === "numbers" && (
                     <div className="grid w-fit grid-cols-3 gap-2 self-center">
@@ -549,61 +672,76 @@ export function TvRemote({
                     </div>
                 )}
 
-                {apps && apps.choices.length > 0 && (
-                    <div className={row} role="group" aria-label={t("devicePanel.tv.apps")}>
-                        {apps.choices.slice(0, 12).map((choice) => {
-                            const name = kinds.profileValueText(apps, choice, t);
-                            const logo = APP_LOGOS[String(choice)];
-                            const current = choice === apps.value;
-                            const open = () => {
-                                buzz();
-                                void tell("launch", { action: "launch", app: String(choice) });
-                            };
-                            return logo ? (
-                                <button
-                                    key={String(choice)}
-                                    type="button"
-                                    disabled={disabled}
-                                    onClick={open}
-                                    aria-label={name}
-                                    aria-pressed={current}
-                                    title={reason || name}
-                                    className={cn(
-                                        "flex shrink-0 touch-manipulation select-none items-center justify-center rounded-lg border border-border px-2 transition active:scale-95 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                                        logo.tile,
-                                        large ? "h-12 w-28" : "h-10 w-24",
-                                        current && "ring-2 ring-primary ring-offset-2 ring-offset-background"
-                                    )}
-                                >
-                                    <img
-                                        src={logo.src}
-                                        alt=""
-                                        draggable={false}
-                                        className={cn("max-w-full object-contain", large ? "max-h-7" : "max-h-6")}
-                                    />
-                                </button>
-                            ) : (
-                                <Button
-                                    key={String(choice)}
-                                    type="button"
-                                    variant={current ? "primary" : "secondary"}
-                                    disabled={disabled}
-                                    onClick={open}
-                                    className={cn("max-w-40", large && "h-12")}
-                                >
-                                    <span className="truncate">{name}</span>
-                                </Button>
-                            );
-                        })}
-                        {apps.choices.length > 12 && (
+                {(appKeys.length > 0 || polaris) && (
+                    // Empty where the only key is Polaris's and this TV does not run it.
+                    <div
+                        className={cn(row, "empty:hidden")}
+                        role="group"
+                        aria-label={t("devicePanel.tv.apps")}
+                    >
+                        {polaris}
+                        {apps &&
+                            appKeys.slice(0, APP_KEYS).map((choice) => {
+                                const logo = tvAppLogo(choice);
+                                const name = logo?.name ?? kinds.profileValueText(apps, choice, t);
+                                const current = choice === apps.value;
+                                const open = () => {
+                                    buzz();
+                                    void tell("launch", { action: "launch", app: choice });
+                                };
+                                return logo || choice === "settings" ? (
+                                    <button
+                                        key={choice}
+                                        type="button"
+                                        disabled={disabled}
+                                        onClick={open}
+                                        aria-label={name}
+                                        aria-pressed={current}
+                                        title={reason || name}
+                                        className={cn(
+                                            "flex shrink-0 touch-manipulation select-none items-center justify-center rounded-lg border border-border px-2 transition active:scale-95 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                            logo ? logo.tile : "bg-background text-foreground",
+                                            large ? "h-12 w-28" : "h-10 w-24",
+                                            current &&
+                                                "ring-2 ring-primary ring-offset-2 ring-offset-background"
+                                        )}
+                                    >
+                                        {logo ? (
+                                            <img
+                                                src={logo.src}
+                                                alt=""
+                                                draggable={false}
+                                                className={cn(
+                                                    "max-w-full object-contain",
+                                                    large ? "max-h-7" : "max-h-6"
+                                                )}
+                                            />
+                                        ) : (
+                                            <Settings className={icon} />
+                                        )}
+                                    </button>
+                                ) : (
+                                    <Button
+                                        key={choice}
+                                        type="button"
+                                        variant={current ? "primary" : "secondary"}
+                                        disabled={disabled}
+                                        onClick={open}
+                                        className={cn("max-w-40", large && "h-12")}
+                                    >
+                                        <span className="truncate">{name}</span>
+                                    </Button>
+                                );
+                            })}
+                        {apps && appKeys.length > APP_KEYS && (
                             <Select
                                 value=""
                                 placeholder={t("devicePanel.tv.appPlaceholder")}
                                 disabled={disabled}
                                 aria-label={t("devicePanel.tv.app")}
                                 className="w-44 max-w-full"
-                                options={apps.choices.slice(12).map((choice) => ({
-                                    value: String(choice),
+                                options={appKeys.slice(APP_KEYS).map((choice) => ({
+                                    value: choice,
                                     label: kinds.profileValueText(apps, choice, t)
                                 }))}
                                 onValueChange={(picked) => {

@@ -13,11 +13,15 @@
  *   continuous recording draws as a solid bar.
  * - The picture can be split into 2, 4 or 9 cameras that show the same instant,
  *   and every recording says why it was kept.
- * - The window is a day at most and zooms down to ten minutes. Only the window on
- *   screen is read, by the server, bounded; the last answer stays drawn while the
- *   next arrives, so zooming never blanks the tracks.
+ * - The window is a day at most and zooms down to a minute, around the pointer
+ *   (Ctrl+wheel, pinch) or the playhead (buttons, + and -). Drag the ruler or
+ *   wheel sideways to pan. Only the window on screen is read, by the server,
+ *   bounded; the last answer stays drawn while the next arrives.
+ * - Recordings are selected and acted on like clips in a video editor: click,
+ *   Ctrl or Shift click, Ctrl+A, Escape, Delete, right-click.
  * - Keys on the tracks: arrows step ten seconds (shift: a minute), [ and ] jump to
- *   the previous and next event, + and - zoom.
+ *   the previous and next event, + and - zoom. On a recording, arrows walk the
+ *   recordings and Space selects.
  */
 
 import * as actions from "../actions";
@@ -30,6 +34,7 @@ import {
     Search,
     SkipBack,
     SkipForward,
+    Trash2,
     Video,
     ZoomIn,
     ZoomOut
@@ -37,6 +42,12 @@ import {
 import {
     Badge,
     Button,
+    ConfirmDeleteDialog,
+    ContextMenu,
+    ContextMenuContent,
+    ContextMenuTrigger,
+    shortcutPressed,
+    useCopied,
     DateInput,
     Dialog,
     DialogContent,
@@ -55,26 +66,20 @@ import * as model from "../../lib/timeline-model";
 import { usePlacesT } from "../use-places-t";
 import { kindLabel } from "../detection-label";
 import { TimelineTile } from "./timeline-tile";
+import { TimelineLaneRow, type Subject } from "./timeline-lane";
+import { TimelineMenu, type Doomed } from "./timeline-menu";
+import { useTrackGestures } from "./use-track-gestures";
+import { PlayerBox, useCameraShapes } from "./player-shape";
+import { DOWNLOAD_CEILING, saveClips } from "./save-footage";
+import { afterClick, afterMove, type SelectionModifiers } from "../../lib/list-selection";
 
 const { runAction } = hostUi.runAction;
 const { FramePreview } = hostUi.mediaPlayer;
+const { useAppUrl } = hostUi.appUrl;
 const { useDisplayFormat } = hostUi.displayFormat;
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
-
-/** The kinds a mark can be, colored so a person at the door reads differently
- *  from the wind in the hedge. */
-const MARK_COLOR: Readonly<Record<string, string>> = {
-    person: "bg-primary",
-    face: "bg-primary",
-    vehicle: "bg-warning",
-    animal: "bg-success",
-    package: "bg-warning",
-    tamper: "bg-danger",
-    offline: "bg-danger",
-    motion: "bg-foreground-subtle"
-};
 
 const KINDS = ["", "person", "face", "vehicle", "animal", "package", "motion", "tamper"] as const;
 
@@ -86,17 +91,53 @@ interface Hover {
     readonly y: number;
 }
 
-/** The width of the preview, `w-40`, for keeping it on the screen. */
-const PREVIEW_WIDTH = 160;
+/** The width of the preview, `w-56`, for keeping it on the screen. */
+const PREVIEW_WIDTH = 224;
 
-export function TimelineView() {
+export function TimelineView({
+    canControl = false,
+    canManage = false,
+    link = null
+}: {
+    canControl?: boolean;
+    canManage?: boolean;
+    /** The camera and instant a copied link asks for. */
+    link?: { camera: string; at: number } | null;
+}) {
     const t = usePlacesT();
+    const appUrl = useAppUrl();
     const format = useDisplayFormat();
     const [now] = useState(() => Date.now());
     const [cameras, setCameras] = useState<CameraView[] | null>(null);
     const [cameraId, setCameraId] = useState("");
-    const [window_, setWindow] = useState(() => model.dayWindow(now, now));
-    const [lanes, setLanes] = useState<TimelineLane[] | null>(null);
+    const [window_, setWindow] = useState<model.TimeWindow>(() =>
+        link
+            ? model.windowAround(link.at, HOUR, Math.max(now, link.at))
+            : model.dayWindow(now, now)
+    );
+    const [fetched, setLanes] = useState<TimelineLane[] | null>(null);
+    /** Deleted here: hidden at once, and shown again if the server refuses. */
+    const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
+    const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
+    const [cursor, setCursor] = useState<string | null>(null);
+    const anchor = useRef<string | null>(null);
+    const [removing, setRemoving] = useState<Doomed | null>(null);
+    const [menu, setMenu] = useState<Subject | null>(null);
+    const [tracks, setTracks] = useState<HTMLDivElement | null>(null);
+    const playheadRef = useRef<number | null>(null);
+    const shapes = useCameraShapes();
+    const clipboard = useCopied();
+    const lanes = useMemo(
+        () =>
+            fetched && gone.size > 0
+                ? fetched.map((item) => ({
+                      ...item,
+                      clips: item.clips.filter((clip) => !gone.has(clip.id)),
+                      events: item.events.filter((event) => !gone.has(event.id))
+                  }))
+                : fetched,
+        [fetched, gone]
+    );
     const [loading, setLoading] = useState(false);
     const [playhead, setPlayhead] = useState<number | null>(null);
     const [scrub, setScrub] = useState<number | null>(null);
@@ -144,7 +185,9 @@ export function TimelineView() {
                 if (result.error) setError(result.error);
                 else {
                     setError(null);
-                    setLanes([...(result.lanes ?? [])]);
+                    setLanes((previous) =>
+                        withPlaying(previous, result.lanes ?? [], playheadRef.current, window_)
+                    );
                 }
             })();
         }, 120);
@@ -163,6 +206,7 @@ export function TimelineView() {
     }, []);
 
     const scale = window_.to - window_.from;
+    playheadRef.current = playhead;
     const cameraIds = useMemo(() => (cameraId ? [cameraId] : null), [cameraId]);
 
     const centerOn = useCallback(
@@ -216,7 +260,9 @@ export function TimelineView() {
         },
         [centerOn, scale, window_.from, window_.to]
     );
-    const [pending, setPending] = useState<{ id: string; at: number } | null>(null);
+    const [pending, setPending] = useState<{ id: string; at: number } | null>(() =>
+        link ? { id: link.camera, at: link.at } : null
+    );
     useEffect(() => {
         if (!pending || !lanes) return;
         const lane = lanes.find((item) => item.cameraId === pending.id);
@@ -265,8 +311,12 @@ export function TimelineView() {
     };
 
     const onKey = (event: React.KeyboardEvent) => {
-        // The player answers its own keys.
-        if ((event.target as HTMLElement).closest(".plyr, [data-player-tool], input")) return;
+        // The player answers its own keys, and so do the menus and dialogs, whose
+        // events bubble here through their portals.
+        const target = event.target as HTMLElement;
+        if (!event.currentTarget.contains(target)) return;
+        if (target.closest(".plyr, [data-player-tool], input")) return;
+        if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
         const at = playhead ?? window_.to;
         const id = focused;
         const move = (ms: number) => {
@@ -281,19 +331,148 @@ export function TimelineView() {
         else if (event.key === "-") zoom("out");
     };
 
+    // Around the playhead while it is on screen, around the middle otherwise.
     const zoom = (direction: "in" | "out") =>
-        centerOn(playhead ?? (window_.from + window_.to) / 2, model.stepScale(scale, direction));
+        setWindow((current) =>
+            model.zoomAt(
+                current,
+                direction === "in" ? 0.5 : 2,
+                playhead !== null && playhead >= current.from && playhead <= current.to
+                    ? model.fractionOf(playhead, current.from, current.to)
+                    : 0.5
+            )
+        );
 
     const shift = (direction: -1 | 1) =>
-        setWindow((current) => {
-            const size = current.to - current.from;
-            const nextFrom = current.from + (direction * size) / 2;
-            const nextTo = nextFrom + size;
-            const limit = Date.now();
-            return nextTo > limit
-                ? { from: limit - size, to: limit }
-                : { from: Math.round(nextFrom), to: Math.round(nextTo) };
-        });
+        setWindow((current) =>
+            model.panBy(current, (direction * (current.to - current.from)) / 2, Date.now())
+        );
+
+    useTrackGestures(tracks, {
+        zoom: (factor, fraction) => setWindow((current) => model.zoomAt(current, factor, fraction)),
+        pan: (part) =>
+            setWindow((current) =>
+                model.panBy(current, part * (current.to - current.from), Date.now())
+            )
+    });
+
+    /** The recordings on screen, lane by lane and in time: the order a range is
+     *  taken in. */
+    const shown = (lanes ?? []).flatMap((item) =>
+        item.clips
+            .filter((clip) => clip.end > window_.from && clip.start < window_.to)
+            .map((clip) => ({ ...clip, cameraId: item.cameraId }))
+    );
+    const keys = shown.map((clip) => clip.id);
+    const chosen = shown.filter((clip) => selected.has(clip.id));
+    const tabbable = cursor !== null && keys.includes(cursor) ? cursor : (keys[0] ?? null);
+    const indexOf = (id: string | null) => {
+        const index = id === null ? -1 : keys.indexOf(id);
+        return index < 0 ? null : index;
+    };
+    const keyAt = (index: number | null) => (index === null ? null : (keys[index] ?? null));
+
+    const pickClip = (cameraId: string, id: string, mods: SelectionModifiers, at: number) => {
+        const index = indexOf(id);
+        if (index === null) return;
+        const next = afterClick(selected, keys, index, indexOf(anchor.current), mods);
+        setSelected(next.selected);
+        anchor.current = keyAt(next.anchor);
+        setCursor(id);
+        if (!mods.shiftKey && !mods.ctrlKey && !mods.metaKey) seek(cameraId, at);
+    };
+
+    const clearSelection = () => {
+        setSelected(new Set());
+        anchor.current = null;
+    };
+
+    const onTracksKey = (event: React.KeyboardEvent) => {
+        const target = event.target as HTMLElement;
+        if (!event.currentTarget.contains(target)) return;
+        const id = target.dataset.clipId ?? null;
+        const take = () => event.preventDefault();
+        if (shortcutPressed(event, "places.clips.selectAll")) {
+            take();
+            setSelected(new Set(keys));
+        } else if (shortcutPressed(event, "places.clips.clearSelection") && selected.size > 0) {
+            take();
+            clearSelection();
+        } else if (shortcutPressed(event, "places.clips.delete") && canManage && chosen.length) {
+            take();
+            if (chosen.some((clip) => !clip.pinned))
+                setRemoving({ kind: "clips", ids: chosen.map((clip) => clip.id) });
+        } else if (id && event.key === " ") {
+            take();
+            pickClip("", id, { ctrlKey: true }, 0);
+        } else if (id && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
+            take();
+            const delta =
+                event.key === "ArrowLeft"
+                    ? -1
+                    : event.key === "ArrowRight"
+                      ? 1
+                      : event.key === "Home"
+                        ? -keys.length
+                        : keys.length;
+            const next = afterMove(
+                selected,
+                keys,
+                indexOf(id),
+                indexOf(anchor.current),
+                delta,
+                event.shiftKey
+            );
+            // Walking moves the focus; only Shift changes what is selected.
+            if (event.shiftKey) setSelected(next.selected);
+            anchor.current = keyAt(event.shiftKey ? next.anchor : next.cursor);
+            const key = keyAt(next.cursor);
+            if (!key) return;
+            setCursor(key);
+            [...event.currentTarget.querySelectorAll<HTMLElement>("[data-clip-id]")]
+                .find((node) => node.dataset.clipId === key)
+                ?.focus();
+        }
+    };
+
+    const download = (ids: readonly string[]) => {
+        if (ids.length > DOWNLOAD_CEILING)
+            setNote(t("timeline.downloadLimit", { count: DOWNLOAD_CEILING }));
+        void saveClips(ids.slice(0, DOWNLOAD_CEILING));
+    };
+
+    const copyLink = async (cameraId: string, at: number) => {
+        const query = new URLSearchParams({ camera: cameraId, at: String(Math.round(at)) });
+        const copied = await clipboard.copy(`${appUrl}/places/timeline?${query}`);
+        setNote(t(copied ? "timeline.linkCopied" : "timeline.linkFailed"));
+    };
+
+    /** The recordings of a delete that a delete takes: kept ones stay. */
+    const deletable = (ids: readonly string[]) =>
+        shown.filter((clip) => ids.includes(clip.id) && !clip.pinned).map((clip) => clip.id);
+
+    const remove = async () => {
+        const doomed = removing;
+        setRemoving(null);
+        if (!doomed) return;
+        const ids = doomed.kind === "clips" ? deletable(doomed.ids) : [doomed.id];
+        if (ids.length === 0) return;
+        const before = selected;
+        setError(null);
+        setGone((current) => new Set([...current, ...ids]));
+        setSelected((current) => new Set([...current].filter((id) => !ids.includes(id))));
+        const result = await runAction(
+            () =>
+                doomed.kind === "event"
+                    ? actions.deleteEventAction(doomed.id)
+                    : actions.deleteClipsAction({ ids }),
+            setError
+        );
+        if (result && !result.error) return;
+        if (result?.error) setError(result.error);
+        setGone((current) => new Set([...current].filter((id) => !ids.includes(id))));
+        setSelected(before);
+    };
 
     const ticks = useMemo(() => {
         const every = model.tickEvery(scale, width);
@@ -326,10 +505,12 @@ export function TimelineView() {
     };
 
     const onTime = (at: number) => {
+        // Followed while it plays: a playhead running off the edge takes the
+        // window with it - unless the window was already moved elsewhere.
+        const was = playheadRef.current;
+        const watching = was !== null && was >= window_.from && was <= window_.to;
         setPlayhead(at);
-        // Followed while it plays: a playhead running off the right edge takes
-        // the window with it.
-        if (at > window_.to || at < window_.from) centerOn(at, scale);
+        if (watching && (at > window_.to || at < window_.from)) centerOn(at, scale);
     };
 
     const playheadFraction =
@@ -338,6 +519,19 @@ export function TimelineView() {
             : playhead !== null
               ? model.fractionOf(playhead, window_.from, window_.to)
               : null;
+
+    /** What the delete dialog calls what it is about to remove. */
+    const deleteName = (doomed: Doomed): string => {
+        const ids = doomed.kind === "clips" ? deletable(doomed.ids) : [doomed.id];
+        if (ids.length !== 1) return t("clips.count", { count: ids.length });
+        for (const item of lanes ?? []) {
+            const at =
+                item.clips.find((entry) => entry.id === ids[0])?.start ??
+                item.events.find((entry) => entry.id === ids[0])?.at;
+            if (at !== undefined) return `${item.name} - ${format.dateTime(at, { seconds: true })}`;
+        }
+        return t("clips.count", { count: 1 });
+    };
 
     if (cameras && cameras.length === 0) {
         return (
@@ -360,7 +554,7 @@ export function TimelineView() {
                         setPicks([]);
                         setPlayhead(null);
                     }}
-                    className="w-52"
+                    className="w-full sm:w-52"
                     aria-label={t("cameras.columns.camera")}
                     options={[
                         { value: "", label: t("timeline.everyCamera") },
@@ -383,7 +577,7 @@ export function TimelineView() {
                         }
                     }}
                     aria-label={t("timeline.day")}
-                    className="w-44"
+                    className="w-full sm:w-44"
                 />
                 <DateInput
                     mode="datetime"
@@ -396,7 +590,7 @@ export function TimelineView() {
                     }}
                     placeholder={t("timeline.goTo")}
                     aria-label={t("timeline.goTo")}
-                    className="w-56"
+                    className="w-full sm:w-56"
                 />
                 <Button variant="secondary" size="sm" onClick={() => setFinding(true)}>
                     <Search className="size-4 shrink-0" />
@@ -433,7 +627,7 @@ export function TimelineView() {
                         size="icon"
                         aria-label={t("timeline.zoomOut")}
                         title={t("timeline.zoomOut")}
-                        disabled={scale >= 24 * HOUR - 1}
+                        disabled={scale >= model.MAX_SCALE}
                         onClick={() => zoom("out")}
                     >
                         <ZoomOut className="size-4 shrink-0" />
@@ -448,7 +642,7 @@ export function TimelineView() {
                         size="icon"
                         aria-label={t("timeline.zoomIn")}
                         title={t("timeline.zoomIn")}
-                        disabled={scale <= 10 * MINUTE + 1}
+                        disabled={scale <= model.MIN_SCALE}
                         onClick={() => zoom("in")}
                     >
                         <ZoomIn className="size-4 shrink-0" />
@@ -488,13 +682,21 @@ export function TimelineView() {
                                 onEnded={onEnded}
                                 onPlayingChange={setPlaying}
                                 onSpeedChange={setSpeed}
+                                shape={shapes.of(id)}
+                                onShape={shapes.learn}
                             />
                         ) : null;
                     })}
                 </div>
             ) : (
-                <div className="flex aspect-video max-h-[60vh] w-full items-center justify-center rounded-lg border border-border bg-black px-4 text-center text-sm text-white/70">
-                    {t("timeline.pressATrack")}
+                // The room the player takes, so the first press moves nothing.
+                <div className="flex min-w-0 flex-col gap-1">
+                    <PlayerBox shape={shapes.of(focused)} maxHeight={60}>
+                        <div className="flex h-full w-full items-center justify-center px-4 text-center text-sm text-white/70">
+                            {t("timeline.pressATrack")}
+                        </div>
+                    </PlayerBox>
+                    <div className="h-4" />
                 </div>
             )}
 
@@ -534,31 +736,84 @@ export function TimelineView() {
                     {t("timeline.export")}
                 </Button>
             </div>
-            {note ? (
-                <p role="status" className="text-xs text-foreground-subtle">
-                    {note}
-                </p>
-            ) : null}
+            <p role="status" className="min-h-4 text-xs text-foreground-subtle">
+                {note}
+            </p>
 
             <div
+                ref={setTracks}
                 tabIndex={0}
                 role="group"
                 aria-label={t("timeline.tracks")}
+                onKeyDown={onTracksKey}
                 className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-card p-3 outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
-                <div className="flex items-center gap-3">
-                    <span className="w-32 shrink-0 text-xs text-foreground-subtle">
+                {/* A fixed height, so selecting something moves nothing. */}
+                <div className="flex h-9 min-w-0 items-center gap-2 overflow-x-auto">
+                    {chosen.length > 0 ? (
+                        <>
+                            <span className="shrink-0 text-xs text-foreground-subtle">
+                                {t("clips.selected", { count: chosen.length })}
+                            </span>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => download(chosen.map((clip) => clip.id))}
+                            >
+                                <Download className="size-4 shrink-0" />
+                                {t("clips.download")}
+                            </Button>
+                            {canManage ? (
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    disabled={chosen.every((clip) => clip.pinned)}
+                                    title={
+                                        chosen.every((clip) => clip.pinned)
+                                            ? t("timeline.keptStay")
+                                            : undefined
+                                    }
+                                    onClick={() =>
+                                        setRemoving({
+                                            kind: "clips",
+                                            ids: chosen.map((clip) => clip.id)
+                                        })
+                                    }
+                                >
+                                    <Trash2 className="size-4 shrink-0" />
+                                    {t("clips.delete")}
+                                </Button>
+                            ) : null}
+                            <Button variant="ghost" size="sm" onClick={clearSelection}>
+                                {t("timeline.clearSelection")}
+                            </Button>
+                        </>
+                    ) : (
+                        <span className="truncate text-xs text-foreground-subtle">
+                            {t("timeline.gestures")}
+                        </span>
+                    )}
+                </div>
+                <div className="flex items-center gap-3 px-1">
+                    <span className="w-20 shrink-0 text-xs text-foreground-subtle sm:w-32">
                         {format.date(window_.from)}
                         {loading ? <Loader2 className="ms-1 inline size-3 animate-spin" /> : null}
                     </span>
-                    <div ref={axis} className="relative h-4 min-w-0 flex-1">
+                    {/* The ruler: dragging it, or wheeling over it, pans. */}
+                    <div
+                        ref={axis}
+                        data-ruler=""
+                        className="relative h-4 min-w-0 flex-1 cursor-grab touch-none select-none"
+                    >
                         {ticks.map((at) => (
                             <span
                                 key={at}
-                                className="absolute -translate-x-1/2 text-xs text-foreground-subtle"
+                                className="absolute -translate-x-1/2 whitespace-nowrap text-xs text-foreground-subtle"
                                 style={{ left: `${model.fractionOf(at, window_.from, window_.to) * 100}%` }}
                             >
-                                {format.time(at)}
+                                {format.time(at, {
+                                    seconds: model.tickEvery(scale, width) < MINUTE
+                                })}
                             </span>
                         ))}
                     </div>
@@ -567,53 +822,106 @@ export function TimelineView() {
                     <div className="flex flex-col gap-2">
                         {[0, 1, 2].map((index) => (
                             <div key={index} className="flex items-center gap-3">
-                                <Skeleton className="h-3 w-32 shrink-0" />
+                                <Skeleton className="h-3 w-20 shrink-0 sm:w-32" />
                                 <Skeleton className="h-8 min-w-0 flex-1" />
                             </div>
                         ))}
                     </div>
                 ) : (
-                    lanes.map((item) => (
-                        <Lane
-                            key={item.cameraId}
-                            lane={item}
-                            from={window_.from}
-                            to={window_.to}
-                            selected={item.cameraId === focused}
-                            playhead={playheadFraction}
-                            ticks={ticks}
-                            onScrub={setScrub}
-                            onHover={(hovered) =>
-                                setHover(hovered ? { cameraId: item.cameraId, ...hovered } : null)
-                            }
-                            onSeek={(at) => {
-                                setScrub(null);
-                                seek(item.cameraId, at);
-                            }}
-                            describe={(event) =>
-                                [
-                                    event.label ?? kindLabel(event.kind, t),
-                                    format.time(event.at, { seconds: true }),
-                                    event.zones.join(", ")
-                                ]
-                                    .filter(Boolean)
-                                    .join(" - ")
-                            }
-                        />
-                    ))
+                    <ContextMenu>
+                        <ContextMenuTrigger asChild>
+                            <div className="flex min-w-0 flex-col gap-2">
+                                {lanes.map((item) => (
+                                    <TimelineLaneRow
+                                        key={item.cameraId}
+                                        lane={item}
+                                        from={window_.from}
+                                        to={window_.to}
+                                        focused={item.cameraId === focused}
+                                        playhead={playheadFraction}
+                                        hoverAt={
+                                            hover?.cameraId === item.cameraId ? hover.at : null
+                                        }
+                                        ticks={ticks}
+                                        selected={selected}
+                                        tabbable={tabbable}
+                                        onScrub={setScrub}
+                                        onHover={(hovered) =>
+                                            setHover(
+                                                hovered
+                                                    ? { cameraId: item.cameraId, ...hovered }
+                                                    : null
+                                            )
+                                        }
+                                        onSeek={(at) => {
+                                            setScrub(null);
+                                            seek(item.cameraId, at);
+                                        }}
+                                        onPickClip={(id, mods, at) => {
+                                            setScrub(null);
+                                            pickClip(item.cameraId, id, mods, at);
+                                        }}
+                                        onClear={clearSelection}
+                                        onFocusClip={setCursor}
+                                        onMenu={(subject) => {
+                                            setMenu(subject);
+                                            if (subject) setHover(null);
+                                        }}
+                                    />
+                                ))}
+                            </div>
+                        </ContextMenuTrigger>
+                        {menu ? (
+                            <ContextMenuContent>
+                                <TimelineMenu
+                                    subject={menu}
+                                    lane={lanes.find((item) => item.cameraId === menu.cameraId)}
+                                    selected={chosen}
+                                    canControl={canControl}
+                                    canManage={canManage}
+                                    onPlay={(at) => seek(menu.cameraId, at)}
+                                    onDownload={download}
+                                    onCopyLink={(at) => void copyLink(menu.cameraId, at)}
+                                    onSelectAll={() => setSelected(new Set(keys))}
+                                    onDelete={setRemoving}
+                                />
+                            </ContextMenuContent>
+                        ) : null}
+                    </ContextMenu>
                 )}
                 <Legend />
-                {scrub !== null ? (
-                    <p className="text-xs text-foreground-subtle">
-                        {format.dateTime(scrub, { seconds: true })}
-                    </p>
-                ) : playhead !== null ? (
-                    <p className="text-xs text-foreground-subtle">
-                        {lane?.name} - {format.dateTime(playhead, { seconds: true })}
-                    </p>
-                ) : null}
+                <p className="min-h-4 text-xs text-foreground-subtle">
+                    {scrub !== null
+                        ? format.dateTime(scrub, { seconds: true })
+                        : playhead !== null
+                          ? `${lane?.name} - ${format.dateTime(playhead, { seconds: true })}`
+                          : null}
+                </p>
             </div>
 
+            {removing ? (
+                <ConfirmDeleteDialog
+                    open
+                    onOpenChange={(open) => !open && setRemoving(null)}
+                    name={deleteName(removing)}
+                    kind="clip"
+                    title={t(
+                        removing.kind === "event" ? "timeline.deleteEventTitle" : "clips.deleteTitle"
+                    )}
+                    question={t.rich("common.deleteQuestion", {
+                        name: deleteName(removing),
+                        em: (chunks) => <span className="font-medium text-foreground">{chunks}</span>
+                    })}
+                    requireTyping={false}
+                    description={t(
+                        removing.kind === "event"
+                            ? "timeline.deleteEventBody"
+                            : "clips.deleteBody"
+                    )}
+                    confirmLabel={t("clips.delete")}
+                    onConfirm={() => void remove()}
+                />
+            ) : null}
             {hover ? <TrackPreview hover={hover} lanes={lanes ?? []} /> : null}
 
             {finding ? (
@@ -637,157 +945,29 @@ export function TimelineView() {
     );
 }
 
-/** One camera's track: what was recorded, what happened, and where it is. */
-function Lane({
-    lane,
-    from,
-    to,
-    selected,
-    playhead,
-    ticks,
-    onScrub,
-    onHover,
-    onSeek,
-    describe
-}: {
-    lane: TimelineLane;
-    from: number;
-    to: number;
-    selected: boolean;
-    playhead: number | null;
-    ticks: readonly number[];
-    onScrub: (at: number | null) => void;
-    onHover: (hovered: { at: number; x: number; y: number } | null) => void;
-    onSeek: (at: number) => void;
-    describe: (event: TimelineLane["events"][number]) => string;
-}) {
-    const t = usePlacesT();
-    const spans = useMemo(
-        () =>
-            model.mergeSpans(
-                lane.clips.map((clip) => ({
-                    id: clip.id,
-                    start: clip.start,
-                    end: clip.end,
-                    reason: clip.reason
-                })),
-                from,
-                to
-            ),
-        [lane.clips, from, to]
-    );
-    const empty = model.emptyLane(lane.recording, spans, lane.detects);
-    const track = useRef<HTMLDivElement | null>(null);
-    const pressed = useRef(false);
-
-    const at = (clientX: number): number => {
-        const box = track.current?.getBoundingClientRect();
-        if (!box || box.width <= 0) return from;
-        return model.instantAt((clientX - box.left) / box.width, from, to);
-    };
-
-    return (
-        <div
-            className={cn(
-                "flex items-center gap-3 rounded-md px-1 py-1",
-                selected && "bg-background"
-            )}
-            // Off-screen lanes of a long list cost nothing to lay out.
-            style={{ contentVisibility: "auto", containIntrinsicSize: "auto 2.5rem" }}
-        >
-            <span
-                className="w-32 shrink-0 truncate text-sm text-foreground"
-                title={lane.name}
-            >
-                {lane.name}
-            </span>
-            <div
-                ref={track}
-                className="relative h-8 min-w-0 flex-1 cursor-pointer touch-none overflow-hidden rounded bg-background"
-                onPointerMove={(event) => {
-                    // A finger scrubs instead: there is no hover to preview.
-                    if (event.pointerType !== "mouse") return;
-                    const box = event.currentTarget.getBoundingClientRect();
-                    onHover({ at: at(event.clientX), x: event.clientX, y: box.top });
-                }}
-                onPointerLeave={() => onHover(null)}
-                onPointerDown={(event) => {
-                    // An event marker inside the track is its own button.
-                    if ((event.target as HTMLElement).closest("button")) return;
-                    pressed.current = true;
-                    onScrub(at(event.clientX));
-                    // Window listeners, not pointer capture: capture would
-                    // retarget clicks away from the markers.
-                    const move = (next: PointerEvent) => pressed.current && onScrub(at(next.clientX));
-                    const stop = (next: PointerEvent) => {
-                        window.removeEventListener("pointermove", move);
-                        window.removeEventListener("pointerup", stop);
-                        window.removeEventListener("pointercancel", stop);
-                        if (!pressed.current) return;
-                        pressed.current = false;
-                        if (next.type === "pointerup") onSeek(at(next.clientX));
-                        else onScrub(null);
-                    };
-                    window.addEventListener("pointermove", move);
-                    window.addEventListener("pointerup", stop);
-                    window.addEventListener("pointercancel", stop);
-                }}
-            >
-                {ticks.map((tick) => (
-                    <span
-                        key={tick}
-                        className="absolute inset-y-0 w-px bg-border"
-                        style={{ left: `${model.fractionOf(tick, from, to) * 100}%` }}
-                    />
-                ))}
-                {spans.map((span) => (
-                    <span
-                        key={span.start}
-                        className={cn(
-                            "absolute inset-y-1 rounded-sm",
-                            span.continuous ? "bg-primary/50" : "bg-primary"
-                        )}
-                        style={{
-                            left: `${model.fractionOf(span.start, from, to) * 100}%`,
-                            width: `max(3px, ${(model.fractionOf(span.end, from, to) - model.fractionOf(span.start, from, to)) * 100}%)`
-                        }}
-                    />
-                ))}
-                {lane.events.map((event) => (
-                    <button
-                        key={event.id}
-                        type="button"
-                        title={describe(event)}
-                        aria-label={describe(event)}
-                        className={cn(
-                            "absolute bottom-0 h-3 w-1 -translate-x-1/2 rounded-t-sm",
-                            MARK_COLOR[event.kind] ?? "bg-foreground-subtle"
-                        )}
-                        style={{ left: `${model.fractionOf(event.at, from, to) * 100}%` }}
-                        onPointerDown={(press) => press.stopPropagation()}
-                        onClick={() => onSeek(event.at)}
-                    />
-                ))}
-                {empty ? (
-                    <span className="pointer-events-none absolute inset-0 flex items-center px-2 text-xs text-foreground-subtle">
-                        {t(
-                            empty === "recordingOff"
-                                ? "timeline.recordingOff"
-                                : empty === "noDetector"
-                                  ? "timeline.noDetector"
-                                  : "timeline.nothingHere"
-                        )}
-                    </span>
-                ) : null}
-                {playhead !== null ? (
-                    <span
-                        className="pointer-events-none absolute inset-y-0 w-0.5 bg-foreground"
-                        style={{ left: `${playhead * 100}%` }}
-                    />
-                ) : null}
-            </div>
-        </div>
-    );
+/**
+ * A new window's recordings, keeping the one being played when the window was
+ * moved away from it: zooming or panning elsewhere must not stop the picture.
+ */
+function withPlaying(
+    previous: readonly TimelineLane[] | null,
+    next: readonly TimelineLane[],
+    playhead: number | null,
+    window_: model.TimeWindow
+): TimelineLane[] {
+    if (playhead === null || !previous) return [...next];
+    return next.map((lane) => {
+        const held = previous
+            .find((item) => item.cameraId === lane.cameraId)
+            ?.clips.filter(
+                (clip) =>
+                    clip.start <= playhead &&
+                    playhead <= clip.end &&
+                    (clip.end <= window_.from || clip.start >= window_.to) &&
+                    !lane.clips.some((other) => other.id === clip.id)
+            );
+        return held?.length ? { ...lane, clips: [...held, ...lane.clips] } : lane;
+    });
 }
 
 /** The picture of the instant under the pointer, over the track it is on. */
@@ -807,6 +987,7 @@ function TrackPreview({ hover, lanes }: { hover: Hover; lanes: readonly Timeline
             style={{ left, top: hover.y }}
         >
             <FramePreview
+                className="w-56"
                 src={clip ? `/api/home/clips/${clip.id}/video` : null}
                 atSeconds={clip ? (hover.at - clip.start) / 1000 : 0}
                 label={clip ? time : t("timeline.previewNothing", { time })}
@@ -1000,16 +1181,7 @@ function ExportDialog({
         if (result?.error) setMessage(result.error);
         else if (clips.length === 0) setMessage(t("timeline.exportNone"));
         else {
-            // One after another: browsers drop a burst of downloads.
-            for (const clip of clips) {
-                const link = document.createElement("a");
-                link.href = `/api/home/clips/${clip.id}/video?download=1`;
-                link.download = clip.fileName;
-                document.body.appendChild(link);
-                link.click();
-                link.remove();
-                await new Promise((done) => setTimeout(done, 600));
-            }
+            await saveClips(clips.map((clip) => clip.id));
             setMessage(t("timeline.exportDone", { count: clips.length }));
         }
     };

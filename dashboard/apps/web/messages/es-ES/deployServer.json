@@ -101,6 +101,7 @@
         "setupFailed": "No se pudo configurar el túnel"
     },
     "common": {
+        "accessLimit": "Tu límite de acceso no lo permite",
         "invalidRequest": "Solicitud no válida",
         "unknownChoice": "Opción desconocida",
         "checkForm": "Revisa los datos",

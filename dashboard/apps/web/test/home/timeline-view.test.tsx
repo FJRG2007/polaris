@@ -6,6 +6,8 @@
  */
 
 import "@/components/app-host/client";
+import { registerAppShortcuts } from "@polaris/core";
+import places from "@polaris-app/places/package.json";
 import type { TimelineLane } from "@polaris-app/places/src/lib/timeline";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,6 +15,10 @@ import { TimelineView } from "@polaris-app/places/src/screens/timeline/timeline-
 
 const noon = new Date(2026, 11, 21, 12, 0, 0).getTime();
 let lanes: TimelineLane[] = [];
+
+const { deleteClips } = vi.hoisted(() => ({
+    deleteClips: vi.fn(async (_input: { ids: string[] }): Promise<{ error?: string }> => ({}))
+}));
 
 vi.mock("@polaris-app/places/src/screens/actions", () => ({
     listCamerasAction: async () => ({
@@ -26,8 +32,27 @@ vi.mock("@polaris-app/places/src/screens/actions", () => ({
     listEventsAction: async () => ({ events: [] }),
     neighborEventAction: async () => ({ event: null }),
     exportRangeAction: async () => ({ clips: [] }),
-    timelineAction: async () => ({ lanes })
+    timelineAction: async () => ({ lanes }),
+    deleteClipsAction: (input: { ids: string[] }) => deleteClips(input),
+    deleteEventAction: async () => ({})
 }));
+
+// The app's own keys, as the host registers them from its manifest.
+const { shortcuts } = places.polaris.integrations;
+registerAppShortcuts([
+    {
+        app: "places",
+        list: shortcuts.list,
+        definitions: shortcuts.actions.map((action) => ({
+            id: action.id,
+            scope: action.scope,
+            group: action.group,
+            defaults: action.defaults,
+            fixed: (action as { fixed?: string[] }).fixed,
+            label: action.label["en-US"]
+        }))
+    }
+] as unknown as Parameters<typeof registerAppShortcuts>[0]);
 
 beforeAll(() => {
     class Pointer extends MouseEvent {}
@@ -95,7 +120,7 @@ describe("the timeline", () => {
         const { container } = render(<TimelineView />);
         await screen.findByText("Front door");
         // The window is midnight to noon, so x = 505 of 1000 is 06:03:36, 216 s into the clip.
-        await press(container.querySelectorAll<HTMLElement>(".touch-none")[0]!, 505);
+        await press(container.querySelectorAll<HTMLElement>("[data-track]")[0]!, 505);
         const video = await waitFor(() => {
             const found = container.querySelector("video");
             expect(found?.getAttribute("src")).toBe("/api/home/clips/clip-1/video");
@@ -111,10 +136,94 @@ describe("the timeline", () => {
         const { container } = render(<TimelineView />);
         await screen.findByText("Front door");
         // 03:00, before the only recording.
-        await press(container.querySelectorAll<HTMLElement>(".touch-none")[0]!, 250);
+        await press(container.querySelectorAll<HTMLElement>("[data-track]")[0]!, 250);
         expect(screen.getByText(/Nothing was recorded at that moment/)).toBeDefined();
         await waitFor(() =>
             expect(container.querySelector("video")?.getAttribute("src")).toContain("clip-1")
         );
+    });
+});
+
+/** Three recordings on the first camera, so a range has something to span. */
+function three(kept = "") {
+    const clip = (id: string, hour: number) => ({
+        id,
+        start: new Date(2026, 11, 21, hour, 0).getTime(),
+        end: new Date(2026, 11, 21, hour, 30).getTime(),
+        reason: "continuous",
+        cause: null,
+        pinned: id === kept
+    });
+    lanes = [{ ...lanes[0]!, clips: [clip("a", 2), clip("b", 5), clip("c", 8)] }, lanes[1]!];
+}
+
+const clipButton = (container: HTMLElement, id: string) =>
+    container.querySelector<HTMLButtonElement>(`[data-clip-id="${id}"]`)!;
+const pressed = (container: HTMLElement) =>
+    [...container.querySelectorAll('[data-clip-id][aria-pressed="true"]')].map((node) =>
+        node.getAttribute("data-clip-id")
+    );
+
+describe("recordings as clips", () => {
+    it("toggles with Ctrl, takes a range with Shift, everything with Ctrl+A", async () => {
+        three();
+        const { container } = render(<TimelineView />);
+        await screen.findByText("Front door");
+        await press(clipButton(container, "a"), 200);
+        expect(pressed(container)).toEqual(["a"]);
+        fireEvent.click(clipButton(container, "c"), { shiftKey: true });
+        expect(pressed(container)).toEqual(["a", "b", "c"]);
+        fireEvent.click(clipButton(container, "b"), { ctrlKey: true });
+        expect(pressed(container)).toEqual(["a", "c"]);
+        fireEvent.keyDown(clipButton(container, "a"), { key: "Escape" });
+        expect(pressed(container)).toEqual([]);
+        fireEvent.keyDown(clipButton(container, "a"), { key: "a", ctrlKey: true });
+        expect(pressed(container)).toEqual(["a", "b", "c"]);
+    });
+
+    it("deletes after the dialog, leaves kept ones, and puts them back if refused", async () => {
+        three("c");
+        deleteClips.mockResolvedValueOnce({ error: "No." });
+        const { container } = render(<TimelineView canManage />);
+        await screen.findByText("Front door");
+        fireEvent.keyDown(clipButton(container, "a"), { key: "a", ctrlKey: true });
+        fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+        expect(deleteClips).not.toHaveBeenCalled();
+        const buttons = screen.getAllByRole("button", { name: "Delete", hidden: true });
+        await act(async () => {
+            fireEvent.click(buttons[buttons.length - 1]!);
+        });
+        expect(deleteClips).toHaveBeenCalledWith({ ids: ["a", "b"] });
+        expect(screen.getByText("No.")).toBeDefined();
+        expect(clipButton(container, "a")).not.toBeNull();
+    });
+
+    it("offers no delete to somebody who may only watch", async () => {
+        three();
+        const { container } = render(<TimelineView />);
+        await screen.findByText("Front door");
+        fireEvent.keyDown(clipButton(container, "a"), { key: "a", ctrlKey: true });
+        expect(screen.getByText("3 selected")).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+        fireEvent.contextMenu(clipButton(container, "a"));
+        expect(await screen.findByRole("menuitem", { name: /Download/ })).toBeDefined();
+        expect(screen.queryByRole("menuitem", { name: /Delete/ })).toBeNull();
+    });
+
+    it("zooms with Ctrl+wheel and reserves the player's shape", async () => {
+        const { container } = render(<TimelineView />);
+        await screen.findByText("Front door");
+        const box = container.querySelector<HTMLElement>("[data-player-box]")!;
+        expect(box.style.aspectRatio).toContain("1.77");
+        const badge = () => screen.getByTitle("How much time the tracks show").textContent;
+        const before = badge();
+        await act(async () => {
+            fireEvent.wheel(container.querySelector("[data-ruler]")!, {
+                ctrlKey: true,
+                deltaY: -50,
+                clientX: 500
+            });
+        });
+        expect(badge()).not.toBe(before);
     });
 });

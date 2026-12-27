@@ -23,6 +23,9 @@ import type { ReactNode } from "react";
 import { usePlacesT } from "../use-places-t";
 import { SceneStrip } from "../scenes/scene-strip";
 import * as overview from "../../lib/overview";
+import * as order from "../../lib/device-order";
+import { useQuickBatch } from "../devices/quick-batch";
+import { useDeviceOrder } from "../devices/use-device-order";
 import { kindLabel } from "../detection-label";
 import type { LucideIcon } from "lucide-react";
 import * as kinds from "../../lib/device-kinds";
@@ -33,6 +36,9 @@ import * as words from "../../lib/automation-words";
 import * as auto from "../../lib/automation-kinds";
 import type { PlaceView } from "../../lib/place-kinds";
 import { DeviceDialog } from "../devices/device-dialog";
+import { COMPACT_GRID_CLASS, DeviceCard } from "../devices/device-cards";
+import * as cards from "../../lib/device-cards";
+import * as list from "../../lib/device-list";
 import { useDeviceAct } from "../devices/use-device-act";
 import type { DeviceView } from "../../lib/device-kinds";
 import { drawsFromBattery } from "../../lib/camera-models";
@@ -41,13 +47,7 @@ import { dropAutomationsCache } from "../automations/cache";
 import { Badge, Button, Card, Skeleton, cn } from "@polaris/ui";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-    DeviceControls,
-    DeviceIcon,
-    DevicePanel,
-    stateClass,
-    toneClass
-} from "../devices/device-panel";
+import { DeviceIcon, DevicePanel, toneClass } from "../devices/device-panel";
 import {
     AlertTriangle,
     ArrowRight,
@@ -170,7 +170,18 @@ export function OverviewView({
 
     const devices = data?.devices ?? null;
     const summary = useMemo(() => (devices ? overview.summarizeDevices(devices) : null), [devices]);
-    const rooms = useMemo(() => (devices ? overview.groupByRoom(devices) : null), [devices]);
+    const arrangement = useDeviceOrder(placeId, setError);
+    const quick = useQuickBatch(act, placeId, devices ?? []);
+    const rooms = useMemo(
+        () =>
+            devices
+                ? overview.groupByRoom(devices).map((room) => ({
+                      ...room,
+                      devices: order.applyOrder(room.devices, deviceKey, arrangement.keys ?? [])
+                  }))
+                : null,
+        [devices, arrangement.keys]
+    );
     // Nothing is pressed on a copy from earlier: it paints, and waits.
     const mayOperate = canControl && fresh;
     // A place that could not be read is not drawn as one with nothing in it.
@@ -178,6 +189,7 @@ export function OverviewView({
 
     const onAct =
         (device: DeviceView) => (action: kinds.DeviceAction, command?: kinds.DeviceCommand) => {
+            if (quick.collect(device, action, command)) return;
             // Thrown by `act` so the panel can show it; here the line above has it.
             void act(device, action, command).catch(() => undefined);
         };
@@ -239,15 +251,19 @@ export function OverviewView({
                             ) : null}
                         </Card>
                     ) : (
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" {...quick.areaProps}>
                             {rooms.map((room) => (
                                 <RoomCard
                                     key={room.name || "unplaced"}
                                     room={room}
+                                    placeId={placeId}
+                                    canManage={canManage}
                                     canControl={mayOperate}
                                     busy={busy}
                                     onOpen={setOpened}
                                     onAct={onAct}
+                                    picked={quick.picked}
+                                    onArrange={arrangement.arrange}
                                 />
                             ))}
                         </div>
@@ -300,10 +316,13 @@ export function OverviewView({
                 </div>
             </div>
 
+            {quick.bar}
+
             <DevicePanel
                 device={opened}
                 canControl={mayOperate}
                 canManage={canManage}
+                placeId={placeId}
                 onClose={() => setOpened(null)}
                 onAct={act}
                 onEdit={(device) => {
@@ -440,7 +459,7 @@ function SummaryTiles({
     return (
         <section
             aria-label={t("placeOverview.summary.label")}
-            className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6"
+            className="grid grid-cols-2 gap-3 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2 sm:grid-cols-3 lg:grid-cols-6"
         >
             {tiles.map((tile) => (
                 <Link
@@ -585,8 +604,10 @@ export function summaryTiles(
 
 const ATTENTION_TONES: Record<overview.AttentionReason, kinds.DeviceTone> = {
     jammed: "danger",
+    "tank-full": "danger",
     offline: "danger",
     battery: "warning",
+    filter: "warning",
     "door-open": "warning"
 };
 
@@ -645,16 +666,32 @@ function AttentionCard({
     );
 }
 
-/** One room: its devices, each with its own control on the row. */
+const deviceKey = (device: DeviceView) => `device:${device.id}`;
+
+/** Nothing to move here: the Overview offers no rooms to move a card to. */
+const NO_ASSIGN = () => undefined;
+
+/** One room: its devices as the cards Devices draws, smaller, each with its own
+ *  control, so a device looks and works the same on both screens. */
 function RoomCard({
     room,
+    placeId,
     canControl,
+    canManage,
     busy,
     onOpen,
-    onAct
+    onAct,
+    picked,
+    onArrange
 }: {
     room: overview.Room;
+    placeId: string;
+    /** Devices with a control collected to run with others. */
+    picked: ReadonlySet<string>;
+    /** This room's devices in their new order. */
+    onArrange: (keys: readonly string[]) => Promise<void>;
     canControl: boolean;
+    canManage: boolean;
     busy: { id: string; action: kinds.DeviceAction } | null;
     onOpen: (device: DeviceView) => void;
     onAct: (
@@ -663,6 +700,36 @@ function RoomCard({
 }) {
     const t = usePlacesT();
     const title = room.name || t("placeOverview.rooms.unplaced");
+    const shown = useMemo(
+        () =>
+            cards
+                .cardEntries(list.listEntries(room.devices, []))
+                .flatMap((entry) => (entry.type === "devices" ? [entry] : [])),
+        [room.devices]
+    );
+    const act = useCallback(
+        (device: DeviceView, action: kinds.DeviceAction, command?: kinds.DeviceCommand) =>
+            onAct(device)(action, command),
+        [onAct]
+    );
+    const group = `room:${room.name.toLocaleLowerCase()}`;
+    // Cards are what move, and what is kept is their devices: the gangs of one
+    // unit travel together.
+    const reorder = useMemo(() => {
+        const keys = shown.map((entry) => entry.key);
+        const apply = (next: string[]) => {
+            if (next.every((key, index) => key === keys[index])) return;
+            const members = new Map(shown.map((entry) => [entry.key, entry.entries]));
+            void onArrange(
+                next.flatMap((key) => members.get(key)?.map((member) => member.key) ?? [])
+            );
+        };
+        return {
+            group,
+            move: (key: string, delta: -1 | 1) => apply(order.stepKey(keys, key, delta)),
+            drop: (from: string, to: string) => apply(order.moveKey(keys, from, to))
+        };
+    }, [shown, group, onArrange]);
     return (
         <OverviewCard
             title={title}
@@ -675,42 +742,28 @@ function RoomCard({
                 </span>
             }
         >
-            <ul className="flex flex-col divide-y divide-border">
-                {room.devices.map((device) => (
-                    <li
-                        key={device.id}
-                        className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5"
-                    >
-                        <button
-                            type="button"
-                            onClick={() => onOpen(device)}
-                            className="flex min-w-[8rem] flex-1 items-center gap-2.5 text-start"
-                        >
-                            <DeviceIcon
-                                kind={device.kind}
-                                className="size-4 shrink-0 text-muted-foreground"
-                            />
-                            <span className="flex min-w-0 flex-col items-start gap-0.5">
-                                <span
-                                    className="max-w-full truncate text-sm font-medium"
-                                    title={device.name}
-                                >
-                                    {device.name}
-                                </span>
-                                <Badge className={cn("max-w-full truncate", stateClass(device))}>
-                                    {kinds.badgeText(device, t)}
-                                </Badge>
-                            </span>
-                        </button>
-                        <DeviceControls
-                            device={device}
+            <ul className={cn(COMPACT_GRID_CLASS, "p-3")}>
+                {shown.map((entry) => {
+                    const first = entry.entries[0]!.device;
+                    return (
+                        <DeviceCard
+                            key={entry.key}
+                            compact
+                            entries={entry.entries}
                             canControl={canControl}
-                            busy={busy?.id === device.id ? busy.action : null}
-                            onAct={onAct(device)}
-                            className="min-w-0 max-w-full"
+                            canManage={canManage}
+                            placeId={placeId}
+                            rooms={null}
+                            favorite={false}
+                            onAssign={NO_ASSIGN}
+                            busy={busy?.id === first.id ? busy.action : null}
+                            onOpen={onOpen}
+                            onAct={act}
+                            reorder={reorder}
+                            picked={entry.entries.some((member) => picked.has(member.device.id))}
                         />
-                    </li>
-                ))}
+                    );
+                })}
             </ul>
         </OverviewCard>
     );

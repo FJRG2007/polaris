@@ -50,7 +50,10 @@ import { resolveWaf, resolveWafBatch } from "./waf-service";
 import { loadSiteRoutes } from "./firewall/site-routes";
 import { passthroughWaf } from "./vpn/edge";
 import { VPN_ENGINE_APP } from "./vpn/settings";
-import { projectEntryWhere } from "./deploy-project-access";
+import {
+    projectEntryWhere,
+    limitedProjectIds
+} from "./deploy-project-access";
 import { releaseEnvFor, releaseImageFor } from "./app-extensions/registry";
 import { findApp } from "@/lib/apps/catalog";
 import { hostNetworkImageFor } from "@/lib/deploy/host-network";
@@ -203,6 +206,8 @@ export async function readDeployment(
  * company's services to strangers on a shared instance.
  */
 export async function visibleProjectWhere(userId: string) {
+    const limited = await limitedProjectIds(userId);
+    if (limited) return { id: { in: limited } };
     const [belongsTo, runs, entries] = await Promise.all([
         memberOrgIds(userId),
         orgIdsWhere({ id: userId, isAdmin: false }, "deploy.manage"),

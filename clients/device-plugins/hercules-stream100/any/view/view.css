@@ -64,74 +64,6 @@ main {
     min-width: 0;
 }
 
-.screen {
-    width: 100%;
-    max-width: 480px;
-    aspect-ratio: 480 / 272;
-    border-radius: var(--radius);
-    border: 1px solid hsl(var(--border));
-    background: #050608;
-    color: #f2f4f8;
-    padding: 12px;
-    display: flex;
-    align-items: stretch;
-    justify-content: center;
-    gap: 10px;
-    overflow: hidden;
-    transition: opacity 120ms ease;
-}
-
-.screen .bar {
-    flex: 1 1 0;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-end;
-    gap: 6px;
-}
-
-.screen .fill {
-    border-radius: 4px;
-    background: hsl(var(--primary));
-}
-
-.screen-title {
-    margin: 0;
-    font-size: 14px;
-    font-weight: 600;
-}
-
-.screen .value {
-    font-size: 12px;
-    font-weight: 600;
-    text-align: center;
-    font-variant-numeric: tabular-nums;
-}
-
-.screen .knob {
-    font-size: 10px;
-    text-align: center;
-    opacity: 0.7;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.screen .name,
-.screen .note {
-    font-size: 11px;
-    text-align: center;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.screen .note {
-    align-self: center;
-    white-space: normal;
-    opacity: 0.8;
-}
-
 .caption {
     margin: 0;
     font-size: 12px;
@@ -168,16 +100,19 @@ main {
 }
 
 /* Which programs each category and knob takes: chips dragged onto zones, or selected and put with a button. */
-.programs {
+.programs[open] {
     display: flex;
     flex-direction: column;
     gap: 8px;
+}
+
+.programs {
     min-width: 0;
     max-width: 720px;
 }
 
 .programs-title {
-    margin: 0;
+    cursor: pointer;
     font-size: 14px;
     font-weight: 600;
 }
