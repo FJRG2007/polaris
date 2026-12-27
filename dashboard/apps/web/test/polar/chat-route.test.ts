@@ -346,6 +346,7 @@ vi.mock("@/lib/polar/models", () => ({
     }
 }));
 
+vi.mock("@/lib/mcp/catalog", () => ({ mcpSearchProviders: async () => [] }));
 vi.mock("@/lib/polar/tools", () => ({
     polarTools: async () => ({
         tools: {
@@ -1019,6 +1020,23 @@ describe("Polar on the web", () => {
         const call = state.models[0]?.doStreamCalls[0];
         return (call?.tools ?? []).map((entry) => entry.name).sort();
     }
+
+    it("loads the forecast again in a chat that once built an automation", async () => {
+        state.parts = calls("find_tools", { query: "weather forecast" });
+        const said = (id: string, role: string, text: string) => ({
+            id,
+            role,
+            parts: [{ type: "text", text }]
+        });
+        const messages = [
+            said("u0", "user", "Create an automation that turns off the lights"),
+            said("a0", "assistant", "Done."),
+            said("u1", "user", "What is the weather tomorrow?")
+        ];
+        expect(await offered(body({ messages }))).not.toContain("polar_weather");
+        const second = state.models[0]!.doStreamCalls[1]!.tools ?? [];
+        expect(second.map((entry) => entry.name)).toContain("polar_weather");
+    });
 
     it("adds nothing of Enigma while it is off", async () => {
         expect(await offered(body())).not.toContain("use_skill");

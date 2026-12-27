@@ -28,6 +28,8 @@ import {
     runBrowserTool
 } from "@/lib/polar/browser-tools";
 import { gapSentence } from "@/lib/polar/code-host-tools";
+import { gateApproves } from "@/lib/polar/permission-gate";
+import type { PermissionState } from "@/lib/polar/permission-mode";
 import { browserStepOf, isBrowserTool, noBrowserIn } from "@/lib/polar/browser-steps";
 
 afterEach(() => {
@@ -359,6 +361,48 @@ describe("approval", () => {
         const tools = polarBrowserTools("u1");
         expect(Object.keys(tools)).toContain("browser");
         expect(Object.keys(tools)).toContain("browser_open");
+    });
+
+    it("vouches for a look the person's permissions or an earlier card let through", async () => {
+        const vouched = async (
+            input: object,
+            state: Partial<PermissionState> = {},
+            messages: unknown[] = []
+        ) => {
+            const gate = { mode: "ask", categories: [], rules: [], ...state } as PermissionState;
+            const user = `look-${Math.random()}`;
+            await nextCommand(user, "conn", 0);
+            const waiting = nextCommand(user, "conn", 2_000);
+            const tools = polarBrowserTools(user, (sent, seen) =>
+                gateApproves(gate, "browser", sent, seen)
+            );
+            void tools.browser!.execute!(input, { toolCallId: "now", messages } as never);
+            const sent = await waiting;
+            return (sent as { command: { approved?: true } }).command.approved === true;
+        };
+        const rules = [{ pattern: "x.com", effect: "allow" as const }];
+        const onTab = [
+            {
+                role: "tool",
+                content: [
+                    {
+                        type: "tool-result",
+                        toolCallId: "t1",
+                        toolName: "browser",
+                        output: { type: "json", value: { ok: true, tab: 3, site: "x.com" } }
+                    }
+                ]
+            }
+        ];
+        expect(await vouched({ action: "read" })).toBe(false);
+        expect(await vouched({ action: "read", site: "y.com" }, { rules })).toBe(false);
+        expect(await vouched({ action: "read", site: "x.com" }, { rules })).toBe(true);
+        expect(await vouched({ action: "read", tab: 3 }, { rules }, onTab)).toBe(true);
+        expect(await vouched({ action: "read" }, { mode: "bypass" })).toBe(true);
+        expect(await vouched({ action: "read" }, { categories: ["open_browser"] })).toBe(true);
+        expect(await vouched({ action: "read", tab: 3 }, {}, [...approved("x.com"), ...onTab])).toBe(
+            true
+        );
     });
 
     it("finds a call that met no connected browser, for the button", () => {

@@ -42,6 +42,7 @@ const thingsProvider = () =>
     host.mcp.defineSearch({
         id: "places.things",
         app: "places",
+        answersHouse: true,
         category: "home",
         scope: "places.read",
         async search(_query, caller, limit) {
@@ -128,6 +129,7 @@ const routinesProvider = () =>
     host.mcp.defineSearch({
         id: "places.routines",
         app: "places",
+        answersHouse: true,
         category: "home",
         scope: "places.routines",
         async search(_query, caller, limit) {

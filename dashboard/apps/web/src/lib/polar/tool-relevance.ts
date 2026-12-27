@@ -37,6 +37,15 @@ export interface CatalogEntry extends SearchEntry {
     readonly category: McpCategory;
 }
 
+/** Polar's own tools as discovery lists them. */
+export function toolEntries(tools: ToolSet): CatalogEntry[] {
+    return Object.entries(tools).map(([name, entry]) => ({
+        name,
+        description: typeof entry.description === "string" ? entry.description : name,
+        category: "polaris"
+    }));
+}
+
 /** The MCP server's own discovery tools, sent on every turn the person has
  *  them on: finding a thing, and listing the tools by category. */
 export const DISCOVERY_TOOL_NAMES: readonly string[] = ["polaris_search", "polaris_tools"];
@@ -60,7 +69,7 @@ export function activeToolNames(
     const names = catalog
         .filter((entry) => discovery.has(entry.name) || extra.has(entry.name))
         .map((entry) => entry.name);
-    return [...always, ...names];
+    return [...new Set([...always, ...names])];
 }
 
 /** Most loaded tools one request carries, beside the ones always sent. A long

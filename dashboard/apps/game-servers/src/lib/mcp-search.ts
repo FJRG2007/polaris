@@ -29,6 +29,7 @@ const serversProvider = () =>
     host.mcp.defineSearch({
         id: "game-servers.servers",
         app: "game-servers",
+        words: ["minecraft"],
         category: "games",
         scope: "gameservers.read",
         async search(_query, caller, limit) {

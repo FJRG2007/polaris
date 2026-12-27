@@ -62,6 +62,15 @@ export function answered(parts: readonly AnswerPart[]): boolean {
     return !answeredNothing(parts.filter((part) => part.type !== FAILURE_PART));
 }
 
+/**
+ * Whether a failure stored in an answer is drawn. One that broke a turn which
+ * had already answered is not; `no_answer` always is, since it is only written
+ * when what the turn did say was no answer. Pure.
+ */
+export function showsFailure(failure: { code: string }, parts: readonly AnswerPart[]): boolean {
+    return failure.code === "no_answer" || !answered(parts);
+}
+
 /** Why a turn that was asked twice still has nothing to show. */
 export type NoAnswerReason = Extract<StoredFailure, { code: "no_answer" }>["reason"];
 
@@ -147,13 +156,13 @@ export function finalAnswer(
     const parts: AnswerPart[] = [{ type: "text", text: "" }];
     let held: Extract<UIMessageChunk, { type: "finish" }> | null = null;
     let ended = false;
-    const track = (chunk: UIMessageChunk) => {
-        trackPart(parts, chunk);
+    const track = (chunk: UIMessageChunk, into: AnswerPart[]) => {
+        trackPart(into, chunk);
         if (chunk.type === "error" || chunk.type === "abort") ended = true;
     };
     return new TransformStream({
         transform(chunk, controller) {
-            track(chunk);
+            track(chunk, parts);
             if (chunk.type === "finish") held = chunk;
             else controller.enqueue(chunk);
         },
@@ -174,19 +183,20 @@ export function finalAnswer(
                     console.error("polar: could not ask for the answer after the tool steps", error);
                 }
                 let out: UIMessageChunk = held;
+                const added: AnswerPart[] = [{ type: "text", text: "" }];
                 if (extra) {
                     const reader = extra.getReader();
                     for (;;) {
                         const next = await reader.read();
                         if (next.done) break;
                         if (next.value.type === "start" || next.value.type === "finish") continue;
-                        track(next.value);
+                        track(next.value, added);
                         controller.enqueue(next.value);
                     }
                     if (finished) out = await finished(held).catch(() => held!);
                 }
                 // `more` answers null for a run that was stopped.
-                if (asked && !ended && answeredNothing(parts)) {
+                if (asked && !ended && answeredNothing(added)) {
                     const why = await reason?.().catch(() => "empty" as const);
                     controller.enqueue({
                         type: FAILURE_PART,

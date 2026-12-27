@@ -288,6 +288,7 @@ const sendMessageTool: McpTool<z.infer<typeof sendInput>> = {
 export const CHAT_SEARCH = defineMcpSearch({
     id: "chat.conversations",
     app: "chat",
+    words: ["chat", "conversation", "conversacion", "message", "mensaje"],
     category: "chat",
     scope: "chat.use",
     async search(query, caller, limit) {

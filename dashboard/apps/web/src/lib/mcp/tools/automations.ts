@@ -350,6 +350,7 @@ const getTool: McpTool<z.infer<typeof getInput>> = {
     category: "development",
     scope: "automations.use",
     readOnly: true,
+    textIsComplete: true,
     async run(input, caller) {
         const { service } = await services();
         const found = await attempt(() =>
@@ -361,7 +362,7 @@ const getTool: McpTool<z.infer<typeof getInput>> = {
             core.draftDiffers(found.draft, found.publishedVersion.graph);
         return {
             text: [
-                `${found.name} (${found.id}) is ${state}${differs ? ", with draft changes not published yet" : ""}.`,
+                `${found.name} (${found.id}) is ${state}${differs ? ", with draft changes not published yet" : ""}. It opens at ${automationHref(found.id)}.`,
                 found.description ? `Description: ${found.description}` : "",
                 found.canEdit ? "" : "You can look at it but not change it.",
                 graphSummary(found.draft)
@@ -447,6 +448,7 @@ const typesTool: McpTool<z.infer<typeof typesInput>> = {
     category: "development",
     scope: "automations.use",
     readOnly: true,
+    textIsComplete: true,
     async run(input) {
         const all = await nodeTypeLines();
         const wanted = all.filter((line) =>

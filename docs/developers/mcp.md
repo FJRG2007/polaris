@@ -68,6 +68,11 @@ host.mcp.defineSearch({
 });
 ```
 
+- `words` (optional) lists the words that name the app's things, lowercase,
+  singular and without accents, in every language. A query with one of them is
+  asked only of the apps it names, so leave out words people use about anything
+  else ("all", "service", "event"). `answersHouse: true` marks a provider that
+  holds the house's devices and rooms.
 - Return candidates, not a verdict. Ranking happens once, in `searchEverywhere`,
   so every app's hits are ordered by the same rule. A provider that reads more
   rows than `limit` passes them through `preferMatches` so what it drops is what

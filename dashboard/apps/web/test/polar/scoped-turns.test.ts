@@ -8,23 +8,36 @@ import type { UIMessageChunk } from "ai";
 import { describe, expect, it, vi } from "vitest";
 import { namedApps } from "@/lib/mcp/search-intent";
 import { modelView } from "@/lib/polar/tool-results";
-import { finalAnswer } from "@/lib/polar/unanswered";
-import { usedInMessages } from "@/lib/polar/tool-relevance";
+import { fenceUntrusted } from "@/lib/polar/web";
+import { polarWeatherTools } from "@/lib/polar/weather";
+import { polarVisualTools } from "@/lib/polar/visual-tool";
+import { finalAnswer, showsFailure } from "@/lib/polar/unanswered";
+import {
+    activeToolNames,
+    findToolsTool,
+    toolEntries,
+    usedInMessages
+} from "@/lib/polar/tool-relevance";
 import { browserNeedsCard } from "@/lib/polar/browser-tools";
 import { EARLIER_RESULT_MAX, trimEarlierResults, withCachedHistory } from "@/lib/polar/history-trim";
 
 vi.mock("@polaris/db", () => ({ prisma: {} }));
+vi.mock("@/lib/deploy/api/surface", () => ({}));
 
 const { searchEverywhere } = await import("@/lib/mcp/search");
+const { MCP_SEARCH_PROVIDERS } = await import("@/lib/mcp/tools");
 
 describe("a search is asked of the apps the question is about", () => {
-    const search = async (query: string) => {
+    const words: Record<string, string[]> = { mail: ["email"], tasks: ["task", "tarea"] };
+    const search = async (query: string, apps = ["places", "mail", "tasks"], scopes = ["s"]) => {
         const asked: string[] = [];
         const provider = (app: string, category: string, name: string) => ({
             id: `${app}.x`,
             app,
             category: category as never,
-            scope: "s" as never,
+            scope: (app === "places" ? ["s", "house"] : "s") as never,
+            words: words[app],
+            answersHouse: app === "places",
             async search() {
                 asked.push(app);
                 return [{ id: app, name, kind: app === "places" ? "device" : app, next: [] }];
@@ -32,16 +45,16 @@ describe("a search is asked of the apps the question is about", () => {
         });
         const answer = await searchEverywhere({
             query,
-            caller: { userId: "u", isAdmin: false, scopes: ["s"] as never },
+            caller: { userId: "u", isAdmin: false, scopes: scopes as never },
             providers: [
                 provider("places", "home", "Backlight"),
                 provider("mail", "mail", "Recordatorio sobre el Derecho de Desistimiento"),
                 provider("tasks", "productivity", "Limpiar la cocina")
-            ],
+            ].filter((one) => apps.includes(one.app)),
             tools: [],
             limit: 10
         });
-        return { asked: asked.sort(), names: answer.refs.map((ref) => ref.app) };
+        return { asked: asked.sort(), answer };
     };
 
     it("never reads mail or tasks for a question about the lights", async () => {
@@ -55,7 +68,38 @@ describe("a search is asked of the apps the question is about", () => {
     });
 
     it("names no app for words that could be any of them", () => {
-        expect(namedApps("factura de octubre").size).toBe(0);
+        expect(namedApps("factura de octubre", MCP_SEARCH_PROVIDERS).size).toBe(0);
+        for (const query of [
+            "todo sobre la boda",
+            "todos los dispositivos de la cocina",
+            "apaga todo en el salon",
+            "el servicio del coche",
+            "evento de la semana que viene"
+        ])
+            expect([...namedApps(query, MCP_SEARCH_PROVIDERS)], query).toEqual([]);
+        expect([...namedApps("mis notas de la boda", MCP_SEARCH_PROVIDERS)]).toEqual(["notes"]);
+    });
+
+    it("reads only the house when everything in a room is asked about", async () => {
+        expect((await search("apaga todo en el salon")).asked).toEqual(["places"]);
+        expect((await search("todo sobre la boda")).asked).toEqual(["mail", "places", "tasks"]);
+    });
+
+    it("reads no other app when the one it is about is not there", async () => {
+        const missing = await search("las luces del salon", ["mail", "tasks"]);
+        expect(missing.asked).toEqual([]);
+        expect(missing.answer).toMatchObject({ refs: [], only: [], unavailable: ["smart home"] });
+        const house = await search("the email about the wedding", ["places"], ["house"]);
+        expect(house.asked).toEqual(["places"]);
+        const unheld = await search("the email about the wedding", undefined, ["house"]);
+        expect(unheld.asked).toEqual([]);
+        expect(unheld.answer.unavailable).toEqual(["mail"]);
+    });
+
+    it("says which apps it asked when the words narrowed it", async () => {
+        const narrowed = await search("kitchen renovation budget");
+        expect(narrowed.answer.only).toEqual(["places"]);
+        expect((await search("renovation budget")).answer.only).toEqual([]);
     });
 });
 
@@ -74,12 +118,60 @@ describe("looking at a page never waits on a card", () => {
 describe("what a turn carries", () => {
     it("sends a record written out in text once", () => {
         const data = { draft: { nodes: Array(40).fill({ id: "n", config: { a: "b".repeat(40) } }) } };
-        expect(modelView({ ok: true, text: "x".repeat(2000), data })).toEqual({
+        const output = { ok: true, text: "x".repeat(2000), data };
+        expect(modelView(output, true)).toEqual({ ok: true, text: output.text });
+        expect(modelView(output)).toEqual(output);
+        expect(modelView({ ...output, hookFeedback: "Lint failed." }, true)).toEqual({
             ok: true,
-            text: "x".repeat(2000)
+            text: output.text,
+            hookFeedback: "Lint failed."
         });
-        expect(modelView({ ok: true, text: "Done.", data })).toHaveProperty("data");
-        expect(modelView({ ok: true, text: "Done.", data: { id: "1" } })).toHaveProperty("data");
+    });
+
+    it("closes the fence a cut leaves open, before its own note", () => {
+        const trimmed = (text: string) => {
+            const [first] = trimEarlierResults([
+                {
+                    role: "tool" as const,
+                    content: [
+                        {
+                            type: "tool-result" as const,
+                            toolCallId: "1",
+                            toolName: "read_page",
+                            output: { type: "json" as const, value: { ok: true, text } }
+                        }
+                    ]
+                },
+                { role: "user", content: "next" }
+            ]);
+            return (first as { content: { output: { value: { text: string } } }[] }).content[0]!
+                .output.value.text;
+        };
+        const page = (length: number) => fenceUntrusted("https://x.com", "a".repeat(length));
+        const close = "</untrusted_web_content>";
+        const opened = page(0).indexOf(close);
+        for (const length of [9000, ...Array.from({ length: 30 }, (_, i) => 1505 - opened - i)]) {
+            const text = trimmed(page(length));
+            expect(text.split(close), String(length)).toHaveLength(2);
+            if (page(length).length > EARLIER_RESULT_MAX)
+                expect(text).toMatch(/a\n*<\/untrusted_web_content>\n\[cut: /);
+        }
+        const twice = `${page(10)}\n${page(9000)}`;
+        expect(trimmed(twice).split(close)).toHaveLength(3);
+        expect(trimmed("a < b ".repeat(900))).not.toContain("untrusted");
+    });
+
+    it("finds the drawing tools again once they are not sent", async () => {
+        const catalog = toolEntries({ ...polarVisualTools(), ...polarWeatherTools() });
+        const found = (await findToolsTool(catalog).find_tools!.execute!(
+            { query: "weather forecast" },
+            {} as never
+        )) as { tools: { name: string }[] };
+        expect(found.tools.map((entry) => entry.name)).toContain("polar_weather");
+        expect(activeToolNames(catalog, ["a"], new Set(["polar_show"]))).toEqual(["a", "polar_show"]);
+        expect(activeToolNames(catalog, ["polar_show"], new Set(["polar_show"]))).toEqual([
+            "polar_show"
+        ]);
     });
 
     it("cuts earlier turns' results and leaves this turn's whole", () => {
@@ -171,7 +263,15 @@ describe("a turn never ends in silence", () => {
 
     it("asks again after words that were followed by unanswered calls", async () => {
         const chunks = [{ type: "text-delta", id: "t", delta: "Let me look." }, ...automatic];
-        expect((await run(chunks, [])).more).toHaveBeenCalled();
+        const { out, more } = await run(chunks, []);
+        expect(more).toHaveBeenCalled();
+        const failure = out.find((chunk) => chunk.type === "data-polar-failure");
+        expect(failure?.data).toEqual({ code: "no_answer", reason: "length" });
+        const parts = [{ type: "text", text: "Let me look." }, { type: "data-polar-failure" }];
+        expect(showsFailure({ code: "no_answer" }, parts)).toBe(true);
+        expect(showsFailure({ code: "provider" }, parts)).toBe(false);
+        const said = await run(chunks, [{ type: "text-delta", id: "u", delta: "It is on." }]);
+        expect(said.out.some((chunk) => chunk.type === "data-polar-failure")).toBe(false);
     });
 
     it("leaves a real card waiting", async () => {

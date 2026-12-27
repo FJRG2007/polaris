@@ -16,8 +16,27 @@ export const EARLIER_RESULT_MAX = 1_500;
 
 const NOTE = "\n[cut: an earlier result. Call the tool again if you need the rest.]";
 
+/** A fence tag the cut left half-written at the end of the text. */
+const HALF_TAG = /<\/?(?:untrusted_[^>]*|[a-z_]{0,10})$/i;
+
+/** The closing tags of the `<untrusted_...>` fences a cut text leaves open, so
+ *  what follows is never read as part of what a page said. */
+function closeFences(text: string): string {
+    const open: string[] = [];
+    for (const [, slash, name] of text.matchAll(/<(\/?)(untrusted_\w+)[^>]*>/gi)) {
+        if (!slash) open.push(name!);
+        else if (open.includes(name!)) open.splice(open.lastIndexOf(name!), 1);
+    }
+    return open
+        .reverse()
+        .map((name) => `\n</${name}>`)
+        .join("");
+}
+
 function cut(text: string): string {
-    return text.length > EARLIER_RESULT_MAX ? `${text.slice(0, EARLIER_RESULT_MAX)}${NOTE}` : text;
+    if (text.length <= EARLIER_RESULT_MAX) return text;
+    const kept = text.slice(0, EARLIER_RESULT_MAX).replace(HALF_TAG, "");
+    return `${kept}${closeFences(kept)}${NOTE}`;
 }
 
 /** The smaller form of one result's output, or the output when it is small.

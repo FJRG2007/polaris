@@ -16,21 +16,18 @@ import { POLAR_VISUAL_TOOL, polarVisualSchema, type PolarVisual } from "@/lib/po
 export const SHOWN_NOTE =
     "The person already sees this list drawn under this step: do not repeat its items; answer what they asked in a sentence or two.";
 
-/** Structured data this small is sent beside the text: ids and links. */
-const DATA_SMALL = 1_000;
-
 /**
- * A Polaris tool's answer as the model reads it. A tool writes its records out
- * in `text` and hands the same ones over as `data` for the chat to draw, so
- * sending both paid for every graph and node type twice, on every step that
- * followed. `data` goes only when it is small, or when the text is too short to
- * be a writing out of it.
+ * A Polaris tool's answer as the model reads it. A tool that writes its whole
+ * record out in `text` (`McpTool.textIsComplete`) hands the same one over as
+ * `data` for the chat to draw, and sending both paid for every graph and node
+ * type twice, on every step that followed. Any other tool's `data` may hold an
+ * id its text leaves out, so it goes. What was put beside them, such as a
+ * hook's feedback, always does.
  */
-export function modelView(output: unknown): { ok: boolean; text: string; data?: unknown } {
-    const { ok, text, data } = output as { ok: boolean; text: string; data?: unknown };
-    if (data === undefined || data === null) return { ok, text };
-    const size = JSON.stringify(data).length;
-    return size <= DATA_SMALL || text.length * 4 < size ? { ok, text, data } : { ok, text };
+export function modelView(output: unknown, textIsComplete = false): unknown {
+    if (!textIsComplete || !output || typeof output !== "object") return output;
+    const { data: _data, ...rest } = output as Record<string, unknown>;
+    return rest;
 }
 
 /** Most records one result draws. */

@@ -212,7 +212,10 @@ export async function polarTools(
             inputSchema: polarInputSchema(entry.input, (value) =>
                 codeTaskInput(entry.name, value, codeTask)
             ),
-            toModelOutput: ({ output }) => ({ type: "json", value: modelView(output) as never }),
+            toModelOutput: ({ output }) => ({
+                type: "json",
+                value: modelView(output, entry.textIsComplete) as never
+            }),
             async execute(written: unknown) {
                 const outcome = await runAs(entry, written);
                 if (outcome.kind === "denied") {

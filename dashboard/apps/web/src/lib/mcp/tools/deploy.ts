@@ -502,6 +502,7 @@ const rollbackTool: McpTool<z.infer<typeof rollbackInput>> = {
 export const DEPLOY_SEARCH = defineMcpSearch({
     id: "deploy.services",
     app: "deploy",
+    words: ["deploy", "deployment", "despliegue"],
     category: "development",
     scope: "deploy.read",
     async search(_query, caller, limit) {

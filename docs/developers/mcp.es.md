@@ -73,6 +73,12 @@ host.mcp.defineSearch({
 });
 ```
 
+- `words` (opcional) lista las palabras que nombran las cosas de la app, en
+  minúsculas, singular y sin acentos, en todos los idiomas. Una consulta con una
+  de ellas solo se hace a las apps que nombra, así que deja fuera las palabras
+  que se usan para cualquier otra cosa ("todo", "servicio", "evento").
+  `answersHouse: true` marca un proveedor que tiene los dispositivos y las
+  habitaciones de la casa.
 - Devuelve candidatos, no un veredicto. El orden se decide una vez, en
   `searchEverywhere`, para que los resultados de todas las apps sigan la misma
   regla. Un proveedor que lee más filas que `limit` las pasa por

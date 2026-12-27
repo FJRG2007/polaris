@@ -376,9 +376,16 @@ export function browserNeedsCard(
     return !granted.includes(site) && !sitesApprovedIn(messages).has(site);
 }
 
-/** The browser tool, as one person, with the six it replaced still registered
- *  so a stored turn that used them validates. Only `browser` is offered. */
-export function polarBrowserTools(userId: string): ToolSet {
+/**
+ * The browser tool, as one person, with the six it replaced still registered
+ * so a stored turn that used them validates. Only `browser` is offered.
+ * `trusted` says whether the person's own permissions let a call through with
+ * no card (`gateApproves`).
+ */
+export function polarBrowserTools(
+    userId: string,
+    trusted: (input: unknown, messages: readonly ModelMessageLike[]) => boolean = () => false
+): ToolSet {
     const go = (command: BrowserCommand) => runBrowserTool(userId, command);
     const legacy = (description: string) =>
         tool({
@@ -401,12 +408,17 @@ export function polarBrowserTools(userId: string): ToolSet {
                 // `grant` stays the card's own answer, as extensions from
                 // before `approved` read it as "the chat already judged this".
                 const grant = cardAnswerFor(options.toolCallId, options.messages as never);
-                // A look had no card, so it vouches for a site only when one
-                // was approved earlier; else the extension asks about it.
-                const site = input.site?.trim().toLowerCase();
+                // A look had no card, so it is vouched for only by the
+                // person's permissions or a card approved earlier for its
+                // site; else the extension asks about it.
+                const messages = options.messages as readonly ModelMessageLike[];
+                const site =
+                    input.site?.trim().toLowerCase() ||
+                    (input.tab === undefined ? null : siteOfTab(input.tab, messages));
                 const judged =
                     !LOOKS.has(input.action) ||
-                    (!!site && sitesApprovedIn(options.messages as never).has(site));
+                    trusted(input, messages) ||
+                    (!!site && sitesApprovedIn(messages).has(site));
                 const command = commandOf(input, grant ?? undefined, judged);
                 if (!command.success)
                     return Promise.resolve({

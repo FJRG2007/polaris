@@ -87,27 +87,6 @@ const MAIL_WORDS = new Set([
     "hilo"
 ]);
 
-/**
- * Words that name an app's things, to the apps whose search answers them. A
- * query naming any of these is asked of those apps and no others. Words as
- * much about money or paper ("invoice", "order") name none.
- */
-const APP_WORDS: readonly (readonly [apps: readonly string[], words: ReadonlySet<string>])[] = (
-    [
-        [["mail"], "mail email correo inbox bandeja gmail newsletter"],
-        [["mail", "chat"], "message mensaje"],
-        [["chat"], "chat conversation conversacion channel canal"],
-        [["tasks"], "task tarea todo pendiente"],
-        [["notes"], "note nota notebook cuaderno"],
-        [["calendar"], "calendar calendario event evento meeting reunion cita appointment agenda"],
-        [["drive"], "file archivo document documento folder carpeta drive pdf photo foto"],
-        [["deploy"], "deploy deployment despliegue service servicio"],
-        [["databases"], "database bbdd postgres mysql redis"],
-        [["watch"], "monitor monitoring uptime monitorizacion"],
-        [["games", "game-servers"], "minecraft game juego"]
-    ] as const
-).map(([apps, words]) => [apps, new Set(words.split(" "))] as const);
-
 /** The device kinds the home app holds, as the concepts of `ENTITY_SYNONYMS`. */
 const DEVICE_CONCEPTS = [
     "lock",
@@ -176,17 +155,26 @@ export function searchIntent(query: string): SearchIntent {
     return NO_INTENT;
 }
 
-/** The apps a query names, empty when it names none. Pure. */
-export function namedApps(query: string): ReadonlySet<string> {
-    const words = core
-        .normalizeSearchText(query)
-        .split(/[^\p{L}\p{N}]+/u)
-        .filter(Boolean)
-        .flatMap(forms);
-    const apps = new Set<string>();
-    for (const [named, vocabulary] of APP_WORDS)
-        if (words.some((word) => vocabulary.has(word))) for (const app of named) apps.add(app);
-    return apps;
+/**
+ * The apps a query names, by the words each one's search declares (`words`),
+ * empty when it names none. Pure.
+ */
+export function namedApps(
+    query: string,
+    providers: readonly { readonly app: string; readonly words?: readonly string[] }[]
+): ReadonlySet<string> {
+    const asked = new Set(
+        core
+            .normalizeSearchText(query)
+            .split(/[^\p{L}\p{N}]+/u)
+            .filter(Boolean)
+            .flatMap(forms)
+    );
+    return new Set(
+        providers
+            .filter((provider) => provider.words?.some((word) => asked.has(word)))
+            .map((provider) => provider.app)
+    );
 }
 
 /** Whether a hit is what the intent leans toward. */
