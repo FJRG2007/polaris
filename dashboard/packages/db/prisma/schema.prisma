@@ -15085,6 +15085,7 @@ model PlaceDevice {
     // the same device reached through a second connection of the same install is
     // moved onto it, row and id kept (`device-handover`), rather than listed twice.
     @@unique([accountId, externalId])
+    @@index([installedAppId, name, id])
     @@index([installedAppId])
     @@index([placeId])
     @@index([accountId])

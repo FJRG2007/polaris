@@ -11,7 +11,9 @@
  */
 
 import { useCameraPositions } from "../use-camera-positions";
-import { Button, Select, Textarea, cn } from "@polaris/ui";
+import { AsyncSelect, Button, Select, Textarea, cn } from "@polaris/ui";
+import type { AutomationOption } from "./actions";
+import { loadOptions, useDevices } from "./device-select";
 import * as flow from "@polaris/ui/automation";
 import { usePlacesT } from "../use-places-t";
 import { hostUi } from "@polaris/app-host/client";
@@ -153,8 +155,6 @@ export function TriggerCard({
     trigger,
     number,
     path,
-    devices,
-    sensors,
     byId,
     disabled,
     plain,
@@ -167,8 +167,6 @@ export function TriggerCard({
     /** Its position, shown while a "Triggered by" condition names triggers. */
     number?: number;
     path: (string | number)[];
-    devices: DeviceView[];
-    sensors: DeviceView[];
     byId: ReadonlyMap<string, DeviceView>;
     disabled: boolean;
     plain?: boolean;
@@ -256,7 +254,7 @@ export function TriggerCard({
                 <>
                     <fields.DevicePicker
                         label={t("automations.fields.device")}
-                        devices={devices}
+                        filter="watchable"
                         value={trigger.deviceId}
                         path={path}
                         disabled={disabled}
@@ -273,7 +271,7 @@ export function TriggerCard({
                     {!fields.placeValue(trigger) && (
                         <fields.TargetSetField
                             ids={auto.deviceTargets(trigger)}
-                            devices={devices}
+                            filter="watchable"
                             first={device}
                             role="trigger"
                             count={trigger.behaviour}
@@ -392,7 +390,7 @@ export function TriggerCard({
                 <>
                     <fields.DevicePicker
                         label={t("automations.fields.sensor")}
-                        devices={sensors}
+                        filter="sensor"
                         value={trigger.deviceId}
                         path={path}
                         disabled={disabled}
@@ -409,7 +407,7 @@ export function TriggerCard({
                     {!fields.placeValue(trigger) && (
                         <fields.TargetSetField
                             ids={auto.deviceTargets(trigger)}
-                            devices={sensors}
+                            filter="sensor"
                             first={device}
                             role="trigger"
                             count={trigger.behaviour}
@@ -513,8 +511,6 @@ export function TriggerCard({
 export function ConditionGroupCard({
     group,
     path,
-    devices,
-    sensors,
     byId,
     disabled,
     plain,
@@ -524,8 +520,6 @@ export function ConditionGroupCard({
 }: {
     group: auto.ConditionGroup;
     path: (string | number)[];
-    devices: DeviceView[];
-    sensors: DeviceView[];
     byId: ReadonlyMap<string, DeviceView>;
     disabled: boolean;
     plain?: boolean;
@@ -578,8 +572,6 @@ export function ConditionGroupCard({
                     key={condition.id}
                     condition={condition}
                     path={[...path, "items", index]}
-                    devices={devices}
-                    sensors={sensors}
                     byId={byId}
                     disabled={disabled}
                     onChange={(next) => setItem(index, next)}
@@ -605,7 +597,7 @@ export function ConditionGroupCard({
                 <AddBlockButton
                     role="condition"
                     label={t("automations.editor.addToGroup")}
-                    devices={devices}
+                    byTarget
                     onPick={(kind, target) =>
                         onChange({
                             ...group,
@@ -621,8 +613,6 @@ export function ConditionGroupCard({
 function ConditionCard({
     condition,
     path,
-    devices,
-    sensors,
     byId,
     disabled,
     onChange,
@@ -632,8 +622,6 @@ function ConditionCard({
 }: {
     condition: auto.Condition;
     path: (string | number)[];
-    devices: DeviceView[];
-    sensors: DeviceView[];
     byId: ReadonlyMap<string, DeviceView>;
     disabled: boolean;
     onChange: (condition: auto.Condition) => void;
@@ -669,7 +657,7 @@ function ConditionCard({
                 <>
                     <fields.DevicePicker
                         label={t("automations.fields.device")}
-                        devices={devices}
+                        filter="watchable"
                         value={condition.deviceId}
                         path={path}
                         disabled={disabled}
@@ -686,7 +674,7 @@ function ConditionCard({
                     {!fields.placeValue(condition) && (
                         <fields.TargetSetField
                             ids={auto.deviceTargets(condition)}
-                            devices={devices}
+                            filter="watchable"
                             first={device}
                             role="condition"
                             count={condition.quantifier}
@@ -751,7 +739,7 @@ function ConditionCard({
                 <>
                     <fields.DevicePicker
                         label={t("automations.fields.sensor")}
-                        devices={sensors}
+                        filter="sensor"
                         value={condition.deviceId}
                         path={path}
                         disabled={disabled}
@@ -768,7 +756,7 @@ function ConditionCard({
                     {!fields.placeValue(condition) && (
                         <fields.TargetSetField
                             ids={auto.deviceTargets(condition)}
-                            devices={sensors}
+                            filter="sensor"
                             first={device}
                             role="condition"
                             count={condition.quantifier}
@@ -903,8 +891,6 @@ export function StepCard({
     number,
     step,
     path,
-    watched,
-    operable: operableDevices,
     canControl,
     byId,
     siblings,
@@ -919,8 +905,6 @@ export function StepCard({
     number: number;
     step: auto.Step;
     path: (string | number)[];
-    watched: DeviceView[];
-    operable: DeviceView[];
     canControl: boolean;
     byId: ReadonlyMap<string, DeviceView>;
     siblings: readonly { id: string; name: string }[];
@@ -935,6 +919,7 @@ export function StepCard({
 }) {
     const t = usePlacesT();
     const device = "deviceId" in step ? byId.get(step.deviceId) : undefined;
+    const { placeId } = useDevices();
     return (
         <flow.NodeCard
             plain={plain}
@@ -961,7 +946,7 @@ export function StepCard({
                 <>
                     <fields.DevicePicker
                         label={t("automations.fields.device")}
-                        devices={operableDevices}
+                        filter="operable"
                         value={step.deviceId}
                         path={path}
                         disabled={disabled}
@@ -981,7 +966,7 @@ export function StepCard({
                     {!fields.placeValue(step) && (
                         <fields.TargetSetField
                             ids={auto.deviceTargets(step)}
-                            devices={operableDevices}
+                            filter="operable"
                             first={device}
                             role="step"
                             count={undefined}
@@ -1055,7 +1040,7 @@ export function StepCard({
                 <>
                     <fields.DevicePicker
                         label={t("automations.fields.device")}
-                        devices={watched}
+                        filter="watchable"
                         value={step.deviceId}
                         path={path}
                         disabled={disabled}
@@ -1072,7 +1057,7 @@ export function StepCard({
                     {!fields.placeValue(step) && (
                         <fields.TargetSetField
                             ids={auto.deviceTargets(step)}
-                            devices={watched}
+                            filter="watchable"
                             first={device}
                             role="condition"
                             count={step.quantifier}
@@ -1178,29 +1163,27 @@ export function StepCard({
                                     {t("automations.fields.noCameras")}
                                 </p>
                             ) : (
-                                <Select
+                                <AsyncSelect<AutomationOption>
                                     id={id}
                                     value={step.target}
                                     disabled={disabled}
                                     placeholder={t("automations.fields.chooseCameras")}
                                     className={invalid ? "border-danger-edge" : undefined}
-                                    options={[
-                                        ...privacyTargets.map((row) => ({
-                                            value: row.target,
-                                            label: row.label
-                                        })),
-                                        // One that is gone stays visible as gone,
-                                        // rather than the field silently emptying.
-                                        ...(step.target &&
-                                        !privacyTargets.some((row) => row.target === step.target)
-                                            ? [
-                                                  {
-                                                      value: step.target,
-                                                      label: t("automations.say.someCameras")
-                                                  }
-                                              ]
-                                            : [])
-                                    ]}
+                                    // One that is gone stays visible as gone,
+                                    // rather than the field silently emptying.
+                                    selectedLabel={
+                                        step.target
+                                            ? (privacyTargets.find(
+                                                  (row) => row.target === step.target
+                                              )?.label ?? t("automations.say.someCameras"))
+                                            : undefined
+                                    }
+                                    cacheKey={`places-privacy:${placeId}`}
+                                    load={({ query, cursor }) =>
+                                        loadOptions(placeId, "privacy", query, cursor)
+                                    }
+                                    itemValue={(item) => item.value}
+                                    itemLabel={(item) => item.label}
                                     onValueChange={(next) => onChange({ ...step, target: next })}
                                 />
                             )
@@ -1244,16 +1227,21 @@ export function StepCard({
                                 {t("automations.fields.noOthers")}
                             </p>
                         ) : (
-                            <Select
+                            <AsyncSelect<AutomationOption>
                                 id={id}
                                 value={step.automationId}
                                 disabled={disabled}
                                 placeholder={t("automations.fields.chooseAutomation")}
                                 className={invalid ? "border-danger-edge" : undefined}
-                                options={siblings.map((sibling) => ({
-                                    value: sibling.id,
-                                    label: sibling.name
-                                }))}
+                                selectedLabel={
+                                    siblings.find((one) => one.id === step.automationId)?.name
+                                }
+                                cacheKey={`places-run:${placeId}`}
+                                load={({ query, cursor }) =>
+                                    loadOptions(placeId, "automation", query, cursor)
+                                }
+                                itemValue={(item) => item.value}
+                                itemLabel={(item) => item.label}
                                 onValueChange={(automationId) =>
                                     onChange({ ...step, automationId })
                                 }
@@ -1313,6 +1301,7 @@ function MoveFields({
     onChange: (step: auto.Step) => void;
 }) {
     const t = usePlacesT();
+    const { placeId } = useDevices();
     const positions = useCameraPositions(step.cameraId);
     const saved = positions ?? [];
     return (
@@ -1323,16 +1312,21 @@ function MoveFields({
                 required
             >
                 {(id, invalid) => (
-                    <Select
+                    <AsyncSelect<AutomationOption>
                         id={id}
                         value={step.cameraId}
                         disabled={disabled}
                         placeholder={t("automations.fields.chooseCamera")}
                         className={invalid ? "border-danger-edge" : undefined}
-                        options={cameras.map((row) => ({
-                            value: row.target.slice("camera:".length),
-                            label: row.label
-                        }))}
+                        selectedLabel={
+                            cameras.find((row) => row.target === `camera:${step.cameraId}`)?.label
+                        }
+                        cacheKey={`places-move:${placeId}`}
+                        load={({ query, cursor }) =>
+                            loadOptions(placeId, "camera", query, cursor)
+                        }
+                        itemValue={(item) => item.value}
+                        itemLabel={(item) => item.label}
                         onValueChange={(cameraId) =>
                             onChange({ ...step, cameraId, preset: "", presetName: undefined })
                         }
