@@ -39,7 +39,7 @@ const LOGOS: Readonly<Record<string, TvAppLogo>> = {
     plex_free_movies_tv: PLEX,
     apple_music: logo("applemusic", "Apple Music"),
     apple_tv: logo("appletv", "Apple TV"),
-    crunchyroll: logo("crunchyroll", "Crunchyroll"),
+    crunchyroll: logo("crunchyroll", "Crunchyroll", "bg-black"),
     dazn: logo("dazn", "DAZN", "bg-black"),
     deezer: logo("deezer", "Deezer", "bg-black"),
     emby: logo("emby", "Emby", "bg-black"),
@@ -59,7 +59,7 @@ const LOGOS: Readonly<Record<string, TvAppLogo>> = {
     tubi: TUBI,
     tubi_free_movies_tv: TUBI,
     twitch: logo("twitch", "Twitch"),
-    vimeo: logo("vimeo", "Vimeo"),
+    vimeo: logo("vimeo", "Vimeo", "bg-black"),
     youtube_kids: logo("youtubekids", "YouTube Kids"),
     youtube_music: logo("youtubemusic", "YouTube Music"),
     youtube_tv: logo("youtubetv", "YouTube TV")
