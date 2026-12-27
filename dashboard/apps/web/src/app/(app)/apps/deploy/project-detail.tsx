@@ -33,6 +33,7 @@ export function ProjectDetail({
     canManage,
     capabilities,
     isOwner = true,
+    mayExport = true,
     localReady,
     activeEnvironmentId,
     openService
@@ -43,6 +44,7 @@ export function ProjectDetail({
     capabilities: readonly ProjectCapability[];
     /** Whether the reader owns the project, not only holds a part in it. */
     isOwner?: boolean;
+    mayExport?: boolean;
     localReady: boolean;
     /** Which environment the shell has selected, resolved from the URL. */
     activeEnvironmentId: string | null;
@@ -177,7 +179,11 @@ export function ProjectDetail({
     const can = (capability: ProjectCapability): boolean => capabilities.includes(capability);
 
     return (
-        <ProjectAccessProvider capabilities={capabilities} isOwner={isOwner}>
+        <ProjectAccessProvider
+            capabilities={capabilities}
+            isOwner={isOwner}
+            mayExport={mayExport}
+        >
             <div className="flex w-full flex-col gap-4">
                 {!localReady && canManage && (
                     <div className="rounded-lg border border-warning-edge bg-warning-soft px-4 py-3 text-sm text-muted-foreground">

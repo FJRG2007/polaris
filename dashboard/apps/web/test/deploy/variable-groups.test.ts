@@ -36,7 +36,10 @@ vi.mock("@polaris/db", () => ({ prisma: db }));
 vi.mock("@polaris/config", () => ({ loadEnv: () => ({ POLARIS_MASTER_KEY: MASTER_KEY }) }));
 vi.mock("@/lib/deploy-project-access", () => ({
     requireApplicationAccess: access.requireApplicationAccess,
-    requireEnvScopeAccess: access.requireEnvScopeAccess
+    requireEnvScopeAccess: access.requireEnvScopeAccess,
+    deployLimit: async () => null,
+    limitedProjectIds: async () => null,
+    limitAllows: async () => true
 }));
 vi.mock("@/lib/orgs/org-service", () => ({
     resolveOrgAccess: access.resolveOrgAccess,

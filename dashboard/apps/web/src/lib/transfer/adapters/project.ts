@@ -8,6 +8,7 @@
  * it, and - when the owning person changes - the access tokens minted from it.
  */
 
+import { limitAllows } from "@/lib/deploy-project-access";
 import { lines } from "../kinds";
 import { prisma } from "@polaris/db";
 import { slugify } from "@polaris/deploy";
@@ -35,6 +36,7 @@ export const projectAdapter: TransferAdapter = {
         if (!(await holdsGlobally(actor, MANAGE))) return false;
         const row = await prisma.project.findUnique({ where: { id: subject.id }, select: { ownerId: true } });
         if (!row) return false;
+        if (!(await limitAllows(actor.id, subject.id, "manage"))) return false;
         // Deleting a project is the owner's alone, and so is giving it away.
         if (row.ownerId === actor.id || actor.isAdmin) return true;
         return subject.orgId !== null && (await ownsOrg(actor, subject.orgId));

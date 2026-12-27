@@ -92,6 +92,7 @@ const prisma = {
 
 const configuredRequest = vi.fn();
 
+vi.mock("@polaris/auth", () => ({ scopeFor: async () => null }));
 vi.mock("@polaris/db", () => ({ prisma }));
 vi.mock("@polaris/config", () => ({ loadEnv: () => ({ POLARIS_MASTER_KEY: MASTER_KEY }) }));
 vi.mock("@/lib/safe-fetch", () => ({ configuredRequest }));

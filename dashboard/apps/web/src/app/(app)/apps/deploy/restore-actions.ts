@@ -17,7 +17,11 @@ import * as recycleBin from "@/lib/deploy/recycle-bin";
 import { OrgQuotaError } from "@/lib/orgs/quota-service";
 import { openShelfBinPolicy } from "@/lib/deploy/recycle-bin-access";
 import * as restorePoints from "@/lib/restore-points/service";
-import { requireApplicationAccess, requireEnvironmentAccess } from "@/lib/deploy-project-access";
+import {
+    requireApplicationAccess,
+    requireEnvironmentAccess,
+    deployLimit
+} from "@/lib/deploy-project-access";
 
 const targetSchema = z.discriminatedUnion("kind", [
     z.object({
@@ -231,7 +235,8 @@ export async function setBinPolicyAction(
     const user = await requirePermission("deploy.read");
     try {
         const view = await openShelfBinPolicy(user);
-        if (view.lock) return { error: "forbidden" };
+        // The bin is the shelf's, so a limited account does not set how it keeps.
+        if (view.lock || (await deployLimit(user.id))) return { error: "forbidden" };
         const policy = await recycleBin.setBinPolicy(view.scope, parsed.data);
         await recordAudit({
             actorId: user.id,
