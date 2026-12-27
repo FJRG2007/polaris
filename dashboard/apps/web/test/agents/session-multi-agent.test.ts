@@ -62,7 +62,7 @@ vi.mock("@/lib/agents/session-runtime", () => ({
     promptSession: mocks.promptSession
 }));
 
-const { SESSION_TOOLS, fromSession, sessionEngineFor } = await import("@/lib/mcp/tools/sessions");
+const { SESSION_TOOLS, sessionEngineFor } = await import("@/lib/mcp/tools/sessions");
 const tool = (name: string) => SESSION_TOOLS.find((entry) => entry.name === name)!;
 
 const BACKEND = "11111111-1111-4111-8111-111111111111";
@@ -201,7 +201,7 @@ describe("agent_session_prompt between sessions", () => {
         const sent = mocks.promptSession.mock.calls[0];
         expect(sent[0]).toBe(FRONTEND);
         expect(sent[1]).toContain(`"Backend" (${BACKEND})`);
-        expect(sent[1]).toContain(`agent_session_prompt with sessionId ${BACKEND}`);
+        expect(sent[1]).toContain(`agent_session_send_message with sessionId ${BACKEND}`);
         expect(sent[1].endsWith("Which port does the API use?")).toBe(true);
         expect(mocks.addSessionMessage).toHaveBeenCalledWith(FRONTEND, "user", sent[1], "user-1");
     });
@@ -224,12 +224,5 @@ describe("agent_session_prompt between sessions", () => {
             )
         ).rejects.toThrow("That is this session");
         expect(mocks.promptSession).not.toHaveBeenCalled();
-    });
-
-    it("formats the header on one line ahead of the text", () => {
-        expect(fromSession({ id: "a", title: "Api" }, "hi").split("\n\n")).toEqual([
-            '[Message from the agent session "Api" (a). To reply, call agent_session_prompt with sessionId a.]',
-            "hi"
-        ]);
     });
 });

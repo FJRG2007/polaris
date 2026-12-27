@@ -117,7 +117,12 @@ const archiveTool: McpTool<z.infer<typeof archiveInput>> = {
 };
 
 const sendInput = z.object({
-    sessionId: z.string().uuid().describe("The session to send it to."),
+    sessionId: z
+        .string()
+        .trim()
+        .min(1)
+        .max(200)
+        .describe("The session to send it to: its id, or its exact title."),
     text: z
         .string()
         .trim()
@@ -132,19 +137,28 @@ const sendTool: McpTool<z.infer<typeof sendInput>> = {
     title: "Send a message to another agent session",
     description:
         // i18n-ignore read by the calling model, not shown to a person
-        "Send a message to another session the same person started. It waits behind a turn that is running and goes when the turn ends; a session that failed starts again with it, one somebody stopped stays stopped. The receiver is told which session sent it, so it can reply the same way.",
+        "Send a message to another session the same person started, by id or title (agent_sessions_list with addressable=true lists them): ask it a question, hand it work, or answer what it asked. It waits behind a turn that is running and goes when the turn ends; a session that failed starts again with it, one somebody stopped stays stopped. The receiver is told which session sent it, so it can reply the same way.",
     input: sendInput,
     category: "development",
     scope: "agents.manage",
     readOnly: false,
     destructive: false,
     async run(input, caller) {
-        const result = await lifecycle.sendBetweenSessions(
-            caller.userId,
-            caller.sessionId ?? null,
-            input.sessionId,
-            input.text
-        );
+        const from = caller.sessionId ?? null;
+        let to = input.sessionId;
+        if (!z.string().uuid().safeParse(to).success) {
+            const found = await lifecycle.findAddressee(caller.userId, from, to);
+            if ("refusal" in found)
+                throw new McpRefusal(
+                    found.refusal === "self"
+                        ? "That is this session. Send it to another one."
+                        : found.refusal === "ambiguous"
+                          ? `Several sessions have that title. Send to one by id: ${found.ids.join(", ")}.`
+                          : "No session with that title that the same person started."
+                );
+            to = found.id;
+        }
+        const result = await lifecycle.sendBetweenSessions(caller.userId, from, to, input.text);
         if ("outcome" in result)
             return {
                 text:
