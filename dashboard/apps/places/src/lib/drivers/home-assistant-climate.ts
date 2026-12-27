@@ -162,6 +162,8 @@ export function haClimateService(
             if (!word) throw new HomeError("That fan speed is not one this device has");
             return { service: "set_fan_mode", data: { fan_mode: word } };
         }
+        case "set-swing":
+            throw new HomeError("That wind direction is not one this device has");
         case "set-option": {
             if (command.option === "swing") {
                 const on = swingOn(entity);

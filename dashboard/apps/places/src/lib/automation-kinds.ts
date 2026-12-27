@@ -56,9 +56,11 @@ export const AUTOMATION_ATTRIBUTES = [
 /** One of those, or a maker's own property (`property:<id>`). */
 export type AutomationAttribute =
     | (typeof AUTOMATION_ATTRIBUTES)[number]
+    | reported.ClimateAttribute
     | reported.PropertyAttribute;
 export const attributeSchema = z.union([
     z.enum(AUTOMATION_ATTRIBUTES),
+    z.enum(reported.climateAttributes()),
     reported.propertyAttributeSchema
 ]);
 
@@ -269,6 +271,11 @@ export function figuresFor(
 const MODE_WORDS: readonly string[] = [
     ...new Set<string>([...kinds.CLIMATE_MODES, ...kinds.AIR_MODES])
 ];
+
+/** Every word an air conditioner's other settings can be. */
+function climateStateWords(): readonly string[] {
+    return [...reported.FLAG_WORDS, ...kinds.CLIMATE_FANS, ...kinds.CLIMATE_POSITIONS];
+}
 
 /** Whether a kind of device has a number to compare - a sensor's reading, the
  *  room temperature an air conditioner reads, or a purifier's figures. What a
@@ -749,6 +756,11 @@ const climateSettingSchema = z.discriminatedUnion(
             action: z.literal("set-option"),
             option: z.enum(kinds.CLIMATE_OPTIONS, settingError),
             on: z.boolean(settingError)
+        }),
+        z.object({
+            action: z.literal("set-swing"),
+            axis: z.enum(kinds.CLIMATE_AXES, settingError),
+            position: z.enum(kinds.CLIMATE_POSITIONS, settingError)
         })
     ],
     settingError
@@ -829,6 +841,7 @@ export function settingField(setting: StepSetting): string {
     if ("fan" in setting) return "fan";
     if ("speed" in setting) return "speed";
     if ("option" in setting) return "option";
+    if ("position" in setting) return "position";
     return "target";
 }
 
@@ -1291,7 +1304,9 @@ function checkWord(
                         ? (reported.FLAG_WORDS as readonly string[]).includes(value)
                         : attribute === "status"
                           ? reported.STATUS_WORDS.includes(value)
-                          : true;
+                          : reported.isClimate(attribute)
+                            ? climateStateWords().includes(value)
+                            : true;
     if (!known) context.addIssue({ code: "custom", path, message: "automations.errors.state" });
 }
 
@@ -1779,6 +1794,13 @@ export function blankSetting(
                 kinds.CLIMATE_OPTIONS.find((entry) => climate?.options[entry] !== undefined) ??
                 "swing";
             return { action, option, on: true };
+        }
+        case "set-swing": {
+            const axis =
+                climate?.swings && climate.swings.vertical === undefined
+                    ? "horizontal"
+                    : "vertical";
+            return { action, axis, position: climate?.swings?.[axis] ?? "swing" };
         }
         default:
             return undefined;

@@ -11,6 +11,11 @@
  * the panel, a slider in the row - and the mode is a row of large icon buttons,
  * as on Home Assistant's climate dialog and the Google Home thermostat.
  *
+ * The panel is laid out as the maker's app is: modes, speeds (with quiet and
+ * turbo among them where the unit treats them as speeds), the wind direction,
+ * a grid of the extras and the unit's temperature scale. Each press is one
+ * command.
+ *
  * What a unit can be set to is the unit's own - the modes it has, its range and
  * its step, the extras it was built with - so nothing here offers a choice the
  * unit would refuse. When it cannot be operated at all the controls stay where
@@ -19,8 +24,9 @@
 
 import { usePlacesT } from "../use-places-t";
 import * as kinds from "../../lib/device-kinds";
-import { Droplet, Fan, Flame, Snowflake, Thermometer } from "lucide-react";
-import { SegmentedControl, Select, Switch, cn } from "@polaris/ui";
+import { Droplet, Fan, Flame, Snowflake, Thermometer, VolumeX, Zap } from "lucide-react";
+import { SegmentedControl, Select, cn } from "@polaris/ui";
+import { DirectionPicker, OPTION_ICONS, SpeedBars, TILE_GRID, Tile } from "./climate-tiles";
 import { useId } from "react";
 import { DeviceSwitch, controlReason } from "./device-switch";
 import { TemperatureTarget } from "./temperature-target";
@@ -161,24 +167,66 @@ export function ClimateControls({
     );
 
     const fanName = t("devicePanel.climate.fanName", { name: device.name });
+    // Where picking one drops the others, quiet and turbo are speeds too.
+    const speedOptions = climate.batch
+        ? (["quiet", "turbo"] as const).filter((option) => climate.options[option] !== undefined)
+        : [];
+    const speed: string | null =
+        speedOptions.find((option) => climate.options[option] === true) ?? climate.fan;
     const pickFan = (value: string) => {
+        const option = speedOptions.find((entry) => entry === value);
+        if (option) {
+            if (value !== speed) onAct("set-option", { action: "set-option", option, on: true });
+            return;
+        }
         const next = kinds.CLIMATE_FANS.find((entry) => entry === value);
-        if (next && next !== climate.fan) onAct("set-fan", { action: "set-fan", fan: next });
+        if (next && next !== speed) onAct("set-fan", { action: "set-fan", fan: next });
     };
     const fanOptions = climate.fans.map((value) => ({
-        value,
+        value: value as string,
         label: kinds.climateFanText(value, t)
     }));
+    const speedSegments = [
+        ...fanOptions.map((option, index) => ({
+            ...option,
+            icon:
+                option.value === "auto" ? (
+                    <Fan className="size-5 shrink-0" aria-hidden="true" />
+                ) : (
+                    <SpeedBars level={kinds.CLIMATE_FANS.indexOf(climate.fans[index]!)} />
+                )
+        })),
+        ...speedOptions.map((option) => ({
+            value: option as string,
+            label: kinds.climateOptionText(option, t),
+            icon:
+                option === "quiet" ? (
+                    <VolumeX className="size-5 shrink-0" aria-hidden="true" />
+                ) : (
+                    <Zap className="size-5 shrink-0" aria-hidden="true" />
+                )
+        }))
+    ];
     const fan = climate.fans.length > 0 && (
         <div className="flex min-w-0 flex-col gap-1" title={reason || undefined}>
             {label(t("devicePanel.climate.fan"))}
             {detailed ? (
                 <SegmentedControl
                     size="lg"
-                    value={climate.fan}
+                    value={speed}
                     aria-label={fanName}
                     className="w-full"
-                    options={fanOptions.map((option) => ({ ...option, disabled }))}
+                    options={speedSegments.map((option) => ({
+                        value: option.value,
+                        title: option.label,
+                        disabled,
+                        label: (
+                            <>
+                                {option.icon}
+                                <span>{option.label}</span>
+                            </>
+                        )
+                    }))}
                     onValueChange={pickFan}
                 />
             ) : (
@@ -194,7 +242,15 @@ export function ClimateControls({
         </div>
     );
 
-    const extras = kinds.CLIMATE_OPTIONS.filter((option) => climate.options[option] !== undefined);
+    // What has its own control above is not drawn again as a tile.
+    const extras = kinds.CLIMATE_OPTIONS.filter(
+        (option) =>
+            climate.options[option] !== undefined &&
+            option !== "fahrenheit" &&
+            !(option === "swing" && climate.swings?.vertical !== undefined) &&
+            !(speedOptions as readonly string[]).includes(option)
+    );
+    const directions = kinds.CLIMATE_AXES.filter((axis) => climate.swings?.[axis] !== undefined);
 
     return (
         <div className={cn("flex flex-col gap-3", className)}>
@@ -229,30 +285,81 @@ export function ClimateControls({
                     {reasonNote}
                 </div>
             )}
+            {detailed &&
+                directions.map((axis) => (
+                    <DirectionPicker
+                        key={axis}
+                        axis={axis}
+                        value={climate.swings?.[axis] ?? null}
+                        disabled={disabled}
+                        legend={t(`devicePanel.climate.${axis}`)}
+                        name={t("devicePanel.climate.directionName", {
+                            axis: t(`devicePanel.climate.${axis}`),
+                            name: device.name
+                        })}
+                        positionText={(position) => kinds.climatePositionText(position, t)}
+                        onPick={(position) =>
+                            onAct("set-swing", { action: "set-swing", axis, position })
+                        }
+                    />
+                ))}
             {detailed && extras.length > 0 && (
-                <fieldset className="flex flex-col gap-2" aria-describedby={describedBy}>
+                <fieldset className="flex min-w-0 flex-col" aria-describedby={describedBy}>
                     <legend className="mb-1 text-xs text-muted-foreground">
                         {t("devicePanel.climate.extras")}
                     </legend>
-                    <div className="flex flex-wrap gap-x-5 gap-y-2" title={reason || undefined}>
-                        {extras.map((option) => (
-                            <label key={option} className="inline-flex items-center gap-2 text-sm">
-                                <Switch
-                                    checked={climate.options[option] === true}
+                    <div className={TILE_GRID} title={reason || undefined}>
+                        {extras.map((option) => {
+                            const Icon = OPTION_ICONS[option];
+                            const on = climate.options[option] === true;
+                            const text = kinds.climateOptionText(option, t);
+                            return (
+                                <Tile
+                                    key={option}
+                                    pressed={on}
                                     disabled={disabled}
-                                    aria-label={t("devicePanel.climate.optionName", {
-                                        option: kinds.climateOptionText(option, t),
+                                    label={text}
+                                    name={t("devicePanel.climate.optionName", {
+                                        option: text,
                                         name: device.name
                                     })}
-                                    onChange={(on) =>
-                                        onAct("set-option", { action: "set-option", option, on })
+                                    icon={<Icon className="size-5 shrink-0" aria-hidden="true" />}
+                                    onPress={() =>
+                                        onAct("set-option", {
+                                            action: "set-option",
+                                            option,
+                                            on: !on
+                                        })
                                     }
                                 />
-                                {kinds.climateOptionText(option, t)}
-                            </label>
-                        ))}
+                            );
+                        })}
                     </div>
                 </fieldset>
+            )}
+            {detailed && climate.options.fahrenheit !== undefined && (
+                <div className="flex min-w-0 flex-col gap-1" title={reason || undefined}>
+                    {label(t("devicePanel.climate.units"))}
+                    <SegmentedControl
+                        value={climate.options.fahrenheit ? "F" : "C"}
+                        aria-label={t("devicePanel.climate.units")}
+                        className="self-start"
+                        options={kinds.CLIMATE_UNITS.map((value) => ({
+                            value,
+                            label: `\u00b0${value}`,
+                            disabled
+                        }))}
+                        onValueChange={(next) => {
+                            const on = next === "F";
+                            if (on !== climate.options.fahrenheit)
+                                onAct("set-option", {
+                                    action: "set-option",
+                                    option: "fahrenheit",
+                                    on
+                                });
+                        }}
+                    />
+                </div>
             )}
         </div>
     );

@@ -352,10 +352,17 @@ const ACTION_WORDS: Readonly<Record<DeviceAction, { name: string; hint: string }
     },
     "turn-on": { name: "turn-on", hint: "switches it on" },
     "turn-off": { name: "turn-off", hint: "switches it off" },
-    "set-mode": { name: "set-mode", hint: "with mode" },
+    "set-mode": {
+        name: "set-mode",
+        hint: "with mode; where the device's climate says batch, target and fan may go along in the same request"
+    },
     "set-temperature": { name: "set-temperature", hint: "with target" },
     "set-fan": { name: "set-fan", hint: "with fan" },
     "set-option": { name: "set-option", hint: "with option and on" },
+    "set-swing": {
+        name: "set-swing",
+        hint: "with axis (vertical or horizontal) and position (off, swing, top to bottom, or left to right) - an air conditioner's wind direction"
+    },
     "set-humidity": { name: "set-humidity", hint: "with target" },
     "set-brightness": { name: "set-brightness", hint: "with level, 1 to 100" },
     "set-color-temp": { name: "set-color-temp", hint: "with kelvin" },
@@ -411,6 +418,13 @@ const controlInput = z.object({
         .describe("For set-temperature and set-humidity: the value to reach."),
     option: z.string().trim().max(40).optional().describe("For set-option: which option."),
     on: z.boolean().optional().describe("For set-option: on or off."),
+    axis: z.string().trim().max(20).optional().describe("For set-swing: vertical or horizontal."),
+    position: z
+        .string()
+        .trim()
+        .max(20)
+        .optional()
+        .describe("For set-swing: the position, as places_devices names it."),
     property: z
         .string()
         .trim()
@@ -472,7 +486,16 @@ const controlTool = () =>
                 const fan = isAirKind(target.kind) ? { speed: input.fan } : { fan: input.fan };
                 const parsed = deviceCommandSchema.safeParse({
                     action: input.action,
-                    ...(input.action === "set-mode" ? { mode: input.mode } : {}),
+                    ...(input.action === "set-mode"
+                        ? {
+                              mode: input.mode,
+                              ...(input.target !== undefined ? { target: input.target } : {}),
+                              ...(input.fan !== undefined ? { fan: input.fan } : {})
+                          }
+                        : {}),
+                    ...(input.action === "set-swing"
+                        ? { axis: input.axis, position: input.position }
+                        : {}),
                     ...(input.action === "set-fan" ? fan : {}),
                     ...(input.action === "set-temperature" || input.action === "set-humidity"
                         ? { target: input.target }

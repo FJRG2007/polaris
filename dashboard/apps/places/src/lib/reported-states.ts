@@ -7,6 +7,7 @@
 
 import { z } from "zod";
 import { isProfileKind } from "./profile-kinds";
+import { CLIMATE_OPTIONS, type ClimateSettings } from "./device-kinds";
 import { LITTER_STATUSES, type LitterView } from "./litter-kinds";
 import type { ProfileProperty, ProfileView } from "./profile-kinds";
 import { APPLIANCE_STATUSES, type ApplianceView } from "./appliance-kinds";
@@ -35,6 +36,28 @@ export const propertyAttributeSchema = z.custom<PropertyAttribute>(
         value.length <= PROPERTY_PREFIX.length + 200
 );
 
+/** What an air conditioner is set to beside its mode: its fan speed, where its
+ *  louvres are and each extra, as `climate:<name>`. */
+export const CLIMATE_PREFIX = "climate:";
+export type ClimateStateName =
+    | "fan"
+    | "swingVertical"
+    | "swingHorizontal"
+    | (typeof CLIMATE_OPTIONS)[number];
+export type ClimateAttribute = `climate:${ClimateStateName}`;
+
+/** A function, not a constant: `device-kinds` and this file import each other's
+ *  neighbors, and a list built at load would read the options too early. */
+export function climateAttributes(): [ClimateAttribute, ...ClimateAttribute[]] {
+    return ["fan", "swingVertical", "swingHorizontal", ...CLIMATE_OPTIONS].map(
+        (name) => `${CLIMATE_PREFIX}${name}`
+    ) as [ClimateAttribute, ...ClimateAttribute[]];
+}
+
+export function isClimate(attribute: string): attribute is ClimateAttribute {
+    return (climateAttributes() as readonly string[]).includes(attribute);
+}
+
 export function isFlag(attribute: string): attribute is FlagAttribute {
     return (FLAG_ATTRIBUTES as readonly string[]).includes(attribute);
 }
@@ -61,10 +84,12 @@ export function kindReports(kind: string, attribute: string): boolean {
     if (attribute === "binFull" || attribute === "litterLow" || attribute === "fault")
         return kind === "litter";
     if (attribute === "status") return statusWords(kind).length > 0;
+    if (isClimate(attribute)) return kind === "climate";
     return isProperty(attribute) && isProfileKind(kind);
 }
 
 export interface ReportedSource {
+    readonly climate?: ClimateSettings | null;
     readonly air?: { readonly tankFull?: boolean; readonly filterReminder?: boolean } | null;
     readonly litter?: LitterView | null;
     readonly appliance?: ApplianceView | null;
@@ -98,6 +123,19 @@ export function reportedStates(source: ReportedSource): Record<string, string> {
     const flag = (attribute: FlagAttribute, value: boolean | null | undefined) => {
         if (typeof value === "boolean") out[attribute] = wordOf(value);
     };
+    const { climate } = source;
+    if (climate) {
+        const say = (name: ClimateStateName, word: string | null | undefined) => {
+            if (word) out[`${CLIMATE_PREFIX}${name}`] = word;
+        };
+        say("fan", climate.fan);
+        say("swingVertical", climate.swings?.vertical);
+        say("swingHorizontal", climate.swings?.horizontal);
+        for (const option of CLIMATE_OPTIONS) {
+            const on = climate.options[option];
+            if (on !== undefined) say(option, wordOf(on));
+        }
+    }
     flag("tankFull", source.air?.tankFull);
     flag("filterReminder", source.air?.filterReminder);
     const { litter } = source;

@@ -926,6 +926,17 @@ function reportedWords(
     return property ? reported.propertyWords(property) : [];
 }
 
+/** The words one of an air conditioner's other settings can be. */
+function climateWords(
+    device: DeviceView | undefined,
+    attribute: reported.ClimateAttribute
+): string[] {
+    if (attribute === "climate:fan") return [...(device?.climate?.fans ?? kinds.CLIMATE_FANS)];
+    if (attribute === "climate:swingVertical") return [...kinds.CLIMATE_VERTICAL];
+    if (attribute === "climate:swingHorizontal") return [...kinds.CLIMATE_HORIZONTAL];
+    return [...reported.FLAG_WORDS];
+}
+
 /** What a figure is counted in, for the field beside it. */
 export function measureSuffix(
     measure: auto.ReadingMeasure | undefined,
@@ -987,7 +998,9 @@ export function ValuePicker({
                       ? [...auto.BATTERY_WORDS]
                       : attribute === "reading"
                         ? [...auto.readingWordsFor(reading)]
-                        : reportedWords(device, attribute);
+                        : reported.isClimate(attribute)
+                          ? climateWords(device, attribute)
+                          : reportedWords(device, attribute);
     const open = attribute === "reading" || reported.isProperty(attribute);
     if (value && !offered.includes(value) && open && offered.length > 0)
         offered.push(value);
@@ -1491,6 +1504,58 @@ export function SettingFields({
                     )}
                 </Field>
             );
+        case "set-swing": {
+            const axes = climate
+                ? kinds.CLIMATE_AXES.filter((axis) => climate.swings?.[axis] !== undefined)
+                : kinds.CLIMATE_AXES;
+            return (
+                <>
+                    <Field label={t("automations.fields.option")} path={[...at, "axis"]} required>
+                        {(id, invalid) => (
+                            <Select
+                                id={id}
+                                value={setting.axis}
+                                disabled={disabled}
+                                className={invalid ? "border-danger-edge" : undefined}
+                                options={axes.map((axis) => ({
+                                    value: axis,
+                                    label: t(`devicePanel.climate.${axis}`)
+                                }))}
+                                onValueChange={(next) => {
+                                    const axis = kinds.CLIMATE_AXES.find((entry) => entry === next);
+                                    if (axis)
+                                        onChange({ action: "set-swing", axis, position: "swing" });
+                                }}
+                            />
+                        )}
+                    </Field>
+                    <Field
+                        label={t("automations.fields.optionTo")}
+                        path={[...at, "position"]}
+                        required
+                    >
+                        {(id, invalid) => (
+                            <Select
+                                id={id}
+                                value={setting.position}
+                                disabled={disabled}
+                                className={invalid ? "border-danger-edge" : undefined}
+                                options={kinds.climatePositions(setting.axis).map((position) => ({
+                                    value: position,
+                                    label: kinds.climatePositionText(position, t)
+                                }))}
+                                onValueChange={(next) => {
+                                    const position = kinds.CLIMATE_POSITIONS.find(
+                                        (entry) => entry === next
+                                    );
+                                    if (position) onChange({ ...setting, position });
+                                }}
+                            />
+                        )}
+                    </Field>
+                </>
+            );
+        }
         case "set-option": {
             const offered = climate
                 ? kinds.CLIMATE_OPTIONS.filter((option) => climate.options[option] !== undefined)

@@ -654,3 +654,81 @@ describe("finding units on the network", () => {
         await expect(gree.greeLocalDriver.locate!("aabbcc999999")).resolves.toBeNull();
     });
 });
+
+describe("the rest of what Gree+ sets", () => {
+    const full = {
+        Pow: 1, Mod: 1, SetTem: 24, TemUn: 0, TemRec: 0, WdSpd: 1, Air: 0, Blo: 0,
+        Health: 1, SwhSlp: 0, Lig: 1, SwingLfRig: 2, SwUpDn: 7, Quiet: 0, Tur: 0,
+        StHt: 0, SvSt: 0
+    };
+
+    it("offers only the columns the unit answers with a number", () => {
+        const settings = gree.greeSettings({ ...full, Lig: "", Air: undefined, SwingLfRig: "" });
+        expect(settings.options).not.toHaveProperty("light");
+        expect(settings.options).not.toHaveProperty("air");
+        expect(settings.swings).toEqual({ vertical: "swing-bottom" });
+        expect(settings.options.health).toBe(true);
+        expect(settings.options.fahrenheit).toBe(false);
+    });
+
+    it("reads the louvre positions on both axes", () => {
+        expect(gree.greeSettings(full).swings).toEqual({
+            vertical: "swing-bottom",
+            horizontal: "left"
+        });
+    });
+
+    it.each([
+        ["light", { Lig: 0 }],
+        ["xfan", { Blo: 0 }],
+        ["health", { Health: 0 }],
+        ["sleep", { SwhSlp: 0, SlpMod: 0 }],
+        ["frost", { StHt: 0 }],
+        ["eco", { SvSt: 0 }],
+        ["air", { Air: 0 }],
+        ["fahrenheit", { TemUn: 0 }]
+    ] as const)("writes %s to its own columns", (option, values) => {
+        expect(
+            gree.greeValues("set-option", { action: "set-option", option, on: false }, "C")
+        ).toEqual(values);
+    });
+
+    it("drops quiet with turbo, and both with a speed", () => {
+        expect(
+            gree.greeValues("set-option", { action: "set-option", option: "turbo", on: true }, "C")
+        ).toEqual({ Tur: 1, Quiet: 0 });
+        expect(gree.greeValues("set-fan", { action: "set-fan", fan: "medium" }, "C")).toEqual({
+            WdSpd: 3,
+            Tur: 0,
+            Quiet: 0
+        });
+    });
+
+    it("numbers a wind direction by its place in the list", () => {
+        const swing = (axis: "vertical" | "horizontal", position: "bottom" | "right") =>
+            gree.greeValues("set-swing", { action: "set-swing", axis, position }, "C");
+        expect(swing("vertical", "bottom")).toEqual({ SwUpDn: 6 });
+        expect(swing("horizontal", "right")).toEqual({ SwingLfRig: 6 });
+        expect(() => swing("horizontal", "bottom")).toThrow("wind direction");
+    });
+
+    it("sends a mode, a target and a speed in one command", async () => {
+        const unit = fakeUnit();
+        const credentials = await connected(unit);
+        sent.length = 0;
+        await gree.greeLocalDriver.act(
+            credentials,
+            { externalId: unit.mac, kind: "climate" },
+            "set-mode",
+            { action: "set-mode", mode: "heat", target: 22, fan: "low" }
+        );
+        const commands = sent
+            .map((entry) => openGree(entry.message.pack as string, unit.key, "v1") as { t?: string })
+            .filter((inner) => inner.t === "cmd");
+        expect(commands).toHaveLength(1);
+        expect(commands[0]).toMatchObject({
+            opt: ["Mod", "SetTem", "TemUn", "TemRec", "WdSpd", "Tur", "Quiet"],
+            p: [4, 22, 0, 0, 1, 0, 0]
+        });
+    });
+});

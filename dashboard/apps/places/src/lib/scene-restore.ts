@@ -67,10 +67,21 @@ function settingSteps(was: DeviceSnapshot, now: kinds.DeviceView): RestoreStep[]
         if (target != null && target !== now.climate?.target)
             steps.push(setting({ action: "set-temperature", target }));
         if (fan && fan !== now.climate?.fan) steps.push(setting({ action: "set-fan", fan }));
+        // A unit that drops turbo and quiet when a speed is picked gets them
+        // back after the speed is restored.
+        const cleared = Boolean(climate.batch && fan && fan !== now.climate?.fan);
         for (const [option, on] of Object.entries(options)) {
             const key = option as keyof typeof options;
-            if (on !== undefined && on !== now.climate?.options[key])
+            const dropped = cleared && on === true && (key === "turbo" || key === "quiet");
+            // Positions say where the louvres were; the swing switch would undo them.
+            if (key === "swing" && climate.swings?.vertical !== undefined) continue;
+            if (on !== undefined && (dropped || on !== now.climate?.options[key]))
                 steps.push(setting({ action: "set-option", option: key, on }));
+        }
+        for (const axis of kinds.CLIMATE_AXES) {
+            const position = climate.swings?.[axis];
+            if (position && position !== now.climate?.swings?.[axis])
+                steps.push(setting({ action: "set-swing", axis, position }));
         }
     }
     const air = was.air;

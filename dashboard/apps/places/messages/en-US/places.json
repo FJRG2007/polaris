@@ -899,7 +899,8 @@
         "speakerAddress": "Enter the speaker's address.",
         "speakerQuiet": "The speaker did not answer on the network.",
         "speakerCannot": "A speaker cannot be told to do that.",
-        "speakerPower": "This speaker cannot be switched on or off over the network."
+        "speakerPower": "This speaker cannot be switched on or off over the network.",
+        "climateSwing": "That wind direction is not one this device has"
     },
     "connections": {
         "nuki-web": {
@@ -1873,7 +1874,8 @@
             "dump": "Empty litter",
             "reset-deodorizer": "Reset deodorizer",
             "press": "Press a key",
-            "launch": "Open an app"
+            "launch": "Open an app",
+            "set-swing": "Wind direction"
         },
         "via": {
             "polaris": "from Polaris",
@@ -1977,7 +1979,33 @@
                 "swing": "Swing",
                 "turbo": "Turbo",
                 "quiet": "Quiet",
-                "eco": "Eco"
+                "eco": "Energy saving",
+                "light": "Display light",
+                "xfan": "X-Fan",
+                "health": "Health",
+                "sleep": "Sleep",
+                "frost": "8 °C heating",
+                "air": "Fresh air",
+                "fahrenheit": "Fahrenheit"
+            },
+            "positions": {
+                "off": "Off",
+                "swing": "Full swing",
+                "top": "Top",
+                "upper": "Upper",
+                "middle": "Middle",
+                "lower": "Lower",
+                "bottom": "Bottom",
+                "swing-bottom": "Sweep bottom",
+                "swing-lower": "Sweep lower",
+                "swing-middle": "Sweep middle",
+                "swing-upper": "Sweep upper",
+                "swing-top": "Sweep top",
+                "left": "Left",
+                "center-left": "Center left",
+                "center": "Center",
+                "center-right": "Center right",
+                "right": "Right"
             }
         },
         "air": {
@@ -2439,7 +2467,11 @@
             "typedRange": "Between {min} and {max}",
             "typedStep": "In steps of {step}",
             "optionName": "{option} on {name}",
-            "unknown": "It has not said what it can be set to yet. It will once it answers a check."
+            "unknown": "It has not said what it can be set to yet. It will once it answers a check.",
+            "vertical": "Up and down",
+            "horizontal": "Left and right",
+            "units": "Temperature unit",
+            "directionName": "{axis}, {name}"
         },
         "air": {
             "unknown": "It has not said what it can be set to yet. It will once it answers a check.",
@@ -3612,7 +3644,8 @@
                     "no": "When the {device}'s fault clears{hasFor, select, yes { for {span}} other {}}"
                 }
             }
-        }
+        },
+        "swingTo": "{axis}: {position}"
     },
     "overview": {
         "upsTitle": "UPS units",
