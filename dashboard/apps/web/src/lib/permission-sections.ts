@@ -34,6 +34,16 @@ export function groupByArea<T>(items: readonly T[], areaOf: (item: T) => string)
     return [...grouped];
 }
 
+/** The sections by name, in the reader's language's order: a list of apps is
+ *  read like one. The entries inside a section keep their order. */
+export function sortSections<T extends SectionItem>(
+    sections: readonly Section<T>[],
+    locale?: string
+): Section<T>[] {
+    const collator = new Intl.Collator(locale, { sensitivity: "base", numeric: true });
+    return [...sections].sort((a, b) => collator.compare(a.label, b.label));
+}
+
 /** How many of `items` are in `held`. */
 export function heldCount<Id extends string>(
     held: ReadonlySet<Id>,

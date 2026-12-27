@@ -247,8 +247,10 @@
             "title": "Requiere atención",
             "reasons": {
                 "jammed": "Atascado",
+                "tank-full": "Tanque lleno",
                 "offline": "No responde",
                 "battery": "Batería baja",
+                "filter": "Cambiar filtro",
                 "door-open": "Abierta"
             }
         },

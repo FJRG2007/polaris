@@ -62,6 +62,7 @@ export interface ObservedRow {
     readonly state: string;
     readonly doorState: string;
     readonly value: string | null;
+    readonly switchSettings?: unknown;
     readonly online: boolean;
     /** Its battery, where it reports one. Absent reads as none. */
     readonly batteryPercent?: number | null;
@@ -108,6 +109,7 @@ function readout(row: ObservedRow): DeviceReadout {
         appliance: applianceView(row.appliance),
         profile: profileView(row.profile)
     });
+    const indicators = switchSettingsView(row.switchSettings)?.indicators;
     return {
         id: row.id,
         kind: row.kind,
@@ -120,6 +122,7 @@ function readout(row: ObservedRow): DeviceReadout {
         ...(figures ? { figures } : {}),
         ...(battery ? { battery } : {}),
         ...(Object.keys(states).length > 0 ? { states } : {}),
+        ...(indicators?.length ? { indicators } : {}),
         online: row.online
     };
 }
@@ -175,16 +178,14 @@ export function automationEngine(): AutomationEngine {
                         litter: true,
                         appliance: true,
                         profile: true,
+                        switchSettings: true,
                         online: true,
                         batteryPercent: true,
                         batteryCritical: true,
-                        batteryLowPercent: true,
-                        switchSettings: true
+                        batteryLowPercent: true
                     }
                 });
-                if (!row) return null;
-                const modes = switchSettingsView(row.switchSettings)?.indicators ?? [];
-                return { ...readout(row), ...(modes.length > 0 ? { indicators: modes } : {}) };
+                return row ? readout(row) : null;
             },
             async act(installedAppId, deviceId, action, by, setting) {
                 // The same service as the button on the screen: the same four

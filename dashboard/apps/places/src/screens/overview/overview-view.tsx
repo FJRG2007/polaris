@@ -585,8 +585,10 @@ export function summaryTiles(
 
 const ATTENTION_TONES: Record<overview.AttentionReason, kinds.DeviceTone> = {
     jammed: "danger",
+    "tank-full": "danger",
     offline: "danger",
     battery: "warning",
+    filter: "warning",
     "door-open": "warning"
 };
 
