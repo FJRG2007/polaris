@@ -70,6 +70,13 @@ export async function setSceneActiveAction(
     return { problems: result.value };
 }
 
+/** The audit action each change is recorded as, written out so the catalog names each one. */
+const SCENE_CHANGE_AUDIT = {
+    mark: "places.scene.mark",
+    publish: "places.scene.publish",
+    enable: "places.scene.enable"
+} as const;
+
 /** Mark it as a scene, publish it or switch it on; the automations permission is checked host-side. */
 export async function changeSceneCandidateAction(
     id: unknown,
@@ -86,7 +93,7 @@ export async function changeSceneCandidateAction(
     if (result.value) return { refused: result.value };
     await host.auditService.recordAudit({
         actorId: user.id,
-        action: `places.scene.${asked}`,
+        action: SCENE_CHANGE_AUDIT[asked],
         targetType: "placeAutomation",
         targetId: automationId
     });
