@@ -1,12 +1,10 @@
 /**
- * A preview of the Stream 100's screen, shown in a sandboxed frame on the
- * plugin's page in Polaris (docs/device-plugins.md, Views): what the screen is
- * set to show, at its brightness, with the name of what each knob turns. Every
- * control is a declared setting that Polaris draws with its own components
- * around it. The page's `hello` and `settings` messages bring the look, the
- * language and every change.
+ * The Stream 100's view on its page in Polaris (docs/device-plugins.md, Views):
+ * which programs each category and knob takes. Every control of the device is a
+ * declared setting that Polaris draws itself, screen preview included. The
+ * page's `hello` and `settings` messages bring the language and every change.
  *
- * Above the preview, on Windows, a line about Polaris' own WinUSB driver: where
+ * Above that, on Windows, a line about Polaris' own WinUSB driver: where
  * it stands, and why its last setup did not go through (`driver.look`,
  * answered by the desktop app's `plugins/official.ts`). The driver is set up by
  * the app as the plugin's requirement (`requires` in the manifest), by itself:
@@ -35,19 +33,9 @@ const DEFAULTS = {
     display: "mixer",
     brightness: 80
 };
-/** Levels drawn on the screen preview; the real ones are the volumes of what each knob turns. */
-const SAMPLE_LEVELS = [0.7, 0.45, 0.6, 0.85];
 
 const WORDS = {
     en: {
-        screen: "Preview of the Stream 100 screen",
-        screenTitle: "What the device screen shows",
-        caption: "{display}, {brightness}% brightness. Sample volumes: on the device each bar follows its knob.",
-        captionOff: "The screen is off.",
-        knob: "Knob {number}",
-        callNote: "The people in the call show here.",
-        nowPlayingNote: "What is playing shows here.",
-        offNote: "The screen is off.",
         driver: {
             settingUp: "Setting up the Polaris driver for the Stream 100. Windows asks once; choose Yes.",
             repair: "Another driver took the Stream 100. Polaris is putting its own back; Windows asks once.",
@@ -71,7 +59,7 @@ const WORDS = {
         labelSizes: { small: "Small", medium: "Medium", large: "Large" },
         fits: { cover: "Fill the space", contain: "Show it whole" },
         programs: {
-            title: "Programs",
+            title: "Programs by category",
             hint: "Drag a program onto a category, or select it and choose Put here.",
             none: "No programs are running.",
             unavailable: "Running programs show here in the Polaris desktop app.",
@@ -93,14 +81,6 @@ const WORDS = {
         }
     },
     es: {
-        screen: "Vista previa de la pantalla del Stream 100",
-        screenTitle: "Lo que muestra la pantalla del dispositivo",
-        caption: "{display}, brillo al {brightness}%. Volúmenes de ejemplo: en el dispositivo cada barra sigue a su rueda.",
-        captionOff: "La pantalla está apagada.",
-        knob: "Rueda {number}",
-        callNote: "Aquí aparecen las personas de la llamada.",
-        nowPlayingNote: "Aquí aparece lo que suena.",
-        offNote: "La pantalla está apagada.",
         driver: {
             settingUp: "Configurando el driver de Polaris para el Stream 100. Windows pide permiso una vez; elige Sí.",
             repair: "Otro driver se quedó el Stream 100. Polaris está poniendo el suyo; Windows pide permiso una vez.",
@@ -124,7 +104,7 @@ const WORDS = {
         labelSizes: { small: "Pequeño", medium: "Mediano", large: "Grande" },
         fits: { cover: "Llenar el espacio", contain: "Mostrarla entera" },
         programs: {
-            title: "Programas",
+            title: "Programas por categoría",
             hint: "Arrastra un programa a una categoría, o selecciónalo y elige Poner aquí.",
             none: "No hay programas abiertos.",
             unavailable: "Los programas abiertos salen aquí en la app de escritorio Polaris.",
@@ -232,40 +212,6 @@ if (typeof document !== "undefined") {
         sentHeight = height;
         parentWindow.postMessage({ type: "resize", height }, "*");
     };
-
-    function drawScreen(values) {
-        const screen = byId("screen");
-        screen.replaceChildren();
-        screen.setAttribute("aria-label", `${state.words.screen}: ${state.words.displays[values.display]}`);
-        screen.style.opacity = values.display === "off" ? "0.35" : String(0.45 + (values.brightness / 100) * 0.55);
-        if (values.display === "mixer") {
-            KNOBS.forEach((key, index) => {
-                const bar = document.createElement("div");
-                bar.className = "bar";
-                const percent = Math.round(SAMPLE_LEVELS[index] * 100);
-                const value = document.createElement("div");
-                value.className = "value";
-                value.textContent = `${percent}%`;
-                const level = document.createElement("div");
-                level.className = "fill";
-                level.style.height = `${Math.round(SAMPLE_LEVELS[index] * 70)}%`;
-                const knob = document.createElement("div");
-                knob.className = "knob";
-                knob.textContent = fill(state.words.knob, { number: index + 1 });
-                const name = document.createElement("div");
-                name.className = "name";
-                name.textContent = state.words.categories[values[key]];
-                name.title = name.textContent;
-                bar.append(value, level, knob, name);
-                screen.append(bar);
-            });
-            return;
-        }
-        const note = document.createElement("p");
-        note.className = "note";
-        note.textContent = state.words[values.display === "call" ? "callNote" : values.display === "nowPlaying" ? "nowPlayingNote" : "offNote"];
-        screen.append(note);
-    }
 
     /** One call through the page to the app; resolves with its value, or null when it refused or failed. */
     function call(method, params) {
@@ -516,13 +462,9 @@ if (typeof document !== "undefined") {
     }
 
     function draw() {
-        const values = state.values ?? DEFAULTS;
         drawDriver();
         byId("root").setAttribute("aria-busy", state.values === null ? "true" : "false");
-        byId("screen-title").textContent = state.words.screenTitle;
-        drawScreen(values);
         drawPrograms();
-        byId("caption").textContent = values.display === "off" ? state.words.captionOff : fill(state.words.caption, { display: state.words.displays[values.display], brightness: values.brightness });
         resize();
     }
 

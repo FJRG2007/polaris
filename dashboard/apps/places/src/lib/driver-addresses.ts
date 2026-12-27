@@ -29,6 +29,7 @@
 
 import { host } from "@polaris/app-host";
 import * as registry from "./device-connections";
+import { keepNeighbors } from "./integrations/lan-unit";
 import { canonicalMac, mayRediscover } from "./address-follow";
 import { forgetMac, locateMac, macsAt, type OwnLookup } from "./integrations/mac-locate";
 import {
@@ -169,6 +170,9 @@ async function run<T>(
     own: OwnLookup | undefined,
     call: (resolved: Credentials) => Promise<T>
 ): Promise<{ value: T; located: Located[] }> {
+    // Every local driver goes through here: a device that misses broadcast ARP
+    // is reachable before it is dialed.
+    if (registry.deviceConnection(connection)?.reach === "same-network") await keepNeighbors();
     const stored = bare(credentials);
     const ips = followed(connection, credentials);
     const first = await locate(connection, stored, own);

@@ -3,6 +3,10 @@
     "pictureSource": "https://www.hercules.com/en/product/stream-100",
     "releases": [
         {
+            "version": "0.1.51",
+            "notes": "Settings have shorter names, and the sample screen with made-up volumes is gone. Programs by category is folded until you open it."
+        },
+        {
             "version": "0.1.50",
             "notes": "No more line across the screen: the controller now draws only three short marks between the buttons, in the color of what is behind them, and no frame around the bottom of the screen."
         },

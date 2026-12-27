@@ -11,7 +11,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const db = vi.hoisted(() => ({ current: null as ReturnType<typeof createFakeDb> | null }));
 const sent = vi.hoisted(() => ({
     requests: [] as { url: string; init: RequestInit }[],
-    status: 200
+    status: 200,
+    gate: null as null | ((init: RequestInit) => Promise<number>)
 }));
 const notify = vi.hoisted(() => vi.fn(async () => ({ inapp: "sent" })));
 
@@ -38,8 +39,9 @@ vi.mock("@/lib/safe-fetch", () => ({
     readCapped: async (response: Response) => new Uint8Array(await response.arrayBuffer()),
     configuredRequest: async (url: string, init: RequestInit) => {
         sent.requests.push({ url, init });
+        const status = sent.gate ? await sent.gate(init) : sent.status;
         return new Response(JSON.stringify({ ok: true }), {
-            status: sent.status,
+            status,
             headers: { "content-type": "application/json" }
         });
     }
@@ -134,6 +136,7 @@ beforeEach(() => {
     fake().reset();
     sent.requests = [];
     sent.status = 200;
+    sent.gate = null;
     notify.mockClear();
     engine.resumeClaiming();
 });
@@ -399,5 +402,134 @@ describe("the outbox and the clock", () => {
         expect(triggers.hookToken("a1", "w1", 0)).toBe(one);
         expect(triggers.hookToken("a1", "w1", 1)).not.toBe(one);
         expect(triggers.hookHash(one)).toMatch(/^[0-9a-f]{64}$/);
+    });
+});
+
+describe("independent branches", () => {
+    /** A graph wired by hand: `wires` are [from, to] pairs, "t1" the trigger. */
+    async function seedGraph(nodes: core.GraphNode[], wires: [string, string][]) {
+        const graph = core.automationGraphSchema.parse({
+            nodes: [node("t1", "core.manual"), ...nodes],
+            edges: wires.map(([from, to]) => ({
+                from: { node: from, port: "next" },
+                to: { node: to }
+            }))
+        });
+        const row = await fake().prisma.automation.create({
+            data: { name: "P", draft: graph, enabled: true, runAsId: "u1", userId: "u1" }
+        });
+        const version = await fake().prisma.automationVersion.create({
+            data: { automationId: row.id, number: 1, graph }
+        });
+        return { automationId: row.id as string, versionId: version.id as string };
+    }
+
+    /** Every request stays open until released, keyed by the node that sent it. */
+    function holdRequests() {
+        const open = new Map<string, (status?: number) => void>();
+        sent.gate = (init) =>
+            new Promise<number>((resolve) => {
+                const key = new Headers(init.headers).get("idempotency-key")!.split(":")[1]!;
+                open.set(key, (status = 200) => resolve(status));
+            });
+        return open;
+    }
+
+    const fanOut: [string, string][] = [
+        ["t1", "a"],
+        ["t1", "b"]
+    ];
+
+    it("runs both branches at once and holds the Join until both are in", async () => {
+        const open = holdRequests();
+        const seeded = await seedGraph(
+            [http("a"), http("b"), node("j", "core.join", {}), say("after")],
+            [...fanOut, ["a", "j"], ["b", "j"], ["j", "after"]]
+        );
+        const started = await fire(seeded, "k1");
+        const going = engine.advanceRun(started!.id);
+        await vi.waitFor(() => expect(open.size).toBe(2));
+        expect(step(started!.id, "a")!.status).toBe("running");
+        expect(step(started!.id, "b")!.status).toBe("running");
+        open.get("b")!();
+        await vi.waitFor(() => expect(step(started!.id, "b")!.status).toBe("ok"));
+        expect(step(started!.id, "j")!.status).toBe("ready");
+        open.get("a")!();
+        await going;
+        expect(run(started!.id)).toMatchObject({ status: "succeeded", stepCount: 4 });
+        expect(step(started!.id, "j")!.output).toMatchObject({ arrived: ["a", "b"], missing: [] });
+        expect(steps(started!.id).filter((row) => row.nodeId === "after")).toHaveLength(1);
+    });
+
+    it("still runs a chain one step after another", async () => {
+        const open = holdRequests();
+        const seeded = await seedGraph(
+            [http("a"), http("b")],
+            [
+                ["t1", "a"],
+                ["a", "b"]
+            ]
+        );
+        const started = await fire(seeded, "k1");
+        const going = engine.advanceRun(started!.id);
+        await vi.waitFor(() => expect(open.size).toBe(1));
+        expect(step(started!.id, "b")).toBeUndefined();
+        open.get("a")!();
+        await vi.waitFor(() => expect(open.size).toBe(2));
+        open.get("b")!();
+        await going;
+        expect(run(started!.id).status).toBe("succeeded");
+    });
+
+    it("never starts more steps than the run's step limit has room for", async () => {
+        const seeded = await seedGraph([http("a"), http("b")], fanOut);
+        const started = await fire(seeded, "k1");
+        run(started!.id).stepCount = core.AUTOMATION_LIMITS.stepsPerRun - 1;
+        await engine.advanceRun(started!.id);
+        expect(sent.requests).toHaveLength(1);
+        expect(run(started!.id)).toMatchObject({ status: "failed", error: "tooManySteps" });
+    });
+
+    it("ends the run only once a failed step's sibling is done, and runs nothing after it", async () => {
+        const open = holdRequests();
+        const seeded = await seedGraph(
+            [http("a"), http("b"), say("after")],
+            [...fanOut, ["b", "after"]]
+        );
+        const started = await fire(seeded, "k1");
+        const going = engine.advanceRun(started!.id);
+        await vi.waitFor(() => expect(open.size).toBe(2));
+        open.get("a")!(500);
+        await vi.waitFor(() => expect(step(started!.id, "a")!.status).toBe("failed"));
+        expect(run(started!.id).status).toBe("running");
+        open.get("b")!();
+        await going;
+        expect(run(started!.id)).toMatchObject({ status: "failed", error: "httpStatus:500" });
+        expect(step(started!.id, "b")!.status).toBe("ok");
+        expect(step(started!.id, "after")!.status).toBe("skipped");
+    });
+
+    it("recovers every step a dead process left running", async () => {
+        const seeded = await seedGraph([http("a"), http("b")], fanOut);
+        const started = await fire(seeded, "k1");
+        for (const id of ["a", "b"]) step(started!.id, id)!.status = "running";
+        Object.assign(run(started!.id), {
+            lockedUntil: new Date(Date.now() - 1000),
+            lockToken: "dead"
+        });
+        await engine.advanceRun(started!.id);
+        expect(sent.requests).toHaveLength(0);
+        expect(step(started!.id, "a")!.status).toBe("interrupted");
+        expect(step(started!.id, "b")!.status).toBe("interrupted");
+        expect(run(started!.id)).toMatchObject({ status: "failed", error: "interrupted" });
+    });
+
+    it("does not report success when a process died between a failure and ending the run", async () => {
+        const seeded = await seedGraph([http("a"), http("b")], fanOut);
+        const started = await fire(seeded, "k1");
+        Object.assign(step(started!.id, "a")!, { status: "failed", error: "httpStatus:500" });
+        await engine.advanceRun(started!.id);
+        expect(sent.requests).toHaveLength(0);
+        expect(run(started!.id)).toMatchObject({ status: "failed", error: "httpStatus:500" });
     });
 });

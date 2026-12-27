@@ -24,6 +24,7 @@ export function pluginNavOf(manifest: PluginManifest, installed: Pick<InstalledP
     return {
         name: manifest.name,
         groups,
+        device: manifest.groups.some((group) => group.look !== "rows"),
         profiles: offers.profiles && Boolean(installed.profiles),
         actions: offers.actions && manifest.settings.some((setting) => setting.kind === "action"),
         transfer: manifest.settings.length > 0,

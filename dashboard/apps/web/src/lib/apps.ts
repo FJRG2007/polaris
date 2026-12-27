@@ -3684,6 +3684,8 @@ export interface PluginNav {
         readonly label: string;
         readonly look: "rows" | "dials" | "buttons";
     }[];
+    /** Its settings are edited on a drawing of the device, so the rail lists no groups. */
+    readonly device?: boolean;
     readonly profiles: boolean;
     readonly actions: boolean;
     readonly transfer: boolean;
@@ -3735,7 +3737,7 @@ export function pluginSubapp(id: string, nav: PluginNav | null): AppSubapp {
         keywords: string[]
     ): AppSection => ({ label, href, icon, keywords, desktopOnly: true });
     const sections: AppSection[] = [
-        screen("General", pluginHref(id), LayoutDashboard, [
+        screen(nav?.device ? "Device" : "General", pluginHref(id), LayoutDashboard, [
             "overview",
             "status",
             "enable",
@@ -3780,7 +3782,7 @@ export function pluginSubapp(id: string, nav: PluginNav | null): AppSubapp {
             "export",
             "backup"
         ]),
-        ...(nav?.groups ?? []).map((group) => ({
+        ...(nav?.device ? [] : (nav?.groups ?? [])).map((group) => ({
             ...screen(
                 group.label,
                 pluginGroupHref(id, group.key),
