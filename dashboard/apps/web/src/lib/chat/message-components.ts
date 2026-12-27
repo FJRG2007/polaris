@@ -97,7 +97,7 @@ export const formFieldSchema = z.object({
 export const WIFI_CARD_SECURITY = ["wpa2", "wpa2wpa3", "wpa3", "open"] as const;
 
 /** A Wi-Fi network as it was sent: also what a sealed message carries inside its seal. */
-export const wifiCardSchema = z.object({
+const wifiCardFields = z.object({
     ssid: z.string().min(1).max(64),
     security: z.enum(WIFI_CARD_SECURITY),
     /** Empty only for an open network. */
@@ -114,9 +114,12 @@ export const wifiCardSchema = z.object({
         })
         .optional()
 });
+const hasItsPassword = (card: { security: string; password: string }) => card.security === "open" || card.password !== "";
+const NO_PASSWORD = { path: ["password"], message: "only an open network has no password" };
+export const wifiCardSchema = wifiCardFields.refine(hasItsPassword, NO_PASSWORD);
 export type WifiCardContent = z.infer<typeof wifiCardSchema>;
 
-export const messageComponentSchema = z.discriminatedUnion("type", [
+const componentShapes = z.discriminatedUnion("type", [
     /**
      * A Wi-Fi network somebody sent: its name, security and password as they
      * were when it was sent. Drawn as a card with the join QR; nothing to press,
@@ -124,7 +127,7 @@ export const messageComponentSchema = z.discriminatedUnion("type", [
      * shown. It lives and dies with its message (a deleted or expired message
      * draws no components).
      */
-    wifiCardSchema.extend({ type: z.literal("wifi") }),
+    wifiCardFields.extend({ type: z.literal("wifi") }),
     z.object({ type: z.literal("link"), label, href: internalPath, icon, disabled }),
     z.object({
         type: z.literal("button"),
@@ -163,6 +166,10 @@ export const messageComponentSchema = z.discriminatedUnion("type", [
         disabled
     })
 ]);
+
+export const messageComponentSchema = componentShapes.superRefine((component, ctx) => {
+    if (component.type === "wifi" && !hasItsPassword(component)) ctx.addIssue({ code: z.ZodIssueCode.custom, ...NO_PASSWORD });
+});
 
 /** What a well-formed select also needs, which the shape alone cannot say. */
 function selectProblem(component: MessageComponent): string | null {
