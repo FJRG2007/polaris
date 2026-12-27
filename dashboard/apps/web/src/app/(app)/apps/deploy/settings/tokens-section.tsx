@@ -161,7 +161,7 @@ export function TokensSection({ projectId, canManage }: { projectId: string; can
                                         </p>
                                     </div>
                                     {removal.isRemoving(token.id) && (
-                                        <span className="ms-auto text-xs text-muted-foreground">
+                                        <span className={cn("ms-auto text-muted-foreground", settingType.small)}>
                                             {tCommon("optimistic.deleting")}
                                         </span>
                                     )}
