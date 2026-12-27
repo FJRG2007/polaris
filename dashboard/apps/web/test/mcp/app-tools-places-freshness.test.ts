@@ -133,6 +133,25 @@ describe("places_devices", () => {
         });
     });
 
+    it("says which switches have a backlight, so an automation can dim it", async () => {
+        const settings = {
+            powerOn: null,
+            indicator: "on",
+            indicators: ["off", "on"],
+            childLock: null,
+            countdown: null
+        };
+        mocks.listDevices.mockResolvedValue([
+            device(DOOR, "switch", { switchSettings: settings }),
+            device(LAMP, "light")
+        ]);
+        const result = await call("places_devices", {}, ["places.read"]);
+        const [lit, lamp] = result.content[0]!.text.split("\n");
+        expect(lit).toContain("has a backlight (automation steps: backlight-on, backlight-off)");
+        expect(lamp).not.toContain("backlight");
+        expect(result.structuredContent.devices[0]).toMatchObject({ backlight: true });
+    });
+
     it("says there is no door sensor rather than leaving it out", async () => {
         mocks.listDevices.mockResolvedValue([device(DOOR, "lock")]);
         const result = await call("places_devices", {}, ["places.read"]);
