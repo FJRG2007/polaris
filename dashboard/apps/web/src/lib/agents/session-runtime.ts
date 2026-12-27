@@ -1667,7 +1667,7 @@ const ATTACHMENTS_TIMEOUT_MS = 2 * 60 * 1000;
 const PROMPT_TIMEOUT_MS = 3 * 60 * 1000;
 
 /** `work`, or a rejection naming `step` once `ms` has passed. The work itself is
- *  not cancelled: there is no way to take a command back from the machine. */
+ *  not canceled: there is no way to take a command back from the machine. */
 function within<T>(work: Promise<T>, ms: number, step: string): Promise<T> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<never>((_, reject) => {
