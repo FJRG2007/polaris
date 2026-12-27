@@ -129,6 +129,7 @@ import {
 } from "./editor-state";
 import { AssistPrepare, PolarAssist, PolarAutomationMenu } from "../polar-assist";
 import { usePolarChanges } from "@/lib/polar/tool-changes";
+import { usePolarContext } from "@/components/polar/polar-state";
 
 /** The list it belongs in: narrowed to the app and the thing of it that made it. */
 function listHref(detail: Pick<AutomationDetail, "origin" | "originRef"> | undefined): string {
@@ -276,6 +277,8 @@ function Loaded({
     const [name, setName] = useState(detail.name);
     const [naming, setNaming] = useState<string | null>(null);
     useEffect(() => setName(detail.name), [detail.name]);
+    // Polar knows which automation this is without it being written in the chat.
+    usePolarContext({ record: { kind: "automation", id: detail.id, name: detail.name } });
 
     /** Saves a new name at once, shown before the answer and put back when it is refused. */
     const rename = async (next: string): Promise<void> => {

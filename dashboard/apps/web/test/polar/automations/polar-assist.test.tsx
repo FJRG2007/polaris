@@ -16,6 +16,8 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/components/polar/polar-reach", () => ({
     usePolarReach: () => (polar.missing ? null : polar)
 }));
+const screenContext = vi.hoisted(() => vi.fn());
+vi.mock("@/components/polar/polar-state", () => ({ usePolarContext: screenContext }));
 
 const { PolarAssist, PolarAutomationMenu, assistEdgeOf } =
     await import("@/app/(app)/automations/polar-assist");
@@ -26,6 +28,7 @@ const AUTOMATION = "11111111-1111-4111-8111-111111111111";
 afterEach(() => {
     cleanup();
     polar.ask.mockReset();
+    screenContext.mockReset();
 });
 
 function draw(edge: string | null = null) {
@@ -62,10 +65,15 @@ describe("Build with Polar", () => {
         const [quote, draft, send] = polar.ask.mock.calls[0]!;
         expect(quote).toBe("");
         expect(send).toBe(true);
-        expect(draft).toContain(AUTOMATION);
-        expect(draft).toContain("start");
-        expect(draft).toContain("tell");
+        // The chat shows the person's words; which automation and connection
+        // travel as the page's context, out of sight.
+        expect(draft).not.toContain(AUTOMATION);
+        expect(draft).not.toContain("start");
         expect(draft).toContain("wait five minutes");
+        expect(screenContext).toHaveBeenCalledWith({
+            record: { kind: "automation", id: AUTOMATION },
+            selection: ["insert on connection start (next) -> tell"]
+        });
     });
 
     it("asks for a draft on the chosen shelf, once, even for words copied from an earlier ask", async () => {
@@ -143,8 +151,8 @@ describe("Polar on an automation", () => {
     });
 
     it.each([
-        ["Improve it", "improve"],
-        ["Fix what went wrong", "recent runs"]
+        ["Improve it", "Improve this automation"],
+        ["Fix what went wrong", "Find and fix what is wrong"]
     ])("%s asks Polar about this automation, sent at once", async (item, words) => {
         menu();
         const trigger = screen.getByRole("button", { name: "Ask Polar about this automation" });
@@ -154,7 +162,7 @@ describe("Polar on an automation", () => {
         const [quote, draft, send] = polar.ask.mock.calls[0]!;
         expect(quote).toBe("");
         expect(send).toBe(true);
-        expect(draft).toContain(AUTOMATION);
-        expect(draft).toContain(words);
+        expect(draft).not.toContain(AUTOMATION);
+        expect(draft).toBe(words);
     });
 });

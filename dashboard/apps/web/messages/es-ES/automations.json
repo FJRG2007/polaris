@@ -1286,15 +1286,15 @@
         "send": "Preguntar",
         "cancel": "Cancelar",
         "shelfPersonal": "mi espacio",
-        "shelfOrg": "la organización {name} ({id})",
+        "shelfOrg": "la organización {name}",
         "draftCreate": "Crea una automatización en {shelf}, como borrador: {words}",
-        "draftNodes": "Añade a la automatización {id}: {words}",
-        "draftNodesAt": "Añade pasos a la automatización {id}, en la conexión {from} ({port}) a {to}: {words}",
+        "draftNodes": "Añade pasos: {words}",
+        "draftNodesAt": "Añade pasos aquí: {words}",
         "menu": "Preguntar a Polar por la automatización",
         "improve": "Mejorarla",
         "fix": "Arreglar lo que falló",
-        "draftImprove": "Revisa la automatización {id} y mejórala como borrador: pasos que pueden ser más simples, fallos sin gestionar, disparadores que saltan más de lo necesario. Apruebo cada cambio.",
-        "draftFix": "La automatización {id} falla o no hace lo que debería. Lee sus ejecuciones recientes, encuentra la causa y arréglala como borrador. Apruebo cada cambio."
+        "draftImprove": "Mejora la automatización",
+        "draftFix": "Arregla lo que falla"
     },
     "webhook": {
         "methods": "Métodos",
