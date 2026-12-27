@@ -17,6 +17,7 @@
 import { join } from "node:path";
 import * as keys from "./support/keys";
 import * as session from "./support/session";
+import { prisma } from "@polaris/db";
 import { pipeline } from "node:stream/promises";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chromium, type BrowserContext, type Page } from "playwright";
@@ -114,6 +115,16 @@ describe.skipIf(!ON)("a multi-GB file in encrypted Drive, from a browser", () =>
         });
         await context.tracing.start({ screenshots: true, snapshots: false });
         const page: Page = await session.signInOn(context.pages()[0] ?? (await context.newPage()), "tom");
+
+        // Tom has no conversation, and the account key is made when chat opens: without
+        // it the security page has no recovery kit to offer.
+        await page.goto("/chat");
+        await expect
+            .poll(async () => (await prisma.chatAccountKey.findUnique({ where: { userId: seed.users.tom }, select: { akVersion: true } })) !== null, {
+                timeout: 60_000,
+                message: "Tom's account key made on opening chat"
+            })
+            .toBe(true);
 
         // Encryption on: the recovery kit first, then the Drive key, then the switch.
         await keys.createRecoveryKit(page);
