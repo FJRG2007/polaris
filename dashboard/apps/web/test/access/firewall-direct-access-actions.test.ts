@@ -28,6 +28,10 @@ vi.mock("@/lib/session", () => ({
 }));
 vi.mock("@/lib/i18n/request", () => ({ getTranslations: async () => (key: string) => key }));
 vi.mock("@/lib/waf-intel-service", () => ({}));
+vi.mock("@/lib/setting-store", () => ({
+    getSetting: async () => null,
+    swapSetting: async () => true
+}));
 const recordAudit = vi.fn(async () => undefined);
 vi.mock("@/lib/audit-service", () => ({ recordAudit }));
 vi.mock("@/lib/deploy-service", () => ({ syncAppRoutes: async () => undefined }));

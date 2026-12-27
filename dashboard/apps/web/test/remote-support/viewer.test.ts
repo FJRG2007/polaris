@@ -55,7 +55,18 @@ async function joined(hostSecret = code.secret) {
             video: (chunk) => videos.push(chunk.data.length)
         }
     });
-    const tick = () => new Promise((resolve) => setTimeout(resolve, 30));
+    // Waits until the session stops reacting: the handshake's key work takes far
+    // longer than one fixed pause on a loaded CI runner.
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 30));
+    const tick = async () => {
+        let seen = -1;
+        for (let quiet = 0, round = 0; quiet < 2 && round < 100; round++) {
+            await pause();
+            const now = sent.length + phases.length + videos.length + control.length;
+            quiet = now === seen ? quiet + 1 : 0;
+            seen = now;
+        }
+    };
     const say = async (data: string | Uint8Array) => {
         socket.onmessage?.({
             data: typeof data === "string" ? data : data.slice().buffer

@@ -77,8 +77,14 @@ import { hostUi } from "@polaris/app-host/client";
 const { RelativeTime } = hostUi.relativeTime;
 
 export const GRID_CLASS = "grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5";
+/** The same cards, smaller, where a screen shows a few of them among other
+ *  things: a room on a place's Overview. Sized to the panel it sits in rather
+ *  than the window, so a narrow column still fits two. */
+export const COMPACT_GRID_CLASS = "grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-2";
 const CARD_CLASS =
     "relative flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-card p-3";
+const COMPACT_CARD_CLASS =
+    "relative flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-card p-2.5";
 /** The name's own press area, stretched over the whole card. */
 const STRETCH = "after:absolute after:inset-0 after:rounded-2xl";
 /** What is read rather than pressed sits above that area, so its own `title`
@@ -107,19 +113,24 @@ interface CardProps {
     placeId: string;
     rooms: readonly RoomView[] | null;
     favorite: boolean;
-    onFavorite: (keys: readonly string[], favorite: boolean) => void;
+    /** Absent where favorites are not kept: the menu then does not offer them. */
+    onFavorite?: (keys: readonly string[], favorite: boolean) => void;
     onAssign: (entry: ListEntry, roomId: string | null) => void;
     /** Moving this card among those on screen; absent where the screen is not one
      *  the reader arranges, such as a search. */
     reorder?: CardReorder;
+    /** The smaller card, for a screen that shows a few among other things. */
+    compact?: boolean;
 }
 
 export interface CardReorder {
     move: (key: string, delta: -1 | 1) => void;
     drop: (from: string, to: string) => void;
+    /** Where one screen has several grids, the one this card stays in. */
+    group?: string;
 }
 
-/** The group every card of the grid is reordered in. */
+/** The group the cards of a screen with one grid are reordered in. */
 const CARD_GROUP = "device-cards";
 
 interface DeviceCardProps extends CardProps {
@@ -146,7 +157,7 @@ function sameCard(before: DeviceCardProps, after: DeviceCardProps): boolean {
 }
 
 export const DeviceCard = memo(function DeviceCard(props: DeviceCardProps) {
-    const { entries, canControl, canManage, placeId, rooms, favorite, busy } = props;
+    const { entries, canControl, canManage, placeId, rooms, favorite, busy, compact } = props;
     const { onOpen, onAct, onAssign, onFavorite, reorder, picked } = props;
     const t = usePlacesT();
     const devices = entries.map((entry) => entry.device);
@@ -175,18 +186,21 @@ export const DeviceCard = memo(function DeviceCard(props: DeviceCardProps) {
                   }))
                 : [{ id: device.id, label: t("devicesView.open"), run: () => onOpen(device) }],
         favorite,
-        toggleFavorite: () =>
-            onFavorite(
-                entries.map((item) => item.key),
-                !favorite
-            ),
+        toggleFavorite: onFavorite
+            ? () =>
+                  onFavorite(
+                      entries.map((item) => item.key),
+                      !favorite
+                  )
+            : null,
         rooms: canManage ? (rooms ?? []) : null,
         roomId: device.roomId ?? null,
         assign: (roomId) => entries.forEach((item) => onAssign(item, roomId)),
         automation: canManage ? list.automationHref(entry, placeId) : null
     };
     const details = [
-        device.zone,
+        // A compact card sits inside its room's card, which already names the room.
+        compact ? null : device.zone,
         device.model,
         device.doorState === "none" ? null : kinds.doorText(device.doorState, t)
     ]
@@ -212,10 +226,11 @@ export const DeviceCard = memo(function DeviceCard(props: DeviceCardProps) {
             cardKey={entry.key}
             name={title}
             reorder={reorder}
+            compact={compact}
             onOpen={() => onOpen(device)}
             className={dimmed ? "text-muted-foreground" : "text-foreground"}
         >
-            <DeviceIcon kind={device.kind} className="size-6" />
+            <DeviceIcon kind={device.kind} className={compact ? "size-5" : "size-6"} />
         </CardIcon>
     );
     const master = multi ? (
@@ -263,7 +278,14 @@ export const DeviceCard = memo(function DeviceCard(props: DeviceCardProps) {
     ) : null;
 
     return (
-        <CardShell actions={actions} wide={multi || controls} cardKey={entry.key} picked={picked}>
+        <CardShell
+            actions={actions}
+            wide={multi || controls}
+            compact={compact}
+            cardKey={entry.key}
+            group={reorder?.group}
+            picked={picked}
+        >
             {multi ? (
                 <div className="flex min-w-0 items-center gap-3">
                     {icon}
@@ -500,7 +522,7 @@ export function HardwareCard({
         name: hardware.name,
         opens: [{ id: hardware.id, label: t("devicesView.open"), run: open }],
         favorite,
-        toggleFavorite: () => onFavorite([entry.key], !favorite),
+        toggleFavorite: onFavorite ? () => onFavorite([entry.key], !favorite) : null,
         rooms: hardware.canArrange ? (rooms ?? []) : null,
         roomId: hardware.roomId,
         assign: (roomId) => onAssign(entry, roomId),
@@ -552,7 +574,8 @@ interface CardActions {
     readonly name: string;
     readonly opens: readonly { id: string; label: string; run: () => void }[];
     readonly favorite: boolean;
-    readonly toggleFavorite: () => void;
+    /** Null where favorites are not kept here. */
+    readonly toggleFavorite: (() => void) | null;
     /** The rooms it can be moved to; null where this reader may not move it. */
     readonly rooms: readonly RoomView[] | null;
     readonly roomId: string | null;
@@ -619,10 +642,12 @@ function CardMenuItems({ actions, parts }: { actions: CardActions; parts: MenuPa
                     </span>
                 </Item>
             ))}
-            <Item onSelect={actions.toggleFavorite}>
-                <Star className={cn("size-4 shrink-0", actions.favorite && "fill-current")} />
-                {actions.favorite ? t("deviceCards.removeFavorite") : t("deviceCards.addFavorite")}
-            </Item>
+            {actions.toggleFavorite && (
+                <Item onSelect={actions.toggleFavorite}>
+                    <Star className={cn("size-4 shrink-0", actions.favorite && "fill-current")} />
+                    {actions.favorite ? t("deviceCards.removeFavorite") : t("deviceCards.addFavorite")}
+                </Item>
+            )}
             {actions.rooms !== null || actions.automation !== null ? <Separator /> : null}
             {actions.rooms !== null && (
                 <Sub>
@@ -676,6 +701,7 @@ function CardIcon({
     cardKey,
     name,
     reorder,
+    compact,
     onOpen,
     className,
     children
@@ -683,19 +709,20 @@ function CardIcon({
     cardKey: string;
     name: string;
     reorder: CardReorder | undefined;
+    compact?: boolean;
     onOpen: () => void;
     className?: string;
     children: ReactNode;
 }) {
     const t = usePlacesT();
-    const box = cn("size-11 shrink-0 rounded-xl bg-muted", className);
+    const box = cn(compact ? "size-9" : "size-11", "shrink-0 rounded-xl bg-muted", className);
     if (!reorder)
         return (
             <span className={cn("inline-flex items-center justify-center", box)}>{children}</span>
         );
     return (
         <ReorderHandle
-            group={CARD_GROUP}
+            group={reorder.group ?? CARD_GROUP}
             id={cardKey}
             label={t("quickActions.reorder", { name })}
             onMove={(delta) => reorder.move(cardKey, delta)}
@@ -712,13 +739,17 @@ function CardIcon({
 function CardShell({
     actions,
     wide,
+    compact,
     cardKey,
+    group = CARD_GROUP,
     picked,
     children
 }: {
     actions: CardActions;
     wide: boolean;
+    compact?: boolean;
     cardKey: string;
+    group?: string;
     picked?: boolean;
     children: ReactNode;
 }) {
@@ -726,9 +757,9 @@ function CardShell({
         <ContextMenu>
             <ContextMenuTrigger asChild>
                 <li
-                    {...reorderItem(CARD_GROUP, cardKey)}
+                    {...reorderItem(group, cardKey)}
                     className={cn(
-                        CARD_CLASS,
+                        compact ? COMPACT_CARD_CLASS : CARD_CLASS,
                         REORDER_ITEM_CLASS,
                         wide && "col-span-2",
                         picked && "ring-2 ring-primary"

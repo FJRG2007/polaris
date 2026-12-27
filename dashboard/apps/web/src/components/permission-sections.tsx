@@ -18,7 +18,7 @@
 
 import { Badge, Button, Checkbox, Input, SegmentedControl, cn } from "@polaris/ui";
 import { ChevronRight, Search } from "lucide-react";
-import { useTranslations } from "@/components/i18n/i18n-provider";
+import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import {
     filterSections,
@@ -26,6 +26,7 @@ import {
     openSections,
     parseChosen,
     partlyHeld,
+    sortSections,
     type Section,
     type SectionItem
 } from "@/lib/permission-sections";
@@ -35,7 +36,7 @@ import { PolarisAppIcon } from "@/components/polaris-app-icon";
 const STORAGE_PREFIX = "polaris.permissionSections.";
 
 export function PermissionSections<T extends SectionItem>({
-    sections,
+    sections: given,
     renderItems,
     summary,
     startOpen,
@@ -63,6 +64,8 @@ export function PermissionSections<T extends SectionItem>({
     storageKey?: string;
 }) {
     const tc = useTranslations("common");
+    const locale = useLocale();
+    const sections = useMemo(() => sortSections(given, locale), [given, locale]);
     const baseId = useId();
     const [query, setQuery] = useState("");
     const [chosen, setChosen] = useState<Record<string, boolean>>({});

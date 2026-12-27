@@ -54,11 +54,18 @@ function reasonOf(detail: string | null, fallback: string): string {
 }
 
 /**
+ * One import shared by every notice: steps of a run send at the same time, and
+ * Vitest hands the unmocked module to concurrent dynamic imports of a mock.
+ */
+let dispatchModule: Promise<typeof import("@/lib/notifications/dispatch")> | undefined;
+const loadDispatch = () => (dispatchModule ??= import("@/lib/notifications/dispatch"));
+
+/**
  * Deliver one automation message. Throws `StepError("noticeNotDelivered")`,
  * carrying what was missed, when no channel took it.
  */
 export async function deliverAutomationNotice(notice: AutomationNotice): Promise<NoticeResult> {
-    const dispatch = await import("@/lib/notifications/dispatch");
+    const dispatch = await loadDispatch();
     const delivery = notice.delivery ?? core.DEFAULT_NOTICE_DELIVERY;
     const input = {
         userId: notice.userId,
