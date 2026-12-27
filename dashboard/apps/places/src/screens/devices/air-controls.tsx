@@ -354,7 +354,7 @@ export function AirControls({
                                         <div
                                             className={cn(
                                                 "h-full rounded-full",
-                                                air.tankFull ? "bg-destructive" : "bg-primary"
+                                                air.tankFull ? "bg-danger" : "bg-primary"
                                             )}
                                             style={{ width: `${Math.min(100, Math.max(0, air.readings.tank ?? 0))}%` }}
                                         />
