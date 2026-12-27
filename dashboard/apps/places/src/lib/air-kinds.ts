@@ -110,8 +110,10 @@ export type FilterState = (typeof FILTER_STATES)[number];
 
 /** What a unit measures about the room. Each is optional: a humidifier has no
  *  particle sensor, and an old purifier no thermometer. `gas` is the level of
- *  gases and odors (VOCs) the units with a gas sensor report, 1 to 4. */
-export const AIR_MEASURES = ["pm25", "allergen", "gas", "humidity", "temperature"] as const;
+ *  gases and odors (VOCs) the units with a gas sensor report, 1 to 4. `tank`
+ *  is how full a dehumidifier's water tank is, in percent, on a unit that
+ *  reports a level (Midea's A1 does); one that only says "full" has `tankFull`. */
+export const AIR_MEASURES = ["pm25", "allergen", "gas", "humidity", "temperature", "tank"] as const;
 export type AirMeasure = (typeof AIR_MEASURES)[number];
 
 /** The units each measure is in, as a person writes them. The allergen index
@@ -121,7 +123,8 @@ export const MEASURE_UNITS: Readonly<Record<AirMeasure, string>> = {
     allergen: "",
     gas: "",
     humidity: "%",
-    temperature: "°C"
+    temperature: "°C",
+    tank: "%"
 };
 
 const percent = z.number().finite().min(0).max(100);
@@ -174,7 +177,8 @@ export const airSettingsSchema = z.object({
         allergen: z.number().finite().min(0).max(100).optional(),
         gas: z.number().finite().min(0).max(100).optional(),
         humidity: percent.optional(),
-        temperature: z.number().finite().min(-50).max(100).optional()
+        temperature: z.number().finite().min(-50).max(100).optional(),
+        tank: percent.optional()
     }),
     filters: z.array(filterSchema).max(MAX_FILTERS),
     /** A dehumidifier whose water tank is full, which stops it until it is

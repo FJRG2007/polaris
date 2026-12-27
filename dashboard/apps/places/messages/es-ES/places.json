@@ -2057,7 +2057,8 @@
                 "allergen": "Índice alérgenos",
                 "gas": "Nivel de gas",
                 "humidity": "Humedad",
-                "temperature": "Temperatura"
+                "temperature": "Temperatura",
+                "tank": "Agua en el depósito"
             },
             "quality": {
                 "good": "Buena",
@@ -2443,6 +2444,8 @@
             "unknown": "Aún no ha dicho qué admite. Lo hará en cuanto responda a una comprobación."
         },
         "air": {
+            "tankOnlyFull": "El depósito de agua está lleno. Este equipo solo indica si está lleno, no cuánta agua tiene.",
+            "tankOnlyNotFull": "El depósito de agua no está lleno. Este equipo solo indica si está lleno, no cuánta agua tiene.",
             "unknown": "Aún no ha dicho qué admite. Lo hará en cuanto responda a una comprobación.",
             "mode": "Modo",
             "noMode": "Sin modo",
@@ -3996,6 +3999,7 @@
             "power": "Potencia",
             "energy": "Energía",
             "co2": "CO2",
+            "tank": "Depósito",
             "reading": "Lectura"
         },
         "stats": {

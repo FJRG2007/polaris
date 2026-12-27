@@ -2057,7 +2057,8 @@
                 "allergen": "Allergen index",
                 "gas": "Gas level",
                 "humidity": "Humidity",
-                "temperature": "Temperature"
+                "temperature": "Temperature",
+                "tank": "Water in the tank"
             },
             "quality": {
                 "good": "Good",
@@ -2443,6 +2444,8 @@
             "unknown": "It has not said what it can be set to yet. It will once it answers a check."
         },
         "air": {
+            "tankOnlyFull": "The water tank is full. This unit says only whether it is full, not how much water it holds.",
+            "tankOnlyNotFull": "The water tank is not full. This unit says only whether it is full, not how much water it holds.",
             "unknown": "It has not said what it can be set to yet. It will once it answers a check.",
             "mode": "Mode",
             "noMode": "No preset",
@@ -3996,6 +3999,7 @@
             "power": "Power",
             "energy": "Energy",
             "co2": "CO2",
+            "tank": "Water tank",
             "reading": "Reading"
         },
         "stats": {
