@@ -36,7 +36,7 @@
 
 import * as auto from "./automation-kinds";
 import type { NoticeDelivery } from "@polaris/core";
-import type { DeviceAction, DeviceCommand } from "./device-kinds";
+import type { DeviceAction, DeviceCommand, IndicatorMode } from "./device-kinds";
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
     durationSeconds,
@@ -239,10 +239,10 @@ export interface DeviceReadout {
     readonly filter?: string;
     readonly figures?: Readonly<Record<string, string>>;
     readonly online: boolean;
-    /** The backlight modes a switch has; absent for none. */
-    readonly indicators?: readonly string[];
     /** Its battery as `batteryWord` reads it (low, ok), or absent for none. */
     readonly battery?: string;
+    /** A switch's or socket's indicator modes, or absent for none. */
+    readonly indicators?: readonly IndicatorMode[];
 }
 
 export interface AutomationStore {
@@ -1661,23 +1661,22 @@ export function createEngine(ports: EnginePorts) {
             action = forced;
         } else if (step.do === auto.MIRROR) {
             return { outcome: "failed", code: "failed" };
-        } else if (step.do === auto.BACKLIGHT_ON || step.do === auto.BACKLIGHT_OFF) {
-            const device = await ports.devices.read(automation.installedAppId, deviceId);
-            if (!device) return { outcome: "failed", code: "deviceGone" };
-            // A backlight that only shows a state is "on" as showing it.
-            const on = device.indicators?.includes("on") ? "on" : "status";
-            action = "set-option";
-            setting = {
-                action,
-                setting: "indicator",
-                value: step.do === auto.BACKLIGHT_ON ? on : "off"
-            };
         } else if (step.do === auto.TOGGLE) {
             const device = await ports.devices.read(automation.installedAppId, deviceId);
             if (!device) return { outcome: "failed", code: "deviceGone" };
             if (device.state !== "on" && device.state !== "off")
                 return { outcome: "failed", code: "toggleUnknown" };
             action = device.state === "on" ? "turn-off" : "turn-on";
+        } else if (step.do === auto.BACKLIGHT_ON || step.do === auto.BACKLIGHT_OFF) {
+            const device = await ports.devices.read(automation.installedAppId, deviceId);
+            if (!device) return { outcome: "failed", code: "deviceGone" };
+            action = "set-option";
+            // A unit with no backlight is refused by the device service, in its words.
+            setting = {
+                action,
+                setting: "indicator",
+                value: auto.backlightMode(step.do, device.indicators ?? [])
+            };
         } else {
             action = step.do;
         }

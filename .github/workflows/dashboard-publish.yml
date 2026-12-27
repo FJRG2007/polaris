@@ -40,6 +40,7 @@ on:
       - "dashboard/docker/**"
       - "dashboard/resources/**"
       - "dashboard/mdns/**"
+      - "dashboard/postgres/**"
       - "dashboard/services/edge-guard/**"
       - "dashboard/services/hytale/**"
       - "dashboard/services/camera-relay/**"
@@ -147,6 +148,9 @@ jobs:
       # Not an image. It gates the suites only - see the filter below.
       extension: ${{ steps.filter.outputs.extension }}
       mdns: ${{ steps.filter.outputs.mdns }}
+      postgres: ${{ steps.filter.outputs.postgres }}
+      # The database image's tag, from dashboard/postgres/TAG.
+      postgres_tag: ${{ steps.filter.outputs.postgres_tag }}
       hostd: ${{ steps.filter.outputs.hostd }}
       tunnel: ${{ steps.filter.outputs.tunnel }}
       tunnel_version: ${{ steps.filter.outputs.tunnel_version }}
@@ -212,11 +216,15 @@ jobs:
             return 1
           }
           # The tunnel image's version tag, which the dashboard names it by.
+          # The database image is published under this tag, and the compose file names it.
+          postgres_tag=$(tr -d '[:space:]' < dashboard/postgres/TAG)
+          [[ "$postgres_tag" =~ ^16\.[0-9]+-alpine3\.[0-9]+-[0-9]+$ ]] || { echo "::error::dashboard/postgres/TAG is not 16.<minor>-alpine3.<minor>-<n>: $postgres_tag"; exit 1; }
+          out postgres_tag "$postgres_tag"
           echo "tunnel_version=$(sed -n 's/^version = "\(.*\)"$/\1/p' crates/polaris-tunnel/Cargo.toml | head -n 1)" >> "$GITHUB_OUTPUT"
           # What that version's image is built from, recorded on the image so the
           # tag is never moved to a build of other sources.
           echo "tunnel_inputs=$(python3 .github/scripts/tunnel-inputs.py HEAD)" >> "$GITHUB_OUTPUT"
-          all() { out web true; out extension true; out mdns true; out hostd true; out tunnel true; out updater true; out guard true; out hytale true; out relay true; out matter true; out broker true; out dnsblock true; out session true; out vpn true; out vision true; out face true; out worlds true; out providers true; }
+          all() { out web true; out extension true; out mdns true; out postgres true; out hostd true; out tunnel true; out updater true; out guard true; out hytale true; out relay true; out matter true; out broker true; out dnsblock true; out session true; out vpn true; out vision true; out face true; out worlds true; out providers true; }
           # Measured from the last run that published, not from the push before
           # this one. A run that failed its suites or was cancelled built nothing
           # that got tagged, so its changes are still unpublished - and measured
@@ -283,7 +291,7 @@ jobs:
             --jq '[.workflow_runs[] | select((.event == "workflow_dispatch" and (.display_title | startswith("Dry run"))) | not)] | sort_by(.created_at) | reverse | .[] | "\(.id) \(.head_sha)"' 2>/dev/null \
             | while read -r id sha; do
                 gh api "repos/$REPO/actions/runs/$id/jobs?per_page=100" \
-                  --jq '.jobs[] | (select(.conclusion == "success" and (.name == "mdns" or .name == "updater" or .name == "hostd-manifest" or .name == "tunnel-manifest")) | .name), (select(.name == "tag") | .steps[] | select(.conclusion == "success" and (.name | startswith("Tag the "))) | .name)' 2>/dev/null < /dev/null \
+                  --jq '.jobs[] | (select(.conclusion == "success" and (.name == "mdns" or .name == "postgres" or .name == "updater" or .name == "hostd-manifest" or .name == "tunnel-manifest")) | .name), (select(.name == "tag") | .steps[] | select(.conclusion == "success" and (.name | startswith("Tag the "))) | .name)' 2>/dev/null < /dev/null \
                   | sed "s|^|$sha |" || true
               done >> "$PUBLISHED" || true
           # Point CHANGED and SHIPPED at what changed since the image named by $1
@@ -400,6 +408,8 @@ jobs:
           out app_dirs "$app_dirs"
           measure mdns
           { wf || has '^dashboard/mdns/' || stale ghcr.io/fjrg2007/polaris-mdns:latest; } && out mdns true || out mdns false
+          measure postgres
+          { wf || has '^dashboard/postgres/' || stale "ghcr.io/fjrg2007/polaris-postgres:$postgres_tag"; } && out postgres true || out postgres false
           # Cargo.lock is shared by the whole workspace, so a bump of a crate neither
           # daemon uses - a device plugin's native module - changed it too, and both
           # images were rebuilt and moved for a change that never reaches them. A
@@ -846,6 +856,50 @@ jobs:
           tags: ghcr.io/fjrg2007/polaris-mdns:latest
           cache-from: type=registry,ref=ghcr.io/fjrg2007/polaris-buildcache:mdns
           cache-to: ${{ env.PUBLISH == 'true' && 'type=registry,ref=ghcr.io/fjrg2007/polaris-buildcache:mdns,mode=max' || '' }}
+
+  # The database image: the official Postgres at the release in its Dockerfile,
+  # with the Alpine fixes the official tags have not picked up yet. Both
+  # architectures, since it is the one database every install runs; the arm64
+  # half only runs `apk upgrade` under emulation, so it costs seconds.
+  postgres:
+    needs: changes
+    if: ${{ needs.changes.outputs.postgres == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+        with:
+          buildkitd-config-inline: ${{ env.BUILDKITD_CONFIG }}
+          driver-opts: image=${{ env.BUILDKIT_IMAGE }}
+          cleanup: false
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v7
+        with:
+          pull: true
+          no-cache: true
+          context: dashboard/postgres
+          platforms: linux/amd64,linux/arm64
+          build-args: POLARIS_OS_REFRESH=${{ needs.changes.outputs.os_refresh }}
+          push: ${{ env.PUBLISH == 'true' }}
+          tags: ghcr.io/fjrg2007/polaris-postgres:${{ needs.changes.outputs.postgres_tag }}
+      # Every install pulls it without signing in: a package that is not public
+      # fails here, where it is seen, and not on the update that first names it.
+      - name: Pull it anonymously
+        if: env.PUBLISH == 'true'
+        env:
+          TAG: ${{ needs.changes.outputs.postgres_tag }}
+        run: |
+          set -euo pipefail
+          token=$(curl -fsS "https://ghcr.io/token?scope=repository:fjrg2007/polaris-postgres:pull" | jq -er .token)
+          curl -fsS -o /dev/null -H "Authorization: Bearer $token" \
+            -H "Accept: application/vnd.oci.image.index.v1+json" \
+            "https://ghcr.io/v2/fjrg2007/polaris-postgres/manifests/$TAG"
 
   # Privileged host daemon (Rust workspace at the repo root). Built per-arch on
   # NATIVE runners - amd64 on ubuntu-latest, arm64 on ubuntu-24.04-arm - instead of
