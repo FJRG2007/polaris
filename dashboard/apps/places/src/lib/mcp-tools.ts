@@ -52,6 +52,7 @@ import {
     type DeviceView
 } from "./device-kinds";
 import { TV_PRESS_MAX, TV_PROPERTY } from "./tv-kinds";
+import { hasBacklight } from "./automation-kinds";
 
 type McpTool = AppHostTypes["McpTool"];
 type McpCaller = AppHostTypes["McpCaller"];
@@ -128,6 +129,8 @@ function deviceRow(
         air: device.air ?? null,
         light: device.light ?? null,
         volume: tvVolume(device.profile),
+        /** A switch's indicator light, which an automation step turns on or off. */
+        backlight: hasBacklight(device),
         stateAt: device.stateAt,
         ageSeconds: device.stateAt
             ? Math.max(0, Math.round((now - Date.parse(device.stateAt)) / 1000))
@@ -160,7 +163,9 @@ function statusOf(row: ReturnType<typeof deviceRow>): string {
 function deviceLine(row: ReturnType<typeof deviceRow>, now: number = Date.now()): string {
     const where = [row.place, row.zone].filter(Boolean).join(" / ");
     const reading = row.reading ? ` ${row.reading.value}${row.reading.unit}` : "";
-    return `${row.id}  ${row.name} (${row.kind}${where ? `, ${where}` : ""}): ${statusOf(row)}${reading} (as of ${readAgo(row.stateAt, now)})`;
+    // Said here or a model asked to dim the switches' lights never knows they have one
+    const backlight = row.backlight ? "; has a backlight (automation steps: backlight-on, backlight-off)" : "";
+    return `${row.id}  ${row.name} (${row.kind}${where ? `, ${where}` : ""}): ${statusOf(row)}${reading}${backlight} (as of ${readAgo(row.stateAt, now)})`;
 }
 
 /** How long a read of the accounts is waited for before answering with what
