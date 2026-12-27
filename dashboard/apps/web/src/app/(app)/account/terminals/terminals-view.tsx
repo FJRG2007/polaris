@@ -7,7 +7,15 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { Download, MoreHorizontal, Pencil, Share2, SquareTerminal, Trash2, Eye } from "lucide-react";
+import {
+    Download,
+    MoreHorizontal,
+    Pencil,
+    Share2,
+    SquareTerminal,
+    Trash2,
+    Eye
+} from "lucide-react";
 import {
     Badge,
     Button,
@@ -24,6 +32,7 @@ import {
     Input,
     settingType
 } from "@polaris/ui";
+import { offlineHintKeys } from "./offline-hint";
 import { TerminalViewer } from "./terminal-viewer";
 import { useConfirm } from "@/components/confirm-dialog";
 import { RelativeTime } from "@/components/relative-time";
@@ -61,19 +70,10 @@ export function TerminalsView({ initial, openId }: { initial: Lists; openId: str
 
     const display = (terminal: TerminalView) => terminal.name ?? t("terminals.list.unnamed");
 
-    // Signed in but not connected says why: an account without terminal
-    // access, a sign-in that cannot hold the relay, one that never connected,
-    // or one that was here before.
     const offlineHint = (terminal: TerminalView) =>
-        terminal.controlWithheld
-            ? t("terminals.list.controlWithheldHint")
-            : !terminal.reachable
-              ? t("terminals.list.unreachableHint")
-              : terminal.lastSeenAt
-                ? t("terminals.list.offlineHint")
-                : terminal.outdated
-                  ? t("terminals.list.outdatedHint")
-                  : t("terminals.list.neverConnectedHint");
+        offlineHintKeys(terminal)
+            .map((key) => t(`terminals.list.${key}`))
+            .join(" ");
 
     const revoke = async (terminal: TerminalView) => {
         const ok = await confirm({
