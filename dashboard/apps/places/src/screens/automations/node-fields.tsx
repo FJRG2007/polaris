@@ -20,6 +20,8 @@ import * as fields from "./flow-fields";
 import { usePlacesT } from "../use-places-t";
 import { RoomsProvider } from "./add-block";
 import * as auto from "../../lib/automation-kinds";
+import * as words from "../../lib/automation-words";
+import * as summary from "../../lib/automation-summary";
 import * as nodes from "../../lib/automation-nodes";
 import type { DeviceView } from "../../lib/device-kinds";
 import type { LabelView, RoomView } from "../../lib/room-kinds";
@@ -137,10 +139,18 @@ export function HomeNodeFields({ node, setConfig, disabled = false }: HomeNodeFi
     const path: (string | number)[] = [];
     const ignore = () => undefined;
 
+    const lookup = words.lookupOf(
+        devices,
+        listing.rooms,
+        listing.privacyTargets,
+        listing.labels
+    );
+    let sentence = "";
     let body: React.ReactNode = null;
     if (node.type.startsWith(`${nodes.NODE_APP}.trigger.`)) {
         // Edited as it stands, even half filled in; the publish check says what is missing.
         const trigger = { ...config, id: node.id } as unknown as auto.Trigger;
+        if (trigger.kind) sentence = summary.triggerSummary(trigger, lookup, devices, t);
         body = (
             <TriggerCard
                 plain
@@ -159,6 +169,8 @@ export function HomeNodeFields({ node, setConfig, disabled = false }: HomeNodeFi
         const match = config.match === "any" ? "any" : "all";
         const setGroups = (next: auto.ConditionGroup[]) =>
             setConfig({ ...config, placeId, groups: next });
+        if (groups.length > 0)
+            sentence = summary.conditionSummary(match, groups, lookup, t);
         body = (
             <div className="flex flex-col gap-3">
                 {groups.length > 1 && (
@@ -196,6 +208,13 @@ export function HomeNodeFields({ node, setConfig, disabled = false }: HomeNodeFi
         );
     } else if (node.type.startsWith(`${nodes.NODE_APP}.action.`)) {
         const step = { ...config, id: node.id } as unknown as auto.Step;
+        if (step.kind)
+            sentence = summary.stepSummary(
+                step,
+                lookup,
+                (id) => listing.siblings.find((one) => one.id === id)?.name,
+                t
+            );
         body = (
             <StepCard
                 plain
@@ -220,7 +239,14 @@ export function HomeNodeFields({ node, setConfig, disabled = false }: HomeNodeFi
             <fields.TargetPlaceProvider
                 value={{ labels: listing.labels, devices: listing.devices }}
             >
-                {body}
+                <div className="flex min-w-0 flex-col gap-3">
+                    {sentence && (
+                        <p aria-live="polite" className="min-w-0 break-words text-sm font-medium">
+                            {sentence}
+                        </p>
+                    )}
+                    {body}
+                </div>
             </fields.TargetPlaceProvider>
         </RoomsProvider>
     );

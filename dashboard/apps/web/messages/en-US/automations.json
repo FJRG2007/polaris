@@ -1548,8 +1548,6 @@
         "settings": "Settings",
         "output": "Output",
         "close": "Close panel",
-        "noInput": "Run a test to see what this step receives.",
-        "noOutput": "Run a test to see what this step gives.",
         "notReached": "This step did not run in the last test.",
         "failedBadge": "Failed in test",
         "failedWith": "It failed in the last test: {error}",

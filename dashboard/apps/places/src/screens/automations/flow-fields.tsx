@@ -10,6 +10,7 @@
 import { weekdayNames } from "@polaris/core";
 import { usePlacesT } from "../use-places-t";
 import * as kinds from "../../lib/device-kinds";
+import * as reported from "../../lib/reported-states";
 import * as auto from "../../lib/automation-kinds";
 import * as words from "../../lib/automation-words";
 import type { DeviceView } from "../../lib/device-kinds";
@@ -48,7 +49,7 @@ export function DevicePicker({
         options.unshift({ value, label: t("automations.missingDevice"), disabled: true });
     }
     return (
-        <Field label={label} path={[...path, "deviceId"]} required>
+        <Field label={label} path={[...path, "deviceId"]} required={!value}>
             {(id, invalid) =>
                 devices.length === 0 && !value ? (
                     <p id={id} className="text-xs text-muted-foreground">
@@ -762,7 +763,6 @@ export function WatchPicker({
         <Field
             label={t("automations.fields.watch")}
             path={[...path, figure ? "measure" : "attribute"]}
-            required={figure}
         >
             {(id, invalid) => (
                 <Select
@@ -805,7 +805,20 @@ export function currentValue(device: DeviceView, attribute: auto.AutomationAttri
     if (attribute === "door") return device.doorState;
     if (attribute === "mode") return device.climate?.mode ?? device.air?.mode ?? "";
     if (attribute === "reading") return device.reading?.value ?? "";
-    return "";
+    return reported.reportedStates(device)[attribute] ?? "";
+}
+
+/** The words to offer for a state the device reports. */
+function reportedWords(
+    device: DeviceView | undefined,
+    attribute: auto.AutomationAttribute
+): string[] {
+    if (reported.isFlag(attribute)) return [...reported.FLAG_WORDS];
+    if (attribute === "status") return [...reported.statusWords(device?.kind ?? "")];
+    const property = reported
+        .stateProperties(device?.profile)
+        .find((entry) => `${reported.PROPERTY_PREFIX}${entry.id}` === attribute);
+    return property ? reported.propertyWords(property) : [];
 }
 
 /** What a figure is counted in, for the field beside it. */
@@ -867,11 +880,14 @@ export function ValuePicker({
                     ? [...auto.AVAILABILITY_WORDS]
                     : attribute === "battery"
                       ? [...auto.BATTERY_WORDS]
-                      : [...auto.readingWordsFor(reading)];
-    if (value && !offered.includes(value) && attribute === "reading" && offered.length > 0)
+                      : attribute === "reading"
+                        ? [...auto.readingWordsFor(reading)]
+                        : reportedWords(device, attribute);
+    const open = attribute === "reading" || reported.isProperty(attribute);
+    if (value && !offered.includes(value) && open && offered.length > 0)
         offered.push(value);
 
-    if (attribute === "reading" && offered.length === 0) {
+    if (open && offered.length === 0) {
         return (
             <Field label={label} path={[...path, field]} required={!allowAny}>
                 {(id, invalid) => (
@@ -1006,7 +1022,7 @@ export function NumberField({
     disabled?: boolean;
 }) {
     return (
-        <Field label={label} path={[...path, field]} required>
+        <Field label={label} path={[...path, field]} required={!Number.isFinite(value)}>
             {(id, invalid) => (
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
                     <Input
@@ -1075,7 +1091,7 @@ export function FigureField({
     }
     const level = kinds.airQualityAt(value);
     return (
-        <Field label={label} path={[...path, field]} required>
+        <Field label={label} path={[...path, field]} required={!Number.isFinite(value)}>
             {(id, invalid) => (
                 <Select
                     id={id}

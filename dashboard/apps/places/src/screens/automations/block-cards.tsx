@@ -15,6 +15,7 @@ import { Button, Select, Textarea, cn } from "@polaris/ui";
 import * as flow from "@polaris/ui/automation";
 import { usePlacesT } from "../use-places-t";
 import { hostUi } from "@polaris/app-host/client";
+import * as reported from "../../lib/reported-states";
 import * as auto from "../../lib/automation-kinds";
 import * as purposes from "../../lib/automation-purposes";
 import * as words from "../../lib/automation-words";
@@ -303,7 +304,9 @@ export function TriggerCard({
                                               ...trigger,
                                               attribute: choice.attribute,
                                               from: "",
-                                              to: ""
+                                              // A yes-or-no state is watched
+                                              // for turning on unless said.
+                                              to: reported.isFlag(choice.attribute) ? "yes" : ""
                                           }
                                 )
                             }
@@ -430,7 +433,7 @@ export function TriggerCard({
                                         deviceId: trigger.deviceId,
                                         attribute: choice.attribute,
                                         from: "",
-                                        to: ""
+                                        to: reported.isFlag(choice.attribute) ? "yes" : ""
                                     });
                                     return;
                                 }
