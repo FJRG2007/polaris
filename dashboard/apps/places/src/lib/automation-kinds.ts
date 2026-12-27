@@ -1132,13 +1132,9 @@ export const definitionSchema = z
             if (trigger.kind === "change") {
                 checkWord(context, trigger.attribute, trigger.from, [...at, "from"], true);
                 checkWord(context, trigger.attribute, trigger.to, [...at, "to"], true);
-                if (trigger.from && trigger.from === trigger.to) {
-                    context.addIssue({
-                        code: "custom",
-                        path: [...at, "to"],
-                        message: "automations.errors.sameState"
-                    });
-                }
+                // "From X to X" is read as "from any other value to X" (the
+                // engine's `same(trigger.from, trigger.to)`), so one saved
+                // before the editor stopped offering it still runs.
             }
             if (trigger.kind === "stays") {
                 checkWord(context, trigger.attribute, trigger.is, [...at, "is"], false);

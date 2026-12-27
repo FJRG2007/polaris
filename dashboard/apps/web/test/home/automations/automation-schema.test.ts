@@ -207,7 +207,7 @@ describe("the schema", () => {
         ).toEqual([]);
     });
 
-    it("refuses a change from a state to the same state", () => {
+    it("takes a change saved from a state to the same state, read as from any other value", () => {
         expect(
             messages(
                 input({
@@ -223,7 +223,7 @@ describe("the schema", () => {
                     ]
                 })
             )
-        ).toEqual(["automations.errors.sameState"]);
+        ).toEqual([]);
     });
 
     it("refuses two cards with the same id", () => {
