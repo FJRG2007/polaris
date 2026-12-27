@@ -121,7 +121,9 @@ import {
     requireDeploymentAccess,
     requireDomainAccess,
     requireEnvironmentAccess,
-    requireProjectAccess
+    requireProjectAccess,
+    deployLimit,
+    limitAllows
 } from "@/lib/deploy-project-access";
 import {
     appEdgeConfigSchema,
@@ -186,6 +188,8 @@ export async function createProjectAction(input: {
     const user = await requirePermission("deploy.manage");
     const name = input.name?.trim();
     if (!name) return { error: await reply("project.nameRequired") };
+    // A project made now would be outside a limited account's own list.
+    if (await deployLimit(user.id)) return { error: await reply("common.accessLimit") };
     try {
         // The project lands on whichever shelf is open. Working from an
         // organization takes being allowed to run its services - being on its
@@ -224,6 +228,8 @@ export async function createProjectAction(input: {
 export async function deleteProjectAction(projectId: string): Promise<{ error?: string }> {
     const user = await requirePermission("deploy.manage");
     try {
+        if (!(await limitAllows(user.id, projectId, "manage")))
+            return { error: await reply("common.accessLimit") };
         // Only the owner may delete a project. Being an admin *on* one is enough to
         // change everything inside it, and deliberately not enough to remove the
         // thing itself.
@@ -2281,11 +2287,15 @@ export async function createVolumeAction(input: DeployVolumeInput): Promise<{ er
 async function volumeWriteAccess(
     volumeId: string,
     userId: string
-): Promise<{ ownerId: string; applicationId: string }> {
+): Promise<{ ownerId: string; applicationId: string; projectId: string }> {
     const summary = await deployService.getVolumeOwner(volumeId);
     if (!summary?.applicationId) throw new Error(await reply("volumes.notFound"));
     const access = await requireApplicationAccess(summary.applicationId, userId, "volumes.manage");
-    return { ownerId: access.ownerId, applicationId: summary.applicationId };
+    return {
+        ownerId: access.ownerId,
+        applicationId: summary.applicationId,
+        projectId: access.projectId
+    };
 }
 
 export async function updateVolumeAction(
@@ -2319,7 +2329,9 @@ export async function deleteVolumeAction(input: {
 }): Promise<{ error?: string }> {
     const user = await requirePermission("deploy.manage");
     try {
-        const { ownerId, applicationId } = await volumeWriteAccess(input.id, user.id);
+        const { ownerId, applicationId, projectId } = await volumeWriteAccess(input.id, user.id);
+        if (!(await limitAllows(user.id, projectId, "manage")))
+            return { error: await reply("common.accessLimit") };
         await deleteVolume(input.id, ownerId);
         await recordDeployAudit({
             actorId: user.id,

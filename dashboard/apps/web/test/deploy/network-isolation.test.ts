@@ -12,6 +12,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const environmentFindMany = vi.fn();
 const environmentFindFirst = vi.fn();
 const environmentUpdate = vi.fn(async () => ({}));
+vi.mock("@polaris/auth", () => ({ scopeFor: async () => null }));
 vi.mock("@polaris/db", () => ({
     prisma: {
         environment: {

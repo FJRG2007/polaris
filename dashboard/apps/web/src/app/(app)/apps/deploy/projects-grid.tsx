@@ -71,6 +71,8 @@ import { writeClipboardText } from "@polaris/ui/clipboard";
 
 export interface ProjectCardData {
     id: string;
+    /** False when an access limit keeps the reader from sharing or deleting it. */
+    manageable?: boolean;
     name: string;
     environmentName: string;
     services: ServiceKind[];
@@ -107,10 +109,13 @@ export function ProjectsGrid({
     canManage,
     localReady,
     canCreateHere = canManage,
+    canAddProject = canManage,
     isolationOffered = 0
 }: {
     projects: ProjectCardData[];
     canManage: boolean;
+    /** False under an access limit: a new project would be outside it. */
+    canAddProject?: boolean;
     localReady: boolean;
     /** Environments still on the machine-wide network that Deploy settings
      *  offers to close (see `lib/deploy/network-isolation.ts`). */
@@ -200,7 +205,7 @@ export function ProjectsGrid({
                         </Link>
                     </Button>
                     <VariableGroupsButton />
-                    {canManage && (
+                    {canAddProject && (
                         <>
                             <ImportSiteButton allowed={canCreateHere} />
                             <CreateProjectButton />
@@ -428,7 +433,7 @@ function ProjectMenu({
                     <ContextMenuItem onSelect={() => void writeClipboardText(project.id)}>
                         <Copy className="size-4" /> {t("projects.copyId")}
                     </ContextMenuItem>
-                    {canManage && (
+                    {canManage && project.manageable !== false && (
                         <>
                             <ContextMenuItem
                                 onSelect={() => router.push(`${href}/settings/members`)}

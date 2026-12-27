@@ -23,7 +23,13 @@ import { prisma } from "@polaris/db";
 import { z } from "zod";
 import * as core from "@polaris/core";
 import { decryptedValue } from "./env-values";
-import { requireApplicationAccess, requireEnvScopeAccess } from "@/lib/deploy-project-access";
+import {
+    requireApplicationAccess,
+    requireEnvScopeAccess,
+    deployLimit,
+    limitedProjectIds,
+    limitAllows
+} from "@/lib/deploy-project-access";
 import { orgCan, resolveOrgAccess, type OrgActor } from "@/lib/orgs/org-service";
 
 export type GroupNeed = "read" | "edit";
@@ -63,6 +69,47 @@ async function rightsOn(
     return { canRead: canEdit || access !== null, canEdit };
 }
 
+/** The projects whose services link a group. */
+async function linkedProjectIds(groupId: string): Promise<string[]> {
+    const links = await prisma.variableGroupLink.findMany({
+        where: { groupId },
+        select: { application: { select: { environment: { select: { projectId: true } } } } }
+    });
+    return [...new Set(links.map((link) => link.application.environment.projectId))];
+}
+
+/**
+ * The same rights under an access limit: a group is read through a listed
+ * project that uses it, and changed only when every project using it may be
+ * edited. One nothing uses is its maker's alone.
+ */
+async function withinLimit(
+    actor: OrgActor,
+    group: { id: string; ownerId: string },
+    rights: { canRead: boolean; canEdit: boolean }
+): Promise<{ canRead: boolean; canEdit: boolean }> {
+    const limit = await deployLimit(actor.id);
+    if (!limit) return rights;
+    const projects = await linkedProjectIds(group.id);
+    const unused = projects.length === 0 && group.ownerId === actor.id;
+    return {
+        canRead: rights.canRead && (unused || projects.some((id) => limit.has(id))),
+        canEdit:
+            rights.canEdit &&
+            (unused ||
+                (projects.length > 0 &&
+                    projects.every((id) => limit.get(id)?.has("edit") === true)))
+    };
+}
+
+/** The clause narrowing a list of groups to what a limit leaves readable. */
+async function limitedGroupWhere(actor: OrgActor) {
+    const listed = await limitedProjectIds(actor.id);
+    if (!listed) return {};
+    const used = { application: { environment: { projectId: { in: listed } } } };
+    return { OR: [{ links: { some: used } }, { ownerId: actor.id, links: { none: {} } }] };
+}
+
 /** The group with what this actor may do with it, or null when it is gone or
  *  not theirs to see - the two are answered alike, so a stranger learns nothing. */
 export async function groupRights(actor: OrgActor, groupId: string): Promise<GroupRights | null> {
@@ -71,7 +118,7 @@ export async function groupRights(actor: OrgActor, groupId: string): Promise<Gro
         select: { id: true, ownerId: true, orgId: true, name: true }
     });
     if (!group) return null;
-    const rights = await rightsOn(actor, group);
+    const rights = await withinLimit(actor, group, await rightsOn(actor, group));
     if (!rights.canRead) return null;
     return { ...group, ...rights };
 }
@@ -106,7 +153,12 @@ export async function listGroups(
     const rights = await rightsOn(actor, { ownerId: actor.id, orgId });
     if (!rights.canRead) return { groups: [], canCreate: false };
     const rows = await prisma.variableGroup.findMany({
-        where: orgId === null ? { ownerId: actor.id, orgId: null } : { orgId },
+        where: {
+            AND: [
+                orgId === null ? { ownerId: actor.id, orgId: null } : { orgId },
+                await limitedGroupWhere(actor)
+            ]
+        },
         orderBy: { updatedAt: "desc" },
         take: 200,
         select: {
@@ -525,10 +577,10 @@ export async function requireVariableScopeAccess(
     actor: OrgActor,
     capability: core.ProjectCapability,
     options: { reveal?: boolean } = {}
-): Promise<{ ownerId: string; orgId: string | null }> {
+): Promise<{ ownerId: string; orgId: string | null; mayExport?: boolean }> {
     if (scope !== "group") {
         const access = await requireEnvScopeAccess(scope, scopeId, actor.id, capability);
-        return { ownerId: access.ownerId, orgId: access.orgId };
+        return { ownerId: access.ownerId, orgId: access.orgId, mayExport: access.mayExport };
     }
     const need: GroupNeed = capability === "variables.read" && !options.reveal ? "read" : "edit";
     const group = await requireGroup(actor, scopeId, need).catch((caught: unknown) => {
@@ -537,7 +589,11 @@ export async function requireVariableScopeAccess(
             ? new Error("You cannot change this variable group")
             : new Error("Variable group not found");
     });
-    return { ownerId: group.ownerId, orgId: group.orgId };
+    // Every value of a group at once is taking it out.
+    const mayExport =
+        !options.reveal ||
+        (await limitAllows(actor.id, await linkedProjectIds(scopeId), "export"));
+    return { ownerId: group.ownerId, orgId: group.orgId, mayExport };
 }
 
 /** A variable scope as a caller hands it in. */

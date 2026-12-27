@@ -111,4 +111,25 @@ describe("the limit editor", () => {
         expect((await screen.findByRole("alert")).textContent).toBe(FAILED);
         expect(screen.getByRole("button", { name: "Save limit" })).toBeTruthy();
     });
+
+    it("offers Deploy projects, searched on the server, with their features", async () => {
+        vi.mocked(actions.loadLimitsAction).mockResolvedValue({
+            limits: [{ app: "deploy", entries: null }]
+        });
+        vi.mocked(actions.searchLimitResourcesAction).mockResolvedValue([
+            { id: "p1", label: "site (Ada)" }
+        ]);
+        open();
+        fireEvent.click(await screen.findByRole("radio", { name: "Only chosen" }));
+        const field = screen.getByRole("searchbox", { name: "Add a project..." });
+        fireEvent.focus(field);
+        fireEvent.change(field, { target: { value: "si" } });
+        fireEvent.click(await screen.findByRole("button", { name: "site (Ada)" }));
+        await waitFor(() =>
+            expect(actions.searchLimitResourcesAction).toHaveBeenCalledWith("deploy", "si")
+        );
+        fireEvent.click(box("Settings, members, delete"));
+        for (const name of ["Deploy and configure", "Logs and downloads"])
+            expect(box(name).checked).toBe(true);
+    });
 });

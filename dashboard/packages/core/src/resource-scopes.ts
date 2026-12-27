@@ -22,6 +22,12 @@ export const SCOPABLE_APPS = {
     notes: {
         features: ["view", "export", "edit", "manage"],
         implies: { manage: ["export", "edit"] }
+    },
+    // Deploy projects. Which project capabilities each feature holds is
+    // `limitedProjectCapabilities` (schemas/project-access.ts).
+    deploy: {
+        features: ["view", "export", "edit", "manage"],
+        implies: { manage: ["export", "edit"] }
     }
 } as const satisfies Record<
     string,
