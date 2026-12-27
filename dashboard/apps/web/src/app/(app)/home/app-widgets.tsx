@@ -234,7 +234,7 @@ export function AppWidgetItem({
     card: AppWidgetPreference;
     kind: AppWidgetKind;
     live: AppWidgetLive;
-    grip?: React.ReactNode;
+    grip?: (icon: React.ReactNode) => React.ReactNode;
     menu?: React.ReactNode;
 }) {
     return (

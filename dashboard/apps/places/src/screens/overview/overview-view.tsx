@@ -23,6 +23,9 @@ import type { ReactNode } from "react";
 import { usePlacesT } from "../use-places-t";
 import { SceneStrip } from "../scenes/scene-strip";
 import * as overview from "../../lib/overview";
+import * as order from "../../lib/device-order";
+import { useQuickBatch } from "../devices/quick-batch";
+import { useDeviceOrder } from "../devices/use-device-order";
 import { kindLabel } from "../detection-label";
 import type { LucideIcon } from "lucide-react";
 import * as kinds from "../../lib/device-kinds";
@@ -167,7 +170,18 @@ export function OverviewView({
 
     const devices = data?.devices ?? null;
     const summary = useMemo(() => (devices ? overview.summarizeDevices(devices) : null), [devices]);
-    const rooms = useMemo(() => (devices ? overview.groupByRoom(devices) : null), [devices]);
+    const arrangement = useDeviceOrder(placeId, setError);
+    const quick = useQuickBatch(act, placeId, devices ?? []);
+    const rooms = useMemo(
+        () =>
+            devices
+                ? overview.groupByRoom(devices).map((room) => ({
+                      ...room,
+                      devices: order.applyOrder(room.devices, deviceKey, arrangement.keys ?? [])
+                  }))
+                : null,
+        [devices, arrangement.keys]
+    );
     // Nothing is pressed on a copy from earlier: it paints, and waits.
     const mayOperate = canControl && fresh;
     // A place that could not be read is not drawn as one with nothing in it.
@@ -175,6 +189,7 @@ export function OverviewView({
 
     const onAct =
         (device: DeviceView) => (action: kinds.DeviceAction, command?: kinds.DeviceCommand) => {
+            if (quick.collect(device, action, command)) return;
             // Thrown by `act` so the panel can show it; here the line above has it.
             void act(device, action, command).catch(() => undefined);
         };
@@ -236,7 +251,7 @@ export function OverviewView({
                             ) : null}
                         </Card>
                     ) : (
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" {...quick.areaProps}>
                             {rooms.map((room) => (
                                 <RoomCard
                                     key={room.name || "unplaced"}
@@ -247,6 +262,8 @@ export function OverviewView({
                                     busy={busy}
                                     onOpen={setOpened}
                                     onAct={onAct}
+                                    picked={quick.picked}
+                                    onArrange={arrangement.arrange}
                                 />
                             ))}
                         </div>
@@ -298,6 +315,8 @@ export function OverviewView({
                     ) : null}
                 </div>
             </div>
+
+            {quick.bar}
 
             <DevicePanel
                 device={opened}
@@ -647,6 +666,8 @@ function AttentionCard({
     );
 }
 
+const deviceKey = (device: DeviceView) => `device:${device.id}`;
+
 /** Nothing to move here: the Overview offers no rooms to move a card to. */
 const NO_ASSIGN = () => undefined;
 
@@ -659,10 +680,16 @@ function RoomCard({
     canManage,
     busy,
     onOpen,
-    onAct
+    onAct,
+    picked,
+    onArrange
 }: {
     room: overview.Room;
     placeId: string;
+    /** Devices with a control collected to run with others. */
+    picked: ReadonlySet<string>;
+    /** This room's devices in their new order. */
+    onArrange: (keys: readonly string[]) => Promise<void>;
     canControl: boolean;
     canManage: boolean;
     busy: { id: string; action: kinds.DeviceAction } | null;
@@ -685,6 +712,24 @@ function RoomCard({
             onAct(device)(action, command),
         [onAct]
     );
+    const group = `room:${room.name.toLocaleLowerCase()}`;
+    // Cards are what move, and what is kept is their devices: the gangs of one
+    // unit travel together.
+    const reorder = useMemo(() => {
+        const keys = shown.map((entry) => entry.key);
+        const apply = (next: string[]) => {
+            if (next.every((key, index) => key === keys[index])) return;
+            const members = new Map(shown.map((entry) => [entry.key, entry.entries]));
+            void onArrange(
+                next.flatMap((key) => members.get(key)?.map((member) => member.key) ?? [])
+            );
+        };
+        return {
+            group,
+            move: (key: string, delta: -1 | 1) => apply(order.stepKey(keys, key, delta)),
+            drop: (from: string, to: string) => apply(order.moveKey(keys, from, to))
+        };
+    }, [shown, group, onArrange]);
     return (
         <OverviewCard
             title={title}
@@ -714,6 +759,8 @@ function RoomCard({
                             busy={busy?.id === first.id ? busy.action : null}
                             onOpen={onOpen}
                             onAct={act}
+                            reorder={reorder}
+                            picked={entry.entries.some((member) => picked.has(member.device.id))}
                         />
                     );
                 })}

@@ -167,6 +167,18 @@ export async function replaceDevice(
             data: { target: to }
         });
         await tx.placeFavorite.deleteMany({ where: { target: from } });
+        // And where each person had put it on their screen.
+        const orders = await tx.placeDeviceOrder.findMany({ where: { targets: { has: from } } });
+        for (const { userId, installedAppId, placeId, targets } of orders) {
+            await tx.placeDeviceOrder.update({
+                where: { userId_installedAppId_placeId: { userId, installedAppId, placeId } },
+                data: {
+                    targets: targets
+                        .filter((key) => key !== to)
+                        .map((key) => (key === from ? to : key))
+                }
+            });
+        }
         await tx.placeDevice.delete({ where: { id: old.id } });
     });
     // Nothing is left pointing at the old one, but a grant made while this ran

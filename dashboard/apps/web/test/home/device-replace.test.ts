@@ -43,10 +43,7 @@ function flat(query: { strings: string[]; values: unknown[] }) {
 const tx = {
     placeDevice: {
         update: async ({ where, data }: Row) => {
-            Object.assign(
-                devices.find((row) => row.id === where.id)!,
-                data
-            );
+            Object.assign(devices.find((row) => row.id === where.id)!, data);
         },
         delete: async ({ where }: Row) => {
             deleted.push(where.id);
@@ -58,6 +55,7 @@ const tx = {
             createdLabels.push(...data);
         }
     },
+    placeDeviceOrder: { findMany: async () => [], update: async () => ({}) },
     placeFavorite: {
         updateMany: async () => undefined,
         deleteMany: async () => undefined
