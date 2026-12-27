@@ -94,7 +94,8 @@ import {
     Textarea,
     cn,
     useResetOnOpen,
-    useToast
+    useToast,
+    windowControlsHeight
 } from "@polaris/ui";
 import { writeClipboardText } from "@polaris/ui/clipboard";
 import { WORDED_CAPABILITIES as CAPABILITIES } from "@/lib/access/capability-words";
@@ -314,7 +315,7 @@ export function ShareDialog({
             const box = addBox.current?.getBoundingClientRect();
             if (!box) return;
             const below = window.innerHeight - box.bottom - 12;
-            const above = box.top - 12;
+            const above = box.top - windowControlsHeight() - 12;
             const up = below < LIST_HEIGHT && above > below;
             setListAt({
                 left: box.left,
