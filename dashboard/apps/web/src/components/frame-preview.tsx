@@ -56,18 +56,21 @@ export function FramePreview({
                 className
             )}
         >
-            {src && settled.src === src ? (
-                <video
-                    key={src}
-                    ref={element}
-                    src={src}
-                    muted
-                    playsInline
-                    preload="metadata"
-                    aria-hidden
-                    className="aspect-video w-full bg-black object-contain"
-                />
-            ) : null}
+            {/* Its room is held while the frame loads, so the card never jumps. */}
+            <div className="aspect-video w-full bg-black">
+                {src && settled.src === src ? (
+                    <video
+                        key={src}
+                        ref={element}
+                        src={src}
+                        muted
+                        playsInline
+                        preload="metadata"
+                        aria-hidden
+                        className="h-full w-full object-contain"
+                    />
+                ) : null}
+            </div>
             <p className="px-2 py-1 text-center text-xs text-foreground">{label}</p>
         </div>
     );

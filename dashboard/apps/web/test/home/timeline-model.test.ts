@@ -92,14 +92,22 @@ describe("the window", () => {
         });
     });
 
-    it("zooms between a day and ten minutes and stops there", () => {
-        expect(model.stepScale(24 * HOUR, "out")).toBe(24 * HOUR);
-        expect(model.stepScale(10 * MIN, "in")).toBe(10 * MIN);
-        expect(model.stepScale(24 * HOUR, "in")).toBe(12 * HOUR);
-        expect(model.stepScale(HOUR, "out")).toBe(3 * HOUR);
-        // A partial day steps to the next scale in that direction.
-        expect(model.stepScale(5 * HOUR, "out")).toBe(6 * HOUR);
-        expect(model.stepScale(5 * HOUR, "in")).toBe(3 * HOUR);
+    it("zooms around the instant under the cursor and stays inside its bounds", () => {
+        const day = { from: 0, to: 24 * HOUR };
+        const zoomed = model.zoomAt(day, 0.5, 0.25);
+        expect(zoomed).toEqual({ from: 3 * HOUR, to: 15 * HOUR });
+        // 06:00 was a quarter of the way along, and still is.
+        expect(model.fractionOf(6 * HOUR, zoomed.from, zoomed.to)).toBe(0.25);
+        expect(model.zoomAt(day, 2, 0.5)).toEqual(day);
+        const smallest = model.zoomAt({ from: 0, to: MIN }, 0.1, 0.5);
+        expect(smallest.to - smallest.from).toBe(model.MIN_SCALE);
+    });
+
+    it("pans without going further into the future", () => {
+        const shown = { from: HOUR, to: 2 * HOUR };
+        expect(model.panBy(shown, -HOUR, 3 * HOUR)).toEqual({ from: 0, to: HOUR });
+        expect(model.panBy(shown, 5 * HOUR, 3 * HOUR)).toEqual({ from: 2 * HOUR, to: 3 * HOUR });
+        expect(model.panBy(shown, HOUR, HOUR)).toEqual(shown);
     });
 
     it("is a local day, cut off at now for today", () => {

@@ -38,6 +38,8 @@ export interface TimelineEvent {
     readonly kind: string;
     readonly label: string | null;
     readonly zones: readonly string[];
+    /** Whether a still was kept with it. */
+    readonly still?: boolean;
 }
 
 export interface TimelineLane {
@@ -55,6 +57,8 @@ export interface TimelineLane {
         readonly end: number;
         readonly reason: string;
         readonly cause: ClipCause | null;
+        /** Kept, so a delete leaves it. */
+        readonly pinned?: boolean;
     }[];
     readonly events: readonly TimelineEvent[];
 }
@@ -115,7 +119,7 @@ export async function readTimeline(
             },
             orderBy: { startedAt: "asc" },
             take: CLIP_CEILING * cameras.length,
-            select: { id: true, cameraId: true, startedAt: true, endedAt: true, reason: true }
+            select: { id: true, cameraId: true, startedAt: true, endedAt: true, reason: true, pinned: true }
         }),
         prisma.cameraEvent.findMany({
             where: { cameraId: { in: ids }, at: { gte: from, lte: to } },
@@ -128,7 +132,8 @@ export async function readTimeline(
                 endedAt: true,
                 kind: true,
                 label: true,
-                zones: true
+                zones: true,
+                stillKey: true
             }
         })
     ]);
@@ -172,7 +177,8 @@ export async function readTimeline(
                 start: clip.startedAt.getTime(),
                 end: (clip.endedAt ?? new Date(now)).getTime(),
                 reason: clip.reason,
-                cause: causes.get(clip.id) ?? null
+                cause: causes.get(clip.id) ?? null,
+                pinned: clip.pinned
             })),
         events: events
             .filter((event) => event.cameraId === camera.id)
@@ -183,7 +189,8 @@ export async function readTimeline(
                 endedAt: event.endedAt?.getTime() ?? null,
                 kind: event.kind,
                 label: event.label,
-                zones: parseEventZones(event.zones)
+                zones: parseEventZones(event.zones),
+                still: Boolean(event.stillKey)
             }))
     }));
 }
