@@ -8,7 +8,7 @@ import * as access from "./access";
 import { prisma } from "@polaris/db";
 import * as service from "./service";
 import * as core from "@polaris/core";
-import { mayEditShelf } from "./runner";
+import { mayEditShelf, mayReadShelf } from "./runner";
 import type { RunActor } from "./types";
 import { cancelRun, loadGraphs } from "./engine";
 
@@ -103,6 +103,126 @@ export async function sceneAutomations(
         const color = row.sceneColor ?? core.SCENE_COLORS[0];
         return [{ id: row.id, name: row.name, icon, color, graph }];
     });
+}
+
+/** How many not-yet-scenes one screen offers. */
+const CANDIDATES = 20;
+
+export interface SceneCandidateRow {
+    readonly id: string;
+    readonly name: string;
+    /** Already marked "Show as a scene". */
+    readonly marked: boolean;
+    /** False for a draft, and for edits that add what a scene needs but are not published. */
+    readonly published: boolean;
+    readonly enabled: boolean;
+    readonly canEdit: boolean;
+    readonly graph: core.AutomationGraph;
+}
+
+const byHand = (graph: core.AutomationGraph, stepTypes: readonly string[]) =>
+    graph.nodes.some((node) => node.type === "core.manual") &&
+    graph.nodes.some((node) => stepTypes.includes(node.type));
+
+/**
+ * Automations with a Run by hand trigger and one of `stepTypes` at `placeId`
+ * that are not offered as scenes yet: unmarked, unpublished or switched off.
+ */
+export async function sceneCandidates(
+    userId: string,
+    placeId: string,
+    stepTypes: readonly string[]
+): Promise<SceneCandidateRow[]> {
+    const actor = await actorOf(userId);
+    if (!actor) return [];
+    const types = z.array(z.string().max(120)).max(20).parse(stepTypes);
+    const has = (node: object) => ({ draft: { path: ["nodes"], array_contains: [node] } });
+    const rows = await prisma.automation.findMany({
+        where: {
+            AND: [
+                { OR: [{ sceneIcon: null }, { publishedVersionId: null }, { enabled: false }] },
+                has({ type: "core.manual" }),
+                { OR: types.map((type) => has({ type, config: { placeId: uuid.parse(placeId) } })) },
+                {
+                    OR: [
+                        { userId: actor.id, orgId: null },
+                        {
+                            org: {
+                                OR: [
+                                    { ownerId: actor.id },
+                                    { members: { some: { userId: actor.id } } }
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+        take: CANDIDATES,
+        select: {
+            id: true,
+            name: true,
+            sceneIcon: true,
+            enabled: true,
+            orgId: true,
+            userId: true,
+            publishedVersionId: true,
+            draft: true
+        }
+    });
+    const graphs = await loadGraphs(
+        rows.flatMap((row) => (row.publishedVersionId ? [row.publishedVersionId] : []))
+    );
+    const found: SceneCandidateRow[] = [];
+    for (const row of rows) {
+        if (actor.scoped && !(await access.mayUseOne(actor, row.id))) continue;
+        if (!(await mayReadShelf(actor, row))) continue;
+        const live = row.publishedVersionId ? graphs.get(row.publishedVersionId) : undefined;
+        const published = !!live && byHand(live, types);
+        const draft = core.automationGraphSchema.safeParse(row.draft);
+        const graph = published ? live! : draft.success ? draft.data : null;
+        if (!graph || !byHand(graph, types)) continue;
+        found.push({
+            id: row.id,
+            name: row.name,
+            marked: row.sceneIcon !== null,
+            published,
+            enabled: row.enabled,
+            canEdit: await mayEditShelf(actor, row),
+            graph
+        });
+    }
+    return found;
+}
+
+export type SceneChange = "mark" | "publish" | "enable";
+export type SceneChangeRefusal = "forbidden" | "notReady";
+
+/** One step towards being a scene, through the same checks the editor's controls run. */
+export async function changeSceneAutomation(
+    userId: string,
+    id: string,
+    change: SceneChange
+): Promise<SceneChangeRefusal | null> {
+    const actor = await actorOf(userId);
+    if (!actor) return "forbidden";
+    const target = uuid.parse(id);
+    try {
+        if (actor.scoped && !(await access.mayUseOne(actor, target))) return "forbidden";
+        if (change === "publish")
+            return (await service.publishAutomation(actor, target)).length > 0 ? "notReady" : null;
+        if (change === "enable") await service.setEnabled(actor, target, true);
+        else
+            await service.setScene(actor, target, {
+                icon: core.SCENE_ICONS[0],
+                color: core.SCENE_COLORS[0]
+            });
+        return null;
+    } catch (error) {
+        if (!(error instanceof service.AutomationAccessError)) throw error;
+        return error.code === "forbidden" || error.code === "notFound" ? "forbidden" : "notReady";
+    }
 }
 
 /** The published graphs of the automations an app's older ids now stand for. */

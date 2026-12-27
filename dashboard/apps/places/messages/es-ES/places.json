@@ -4142,6 +4142,13 @@
         }
     },
     "scenes": {
+        "candidates": "Automatizaciones de aquí que aún no son escenas",
+        "draft": "Borrador",
+        "make": "Hacerla escena",
+        "publish": "Publicar",
+        "enable": "Activar",
+        "readOnly": "No puedes editar esta automatización.",
+        "refused": {"forbidden": "No puedes editar {name}.", "notReady": "{name} no está lista. Ábrela para ver qué falta.", "invalid": "No se pudo cambiar {name}. Reinténtalo."},
         "title": "Escenas",
         "on": "Sí",
         "off": "No",
