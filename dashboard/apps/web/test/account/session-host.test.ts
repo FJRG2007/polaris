@@ -105,7 +105,7 @@ describe("listing an account's sessions", () => {
         const where = sessionFindManyArgs[0]?.where as Record<string, unknown>;
         expect(where.userId).toBe("user-1");
         expect(where).not.toHaveProperty("host");
-        expect(Object.keys(where)).toEqual(["userId", "expiresAt"]);
+        expect(Object.keys(where)).toEqual(["userId", "expiresAt", "OR"]);
     });
 
     it("returns every session, whichever name each was opened on", async () => {

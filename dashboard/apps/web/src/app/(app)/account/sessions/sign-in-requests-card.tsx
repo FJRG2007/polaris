@@ -108,7 +108,7 @@ function RequestRow({
                     <Button
                         key={choice}
                         variant="outline"
-                        className="font-mono text-lg tabular-nums"
+                        className="min-w-16 font-mono tabular-nums"
                         disabled={busy || !pinReady(pin, pinLength)}
                         onClick={() => void answer(true, choice)}
                     >

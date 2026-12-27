@@ -44,9 +44,11 @@ export default async function TwoFactorPage() {
     const [options, phoneApproval, steps, rememberMs, remember] = userId
         ? await Promise.all([
               challengeOptions(userId),
-              Promise.all([phoneCanApprove(userId), canApproveFromBrowser(userId)]).then(
-                  ([phone, browser]) => phone || browser
-              ),
+              Promise.all([
+                  phoneCanApprove(userId),
+                  // Unreadable, not offered: the code field still answers the challenge.
+                  canApproveFromBrowser(userId).catch(() => false)
+              ]).then(([phone, browser]) => phone || browser),
               previewSignInSteps(userId, await clientIp()),
               // How long "remember this device" would skip the second step for
               // this account, or 0 when it always asks - the same answer the

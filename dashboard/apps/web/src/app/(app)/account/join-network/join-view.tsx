@@ -79,10 +79,15 @@ export function JoinNetworkView({
                     <p className={settingType.hint}>{t("joinNetwork.warning")}</p>
                     {request.terms !== "" ? (
                         <>
-                            <p className="max-h-32 overflow-auto whitespace-pre-wrap rounded-md border border-border p-2 text-xs text-muted-foreground">
+                            <p
+                                className={cn(
+                                    "max-h-32 overflow-auto overscroll-contain whitespace-pre-wrap rounded-md border border-border p-2 text-muted-foreground",
+                                    settingType.small
+                                )}
+                            >
                                 {request.terms}
                             </p>
-                            <label className="flex items-start gap-2 text-sm">
+                            <label className={cn("flex items-start gap-2", settingType.body)}>
                                 <input
                                     type="checkbox"
                                     checked={accept}
@@ -100,7 +105,7 @@ export function JoinNetworkView({
                             aria-label={t("joinNetwork.pin")}
                         />
                     ) : (
-                        <p className="text-sm">
+                        <p className={settingType.body}>
                             {t("joinNetwork.errors.noPin")}{" "}
                             <Link href="/account/security" className="underline underline-offset-2">
                                 {t("joinNetwork.setPin")}
