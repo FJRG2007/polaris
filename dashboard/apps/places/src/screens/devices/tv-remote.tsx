@@ -50,6 +50,7 @@ import {
 import { usePlacesT } from "../use-places-t";
 import * as kinds from "../../lib/device-kinds";
 import { controlReason } from "./device-switch";
+import { tvAppLogo } from "./tv-app-logos";
 import * as voice from "./tv-voice";
 import { Button, Input, Select, cn } from "@polaris/ui";
 import type { DeviceAction, DeviceCommand, DeviceView } from "../../lib/device-kinds";
@@ -67,21 +68,6 @@ export type RemoteAct = (
     action: DeviceAction,
     command?: DeviceCommand
 ) => void | Promise<void | boolean>;
-
-/**
- * The apps the remote draws as their logo rather than their name, each on the
- * tile it reads on in every theme. Files under `public/logos/tv-apps`: Simple
- * Icons 16.40.0 (CC0) for YouTube, Netflix, Spotify and Plex in their brand
- * colors, svgl for the Prime Video and Disney+ wordmarks.
- */
-const APP_LOGOS: Readonly<Record<string, { readonly src: string; readonly tile: string }>> = {
-    YouTube: { src: "/logos/tv-apps/youtube.svg", tile: "bg-white" },
-    Netflix: { src: "/logos/tv-apps/netflix.svg", tile: "bg-black" },
-    "Prime Video": { src: "/logos/tv-apps/primevideo.svg", tile: "bg-white" },
-    "Disney Plus": { src: "/logos/tv-apps/disneyplus.svg", tile: "bg-white" },
-    Spotify: { src: "/logos/tv-apps/spotify.svg", tile: "bg-black" },
-    Plex: { src: "/logos/tv-apps/plex.svg", tile: "bg-black" }
-};
 
 /** The keys a held button repeats. */
 const REPEATS: ReadonlySet<kinds.TvKey> = new Set([
@@ -119,6 +105,9 @@ const SHORTCUTS: Readonly<Record<string, kinds.TvKey>> = {
     )
 };
 
+/** The apps drawn as keys; the rest are picked from a list. */
+const APP_KEYS = 12;
+
 /** A swipe this far moves once; each further step moves again. */
 const SWIPE_PX = 40;
 
@@ -138,7 +127,7 @@ export function TvRemote({
     device: DeviceView;
     canControl: boolean;
     onAct: RemoteAct;
-    /** The Polaris key, beside Home, which the host draws only where Polaris TV runs. */
+    /** The Polaris key, first among the app keys, which the host draws only where Polaris TV runs. */
     polaris?: ReactNode;
     /** Read the computer keyboard: only where the remote is the whole page. */
     shortcuts?: boolean;
@@ -305,6 +294,10 @@ export function TvRemote({
 
     const apps =
         device.profile?.properties.find((entry) => entry.id === kinds.TV_PROPERTY.app) ?? null;
+    // Apps with a logo take the keys first: a Roku lists channels by the hundred.
+    const appKeys = (apps?.choices ?? [])
+        .map(String)
+        .sort((a, b) => Number(tvAppLogo(b) !== null) - Number(tvAppLogo(a) !== null));
     const inputs = kinds.TV_INPUT_KEYS.filter(has);
     const muted =
         device.profile?.properties.find((entry) => entry.id === kinds.TV_PROPERTY.muted)?.value ===
@@ -597,7 +590,6 @@ export function TvRemote({
                 <div className={row}>
                     {button("back", <CornerUpLeft className={icon} />)}
                     {button("home", <House className={icon} />)}
-                    {polaris}
                     {button("menu", <Menu className={icon} />)}
                 </div>
             </div>
@@ -680,61 +672,76 @@ export function TvRemote({
                     </div>
                 )}
 
-                {apps && apps.choices.length > 0 && (
-                    <div className={row} role="group" aria-label={t("devicePanel.tv.apps")}>
-                        {apps.choices.slice(0, 12).map((choice) => {
-                            const name = kinds.profileValueText(apps, choice, t);
-                            const logo = APP_LOGOS[String(choice)];
-                            const current = choice === apps.value;
-                            const open = () => {
-                                buzz();
-                                void tell("launch", { action: "launch", app: String(choice) });
-                            };
-                            return logo ? (
-                                <button
-                                    key={String(choice)}
-                                    type="button"
-                                    disabled={disabled}
-                                    onClick={open}
-                                    aria-label={name}
-                                    aria-pressed={current}
-                                    title={reason || name}
-                                    className={cn(
-                                        "flex shrink-0 touch-manipulation select-none items-center justify-center rounded-lg border border-border px-2 transition active:scale-95 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                                        logo.tile,
-                                        large ? "h-12 w-28" : "h-10 w-24",
-                                        current && "ring-2 ring-primary ring-offset-2 ring-offset-background"
-                                    )}
-                                >
-                                    <img
-                                        src={logo.src}
-                                        alt=""
-                                        draggable={false}
-                                        className={cn("max-w-full object-contain", large ? "max-h-7" : "max-h-6")}
-                                    />
-                                </button>
-                            ) : (
-                                <Button
-                                    key={String(choice)}
-                                    type="button"
-                                    variant={current ? "primary" : "secondary"}
-                                    disabled={disabled}
-                                    onClick={open}
-                                    className={cn("max-w-40", large && "h-12")}
-                                >
-                                    <span className="truncate">{name}</span>
-                                </Button>
-                            );
-                        })}
-                        {apps.choices.length > 12 && (
+                {(appKeys.length > 0 || polaris) && (
+                    // Empty where the only key is Polaris's and this TV does not run it.
+                    <div
+                        className={cn(row, "empty:hidden")}
+                        role="group"
+                        aria-label={t("devicePanel.tv.apps")}
+                    >
+                        {polaris}
+                        {apps &&
+                            appKeys.slice(0, APP_KEYS).map((choice) => {
+                                const logo = tvAppLogo(choice);
+                                const name = logo?.name ?? kinds.profileValueText(apps, choice, t);
+                                const current = choice === apps.value;
+                                const open = () => {
+                                    buzz();
+                                    void tell("launch", { action: "launch", app: choice });
+                                };
+                                return logo || choice === "settings" ? (
+                                    <button
+                                        key={choice}
+                                        type="button"
+                                        disabled={disabled}
+                                        onClick={open}
+                                        aria-label={name}
+                                        aria-pressed={current}
+                                        title={reason || name}
+                                        className={cn(
+                                            "flex shrink-0 touch-manipulation select-none items-center justify-center rounded-lg border border-border px-2 transition active:scale-95 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                            logo ? logo.tile : "bg-background text-foreground",
+                                            large ? "h-12 w-28" : "h-10 w-24",
+                                            current &&
+                                                "ring-2 ring-primary ring-offset-2 ring-offset-background"
+                                        )}
+                                    >
+                                        {logo ? (
+                                            <img
+                                                src={logo.src}
+                                                alt=""
+                                                draggable={false}
+                                                className={cn(
+                                                    "max-w-full object-contain",
+                                                    large ? "max-h-7" : "max-h-6"
+                                                )}
+                                            />
+                                        ) : (
+                                            <Settings className={icon} />
+                                        )}
+                                    </button>
+                                ) : (
+                                    <Button
+                                        key={choice}
+                                        type="button"
+                                        variant={current ? "primary" : "secondary"}
+                                        disabled={disabled}
+                                        onClick={open}
+                                        className={cn("max-w-40", large && "h-12")}
+                                    >
+                                        <span className="truncate">{name}</span>
+                                    </Button>
+                                );
+                            })}
+                        {apps && appKeys.length > APP_KEYS && (
                             <Select
                                 value=""
                                 placeholder={t("devicePanel.tv.appPlaceholder")}
                                 disabled={disabled}
                                 aria-label={t("devicePanel.tv.app")}
                                 className="w-44 max-w-full"
-                                options={apps.choices.slice(12).map((choice) => ({
-                                    value: String(choice),
+                                options={appKeys.slice(APP_KEYS).map((choice) => ({
+                                    value: choice,
                                     label: kinds.profileValueText(apps, choice, t)
                                 }))}
                                 onValueChange={(picked) => {
