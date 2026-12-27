@@ -26,6 +26,10 @@ let space: SpaceRow | null = null;
 let note: { id: string; userId: string; spaceId: string | null; folderId: string | null } | null =
     null;
 
+vi.mock("@polaris/auth", async (original) => ({
+    ...(await original<object>()),
+    scopeFor: async () => null
+}));
 vi.mock("@polaris/db", () => ({
     prisma: {
         // Nothing is shared with anybody in these cases: a grant is the last

@@ -37,6 +37,16 @@ import { moveAutomationNow } from "../../lib/automation-move";
 import { draftGraph } from "../../lib/automation-convert";
 import { autoOffName, issueText, temperatureOffName } from "../../lib/automation-words";
 import type { DeviceView } from "../../lib/device-kinds";
+import { HomeError } from "../../lib/home-error";
+import { searchOptions } from "../../lib/automation-options";
+import { targetScope } from "../../lib/automation-scope";
+import * as purposes from "../../lib/automation-purposes";
+import {
+    DEVICE_FILTERS,
+    DEVICE_LOOKUP_MAX,
+    referencedDeviceIds,
+    type DeviceFilter
+} from "../../lib/automation-device-filters";
 import type { FloorView, LabelView, RoomView } from "../../lib/room-kinds";
 
 const { recordAudit } = host.auditService;
@@ -78,9 +88,13 @@ export async function listAutomationsAction(scope?: unknown): Promise<{
                       : []
                   : [current.id];
         const list = ids.length > 0 ? await automations.listAutomations(install.id, ids) : [];
-        const [found, roomList, labelList] = list.some((automation) => !automation.movedTo)
+        const unmoved = list.filter((automation) => !automation.movedTo);
+        const [found, roomList, labelList] = unmoved.length
             ? await Promise.all([
-                  devices.listDevices(install.id, ids.length === 1 ? ids[0] : null),
+                  devices.getDevices(
+                      install.id,
+                      referencedDeviceIds(unmoved.map((automation) => automation.definition))
+                  ),
                   rooms.listRooms(install.id, ids),
                   labels.listLabels(install.id, ids)
               ])
@@ -103,11 +117,20 @@ export async function listAutomationsAction(scope?: unknown): Promise<{
     };
 }
 
-/** What the editor draws its pickers from, for one place: the devices there and
- *  the other automations a step can start. */
+export interface DeviceAvailability {
+    readonly watchable: boolean;
+    readonly sensor: boolean;
+    readonly operable: boolean;
+    /** Two or more, which keeping devices in sync takes. */
+    readonly mirrorable: boolean;
+}
+
+/** What the editor draws its pickers from, for one place. Devices are not in
+ *  it: the pickers search them, and what an automation names is looked up. */
 export interface EditorContext {
     readonly placeId: string;
-    readonly devices: DeviceView[];
+    /** Whether the place has anything each kind of picker could offer. */
+    readonly has: DeviceAvailability;
     readonly siblings: { readonly id: string; readonly name: string }[];
     /** The place's rooms, which the add dialog groups devices by. Absent reads
      *  as none. */
@@ -125,9 +148,21 @@ export interface EditorContext {
 }
 
 async function editorContext(installedAppId: string, placeId: string): Promise<EditorContext> {
-    const [found, list, roomList, floorList, labelList, place, cameraList, setList] =
+    const count = (filter: DeviceFilter, enough = 1) =>
+        devices.countDevices(installedAppId, placeId, filter, enough);
+    const [has, list, roomList, floorList, labelList, place, cameraList, setList] =
         await Promise.all([
-            devices.listDevices(installedAppId, placeId),
+            Promise.all([
+                count("watchable"),
+                count("sensor"),
+                count("operable"),
+                count("mirrorable", 2)
+            ]).then(([watched, sensors, operated, mirrored]) => ({
+                watchable: watched > 0,
+                sensor: sensors > 0,
+                operable: operated > 0,
+                mirrorable: mirrored > 1
+            })),
             automations.listAutomations(installedAppId, placeId),
             rooms.listRooms(installedAppId, placeId),
             rooms.listFloors(installedAppId, placeId),
@@ -143,7 +178,7 @@ async function editorContext(installedAppId: string, placeId: string): Promise<E
     }).map((group) => ({ target: group.target, label: group.label }));
     return {
         placeId,
-        devices: found,
+        has,
         siblings: list.map((automation) => ({ id: automation.id, name: automation.name })),
         rooms: roomList,
         floors: floorList,
@@ -443,4 +478,149 @@ export async function addTemperatureOffAction(
         placeId,
         definition
     });
+}
+
+const uuid = z.string().uuid();
+const query = z.string().trim().max(120).catch("");
+
+const deviceSearchSchema = z
+    .object({
+        placeId: uuid,
+        query,
+        cursor: uuid.nullable(),
+        filter: z.enum(DEVICE_FILTERS),
+        kind: z.string().max(40).optional(),
+        kindsIn: z.array(z.string().max(40)).max(40).optional(),
+        roomId: z.union([uuid, z.literal("")]).optional(),
+        exclude: z.array(uuid).max(DEVICE_LOOKUP_MAX).optional()
+    })
+    .refine((ask) => ask.filter !== "sameKind" || Boolean(ask.kind), { path: ["kind"] });
+
+/** The install, once the place asked about is one of its own. */
+async function readPlace(placeId: unknown): Promise<{ installId: string; placeId: string }> {
+    const { install } = await requireHome("home.read");
+    const id = uuid.safeParse(placeId);
+    if (!id.success || !(await places.getPlace(install.id, id.data))) {
+        throw new HomeError((await placesT())("automations.errors.placeGone"));
+    }
+    return { installId: install.id, placeId: id.data };
+}
+
+/** One page of a device picker, narrowed by name or zone in the database. */
+export async function searchAutomationDevicesAction(
+    input: unknown
+): Promise<{ items?: DeviceView[]; next?: string | null; error?: string }> {
+    const result = await guard(async () => {
+        const ask = deviceSearchSchema.parse(input);
+        const at = await readPlace(ask.placeId);
+        return devices.searchDevices(at.installId, ask);
+    });
+    if (result.error) return { error: result.error };
+    return { items: result.value?.items, next: result.value?.next };
+}
+
+/** The devices a screen already names, so it can draw them. One that is not at
+ *  the place any more is left out. */
+export async function devicesByIdsAction(
+    placeId: string,
+    ids: unknown
+): Promise<{ devices?: DeviceView[]; error?: string }> {
+    const result = await guard(async () => {
+        const at = await readPlace(placeId);
+        const wanted = z.array(z.string()).max(DEVICE_LOOKUP_MAX).parse(ids);
+        const found = await devices.getDevices(
+            at.installId,
+            wanted.filter((id) => uuid.safeParse(id).success)
+        );
+        return found.filter((device) => !device.placeId || device.placeId === at.placeId);
+    });
+    if (result.error) return { error: result.error };
+    return { devices: result.value };
+}
+
+/** What the add dialog's "By target" is laid out from: where the devices are,
+ *  and one device for each purpose some device here can answer. */
+export async function automationTargetsAction(
+    placeId: string,
+    role: unknown
+): Promise<{
+    groups?: { roomId: string; kind: string }[];
+    samples?: DeviceView[];
+    error?: string;
+}> {
+    const result = await guard(async () => {
+        const at = await readPlace(placeId);
+        const tests =
+            z.enum(["trigger", "condition"]).parse(role) === "trigger"
+                ? purposes.TRIGGER_PURPOSES.map(
+                      (id) => (device: DeviceView) => purposes.triggerFits(id, device)
+                  )
+                : purposes.CONDITION_PURPOSES.map(
+                      (id) => (device: DeviceView) => purposes.conditionFits(id, device)
+                  );
+        const [groups, samples] = await Promise.all([
+            devices.deviceGroups(at.installId, at.placeId, "watchable"),
+            devices.firstDevicesFor(at.installId, at.placeId, "watchable", tests)
+        ]);
+        return { groups, samples };
+    });
+    if (result.error) return { error: result.error };
+    return { groups: result.value?.groups, samples: result.value?.samples };
+}
+
+const areaRef = z.object({ kind: z.string().max(20), id: z.string().max(80) });
+const areaBlockSchema = z.object({
+    kind: z.string().max(20),
+    deviceId: z.string().max(80).catch(""),
+    targets: z.array(areaRef).max(auto.LIMITS.targets).optional(),
+    only: z.array(z.string().max(40)).max(40).optional(),
+    exclude: z.array(areaRef).max(auto.LIMITS.targets).optional(),
+    attribute: z.string().max(200).optional(),
+    measure: z.string().max(40).optional(),
+    do: z.string().max(40).optional()
+});
+
+/** How many devices a block's areas come to now, read as a run reads them. */
+export async function countAutomationTargetsAction(
+    placeId: string,
+    block: unknown
+): Promise<{ count?: number; excluded?: number; error?: string }> {
+    const result = await guard(async () => {
+        const at = await readPlace(placeId);
+        const split = auto.targetBreakdown(
+            areaBlockSchema.parse(block),
+            await targetScope(at.installId, at.placeId)
+        );
+        return { count: split.ids.length, excluded: split.excluded.length };
+    });
+    if (result.error) return { error: result.error };
+    return { count: result.value?.count, excluded: result.value?.excluded };
+}
+
+const optionSearchSchema = z.object({
+    placeId: uuid,
+    list: z.enum(["room", "camera", "automation", "privacy"]),
+    query,
+    cursor: z.string().max(200).nullable()
+});
+
+export interface AutomationOption {
+    readonly value: string;
+    readonly label: string;
+    /** A room's floor, where it has one. */
+    readonly floor?: string;
+}
+
+/** One page of the rooms, cameras, other automations or privacy targets a
+ *  picker offers. */
+export async function searchAutomationOptionsAction(
+    input: unknown
+): Promise<{ items?: AutomationOption[]; next?: string | null; error?: string }> {
+    const result = await guard(async () => {
+        const ask = optionSearchSchema.parse(input);
+        const at = await readPlace(ask.placeId);
+        return searchOptions(at.installId, ask);
+    });
+    if (result.error) return { error: result.error };
+    return { items: result.value?.items, next: result.value?.next };
 }

@@ -48,6 +48,7 @@ const deleteProject = vi.fn(async () => undefined);
 const deleteApplication = vi.fn(async () => undefined);
 const deleteDatabase = vi.fn(async () => undefined);
 
+vi.mock("@polaris/auth", () => ({ scopeFor: async () => null }));
 vi.mock("@polaris/db", () => ({ prisma, INCLUDING_BINNED: { binnedAt: undefined } }));
 vi.mock("@/lib/setting-store", () => ({
     getSetting: async (key: string) => settings[key] ?? null,

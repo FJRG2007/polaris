@@ -32,7 +32,12 @@ import { chatHooks, withChatHooks } from "@/lib/polar/user-hooks/chat";
 import { NO_OUTCOME, type HookOutcome } from "@/lib/polar/user-hooks/outcome";
 import { resolveDisplayPreferencesFor } from "@/lib/display-prefs-service";
 import { isTimeZone } from "@/lib/polar/zones";
-import { ACTING_TOOLS, asksForAutomation, AUTOMATION_TOOLS, SEARCH_TOOLS } from "@/lib/polar/automation-request";
+import {
+    ACTING_TOOLS,
+    asksForAutomation,
+    AUTOMATION_TOOLS,
+    SEARCH_TOOLS
+} from "@/lib/polar/automation-request";
 import { polarUiTools, RENDER_UI_ENTRY } from "@/lib/polar/ui-tool";
 import { RENDER_UI_TOOL, wantsLayout } from "@/lib/polar/ui-tree";
 import {
@@ -76,16 +81,26 @@ import {
     boundedLoad,
     currentViewTool,
     findToolsTool,
+    foundInSteps,
     nextStep,
+    toolEntries,
     usedInMessages
 } from "@/lib/polar/tool-relevance";
+import { trimEarlierResults, withCachedHistory } from "@/lib/polar/history-trim";
+import { namedApps } from "@/lib/mcp/search-intent";
 import { POLAR_REFINES, polarSystemPrompt, refineLine, timeZoneLine } from "@/lib/polar/prompt";
 import { agentSkills, enabledSkills } from "@/lib/polar/skills/store";
 import { listAgents, polarThreadAgent } from "@/lib/polar/agents/store";
-import { agentApproval, withAgentRules } from "@/lib/polar/agents/chat-permissions";
+import { agentAllows, agentApproval, withAgentRules } from "@/lib/polar/agents/chat-permissions";
 import type { DomainRule } from "@/lib/polar/permission-mode";
 import { permissionState, saveDomainRule } from "@/lib/polar/permission-store";
-import { domainGrantsIn, gateApproval, withGate, type GateTool } from "@/lib/polar/permission-gate";
+import {
+    domainGrantsIn,
+    gateApproval,
+    gateApproves,
+    withGate,
+    type GateTool
+} from "@/lib/polar/permission-gate";
 import * as subagentTasks from "@/lib/polar/subagents/task-tool";
 import { turnBudget, withBudgetPart } from "@/lib/polar/subagents/turn-budget";
 import { budgetPromptLine } from "@/lib/polar/subagents/sizing";
@@ -177,7 +192,12 @@ import { withoutEarlierReasoning } from "@/lib/polar/reasoning-replay";
 import { streamTiming } from "@/lib/polar/stream-timing";
 import { streamlessReason } from "@/lib/polar/bedrock-stream";
 import type { BedrockStreamRefusal } from "@/lib/polar/provider-failure";
-import { FINAL_ANSWER_NUDGE, failureIntoAnswer, finalAnswer } from "@/lib/polar/unanswered";
+import {
+    FINAL_ANSWER_NUDGE,
+    failureIntoAnswer,
+    finalAnswer,
+    noAnswerReason
+} from "@/lib/polar/unanswered";
 import {
     FAILURE_PART,
     classifyProviderFailure,
@@ -253,14 +273,7 @@ const bodySchema = z.object({
     /** The browser's own time zone, for a person whose preference is the
      *  automatic one: the server cannot see their clock. An unknown name is
      *  dropped rather than refusing the turn. */
-    timeZone: z
-        .string()
-        .trim()
-        .max(64)
-        .refine(isTimeZone)
-        .nullable()
-        .default(null)
-        .catch(null)
+    timeZone: z.string().trim().max(64).refine(isTimeZone).nullable().default(null).catch(null)
 });
 
 /** Whether a message carries an image file. */
@@ -377,11 +390,15 @@ export async function POST(request: Request): Promise<Response> {
             if (withheldUnderLockdown({ name, readOnly: !described.writes })) off.add(name);
         }
     }
-    // What discovery searches and loads from: Polaris's tools, and the
-    // connectors' while they are on for this turn.
+    const web = access.web && body.data.web && (agent?.web ?? true) && !lockedDown;
+    const visualTools = polarVisualTools();
+    const weatherTools = polarWeatherTools();
+    // What discovery searches and loads from: Polaris's tools, the cards a turn
+    // may start without, and the connectors' while they are on for this turn.
     const catalog = [
         ...toolset.catalog,
         RENDER_UI_ENTRY,
+        ...toolEntries({ ...visualTools, ...(web ? weatherTools : {}) }),
         ...(body.data.connectors && !lockedDown ? connectorSet.catalog : [])
     ].filter((entry) => !off.has(entry.name));
     // The connector tools this turn offers, for the system prompt's naming.
@@ -398,9 +415,7 @@ export async function POST(request: Request): Promise<Response> {
         ),
         ...findToolsTool(catalog)
     };
-    const visualTools = polarVisualTools();
     const uiTools = polarUiTools();
-    const weatherTools = polarWeatherTools();
     const repoTools = polarRepoTools(user.id);
     const browserTools = polarBrowserTools(user.id);
     // Put to the person in the chat; offered to this turn only, never to a subagent.
@@ -464,6 +479,13 @@ export async function POST(request: Request): Promise<Response> {
     const building = asksForAutomation(
         firstText([...messages].reverse().find((message) => message.role === "user"))
     );
+    // A follow-up in an automation's chat ("and the lights you did not do") is
+    // still about that automation, whatever its own words are.
+    const automationChat =
+        building ||
+        body.data.context?.record?.kind === "automation" ||
+        !!body.data.context?.route.startsWith("/automations") ||
+        messages.some((m) => m.role === "user" && asksForAutomation(firstText(m)));
     const signals = { ...turnSignals(messages), agentic: true, ...(building && { builds: true }) };
     // The thread stays on the model that answered it (`router/sticky.ts`), and
     // an image sent goes only to a model that reads images.
@@ -537,7 +559,9 @@ export async function POST(request: Request): Promise<Response> {
     // Read once: the widget answer and the system prompt both need the zone.
     const displayRead = resolveDisplayPreferencesFor(user.id).catch(() => null);
     const zoneRead = displayRead.then((display) =>
-        display?.timeZone && display.timeZone !== "auto" ? display.timeZone : (body.data.timeZone ?? "UTC")
+        display?.timeZone && display.timeZone !== "auto"
+            ? display.timeZone
+            : (body.data.timeZone ?? "UTC")
     );
     let early: HookOutcome | null = null;
     if (question && !off.has(POLAR_VISUAL_TOOL) && mightBeWidget(question)) {
@@ -667,7 +691,6 @@ export async function POST(request: Request): Promise<Response> {
     // for a turn; either one off and the tools are simply not offered.
     // Lockdown mode (Account > Security) is the person's own standing "no":
     // nothing that reaches outside Polaris is offered while it is on.
-    const web = access.web && body.data.web && (agent?.web ?? true) && !lockedDown;
     const webTools = web ? polarWebTools(resolved.credential.provider, resolved.option.model) : {};
     // Reading a repository is reading the web, under the same switch. Always
     // registered; sent while the page shared or the conversation names one.
@@ -681,6 +704,12 @@ export async function POST(request: Request): Promise<Response> {
     // The agent's allow / ask / deny rules (`lib/polar/agents/chat-permissions`):
     // a tool it denies whole is not offered, a denied call is refused.
     const agentRules = agent?.permission ?? [];
+    // The person's permission mode, auto-approved kinds and site rules, held
+    // under the administrator's cap on the server (`permission-store.ts`);
+    // nothing in the request can raise them.
+    const permissions = await permissionState(user.id);
+    const gateRules: DomainRule[] = [...permissions.rules];
+    const gate = { ...permissions, rules: gateRules };
     const tools = withAgentRules(
         {
             ...screenTools,
@@ -692,7 +721,14 @@ export async function POST(request: Request): Promise<Response> {
             // The forecast is fetched from outside the instance: the web switch.
             ...(web ? weatherTools : {}),
             ...(web ? repoTools : {}),
-            ...(web ? browserTools : {}),
+            ...(web
+                ? polarBrowserTools(
+                      user.id,
+                      (input, sent) =>
+                          gateApproves(gate, BROWSER_TOOL, input, sent) ||
+                          agentAllows(BROWSER_TOOL, input, agentRules)
+                  )
+                : {}),
             ...Object.fromEntries(
                 offeredConnectors.map((name) => [name, connectorSet.tools[name]!])
             ),
@@ -709,12 +745,6 @@ export async function POST(request: Request): Promise<Response> {
     // of `tools` above. Foreground ones stop with this turn; `parentStop` is
     // tied to the run's own stop switch once the run exists.
     const parentStop = new AbortController();
-    // The person's permission mode, auto-approved kinds and site rules, held
-    // under the administrator's cap on the server (`permission-store.ts`);
-    // nothing in the request can raise them.
-    const permissions = await permissionState(user.id);
-    const gateRules: DomainRule[] = [...permissions.rules];
-    const gate = { ...permissions, rules: gateRules };
     const gateTools: Record<string, GateTool | undefined> = {
         ...toolset.described,
         ...connectorSet.described
@@ -797,12 +827,15 @@ export async function POST(request: Request): Promise<Response> {
     const always = [
         READ_CURRENT_VIEW,
         FIND_TOOLS,
-        ...Object.keys(visualTools),
+        // Drawing a chart or a forecast is no part of editing an automation,
+        // and their schemas are thousands of tokens a step: find_tools loads
+        // them when the conversation moves on.
+        ...(automationChat ? [] : Object.keys(visualTools)),
         // The layout tool only for a question a layout helps; any other finds it.
         ...(wantsLayout(firstText(messages.at(-1))) ? [RENDER_UI_TOOL] : []),
         ...Object.keys(remembers ? memoryTools : {}),
         ...Object.keys(webTools),
-        ...Object.keys(web ? weatherTools : {}),
+        ...Object.keys(web && !automationChat ? weatherTools : {}),
         ...(repoOffered ? Object.keys(repoTools) : []),
         ...(browserOffered ? [BROWSER_TOOL] : []),
         // Skills are listed in the system prompt, so the tool that reads them goes with it.
@@ -821,11 +854,18 @@ export async function POST(request: Request): Promise<Response> {
     );
     // A turn that builds an automation starts with the tools that write one and
     // without the ones that operate the house now (`automation-request.ts`).
+    const latest = firstText([...messages].reverse().find((m) => m.role === "user"));
+    // Searching across apps only when the question names one.
+    let noSearch = building;
+    if (automationChat && !building) {
+        const { mcpSearchProviders } = await import("@/lib/mcp/catalog");
+        noSearch = namedApps(latest, await mcpSearchProviders()).size === 0;
+    }
     const activeFor = (found: ReadonlySet<string>) => {
         const loaded = boundedLoad(found, used);
-        if (building) for (const name of AUTOMATION_TOOLS) loaded.add(name);
+        if (automationChat) for (const name of AUTOMATION_TOOLS) loaded.add(name);
         return activeToolNames(catalog, always, loaded).filter(
-            (name) => !(building && (ACTING_TOOLS.has(name) || SEARCH_TOOLS.has(name)))
+            (name) => !(building && ACTING_TOOLS.has(name)) && !(noSearch && SEARCH_TOOLS.has(name))
         ) as (keyof typeof tools & string)[];
     };
     // A tool that throws is told apart from the provider failing (`tool-failure.ts`).
@@ -906,10 +946,13 @@ export async function POST(request: Request): Promise<Response> {
     // Compressed first when the person turned that on (`quality/summarizer.ts`).
     const modelMessages = await compressForChat(
         user.id,
-        withPairedToolCalls(
-            await convertToModelMessages(
-                withScreenNotes(withoutEarlierReasoning(withoutFailures(sendable))),
-                { tools: subagentTasks.taskToolStandIn() }
+        trimEarlierResults(
+            withPairedToolCalls(
+                await convertToModelMessages(
+                    withScreenNotes(withoutEarlierReasoning(withoutFailures(sendable))),
+                    // Polaris's tools say how their results read to a model.
+                    { tools: { ...toolset.tools, ...subagentTasks.taskToolStandIn() } }
+                )
             )
         ),
         resolved,
@@ -1011,8 +1054,10 @@ export async function POST(request: Request): Promise<Response> {
         activeTools: activeFor(new Set()),
         // A tool find_tools turned up is sent from the next step on, and the
         // last step has to answer.
-        prepareStep: ({ stepNumber, steps }) =>
-            nextStep(stepNumber, STEP_MAX, steps as never, activeFor),
+        prepareStep: ({ stepNumber, steps, messages: sent }) => ({
+            ...nextStep(stepNumber, STEP_MAX, steps as never, activeFor),
+            messages: withCachedHistory(sent)
+        }),
         toolApproval: approvalRules,
         // Without a length the provider reserves the model's whole output
         // window, which an account with little credit cannot cover (`credit.ts`).
@@ -1158,6 +1203,8 @@ export async function POST(request: Request): Promise<Response> {
                 { role: "user", content: FINAL_ANSWER_NUDGE }
             ],
             tools: turnTools,
+            // Every registered schema would be sent otherwise, to call none.
+            activeTools: activeFor(foundInSteps((await result.steps) as never)),
             toolChoice: "none",
             maxOutputTokens: polarOutputTokens(resolved.option),
             reasoning,
@@ -1198,7 +1245,11 @@ export async function POST(request: Request): Promise<Response> {
         generateId,
         execute: ({ writer }) => {
             const answered = answer
-                .pipeThrough(finalAnswer(finalAnswerStep, countFinalStep))
+                .pipeThrough(
+                    finalAnswer(finalAnswerStep, countFinalStep, async () =>
+                        noAnswerReason(await (finalStep ?? result).finishReason)
+                    )
+                )
                 .pipeThrough(failureIntoAnswer());
             // The counter over the composer reads the prompt's budget from here.
             const told =

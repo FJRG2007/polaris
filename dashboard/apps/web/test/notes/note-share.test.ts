@@ -87,6 +87,7 @@ vi.mock("@polaris/db", () => ({
 
 vi.mock("@/lib/notes/access", () => ({
     NoteActor: class {},
+    requireFeature: async () => undefined,
     NoteAccessError: class NoteAccessError extends Error {},
     requireNote: async (_actor: unknown, noteId: string, role: string) => {
         required.push(role);

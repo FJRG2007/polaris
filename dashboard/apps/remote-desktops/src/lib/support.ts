@@ -154,7 +154,22 @@ export async function createSupportCode(
     for (let attempt = 0; attempt < SUPPORT_LIMITS.rendezvousTries; attempt += 1) {
         const rendezvous = randomDigits(SUPPORT_CODE_LIMITS.rendezvousDigits);
         const rendezvousHash = await host.remoteDesktopsHost.hashSupportRendezvous(rendezvous);
-        // A code that can no longer be redeemed gives its rendezvous back.
+        // A code that can no longer be redeemed gives its rendezvous back. One that
+        // died unredeemed ends its session first: without the code nothing would say
+        // the session is dead, and it would count as open again.
+        await prisma.supportSession.updateMany({
+            where: {
+                endedAt: null,
+                code: {
+                    is: {
+                        rendezvousHash,
+                        consumedAt: null,
+                        OR: [{ expiresAt: { lte: now } }, { revokedAt: { not: null } }]
+                    }
+                }
+            },
+            data: { outcome: "expired", reason: "expired", endedAt: now }
+        });
         await prisma.supportCode.deleteMany({
             where: {
                 rendezvousHash,

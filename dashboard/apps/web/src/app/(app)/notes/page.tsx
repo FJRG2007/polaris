@@ -36,6 +36,7 @@ export default async function NotesPage({
     const wanted = (await searchParams).note ?? null;
 
     const spaceIds = await access.shelfSpaceIds(actor);
+    const limited = Boolean(await access.notesLimit(actor));
     const [shelves, note, templates] = await Promise.all([
         listShelves(actor, spaceIds),
         wanted ? openable(actor, wanted) : Promise.resolve(null),
@@ -62,6 +63,7 @@ export default async function NotesPage({
                 <NewNoteButton />
             </div>
             <NotesView
+                limited={limited}
                 shelves={withNotes}
                 note={note?.view ?? null}
                 shared={note?.shared ?? null}

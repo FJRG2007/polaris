@@ -11,7 +11,7 @@
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { grantedSubjects } from "@/lib/access/grants";
-import { visibleSpaceIds, type NoteActor } from "@/lib/notes/access";
+import { notesLimit, visibleSpaceIds, type NoteActor } from "@/lib/notes/access";
 
 /** The most backlinks one note lists. A hub note linked from thousands is
  *  read from the top, most recently touched first. */
@@ -85,10 +85,14 @@ export async function indexNoteLinks(
  * already been allowed to open `noteId` itself.
  */
 export async function listBacklinks(actor: NoteActor, noteId: string): Promise<Backlink[]> {
-    const [spaceIds, sharedNotes] = await Promise.all([
+    const [spaceIds, lent, limit] = await Promise.all([
         visibleSpaceIds(actor),
-        grantedSubjects(actor.id, "note.note")
+        grantedSubjects(actor.id, "note.note"),
+        notesLimit(actor)
     ]);
+    // Under a limit a lent note counts only from a listed notebook, which
+    // `spaceIds` already covers.
+    const sharedNotes = limit ? new Map<string, string>() : lent;
     const rows = await prisma.note.findMany({
         where: {
             archived: false,

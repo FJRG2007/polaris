@@ -303,6 +303,7 @@ export function OverviewView({
                 device={opened}
                 canControl={mayOperate}
                 canManage={canManage}
+                placeId={placeId}
                 onClose={() => setOpened(null)}
                 onAct={act}
                 onEdit={(device) => {

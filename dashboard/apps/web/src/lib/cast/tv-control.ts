@@ -184,6 +184,39 @@ async function readRoku(target: TvTarget): Promise<TvRead> {
     };
 }
 
+/** Package parts that say nothing about which app it is. */
+const PACKAGE_NOISE = new Set([
+    "com",
+    "org",
+    "net",
+    "tv",
+    "android",
+    "google",
+    "apps",
+    "app",
+    "atv",
+    "androidtv",
+    "leanback",
+    "livingroom",
+    "ninja"
+]);
+
+/**
+ * What an open app is, as a word rather than its package: a system screen by
+ * its name (`androidScreenName`), any other app by the part of its package that
+ * names it (`com.spotify.tv.android` is `spotify`). Null when it says nothing.
+ */
+export function androidPlaying(pkg: string | null | undefined): string | null {
+    if (!pkg) return null;
+    const screen = androidScreenName(pkg);
+    if (screen !== pkg) return screen;
+    const parts = pkg
+        .toLowerCase()
+        .split(".")
+        .filter((part) => part && !PACKAGE_NOISE.has(part));
+    return parts[0] ?? pkg;
+}
+
 async function readAndroid(target: TvTarget): Promise<TvRead> {
     return visit(target, 1800, (link) => {
         const status = link.status();
@@ -200,7 +233,7 @@ async function readAndroid(target: TvTarget): Promise<TvRead> {
             muted: status.volume ? status.volume.muted : null,
             apps: ANDROID_APPS.map((app) => app.name),
             app: known?.name ?? null,
-            playing: known || !status.app ? null : androidScreenName(status.app),
+            playing: known ? null : androidPlaying(status.app),
             keys: Object.keys(ANDROID_KEYS).filter(
                 (key) =>
                     key !== "power_toggle" &&

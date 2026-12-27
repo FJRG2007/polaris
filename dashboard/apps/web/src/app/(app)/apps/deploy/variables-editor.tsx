@@ -48,7 +48,8 @@ export function VariablesEditor({
     canWrite,
     canDeploy,
     redeployTarget,
-    onConfigureShared
+    onConfigureShared,
+    rawEditor
 }: {
     scope: EnvScope;
     scopeId: string;
@@ -59,6 +60,8 @@ export function VariablesEditor({
     /** Opens the environment's shared variables. A service's editor offers it
      *  under its list, as Railway does; absent, nothing is offered. */
     onConfigureShared?: () => void;
+    /** False under an access limit that does not let every value be taken. */
+    rawEditor?: boolean;
 }) {
     const source = useMemo(() => deployVariableSource(scope, scopeId, canWrite), [scope, scopeId, canWrite]);
     return (
@@ -68,6 +71,7 @@ export function VariablesEditor({
             canDeploy={canDeploy}
             redeployTarget={redeployTarget}
             onConfigureShared={scope === "application" ? onConfigureShared : undefined}
+            rawEditor={rawEditor}
             referencesHint
         />
     );

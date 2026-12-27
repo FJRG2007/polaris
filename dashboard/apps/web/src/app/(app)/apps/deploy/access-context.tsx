@@ -26,18 +26,27 @@ const ProjectOwnerContext = createContext(true);
 export function ProjectAccessProvider({
     capabilities,
     isOwner = true,
+    mayExport = true,
     children
 }: {
     capabilities: readonly ProjectCapability[];
     isOwner?: boolean;
+    mayExport?: boolean;
     children: ReactNode;
 }) {
     return (
         <ProjectAccessContext.Provider value={capabilities}>
-            <ProjectOwnerContext.Provider value={isOwner}>{children}</ProjectOwnerContext.Provider>
+            <ProjectOwnerContext.Provider value={isOwner}>
+                <ProjectExportContext.Provider value={mayExport}>
+                    {children}
+                </ProjectExportContext.Provider>
+            </ProjectOwnerContext.Provider>
         </ProjectAccessContext.Provider>
     );
 }
+
+/** False when an access limit keeps the reader from taking everything out. */
+const ProjectExportContext = createContext(true);
 
 /** Ask whether the reader holds one capability here. */
 export function useProjectCan(): (capability: ProjectCapability) => boolean {
@@ -48,4 +57,9 @@ export function useProjectCan(): (capability: ProjectCapability) => boolean {
 /** Whether the reader owns this project. */
 export function useProjectIsOwner(): boolean {
     return useContext(ProjectOwnerContext);
+}
+
+/** Whether the reader may take a project's data out in one piece. */
+export function useProjectMayExport(): boolean {
+    return useContext(ProjectExportContext);
 }

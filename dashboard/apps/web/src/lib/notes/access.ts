@@ -25,6 +25,7 @@
 import { MEMBER_GRANT_SELECT, orgMemberGrants } from "@/lib/orgs/member-grants";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
+import { scopeFor } from "@polaris/auth";
 import { scopeOrgIdFor } from "@/lib/workspace-scope";
 import { grantedCapability, grantedSubjects } from "@/lib/access/grants";
 import { administeredOrgIds, memberOrgIds } from "@/lib/orgs/org-service";
@@ -49,6 +50,38 @@ export class NoteAccessError extends Error {
 
 function atLeast(role: NoteAccess, minimum: core.SpaceRole): boolean {
     return role === "owner" || core.spaceRoleAtLeast(role, minimum);
+}
+
+/**
+ * The notebooks this account is limited to, or null when it has no limit. A
+ * limit replaces every other way into a notebook: what it lists is reached with
+ * exactly its features, and nothing else is. The private shelf is not a
+ * notebook and is not affected.
+ */
+export async function notesLimit(actor: NoteActor): Promise<core.ResolvedScope | null> {
+    return actor.isAdmin ? null : scopeFor(actor.id, "notes");
+}
+
+/**
+ * The standing a limit leaves on one notebook. `owns` matters only for
+ * "manage": without it not even the owner keeps the owner's powers, deleting
+ * the notebook among them.
+ */
+export function limitedRole(features: ReadonlySet<string>, owns: boolean): NoteAccess {
+    if (features.has("manage")) return owns ? "owner" : "admin";
+    return features.has("edit") ? "member" : "guest";
+}
+
+/** Refused when a limit holds this account on the notebook without `feature`. */
+export async function requireFeature(
+    actor: NoteActor,
+    spaceId: string | null,
+    feature: "export" | "manage"
+): Promise<void> {
+    if (!spaceId) return;
+    const limit = await notesLimit(actor);
+    if (limit && !limit.get(spaceId)?.has(feature))
+        throw new NoteAccessError("Your access limit does not allow that here");
 }
 
 /**
@@ -87,6 +120,12 @@ export async function resolveSpaceRole(
         }
     });
     if (!space) return null;
+    const limit = await notesLimit(actor);
+    if (limit) {
+        const features = limit.get(spaceId);
+        const owns = space.ownerId === actor.id || space.org?.ownerId === actor.id;
+        return features ? limitedRole(features, owns) : null;
+    }
     if (space.ownerId === actor.id || actor.isAdmin) return "owner";
     if (space.org) {
         if (space.org.ownerId === actor.id) return "owner";
@@ -150,6 +189,14 @@ export async function visibleSpaceIds(actor: NoteActor): Promise<string[]> {
         const all = await prisma.noteSpace.findMany({ select: { id: true } });
         return all.map((space) => space.id);
     }
+    const limit = await notesLimit(actor);
+    if (limit) {
+        const listed = await prisma.noteSpace.findMany({
+            where: { id: { in: [...limit.keys()] } },
+            select: { id: true }
+        });
+        return listed.map((space) => space.id);
+    }
     const [administered, onRoster, shared] = await Promise.all([
         administeredOrgIds(actor),
         memberOrgIds(actor.id),
@@ -188,8 +235,14 @@ export async function shelfSpaceIds(actor: NoteActor): Promise<string[]> {
     const visible = await visibleSpaceIds(actor);
     if (visible.length === 0) return visible;
     const orgId = await scopeOrgIdFor(actor.id);
+    // A limit can give a notebook of an organization the reader is not in, which
+    // no workspace of theirs would list: their own one does.
+    const outside = !orgId && (await notesLimit(actor)) ? await memberOrgIds(actor.id) : null;
     const onShelf = await prisma.noteSpace.findMany({
-        where: { id: { in: visible }, orgId },
+        where: {
+            id: { in: visible },
+            ...(outside ? { OR: [{ orgId: null }, { orgId: { notIn: outside } }] } : { orgId })
+        },
         select: { id: true }
     });
     return onShelf.map((space) => space.id);
@@ -268,5 +321,16 @@ export async function sharedNote(
     noteId: string
 ): Promise<"view" | "edit" | null> {
     const held = await grantedCapability(actor.id, "note.note", noteId);
+    const limit = held ? await notesLimit(actor) : null;
+    if (limit) {
+        // Under a limit a lent note opens only from a listed notebook.
+        const note = await prisma.note.findUnique({
+            where: { id: noteId },
+            select: { spaceId: true }
+        });
+        const features = note?.spaceId ? limit.get(note.spaceId) : undefined;
+        if (!features) return null;
+        return held === "edit" && features.has("edit") ? "edit" : "view";
+    }
     return held === "edit" || held === "view" ? held : null;
 }

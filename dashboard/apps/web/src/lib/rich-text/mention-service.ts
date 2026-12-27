@@ -11,6 +11,8 @@
  * had to look its own name up would be a query per chip on every render.
  */
 
+import type { ResolvedScope } from "@polaris/core";
+import { notesLimit } from "@/lib/notes/access";
 import { prisma, VISIBLE_USER } from "@polaris/db";
 import * as core from "@polaris/core";
 import { blockedBy } from "@/lib/blocks";
@@ -487,7 +489,11 @@ export async function resolveReferences(
             select: { id: true, title: true }
         }),
         prisma.note.findMany({
-            where: { id: { in: idsOf("note") }, userId: actor.id },
+            where: {
+                id: { in: idsOf("note") },
+                userId: actor.id,
+                ...ownNotes(await notesLimit(actor))
+            },
             select: { id: true, title: true }
         })
     ]);
@@ -510,6 +516,11 @@ export async function resolveReferences(
     return labels;
 }
 
+/** The writer's own notes, less those in a notebook their limit leaves out. */
+function ownNotes(limit: ResolvedScope | null) {
+    return limit ? { OR: [{ spaceId: null }, { spaceId: { in: [...limit.keys()] } }] } : {};
+}
+
 /** Tasks, pages and notes, each inside what this account already reads. */
 async function searchWork(
     actor: access.TaskActor,
@@ -522,6 +533,7 @@ async function searchWork(
     const numbered = REFERENCE_QUERY.exec(term);
     const contains = term ? like(term) : undefined;
 
+    const held = wanted.has("note") ? await notesLimit(actor) : null;
     const [tasks, docs, notes] = await Promise.all([
         wanted.has("task")
             ? prisma.task.findMany({
@@ -567,6 +579,7 @@ async function searchWork(
                   where: {
                       userId: actor.id,
                       archived: false,
+                      ...ownNotes(held),
                       ...(term ? { title: contains } : {})
                   },
                   select: { id: true, title: true },

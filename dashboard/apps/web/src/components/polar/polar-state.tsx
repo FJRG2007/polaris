@@ -134,10 +134,15 @@ export function usePolar(): PolarState {
 export function usePolarContext(extra: ExtraContext | null): void {
     const state = useContext(PolarContext);
     const key = JSON.stringify(extra);
+    const latest = useRef(state?.extra ?? null);
+    if (state) latest.current = state.extra;
     useEffect(() => {
         if (!state) return;
+        // A part drawn over the page (a dialog) says more for a while; when it
+        // closes, what the page said before is back.
+        const before = latest.current;
         state.setExtra(extra);
-        return () => state.setExtra(null);
+        return () => state.setExtra(before);
     }, [key]);
 }
 

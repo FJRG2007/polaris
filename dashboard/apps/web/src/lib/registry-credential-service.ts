@@ -13,6 +13,7 @@
  * then the project owner's own, which is how every install before this worked.
  */
 
+import { limitedProjectIds } from "@/lib/deploy-project-access";
 import { loadEnv } from "@polaris/config";
 import { prisma } from "@polaris/db";
 import { encryptSecret, decryptSecret, CredentialDecryptError } from "@polaris/storage";
@@ -140,9 +141,19 @@ async function manageableRow(actor: OrgActor, id: string) {
     if (!row) throw new RegistryRefusal("errors.notFound");
     if (!row.orgId) {
         if (row.ownerId !== actor.id) throw new RegistryRefusal("errors.notFound");
-        return row;
+    } else {
+        await requireManage(actor, row.orgId);
     }
-    await requireManage(actor, row.orgId);
+    // A login is matched by host to every project on its shelf, so a limited
+    // account changes one only when it may edit all of them.
+    const editable = await limitedProjectIds(actor.id, "edit");
+    if (editable) {
+        const shelf = row.orgId ? { orgId: row.orgId } : { ownerId: row.ownerId, orgId: null };
+        const beyond = await prisma.project.count({
+            where: { ...shelf, id: { notIn: editable } }
+        });
+        if (beyond > 0) throw new RegistryRefusal("errors.notUsable");
+    }
     return row;
 }
 

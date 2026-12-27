@@ -550,7 +550,8 @@ export function mideaAir(status: protocol.A1Status): kinds.AirSettings | null {
             temperature: temperature(status.currentTemperature)
         },
         filters: [],
-        tankFull: status.tankFull
+        tankFull: status.tankFull,
+        filterReminder: status.filterReminder
     });
 }
 

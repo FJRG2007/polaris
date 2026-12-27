@@ -116,6 +116,7 @@ import { NodeFields, configValid, newNode } from "./node-fields";
 import { TestRunStarted } from "./webhook-fields";
 import { FailureFields, WhenFields } from "./flow-fields";
 import { isTriggerType, pickedNode } from "./node-catalog";
+import { StepAdvanced } from "./step-advanced";
 import { StepPanel, StepSelectionContext } from "./step-panel";
 import { AdvancedBox } from "./advanced-box";
 import { TestInputDialog } from "./test-input-dialog";
@@ -128,6 +129,7 @@ import {
 } from "./editor-state";
 import { AssistPrepare, PolarAssist, PolarAutomationMenu } from "../polar-assist";
 import { usePolarChanges } from "@/lib/polar/tool-changes";
+import { usePolarContext } from "@/components/polar/polar-state";
 
 /** The list it belongs in: narrowed to the app and the thing of it that made it. */
 function listHref(detail: Pick<AutomationDetail, "origin" | "originRef"> | undefined): string {
@@ -275,6 +277,8 @@ function Loaded({
     const [name, setName] = useState(detail.name);
     const [naming, setNaming] = useState<string | null>(null);
     useEffect(() => setName(detail.name), [detail.name]);
+    // Polar knows which automation this is without it being written in the chat.
+    usePolarContext({ record: { kind: "automation", id: detail.id, name: detail.name } });
 
     /** Saves a new name at once, shown before the answer and put back when it is refused. */
     const rename = async (next: string): Promise<void> => {
@@ -1797,18 +1801,28 @@ function NodeCard({
                 title={nodeTitle(t, step.node.type)}
                 isTrigger={core.nodeRole(step.node.type) === "trigger"}
                 settings={
-                    <fieldset disabled={readOnly} className="min-w-0 space-y-3">
-                        <ReferenceScope nodeId={step.node.id}>
-                            <NodeFields
-                                node={step.node}
-                                setConfig={setConfig}
-                                detail={detail}
-                                secrets={secrets}
-                                onChanged={onChanged}
-                            />
-                        </ReferenceScope>
-                        <FailureFields node={step.node} onChange={setNode} allowPort={false} />
-                    </fieldset>
+                    <>
+                        <fieldset disabled={readOnly} className="min-w-0 space-y-3">
+                            <ReferenceScope nodeId={step.node.id}>
+                                <NodeFields
+                                    node={step.node}
+                                    setConfig={setConfig}
+                                    detail={detail}
+                                    secrets={secrets}
+                                    onChanged={onChanged}
+                                />
+                            </ReferenceScope>
+                        </fieldset>
+                        <StepAdvanced>
+                            <fieldset disabled={readOnly} className="min-w-0 space-y-3">
+                                <FailureFields
+                                    node={step.node}
+                                    onChange={setNode}
+                                    allowPort={false}
+                                />
+                            </fieldset>
+                        </StepAdvanced>
+                    </>
                 }
             />
             {step.branches ? (

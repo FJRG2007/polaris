@@ -101,6 +101,7 @@
         "setupFailed": "Could not set up the tunnel"
     },
     "common": {
+        "accessLimit": "Your access limit does not allow that here",
         "invalidRequest": "Invalid request",
         "unknownChoice": "Unknown choice",
         "checkForm": "Check the form",

@@ -29,6 +29,7 @@ const serversProvider = () =>
     host.mcp.defineSearch({
         id: "game-servers.servers",
         app: "game-servers",
+        words: ["minecraft"],
         category: "games",
         scope: "gameservers.read",
         async search(_query, caller, limit) {
@@ -36,20 +37,18 @@ const serversProvider = () =>
             if (!user) return [];
             const granted = await host.appsInstallAccess.reachableInstallIds(user, "games.read");
             const servers = await listGameServerFacts(user.id, granted);
-            return servers.slice(0, limit).map(
-                (server): McpSearchHit => ({
-                    id: server.id,
-                    name: server.name,
-                    kind: "game server",
-                    where: server.address,
-                    keywords: [server.catalogName, server.game, "server"],
-                    next: [
-                        { tool: "games_server_status", args: { serverId: server.id } },
-                        { tool: "games_server_power", args: { serverId: server.id } },
-                        { tool: "games_console", args: { serverId: server.id } }
-                    ]
-                })
-            );
+            return servers.slice(0, limit).map((server): McpSearchHit => ({
+                id: server.id,
+                name: server.name,
+                kind: "game server",
+                where: server.address,
+                keywords: [server.catalogName, server.game, "server"],
+                next: [
+                    { tool: "games_server_status", args: { serverId: server.id } },
+                    { tool: "games_server_power", args: { serverId: server.id } },
+                    { tool: "games_console", args: { serverId: server.id } }
+                ]
+            }));
         }
     });
 
@@ -75,28 +74,26 @@ const eventsProvider = () =>
                         "games.console"
                     );
                     if (!access) return [];
-                    return (await eventPresets(server.id)).map(
-                        (preset): McpSearchHit => ({
-                            id: `${server.id}:${preset.id}`,
-                            name: preset.name,
-                            kind: "minecraft event",
-                            where: server.name,
-                            keywords: [
-                                preset.kind,
-                                KIND_NAMES[preset.kind].en,
-                                KIND_NAMES[preset.kind].es,
-                                "minecraft",
-                                preset.enabled ? "on" : "off"
-                            ],
-                            next: [
-                                {
-                                    tool: "games_event_start",
-                                    args: { serverId: server.id, eventId: preset.id }
-                                },
-                                { tool: "games_events", args: { serverId: server.id } }
-                            ]
-                        })
-                    );
+                    return (await eventPresets(server.id)).map((preset): McpSearchHit => ({
+                        id: `${server.id}:${preset.id}`,
+                        name: preset.name,
+                        kind: "minecraft event",
+                        where: server.name,
+                        keywords: [
+                            preset.kind,
+                            KIND_NAMES[preset.kind].en,
+                            KIND_NAMES[preset.kind].es,
+                            "minecraft",
+                            preset.enabled ? "on" : "off"
+                        ],
+                        next: [
+                            {
+                                tool: "games_event_start",
+                                args: { serverId: server.id, eventId: preset.id }
+                            },
+                            { tool: "games_events", args: { serverId: server.id } }
+                        ]
+                    }));
                 })
             );
             return lists.flat().slice(0, limit);

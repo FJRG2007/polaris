@@ -182,6 +182,7 @@ export function VariablesEditor({
     canDeploy = false,
     redeployTarget = "",
     onConfigureShared,
+    rawEditor = true,
     onChange,
     referencesHint = false
 }: {
@@ -193,6 +194,8 @@ export function VariablesEditor({
     /** Opens the environment's shared variables. A service's editor offers it
      *  under its list, as Railway does; absent, nothing is offered. */
     onConfigureShared?: () => void;
+    /** False hides the raw editor, which reads every value at once. */
+    rawEditor?: boolean;
     /** Every change, for a source with no `save` of its own. */
     onChange?: (change: VariablesChange) => void;
     /** Whether the `${{service.KEY}}` reference syntax is explained under the toolbar. */
@@ -563,14 +566,16 @@ export function VariablesEditor({
                 </span>
                 <div className="flex flex-wrap items-center gap-2">
                     {source.history?.(load)}
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={rows === null}
-                        onClick={() => setRawOpen(true)}
-                    >
-                        {t("variables.rawEditor")}
-                    </Button>
+                    {rawEditor && (
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={rows === null}
+                            onClick={() => setRawOpen(true)}
+                        >
+                            {t("variables.rawEditor")}
+                        </Button>
+                    )}
                     {canWrite && (
                         <Button size="sm" onClick={addRow}>
                             <Plus className="size-4" /> {t("variables.newVariable")}

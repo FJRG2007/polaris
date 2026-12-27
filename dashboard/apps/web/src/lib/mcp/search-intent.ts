@@ -35,6 +35,14 @@ const HOME_WORDS = new Set([
     "habitaciones",
     "cuarto",
     "salon",
+    "cocina",
+    "kitchen",
+    "bedroom",
+    "dormitorio",
+    "bathroom",
+    "bano",
+    "living",
+    "lounge",
     "estancia",
     "zone",
     "zona",
@@ -145,6 +153,28 @@ export function searchIntent(query: string): SearchIntent {
     const sayHome = /\bhomes?\b/.test(core.normalizeSearchText(query));
     if (sayHome || has(HOME_WORDS) || has(DEVICE_WORDS)) return { kinds: HOME_KINDS };
     return NO_INTENT;
+}
+
+/**
+ * The apps a query names, by the words each one's search declares (`words`),
+ * empty when it names none. Pure.
+ */
+export function namedApps(
+    query: string,
+    providers: readonly { readonly app: string; readonly words?: readonly string[] }[]
+): ReadonlySet<string> {
+    const asked = new Set(
+        core
+            .normalizeSearchText(query)
+            .split(/[^\p{L}\p{N}]+/u)
+            .filter(Boolean)
+            .flatMap(forms)
+    );
+    return new Set(
+        providers
+            .filter((provider) => provider.words?.some((word) => asked.has(word)))
+            .map((provider) => provider.app)
+    );
 }
 
 /** Whether a hit is what the intent leans toward. */

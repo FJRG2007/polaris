@@ -459,6 +459,7 @@ const DATABASE_FIELDS: readonly core.SearchField<DataConnectionView>[] = [
 export const DATABASE_SEARCH = defineMcpSearch({
     id: "databases.connections",
     app: "databases",
+    words: ["database", "bbdd", "postgres", "mysql", "redis"],
     category: "databases",
     scope: "databases.read",
     async search(query, caller, limit) {

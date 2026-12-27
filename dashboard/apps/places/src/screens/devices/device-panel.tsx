@@ -400,8 +400,9 @@ export function DevicePanel({
     device: DeviceView | null;
     canControl: boolean;
     canManage: boolean;
-    /** The place on screen, for a device not placed in one of its own. */
-    placeId?: string;
+    /** The place on screen, for a device not placed in one of its own.
+     *  Required: without it the header has no automation button to offer. */
+    placeId: string;
     /** The connected accounts' addresses, for whoever manages them. */
     networks?: readonly AccountNetwork[];
     /** The other devices, to tell an account's own address from a hub's. */
