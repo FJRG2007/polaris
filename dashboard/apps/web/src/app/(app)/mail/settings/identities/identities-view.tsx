@@ -18,7 +18,16 @@ import { AccountPicker } from "../account-picker";
 import { refusalOf } from "@/app/(app)/mail/refusal";
 import type { MailIdentityView } from "@/lib/mailbox/labels";
 import type { MailAccountView } from "@/lib/mailbox/accounts";
-import { Button, Input, Switch, Textarea, cn, settingType, useToast } from "@polaris/ui";
+import {
+    Button,
+    Input,
+    Switch,
+    Textarea,
+    cn,
+    settingType,
+    useToast,
+    useOptimisticRemove
+} from "@polaris/ui";
 import { deleteIdentityAction, saveIdentityAction } from "@/app/(app)/mail/actions";
 import { addressState } from "@/app/(app)/mail/address-state";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -31,8 +40,11 @@ export function IdentitiesView({
     identities: Record<string, MailIdentityView[]>;
 }) {
     const router = useRouter();
-    const toast = useToast();
     const t = useTranslations("mailSettings");
+    const removal = useOptimisticRemove(
+        Object.values(identities).flat(),
+        (identity) => identity.id
+    );
     const [accountId, setAccountId] = useState(accounts[0]!.id);
     const account = accounts.find((one) => one.id === accountId) ?? accounts[0]!;
     const mine = identities[account.id] ?? [];
@@ -67,7 +79,7 @@ export function IdentitiesView({
             ) : null}
 
             <ul className="space-y-2">
-                {mine.map((identity) => (
+                {removal.among(mine).map((identity) => (
                     <li
                         key={identity.id}
                         id={listedRowId("mail-identity", identity.id)}
@@ -96,18 +108,11 @@ export function IdentitiesView({
                                 aria-label={t("identities.remove", { address: identity.address })}
                                 title={t("identities.remove", { address: identity.address })}
                                 onClick={() =>
-                                    void (async () => {
-                                        const answer = await deleteIdentityAction(
-                                            account.id,
-                                            identity.id
-                                        );
-                                        const said = refusalOf(answer);
-                                        if (said) {
-                                            toast.show({ title: said });
-                                            return;
-                                        }
-                                        router.refresh();
-                                    })()
+                                    void removal.remove(
+                                        identity.id,
+                                        () => deleteIdentityAction(account.id, identity.id),
+                                        { onRemoved: () => router.refresh() }
+                                    )
                                 }
                             >
                                 <Trash2 className="size-4 shrink-0" aria-hidden />

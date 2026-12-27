@@ -24,7 +24,17 @@ import type { PersonRef } from "@/lib/tasks/facts";
 import { CopyButton } from "@/components/copy-button";
 import type { FormView } from "@/lib/tasks/form-service";
 import type { AutomationView } from "@/lib/tasks/automation-service";
-import { Button, Card, CardBody, Input, isDirty, Select, Switch, cn } from "@polaris/ui";
+import {
+    Button,
+    Card,
+    CardBody,
+    Input,
+    isDirty,
+    Select,
+    Switch,
+    cn,
+    useOptimisticRemove
+} from "@polaris/ui";
 import { useOptimisticToggle } from "@polaris/ui";
 import type { CustomFieldView, StatusView, TagView } from "@/lib/tasks/space-service";
 
@@ -320,6 +330,7 @@ export function AutomationsPanel({
     context: RuleContext;
 }) {
     const t = useTranslations("tasks");
+    const removal = useOptimisticRemove(automations, (rule) => rule.id);
     const [draft, setDraft] = useState<RuleDraft | null>(null);
     const [editingId, setEditingId] = useState<string | null>(null);
     const [error, setError] = useState("");
@@ -381,7 +392,7 @@ export function AutomationsPanel({
             )}
 
             <ul className="flex flex-col gap-2">
-                {automations.map((rule) => (
+                {removal.items.map((rule) => (
                     <li key={rule.id}>
                         <Card>
                             <CardBody className="flex flex-wrap items-center gap-3 p-3">
@@ -425,16 +436,17 @@ export function AutomationsPanel({
                                     type="button"
                                     aria-label={t("automations.deleteNamed", { name: rule.name })}
                                     title={t("automations.deleteRule")}
-                                    onClick={async () => {
-                                        await runAction(
+                                    onClick={() =>
+                                        void removal.remove(
+                                            rule.id,
                                             () =>
                                                 actions.deleteAutomationAction(
                                                     context.spaceId,
                                                     rule.id
                                                 ),
-                                            setError
-                                        );
-                                    }}
+                                            { onRefused: setError }
+                                        )
+                                    }
                                     className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
                                 >
                                     <Trash2 className="size-3.5" />
@@ -465,6 +477,7 @@ export function FormsPanel({
     baseUrl: string;
 }) {
     const t = useTranslations("tasks");
+    const removal = useOptimisticRemove(forms, (form) => form.id);
     const tc = useTranslations("common");
     const [creating, setCreating] = useState(false);
     const [name, setName] = useState("");
@@ -571,7 +584,7 @@ export function FormsPanel({
             )}
 
             <ul className="flex flex-col gap-2">
-                {forms.map((form) => {
+                {removal.items.map((form) => {
                     const url = `${baseUrl}/forms/${form.token}`;
                     return (
                         <li key={form.id}>
@@ -605,12 +618,13 @@ export function FormsPanel({
                                             name: form.name
                                         })}
                                         title={t("forms.delete")}
-                                        onClick={async () => {
-                                            await runAction(
+                                        onClick={() =>
+                                            void removal.remove(
+                                                form.id,
                                                 () => actions.deleteFormAction(spaceId, form.id),
-                                                setError
-                                            );
-                                        }}
+                                                { onRefused: setError }
+                                            )
+                                        }
                                         className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
                                     >
                                         <Trash2 className="size-3.5" />

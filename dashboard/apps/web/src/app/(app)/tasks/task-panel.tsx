@@ -19,6 +19,7 @@
  * dropdown close is what makes a task manager feel slow.
  */
 
+import { taskDepartures } from "./departures";
 import { usePhone } from "@/components/use-phone";
 import * as actions from "./actions";
 import { tagColorFor } from "./pickers";
@@ -42,10 +43,12 @@ import { ImprovableRichText } from "@/components/polar/improvable-rich-text";
 import { settleTagIds, useTagCreation, withCreatedTags } from "./tag-creation";
 import { taskOverlay, useLatest, wouldChange, type TaskOverlay } from "./optimistic";
 import { ChecklistSection, DependencySection, SubtaskSection } from "./task-subwork";
-import { Bell, BellOff, Loader2, MoreHorizontal, Repeat, Share2, ArrowLeft
-} from "lucide-react";
+import { Bell, BellOff, Loader2, MoreHorizontal, Repeat, Share2, ArrowLeft } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { SegmentedControl, DialogClose, cn,
+import {
+    SegmentedControl,
+    DialogClose,
+    cn,
     Button,
     ConfirmDeleteDialog,
     Dialog,
@@ -57,7 +60,8 @@ import { SegmentedControl, DialogClose, cn,
     DropdownMenuSeparator,
     DropdownMenuTrigger,
     keepFocusOnClose,
-    Skeleton
+    Skeleton,
+    useToast
 } from "@polaris/ui";
 import * as polls from "./tasks-polls";
 
@@ -130,6 +134,8 @@ export function TaskPanel({
 }) {
     const format = useDisplayFormat();
     const t = useTranslations("tasksDetail");
+    const toast = useToast();
+    const tCommon = useTranslations("common");
     const tt = useTranslations("tasks");
     const auto = useAutosave();
     const phone = usePhone();
@@ -492,7 +498,10 @@ export function TaskPanel({
                                     title={tt("phone.close")}
                                     className="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground active:bg-muted"
                                 >
-                                    <ArrowLeft className="size-5 rtl:rotate-180" aria-hidden="true" />
+                                    <ArrowLeft
+                                        className="size-5 rtl:rotate-180"
+                                        aria-hidden="true"
+                                    />
                                 </DialogClose>
                             )}
                             <span className="font-mono text-xs text-muted-foreground">
@@ -917,10 +926,14 @@ export function TaskPanel({
                             })}
                             description={tt("deleteTask.description")}
                             confirmLabel={tt("deleteTask.title")}
-                            onConfirm={async () => {
-                                await runAction(() => actions.deleteTaskAction(task.id), setError);
+                            onConfirm={() => {
                                 setConfirmDelete(false);
-                                onChanged();
+                                void taskDepartures
+                                    .leave(task.id, () => actions.deleteTaskAction(task.id))
+                                    .then((said) => {
+                                        if (said === null) return onChanged();
+                                        toast.show({ title: said || tCommon("optimistic.failed") });
+                                    });
                                 onClose();
                             }}
                         />

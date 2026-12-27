@@ -16,8 +16,8 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { formatBytes } from "@polaris/core";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useDisplayFormat } from "@/components/display-format";
-import { Badge, Button, Card, CardBody, Input } from "@polaris/ui";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { Badge, Button, Card, CardBody, Input, useOptimisticRemove } from "@polaris/ui";
+import { useEffect, useMemo, useState } from "react";
 import { LinkVisitorCell, VisitOriginCell } from "../link-visitor-cell";
 import { ShareSnippetDialog, type SnippetSharing } from "./share-snippet-dialog";
 import {
@@ -97,9 +97,10 @@ function summary(snippet: SnippetRow, expires: string | null): string {
 export function SnippetsView({ snippets }: { snippets: SnippetRow[] }) {
     const t = useTranslations("drive");
     const format = useDisplayFormat();
-    const [rows, setRows] = useState(snippets);
+    const [held, setRows] = useState(snippets);
+    const removal = useOptimisticRemove(held, (row) => row.id);
+    const rows = removal.items;
     const [query, setQuery] = useState("");
-    const [pending, startTransition] = useTransition();
     const [busy, setBusy] = useState<string | null>(null);
     const [sharing, setSharing] = useState<SnippetSharing | null>(null);
     const [logsFor, setLogsFor] = useState<SnippetRow | null>(null);
@@ -144,19 +145,10 @@ export function SnippetsView({ snippets }: { snippets: SnippetRow[] }) {
             danger: true
         });
         if (!confirmed) return;
-        setBusy(row.id);
-        startTransition(async () => {
-            const result = await deleteSnippetAction(row.id);
-            setBusy(null);
-            if (result.error) {
-                await confirm({
-                    title: t("snippets.couldNotDeleteIt"),
-                    description: result.error,
-                    alert: true
-                });
-                return;
-            }
-            setRows((prev) => prev.filter((item) => item.id !== row.id));
+        void removal.remove(row.id, () => deleteSnippetAction(row.id), {
+            onRemoved: () => setRows((prev) => prev.filter((item) => item.id !== row.id)),
+            onRefused: (description) =>
+                void confirm({ title: t("snippets.couldNotDeleteIt"), description, alert: true })
         });
     }
 
@@ -285,7 +277,7 @@ export function SnippetsView({ snippets }: { snippets: SnippetRow[] }) {
                                                 name: row.title
                                             })}
                                             onClick={() => onDelete(row)}
-                                            disabled={pending && busy === row.id}
+                                            disabled={busy === row.id}
                                         >
                                             <Trash2 className="size-4" />
                                         </Button>

@@ -52,7 +52,8 @@ import {
     TimeZoneSelect,
     cn,
     isDirty,
-    settingType
+    settingType,
+    useOptimisticRemove
 } from "@polaris/ui";
 import {
     Clock,
@@ -287,6 +288,7 @@ export function AutomationsSection({ projectId }: { projectId: string }) {
     const [open, setOpen] = useState<string | null>(null);
     const [runsKey, setRunsKey] = useState(0);
     const [pending, startTransition] = useTransition();
+    const removal = useOptimisticRemove(data?.automations ?? [], (rule) => rule.id);
 
     function load() {
         setLoadError(null);
@@ -351,22 +353,26 @@ export function AutomationsSection({ projectId }: { projectId: string }) {
     function remove() {
         if (!deleting) return;
         const target = deleting;
-        startTransition(async () => {
-            const result = await deleteAutomationAction({ projectId, automationId: target.id });
-            if (result.error) {
-                setError(result.error);
-                return;
+        setDeleting(null);
+        void removal.remove(
+            target.id,
+            () => deleteAutomationAction({ projectId, automationId: target.id }),
+            {
+                onRefused: setError,
+                onRemoved: () => {
+                    setData((held) =>
+                        held
+                            ? {
+                                  ...held,
+                                  automations: held.automations.filter(
+                                      (entry) => entry.id !== target.id
+                                  )
+                              }
+                            : held
+                    );
+                }
             }
-            setDeleting(null);
-            setData((held) =>
-                held
-                    ? {
-                          ...held,
-                          automations: held.automations.filter((entry) => entry.id !== target.id)
-                      }
-                    : held
-            );
-        });
+        );
     }
 
     function rotate() {
@@ -423,7 +429,7 @@ export function AutomationsSection({ projectId }: { projectId: string }) {
                     <Skeleton className="h-14 w-full" />
                     <Skeleton className="h-14 w-full" />
                 </div>
-            ) : data.automations.length === 0 ? (
+            ) : removal.items.length === 0 ? (
                 <div className="flex flex-col items-center gap-1 rounded-md border border-border/60 px-3 py-8 text-center">
                     <Workflow className="size-5 text-muted-foreground" />
                     <p className={cn(settingType.body, "text-muted-foreground")}>
@@ -432,7 +438,7 @@ export function AutomationsSection({ projectId }: { projectId: string }) {
                 </div>
             ) : (
                 <rules.RuleList label={t("automations.title")}>
-                    {data.automations.map((rule) => (
+                    {removal.items.map((rule) => (
                         <rules.RuleRow
                             key={rule.id}
                             name={rule.name}

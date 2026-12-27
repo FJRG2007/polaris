@@ -20,6 +20,7 @@
  * resets itself on every navigation is a tree nobody uses twice.
  */
 
+import { treeDepartures } from "./departures";
 import Link from "next/link";
 import * as actions from "./actions";
 import * as core from "@polaris/core";
@@ -48,7 +49,9 @@ import {
     Trash2,
     Users
 } from "lucide-react";
-import { DialogScreen, Dialog,
+import {
+    DialogScreen,
+    Dialog,
     Button,
     ConfirmDeleteDialog,
     ContextMenu,
@@ -502,6 +505,7 @@ export function SpaceTree({
 }) {
     const pathname = usePathname();
     const t = useTranslations("tasks");
+    const tCommon = useTranslations("common");
     const tc = useTranslations("common");
     const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
     const [draft, setDraft] = useState<Draft | null>(null);
@@ -643,7 +647,10 @@ export function SpaceTree({
             aria-label={t("tree.spaces")}
             // Hidden below `sm` until the script knows it is a phone, so the
             // tree never flashes above the list it moved out of.
-            className={cn("flex w-full flex-col gap-3 md:w-60 md:shrink-0", !phone && "max-sm:hidden")}
+            className={cn(
+                "flex w-full flex-col gap-3 md:w-60 md:shrink-0",
+                !phone && "max-sm:hidden"
+            )}
         >
             <div className="flex items-center justify-between">
                 <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
@@ -812,14 +819,20 @@ export function SpaceTree({
                 confirmLabel={
                     confirm?.kind === "folder" ? t("tree.deleteFolder") : t("tree.deleteList")
                 }
-                onConfirm={async () => {
+                onConfirm={() => {
                     if (!confirm) return;
-                    await run(() =>
-                        confirm.kind === "folder"
-                            ? actions.deleteFolderAction(confirm.id)
-                            : actions.deleteListAction(confirm.id)
-                    );
+                    const { kind, id } = confirm;
                     setConfirm(null);
+                    setError("");
+                    void treeDepartures
+                        .leave(id, () =>
+                            kind === "folder"
+                                ? actions.deleteFolderAction(id)
+                                : actions.deleteListAction(id)
+                        )
+                        .then((said) => {
+                            if (said !== null) setError(said || tCommon("optimistic.failed"));
+                        });
                 }}
             />
         </nav>
@@ -883,8 +896,12 @@ function SpaceSection({
 }: SectionProps) {
     const open = !collapsed.has(space.id);
     const t = useTranslations("tasks");
+    const leaving = treeDepartures.useLeaving();
     const editable = canManage && canWrite(space.role);
-    const tree = useMemo(() => core.buildFolderTree(space.folders), [space.folders]);
+    const tree = useMemo(
+        () => core.buildFolderTree(space.folders.filter((folder) => !leaving.has(folder.id))),
+        [space.folders, leaving]
+    );
     // Renaming a space is reached from its right-click menu; the field waits for
     // the menu to let go of focus before taking it.
     const nameField = useDeferredFocus<HTMLInputElement>(renaming === `space:${space.id}`);
@@ -1159,7 +1176,9 @@ function SpaceSection({
                                 node.children.map((entry) => entry.folder)
                             )
                         )}
-                        {folder.lists.map((list) => renderList(list, depth + 1, children))}
+                        {folder.lists
+                            .filter((list) => !leaving.has(list.id))
+                            .map((list) => renderList(list, depth + 1, children))}
                         {draft?.parentId === folder.id && (
                             <DraftRow
                                 draft={draft}
@@ -1311,7 +1330,9 @@ function SpaceSection({
                     }}
                 >
                     {tree.map((node) => renderFolder(node, 0, rootFolders))}
-                    {space.lists.map((list) => renderList(list, 0, space.lists))}
+                    {space.lists
+                        .filter((list) => !leaving.has(list.id))
+                        .map((list) => renderList(list, 0, space.lists))}
 
                     {draft?.spaceId === space.id && draft.parentId === null && (
                         <DraftRow

@@ -50,6 +50,15 @@ function setup(devices: Record<string, unknown>[] = []) {
     ];
     const ports: ScenePorts = {
         automations: async () => sources,
+        candidates: async () =>
+            sources.map((source) => ({
+                ...source,
+                marked: false,
+                published: false,
+                enabled: false,
+                canEdit: true
+            })),
+        change: vi.fn(async () => null),
         legacyGraphs: async () => [],
         run: vi.fn(async () => undefined),
         stop: vi.fn(async () => undefined),
@@ -258,5 +267,16 @@ describe("cinema mode", () => {
             ])
         );
         expect(commands.filter(([id]: never) => String(id).startsWith("bathroom"))).toEqual([]);
+    });
+});
+
+describe("scene candidates", () => {
+    it("offers only what has a step at this place, without the graph", async () => {
+        const { ports } = setup();
+        const scenes = createScenes(ports);
+        const here = await scenes.candidates("user-1", PLACE);
+        expect(here.map((row) => row.id)).toEqual(["movie", "night"]);
+        expect(here[0]).not.toHaveProperty("graph");
+        expect(await scenes.candidates("user-1", "elsewhere")).toEqual([]);
     });
 });

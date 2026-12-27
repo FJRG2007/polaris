@@ -18,7 +18,15 @@ import { NetworkingCard } from "./networking-card";
 import { deleteEnvironmentAction } from "../actions";
 import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { Button, cn, ConfirmDeleteDialog, Input, Select, settingType } from "@polaris/ui";
+import {
+    Button,
+    cn,
+    ConfirmDeleteDialog,
+    Input,
+    Select,
+    settingType,
+    useOptimisticRemove
+} from "@polaris/ui";
 import { NewEnvironmentDialog } from "../new-environment-dialog";
 import { PromoteDialog, PromotionHistory } from "./promote-dialog";
 import { SyncDialog } from "./sync-dialog";
@@ -58,6 +66,7 @@ export function EnvironmentsSection({
     const [syncing, setSyncing] = useState<ProjectEnvironmentView | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [pending, startTransition] = useTransition();
+    const removal = useOptimisticRemove(settings.environments, (environment) => environment.id);
     const display = useDisplayFormat();
     const reachable = new Set(promotion.environmentIds);
 
@@ -110,18 +119,13 @@ export function EnvironmentsSection({
     function remove() {
         if (!deleting) return;
         setError(null);
-        startTransition(async () => {
-            const result = await deleteEnvironmentAction({
-                environmentId: deleting.id,
-                projectId: settings.id
-            });
-            if (result.error) {
-                setError(result.error);
-                return;
-            }
-            setDeleting(null);
-            router.refresh();
-        });
+        const target = deleting;
+        setDeleting(null);
+        void removal.remove(
+            target.id,
+            () => deleteEnvironmentAction({ environmentId: target.id, projectId: settings.id }),
+            { onRemoved: () => router.refresh(), onRefused: setError }
+        );
     }
 
     return (
@@ -132,7 +136,7 @@ export function EnvironmentsSection({
             >
                 {error && <p className={settingType.error}>{error}</p>}
                 <div className="overflow-hidden rounded-md border border-border/60">
-                    {settings.environments.map((environment) => (
+                    {removal.items.map((environment) => (
                         <div
                             key={environment.id}
                             className="flex flex-wrap items-center justify-between gap-3 border-b border-border/40 px-3 py-2.5 last:border-0"
@@ -173,7 +177,12 @@ export function EnvironmentsSection({
                                     </>
                                 ) : (
                                     <div className="min-w-0">
-                                        <p className={cn(settingType.body, "flex items-center gap-2 truncate font-medium")}>
+                                        <p
+                                            className={cn(
+                                                settingType.body,
+                                                "flex items-center gap-2 truncate font-medium"
+                                            )}
+                                        >
                                             {environment.name}
                                             {environment.stage && (
                                                 <span className="rounded-full border border-border px-2 py-0.5 text-[0.625rem] font-medium text-muted-foreground">

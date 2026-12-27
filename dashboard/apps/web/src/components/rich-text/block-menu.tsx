@@ -18,6 +18,7 @@
  * the message is asking - the same list, not a second menu for the same key.
  */
 
+import { belowWindowControls } from "@polaris/ui";
 import { Extension } from "@tiptap/core";
 import Suggestion from "@tiptap/suggestion";
 import { ReactRenderer } from "@tiptap/react";
@@ -279,6 +280,7 @@ export const BlockMenu = Extension.create<{
                     !editor.isActive("codeBlock") && !editor.isActive("markdownBlock"),
                 items: ({ query }) => menuItems(commands(), query, say()),
                 command: ({ editor, range, props }) => props.run(editor, range),
+                floatingUi: { middleware: [belowWindowControls] },
                 render: () => {
                     let renderer: ReactRenderer<
                         SuggestionHandle,

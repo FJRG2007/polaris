@@ -10,10 +10,15 @@ import * as actions from "./actions";
 import { SceneTvDialog } from "./scene-tv-dialog";
 import { usePlacesT } from "../use-places-t";
 import { hostUi } from "@polaris/app-host/client";
-import { Button, Card, Skeleton, cn } from "@polaris/ui";
+import { Badge, Button, Card, Skeleton, cn, useToast } from "@polaris/ui";
 import { newAutomationHref } from "../../lib/automation-kinds";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { SceneView, RestoreProblem } from "../../lib/scenes";
+import type {
+    SceneView,
+    RestoreProblem,
+    SceneCandidate,
+    SceneChange
+} from "../../lib/scenes";
 import { BedDouble, Coffee, Film, House, Moon, PartyPopper, Sparkles, Sun, Tv } from "lucide-react";
 
 const { readSnapshot, writeSnapshot } = hostUi.snapshotCache;
@@ -64,6 +69,7 @@ const COLORS = {
 
 export function SceneStrip({ placeId, cacheKey }: { placeId: string; cacheKey: string }) {
     const t = usePlacesT();
+    const toast = useToast();
     const key = `places-scenes:${cacheKey}`;
     const [data, setData] = useState<actions.SceneStripData | null>(null);
     const [busy, setBusy] = useState<string | null>(null);
@@ -128,8 +134,46 @@ export function SceneStrip({ placeId, cacheKey }: { placeId: string; cacheKey: s
         setBusy(null);
     };
 
+    /** Shown done at once; put back, and said why, when it is refused. */
+    const change = async (candidate: SceneCandidate, asked: SceneChange) => {
+        const before = data;
+        const next: SceneCandidate = {
+            ...candidate,
+            marked: candidate.marked || asked === "mark",
+            published: candidate.published || asked === "publish",
+            enabled: candidate.enabled || asked !== "mark"
+        };
+        const done = next.marked && next.published && next.enabled;
+        setError("");
+        setBusy(candidate.id);
+        setData((current) =>
+            current
+                ? {
+                      ...current,
+                      candidates: done
+                          ? current.candidates.filter((row) => row.id !== candidate.id)
+                          : current.candidates.map((row) => (row.id === candidate.id ? next : row))
+                  }
+                : current
+        );
+        const result = await runAction(
+            () => actions.changeSceneCandidateAction(candidate.id, asked),
+            setError
+        );
+        if (!result || result.error || result.refused) {
+            setData(before);
+            toast.show({
+                title:
+                    result?.error ??
+                    t(`scenes.refused.${result?.refused ?? "invalid"}`, { name: candidate.name })
+            });
+        } else await load();
+        setBusy(null);
+    };
+
     // Nothing to show and nothing to offer: a reader who may not press any.
-    if (data && data.scenes.length === 0 && !data.canCreate && !error) return null;
+    if (data && !data.scenes.length && !data.candidates?.length && !data.canCreate && !error)
+        return null;
 
     return (
         <section aria-label={t("scenes.title")} className="flex min-w-0 flex-col gap-2">
@@ -205,6 +249,54 @@ export function SceneStrip({ placeId, cacheKey }: { placeId: string; cacheKey: s
             )}
             {linking ? (
                 <SceneTvDialog scene={linking} onClose={() => setLinking(null)} />
+            ) : null}
+            {data?.candidates?.length ? (
+                <Card className="flex min-w-0 flex-col gap-2 px-4 py-3">
+                    <p className="text-sm text-muted-foreground">{t("scenes.candidates")}</p>
+                    <ul className="flex flex-col gap-2">
+                        {data.candidates.map((candidate) => {
+                            const button = (asked: SceneChange, label: string) => (
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={busy !== null || !candidate.canEdit}
+                                    title={candidate.canEdit ? undefined : t("scenes.readOnly")}
+                                    onClick={() => void change(candidate, asked)}
+                                >
+                                    {label}
+                                </Button>
+                            );
+                            return (
+                                <li
+                                    key={candidate.id}
+                                    className="flex min-w-0 flex-wrap items-center gap-2"
+                                >
+                                    <span className="flex min-w-0 flex-[1_1_12rem] items-center gap-2">
+                                        <Link
+                                            href={`/automations/${candidate.id}`}
+                                            className="truncate text-sm font-medium hover:underline"
+                                            title={candidate.name}
+                                        >
+                                            {candidate.name}
+                                        </Link>
+                                        {!candidate.published ? (
+                                            <Badge variant="neutral">{t("scenes.draft")}</Badge>
+                                        ) : null}
+                                    </span>
+                                    {!candidate.marked ? button("mark", t("scenes.make")) : null}
+                                    {!candidate.published
+                                        ? button("publish", t("scenes.publish"))
+                                        : !candidate.enabled
+                                          ? button("enable", t("scenes.enable"))
+                                          : null}
+                                </li>
+                            );
+                        })}
+                    </ul>
+                    {data.candidates.some((candidate) => !candidate.canEdit) ? (
+                        <p className="text-xs text-muted-foreground">{t("scenes.readOnly")}</p>
+                    ) : null}
+                </Card>
             ) : null}
             {error ? (
                 <p role="alert" className="text-sm text-danger-ink">
