@@ -27,6 +27,8 @@ import { fromKeyboard, linkAt, selectionAt, type EditableField, type LinkAt, typ
 const EDITABLE = "input, textarea, [contenteditable]:not([contenteditable='false'])";
 /** Input types whose value is text a person edits. */
 const TEXT_INPUTS = new Set(["", "text", "search", "email", "url", "tel", "password", "number"]);
+/** Polaris's own text menus: what a right-click in a field opens. */
+const TEXT_MENU = "[data-selection-menu], [data-context-menu-fallback]";
 /** A menu already on screen. */
 const OPEN_MENU = "[data-radix-menu-content], [role=menu]";
 /** Where a picture may not be copied, saved or opened. */
@@ -208,6 +210,18 @@ export function dispatchContextMenu(event: MouseEvent): void {
 }
 
 /**
+ * A field whose focus goes to the menu opened on it has not been left. Many
+ * fields save and close themselves on blur (a box of words on a slide, a table
+ * cell, a rename), which would take the field away before the menu's Cut or
+ * Paste could reach it. The menu puts the focus back when it closes.
+ */
+function keepFieldForMenu(event: FocusEvent): void {
+    const from = elementOf(event.target);
+    const to = elementOf(event.relatedTarget);
+    if (from?.closest(EDITABLE) && to?.closest(TEXT_MENU)) event.stopPropagation();
+}
+
+/**
  * Registers a menu that answers right-clicks, at `priority` (higher first).
  * The listener is on the window, in the bubble phase, so a screen's own menu
  * has already prevented the click by the time it runs.
@@ -219,6 +233,7 @@ export function addContextLayer(priority: number, handle: ContextLayer): () => v
     if (layers.length === 1) {
         window.addEventListener("pointerdown", notePointer, true);
         window.addEventListener("contextmenu", dispatchContextMenu);
+        window.addEventListener("focusout", keepFieldForMenu, true);
     }
     return () => {
         const index = layers.indexOf(entry);
@@ -227,6 +242,7 @@ export function addContextLayer(priority: number, handle: ContextLayer): () => v
         if (layers.length === 0) {
             window.removeEventListener("pointerdown", notePointer, true);
             window.removeEventListener("contextmenu", dispatchContextMenu);
+            window.removeEventListener("focusout", keepFieldForMenu, true);
         }
     };
 }

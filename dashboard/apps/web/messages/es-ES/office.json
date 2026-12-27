@@ -216,6 +216,7 @@
         "filled": "{count} celdas rellenadas."
     },
     "slides": {
+        "editText": "Editar texto",
         "noSlidesYet": "Sin diapositivas",
         "everythingOnASlideIs": "Todo en una diapositiva se coloca como una fracción de ella, así que lo que hagas aquí se ve igual en un proyector que ahora.",
         "addTheFirstSlide": "Añadir la primera",

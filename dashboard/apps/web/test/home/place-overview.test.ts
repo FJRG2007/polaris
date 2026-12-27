@@ -9,6 +9,9 @@
 import { describe, expect, it } from "vitest";
 import type { DeviceView } from "@polaris-app/places/src/lib/device-kinds";
 import { attentionFor, groupByRoom, summarizeDevices } from "@polaris-app/places/src/lib/overview";
+import { AIR_FILTERS } from "@polaris-app/places/src/lib/air-kinds";
+
+const FILTER = AIR_FILTERS[0];
 
 let next = 0;
 
@@ -100,6 +103,25 @@ describe("the summary", () => {
             ["Porch", "offline"],
             ["Gate", "battery"],
             ["Front", "door-open"]
+        ]);
+    });
+
+    it("lists a full tank ahead of what is not answering, and a filter to change", () => {
+        const full = device({ kind: "dehumidifier", name: "Basement", air: { readings: {}, filters: [], tankFull: true } as unknown as DeviceView["air"] });
+        const worn = device({
+            kind: "purifier",
+            name: "Bedroom",
+            air: {
+                readings: {},
+                filters: [{ kind: FILTER, percent: 3, hours: null, state: "now" }]
+            } as unknown as DeviceView["air"]
+        });
+        const gone = device({ online: false, name: "Porch" });
+        const summary = summarizeDevices([gone, worn, full]);
+        expect(summary.attention.map((entry) => [entry.device.name, entry.reason])).toEqual([
+            ["Basement", "tank-full"],
+            ["Porch", "offline"],
+            ["Bedroom", "filter"]
         ]);
     });
 

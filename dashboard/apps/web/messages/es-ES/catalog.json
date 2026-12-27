@@ -89,6 +89,10 @@
         "Games": "Juegos"
     },
     "apps": {
+        "vpn-engine": {
+            "name": "Servidor de control VPN",
+            "summary": "El servidor en el que tus dispositivos inician sesión y se encuentran entre sí."
+        },
         "tools": {
             "summary": "Convierte, redimensiona, optimiza, recorta y traduce sin salir de Polaris.",
             "description": "Los trabajos para los que se abre una web cualquiera y se le dan los archivos al servidor de otro: pasar un PDF a documento de Word, una imagen a otro formato, una hoja de cálculo a CSV. Redimensiona y optimiza imágenes, mira qué contiene de verdad un archivo, recorta y silencia un vídeo, acorta un enlace, traduce un texto. Los archivos se quedan en tu propio equipo y no se suben a ningún sitio donde no estuvieran ya."
