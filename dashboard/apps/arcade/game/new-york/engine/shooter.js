@@ -642,7 +642,7 @@ class Shooter {
     this.playerGun.visible = onFoot && !first && !this.controllerManager.personHidden;
     this.playerGun.position.set(
       player.x + Math.cos(heading) * -0.28 + Math.sin(heading) * 0.35,
-      player.y + 1.2 - draw * 0.25 - reload * 0.12,
+      player.y + 1.2 - draw * 0.25 - reload * 0.12 - (entity.crouch || 0) * 0.4,
       player.z - Math.sin(heading) * -0.28 + Math.cos(heading) * 0.35
     );
     this.playerGun.rotation.set((this.isAiming() ? -look.pitch : 0) - anim.kick * 0.18 + reload * 0.7, heading, 0, 'YXZ');
@@ -694,6 +694,8 @@ class Shooter {
     this.damage.value = Math.max(this.hurt, this.health < 35 ? (35 - this.health) / 70 : 0);
 
     // Over the shoulder and narrower while aiming on foot; recoil kicks the view and eases back
+    // The body faces the view while aiming or firing (controllers.js)
+    this.controllerManager.aiming = on && (this.isAiming() || this.input.fire || this.input.padFire || this.input.touchFire);
     const state = this.inventory[this.current];
     const back = recoverRecoil(state, dt);
     if (on) {

@@ -14,6 +14,7 @@
  * sentences: the editor and the action translate them for whoever is reading.
  */
 
+import { switchSettingsView } from "./switch-kinds";
 import { z } from "zod";
 import * as kinds from "./device-kinds";
 import { parseTarget } from "./privacy-kinds";
@@ -258,21 +259,63 @@ export const TOGGLE = "toggle";
  *  just did - on or off. Never offered in the action list: only the "keep in
  *  sync" template writes it. */
 export const MIRROR = "mirror";
-export const STEP_DEVICE_ACTIONS = [...kinds.DEVICE_ACTIONS, TOGGLE, MIRROR] as const;
+/** Steps that switch the backlight (indicator light) of a wall switch or a
+ *  socket. Sent as that unit's "indicator" setting, the device page's own path. */
+export const BACKLIGHT_ON = "backlight-on";
+export const BACKLIGHT_OFF = "backlight-off";
+export const STEP_DEVICE_ACTIONS = [
+    ...kinds.DEVICE_ACTIONS,
+    TOGGLE,
+    MIRROR,
+    BACKLIGHT_ON,
+    BACKLIGHT_OFF
+] as const;
 export type StepDeviceAction = (typeof STEP_DEVICE_ACTIONS)[number];
 
 /** Whether a kind of device can be told this step: a mirror needs both ends of
  *  on and off. */
-export function stepAllowed(kind: string, action: StepDeviceAction): boolean {
-    const own = stepActionsFor(kind);
+export function stepAllowed(
+    kind: string,
+    action: StepDeviceAction,
+    settings?: Pick<kinds.SwitchSettings, "indicators"> | null
+): boolean {
+    const own = stepActionsFor(kind, settings);
     return action === MIRROR
         ? own.includes("turn-on") && own.includes("turn-off")
         : own.includes(action);
 }
 
-export function stepActionsFor(kind: string): readonly StepDeviceAction[] {
-    const own = kinds.actionsFor(kind).filter((action) => !kinds.LIGHT_ACTIONS.includes(action));
-    return own.includes("turn-on") && own.includes("turn-off") ? [...own, TOGGLE] : own;
+/** Stands for the units of a whole room, whose own modes are read one by one. */
+export const ANY_BACKLIGHT: Pick<kinds.SwitchSettings, "indicators"> = { indicators: ["on"] };
+
+/** The backlight steps are only a unit's that lists indicator modes. */
+export function stepActionsFor(
+    kind: string,
+    settings?: Pick<kinds.SwitchSettings, "indicators"> | null
+): readonly StepDeviceAction[] {
+    const own: StepDeviceAction[] = kinds
+        .actionsFor(kind)
+        .filter((action) => !kinds.LIGHT_ACTIONS.includes(action));
+    if (own.includes("turn-on") && own.includes("turn-off")) own.push(TOGGLE);
+    if (kinds.isSwitchSettingsKind(kinds.deviceKind(kind)) && settings?.indicators.length)
+        own.push(BACKLIGHT_ON, BACKLIGHT_OFF);
+    return own;
+}
+
+/** The indicator mode a backlight step sends. A unit with no plain "on" lights
+ *  up by showing its state, which is how it leaves the factory. */
+export function backlightMode(
+    action: typeof BACKLIGHT_ON | typeof BACKLIGHT_OFF,
+    indicators: readonly kinds.IndicatorMode[]
+): kinds.IndicatorMode {
+    if (action === BACKLIGHT_OFF) return "off";
+    return indicators.includes("on") ? "on" : "status";
+}
+
+export function isBacklightStep(
+    action: StepDeviceAction
+): action is typeof BACKLIGHT_ON | typeof BACKLIGHT_OFF {
+    return action === BACKLIGHT_ON || action === BACKLIGHT_OFF;
 }
 
 /** What a door or window sensor reads, and a motion sensor: open first, then
@@ -424,6 +467,8 @@ export interface TargetScope {
         readonly roomId?: string | null;
         /** The labels it carries. Absent is none. */
         readonly labelIds?: readonly string[];
+        /** Its stored switch settings: whether it has a backlight. */
+        readonly switchSettings?: unknown;
     }[];
     readonly rooms: readonly { readonly id: string; readonly floorId?: string }[];
 }
@@ -451,7 +496,10 @@ function answersBlock(block: TargetBlock, device: TargetScope["devices"][number]
         );
     }
     if (asked.do !== undefined) {
-        return device.controllable !== false && stepAllowed(device.kind, asked.do);
+        return (
+            device.controllable !== false &&
+            stepAllowed(device.kind, asked.do, switchSettingsView(device.switchSettings))
+        );
     }
     return attributesFor(device.kind).includes(asked.attribute ?? "state");
 }
@@ -925,9 +973,14 @@ export const actionSchema = z.discriminatedUnion("kind", [
         deviceId: deviceRef,
         /** More devices, a room or a floor, each told the same. */
         ...targetFields,
-        do: z.enum(STEP_DEVICE_ACTIONS, {
-            errorMap: () => ({ message: "automations.errors.action" })
-        }),
+        do: z
+            .enum(STEP_DEVICE_ACTIONS, {
+                errorMap: () => ({ message: "automations.errors.action" })
+            })
+            .describe(
+                // i18n-ignore read by the calling model, not shown to a person
+                'What each device is told. backlight-on and backlight-off switch the backlight (indicator light) of a wall switch or socket that has one, without touching its power. Name several devices in targets. For all but some, use targets [{kind: "place", id: "all"}] with only and exclude.'
+            ),
         /** What to set, for the actions that set something. */
         setting: settingSchema.optional()
     }),
@@ -1116,7 +1169,10 @@ export const definitionSchema = z
             }
             if (action.kind === "device") {
                 const needs =
-                    action.do !== TOGGLE && action.do !== MIRROR && kinds.needsCommand(action.do);
+                    action.do !== TOGGLE &&
+                    action.do !== MIRROR &&
+                    !isBacklightStep(action.do) &&
+                    kinds.needsCommand(action.do);
                 // A setting goes with the action that sets it, and only there:
                 // "set the mode" with no mode, or a temperature riding on "turn
                 // off", is a step that cannot say what it does.
@@ -1382,6 +1438,8 @@ export type AutomationDevice = Pick<DeviceView, "id" | "kind" | "name" | "contro
     readonly climate?: kinds.ClimateSettings | null;
     /** What a purifier accepts, where it is known. */
     readonly air?: kinds.AirSettings | null;
+    /** A switch's or socket's settings, where it reports them. */
+    readonly switchSettings?: kinds.SwitchSettings | null;
 };
 
 /**
@@ -1536,7 +1594,14 @@ export function deviceIssues(
                 issues.push({ path: field, message: "automations.errors.deviceGone" });
             } else if (!device.controllable) {
                 issues.push({ path: field, message: "automations.errors.watchOnly" });
-            } else if (!stepAllowed(device.kind, step.do)) {
+            } else if (
+                !stepAllowed(
+                    device.kind,
+                    step.do,
+                    // Over a room, each unit is matched by its own modes later.
+                    placeTargets(step).length > 0 ? ANY_BACKLIGHT : device.switchSettings
+                )
+            ) {
                 issues.push({ path: [...at, "do"], message: "automations.errors.cannotDo" });
             } else if (step.setting) {
                 // Checked against the unit as it was last read: a mode it does
@@ -1795,7 +1860,7 @@ export function conditionOn(given: Condition, device: DeviceView): Condition {
 export function stepOn(given: Step, device: DeviceView): Step {
     const step = single(given);
     if (step.kind === "device") {
-        const offered = stepActionsFor(device.kind);
+        const offered = stepActionsFor(device.kind, device.switchSettings);
         // A mirror stays a mirror: it is the one thing the list never offers.
         const action =
             step.do === MIRROR || offered.includes(step.do) ? step.do : (offered[0] ?? step.do);

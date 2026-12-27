@@ -128,6 +128,7 @@ const load = {
     apiKeyAuth: once(() => import("@/lib/api-key-auth")),
     apiSession: once(() => import("@/lib/api-session")),
     automations: once(() => import("@/lib/automations/app-bridge")),
+    automationsScenes: once(() => import("@/lib/automations/scenes")),
     automationsAppEvents: once(() => import("@/lib/automations/app-events")),
     automationsGameServerEvents: once(() => import("@/lib/automations/game-server-events")),
     appBundleMigrations: once(() => import("@/lib/app-bundles/migrations")),
@@ -201,6 +202,7 @@ const load = {
     notificationsPreferences: once(() => import("@/lib/notifications/preferences")),
     rateLimitService: once(() => import("@/lib/rate-limit-service")),
     registry: once(() => import("@/lib/registry")),
+    requestBody: once(() => import("@/lib/request-body")),
     requestContext: once(() => import("@/lib/request-context")),
     safeFetch: once(() => import("@/lib/safe-fetch")),
     seasonalService: once(() => import("@/lib/seasonal-service")),
@@ -744,6 +746,10 @@ export const serverHost = {
         rateLimit: later(load.rateLimitService, "rateLimit"),
         resetRateLimit: later(load.rateLimitService, "resetRateLimit")
     },
+    // Host API 1.28: a public route's body, read no further than its own limit.
+    requestBody: {
+        readCappedBody: later(load.requestBody, "readCappedBody")
+    },
     requestContext: {
         clientIp: later(load.requestContext, "clientIp")
     },
@@ -778,6 +784,11 @@ export const serverHost = {
         fireAppTrigger: later(load.automations, "fireAppTrigger"),
         importLegacyAutomation: later(load.automations, "importLegacyAutomation"),
         legacySummaries: later(load.automations, "legacySummaries"),
+        // Host API 1.27: scenes, automations Places offers as quick actions.
+        publishedGraphsForLegacy: later(load.automationsScenes, "publishedGraphsForLegacy"),
+        runSceneAutomation: later(load.automationsScenes, "runSceneAutomation"),
+        sceneAutomations: later(load.automationsScenes, "sceneAutomations"),
+        stopSceneAutomation: later(load.automationsScenes, "stopSceneAutomation"),
         startAppAutomation: later(load.automations, "startAppAutomation"),
         StepError,
         StepRefusal,

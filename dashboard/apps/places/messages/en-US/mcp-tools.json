@@ -6,6 +6,8 @@
     "places_devices_switch": "Switch several devices",
     "places_routines": "List routines",
     "places_routine_run": "Run a routine",
+    "places_scenes": "List scenes",
+    "places_scene_set": "Turn a scene on or off",
     "places_camera_snapshot": "Camera snapshot",
     "places_camera_privacy": "Camera privacy",
     "places_camera_privacy_set": "Switch camera privacy"

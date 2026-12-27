@@ -11,7 +11,8 @@ import {
     heldCount,
     openSections,
     parseChosen,
-    partlyHeld
+    partlyHeld,
+    sortSections
 } from "@/lib/permission-sections";
 
 const sections = [
@@ -111,5 +112,21 @@ describe("heldCount and partlyHeld", () => {
         expect(partlyHeld(new Set<string>(), items)).toBe(false);
         expect(partlyHeld(new Set(["b"]), items)).toBe(true);
         expect(partlyHeld(new Set(["a", "b", "c"]), items)).toBe(false);
+    });
+});
+
+describe("sortSections", () => {
+    const area = (label: string) => ({ id: label, label, items: [{ id: `${label}.b`, label: "b" }, { id: `${label}.a`, label: "a" }] });
+
+    it("puts the areas in the reader's alphabetical order and leaves their entries alone", () => {
+        const sorted = sortSections([area("Tasks"), area("analytics"), area("Éxito"), area("Drive")], "es-ES");
+        expect(sorted.map((section) => section.label)).toEqual(["analytics", "Drive", "Éxito", "Tasks"]);
+        expect(sorted[0]!.items.map((item) => item.label)).toEqual(["b", "a"]);
+    });
+
+    it("does not change the list it was given", () => {
+        const given = [area("b"), area("a")];
+        sortSections(given, "en-US");
+        expect(given.map((section) => section.label)).toEqual(["b", "a"]);
     });
 });
