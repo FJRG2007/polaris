@@ -13,7 +13,7 @@ Security findings are not kept here; they live in
 To file a report, add one file and nothing else:
 
 1. Pick the folder it belongs to: `accounts-and-security`, `calls`, `cameras`, `chat`, `ci-and-releases`, `dashboard`, `desktop-and-clients`, `device-plugins`, `game-servers`, `hospitality`, `infrastructure`, `mail`, `polar`, `terminal-and-remote-desktops`. A report goes where its subject is, not where it was seen; with two areas, the first is the subject.
-2. Name it `docs/bugs/<folder>/BUG-NNNN-<slug>.md` with the next free number, which is **BUG-0495** on main. A pull request open at the same time may have taken it: look at the open ones first, and take the next if it did. A number is used once: a second report with the same one gets no row until it is renumbered.
+2. Name it `docs/bugs/<folder>/BUG-NNNN-<slug>.md` with the next free number, which is **BUG-0496** on main. A pull request open at the same time may have taken it: look at the open ones first, and take the next if it did. A number is used once: a second report with the same one gets no row until it is renumbered.
 3. Start it with the header the row is written from: `# BUG-NNNN: <title>`, then `- Area:`, `- Status:`, `- Reported:` and `- Where:` lines. A field left out is shown as `-`.
 
 The row is written once, on main. When a report's status changes, change its row by hand too.
@@ -472,6 +472,7 @@ A new folder is for a subject with several reports, never for one. A report left
 | [BUG-0471](polar/BUG-0471-codex-chat-session-could-wait-forever.md) | A Codex session in Chat could wait forever, and Stop did nothing while it started | polar | Polar (Code) | Fixed, not verified against a real Codex | dashboard/apps/web/src/lib/agents/codex/session-driver.ts | 2026-12-25 |
 | [BUG-0468](infrastructure/BUG-0468-gree-ac-not-answering-on-a-leg.md) | An air conditioner on an isolated network shows "Not answering" while its maker's app controls it | infrastructure | Places, device drivers, network legs | Open, mitigated (not yet exercised on the affected unit) | crates/polaris-hostd/src/legs.rs, dashboard/apps/web/src/lib/router/equipment/leg-service.ts, dashboard/apps/places/src/lib/drivers/gree-local.ts | 2026-12-25 |
 | [BUG-0494](dashboard/BUG-0494-automation-branches-ran-one-after-another.md) | Automation branches ran one after another | dashboard | dashboard / automations | Fixed | dashboard/apps/web/src/lib/automations/engine.ts | 2026-12-27 |
+| [BUG-0495](dashboard/BUG-0495-app-names-in-another-readers-language.md) | App names shown in another reader's language | dashboard | dashboard / apps catalog | Fixed | dashboard/apps/web/src/components/app-bundles/runtime-apps-registrar.tsx | 2026-12-27 |
 | ID | Title | Category | Area | Status | Location | Reported |
 | -- | ----- | -------- | ---- | ------ | -------- | -------- |
 | [BUG-0433](desktop-and-clients/BUG-0433-comet-opens-off-center-on-a-wide-display.md) | Comet sometimes opened far to the right of the screen, over another app | desktop-and-clients | Desktop app | Fixed, watching (reopened 2026-12-25) | clients/desktop/src/main/launcher.ts, clients/desktop/src/main/launcher-placement.ts | 2026-12-20 |
