@@ -342,10 +342,33 @@ export function AirControls({
                                 <dd className="text-sm font-medium tabular-nums">
                                     {kinds.measureLine(measure, air.readings[measure] ?? 0)}
                                 </dd>
+                                {measure === "tank" && (
+                                    <div
+                                        role="meter"
+                                        aria-label={kinds.airMeasureText(measure, t)}
+                                        aria-valuemin={0}
+                                        aria-valuemax={100}
+                                        aria-valuenow={air.readings.tank ?? 0}
+                                        className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-muted"
+                                    >
+                                        <div
+                                            className={cn(
+                                                "h-full rounded-full",
+                                                air.tankFull ? "bg-destructive" : "bg-primary"
+                                            )}
+                                            style={{ width: `${Math.min(100, Math.max(0, air.readings.tank ?? 0))}%` }}
+                                        />
+                                    </div>
+                                )}
                             </div>
                         ))}
                     </dl>
                 </section>
+            )}
+            {detailed && air.tankFull !== undefined && air.readings.tank === undefined && (
+                <p className="text-xs text-muted-foreground">
+                    {t(air.tankFull ? "devicePanel.air.tankOnlyFull" : "devicePanel.air.tankOnlyNotFull")}
+                </p>
             )}
             {detailed && air.filters.length > 0 && (
                 <section className="flex flex-col gap-2">
