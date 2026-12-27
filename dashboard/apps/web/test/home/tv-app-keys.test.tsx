@@ -195,6 +195,16 @@ describe("the computer keyboard on a remote in a panel", () => {
         ]);
     });
 
+    it("leaves Escape to whatever closes the panel, and keeps Backspace as Back", () => {
+        const onAct = vi.fn();
+        render(withMessages(<TvRemote device={tv([], ["back"])} canControl onAct={onAct} />));
+        expect(fireEvent.keyDown(document.body, { key: "Escape", code: "Escape" })).toBe(true);
+        expect(onAct).not.toHaveBeenCalled();
+        fireEvent.keyDown(document.body, { key: "Backspace", code: "Backspace" });
+        fireEvent.keyUp(document.body, { key: "Backspace", code: "Backspace" });
+        expect(press(onAct)).toEqual([{ action: "press", key: "back" }]);
+    });
+
     it("is read by the newest remote only", () => {
         const first = vi.fn();
         const second = vi.fn();
