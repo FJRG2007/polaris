@@ -1103,5 +1103,23 @@
             "empty": "Pega un recibo.",
             "failed": "No se pudo comprobar. Inténtalo de nuevo."
         }
+    },
+    "signInRequests": {
+        "title": "Esperando tu aprobación",
+        "signIn": "Alguien está entrando en tu cuenta.",
+        "guest": "Un equipo está entrando en una red de invitados con tu cuenta.",
+        "pinThenPick": "Si eres tú, escribe tu PIN y elige el número que muestra la otra pantalla.",
+        "pin": "Tu PIN",
+        "deny": "No",
+        "result": {
+            "approved": "Aprobado.",
+            "denied": "Rechazado.",
+            "mismatch": "Ese no era el número. La solicitud se rechazó.",
+            "gone": "Esa solicitud ha caducado.",
+            "tooMany": "Demasiados intentos. Espera unos minutos.",
+            "noPin": "Crea un PIN en Cuenta > Seguridad.",
+            "wrongPin": "Ese PIN no es correcto.",
+            "refused": "Este equipo no puede aprobar esa solicitud."
+        }
     }
 }

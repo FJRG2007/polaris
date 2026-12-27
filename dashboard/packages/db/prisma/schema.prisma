@@ -2316,6 +2316,9 @@ model SessionState {
     // this row is written, so an instance that requires a key accepts a device
     // approved from a key-signed session even after that session signs out.
     keyVouched            Boolean   @default(false)
+    // Opened, but still owes a factor (step-up or passkey): not listed as signed
+    // in and not announced until it is through.
+    signInIncomplete      Boolean   @default(false)
     // When a backup code was spent here because the account's key was not to
     // hand. Opens one thing for a short while: registering a new key from this
     // session. Cleared once that key is added.
@@ -13257,6 +13260,8 @@ model SignInApproval {
     // Always "second-factor": the phone finishes the challenge the browser holds
     // and never replaces the password. Any other value is never collected.
     purpose       String    @default("second-factor")
+    // The signed-in session that answered from a browser; null for the phone.
+    approvedBy    String?
     createdAt     DateTime  @default(now())
     expiresAt     DateTime
     decidedAt     DateTime?
@@ -13266,6 +13271,29 @@ model SignInApproval {
     @@index([userId, status, expiresAt])
     @@index([userId, reason, decidedAt])
     @@index([challengeHash])
+}
+
+// A device on a guest network asking an account that is signed in elsewhere to
+// let it on: it shows the code as a QR and in letters. Only the hash is kept.
+// Approving grants the network to that MAC and never opens a session.
+model PortalDeviceRequest {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    codeHash  String   @unique
+    routerId  String
+    networkId String
+    mac       String
+    dst       String
+    // How the browser asking reads and where from, for the approving screen.
+    device    String?
+    ip        String?
+    // pending | approved (being granted) | connected | granted | used
+    status    String   @default("pending")
+    userId    String?  @db.Uuid
+    expiresAt DateTime
+    createdAt DateTime @default(now())
+
+    @@index([routerId, networkId, mac])
+    @@index([expiresAt])
 }
 
 // A file already on the storage, waiting for the message that will carry it.

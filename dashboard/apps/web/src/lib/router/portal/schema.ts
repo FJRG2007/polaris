@@ -187,11 +187,27 @@ export type PortalSubmit = z.infer<typeof portalSubmitSchema>;
  * signed ticket, never from the form.
  */
 /** The signed-in account confirming, and accepting the terms where there are any. */
-export const accountSubmitSchema = z.object({
-    action: z.literal("session"),
-    ticket: z.string().min(1).max(3000),
-    accept: z.string().optional()
-});
+const signInTicket = z.string().min(1).max(3000);
+const sealedStep = z.string().min(1).max(3000);
+export const accountSubmitSchema = z.discriminatedUnion("action", [
+    // The account this browser is already signed in to confirms.
+    z.object({ action: z.literal("session"), ticket: signInTicket, accept: z.string().optional() }),
+    z.object({
+        action: z.literal("password"),
+        ticket: signInTicket,
+        identifier: z.string().trim().min(1).max(254),
+        password: z.string().min(1).max(1024),
+        accept: z.string().optional()
+    }),
+    z.object({
+        action: z.literal("code"),
+        ticket: signInTicket,
+        step: sealedStep,
+        code: z.string().trim().min(6).max(24)
+    }),
+    // Ask a signed-in device to approve.
+    z.object({ action: z.literal("approve"), ticket: signInTicket, step: sealedStep })
+]);
 export type AccountSubmit = z.infer<typeof accountSubmitSchema>;
 
 /* -------------------------------------------------------------- vouchers */

@@ -24,9 +24,35 @@ const ticketSchema = z.object({
 });
 const grantSchema = ticketSchema.extend({ user: z.string().min(1), terms: z.string() });
 
+/** Where the account sign-in page is, for one device: carried back to it by itself. */
+const bound = { r: z.string(), n: z.string(), mac: z.string().min(1), exp: z.number() };
+const stateSchema = z.discriminatedUnion("kind", [
+    // A code on screen, waiting for a signed-in account.
+    z.object({ kind: z.literal("device"), ...bound, id: z.string(), code: z.string() }),
+    // The password was right; a second step is owed.
+    z.object({
+        kind: z.literal("step"),
+        ...bound,
+        user: z.string().min(1),
+        terms: z.string(),
+        code: z.boolean()
+    }),
+    // A signed-in device has been asked.
+    z.object({
+        kind: z.literal("approval"),
+        ...bound,
+        id: z.string().uuid(),
+        number: z.number().int(),
+        nonce: z.string().min(1),
+        purpose: z.enum(["portal", "portal-web"]),
+        terms: z.string()
+    })
+]);
+export type PortalState = z.infer<typeof stateSchema>;
+
 export type PortalTicket = z.infer<typeof ticketSchema>;
 export type PortalGrant = z.infer<typeof grantSchema>;
-type Kind = "ticket" | "grant";
+type Kind = "ticket" | "grant" | "state";
 
 const signature = (secret: string, kind: Kind, body: string) =>
     createHmac("sha256", secret).update(`polaris-portal-${kind}\n${body}`).digest("base64url");
@@ -51,6 +77,12 @@ function unseal(secret: string, kind: Kind, token: string): unknown {
 
 export const sealTicket = (secret: string, ticket: PortalTicket) => seal(secret, "ticket", ticket);
 export const sealGrant = (secret: string, grant: PortalGrant) => seal(secret, "grant", grant);
+export const sealState = (secret: string, state: PortalState) => seal(secret, "state", state);
+
+export function openState(secret: string, token: string, now: number): PortalState | null {
+    const parsed = stateSchema.safeParse(unseal(secret, "state", token));
+    return parsed.success && parsed.data.exp > now ? parsed.data : null;
+}
 
 export function openTicket(secret: string, token: string, now: number): PortalTicket | null {
     const parsed = ticketSchema.safeParse(unseal(secret, "ticket", token));

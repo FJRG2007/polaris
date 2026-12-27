@@ -45,10 +45,13 @@ import type { AccountDeps } from "./account-deps";
 import {
     GRANT_MS,
     openGrant,
+    openState,
     openTicket,
     sealGrant,
+    sealState,
     sealTicket,
     TICKET_MS,
+    type PortalState,
     type PortalTicket
 } from "./tokens";
 import {
@@ -319,7 +322,11 @@ interface Admission {
  * and sends the browser to the Hotspot to log in. A null session length makes
  * a user with no uptime limit and a record with no end.
  */
-async function admitGuest(target: PortalTarget, who: Admission, now: Date): Promise<string> {
+async function admitGuest(
+    target: PortalTarget,
+    who: Admission,
+    now: Date
+): Promise<{ redirect: string; user: { name: string; password: string } }> {
     const id = randomUUID();
     const user = { name: `g-${id.slice(0, 8)}`, password: password() };
     const minutes = target.config.sessionMinutes;
@@ -365,7 +372,7 @@ async function admitGuest(target: PortalTarget, who: Admission, now: Date): Prom
         throw error;
     }
     if (who.macSeen) await supersede(target, who.mac, id, now);
-    return loginRedirect(target.network.gateway, user, who.dst);
+    return { redirect: loginRedirect(target.network.gateway, user, who.dst), user };
 }
 
 /** Registers a guest and sends the browser to the Hotspot to log in with the user made for them. */
@@ -380,7 +387,7 @@ export async function registerGuest(
         throw new PortalRefusal("mode");
     if (target.config.terms !== "" && input.accept !== "on") throw new PortalRefusal("terms");
     const seen = await deviceAt(target, address).catch(() => "");
-    return admitGuest(
+    const admitted = await admitGuest(
         target,
         {
             name: input.name,
@@ -393,6 +400,7 @@ export async function registerGuest(
         },
         now
     );
+    return admitted.redirect;
 }
 
 /** Adds the sign-in page to the walled garden where the router does not have it yet. */
@@ -451,6 +459,29 @@ export async function readTicket(token: string, deps?: AccountDeps): Promise<Por
     return openTicket(real.secret(), token, real.now());
 }
 
+type Unsealed<T> = T extends unknown ? Omit<T, "exp"> : never;
+
+/** What the account sign-in page hands itself between two requests. */
+export async function sealPortalState(
+    state: Unsealed<PortalState>,
+    lastsMs: number,
+    deps?: AccountDeps
+): Promise<string> {
+    const real = await accountDeps(deps);
+    return sealState(real.secret(), { ...state, exp: real.now() + lastsMs } as PortalState);
+}
+
+export async function openPortalState(
+    token: string,
+    deps?: AccountDeps
+): Promise<PortalState | null> {
+    const real = await accountDeps(deps);
+    return openState(real.secret(), token, real.now());
+}
+
+/** Which terms were on screen when they were accepted. */
+export const termsDigest = (terms: string) => termsHash(terms) ?? "";
+
 /** Back to the guest network, carrying the proof that this account signed in. */
 export async function grantReturn(
     ticket: PortalTicket,
@@ -495,7 +526,7 @@ export async function admitGrant(
     if (!account || account.bannedAt !== null) throw new PortalRefusal("account");
     const once = `portal:grant:${createHash("sha256").update(token).digest("hex").slice(0, 32)}`;
     if (!(await real.allow(once, 1, GRANT_MS))) throw new PortalRefusal("account");
-    return admitGuest(
+    const admitted = await admitGuest(
         target,
         {
             name: account.name,
@@ -508,6 +539,63 @@ export async function admitGrant(
         },
         now
     );
+    await real.announce(account.id, { network: target.network.name, mac, ip: address });
+    return admitted.redirect;
+}
+
+/**
+ * Lets a device on for an account that approved it from another device, without
+ * the device having to ask again: the record and its Hotspot login are made,
+ * and the router is told to log the device in. `online` is false when the router
+ * could not be told (the device left, or an older RouterOS): the record still
+ * stands, so the device is let in by itself the next time it opens the portal.
+ * The caller has already proved the account and spends its request once.
+ */
+export async function admitApproved(
+    ticket: Pick<PortalTicket, "r" | "n" | "mac" | "dst">,
+    userId: string,
+    deps?: AccountDeps,
+    now: Date = new Date()
+): Promise<{ network: string; online: boolean }> {
+    const target = await portalTarget(ticket.r, ticket.n);
+    if (!target) throw new PortalRefusal("gone");
+    const real = await accountDeps(deps);
+    const account = await real.byId(userId);
+    if (!account || account.bannedAt !== null) throw new PortalRefusal("account");
+    const { user } = await admitGuest(
+        target,
+        {
+            name: account.name,
+            contactKind: "account",
+            contact: account.email,
+            userId: account.id,
+            mac: ticket.mac,
+            // The MAC is the one the router reported when the code was made.
+            macSeen: true,
+            dst: ticket.dst
+        },
+        now
+    );
+    let online = false;
+    let address = "";
+    try {
+        const hosts = await target.router.list("/ip/hotspot/host");
+        address =
+            hosts.find((one) => normalizeMac(one["mac-address"] ?? "") === ticket.mac)?.address ?? "";
+        if (address) {
+            await target.router.command("/ip/hotspot/active/login", {
+                user: user.name,
+                password: user.password,
+                ip: address,
+                "mac-address": ticket.mac
+            });
+            online = true;
+        }
+    } catch (error) {
+        console.error("polaris: the router could not log an approved guest in:", error);
+    }
+    await real.announce(account.id, { network: target.network.name, mac: ticket.mac, ip: address });
+    return { network: target.network.name, online };
 }
 
 const REMEMBERED_ATTEMPTS = { limit: 6, windowMs: 600_000 } as const;

@@ -22,9 +22,10 @@
  * off for the account until the hour has passed.
  *
  * The phone only ever approves a sign-in that already gave its password: it is
- * a second factor and never replaces the password. Every request is
- * `purpose: "second-factor"`, and a row with any other purpose is never
- * collected.
+ * a second factor and never replaces the password (`PHONE_PURPOSES`). The same
+ * requests are also answered from a signed-in browser with the quick-unlock PIN
+ * (`lib/device-approval`), which is the only way the other purposes are answered.
+ * A row is collected only for the purpose it was asked for.
  */
 
 import { prisma } from "@polaris/db";
@@ -40,6 +41,19 @@ export const MISMATCH_LIMIT = 3;
 const MISMATCH_WINDOW_MS = 60 * 60_000;
 
 export type ApprovalDecision = "approve" | "deny";
+
+/**
+ * What a request lets in once approved:
+ * - `second-factor`: the dashboard's challenge, password already given.
+ * - `key-step`: a session waiting on a passkey or security key.
+ * - `portal`: a guest-network identification, password already given.
+ * - `portal-web`: a guest-network identification with no password, or for an
+ *   account that only opens with a key.
+ */
+export type ApprovalPurpose = "second-factor" | "key-step" | "portal" | "portal-web";
+
+/** The purposes the phone app is asked about: each one already gave the password. */
+export const PHONE_PURPOSES: ApprovalPurpose[] = ["second-factor", "portal"];
 
 /** How a phone's answer landed. */
 export type DecisionOutcome = "approved" | "denied" | "mismatch" | "outdated" | "gone";
@@ -116,18 +130,22 @@ export function matchChoices(id: string, matchNumber: number): number[] {
     return others;
 }
 
-/** Whether the account has the phone app on a phone that could answer, and is not resting it. */
-export async function phoneCanApprove(userId: string): Promise<boolean> {
-    const key = await prisma.mobileDeviceKey
-        .findFirst({ where: { userId, platform: "android" }, select: { id: true } })
-        .catch(() => null);
-    if (!key) return false;
+/** Whether wrong picks have switched approval off for this account for now. */
+export async function approvalResting(userId: string): Promise<boolean> {
     const wrong = await prisma.signInApproval
         .count({
             where: { userId, reason: "mismatch", decidedAt: { gt: new Date(Date.now() - MISMATCH_WINDOW_MS) } }
         })
         .catch(() => 0);
-    return wrong < MISMATCH_LIMIT;
+    return wrong >= MISMATCH_LIMIT;
+}
+
+/** Whether the account has the phone app on a phone that could answer, and is not resting it. */
+export async function phoneCanApprove(userId: string): Promise<boolean> {
+    const key = await prisma.mobileDeviceKey
+        .findFirst({ where: { userId, platform: "android" }, select: { id: true } })
+        .catch(() => null);
+    return key ? !(await approvalResting(userId)) : false;
 }
 
 /** Ask the phone. Any earlier request for the same challenge stops counting. */
@@ -137,7 +155,9 @@ export async function requestApproval(input: {
     device: string | null;
     ip: string | null;
     place: string | null;
+    purpose?: ApprovalPurpose;
 }): Promise<{ id: string; matchNumber: number }> {
+    const purpose = input.purpose ?? "second-factor";
     const challengeHash = hashChallenge(input.identifier);
     const now = new Date();
     const earlier = await prisma.signInApproval.findMany({
@@ -162,11 +182,12 @@ export async function requestApproval(input: {
             ip: input.ip?.slice(0, 64) ?? null,
             place,
             matchNumber,
-            purpose: "second-factor",
+            purpose,
             expiresAt
         },
         select: { id: true }
     });
+    if (!PHONE_PURPOSES.includes(purpose)) return { id: created.id, matchNumber };
     publish({
         kind: "requested",
         userId: input.userId,
@@ -183,7 +204,12 @@ export async function requestApproval(input: {
 /** Requests still waiting on an answer, for a phone that connects after they were made. */
 export async function pendingApprovals(userId: string) {
     const rows = await prisma.signInApproval.findMany({
-        where: { userId, status: "pending", expiresAt: { gt: new Date() } },
+        where: {
+            userId,
+            status: "pending",
+            purpose: { in: PHONE_PURPOSES },
+            expiresAt: { gt: new Date() }
+        },
         select: { id: true, device: true, ip: true, place: true, matchNumber: true, expiresAt: true },
         orderBy: { createdAt: "desc" },
         take: 5
@@ -195,7 +221,9 @@ export async function pendingApprovals(userId: string) {
 }
 
 /**
- * The phone's answer. `picked` is the number chosen on the phone; a request that
+ * An answer. `by` is the signed-in session answering from a browser; without it
+ * the answer is the phone's, which reaches `PHONE_PURPOSES` only.
+ * `picked` is the number chosen on the phone; a request that
  * carries a number is approved only with the right one. An approval without a
  * pick, from a phone app that predates number matching, changes nothing and is
  * answered "outdated" so the phone can say to update - denying still works.
@@ -204,9 +232,16 @@ export async function decideApproval(
     userId: string,
     id: string,
     decision: ApprovalDecision,
-    picked: number | null = null
+    picked: number | null = null,
+    by: string | null = null
 ): Promise<DecisionOutcome> {
-    const live = { id, userId, status: "pending", expiresAt: { gt: new Date() } };
+    const live = {
+        id,
+        userId,
+        status: "pending",
+        expiresAt: { gt: new Date() },
+        ...(by ? {} : { purpose: { in: PHONE_PURPOSES } })
+    };
     const row = await prisma.signInApproval.findFirst({ where: live, select: { matchNumber: true } });
     if (!row) return "gone";
     let outcome: DecisionOutcome;
@@ -219,11 +254,43 @@ export async function decideApproval(
         data: {
             status: outcome === "approved" ? "approved" : "denied",
             reason: outcome === "denied" ? "not-me" : outcome === "mismatch" ? "mismatch" : null,
-            decidedAt: new Date()
+            decidedAt: new Date(),
+            ...(by ? { approvedBy: by } : {})
         }
     });
     publish({ kind: "settled", userId, id });
     return count === 1 ? outcome : "gone";
+}
+
+/** How a device approval stands for whoever is waiting on it. */
+export type CollectedApproval =
+    | Exclude<ApprovalState, { state: "approved" }>
+    | { state: "approved"; userId: string; approvedBy: string | null };
+
+/**
+ * `collectApproval` for the purposes that need no code to finish: the key step
+ * and the guest network. Spends the approval, once.
+ */
+export async function collectDeviceApproval(
+    identifier: string,
+    id: string,
+    purpose: Exclude<ApprovalPurpose, "second-factor">
+): Promise<CollectedApproval> {
+    const row = await prisma.signInApproval.findUnique({
+        where: { id },
+        select: {
+            userId: true,
+            challengeHash: true,
+            status: true,
+            reason: true,
+            expiresAt: true,
+            purpose: true,
+            approvedBy: true
+        }
+    });
+    const settled = await settle(row, identifier, purpose, id);
+    if (settled.state !== "approved") return settled;
+    return row ? { state: "approved", userId: row.userId, approvedBy: row.approvedBy } : { state: "expired" };
 }
 
 /**
@@ -276,7 +343,7 @@ async function settle(
         purpose: string;
     } | null,
     identifier: string,
-    purpose: "second-factor",
+    purpose: ApprovalPurpose,
     id: string
 ): Promise<Settled> {
     if (!row || row.purpose !== purpose || !sameHash(row.challengeHash, hashChallenge(identifier)))

@@ -1,4 +1,10 @@
 {
+    "guestNetwork": {
+        "joined": "Your account was used to join the guest network {network}"
+    },
+    "signInRequest": {
+        "title": "A sign-in is waiting for your approval"
+    },
     "session": {
         "opened": "Your account was signed in to",
         "closed": "{count, plural, one {A session was signed out} other {# sessions were signed out}}",

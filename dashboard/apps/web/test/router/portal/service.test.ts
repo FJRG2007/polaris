@@ -85,6 +85,9 @@ function table(rows: () => Row[], set: (next: Row[]) => void) {
     };
 }
 
+/** The accounts told they joined a network. */
+const announced: string[] = [];
+
 vi.mock("@polaris/db", () => ({
     prisma: {
         routerPortalVoucher: table(
@@ -509,6 +512,7 @@ describe("accounts only", () => {
         byId: async () => ({ ...account, bannedAt: null }),
         closed: async () => false,
         allow: async () => true,
+        announce: async (userId: string) => void announced.push(userId),
         secret: () => "test-secret",
         now: () => NOW.getTime(),
         ...extra
@@ -547,6 +551,7 @@ describe("accounts only", () => {
         expect(entry.kind).toBe("redirect");
         expect(db.guests[0]).toMatchObject({ userId: "u1", name: "Ana Lopez", contactKind: "account" });
         expect(hotspot.users[0]).toMatchObject({ "limit-uptime": "1h" });
+        expect(announced).toContain(account.id);
     });
 
     it("turns the registration form away: only accounts get in here", async () => {

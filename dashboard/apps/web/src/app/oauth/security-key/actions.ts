@@ -15,12 +15,17 @@ import { clientIp } from "@/lib/request-context";
 import { recordAudit } from "@/lib/audit-service";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { getTranslations } from "@/lib/i18n/request";
+import { describeDevice } from "@polaris/core";
+import { askSignedInDevices } from "@/lib/device-approval";
+import { approvalMeetsKeyStep } from "@/lib/key-step-approval";
+import { collectDeviceApproval } from "@/lib/mobile/sign-in-approval";
 import { announceNewPasskey } from "@/lib/passkey-announce";
 import { owesPhishingResistantSignIn } from "@/lib/instance-security";
 import { withGatePasswordOrProof } from "@/lib/chat/e2ee/opaque-password";
 import {
     advancedProtectionEnrolled,
     confirmAccountPassword,
+    sessionMeetsKeyRequirement,
     spendBackupCodeForSession
 } from "@polaris/auth";
 
@@ -31,6 +36,66 @@ const BACKUP_WINDOW_MS = 15 * 60 * 1000;
 
 /** A backup code as typed. Compared exactly as it was issued, dash included. */
 const backupCodeSchema = z.string().trim().min(1).max(64);
+
+/** The challenge a key-step request is bound to: this session and no other. */
+const keyChallenge = (sessionId: string) => `key-step:${sessionId}`;
+
+export async function requestKeyApprovalAction(): Promise<
+    { ok: true; id: string; matchNumber: number } | { ok: false; reason: "unavailable" | "tooMany" }
+> {
+    const session = await resolveSession();
+    if (!session || !(await approvalMeetsKeyStep(session.id, session.sessionId)))
+        return { ok: false, reason: "unavailable" };
+    const asked = await askSignedInDevices({
+        userId: session.id,
+        identifier: keyChallenge(session.sessionId),
+        purpose: "key-step"
+    });
+    return asked.ok
+        ? { ok: true, id: asked.id, matchNumber: asked.matchNumber }
+        : { ok: false, reason: "tooMany" };
+}
+
+/** An approval vouches for this session as a scanned code does: a key was used to give it. */
+export async function keyApprovalStatusAction(
+    id: unknown
+): Promise<
+    | { state: "pending" | "expired" }
+    | { state: "denied"; reason: "not-me" | "mismatch" }
+    | { state: "approved"; code: string }
+> {
+    const parsed = z.string().uuid().safeParse(id);
+    const session = await resolveSession();
+    if (!parsed.success || !session) return { state: "expired" };
+    const found = await collectDeviceApproval(
+        keyChallenge(session.sessionId),
+        parsed.data,
+        "key-step"
+    );
+    if (found.state !== "approved") return found;
+    if (found.userId !== session.id || !found.approvedBy) return { state: "expired" };
+    const approver = await prisma.session.findFirst({
+        where: { id: found.approvedBy, userId: session.id, expiresAt: { gt: new Date() } },
+        select: { userAgent: true }
+    });
+    if (!approver || !(await sessionMeetsKeyRequirement(found.approvedBy)))
+        return { state: "expired" };
+    await prisma.sessionState.updateMany({
+        where: { sessionId: session.sessionId, userId: session.id },
+        data: {
+            keyVouched: true,
+            authorizedBySessionId: found.approvedBy,
+            authorizedByDevice: approver.userAgent ? describeDevice(approver.userAgent) : null
+        }
+    });
+    await recordAudit({
+        actorId: session.id,
+        action: "account.signin.key-approved",
+        sessionId: session.sessionId,
+        metadata: { authorizedBy: found.approvedBy }
+    });
+    return { state: "approved", code: "" };
+}
 
 /** Prove the account password before a new passkey is registered, as Account > Security does.
  *  Takes the password or its OPAQUE proof (`gatePasswordToSend`). */

@@ -23,8 +23,13 @@ type Phase = "idle" | "asking" | "waiting";
 
 export function PhoneApproval({
     disabled,
-    onApproved
+    onApproved,
+    request = requestPhoneApprovalAction,
+    status: statusOf = phoneApprovalStatusAction
 }: {
+    /** How to ask and how to check, for a screen other than the second factor. */
+    request?: typeof requestPhoneApprovalAction;
+    status?: typeof phoneApprovalStatusAction;
     disabled: boolean;
     onApproved: (code: string) => Promise<boolean>;
 }) {
@@ -40,7 +45,7 @@ export function PhoneApproval({
         let stopped = false;
         let timer: ReturnType<typeof setTimeout> | null = null;
         async function poll() {
-            const status = await phoneApprovalStatusAction(approvalId).catch(() => ({ state: "pending" as const }));
+            const status = await statusOf(approvalId).catch(() => ({ state: "pending" as const }));
             if (stopped) return;
             if (status.state === "pending") {
                 timer = setTimeout(() => void poll(), POLL_MS);
@@ -67,12 +72,12 @@ export function PhoneApproval({
             stopped = true;
             if (timer) clearTimeout(timer);
         };
-    }, [phase, approvalId, onApproved, t]);
+    }, [phase, approvalId, onApproved, statusOf, t]);
 
     async function ask() {
         setPhase("asking");
         setMessage(null);
-        const result = await requestPhoneApprovalAction().catch(() => null);
+        const result = await request().catch(() => null);
         if (!result || !result.ok) {
             setPhase("idle");
             setMessage(

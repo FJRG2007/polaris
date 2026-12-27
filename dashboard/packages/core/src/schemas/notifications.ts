@@ -477,6 +477,15 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         defaults: { inapp: true, email: true }
     },
     {
+        id: "account.guest-network.joined",
+        group: "security",
+        label: "Your account joined a guest network",
+        description: "A device was let on a guest network with your account.",
+        level: "info",
+        target: "/account/sessions",
+        defaults: { inapp: true, email: false }
+    },
+    {
         id: "account.session.opened",
         group: "security",
         label: "A session was opened",

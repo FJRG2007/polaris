@@ -319,6 +319,10 @@
             "label": "Someone locked out of their account",
             "description": "A request to reset a password is waiting for a decision."
         },
+        "accountGuestNetworkJoined": {
+            "label": "Your account joined a guest network",
+            "description": "A device was let on a guest network with your account."
+        },
         "accountSessionOpened": {
             "label": "A session was opened",
             "description": "Your account was signed in to, and from where."

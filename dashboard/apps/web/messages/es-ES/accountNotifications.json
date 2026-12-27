@@ -319,6 +319,10 @@
             "label": "Alguien no puede entrar en su cuenta",
             "description": "Hay una solicitud para restablecer una contraseña esperando una decisión."
         },
+        "accountGuestNetworkJoined": {
+            "label": "Tu cuenta entró en una red de invitados",
+            "description": "Se dio acceso a un equipo en una red de invitados con tu cuenta."
+        },
         "accountSessionOpened": {
             "label": "Se ha abierto una sesión",
             "description": "Se ha iniciado sesión en tu cuenta, y desde dónde."

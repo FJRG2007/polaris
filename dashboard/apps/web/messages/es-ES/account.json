@@ -2822,7 +2822,7 @@
         "consent": "Si dices que sí, Polaris Terminal en este ordenador recibe una clave que actúa por tu cuenta durante un año, limitada a lo que aparece arriba. Aparece en Sesiones como este ordenador, donde puedes cerrarla.",
         "working": "Procesando",
         "approve": "Aceptar",
-        "deny": "Rechazar",
+        "deny": "No",
         "signedIn": "Sesión iniciada.",
         "signedInHint": "Vuelve a Polaris Terminal; sigue por sí solo. Aparece en <link>Sesiones</link>.",
         "turnedAway": "Rechazado.",
@@ -3508,6 +3508,31 @@
             "notSet": "sin datos",
             "connect": "Conectar",
             "manage": "Ajustes"
+        }
+    },
+    "joinNetwork": {
+        "title": "Red de invitados",
+        "question": "¿Dar a {device} acceso a la red {network}?",
+        "unknownDevice": "este equipo",
+        "warning": "Aprueba solo un equipo que tengas delante: lo que haga en la red queda registrado a tu nombre.",
+        "accept": "Acepto las condiciones de uso de la red",
+        "pin": "Tu PIN",
+        "setPin": "Crear un PIN",
+        "approve": "Dar acceso",
+        "deny": "No",
+        "done": {
+            "connected": "Listo. El equipo ya tiene conexión.",
+            "granted": "Aprobado. Si el equipo aún no tiene conexión, vuelve a abrir su acceso a la Wi-Fi.",
+            "denied": "Rechazado. El equipo no tiene acceso."
+        },
+        "errors": {
+            "gone": "Ese código ya no sirve. Pide uno nuevo en el equipo.",
+            "tooMany": "Demasiados intentos. Espera unos minutos.",
+            "noPin": "Para aprobar hace falta tu PIN.",
+            "wrongPin": "Ese PIN no es correcto.",
+            "terms": "Acepta las condiciones primero.",
+            "account": "Tu cuenta no puede usar esta red.",
+            "router": "No se pudo contactar con la red. Pide un código nuevo e inténtalo otra vez."
         }
     }
 }

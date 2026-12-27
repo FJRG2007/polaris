@@ -21,14 +21,17 @@ import { desktopBridge } from "@/lib/desktop-bridge";
 import { DesktopBrowserSignIn } from "@/components/desktop-browser-sign-in";
 import { keyProblem } from "./key-problem";
 import { authClient, signOut } from "@/lib/auth-client";
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { rememberLocalPasskey } from "@/lib/local-passkeys";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { PASSKEY_NAME_MAX, passkeyRelyingPartyId } from "@polaris/core";
 import { passkeyProblem } from "@/app/(app)/account/security/known-sentences";
 import { QrSignInPanel } from "../login/qr-panel";
+import { PhoneApproval } from "../2fa/phone-approval";
 import {
     confirmPasswordForKeyAction,
+    keyApprovalStatusAction,
+    requestKeyApprovalAction,
     noteKeyAddedAction,
     spendBackupCodeForKeyAction
 } from "./actions";
@@ -47,7 +50,8 @@ export function SecurityKeyView({
     names,
     published,
     backupCodes,
-    recovering
+    recovering,
+    deviceApproval
 }: {
     account: string;
     name: string;
@@ -59,6 +63,8 @@ export function SecurityKeyView({
     backupCodes: number;
     /** A backup code was spent on this session and the way to a new key is open. */
     recovering: boolean;
+    /** A device signed in with a key can be asked (number matching). */
+    deviceApproval: boolean;
 }) {
     const t = useTranslations("auth");
     const ts = useTranslations("accountSecurity");
@@ -162,6 +168,12 @@ export function SecurityKeyView({
         if (refused) setError(refused);
     }
 
+    /** The session is vouched for: a full load asks the gate again. */
+    const finishApproved = useCallback(async () => {
+        window.location.assign(postLoginTarget());
+        return true;
+    }, []);
+
     const hasKey = allow.length > 0;
     // After a backup code, this session registers its own key before anything else.
     const registering = !hasKey || (recovery && !added);
@@ -242,6 +254,14 @@ export function SecurityKeyView({
                             </Button>
                         </form>
                     )}
+                    {deviceApproval && !registering ? (
+                        <PhoneApproval
+                            disabled={busy}
+                            request={requestKeyApprovalAction}
+                            status={keyApprovalStatusAction}
+                            onApproved={finishApproved}
+                        />
+                    ) : null}
                     {supported !== null && !registering ? (
                         <div className="flex flex-col gap-3 border-t border-border pt-3">
                             {other === "device" ? (
@@ -290,7 +310,9 @@ export function SecurityKeyView({
                                             setOther("device");
                                         }}
                                     >
-                                        {t("securityKey.device.open")}
+                                        {deviceApproval
+                                            ? t("securityKey.device.scanInstead")
+                                            : t("securityKey.device.open")}
                                     </button>
                                 ) : null}
                                 {supported && backupCodes > 0 && other !== "backup" ? (

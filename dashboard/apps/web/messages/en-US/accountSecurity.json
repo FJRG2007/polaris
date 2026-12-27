@@ -1103,5 +1103,23 @@
             "empty": "Paste a receipt.",
             "failed": "Couldn't check it. Try again."
         }
+    },
+    "signInRequests": {
+        "title": "Waiting for your approval",
+        "signIn": "Someone is signing in to your account.",
+        "guest": "A device is joining a guest network as you.",
+        "pinThenPick": "If it is you, type your PIN and pick the number the other screen shows.",
+        "pin": "Your PIN",
+        "deny": "Deny",
+        "result": {
+            "approved": "Approved.",
+            "denied": "Refused.",
+            "mismatch": "That was not the number. The request was refused.",
+            "gone": "That request has expired.",
+            "tooMany": "Too many tries. Wait a few minutes.",
+            "noPin": "Set a PIN under Account > Security first.",
+            "wrongPin": "That PIN is not right.",
+            "refused": "This device cannot approve that request."
+        }
     }
 }

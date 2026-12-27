@@ -16,6 +16,7 @@ import { TwoFactorView } from "./two-factor-view";
 import { pendingTwoFactorUserId } from "@/lib/two-factor-challenge";
 import { rememberOffered } from "@/lib/session-risk/engine";
 import { phoneCanApprove } from "@/lib/mobile/sign-in-approval";
+import { canApproveFromBrowser } from "@/lib/device-approval";
 import { clientIp } from "@/lib/request-context";
 import { previewSignInSteps } from "@/lib/two-factor-policy-service";
 import { challengeOptions, type ChallengeOptions } from "@/lib/two-factor-delivery";
@@ -43,7 +44,9 @@ export default async function TwoFactorPage() {
     const [options, phoneApproval, steps, rememberMs, remember] = userId
         ? await Promise.all([
               challengeOptions(userId),
-              phoneCanApprove(userId),
+              Promise.all([phoneCanApprove(userId), canApproveFromBrowser(userId)]).then(
+                  ([phone, browser]) => phone || browser
+              ),
               previewSignInSteps(userId, await clientIp()),
               // How long "remember this device" would skip the second step for
               // this account, or 0 when it always asks - the same answer the

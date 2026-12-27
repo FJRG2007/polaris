@@ -999,6 +999,9 @@ export async function guardSession({
     //     until the account replaces it with one only its owner knows.
     if (record.passwordChangeRequired) return { ok: false, redirect: PASSWORD_CHANGE_PATH };
 
+    // 6b'. Every factor is in: the sign-in is now one, and is said once.
+    if (state.signInIncomplete) await announceCompleted(userId, sessionId, state);
+
     // 6c. A sign-in from a new device that has cleared what its rule asked - an
     //     approval, a second step, a passkey: the device is a known one now.
     if (state.newDeviceRule) await seats.releaseNewDevice(state);
@@ -1533,7 +1536,18 @@ async function createSessionState(input: {
     // Announced as a new device rather than as an ordinary sign-in when the
     // account has a rule about new devices: one alert, the one worth reading.
     const announceNewDevice = device !== null && !device.known && input.limits.newDevice !== "off";
-    const heldNow = stepUp !== null || device?.held !== null;
+    // A sign-in that still owes a factor is not signed in yet: it is neither
+    // listed nor announced until the guard lets it through (`announceCompleted`).
+    const incomplete =
+        !continued &&
+        (stepUp !== null ||
+            (await owesPhishingResistantSignIn(input.userId, input.sessionId, input.isAdmin)));
+    if (incomplete)
+        await prisma.sessionState.update({
+            where: { sessionId: input.sessionId },
+            data: { signInIncomplete: true }
+        });
+    const heldNow = incomplete || (device !== null && device.held !== null);
     // A sign-in waiting for approval has its own alert below, which says the same.
     if (announceNewDevice && approval !== "pending") {
         await notifyNewDevice({
@@ -1565,7 +1579,7 @@ async function createSessionState(input: {
             href: "/account/sessions",
             actionRequired: true
         });
-    } else if (!continued && !announceNewDevice) {
+    } else if (!continued && !announceNewDevice && !incomplete) {
         // Only for a session that can actually be used. One still waiting has its
         // own alert above, and announcing it twice would report a sign-in that
         // has not happened yet as one that has. Nor for a continuation: the same
@@ -1585,6 +1599,36 @@ async function createSessionState(input: {
         });
     }
     return { approval, stepUp: stepUp !== null, limitHeld };
+}
+
+/** Marks a held sign-in as complete and announces it, once however many requests race. */
+async function announceCompleted(
+    userId: string,
+    sessionId: string,
+    state: {
+        ip: string | null;
+        country: string | null;
+        userAgent: string | null;
+        userAgentBrands: string | null;
+        userAgentPlatform: string | null;
+    }
+): Promise<void> {
+    const { count } = await prisma.sessionState.updateMany({
+        where: { sessionId, signInIncomplete: true },
+        data: { signInIncomplete: false }
+    });
+    if (count !== 1) return;
+    await notifySessionOpened({
+        userId,
+        sessionId,
+        origin: describeOrigin(
+            state.ip,
+            state.country,
+            state.userAgent,
+            state.userAgentBrands,
+            state.userAgentPlatform
+        )
+    });
 }
 
 /**
