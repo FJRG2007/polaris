@@ -50,7 +50,8 @@ export const HOOK_SIGNALS = [
     "notification",
     "stop",
     "stop-failure",
-    "session-end"
+    "session-end",
+    "agent-response"
 ] as const;
 export type HookSignal = (typeof HOOK_SIGNALS)[number];
 
@@ -75,7 +76,8 @@ export const HOOK_SIGNAL_EVENTS: Readonly<Record<HookSignal, string>> = {
     notification: "Notification",
     stop: "Stop",
     "stop-failure": "StopFailure",
-    "session-end": "SessionEnd"
+    "session-end": "SessionEnd",
+    "agent-response": "AgentResponse"
 };
 
 /** The signal an event name stands for, the reverse of `HOOK_SIGNAL_EVENTS`. */
@@ -221,6 +223,8 @@ export const AGENT_HOOK_FILES: Readonly<Record<string, HookFileSpec>> = {
             { event: "sessionStart", signal: "session-start" },
             { event: "beforeSubmitPrompt", signal: "user-prompt-submit" },
             { event: "stop", signal: "stop" },
+            // The answer itself: `stop` carries no text.
+            { event: "afterAgentResponse", signal: "agent-response" },
             { event: "afterShellExecution", signal: "post-tool-use" },
             { event: "afterMCPExecution", signal: "post-tool-use" },
             { event: "postToolUse", signal: "post-tool-use" },
@@ -508,6 +512,22 @@ function pluginPrelude(): string {
         'import { spawnSync } from "node:child_process";',
         "",
         `const RELAY = ${JSON.stringify(AGENT_HOOK_RELAY)};`,
+        `const REPLY_MAX_CHARS = ${HOOK_REPLY_MAX_CHARS};`,
+        "",
+        "// The text blocks of the last assistant message that has any, bounded.",
+        "function replyOf(messages: any): string {",
+        "    const list = Array.isArray(messages) ? messages : [];",
+        "    for (let at = list.length - 1; at >= 0; at--) {",
+        '        if (list[at]?.role !== "assistant" || !Array.isArray(list[at].content)) continue;',
+        "        const text = list[at].content",
+        '            .filter((block: any) => block?.type === "text" && typeof block.text === "string")',
+        "            .map((block: any) => block.text)",
+        '            .join("\\n")',
+        "            .trim();",
+        "        if (text) return text.slice(0, REPLY_MAX_CHARS);",
+        "    }",
+        '    return "";',
+        "}",
         "",
         "function report(event: string, payload: Record<string, unknown>): void {",
         "    try {",
@@ -527,6 +547,10 @@ function pluginPrelude(): string {
 }
 
 const E = HOOK_SIGNAL_EVENTS;
+
+/** As much of an answer as a plugin sends: what a session message keeps
+ *  (`MAX_TEXT_CHARS` in the dashboard's `transcript-decoders.ts`). */
+export const HOOK_REPLY_MAX_CHARS = 12_000;
 const q = (value: string): string => JSON.stringify(value);
 
 /**
@@ -541,6 +565,16 @@ let currentSession: string | null = null;
 const childSessions = new Set<string>();
 const prompted = new Map<string, boolean>();
 const userMessages = new Map<string, any>();
+// The assistant messages of the running turn, each as its text parts by id.
+const replies = new Map<string, Map<string, string>>();
+
+function lastReply(): string {
+    for (const parts of [...replies.values()].reverse()) {
+        const text = [...parts.values()].join("\\n").trim();
+        if (text) return text.slice(0, REPLY_MAX_CHARS);
+    }
+    return "";
+}
 
 function sessionOf(value: any): string | null {
     const id = value?.sessionID ?? value?.sessionId ?? value?.session_id;
@@ -558,6 +592,7 @@ function switchTo(id: string): void {
     currentSession = id;
     prompted.clear();
     userMessages.clear();
+    replies.clear();
     report(${q(E["session-start"])}, { session_id: id });
 }
 
@@ -585,7 +620,10 @@ const hooks = {
                     const id = sessionOf(message);
                     if (!message || (id && childSessions.has(id))) break;
                     if (id) switchTo(id);
+                    if (message.role === "assistant" && !message.summary && !replies.has(message.id))
+                        replies.set(message.id, new Map());
                     if (message.role === "user") {
+                        if (!userMessages.has(message.id) && !prompted.has(message.id)) replies.clear();
                         userMessages.set(message.id, message);
                         const target = id ?? currentSession;
                         if (target) prompt(target, message.id, "");
@@ -594,6 +632,9 @@ const hooks = {
                 }
                 case "message.part.updated": {
                     const part = props.part;
+                    const reply = part?.messageID ? replies.get(part.messageID) : undefined;
+                    if (reply && part.type === "text" && !part.synthetic && !part.ignored)
+                        reply.set(part.id, typeof part.text === "string" ? part.text : "");
                     const message = part?.messageID ? userMessages.get(part.messageID) : undefined;
                     if (message && part.type === "text") {
                         const target = sessionOf(message) ?? currentSession;
@@ -605,7 +646,10 @@ const hooks = {
                 case "session.status": {
                     if (props.status?.type !== "idle") break;
                     const id = props.sessionID ?? currentSession;
-                    if (id && !childSessions.has(id)) report(${q(E.stop)}, { session_id: id });
+                    if (!id || childSessions.has(id)) break;
+                    const text = lastReply();
+                    replies.clear();
+                    report(${q(E.stop)}, { session_id: id, last_assistant_message: text });
                     break;
                 }
                 case "permission.asked":
@@ -679,7 +723,10 @@ export default function (api: any) {
     api.on("agent_end", async (event: any, ctx: any) => {
         // A run that is about to continue on its own has not stopped.
         if (event?.willContinue) return;
-        report(${q(E.stop)}, { session_id: sessionOf(ctx) });
+        report(${q(E.stop)}, {
+            session_id: sessionOf(ctx),
+            last_assistant_message: replyOf(event?.messages)
+        });
     });
     api.on("session_shutdown", async (event: any, ctx: any) => {
         if (event?.reason && event.reason !== "quit") return;
@@ -737,7 +784,11 @@ export default function (amp: any) {
     });
     amp.on("agent.end", async (event: any) => {
         if (event?.thread?.id === amp.activeThread?.current?.id && event.thread.id === watched)
-            report(${q(E.stop)}, { session_id: event.thread.id, status: event?.status ?? "" });
+            report(${q(E.stop)}, {
+                session_id: event.thread.id,
+                status: event?.status ?? "",
+                last_assistant_message: replyOf(event?.messages)
+            });
     });
 }
 `;
