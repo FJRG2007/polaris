@@ -1548,8 +1548,6 @@
         "settings": "Ajustes",
         "output": "Salida",
         "close": "Cerrar panel",
-        "noInput": "Haz una prueba para ver qué recibe este paso.",
-        "noOutput": "Haz una prueba para ver qué da este paso.",
         "notReached": "Este paso no se ejecutó en la última prueba.",
         "failedBadge": "Falló en la prueba",
         "failedWith": "Falló en la última prueba: {error}",
