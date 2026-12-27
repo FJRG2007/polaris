@@ -17,7 +17,8 @@
 import Link from "next/link";
 import { useState } from "react";
 import * as actions from "./actions";
-import { Button, Input, Select } from "@polaris/ui";
+import { loadDevices } from "./device-select";
+import { AsyncSelect, Button, Input, Select } from "@polaris/ui";
 import { usePlacesT } from "../use-places-t";
 import { Loader2, Timer } from "lucide-react";
 import { hostUi } from "@polaris/app-host/client";
@@ -49,7 +50,8 @@ export function AutoOffShortcut({
     const [error, setError] = useState("");
     const [made, setMade] = useState<auto.AutomationView | null>(null);
     const sources = auto.temperatureSources(device, devices);
-    const [sourceId, setSourceId] = useState(sources[0]?.deviceId ?? "");
+    // The thermometer picked from the list; none picked is the first held.
+    const [picked, setPicked] = useState<auto.TemperatureSource | null>(null);
     const [direction, setDirection] = useState<"above" | "below">("below");
     const [degrees, setDegrees] = useState("");
     const plan = auto.autoOffPlan(device.kind);
@@ -57,7 +59,7 @@ export function AutoOffShortcut({
     const locks = plan.do === "lock";
     const value = Number(degrees.trim().replace(",", "."));
     const valid = degrees.trim() !== "" && Number.isFinite(value) && value >= -100 && value <= 200;
-    const source = sources.find((one) => one.deviceId === sourceId) ?? sources[0];
+    const source = picked ?? sources[0];
 
     const addTemperature = async () => {
         if (!valid || !source) return;
@@ -160,12 +162,32 @@ export function AutoOffShortcut({
                 <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs text-muted-foreground">{t("automations.shortcut.orWhen")}</span>
                     {sources.length > 1 ? (
-                        <Select
+                        <AsyncSelect<auto.TemperatureSource>
                             value={source.deviceId}
+                            selectedLabel={source.name}
                             className="w-44 min-w-0"
                             aria-label={t("automations.shortcut.source")}
-                            options={sources.map((one) => ({ value: one.deviceId, label: one.name }))}
-                            onValueChange={setSourceId}
+                            cacheKey={`places-temperature:${device.placeId}:${device.id}`}
+                            load={async ({ query, cursor }) => {
+                                // A device in no place has no place to search.
+                                if (!device.placeId) return { items: sources, next: null };
+                                const page = await loadDevices({
+                                    placeId: device.placeId,
+                                    query,
+                                    cursor,
+                                    filter: "temperature"
+                                });
+                                return {
+                                    items: auto
+                                        .temperatureSources(device, page.items)
+                                        // Its own comes first, on the first page only.
+                                        .filter((one) => !cursor || one.deviceId !== device.id),
+                                    next: page.next
+                                };
+                            }}
+                            itemValue={(one) => one.deviceId}
+                            itemLabel={(one) => one.name}
+                            onValueChange={(_, one) => one && setPicked(one)}
                         />
                     ) : (
                         <span className="min-w-0 truncate text-xs font-medium" title={source.name}>

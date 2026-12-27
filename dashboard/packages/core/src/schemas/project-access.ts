@@ -207,6 +207,45 @@ export function projectRoleFor(capabilities: readonly ProjectCapability[]): Proj
 }
 
 // ---------------------------------------------------------------------------
+// Access limits
+// ---------------------------------------------------------------------------
+
+/**
+ * What each feature of a Deploy access limit holds. Listed outright and never
+ * expanded through the implications above: under a limit, deploying a service
+ * does not bring reading its logs or downloading its files, which are "export".
+ * Editing variables needs seeing them one at a time; taking them all at once is
+ * checked on its own.
+ */
+const LIMIT_CAPABILITIES: Readonly<Record<string, readonly ProjectCapability[]>> = {
+    view: ["project.read"],
+    export: ["logs.read", "variables.read", "files.read"],
+    edit: [
+        "deploy.run",
+        "service.configure",
+        "service.create",
+        "variables.read",
+        "variables.write",
+        "files.write",
+        "domains.manage",
+        "volumes.manage",
+        "databases.manage"
+    ],
+    manage: ["service.delete", "project.settings", "members.manage"]
+};
+
+/** The capabilities a limited account holds on a listed project, whatever its
+ *  role says. A terminal can change and read anything, so it takes both "edit"
+ *  and "export". */
+export function limitedProjectCapabilities(features: ReadonlySet<string>): ProjectCapability[] {
+    const held = new Set<ProjectCapability>();
+    for (const feature of features)
+        for (const capability of LIMIT_CAPABILITIES[feature] ?? []) held.add(capability);
+    if (features.has("edit") && features.has("export")) held.add("console.use");
+    return PROJECT_CAPABILITIES.filter((capability) => held.has(capability));
+}
+
+// ---------------------------------------------------------------------------
 // Principals
 // ---------------------------------------------------------------------------
 

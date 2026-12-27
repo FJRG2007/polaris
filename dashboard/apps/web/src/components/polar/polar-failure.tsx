@@ -105,44 +105,46 @@ export function PolarFailureNotice({
                   amount: stored.amount,
                   period: t(`usage.periods.${stored.period}`)
               })
-            : stored?.code === "file_unreadable"
-              ? stored.reason === "missing"
-                  ? t("errors.fileMissing", { name: stored.name })
-                  : stored.reason === "budget"
-                    ? t("errors.fileOverTurn", { name: stored.name })
-                    : t("errors.fileUnreadable", { name: stored.name })
-              : stored?.code === "too_many_runs"
-                ? t("errors.tooManyRuns", { max: stored.max })
-                : stored?.code === "hook_blocked"
-                  ? stored.reason
-                      ? t("errors.hookBlocked", { reason: stored.reason })
-                      : t("errors.hookBlockedPlain")
-                  : stored?.code === "running"
-                    ? t("errors.running")
-                    : stored?.code === "route"
-                      ? t(`gatewayRouting.refusals.${stored.reason}`)
-                      : stored?.code === "subscription"
-                        ? stored.reason === "offline"
-                            ? t("claudeSubscription.needsComputer")
-                            : t(`claudeSubscription.errors.${stored.reason}`)
-                        : stored?.code === "local"
-                          ? t(`localModels.errors.${stored.reason}`, { server: stored.server })
-                          : failure?.tried && failure.tried.length > 1
-                            ? t("errors.provider.allTried", { count: failure.tried.length })
-                            : failure?.detail
-                              ? t(`errors.provider.details.${failure.detail}`, {
-                                    provider: failedName(failure)
-                                })
-                              : failure?.kind === "content" && failure.said
-                                ? t("errors.provider.contentSaid", {
-                                      provider: failedName(failure),
-                                      said: failure.said
+            : stored?.code === "no_answer"
+              ? t(`errors.noAnswer.${stored.reason}`)
+              : stored?.code === "file_unreadable"
+                ? stored.reason === "missing"
+                    ? t("errors.fileMissing", { name: stored.name })
+                    : stored.reason === "budget"
+                      ? t("errors.fileOverTurn", { name: stored.name })
+                      : t("errors.fileUnreadable", { name: stored.name })
+                : stored?.code === "too_many_runs"
+                  ? t("errors.tooManyRuns", { max: stored.max })
+                  : stored?.code === "hook_blocked"
+                    ? stored.reason
+                        ? t("errors.hookBlocked", { reason: stored.reason })
+                        : t("errors.hookBlockedPlain")
+                    : stored?.code === "running"
+                      ? t("errors.running")
+                      : stored?.code === "route"
+                        ? t(`gatewayRouting.refusals.${stored.reason}`)
+                        : stored?.code === "subscription"
+                          ? stored.reason === "offline"
+                              ? t("claudeSubscription.needsComputer")
+                              : t(`claudeSubscription.errors.${stored.reason}`)
+                          : stored?.code === "local"
+                            ? t(`localModels.errors.${stored.reason}`, { server: stored.server })
+                            : failure?.tried && failure.tried.length > 1
+                              ? t("errors.provider.allTried", { count: failure.tried.length })
+                              : failure?.detail
+                                ? t(`errors.provider.details.${failure.detail}`, {
+                                      provider: failedName(failure)
                                   })
-                                : failure
-                                  ? t(`errors.provider.${failure.kind}`, {
-                                        provider: failedName(failure)
+                                : failure?.kind === "content" && failure.said
+                                  ? t("errors.provider.contentSaid", {
+                                        provider: failedName(failure),
+                                        said: failure.said
                                     })
-                                  : t("errors.failed");
+                                  : failure
+                                    ? t(`errors.provider.${failure.kind}`, {
+                                          provider: failedName(failure)
+                                      })
+                                    : t("errors.failed");
     // A limit or a file is not fixed by asking again; storage that was away may
     // be back.
     const retry =

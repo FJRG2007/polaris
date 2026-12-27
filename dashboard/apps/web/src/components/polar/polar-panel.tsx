@@ -181,7 +181,7 @@ import { useDecorationSeason } from "@/components/seasonal/season-context";
 import * as greeting from "@/lib/polar/greeting";
 import { WebSources } from "@/components/polar/elements/sources";
 import { citeSources, isWebTool, sourcesOf, webCallsOf, webStepOf } from "@/lib/polar/web-sources";
-import { answered, answeredNothing, showsNothingYet } from "@/lib/polar/unanswered";
+import { answered, answeredNothing, showsFailure, showsNothingYet } from "@/lib/polar/unanswered";
 import { askAnswered, isAskPart, pendingAsk, POLAR_ASK_TOOL } from "@/lib/polar/ask";
 import { AskChip, PolarAskBar } from "@/components/polar/polar-ask";
 import {
@@ -3583,7 +3583,7 @@ function MessageView({
         const browser = browserStepOf(name, input);
         if (browser) {
             // The element it acted on, else the site it was on (`step-words.ts`).
-            const target = browser.element || browser.site || "?";
+            const target = browser.element || browser.site || t("web.thisPage");
             return t(`web.browserSteps.${browser.kind}.${done ? "done" : "running"}`, { target });
         }
         const step = webStepOf(name, input);
@@ -3911,9 +3911,9 @@ function MessageView({
                 // A stored answer that broke after it had answered keeps its
                 // answer, with no card saying it could not.
                 if (failure) {
-                    return answered(message.parts as never) ? null : (
+                    return showsFailure(failure, message.parts as never) ? (
                         <div key={index}>{renderFailure(failure)}</div>
-                    );
+                    ) : null;
                 }
                 if (part.type === "text") {
                     // A tool call a weak model wrote as text ran nothing and is not for reading.

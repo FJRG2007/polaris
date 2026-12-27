@@ -19,6 +19,8 @@ function provider(app: string, scope: string, hits: McpSearchHit[]): McpSearchPr
         id: `${app}.eval`,
         app,
         category: "home",
+        answersHouse: app === "places",
+        words: app === "game-servers" ? ["minecraft"] : [],
         scope: scope as never,
         search: async () => hits
     };

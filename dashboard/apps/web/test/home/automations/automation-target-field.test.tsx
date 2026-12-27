@@ -6,7 +6,7 @@
  */
 
 import "@/components/app-host/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import type { DeviceView } from "@polaris-app/places/src/lib/device-kinds";
 import {
@@ -14,24 +14,42 @@ import {
     RoomsProvider,
     TargetPlaceProvider
 } from "@polaris-app/places/src/screens/automations/flow-fields";
+import { DevicesProvider } from "@polaris-app/places/src/screens/automations/device-select";
 
-const ROOMS = [{ id: "kitchen", placeId: "p", name: "Kitchen", floor: "Ground", floorId: "g" }];
-const LABELS = [{ id: "top", placeId: "p", name: "Ceiling" }];
-const DEVICES = [
-    { id: "a", name: "Ceiling lamp", kind: "light", roomId: "kitchen", labelIds: ["top"] },
-    { id: "b", name: "Counter lamp", kind: "light", roomId: "kitchen", labelIds: [] },
-    { id: "c", name: "Kettle", kind: "outlet", roomId: "kitchen" }
-].map((device) => ({ ...device, controllable: true, zone: "" })) as unknown as DeviceView[];
+const { ROOMS, LABELS, DEVICES } = vi.hoisted(() => {
+    const rooms = [{ id: "kitchen", placeId: "p", name: "Kitchen", floor: "Ground", floorId: "g" }];
+    const labels = [{ id: "top", placeId: "p", name: "Ceiling" }];
+    const devices = [
+        { id: "a", name: "Ceiling lamp", kind: "light", roomId: "kitchen", labelIds: ["top"] },
+        { id: "b", name: "Counter lamp", kind: "light", roomId: "kitchen", labelIds: [] },
+        { id: "c", name: "Kettle", kind: "outlet", roomId: "kitchen" }
+    ].map((device) => ({ ...device, controllable: true, zone: "" })) as unknown as DeviceView[];
+    return { ROOMS: rooms, LABELS: labels, DEVICES: devices };
+});
+
+vi.mock("@polaris-app/places/src/screens/automations/actions", async () => ({
+    ...(await import("./fake-device-actions")).fakeDeviceActions(DEVICES, ROOMS)
+}));
+
+const KNOWN = {
+    placeId: "p",
+    byId: new Map(),
+    gone: new Set<string>(),
+    has: { watchable: true, sensor: true, operable: true, mirrorable: true },
+    remember: () => undefined
+};
 
 function draw(block: Record<string, unknown>) {
     render(
         <RoomsProvider value={ROOMS}>
-            <TargetPlaceProvider value={{ labels: LABELS, devices: DEVICES }}>
+            <TargetPlaceProvider value={{ labels: LABELS }}>
+                <DevicesProvider value={KNOWN}>
                 <PlaceTargetField
                     block={{ id: "s", kind: "device", deviceId: "", do: "turn-on", ...block }}
                     path={[]}
                     onChange={() => undefined}
                 />
+                </DevicesProvider>
             </TargetPlaceProvider>
         </RoomsProvider>
     );
@@ -46,24 +64,24 @@ describe("which devices a block is about", () => {
         expect(screen.queryByText("Except")).toBeNull();
     });
 
-    it("counts the lights of a room, less what is left out", () => {
+    it("counts the lights of a room, less what is left out", async () => {
         draw({
             targets: [{ kind: "room", id: "kitchen" }],
             only: ["light"],
             exclude: [{ kind: "label", id: "top" }]
         });
-        expect(screen.getByText("1 light, 1 excluded")).toBeTruthy();
-        expect(screen.getByText("Light")).toBeTruthy();
-        expect(screen.getByText("All labeled Ceiling")).toBeTruthy();
+        expect(await screen.findByText("1 light, 1 excluded")).toBeTruthy();
+        expect(await screen.findByText("Light")).toBeTruthy();
+        expect(await screen.findByText("All labeled Ceiling")).toBeTruthy();
     });
 
-    it("counts every kind in the whole place", () => {
+    it("counts every kind in the whole place", async () => {
         draw({ targets: [{ kind: "place", id: "all" }] });
-        expect(screen.getByText("3 devices")).toBeTruthy();
+        expect(await screen.findByText("3 devices")).toBeTruthy();
     });
 
-    it("says so when nothing there answers", () => {
+    it("says so when nothing there answers", async () => {
         draw({ targets: [{ kind: "label", id: "top" }], only: ["lock"] });
-        expect(screen.getByText("Nothing there answers this yet.")).toBeTruthy();
+        expect(await screen.findByText("Nothing there answers this yet.")).toBeTruthy();
     });
 });

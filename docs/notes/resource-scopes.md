@@ -19,8 +19,8 @@ view, a group's dialog and a policy's card under Management > Users / Groups
 
 - **`SCOPABLE_APPS`** (`packages/core/src/resource-scopes.ts`) is the registry:
   one entry per app that can be limited, naming its `features` and which ones
-  `implies` which others. Today it holds only `analytics` (`view`, `export`,
-  `edit`, `manage`; `manage` implies `export` and `edit`).
+  `implies` which others. Today it holds `analytics`, `notes` and `deploy`, each with
+  `view`, `export`, `edit` and `manage`; `manage` implies `export` and `edit`.
 - **`ResourceScope`** (`packages/db/prisma/schema.prisma`) stores a principal's
   own limit per app: principal type (`user` | `group` | `policy`) and id, the
   app, and a JSON list of `{id, features}` entries, unique per
@@ -51,10 +51,25 @@ An app that wants a limit of its own adds three things:
    The UI only hides what the check would refuse anyway - never the other way
    around.
 
-Only Analytics is wired today (`apps/web/src/app/(app)/analytics/site-access.ts`
-and its callers): sites, with `view`/`export`/`edit`/`manage`. The design is
-generic on purpose, so a later app plugs in the same way instead of growing
-its own ceiling.
+Three apps are wired. Analytics
+(`apps/web/src/app/(app)/analytics/site-access.ts` and its callers): sites.
+Notes (`apps/web/src/lib/notes/access.ts` and the few reads that do not go
+through it): notebooks. There a limit becomes the role on a listed notebook
+(view: guest, edit: member, manage: admin, or owner where they own it); export,
+moving writing out of a notebook and publishing a link are checked on their own,
+and a limited account makes no new notebook. The private shelf is not a
+notebook and is never limited.
+
+Deploy (`apps/web/src/lib/deploy-project-access.ts`): projects. Under a limit
+`projectAccess` answers with exactly the capabilities of the listed features
+(`limitedProjectCapabilities`), and the project lists (`visibleProjectWhere`,
+`visibleProjectIds`, `managedProjectWhere`) hold the listed ids, so every
+action, route, tool and page that goes through them inherits it. Logs, file
+downloads and taking every variable at once are "export"; a terminal needs
+"edit" and "export"; deleting (project, service, database, volume) is
+"manage"; a limited account makes no new project. What projects share (a
+variable group, a registry login) is changed only when every project using it
+may be edited.
 
 ## Cleanup
 

@@ -4868,7 +4868,11 @@
         "all": "No limit",
         "some": "Only chosen",
         "none": "Nothing chosen: they reach nothing here.",
-        "search": "Add a site...",
+        "search": {
+            "deploy": "Add a project...",
+            "analytics": "Add a site...",
+            "notes": "Add a notebook..."
+        },
         "noMatch": "Nothing matches.",
         "gone": "No longer exists",
         "remove": "Remove {name}",
@@ -4877,13 +4881,24 @@
         "failed": "That did not work. Try again.",
         "modeLabel": "{app} limit",
         "apps": {
-            "analytics": "Analytics"
+            "deploy": "Deploy",
+            "analytics": "Analytics",
+            "notes": "Notes"
         },
         "features": {
-            "view": "View",
-            "export": "Export",
-            "edit": "Edit",
-            "manage": "Share and delete"
+            "deploy": { "view": "View", "export": "Logs and downloads", "edit": "Deploy and configure", "manage": "Settings, members, delete" },
+            "analytics": {
+                "view": "View",
+                "export": "Export",
+                "edit": "Edit and clear data",
+                "manage": "Share and remove site"
+            },
+            "notes": {
+                "view": "View",
+                "export": "Export",
+                "edit": "Write and delete notes",
+                "manage": "Share and administer"
+            }
         }
     }
 }

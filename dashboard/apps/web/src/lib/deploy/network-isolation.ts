@@ -21,6 +21,7 @@
  * own routers dial those services on the shared network.
  */
 
+import { limitedProjectIds } from "@/lib/deploy-project-access";
 import { prisma } from "@polaris/db";
 import { getCapabilities } from "@polaris/config";
 import { getSetting, setSetting, swapSetting } from "@/lib/setting-store";
@@ -77,10 +78,14 @@ export async function reviewNetworkIsolation(ownerId: string): Promise<Isolation
     const capable = getCapabilities().privateNetworks;
     if (settledAt) return { environments: [], truncated: false, capable, settledAt };
     const hidden = await polarisProjectIds();
+    const editable = await limitedProjectIds(ownerId, "edit");
 
     const rows = await prisma.environment.findMany({
         where: {
-            project: { ownerId, id: { notIn: [...hidden] } },
+            project: {
+                ownerId,
+                id: { notIn: [...hidden], ...(editable ? { in: editable } : {}) }
+            },
             OR: [
                 { networkMode: "shared" },
                 { networkMode: { not: "shared" }, applications: { some: routedApp } }

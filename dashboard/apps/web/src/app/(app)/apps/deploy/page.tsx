@@ -4,7 +4,10 @@ import { scopeOrgIdFor } from "@/lib/workspace-scope";
 import { isInFlightStatus } from "@/lib/deploy/status";
 import { capabilitiesFor } from "@/lib/host-capabilities";
 import { requirePermission, userHasManage } from "@/lib/session";
-import { mayCreateProjectIn } from "@/lib/deploy-project-access";
+import {
+    mayCreateProjectIn,
+    deployLimit
+} from "@/lib/deploy-project-access";
 import { getOrCreateLocalTarget } from "@/lib/deploy-target-service";
 import { ProjectsGrid, type ProjectCardData } from "./projects-grid";
 import { reviewNetworkIsolation } from "@/lib/deploy/network-isolation";
@@ -54,6 +57,8 @@ export default async function DeployPage() {
             }))
         )
     );
+    // What a limit forbids is not drawn; the actions refuse it either way.
+    const limit = await deployLimit(user.id);
     const cards: ProjectCardData[] = shown.map(({ project, environment }) => {
         const apps = environment?.applications ?? [];
         const databases = environment?.databases ?? [];
@@ -68,6 +73,7 @@ export default async function DeployPage() {
                 .length;
         return {
             id: project.id,
+            manageable: !limit || limit.get(project.id)?.has("manage") === true,
             name: project.name,
             environmentName: environment?.name ?? "production",
             services,
@@ -96,6 +102,7 @@ export default async function DeployPage() {
             canManage={canManage}
             localReady={localReady}
             canCreateHere={canCreateHere}
+            canAddProject={canManage && !limit}
             isolationOffered={isolation?.capable ? isolation.environments.length : 0}
         />
     );

@@ -17,7 +17,10 @@ vi.mock("@/lib/orgs/org-service", () => ({
     resolveOrgAccess: shared.access,
     orgIdsWhere: vi.fn()
 }));
-vi.mock("@polaris/auth", () => ({ userHasPermission: shared.holds }));
+vi.mock("@polaris/auth", () => ({
+    scopeFor: async () => null,
+    userHasPermission: shared.holds
+}));
 
 import type { TransferDestination } from "@/lib/transfer/kinds";
 import { projectAdapter } from "@/lib/transfer/adapters/project";

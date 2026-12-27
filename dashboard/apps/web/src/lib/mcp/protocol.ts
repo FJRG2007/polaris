@@ -170,6 +170,9 @@ export interface McpTool<Input = never> {
      *  call commits the person to something new (starting an agent on their
      *  account), where a standing yes would let a model do it on its own. */
     readonly askEveryTime?: boolean;
+    /** Its `text` writes out everything a model needs from `structured`, ids
+     *  included, so Polar sends its model the text alone. Left out, both go. */
+    readonly textIsComplete?: boolean;
     run(input: Input, caller: McpCaller): Promise<McpToolResult>;
 }
 

@@ -63,15 +63,15 @@ describe("the limit editor", () => {
         });
         open();
         await screen.findByText("shop");
-        expect(box("Edit").checked).toBe(false);
-        fireEvent.click(box("Share and delete"));
-        for (const name of ["Edit", "Export"]) {
+        expect(box("Edit and clear data").checked).toBe(false);
+        fireEvent.click(box("Share and remove site"));
+        for (const name of ["Edit and clear data", "Export"]) {
             expect(box(name).checked).toBe(true);
             expect(box(name).disabled).toBe(true);
         }
-        fireEvent.click(box("Share and delete"));
-        expect(box("Edit").checked).toBe(false);
-        expect(box("Edit").disabled).toBe(false);
+        fireEvent.click(box("Share and remove site"));
+        expect(box("Edit and clear data").checked).toBe(false);
+        expect(box("Edit and clear data").disabled).toBe(false);
     });
 
     it("says a search failed instead of that nothing matches", async () => {
@@ -86,6 +86,23 @@ describe("the limit editor", () => {
         expect(screen.queryByRole("alert")).toBeNull();
     });
 
+    it("keeps the results open while picking, and closes them on Escape and on leaving", async () => {
+        open();
+        fireEvent.click(await screen.findByRole("radio", { name: "Only chosen" }));
+        const field = screen.getByRole("searchbox");
+        const result = () => screen.queryByRole("button", { name: "shop" });
+        fireEvent.focus(field);
+        await screen.findByRole("button", { name: "shop" });
+        fireEvent.blur(field, { relatedTarget: result() });
+        expect(result()).toBeTruthy();
+        fireEvent.keyDown(field, { key: "Escape" });
+        expect(result()).toBeNull();
+        fireEvent.focus(field);
+        expect(result()).toBeTruthy();
+        fireEvent.blur(field, { relatedTarget: null });
+        expect(result()).toBeNull();
+    });
+
     it("shows why a save was refused and keeps what was chosen", async () => {
         vi.mocked(actions.saveLimitAction).mockResolvedValue({ error: FAILED });
         open();
@@ -93,5 +110,26 @@ describe("the limit editor", () => {
         fireEvent.click(screen.getByRole("button", { name: "Save limit" }));
         expect((await screen.findByRole("alert")).textContent).toBe(FAILED);
         expect(screen.getByRole("button", { name: "Save limit" })).toBeTruthy();
+    });
+
+    it("offers Deploy projects, searched on the server, with their features", async () => {
+        vi.mocked(actions.loadLimitsAction).mockResolvedValue({
+            limits: [{ app: "deploy", entries: null }]
+        });
+        vi.mocked(actions.searchLimitResourcesAction).mockResolvedValue([
+            { id: "p1", label: "site (Ada)" }
+        ]);
+        open();
+        fireEvent.click(await screen.findByRole("radio", { name: "Only chosen" }));
+        const field = screen.getByRole("searchbox", { name: "Add a project..." });
+        fireEvent.focus(field);
+        fireEvent.change(field, { target: { value: "si" } });
+        fireEvent.click(await screen.findByRole("button", { name: "site (Ada)" }));
+        await waitFor(() =>
+            expect(actions.searchLimitResourcesAction).toHaveBeenCalledWith("deploy", "si")
+        );
+        fireEvent.click(box("Settings, members, delete"));
+        for (const name of ["Deploy and configure", "Logs and downloads"])
+            expect(box(name).checked).toBe(true);
     });
 });

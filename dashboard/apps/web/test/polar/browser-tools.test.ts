@@ -28,6 +28,8 @@ import {
     runBrowserTool
 } from "@/lib/polar/browser-tools";
 import { gapSentence } from "@/lib/polar/code-host-tools";
+import { gateApproves } from "@/lib/polar/permission-gate";
+import type { PermissionState } from "@/lib/polar/permission-mode";
 import { browserStepOf, isBrowserTool, noBrowserIn } from "@/lib/polar/browser-steps";
 
 afterEach(() => {
@@ -247,16 +249,18 @@ describe("approval", () => {
     });
 
     it("asks the first time a site is used, then not on a site allowed earlier or always", () => {
-        expect(browserNeedsCard({ action: "scroll", site: "x.com" }, [], [])).toBe(true);
-        expect(browserNeedsCard({ action: "scroll", site: "x.com" }, approved("x.com"), [])).toBe(
+        expect(browserNeedsCard({ action: "hover", ref: "e1", site: "x.com" }, [], [])).toBe(true);
+        expect(
+            browserNeedsCard({ action: "hover", ref: "e1", site: "x.com" }, approved("x.com"), [])
+        ).toBe(false);
+        expect(browserNeedsCard({ action: "hover", ref: "e1", site: "x.com" }, [], ["x.com"])).toBe(
             false
         );
-        expect(browserNeedsCard({ action: "scroll", site: "x.com" }, [], ["x.com"])).toBe(false);
-        expect(browserNeedsCard({ action: "scroll", site: "y.com" }, approved("x.com"), [])).toBe(
-            true
-        );
-        // A page it cannot name is asked about too.
-        expect(browserNeedsCard({ action: "read" }, [], ["x.com"])).toBe(true);
+        expect(
+            browserNeedsCard({ action: "hover", ref: "e1", site: "y.com" }, approved("x.com"), [])
+        ).toBe(true);
+        // Looking never asks, whether or not the page is named.
+        expect(browserNeedsCard({ action: "read" }, [], [])).toBe(false);
         expect(browserNeedsCard({ action: "wait", seconds: 1 }, [], [])).toBe(false);
     });
 
@@ -281,7 +285,7 @@ describe("approval", () => {
         expect(ask({ action: "type", site: "x.com", ref: "e1", text: "hi" })).toBe(true);
     });
 
-    it("knows the site of a tab from its earlier answer, so a read does not ask again", () => {
+    it("knows the site of a tab from its earlier answer", () => {
         const opened = [
             ...approved("x.com"),
             {
@@ -307,9 +311,6 @@ describe("approval", () => {
         ];
         expect(siteOfTab(5, opened)).toBe("x.com");
         expect(siteOfTab(6, opened)).toBeNull();
-        expect(browserNeedsCard({ action: "read", tab: 5 }, opened, [])).toBe(false);
-        expect(browserNeedsCard({ action: "find", tab: 5 }, opened, ["x.com"])).toBe(false);
-        expect(browserNeedsCard({ action: "read", tab: 6 }, opened, [])).toBe(true);
     });
 
     it("asks before opening an address the model made up, not one the person gave", () => {
@@ -362,6 +363,48 @@ describe("approval", () => {
         const tools = polarBrowserTools("u1");
         expect(Object.keys(tools)).toContain("browser");
         expect(Object.keys(tools)).toContain("browser_open");
+    });
+
+    it("vouches for a look the person's permissions or an earlier card let through", async () => {
+        const vouched = async (
+            input: object,
+            state: Partial<PermissionState> = {},
+            messages: unknown[] = []
+        ) => {
+            const gate = { mode: "ask", categories: [], rules: [], ...state } as PermissionState;
+            const user = `look-${Math.random()}`;
+            await nextCommand(user, "conn", 0);
+            const waiting = nextCommand(user, "conn", 2_000);
+            const tools = polarBrowserTools(user, (sent, seen) =>
+                gateApproves(gate, "browser", sent, seen)
+            );
+            void tools.browser!.execute!(input, { toolCallId: "now", messages } as never);
+            const sent = await waiting;
+            return (sent as { command: { approved?: true } }).command.approved === true;
+        };
+        const rules = [{ pattern: "x.com", effect: "allow" as const }];
+        const onTab = [
+            {
+                role: "tool",
+                content: [
+                    {
+                        type: "tool-result",
+                        toolCallId: "t1",
+                        toolName: "browser",
+                        output: { type: "json", value: { ok: true, tab: 3, site: "x.com" } }
+                    }
+                ]
+            }
+        ];
+        expect(await vouched({ action: "read" })).toBe(false);
+        expect(await vouched({ action: "read", site: "y.com" }, { rules })).toBe(false);
+        expect(await vouched({ action: "read", site: "x.com" }, { rules })).toBe(true);
+        expect(await vouched({ action: "read", tab: 3 }, { rules }, onTab)).toBe(true);
+        expect(await vouched({ action: "read" }, { mode: "bypass" })).toBe(true);
+        expect(await vouched({ action: "read" }, { categories: ["open_browser"] })).toBe(true);
+        expect(
+            await vouched({ action: "read", tab: 3 }, {}, [...approved("x.com"), ...onTab])
+        ).toBe(true);
     });
 
     it("finds a call that met no connected browser, for the button", () => {

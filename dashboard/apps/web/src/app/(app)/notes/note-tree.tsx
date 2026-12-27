@@ -78,6 +78,9 @@ export interface ShelfData {
         readonly visibility: string;
         readonly orgId: string | null;
         readonly role: string;
+        /** False where a limit refuses it; absent means allowed. */
+        readonly exportable?: boolean;
+        readonly shareable?: boolean;
     } | null;
     readonly folders: readonly FolderSummary[];
     readonly notes: readonly NoteSummary[];
@@ -201,7 +204,8 @@ export function NoteTree({
 }: {
     shelves: readonly ShelfData[];
     activeNoteId: string | null;
-    onNewNotebook: () => void;
+    /** Absent where the reader may not make one. */
+    onNewNotebook?: () => void;
     onPeople: (spaceId: string) => void;
     onTemplates: (spaceId: string | null) => void;
     onImport: (shelf: { spaceId: string | null; folderId: string | null }) => void;
@@ -501,10 +505,12 @@ export function NoteTree({
                 })}
             </div>
 
-            <Button size="sm" variant="ghost" onClick={onNewNotebook} className="justify-start">
-                <Plus className="size-4" />
-                {t("tree.newNotebook")}
-            </Button>
+            {onNewNotebook && (
+                <Button size="sm" variant="ghost" onClick={onNewNotebook} className="justify-start">
+                    <Plus className="size-4" />
+                    {t("tree.newNotebook")}
+                </Button>
+            )}
 
             <ConfirmDeleteDialog
                 open={removing !== null}
@@ -770,10 +776,12 @@ function ShelfRow({
                         </ContextMenuItem>
                     </>
                 )}
-                <ContextMenuItem onSelect={onExport}>
-                    <Download className="size-3.5" />
-                    {t("tree.export")}
-                </ContextMenuItem>
+                {shelf.space?.exportable !== false && (
+                    <ContextMenuItem onSelect={onExport}>
+                        <Download className="size-3.5" />
+                        {t("tree.export")}
+                    </ContextMenuItem>
+                )}
                 {shelf.space && canAdminister(shelf) && (
                     <>
                         <ContextMenuSeparator />
@@ -1004,10 +1012,12 @@ function Branch({
                                         <Import className="size-3.5" />
                                         {t("tree.import")}
                                     </ContextMenuItem>
-                                    <ContextMenuItem onSelect={() => download("folder", folder.id)}>
-                                        <Download className="size-3.5" />
-                                        {t("tree.export")}
-                                    </ContextMenuItem>
+                                    {shelf.space?.exportable !== false && (
+                                        <ContextMenuItem onSelect={() => download("folder", folder.id)}>
+                                            <Download className="size-3.5" />
+                                            {t("tree.export")}
+                                        </ContextMenuItem>
+                                    )}
                                     <ContextMenuSeparator />
                                     <ContextMenuItem onSelect={() => onStartRename(key)}>
                                         <Pencil className="size-3.5" />
@@ -1335,22 +1345,26 @@ function NoteBranch({
                         </ContextMenuItem>
                         {/* Made here and not on Polaris yet: a link or an export of it
                             is Polaris's to make, so they wait for it, and say so. */}
-                        <ContextMenuItem
-                            disabled={(note as TreeNote).unsent}
-                            title={(note as TreeNote).unsent ? t("view.needsPolaris") : undefined}
-                            onSelect={() => onShareNote(note.id)}
-                        >
-                            <Share2 className="size-3.5" />
-                            {t("tree.shareLink")}
-                        </ContextMenuItem>
-                        <ContextMenuItem
-                            disabled={(note as TreeNote).unsent}
-                            title={(note as TreeNote).unsent ? t("view.needsPolaris") : undefined}
-                            onSelect={() => download("note", note.id)}
-                        >
-                            <Download className="size-3.5" />
-                            {t("tree.export")}
-                        </ContextMenuItem>
+                        {shelf.space?.shareable !== false && (
+                            <ContextMenuItem
+                                disabled={(note as TreeNote).unsent}
+                                title={(note as TreeNote).unsent ? t("view.needsPolaris") : undefined}
+                                onSelect={() => onShareNote(note.id)}
+                            >
+                                <Share2 className="size-3.5" />
+                                {t("tree.shareLink")}
+                            </ContextMenuItem>
+                        )}
+                        {shelf.space?.exportable !== false && (
+                            <ContextMenuItem
+                                disabled={(note as TreeNote).unsent}
+                                title={(note as TreeNote).unsent ? t("view.needsPolaris") : undefined}
+                                onSelect={() => download("note", note.id)}
+                            >
+                                <Download className="size-3.5" />
+                                {t("tree.export")}
+                            </ContextMenuItem>
+                        )}
                         <ContextMenuSeparator />
                         <ContextMenuItem
                             onSelect={() =>

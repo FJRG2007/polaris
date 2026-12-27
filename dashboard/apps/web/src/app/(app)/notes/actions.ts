@@ -268,11 +268,14 @@ export async function moveNoteAction(input: unknown): Promise<{ error?: string }
 
     try {
         // Both ends: the note as it is now, and the shelf it is going to.
-        await access.requireNote(caller, parsed.data.noteId, "member");
+        const note = await access.requireNote(caller, parsed.data.noteId, "member");
         await access.requirePlacement(caller, {
             spaceId: parsed.data.spaceId,
             folderId: parsed.data.folderId
         });
+        // Out of its notebook is out of what a limit holds: that is an export.
+        if (note.spaceId !== parsed.data.spaceId)
+            await access.requireFeature(caller, note.spaceId, "export");
         const refusal = await notes.moveNote(caller.id, parsed.data);
         if (refusal) return { error: refusal };
         refresh();
@@ -377,6 +380,9 @@ export async function createSpaceAction(input: unknown): Promise<{ id?: string; 
         };
 
     try {
+        // A new notebook would not be among the ones they are limited to.
+        if (await access.notesLimit(caller))
+            return { error: (await getTranslations("notes"))("errors.notebookMake") };
         if (parsed.data.orgId) {
             // Belonging to an organization does not let somebody put work on its
             // shelf; running its spaces does.
@@ -571,11 +577,13 @@ export async function moveFolderAction(input: unknown): Promise<{ error?: string
     if (!parsed.success) return { error: (await getTranslations("notes"))("errors.folderMove") };
 
     try {
-        await access.requireFolder(caller, parsed.data.folderId, "member");
+        const folder = await access.requireFolder(caller, parsed.data.folderId, "member");
         await access.requirePlacement(caller, {
             spaceId: parsed.data.spaceId,
             folderId: parsed.data.parentId
         });
+        if (folder.spaceId !== parsed.data.spaceId)
+            await access.requireFeature(caller, folder.spaceId, "export");
         const refusal = await shelves.moveFolder(caller, parsed.data);
         if (refusal) return { error: refusal };
         refresh();

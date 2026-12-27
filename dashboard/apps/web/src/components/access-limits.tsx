@@ -207,7 +207,7 @@ function AppLimitBlock({
                                                                 );
                                                             }}
                                                         />
-                                                        {t(`accessLimits.features.${feature}`)}
+                                                        {t(`accessLimits.features.${app}.${feature}`)}
                                                     </label>
                                                 );
                                             })}
@@ -287,14 +287,30 @@ function ResourceSearch({
     const offered = found?.filter((resource) => !taken.has(resource.id));
 
     return (
-        <div className="flex min-w-0 flex-col gap-1">
+        <div
+            className="flex min-w-0 flex-col gap-1"
+            // Kept open while several are being picked: it closes only when
+            // focus leaves the field and its list, or on Escape.
+            onBlur={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+            }}
+            onKeyDown={(event) => {
+                if (event.key !== "Escape" || !open) return;
+                event.preventDefault();
+                event.stopPropagation();
+                setOpen(false);
+            }}
+        >
             <Input
                 type="search"
                 value={query}
-                placeholder={t("accessLimits.search")}
-                aria-label={t("accessLimits.search")}
+                placeholder={t(`accessLimits.search.${app}`)}
+                aria-label={t(`accessLimits.search.${app}`)}
                 onFocus={() => setOpen(true)}
-                onChange={(event) => setQuery(event.target.value)}
+                onChange={(event) => {
+                    setOpen(true);
+                    setQuery(event.target.value);
+                }}
             />
             {open && (
                 <div className="flex max-h-48 flex-col overflow-y-auto overscroll-contain rounded-md border border-border">
@@ -315,6 +331,8 @@ function ResourceSearch({
                                 type="button"
                                 title={resource.label}
                                 className="truncate px-3 py-1.5 text-start text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                // A click must not blur the field: Safari does not focus buttons.
+                                onMouseDown={(event) => event.preventDefault()}
                                 onClick={() => onPick(resource)}
                             >
                                 {resource.label}

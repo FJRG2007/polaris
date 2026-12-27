@@ -18,7 +18,7 @@ import { VolumesTab } from "./volumes-panel";
 import { SettingsTab } from "./service-settings";
 import { SettingsSection } from "./settings-kit";
 import { TerminalPanel } from "./terminal-panel";
-import { useProjectCan } from "./access-context";
+import { useProjectCan, useProjectMayExport } from "./access-context";
 import { relativeTime } from "@/lib/relative-time";
 import { DeployCallouts } from "./deploy-callouts";
 import { LogViewer } from "@/components/log-viewer";
@@ -2152,6 +2152,7 @@ function HttpLogsView({
 }
 
 function VariablesTab({ app }: { app: ProjectApp }) {
+    const mayExport = useProjectMayExport();
     const t = useTranslations("deployService");
     const can = useProjectCan();
     const [scope, setScope] = useState<"application" | "environment">("application");
@@ -2172,6 +2173,7 @@ function VariablesTab({ app }: { app: ProjectApp }) {
                 scopeId={scope === "application" ? app.id : app.environmentId}
                 canWrite={can("variables.write")}
                 canDeploy={can("deploy.run")}
+                rawEditor={mayExport}
                 redeployTarget={
                     scope === "application"
                         ? t("variables.redeployService")

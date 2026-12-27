@@ -36,6 +36,7 @@ const prisma = new Proxy(
 
 const deleteProject = vi.fn(async () => undefined);
 
+vi.mock("@polaris/auth", () => ({ scopeFor: async () => null }));
 vi.mock("@polaris/db", () => ({ prisma, INCLUDING_BINNED: { binnedAt: undefined } }));
 vi.mock("@/lib/setting-store", () => ({
     getSetting: async () => null,

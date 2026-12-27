@@ -28,7 +28,12 @@ async function read(stream: ReadableStream<UIMessageChunk>): Promise<UIMessageCh
 
 const toolOnly: UIMessageChunk[] = [
     { type: "start" },
-    { type: "tool-input-available", toolCallId: "c1", toolName: "games_player_inventory", input: {} },
+    {
+        type: "tool-input-available",
+        toolCallId: "c1",
+        toolName: "games_player_inventory",
+        input: {}
+    },
     { type: "finish", messageMetadata: { usage: { inputTokens: 10 } } }
 ];
 
@@ -43,7 +48,10 @@ const followUp: UIMessageChunk[] = [
 describe("finalAnswer", () => {
     it("asks once more after an empty ending and puts the finish last", async () => {
         const more = vi.fn(async () => streamOf(followUp));
-        const finished = vi.fn(async (held: UIMessageChunk) => ({ ...held, messageMetadata: { counted: true } }));
+        const finished = vi.fn(async (held: UIMessageChunk) => ({
+            ...held,
+            messageMetadata: { counted: true }
+        }));
         const out = await read(streamOf(toolOnly).pipeThrough(finalAnswer(more, finished)));
         expect(more).toHaveBeenCalledTimes(1);
         expect(out.map((chunk) => chunk.type)).toEqual([
@@ -81,14 +89,18 @@ describe("finalAnswer", () => {
         }
     });
 
-    it("keeps the answer's finish when the extra step cannot be asked", async () => {
+    it("says why, then finishes, when the extra step cannot be asked", async () => {
         const more = vi.fn(async (): Promise<ReadableStream<UIMessageChunk> | null> => {
             throw new Error("offline");
         });
         const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
         const out = await read(streamOf(toolOnly).pipeThrough(finalAnswer(more)));
         error.mockRestore();
-        expect(out.at(-1)?.type).toBe("finish");
-        expect(out).toHaveLength(3);
+        expect(out.map((chunk) => chunk.type)).toEqual([
+            "start",
+            "tool-input-available",
+            "data-polar-failure",
+            "finish"
+        ]);
     });
 });

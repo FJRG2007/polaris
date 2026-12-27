@@ -33,6 +33,7 @@ vi.mock("../../src/lib/notes/access", () => ({
     requireNote: async () => ({ spaceId: null }),
     requireFolder: async () => ({ spaceId: null }),
     requireSpace: async () => undefined,
+    requireFeature: async () => undefined,
     NoteAccessError: class extends Error {}
 }));
 

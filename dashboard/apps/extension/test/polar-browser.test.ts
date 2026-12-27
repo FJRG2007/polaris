@@ -10,6 +10,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
     ON_KEY,
     SITES_KEY,
+    BAR_IDLE_MS,
     MIGRATED_KEY,
     PolarBrowser,
     type BrowserApi
@@ -206,6 +207,29 @@ describe("Polar using this browser", () => {
         expect(env.store[SITES_KEY]).toEqual(["github.com"]);
         await agent.run({ kind: "open", url: "https://github.com/c/d" });
         expect(env.windows).toHaveLength(1);
+    });
+
+    it("takes its bar off a tab once Polar has gone quiet there", async () => {
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        try {
+            const env = fake({ [SITES_KEY]: ["github.com"] });
+            const agent = worker(env);
+            const opened = await agent.run({ kind: "open", url: "https://github.com/a/b" });
+            const tab = opened.ok ? opened.tab : -1;
+            await agent.run({ kind: "read", tab });
+            const ops = () => env.sent.map((m) => (m as { polarAgent: { op: string } }).polarAgent.op);
+            expect(ops()).toContain("banner");
+            expect(ops()).not.toContain("unbanner");
+            // A command a moment later keeps it up.
+            vi.advanceTimersByTime(BAR_IDLE_MS - 1);
+            await agent.run({ kind: "read", tab });
+            vi.advanceTimersByTime(BAR_IDLE_MS - 1);
+            expect(ops()).not.toContain("unbanner");
+            vi.advanceTimersByTime(1);
+            expect(ops().filter((op) => op === "unbanner")).toHaveLength(1);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it("reads a tab it opened, and no other", async () => {

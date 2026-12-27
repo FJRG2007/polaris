@@ -448,6 +448,7 @@ const SEARCHED_STORAGES = 5;
 export const DRIVE_SEARCH = defineMcpSearch({
     id: "drive.files",
     app: "drive",
+    words: ["drive", "file", "fichero", "pdf"],
     category: "files",
     scope: "drive.read",
     async search(_query, caller, limit) {

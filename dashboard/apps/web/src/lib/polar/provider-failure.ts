@@ -678,6 +678,11 @@ export const storedFailureSchema = z.discriminatedUnion("code", [
     z.object({ code: z.literal("too_many_runs"), max: z.number().int().min(1).max(100) }),
     /** A UserPromptSubmit hook of the person's refused the message (`user-hooks/chat.ts`). */
     z.object({ code: z.literal("hook_blocked"), reason: z.string().max(2_000) }),
+    /** The turn ended with nothing to show, asked twice (`unanswered.ts`). */
+    z.object({
+        code: z.literal("no_answer"),
+        reason: z.enum(["length", "content", "empty", "error"])
+    }),
     subscriptionFailureSchema,
     localFailureSchema
 ]);
@@ -859,7 +864,10 @@ const usageLimitSchema = z.object({
  * `resets_at` (unix seconds) and `resets_in_seconds`. Null for any other
  * refusal, and for a reset already past. Pure.
  */
-export function usageLimitOf(error: unknown, now = Date.now()): { resetAt: number; plan: boolean } | null {
+export function usageLimitOf(
+    error: unknown,
+    now = Date.now()
+): { resetAt: number; plan: boolean } | null {
     const found = callError(error);
     if (found?.statusCode !== 429 || typeof found.responseBody !== "string") return null;
     let json: unknown;
@@ -872,6 +880,7 @@ export function usageLimitOf(error: unknown, now = Date.now()): { resetAt: numbe
     if (!parsed.success) return null;
     const { type, resets_at: at, resets_in_seconds: seconds } = parsed.data.error;
     const resetAt = at ? at * 1000 : seconds ? now + seconds * 1000 : null;
-    if (resetAt === null || resetAt <= now || Number.isNaN(new Date(resetAt).getTime())) return null;
+    if (resetAt === null || resetAt <= now || Number.isNaN(new Date(resetAt).getTime()))
+        return null;
     return { resetAt, plan: type === "usage_limit_reached" };
 }

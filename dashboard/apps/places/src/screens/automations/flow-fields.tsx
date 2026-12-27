@@ -10,19 +10,26 @@
 import { weekdayNames } from "@polaris/core";
 import { usePlacesT } from "../use-places-t";
 import * as kinds from "../../lib/device-kinds";
+import * as reported from "../../lib/reported-states";
 import * as auto from "../../lib/automation-kinds";
 import * as words from "../../lib/automation-words";
 import type { DeviceView } from "../../lib/device-kinds";
 import { Field, useIssue } from "@polaris/ui/automation";
-import { Badge, Button, Input, Select, cn, type SelectOption, DateInput } from "@polaris/ui";
+import * as actions from "./actions";
+import { operable, watchable } from "../../lib/automation-device-filters";
+import { DeviceSelect, loadDevices, loadOptions, useDevices } from "./device-select";
+import { AsyncSelect, Badge, Button, Input, Select, cn, type SelectOption, DateInput } from "@polaris/ui";
 import { Plus, X } from "lucide-react";
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import type { LabelView, RoomView } from "../../lib/room-kinds";
+
+/** Which of the filter's devices a picker offers. */
+export type PickerFilter = "watchable" | "sensor" | "operable";
 
 /** Which device. A device that is no longer at this place stays named as gone
  *  rather than the picker going blank, so the reader sees what to replace. */
 export function DevicePicker({
-    devices,
+    filter,
     value,
     onChange,
     path,
@@ -30,7 +37,7 @@ export function DevicePicker({
     disabled,
     empty
 }: {
-    devices: readonly DeviceView[];
+    filter: PickerFilter;
     value: string;
     onChange: (device: DeviceView) => void;
     path: readonly (string | number)[];
@@ -40,32 +47,24 @@ export function DevicePicker({
     empty: string;
 }) {
     const t = usePlacesT();
-    const options: SelectOption[] = devices.map((device) => ({
-        value: device.id,
-        label: device.zone ? `${device.name} - ${device.zone}` : device.name
-    }));
-    if (value && !devices.some((device) => device.id === value)) {
-        options.unshift({ value, label: t("automations.missingDevice"), disabled: true });
-    }
+    const { has } = useDevices();
     return (
-        <Field label={label} path={[...path, "deviceId"]} required>
+        <Field label={label} path={[...path, "deviceId"]} required={!value}>
             {(id, invalid) =>
-                devices.length === 0 && !value ? (
+                !has[filter] && !value ? (
                     <p id={id} className="text-xs text-muted-foreground">
                         {empty}
                     </p>
                 ) : (
-                    <Select
+                    <DeviceSelect
                         id={id}
+                        filter={filter}
                         value={value}
                         disabled={disabled}
                         placeholder={t("automations.fields.chooseDevice")}
-                        options={options}
+                        missingLabel={t("automations.missingDevice")}
                         className={invalid ? "border-danger-edge" : undefined}
-                        onValueChange={(next) => {
-                            const device = devices.find((entry) => entry.id === next);
-                            if (device) onChange(device);
-                        }}
+                        onPick={onChange}
                     />
                 )
             }
@@ -84,6 +83,39 @@ export function setCandidates(
     return devices.filter((device) => kinds.deviceKind(device.kind) === kind);
 }
 
+/** The device "Add device" would add: the first of the kind not yet in the set,
+ *  or null when there is none. */
+function useNextDevice(
+    filter: PickerFilter,
+    kind: string | undefined,
+    ids: readonly string[]
+): DeviceView | null {
+    const { placeId } = useDevices();
+    const [next, setNext] = useState<DeviceView | null>(null);
+    const chosen = ids.filter(Boolean).join(",");
+    useEffect(() => {
+        setNext(null);
+        if (!kind || !placeId) return;
+        let live = true;
+        loadDevices({
+            placeId,
+            query: "",
+            cursor: null,
+            filter,
+            kind,
+            exclude: chosen ? chosen.split(",") : []
+        })
+            .then((page) => {
+                if (live) setNext(page.items[0] ?? null);
+            })
+            .catch(() => undefined);
+        return () => {
+            live = false;
+        };
+    }, [placeId, filter, kind, chosen]);
+    return next;
+}
+
 /**
  * The rest of a block's devices, after its first: one picker each with a button
  * to take it off, a button to add another of the same kind, and - once there
@@ -92,7 +124,7 @@ export function setCandidates(
  */
 export function TargetSetField({
     ids,
-    devices,
+    filter,
     first,
     role,
     count,
@@ -102,7 +134,7 @@ export function TargetSetField({
 }: {
     /** Every device of the block, its first included. */
     ids: readonly string[];
-    devices: readonly DeviceView[];
+    filter: PickerFilter;
     first: DeviceView | undefined;
     /** A step's set has no way to count: every device of it is told. */
     role: "trigger" | "condition" | "step";
@@ -113,68 +145,54 @@ export function TargetSetField({
     disabled?: boolean;
 }) {
     const t = usePlacesT();
-    const candidates = setCandidates(devices, first);
-    if (!first || (candidates.length < 2 && ids.length < 2)) return null;
+    const { remember } = useDevices();
+    const free = useNextDevice(filter, first?.kind, ids);
+    if (!first || (!free && ids.length < 2)) return null;
     const rest = ids.slice(1);
-    const free = candidates.filter((device) => !ids.includes(device.id));
-    const label = (device: DeviceView) =>
-        device.zone ? `${device.name} - ${device.zone}` : device.name;
     return (
         <>
-            {rest.map((id, index) => {
-                const options: SelectOption[] = candidates
-                    .filter((device) => device.id === id || !ids.includes(device.id))
-                    .map((device) => ({ value: device.id, label: label(device) }));
-                if (!candidates.some((device) => device.id === id)) {
-                    options.unshift({
-                        value: id,
-                        label: t("automations.missingDevice"),
-                        disabled: true
-                    });
-                }
-                return (
-                    <Field
-                        key={id}
-                        label={t("automations.fields.alsoDevice")}
-                        path={[...path, "targets", index + 1, "id"]}
-                    >
-                        {(fieldId, invalid) => (
-                            <div className="flex min-w-0 items-center gap-1">
-                                <Select
-                                    id={fieldId}
-                                    value={id}
-                                    disabled={disabled}
-                                    options={options}
-                                    className={cn(
-                                        "min-w-0 flex-1",
-                                        invalid && "border-danger-edge"
-                                    )}
-                                    onValueChange={(next) =>
-                                        onChange(
-                                            ids.map((entry) => (entry === id ? next : entry)),
-                                            count
-                                        )
-                                    }
-                                />
-                                <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    className="size-8 shrink-0 p-0"
-                                    aria-label={t("automations.fields.removeDevice")}
-                                    title={t("automations.fields.removeDevice")}
-                                    disabled={disabled}
-                                    onClick={() => {
-                                        const next = ids.filter((entry) => entry !== id);
-                                        onChange(next, next.length > 1 ? count : undefined);
-                                    }}
-                                >
-                                    <X className="size-4" />
-                                </Button>
-                            </div>
-                        )}
-                    </Field>
-                );
-            })}
+            {rest.map((id, index) => (
+                <Field
+                    key={id}
+                    label={t("automations.fields.alsoDevice")}
+                    path={[...path, "targets", index + 1, "id"]}
+                >
+                    {(fieldId, invalid) => (
+                        <div className="flex min-w-0 items-center gap-1">
+                            <DeviceSelect
+                                id={fieldId}
+                                filter={filter}
+                                kind={first.kind}
+                                value={id}
+                                exclude={ids.filter((entry) => entry !== id)}
+                                disabled={disabled}
+                                missingLabel={t("automations.missingDevice")}
+                                className={cn("min-w-0 flex-1", invalid && "border-danger-edge")}
+                                onPick={(next) =>
+                                    onChange(
+                                        ids.map((entry) => (entry === id ? next.id : entry)),
+                                        count
+                                    )
+                                }
+                            />
+                            <Button
+                                size="sm"
+                                variant="ghost"
+                                className="size-8 shrink-0 p-0"
+                                aria-label={t("automations.fields.removeDevice")}
+                                title={t("automations.fields.removeDevice")}
+                                disabled={disabled}
+                                onClick={() => {
+                                    const next = ids.filter((entry) => entry !== id);
+                                    onChange(next, next.length > 1 ? count : undefined);
+                                }}
+                            >
+                                <X className="size-4" />
+                            </Button>
+                        </div>
+                    )}
+                </Field>
+            ))}
             {ids.length > 1 && role !== "step" && (
                 <SetCountField
                     role={role}
@@ -184,13 +202,16 @@ export function TargetSetField({
                     onChange={(next) => onChange([...ids], next)}
                 />
             )}
-            {free.length > 0 && ids.length < auto.LIMITS.targets && (
+            {free && ids.length < auto.LIMITS.targets && (
                 <div className="flex items-end sm:col-span-2">
                     <Button
                         size="sm"
                         variant="ghost"
                         disabled={disabled}
-                        onClick={() => onChange([...ids, free[0]!.id], count)}
+                        onClick={() => {
+                            remember([free]);
+                            onChange([...ids, free.id], count);
+                        }}
                     >
                         <Plus className="size-4" />
                         {t("automations.fields.addDevice")}
@@ -200,7 +221,6 @@ export function TargetSetField({
         </>
     );
 }
-
 /** How a set counts: each, the first or all of its devices for a trigger, any
  *  or all of them for a condition. */
 export function SetCountField({
@@ -274,14 +294,13 @@ export function floorsOf(rooms: readonly RoomView[]): { id: string; name: string
         .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 }
 
-/** What a block's areas are read against in the editor: the place's labels
- *  and its devices, beside the rooms above. */
+/** What a block's areas are named from in the editor: the place's labels,
+ *  beside the rooms above. Devices come from the devices context. */
 export interface TargetPlace {
     readonly labels: readonly LabelView[];
-    readonly devices: readonly DeviceView[];
 }
 
-const TargetPlaceContext = createContext<TargetPlace>({ labels: [], devices: [] });
+const TargetPlaceContext = createContext<TargetPlace>({ labels: [] });
 
 export const TargetPlaceProvider = TargetPlaceContext.Provider;
 
@@ -343,7 +362,7 @@ const EVERY_LIGHT = "every:light";
  *  out - the same reading the engine makes on each run. */
 export function targetCount(
     block: AreaBlock,
-    place: TargetPlace,
+    place: { readonly devices: readonly DeviceView[] },
     rooms: readonly RoomView[]
 ): { count: number; excluded: number } {
     const scope: auto.TargetScope = {
@@ -352,6 +371,30 @@ export function targetCount(
     };
     const split = auto.targetBreakdown(block, scope);
     return { count: split.ids.length, excluded: split.excluded.length };
+}
+
+/** The count under an area, read by the server as a run reads it. Null until
+ *  it answers; the last answer stays while a change is read again. */
+function useTargetCount(
+    placeId: string,
+    block: AreaBlock | null
+): { count: number; excluded: number } | null {
+    const [found, setFound] = useState<{ count: number; excluded: number } | null>(null);
+    const asked = block ? JSON.stringify(block) : "";
+    useEffect(() => {
+        if (!asked || !placeId) return;
+        let live = true;
+        actions
+            .countAutomationTargetsAction(placeId, JSON.parse(asked))
+            .then(({ count, excluded }) => {
+                if (live && count !== undefined) setFound({ count, excluded: excluded ?? 0 });
+            })
+            .catch(() => undefined);
+        return () => {
+            live = false;
+        };
+    }, [placeId, asked]);
+    return asked ? found : null;
 }
 
 /** A removable chip for one picked area, kind or left-out thing. */
@@ -411,6 +454,7 @@ export function PlaceTargetField<T extends AreaBlock>({
     const t = usePlacesT();
     const rooms = useRooms();
     const place = useTargetPlace();
+    const known = useDevices();
     const areas = auto.placeTargets(block);
     const devicesNamed = (block.targets ?? []).filter((ref) => ref.kind === "device");
     const value = placeValue(block);
@@ -420,21 +464,48 @@ export function PlaceTargetField<T extends AreaBlock>({
         if (found) return String(found.label);
         if (ref.kind === "device")
             return (
-                place.devices.find((device) => device.id === ref.id)?.name ??
-                t("automations.missingDevice")
+                known.byId.get(ref.id)?.name ??
+                (known.gone.has(ref.id) ? t("automations.missingDevice") : "")
             );
         return t("automations.fields.placeGone");
     };
-    const options: SelectOption[] = [
+    // Rooms are searched on the server; the place, floors and labels are listed
+    // above them.
+    const areaFixed = every
+        .filter((option) => !option.value.startsWith("room:"))
+        .map((option) => ({ value: option.value, label: String(option.label) }));
+    const notIn = (taken: readonly { kind: string; id: string }[]) =>
+        areaFixed.filter(
+            (option) => !taken.some((ref) => `${ref.kind}:${ref.id}` === option.value)
+        );
+    const options = [
         { value: "", label: t("automations.fields.whereChosen") },
         ...(value ? [] : [{ value: EVERY_LIGHT, label: t("automations.fields.everyLight") }]),
-        ...every.filter(
-            (option) => !areas.slice(1).some((ref) => `${ref.kind}:${ref.id}` === option.value)
-        )
+        ...notIn(areas.slice(1))
     ];
-    if (value && !options.some((option) => option.value === value)) {
-        options.push({ value, label: t("automations.fields.placeGone"), disabled: true });
-    }
+    const roomOptions = async (
+        query: string,
+        cursor: string | null,
+        taken: readonly { kind: string; id: string }[]
+    ) => {
+        const page = await loadOptions(known.placeId, "room", query, cursor);
+        return {
+            next: page.next,
+            items: page.items
+                .filter((row) => !taken.some((ref) => ref.kind === "room" && ref.id === row.value))
+                .map((row) => ({
+                    value: `room:${row.value}`,
+                    label: t("automations.fields.wholeRoom", {
+                        room: row.floor
+                            ? t("automations.add.roomOnFloor", {
+                                  floor: row.floor,
+                                  room: row.label
+                              })
+                            : row.label
+                    })
+                }))
+        };
+    };
     const field = role === "trigger" ? "behaviour" : "quantifier";
     const counted = role === "trigger" ? block.behaviour : block.quantifier;
     const write = (
@@ -479,32 +550,54 @@ export function PlaceTargetField<T extends AreaBlock>({
         write([refOf(next), ...areas.slice(1)], block.only, block.exclude);
     };
     const room = auto.LIMITS.targets - areas.length - devicesNamed.length;
-    const free = every.filter(
-        (option) => !areas.some((ref) => `${ref.kind}:${ref.id}` === option.value)
-    );
     const only = block.only ?? [];
     const exclude = block.exclude ?? [];
     const kindsLeft = kinds.DEVICE_KINDS.filter((kind) => !only.includes(kind));
-    const excludable: SelectOption[] = [
-        ...every
-            .filter((option) => !option.value.startsWith("place:"))
-            .filter((option) => !exclude.some((ref) => `${ref.kind}:${ref.id}` === option.value)),
-        ...place.devices
-            .filter(
-                (device) => !exclude.some((ref) => ref.kind === "device" && ref.id === device.id)
-            )
-            .map((device) => ({ value: `device:${device.id}`, label: device.name }))
-    ];
-    const { count, excluded } = targetCount(block, place, rooms);
+    const excludedDevices = exclude.filter((ref) => ref.kind === "device").map((ref) => ref.id);
+    const exceptFixed = notIn(exclude).filter((option) => !option.value.startsWith("place:"));
+    // Rooms first, then devices, in one list: the cursor says which it is on.
+    const loadExcept = async ({ query, cursor }: { query: string; cursor: string | null }) => {
+        if (!cursor?.startsWith("d:")) {
+            const page = await roomOptions(query, cursor, exclude);
+            return {
+                items: page.items as { value: string; label: string; device?: DeviceView }[],
+                next: page.next ?? "d:"
+            };
+        }
+        const page = await loadDevices({
+            placeId: known.placeId,
+            query,
+            cursor: cursor.slice(2) || null,
+            filter: "any",
+            exclude: excludedDevices
+        });
+        return {
+            next: page.next ? `d:${page.next}` : null,
+            items: page.items.map((device) => ({
+                value: `device:${device.id}`,
+                label: device.name,
+                device
+            }))
+        };
+    };
+    const reading = useTargetCount(known.placeId, value ? block : null);
     return (
         <>
             <Field label={t("automations.fields.where")} path={[...path, "targets", 0, "id"]}>
                 {(fieldId, invalid) => (
-                    <Select
+                    <AsyncSelect<{ value: string; label: string }>
                         id={fieldId}
                         value={value}
+                        selectedLabel={
+                            value ? nameOf(refOf(value)) : t("automations.fields.whereChosen")
+                        }
+                        placeholder={t("automations.fields.whereChosen")}
                         disabled={disabled}
-                        options={options}
+                        fixed={options}
+                        cacheKey={`places-rooms:${known.placeId}:${areas.length}`}
+                        load={({ query, cursor }) => roomOptions(query, cursor, areas.slice(1))}
+                        itemValue={(item) => item.value}
+                        itemLabel={(item) => item.label}
                         className={invalid ? "border-danger-edge" : undefined}
                         onValueChange={pickFirst}
                     />
@@ -543,12 +636,16 @@ export function PlaceTargetField<T extends AreaBlock>({
                                         ))}
                                     </div>
                                 )}
-                                <Select
+                                <AsyncSelect<{ value: string; label: string }>
                                     id={fieldId}
                                     value=""
-                                    disabled={disabled || room < 1 || free.length === 0}
+                                    disabled={disabled || room < 1}
                                     placeholder={t("automations.fields.addArea")}
-                                    options={free}
+                                    fixed={notIn(areas)}
+                                    cacheKey={`places-rooms-more:${known.placeId}:${areas.length}`}
+                                    load={({ query, cursor }) => roomOptions(query, cursor, areas)}
+                                    itemValue={(item) => item.value}
+                                    itemLabel={(item) => item.label}
                                     onValueChange={(next) =>
                                         next &&
                                         write([...areas, refOf(next)], block.only, block.exclude)
@@ -623,45 +720,54 @@ export function PlaceTargetField<T extends AreaBlock>({
                                         ))}
                                     </div>
                                 )}
-                                <Select
+                                <AsyncSelect<{
+                                    value: string;
+                                    label: string;
+                                    device?: DeviceView;
+                                }>
                                     id={fieldId}
                                     value=""
-                                    disabled={
-                                        disabled ||
-                                        excludable.length === 0 ||
-                                        exclude.length >= auto.LIMITS.targets
-                                    }
+                                    disabled={disabled || exclude.length >= auto.LIMITS.targets}
                                     placeholder={t("automations.fields.addExcept")}
-                                    options={excludable}
+                                    fixed={exceptFixed}
+                                    cacheKey={`places-except:${known.placeId}:${exclude
+                                        .map((ref) => ref.id)
+                                        .join(",")}`}
+                                    load={loadExcept}
+                                    itemValue={(item) => item.value}
+                                    itemLabel={(item) => item.label}
                                     className={invalid ? "border-danger-edge" : undefined}
-                                    onValueChange={(next) =>
-                                        next &&
+                                    onValueChange={(next, item) => {
+                                        if (!next) return;
+                                        if (item?.device) known.remember([item.device]);
                                         write(areas, block.only, [
                                             ...exclude,
                                             refOf(next) as { kind: auto.ExcludeKind; id: string }
-                                        ])
-                                    }
+                                        ]);
+                                    }}
                                 />
                             </div>
                         )}
                     </Field>
+                    {reading && (
                     <p
                         className={cn(
                             "self-end text-xs",
-                            count === 0 ? "text-danger" : "text-muted-foreground"
+                            reading.count === 0 ? "text-danger" : "text-muted-foreground"
                         )}
                         aria-live="polite"
                     >
-                        {count === 0
+                        {reading.count === 0
                             ? t("automations.fields.targetNone")
                             : only.length === 1
                               ? t(`automations.fields.kindCount.${only[0] as kinds.DeviceKind}`, {
-                                    count
+                                    count: reading.count
                                 })
-                              : t("automations.fields.targetCount", { count })}
-                        {excluded > 0 &&
-                            `, ${t("automations.fields.targetExcluded", { count: excluded })}`}
+                              : t("automations.fields.targetCount", { count: reading.count })}
+                        {reading.excluded > 0 &&
+                            `, ${t("automations.fields.targetExcluded", { count: reading.excluded })}`}
                     </p>
+                    )}
                 </div>
             )}
         </>
@@ -762,7 +868,6 @@ export function WatchPicker({
         <Field
             label={t("automations.fields.watch")}
             path={[...path, figure ? "measure" : "attribute"]}
-            required={figure}
         >
             {(id, invalid) => (
                 <Select
@@ -805,7 +910,20 @@ export function currentValue(device: DeviceView, attribute: auto.AutomationAttri
     if (attribute === "door") return device.doorState;
     if (attribute === "mode") return device.climate?.mode ?? device.air?.mode ?? "";
     if (attribute === "reading") return device.reading?.value ?? "";
-    return "";
+    return reported.reportedStates(device)[attribute] ?? "";
+}
+
+/** The words to offer for a state the device reports. */
+function reportedWords(
+    device: DeviceView | undefined,
+    attribute: auto.AutomationAttribute
+): string[] {
+    if (reported.isFlag(attribute)) return [...reported.FLAG_WORDS];
+    if (attribute === "status") return [...reported.statusWords(device?.kind ?? "")];
+    const property = reported
+        .stateProperties(device?.profile)
+        .find((entry) => `${reported.PROPERTY_PREFIX}${entry.id}` === attribute);
+    return property ? reported.propertyWords(property) : [];
 }
 
 /** What a figure is counted in, for the field beside it. */
@@ -867,11 +985,14 @@ export function ValuePicker({
                     ? [...auto.AVAILABILITY_WORDS]
                     : attribute === "battery"
                       ? [...auto.BATTERY_WORDS]
-                      : [...auto.readingWordsFor(reading)];
-    if (value && !offered.includes(value) && attribute === "reading" && offered.length > 0)
+                      : attribute === "reading"
+                        ? [...auto.readingWordsFor(reading)]
+                        : reportedWords(device, attribute);
+    const open = attribute === "reading" || reported.isProperty(attribute);
+    if (value && !offered.includes(value) && open && offered.length > 0)
         offered.push(value);
 
-    if (attribute === "reading" && offered.length === 0) {
+    if (open && offered.length === 0) {
         return (
             <Field label={label} path={[...path, field]} required={!allowAny}>
                 {(id, invalid) => (
@@ -1006,7 +1127,7 @@ export function NumberField({
     disabled?: boolean;
 }) {
     return (
-        <Field label={label} path={[...path, field]} required>
+        <Field label={label} path={[...path, field]} required={!Number.isFinite(value)}>
             {(id, invalid) => (
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
                     <Input
@@ -1075,7 +1196,7 @@ export function FigureField({
     }
     const level = kinds.airQualityAt(value);
     return (
-        <Field label={label} path={[...path, field]} required>
+        <Field label={label} path={[...path, field]} required={!Number.isFinite(value)}>
             {(id, invalid) => (
                 <Select
                     id={id}
@@ -1540,12 +1661,4 @@ function AirSettingFields({
     );
 }
 
-/** Whether a device can be told to do anything a step could ask. */
-export function operable(device: DeviceView): boolean {
-    return device.controllable && auto.stepActionsFor(device.kind).length > 0;
-}
-
-/** Whether a device has anything a trigger, a condition or a wait can watch. */
-export function watchable(device: DeviceView): boolean {
-    return kinds.deviceKind(device.kind) === "sensor" || auto.watchedStates(device.kind).length > 0;
-}
+export { operable, watchable };

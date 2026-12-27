@@ -488,6 +488,7 @@ const searchProvider = () =>
     host.mcp.defineSearch({
         id: "calendar.events",
         app: "calendar",
+        words: ["calendar", "calendario", "meeting", "reunion", "appointment", "agenda"],
         category: "calendar",
         scope: ["calendar.read", "calendar.use"],
         async search(_query, caller, limit) {

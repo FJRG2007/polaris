@@ -248,6 +248,7 @@ export default async function DeployProjectPage({
                 canManage={canManage}
                 capabilities={access.capabilities}
                 isOwner={access.isOwner}
+                mayExport={access.mayExport}
                 localReady={localReady}
                 activeEnvironmentId={pick(query.env)}
                 openService={pick(query.service)}

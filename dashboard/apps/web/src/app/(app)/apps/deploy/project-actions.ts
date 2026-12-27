@@ -39,7 +39,8 @@ import {
     accessInEnvironment,
     requireApplicationAccess,
     requireEnvironmentAccess,
-    requireProjectAccess
+    requireProjectAccess,
+    limitAllows,
 } from "@/lib/deploy-project-access";
 import {
     environmentNameSchema,
@@ -658,6 +659,8 @@ export async function stageDatabaseDeleteAction(input: {
             user.id,
             "databases.manage"
         );
+        if (!(await limitAllows(user.id, access.projectId, "manage")))
+            return { error: await reply("common.accessLimit") };
 
         if (!(await staged.projectStagesChanges(access.projectId))) {
             await recycleBin.binDatabase(input.databaseId, access.ownerId, user.id);
@@ -698,6 +701,8 @@ export async function stageVolumeDeleteAction(input: {
             user.id,
             "volumes.manage"
         );
+        if (!(await limitAllows(user.id, access.projectId, "manage")))
+            return { error: await reply("common.accessLimit") };
 
         if (!(await staged.projectStagesChanges(access.projectId))) {
             await deleteVolume(input.volumeId, access.ownerId, { wipe: input.wipe });
@@ -774,6 +779,12 @@ export async function applyStagedChangesAction(input: {
         const access = await requireEnvironmentAccess(input.environmentId, user.id, "deploy.run");
         if (access.projectId !== input.projectId)
             return { error: await reply("environment.elsewhere") };
+        // Applying a parked removal removes, which a limit keeps to "manage".
+        if (!(await limitAllows(user.id, access.projectId, "manage"))) {
+            const parked = await staged.listStagedChanges(input.environmentId);
+            if (parked.some((change) => change.kind.endsWith(".delete")))
+                return { error: await reply("common.accessLimit") };
+        }
         const result = await staged.applyStagedChanges(input.environmentId, access.ownerId, {
             // A parked sync runs with what the person deploying it may do now,
             // not with what whoever parked it could.
@@ -868,6 +879,8 @@ export async function wipeVolumeAction(volumeId: string): Promise<Result> {
             user.id,
             "volumes.manage"
         );
+        if (!(await limitAllows(user.id, access.projectId, "manage")))
+            return { error: await reply("common.accessLimit") };
         await wipeVolume(volumeId, access.ownerId);
         await recordDeployAudit({
             actorId: user.id,
