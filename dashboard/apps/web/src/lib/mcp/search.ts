@@ -231,19 +231,17 @@ export async function searchEverywhere(input: {
                     provider.search(query, caller, PROVIDER_LIMIT),
                     input.timeoutMs ?? PROVIDER_TIMEOUT_MS
                 );
-                return hits.slice(0, PROVIDER_LIMIT).map(
-                    (hit): Ranked => ({
-                        ref: {
-                            app: provider.app,
-                            kind: hit.kind,
-                            id: hit.id,
-                            name: hit.name,
-                            where: hit.where ?? null,
-                            next: hit.next.filter((step) => usable.has(step.tool))
-                        },
-                        keywords: hit.keywords ?? []
-                    })
-                );
+                return hits.slice(0, PROVIDER_LIMIT).map((hit): Ranked => ({
+                    ref: {
+                        app: provider.app,
+                        kind: hit.kind,
+                        id: hit.id,
+                        name: hit.name,
+                        where: hit.where ?? null,
+                        next: hit.next.filter((step) => usable.has(step.tool))
+                    },
+                    keywords: hit.keywords ?? []
+                }));
             } catch (caught) {
                 if (caught instanceof ProviderTimeout) {
                     console.warn(`mcp: search provider ${provider.id} did not answer in time`);

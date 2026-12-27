@@ -299,32 +299,32 @@ de Polaris o a tu casa (enviar correo, cambiar tu calendario, manejar un
 dispositivo, ejecutar una rutina, arrancar o parar un servidor de juegos)
 empieza desmarcado: márcalo solo si quieres que el asistente lo haga.
 
-| Permiso         | Qué puede hacer el asistente                                                   |
-| --------------- | ------------------------------------------------------------------------------ |
-| `tasks.read`    | Leer espacios, listas y tareas                                                 |
-| `tasks.manage`  | Crear tareas, cambiarlas y comentar                                            |
-| `agents.read`   | Ver sesiones de agentes                                                        |
-| `agents.manage` | Iniciar sesiones de agentes y enviarles prompts                                |
-| `deploy.read`   | Ver apps, despliegues, logs, nombres de variables (nunca valores) y dominios   |
-| `deploy.manage` | Desplegar, reiniciar, revertir, definir variables y añadir dominios            |
-| `notes.use`     | Listar, leer, escribir y cambiar tus notas                                     |
-| `chat.use`      | Listar tus conversaciones, leerlas y enviar mensajes                           |
-| `drive.read`    | Listar tus almacenamientos y carpetas, y ver los detalles de un archivo        |
-| `shares.create` | Crear un enlace público a un archivo que puedes descargar                      |
-| `mail.read`     | Listar, buscar y leer el correo de los buzones que vinculaste                  |
-| `mail.send`     | Enviar correo desde tus buzones, en tu nombre                                  |
+| Permiso         | Qué puede hacer el asistente                                                 |
+| --------------- | ---------------------------------------------------------------------------- |
+| `tasks.read`    | Leer espacios, listas y tareas                                               |
+| `tasks.manage`  | Crear tareas, cambiarlas y comentar                                          |
+| `agents.read`   | Ver sesiones de agentes                                                      |
+| `agents.manage` | Iniciar sesiones de agentes y enviarles prompts                              |
+| `deploy.read`   | Ver apps, despliegues, logs, nombres de variables (nunca valores) y dominios |
+| `deploy.manage` | Desplegar, reiniciar, revertir, definir variables y añadir dominios          |
+| `notes.use`     | Listar, leer, escribir y cambiar tus notas                                   |
+| `chat.use`      | Listar tus conversaciones, leerlas y enviar mensajes                         |
+| `drive.read`    | Listar tus almacenamientos y carpetas, y ver los detalles de un archivo      |
+| `shares.create` | Crear un enlace público a un archivo que puedes descargar                    |
+| `mail.read`     | Listar, buscar y leer el correo de los buzones que vinculaste                |
+| `mail.send`     | Enviar correo desde tus buzones, en tu nombre                                |
 
 Con la app Calendario, Lugares o Servidores de juegos instalada:
 
-| Permiso              | Qué puede hacer el asistente                                              |
-| -------------------- | ------------------------------------------------------------------------- |
-| `calendar.read`      | Ver tus calendarios y sus eventos                                         |
-| `calendar.manage`    | Crear, cambiar y borrar eventos (incluye `calendar.read`)                 |
-| `places.read`        | Ver los dispositivos de tus lugares y su estado                           |
+| Permiso              | Qué puede hacer el asistente                                                   |
+| -------------------- | ------------------------------------------------------------------------------ |
+| `calendar.read`      | Ver tus calendarios y sus eventos                                              |
+| `calendar.manage`    | Crear, cambiar y borrar eventos (incluye `calendar.read`)                      |
+| `places.read`        | Ver los dispositivos de tus lugares y su estado                                |
 | `places.control`     | Cerrar, abrir, encender, apagar y ajustar dispositivos (incluye `places.read`) |
-| `places.routines`    | Ver y ejecutar las rutinas de tus lugares                                 |
-| `gameservers.read`   | Ver tus servidores de juegos y quién está jugando                         |
-| `gameservers.manage` | Arrancarlos, pararlos y reiniciarlos, y usar sus consolas                 |
+| `places.routines`    | Ver y ejecutar las rutinas de tus lugares                                      |
+| `gameservers.read`   | Ver tus servidores de juegos y quién está jugando                              |
+| `gameservers.manage` | Arrancarlos, pararlos y reiniciarlos, y usar sus consolas                      |
 
 Cada uno se apoya en un permiso de tu cuenta (el correo en usar Correo, el
 calendario en usar el Calendario, los dispositivos en ver o controlar lugares,
@@ -426,53 +426,53 @@ por su nombre, solo actúa sobre un nombre exacto, sin tener en cuenta
 mayúsculas ni acentos. Cuando dos comparten nombre, al asistente se le dicen
 ambos y se le pide el que quiere decir; nunca elige.
 
-| Herramienta                                                                                                                                     | Permiso                    | Tipo                                    |
-| ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- | --------------------------------------- |
-| `polaris_whoami`                                                                                                                                | ninguno                    | lee                                     |
-| `tasks_list`, `tasks_get`, `tasks_spaces`                                                                                                       | `tasks.read`               | lee                                     |
-| `tasks_create`, `tasks_comment`                                                                                                                 | `tasks.manage`             | añade                                   |
-| `tasks_update`                                                                                                                                  | `tasks.manage`             | cambia                                  |
-| `tasks_reminders`                                                                                                                               | `tasks.read`               | lee                                     |
-| `tasks_remind`                                                                                                                                  | `tasks.manage`             | añade                                   |
-| `tasks_reminder_cancel`                                                                                                                         | `tasks.manage`             | cambia                                  |
-| `agent_sessions_list`, `agent_session_get`                                                                                                      | `agents.read`              | lee                                     |
-| `agent_session_start`, `agent_session_prompt`                                                                                                   | `agents.manage`            | añade                                   |
-| `deploy_projects`, `deploy_service`, `deploy_deployments`, `deploy_deployment`, `deploy_logs`, `deploy_variables`, `env_list`, `deploy_domains` | `deploy.read`              | lee                                     |
-| `deploy_add_domain`                                                                                                                             | `deploy.manage`            | añade                                   |
-| `deploy_start`, `deploy_set_variable`, `env_set`, `env_delete`, `deploy_restart`, `deploy_rollback`                                             | `deploy.manage`            | cambia                                  |
-| `watch_alarms`                                                                                                                                  | `deploy.read`              | lee                                     |
-| `watch_alarm_create`                                                                                                                            | `deploy.manage`            | añade                                   |
-| `watch_alarm_change`                                                                                                                            | `deploy.manage`            | cambia                                  |
-| `notes_list`, `notes_get`                                                                                                                       | `notes.use`                | lee                                     |
-| `notes_create`                                                                                                                                  | `notes.use`                | añade                                   |
-| `notes_update`                                                                                                                                  | `notes.use`                | cambia                                  |
-| `chat_conversations`, `chat_messages`                                                                                                           | `chat.use`                 | lee                                     |
-| `chat_send`                                                                                                                                     | `chat.use`                 | añade                                   |
-| `drive_sources`, `drive_list`, `drive_stat`                                                                                                     | `drive.read`               | lee                                     |
-| `read_document`, `read_receipt`                                                                                                                 | `drive.read`               | lee                                     |
-| `drive_share_create`                                                                                                                            | `shares.create`            | cambia (publica un archivo)             |
-| `mail_mailboxes`                                                                                                                                | `mail.read` o `mail.send`  | lee                                     |
-| `mail_list`, `mail_read`                                                                                                                        | `mail.read`                | lee                                     |
-| `mail_send`                                                                                                                                     | `mail.send`                | añade (tras tu plazo para deshacer)     |
+| Herramienta                                                                                                                                     | Permiso                   | Tipo                                |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- | ----------------------------------- |
+| `polaris_whoami`                                                                                                                                | ninguno                   | lee                                 |
+| `tasks_list`, `tasks_get`, `tasks_spaces`                                                                                                       | `tasks.read`              | lee                                 |
+| `tasks_create`, `tasks_comment`                                                                                                                 | `tasks.manage`            | añade                               |
+| `tasks_update`                                                                                                                                  | `tasks.manage`            | cambia                              |
+| `tasks_reminders`                                                                                                                               | `tasks.read`              | lee                                 |
+| `tasks_remind`                                                                                                                                  | `tasks.manage`            | añade                               |
+| `tasks_reminder_cancel`                                                                                                                         | `tasks.manage`            | cambia                              |
+| `agent_sessions_list`, `agent_session_get`                                                                                                      | `agents.read`             | lee                                 |
+| `agent_session_start`, `agent_session_prompt`                                                                                                   | `agents.manage`           | añade                               |
+| `deploy_projects`, `deploy_service`, `deploy_deployments`, `deploy_deployment`, `deploy_logs`, `deploy_variables`, `env_list`, `deploy_domains` | `deploy.read`             | lee                                 |
+| `deploy_add_domain`                                                                                                                             | `deploy.manage`           | añade                               |
+| `deploy_start`, `deploy_set_variable`, `env_set`, `env_delete`, `deploy_restart`, `deploy_rollback`                                             | `deploy.manage`           | cambia                              |
+| `watch_alarms`                                                                                                                                  | `deploy.read`             | lee                                 |
+| `watch_alarm_create`                                                                                                                            | `deploy.manage`           | añade                               |
+| `watch_alarm_change`                                                                                                                            | `deploy.manage`           | cambia                              |
+| `notes_list`, `notes_get`                                                                                                                       | `notes.use`               | lee                                 |
+| `notes_create`                                                                                                                                  | `notes.use`               | añade                               |
+| `notes_update`                                                                                                                                  | `notes.use`               | cambia                              |
+| `chat_conversations`, `chat_messages`                                                                                                           | `chat.use`                | lee                                 |
+| `chat_send`                                                                                                                                     | `chat.use`                | añade                               |
+| `drive_sources`, `drive_list`, `drive_stat`                                                                                                     | `drive.read`              | lee                                 |
+| `read_document`, `read_receipt`                                                                                                                 | `drive.read`              | lee                                 |
+| `drive_share_create`                                                                                                                            | `shares.create`           | cambia (publica un archivo)         |
+| `mail_mailboxes`                                                                                                                                | `mail.read` o `mail.send` | lee                                 |
+| `mail_list`, `mail_read`                                                                                                                        | `mail.read`               | lee                                 |
+| `mail_send`                                                                                                                                     | `mail.send`               | añade (tras tu plazo para deshacer) |
 
 Se ofrecen solo mientras su app está instalada:
 
-| Herramienta                                                   | Permiso                           | Tipo                       |
-| ------------------------------------------------------------- | --------------------------------- | -------------------------- |
-| `calendar_upcoming`                                           | `calendar.read` o `calendar.use`  | lee                        |
-| `calendar_calendars`, `calendar_events`                       | `calendar.read`                   | lee                        |
-| `calendar_create`                                             | `calendar.manage`                 | añade                      |
-| `calendar_update`                                             | `calendar.manage`                 | cambia                     |
-| `calendar_delete`                                             | `calendar.manage`                 | cambia (a la papelera)     |
-| `clock_list`                                                  | `calendar.read`                   | lee                        |
-| `clock_timer_start`                                           | `calendar.manage`                 | añade                      |
-| `clock_alarm_set`, `clock_alarm_change`, `clock_timer_change` | `calendar.manage`                 | cambia                     |
-| `places_devices`                                              | `places.read`                     | lee                        |
-| `places_device_control`                                       | `places.control`                  | cambia                     |
-| `places_routines`                                             | `places.routines`                 | lee                        |
-| `places_routine_run`                                          | `places.routines`                 | añade (una ejecución)      |
-| `games_servers`, `games_server_status`                        | `gameservers.read`                | lee                        |
-| `games_server_power`, `games_console`                         | `gameservers.manage`              | cambia                     |
+| Herramienta                                                   | Permiso                          | Tipo                   |
+| ------------------------------------------------------------- | -------------------------------- | ---------------------- |
+| `calendar_upcoming`                                           | `calendar.read` o `calendar.use` | lee                    |
+| `calendar_calendars`, `calendar_events`                       | `calendar.read`                  | lee                    |
+| `calendar_create`                                             | `calendar.manage`                | añade                  |
+| `calendar_update`                                             | `calendar.manage`                | cambia                 |
+| `calendar_delete`                                             | `calendar.manage`                | cambia (a la papelera) |
+| `clock_list`                                                  | `calendar.read`                  | lee                    |
+| `clock_timer_start`                                           | `calendar.manage`                | añade                  |
+| `clock_alarm_set`, `clock_alarm_change`, `clock_timer_change` | `calendar.manage`                | cambia                 |
+| `places_devices`                                              | `places.read`                    | lee                    |
+| `places_device_control`                                       | `places.control`                 | cambia                 |
+| `places_routines`                                             | `places.routines`                | lee                    |
+| `places_routine_run`                                          | `places.routines`                | añade (una ejecución)  |
+| `games_servers`, `games_server_status`                        | `gameservers.read`               | lee                    |
+| `games_server_power`, `games_console`                         | `gameservers.manage`             | cambia                 |
 
 Cada herramienta aplica las mismas reglas que las pantallas de la app: un
 calendario compartido contigo de solo lectura sigue siendo de solo lectura, un
@@ -492,16 +492,16 @@ Polaris sigue la especificación de autorización de MCP
 ([modelcontextprotocol.io](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization)):
 OAuth 2.1 con Polaris como su propio servidor de autorización.
 
-| Endpoint                                              | Qué es                                                 |
-| ----------------------------------------------------- | ------------------------------------------------------ |
-| `POST /api/mcp`                                       | El servidor MCP (Streamable HTTP, respuestas JSON)     |
-| `GET`/`POST /api/mcp/sse`                             | El mismo servidor con el transporte antiguo HTTP+SSE   |
-| `GET /.well-known/oauth-protected-resource[/api/mcp]` | Protected Resource Metadata (RFC 9728)                 |
-| `GET /.well-known/oauth-authorization-server`         | Authorization Server Metadata (RFC 8414)               |
-| `POST /api/oauth/register`                            | Dynamic Client Registration (RFC 7591)                 |
-| `GET /oauth/authorize`                                | La pantalla de consentimiento                          |
+| Endpoint                                              | Qué es                                                  |
+| ----------------------------------------------------- | ------------------------------------------------------- |
+| `POST /api/mcp`                                       | El servidor MCP (Streamable HTTP, respuestas JSON)      |
+| `GET`/`POST /api/mcp/sse`                             | El mismo servidor con el transporte antiguo HTTP+SSE    |
+| `GET /.well-known/oauth-protected-resource[/api/mcp]` | Protected Resource Metadata (RFC 9728)                  |
+| `GET /.well-known/oauth-authorization-server`         | Authorization Server Metadata (RFC 8414)                |
+| `POST /api/oauth/register`                            | Dynamic Client Registration (RFC 7591)                  |
+| `GET /oauth/authorize`                                | La pantalla de consentimiento                           |
 | `POST /api/oauth/token`                               | Endpoint de tokens: código de autorización y renovación |
-| `POST /api/oauth/revoke`                              | Revocación de tokens (RFC 7009)                        |
+| `POST /api/oauth/revoke`                              | Revocación de tokens (RFC 7009)                         |
 
 - Una llamada sin credencial recibe un `401` con un desafío `WWW-Authenticate`
   que apunta a los metadatos del recurso, que es como un cliente encuentra el

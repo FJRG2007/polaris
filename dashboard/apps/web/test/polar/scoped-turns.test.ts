@@ -19,7 +19,11 @@ import {
     usedInMessages
 } from "@/lib/polar/tool-relevance";
 import { browserNeedsCard } from "@/lib/polar/browser-tools";
-import { EARLIER_RESULT_MAX, trimEarlierResults, withCachedHistory } from "@/lib/polar/history-trim";
+import {
+    EARLIER_RESULT_MAX,
+    trimEarlierResults,
+    withCachedHistory
+} from "@/lib/polar/history-trim";
 
 vi.mock("@polaris/db", () => ({ prisma: {} }));
 vi.mock("@/lib/deploy/api/surface", () => ({}));
@@ -117,7 +121,9 @@ describe("looking at a page never waits on a card", () => {
 
 describe("what a turn carries", () => {
     it("sends a record written out in text once", () => {
-        const data = { draft: { nodes: Array(40).fill({ id: "n", config: { a: "b".repeat(40) } }) } };
+        const data = {
+            draft: { nodes: Array(40).fill({ id: "n", config: { a: "b".repeat(40) } }) }
+        };
         const output = { ok: true, text: "x".repeat(2000), data };
         expect(modelView(output, true)).toEqual({ ok: true, text: output.text });
         expect(modelView(output)).toEqual(output);
@@ -168,7 +174,10 @@ describe("what a turn carries", () => {
             {} as never
         )) as { tools: { name: string }[] };
         expect(found.tools.map((entry) => entry.name)).toContain("polar_weather");
-        expect(activeToolNames(catalog, ["a"], new Set(["polar_show"]))).toEqual(["a", "polar_show"]);
+        expect(activeToolNames(catalog, ["a"], new Set(["polar_show"]))).toEqual([
+            "a",
+            "polar_show"
+        ]);
         expect(activeToolNames(catalog, ["polar_show"], new Set(["polar_show"]))).toEqual([
             "polar_show"
         ]);
@@ -194,7 +203,8 @@ describe("what a turn carries", () => {
             { role: "user", content: "and the kitchen?" },
             result()
         ]);
-        const read = (at: number) => (sent[at] as ReturnType<typeof result>).content[0]!.output.value;
+        const read = (at: number) =>
+            (sent[at] as ReturnType<typeof result>).content[0]!.output.value;
         expect(read(0).text.length).toBeLessThan(EARLIER_RESULT_MAX + 100);
         expect(read(0).site).toBe("x.com");
         expect(read(2).text.length).toBe(9000);

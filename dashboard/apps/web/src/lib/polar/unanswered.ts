@@ -180,7 +180,10 @@ export function finalAnswer(
                     extra = await more();
                     asked = extra !== null;
                 } catch (error) {
-                    console.error("polar: could not ask for the answer after the tool steps", error);
+                    console.error(
+                        "polar: could not ask for the answer after the tool steps",
+                        error
+                    );
                 }
                 let out: UIMessageChunk = held;
                 const added: AnswerPart[] = [{ type: "text", text: "" }];

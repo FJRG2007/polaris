@@ -9,14 +9,14 @@ herramienta concreta: el modelo tiene que poder encontrar lo que busca, y una
 persona tiene que poder leer lo que concede. Esta página explica cómo ampliarlo
 sin romper ninguna de las dos.
 
-| Pieza | Dónde |
-| --- | --- |
-| Protocolo, `McpTool`, `toolCategory` | `apps/web/src/lib/mcp/protocol.ts` |
-| Scopes y categorías | `apps/web/src/lib/mcp/scope-table.ts` |
+| Pieza                                             | Dónde                                                           |
+| ------------------------------------------------- | --------------------------------------------------------------- |
+| Protocolo, `McpTool`, `toolCategory`              | `apps/web/src/lib/mcp/protocol.ts`                              |
+| Scopes y categorías                               | `apps/web/src/lib/mcp/scope-table.ts`                           |
 | Herramientas del núcleo y proveedores de búsqueda | `apps/web/src/lib/mcp/tools/*.ts`, listados en `tools/index.ts` |
-| `polaris_search`, `polaris_tools` | `apps/web/src/lib/mcp/tools/discovery.ts`, `lib/mcp/search.ts` |
-| Coincidencia tolerante | `packages/core/src/entity-match.ts` |
-| Etiquetas | `apps/web/messages/<locale>/mcp.json` |
+| `polaris_search`, `polaris_tools`                 | `apps/web/src/lib/mcp/tools/discovery.ts`, `lib/mcp/search.ts`  |
+| Coincidencia tolerante                            | `packages/core/src/entity-match.ts`                             |
+| Etiquetas                                         | `apps/web/messages/<locale>/mcp.json`                           |
 
 ## Añadir una herramienta
 
@@ -55,21 +55,21 @@ proveedor:
 
 ```ts
 host.mcp.defineSearch({
-    id: "databases.connections",          // unique, <app>.<what>
-    app: "databases",
-    category: "databases",
-    scope: "databases.read",              // or a list, any one of which will do
-    async search(query, caller, limit) {
-        const rows = await reachableConnections(caller.userId, limit);
-        return rows.map((row) => ({
-            id: row.id,
-            name: row.name,
-            kind: "database",
-            where: row.server,
-            keywords: [row.engine],       // found by these, not shown
-            next: [{ tool: "databases_query", args: { connectionId: row.id } }]
-        }));
-    }
+  id: "databases.connections", // unique, <app>.<what>
+  app: "databases",
+  category: "databases",
+  scope: "databases.read", // or a list, any one of which will do
+  async search(query, caller, limit) {
+    const rows = await reachableConnections(caller.userId, limit);
+    return rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      kind: "database",
+      where: row.server,
+      keywords: [row.engine], // found by these, not shown
+      next: [{ tool: "databases_query", args: { connectionId: row.id } }],
+    }));
+  },
 });
 ```
 

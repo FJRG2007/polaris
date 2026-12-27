@@ -58,10 +58,11 @@ export function trimEarlierResults<T extends ModelMessage>(messages: readonly T[
     const turn = messages.map((message) => message.role).lastIndexOf("user");
     return messages.map((message, index) => {
         if (index >= turn || !Array.isArray(message.content)) return message;
-        const content = (message.content as unknown as { type: string; output?: never }[]).map((part) =>
-            part.type === "tool-result" && part.output
-                ? { ...part, output: smaller(part.output) }
-                : part
+        const content = (message.content as unknown as { type: string; output?: never }[]).map(
+            (part) =>
+                part.type === "tool-result" && part.output
+                    ? { ...part, output: smaller(part.output) }
+                    : part
         );
         return { ...message, content } as unknown as T;
     });
@@ -83,9 +84,7 @@ export function withCachedHistory<T extends ModelMessage>(messages: readonly T[]
             ...message,
             providerOptions: {
                 ...message.providerOptions,
-                anthropic: last
-                    ? { ...anthropic, cacheControl: { type: "ephemeral" } }
-                    : anthropic
+                anthropic: last ? { ...anthropic, cacheControl: { type: "ephemeral" } } : anthropic
             }
         };
     });

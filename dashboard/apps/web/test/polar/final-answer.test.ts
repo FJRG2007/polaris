@@ -28,7 +28,12 @@ async function read(stream: ReadableStream<UIMessageChunk>): Promise<UIMessageCh
 
 const toolOnly: UIMessageChunk[] = [
     { type: "start" },
-    { type: "tool-input-available", toolCallId: "c1", toolName: "games_player_inventory", input: {} },
+    {
+        type: "tool-input-available",
+        toolCallId: "c1",
+        toolName: "games_player_inventory",
+        input: {}
+    },
     { type: "finish", messageMetadata: { usage: { inputTokens: 10 } } }
 ];
 
@@ -43,7 +48,10 @@ const followUp: UIMessageChunk[] = [
 describe("finalAnswer", () => {
     it("asks once more after an empty ending and puts the finish last", async () => {
         const more = vi.fn(async () => streamOf(followUp));
-        const finished = vi.fn(async (held: UIMessageChunk) => ({ ...held, messageMetadata: { counted: true } }));
+        const finished = vi.fn(async (held: UIMessageChunk) => ({
+            ...held,
+            messageMetadata: { counted: true }
+        }));
         const out = await read(streamOf(toolOnly).pipeThrough(finalAnswer(more, finished)));
         expect(more).toHaveBeenCalledTimes(1);
         expect(out.map((chunk) => chunk.type)).toEqual([

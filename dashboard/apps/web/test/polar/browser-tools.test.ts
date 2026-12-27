@@ -250,13 +250,15 @@ describe("approval", () => {
 
     it("asks the first time a site is used, then not on a site allowed earlier or always", () => {
         expect(browserNeedsCard({ action: "hover", ref: "e1", site: "x.com" }, [], [])).toBe(true);
-        expect(browserNeedsCard({ action: "hover", ref: "e1", site: "x.com" }, approved("x.com"), [])).toBe(
+        expect(
+            browserNeedsCard({ action: "hover", ref: "e1", site: "x.com" }, approved("x.com"), [])
+        ).toBe(false);
+        expect(browserNeedsCard({ action: "hover", ref: "e1", site: "x.com" }, [], ["x.com"])).toBe(
             false
         );
-        expect(browserNeedsCard({ action: "hover", ref: "e1", site: "x.com" }, [], ["x.com"])).toBe(false);
-        expect(browserNeedsCard({ action: "hover", ref: "e1", site: "y.com" }, approved("x.com"), [])).toBe(
-            true
-        );
+        expect(
+            browserNeedsCard({ action: "hover", ref: "e1", site: "y.com" }, approved("x.com"), [])
+        ).toBe(true);
         // Looking never asks, whether or not the page is named.
         expect(browserNeedsCard({ action: "read" }, [], [])).toBe(false);
         expect(browserNeedsCard({ action: "wait", seconds: 1 }, [], [])).toBe(false);
@@ -400,9 +402,9 @@ describe("approval", () => {
         expect(await vouched({ action: "read", tab: 3 }, { rules }, onTab)).toBe(true);
         expect(await vouched({ action: "read" }, { mode: "bypass" })).toBe(true);
         expect(await vouched({ action: "read" }, { categories: ["open_browser"] })).toBe(true);
-        expect(await vouched({ action: "read", tab: 3 }, {}, [...approved("x.com"), ...onTab])).toBe(
-            true
-        );
+        expect(
+            await vouched({ action: "read", tab: 3 }, {}, [...approved("x.com"), ...onTab])
+        ).toBe(true);
     });
 
     it("finds a call that met no connected browser, for the button", () => {

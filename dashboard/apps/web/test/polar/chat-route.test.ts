@@ -879,7 +879,9 @@ describe("an answered approval", () => {
         await (await post(body({ messages }))).text();
         expect(state.executed).toEqual(["delete_task"]);
         expect(results()).toEqual([
-            expect.objectContaining({ output: { type: "json", value: { ok: true, text: "deleted" } } })
+            expect.objectContaining({
+                output: { type: "json", value: { ok: true, text: "deleted" } }
+            })
         ]);
         const reply = savedTurn().at(-1)!;
         expect(reply.parts).toContainEqual(

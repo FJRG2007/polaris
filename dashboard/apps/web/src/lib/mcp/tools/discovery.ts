@@ -152,18 +152,16 @@ const toolsTool: McpTool<z.infer<typeof toolsInput>> = {
     async run(input, caller) {
         const { tools } = await catalogue(caller);
         const rows = tools
-            .map(
-                (tool): ToolRow => ({
-                    name: tool.name,
-                    title: tool.title ?? tool.name,
-                    category: toolCategory(tool),
-                    purpose: purposeOf(tool.description),
-                    readOnly: tool.readOnly,
-                    needs: toolScopes(tool).some((scope) => caller.scopes.includes(scope))
-                        ? []
-                        : toolScopes(tool)
-                })
-            )
+            .map((tool): ToolRow => ({
+                name: tool.name,
+                title: tool.title ?? tool.name,
+                category: toolCategory(tool),
+                purpose: purposeOf(tool.description),
+                readOnly: tool.readOnly,
+                needs: toolScopes(tool).some((scope) => caller.scopes.includes(scope))
+                    ? []
+                    : toolScopes(tool)
+            }))
             .filter((row) => !input.category || row.category === input.category);
         const found = core.matchForModel(rows, input.intent, TOOL_FIELDS, {
             one: "tool",

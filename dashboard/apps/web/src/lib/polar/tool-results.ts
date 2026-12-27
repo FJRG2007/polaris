@@ -33,8 +33,29 @@ export function modelView(output: unknown, textIsComplete = false): unknown {
 /** Most records one result draws. */
 const LISTED_MAX = 50;
 
-const TITLE_KEYS = ["name", "title", "subject", "summary", "filename", "label", "path", "url"] as const;
-const DETAIL_KEYS = ["reference", "dueDate", "due", "start", "date", "when", "from", "list", "space", "folder", "snippet"] as const;
+const TITLE_KEYS = [
+    "name",
+    "title",
+    "subject",
+    "summary",
+    "filename",
+    "label",
+    "path",
+    "url"
+] as const;
+const DETAIL_KEYS = [
+    "reference",
+    "dueDate",
+    "due",
+    "start",
+    "date",
+    "when",
+    "from",
+    "list",
+    "space",
+    "folder",
+    "snippet"
+] as const;
 const BADGE_KEYS = ["status", "state", "priority"] as const;
 
 function text(value: unknown): string | null {
@@ -65,7 +86,10 @@ export function listTreeOf(output: unknown): UiTree | null {
     const items = records.slice(0, LISTED_MAX).flatMap((record) => {
         const title = first(record, TITLE_KEYS);
         if (!title) return [];
-        const detail = first(record, DETAIL_KEYS.filter((key) => !TITLE_KEYS.includes(key as never)));
+        const detail = first(
+            record,
+            DETAIL_KEYS.filter((key) => !TITLE_KEYS.includes(key as never))
+        );
         const badge = first(record, BADGE_KEYS);
         return [
             {
@@ -82,7 +106,8 @@ export function listTreeOf(output: unknown): UiTree | null {
 
 /** A call that writes or operates something: the lists read on the way to it
  *  were lookups, not the answer. */
-const ACTS = /^tool-(?:automations_(?!list$|get$)|places_(?:device_control|devices_switch|light_group_control|routine_run)$)/;
+const ACTS =
+    /^tool-(?:automations_(?!list$|get$)|places_(?:device_control|devices_switch|light_group_control|routine_run)$)/;
 
 /**
  * Which of a message's results are drawn as a list, by part: the same list read
