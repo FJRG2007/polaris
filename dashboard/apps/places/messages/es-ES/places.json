@@ -2439,6 +2439,7 @@
             "typedRange": "Entre {min} y {max}",
             "typedStep": "En pasos de {step}",
             "optionName": "{option} en {name}",
+            "offline": "No responde en la red. Desenchúfalo un minuto y comprueba que su propia app lo muestra conectado.",
             "unknown": "Aún no ha dicho qué admite. Lo hará en cuanto responda a una comprobación."
         },
         "air": {
