@@ -71,7 +71,7 @@ export function IntegrationRow({
                 {action}
             </Button>
             <Dialog open={open} onOpenChange={change}>
-                <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto">
+                <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto overscroll-contain">
                     <DialogHeader>
                         <DialogTitle>{name}</DialogTitle>
                     </DialogHeader>
