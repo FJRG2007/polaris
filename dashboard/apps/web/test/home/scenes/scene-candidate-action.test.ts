@@ -16,6 +16,7 @@ vi.mock("../../../../places/src/lib/action-guard", () => ({
     guard: async (run: () => Promise<unknown>) => ({ value: await run() })
 }));
 vi.mock("../../../../places/src/lib/current-place", () => ({ currentPlace: vi.fn() }));
+vi.mock("../../../../places/src/lib/scene-tv", () => ({}));
 vi.mock("../../../../places/src/lib/scenes", () => ({
     scenes: { change: (...args: unknown[]) => change(...(args as [])) }
 }));

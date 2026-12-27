@@ -7,6 +7,7 @@
 
 import Link from "next/link";
 import * as actions from "./actions";
+import { SceneTvDialog } from "./scene-tv-dialog";
 import { usePlacesT } from "../use-places-t";
 import { hostUi } from "@polaris/app-host/client";
 import { Badge, Button, Card, Skeleton, cn, useToast } from "@polaris/ui";
@@ -18,7 +19,7 @@ import type {
     SceneCandidate,
     SceneChange
 } from "../../lib/scenes";
-import { BedDouble, Coffee, Film, House, Moon, PartyPopper, Sparkles, Sun } from "lucide-react";
+import { BedDouble, Coffee, Film, House, Moon, PartyPopper, Sparkles, Sun, Tv } from "lucide-react";
 
 const { readSnapshot, writeSnapshot } = hostUi.snapshotCache;
 const { runAction } = hostUi.runAction;
@@ -75,6 +76,7 @@ export function SceneStrip({ placeId, cacheKey }: { placeId: string; cacheKey: s
     const [error, setError] = useState("");
     const [problems, setProblems] = useState<readonly RestoreProblem[]>([]);
     const showing = useRef(key);
+    const [linking, setLinking] = useState<SceneView | null>(null);
 
     const load = useCallback(async () => {
         const result = await runAction(() => actions.listScenesAction(placeId), setError);
@@ -198,7 +200,7 @@ export function SceneStrip({ placeId, cacheKey }: { placeId: string; cacheKey: s
                         const Icon = ICONS[scene.icon];
                         const color = COLORS[scene.color];
                         return (
-                            <li key={scene.id} className="min-w-0">
+                            <li key={scene.id} className="relative min-w-0">
                                 <button
                                     type="button"
                                     aria-pressed={scene.active}
@@ -225,11 +227,29 @@ export function SceneStrip({ placeId, cacheKey }: { placeId: string; cacheKey: s
                                         </span>
                                     </span>
                                 </button>
+                                {data.canCreate ? (
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="ghost"
+                                        className={cn(
+                                            "absolute end-1 top-1 size-8 p-0",
+                                            scene.active && "text-inherit"
+                                        )}
+                                        aria-label={`${t("scenes.tv.title")}: ${scene.name}`}
+                                        onClick={() => setLinking(scene)}
+                                    >
+                                        <Tv className="size-4" aria-hidden />
+                                    </Button>
+                                ) : null}
                             </li>
                         );
                     })}
                 </ul>
             )}
+            {linking ? (
+                <SceneTvDialog scene={linking} onClose={() => setLinking(null)} />
+            ) : null}
             {data?.candidates?.length ? (
                 <Card className="flex min-w-0 flex-col gap-2 px-4 py-3">
                     <p className="text-sm text-muted-foreground">{t("scenes.candidates")}</p>
