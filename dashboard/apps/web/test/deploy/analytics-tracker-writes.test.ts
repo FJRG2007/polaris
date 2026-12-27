@@ -26,6 +26,10 @@ vi.mock("@/lib/session", () => ({
     sessionCan: async () => true,
     userHasManage: async () => false
 }));
+vi.mock("@polaris/auth", async (original) => ({
+    ...(await original<typeof import("@polaris/auth")>()),
+    scopeFor: async () => null
+}));
 vi.mock("@/lib/access/grants", () => ({ grantedSubjects: async () => new Map() }));
 vi.mock("@/lib/deploy-service", () => ({
     listProjectScopes: async () => [],
