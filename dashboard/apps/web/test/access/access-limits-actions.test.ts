@@ -99,7 +99,8 @@ describe("reading limits", () => {
                     ]
                 },
                 { app: "notes", entries: null },
-                { app: "deploy", entries: null }
+                { app: "deploy", entries: null },
+                { app: "places", entries: null }
             ]
         });
     });
@@ -109,7 +110,8 @@ describe("reading limits", () => {
             limits: [
                 { app: "analytics", entries: null },
                 { app: "notes", entries: null },
-                { app: "deploy", entries: null }
+                { app: "deploy", entries: null },
+                { app: "places", entries: null }
             ]
         });
         auth.scopesOn.mockResolvedValueOnce(new Map([["analytics", []]]));
@@ -117,7 +119,8 @@ describe("reading limits", () => {
             limits: [
                 { app: "analytics", entries: [] },
                 { app: "notes", entries: null },
-                { app: "deploy", entries: null }
+                { app: "deploy", entries: null },
+                { app: "places", entries: null }
             ]
         });
     });

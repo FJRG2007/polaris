@@ -98,7 +98,10 @@ export async function requireMayShare(
             // deciding what Polaris is connected to. Being able to open a door
             // is deliberately not enough: a visitor must not be able to lend it
             // on.
-            if (!(await sessionCan(user, "home.manage"))) {
+            if (
+                !(await sessionCan(user, "home.manage")) ||
+                !(await withinPlacesLimit(user, subject, subjectId))
+            ) {
                 throw new GrantError("You cannot share that");
             }
             return;
@@ -386,6 +389,30 @@ export async function owningOrgIds(
     // per Polaris and belongs to nobody. Then the groups worth offering are the
     // ones the person sharing is actually on.
     return memberOrgIds(user.id);
+}
+
+/** Under a Places limit, lending takes "manage" on the place the thing is at. */
+async function withinPlacesLimit(
+    user: SessionUser,
+    subject: core.GrantSubject,
+    subjectId: string
+): Promise<boolean> {
+    if (user.isAdmin) return true;
+    const { scopeFor } = await import("@polaris/auth");
+    const limit = await scopeFor(user.id, "places");
+    if (!limit) return true;
+    const where = { where: { id: subjectId }, select: { placeId: true } };
+    const found =
+        subject === "place.place"
+            ? { placeId: subjectId }
+            : subject === "place.camera"
+              ? await prisma.camera.findUnique(where)
+              : subject === "place.device"
+                ? await prisma.placeDevice.findUnique(where)
+                : subject === "place.room"
+                  ? await prisma.placeRoom.findUnique(where)
+                  : await prisma.placePanel.findUnique(where);
+    return Boolean(found?.placeId && limit.get(found.placeId)?.has("manage"));
 }
 
 /**

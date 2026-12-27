@@ -15,6 +15,7 @@
  * Server-only.
  */
 
+import { mayAt } from "./limit";
 import { litterView } from "./litter-kinds";
 import { profileView } from "./profile-kinds";
 import { applianceView } from "./appliance-kinds";
@@ -269,7 +270,12 @@ export function automationEngine(): AutomationEngine {
  * than from a session. An account that is banned, switched off or on its way
  * out operates nothing, whatever its roles still say.
  */
-export async function mayOperate(ownerId: string, right: "run" | "control"): Promise<boolean> {
+export async function mayOperate(
+    ownerId: string,
+    right: "run" | "control",
+    /** Where the run acts; its owner's limit is asked about that place. */
+    placeId?: string
+): Promise<boolean> {
     const user = await prisma.user.findUnique({
         where: { id: ownerId },
         select: {
@@ -283,6 +289,8 @@ export async function mayOperate(ownerId: string, right: "run" | "control"): Pro
         }
     });
     if (!user || user.bannedAt || user.disabledAt || user.deletionRequestedAt) return false;
+    if (placeId && !(await mayAt(user.id, right === "control" ? "control" : "edit", { place: placeId })))
+        return false;
     return sessionCan(
         {
             id: user.id,

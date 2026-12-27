@@ -53,6 +53,8 @@ function matches(row: object, where: Record<string, unknown>): boolean {
 vi.mock("@polaris/config", () => ({ loadEnv: () => ({ POLARIS_MASTER_KEY: "test-key" }) }));
 vi.mock("@polaris/app-host", () => ({
     host: {
+        // Nobody here is under an access limit.
+        resourceScopes: { scopeFor: async () => null },
         notificationsPreferences: { ruleFor: async () => ({ inapp: !muted, email: false }) },
         notificationsDispatch: {
             notify: async (input: { title: string; body: string }) => {

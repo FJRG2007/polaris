@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 
 export default async function EventsPage() {
     const t = await placesT();
-    const { install, canControl, canManage } = await requireHomeUser("home.read");
+    const { install, canControl, canManage } = await requireHomeUser("home.read", "recordings");
     const place = await currentPlace(install.id);
 
     return (

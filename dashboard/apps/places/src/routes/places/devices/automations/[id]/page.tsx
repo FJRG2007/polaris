@@ -10,6 +10,7 @@
  */
 
 import { redirect } from "next/navigation";
+import { mayAt } from "../../../../../lib/limit";
 import { placesT } from "../../../../../lib/i18n";
 import { movedTo } from "../../../../../lib/automation-move";
 import { TEMPLATES } from "../../../../../lib/automation-kinds";
@@ -31,8 +32,12 @@ export default async function AutomationPage({
     searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
     const t = await placesT();
-    const { canManage } = await requireHomeUser("home.read");
+    const { user, canManage } = await requireHomeUser("home.read");
     const { id } = await params;
+    // "new" and a template name none yet; the editor checks the place it opens on.
+    if (typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id)) {
+        if (!(await mayAt(user.id, "view", { automation: id }))) redirect("/places/devices/automations");
+    }
     const query = await searchParams;
     const raw = one(id);
     const automationId = raw === "new" ? null : raw;

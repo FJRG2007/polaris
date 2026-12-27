@@ -30,6 +30,7 @@ import {
 const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
     ["Home is not set up yet", "refusals.notSetUp"],
     ["You do not have access to that", "refusals.noAccess"],
+    ["Your access limit does not allow that here", "refusals.limited"],
     [
         "This can only be used near the place. Allow your location to go on",
         "refusals.nearbyUnasked"

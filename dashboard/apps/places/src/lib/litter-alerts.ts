@@ -11,6 +11,7 @@
  * ring.
  */
 
+import { mayAt } from "./limit";
 import { placesTFor } from "./i18n";
 import { prisma } from "@polaris/db";
 import { isMuted } from "@polaris/core";
@@ -74,6 +75,7 @@ export async function tellLitter(
             if (!install || !t) continue;
             const event = LITTER_EVENTS[which];
             if (isMuted(await ruleFor(install.ownerId, event))) continue;
+            if (!(await mayAt(install.ownerId, "view", { device: device.id }))) continue;
             const words = { name: device.name, fault: after?.fault ?? "" };
             await notify({
                 userId: install.ownerId,

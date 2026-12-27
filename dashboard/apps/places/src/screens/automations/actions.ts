@@ -15,6 +15,7 @@
  * under the field rather than above the form.
  */
 
+import { requireAt } from "../../lib/limit";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { host } from "@polaris/app-host";
@@ -26,7 +27,7 @@ import type { Coordinate } from "@polaris/core";
 import * as devices from "../../lib/devices";
 import { requireHome } from "../../lib/access";
 import { openPlaceShelf } from "../../lib/shelf";
-import { guard } from "../../lib/action-guard";
+import { guard, overLimit, openPlaceId } from "../../lib/action-guard";
 import * as auto from "../../lib/automation-kinds";
 import * as automations from "../../lib/automations";
 import { currentPlace } from "../../lib/current-place";
@@ -193,8 +194,10 @@ async function editorContext(installedAppId: string, placeId: string): Promise<E
 export async function nodeContextAction(
     placeId: string | null
 ): Promise<{ context?: EditorContext; error?: string }> {
-    const { install } = await requireHome("home.read");
+    const { user, install } = await requireHome("home.read");
     const given = z.string().uuid().nullable().catch(null).parse(placeId);
+    const over = await overLimit(user.id, "view", { place: given ?? (await openPlaceId(install.id)) });
+    if (over) return { error: over };
     const result = await guard(async () =>
         editorContext(install.id, given ?? (await currentPlace(install.id)).current.id)
     );
@@ -215,7 +218,7 @@ export async function getAutomationAction(
     context?: EditorContext;
     error?: string;
 }> {
-    const { install } = await requireHome("home.read");
+    const { user, install } = await requireHome("home.read");
     const result = await guard(async () => {
         if (!id) {
             const { current, places: every } = await currentPlace(install.id);
@@ -226,6 +229,7 @@ export async function getAutomationAction(
                 context: await editorContext(install.id, at.id)
             };
         }
+        await requireAt(user.id, "view", { automation: String(id) });
         const automation = await automations.getAutomation(install.id, String(id));
         const [runs, context] = await Promise.all([
             automations.listRuns(install.id, automation.id),
@@ -266,6 +270,12 @@ export async function saveAutomationAction(
     }
     if (auto.actsOnDevices(parsed.data.definition) && !(await sessionCan(user, "home.control"))) {
         return { error: t("automations.errors.noControl") };
+    }
+    const over = await overLimit(user.id, "edit", { automation: id ? String(id) : null, place: parsed.data.placeId });
+    if (over) return { error: over };
+    if (auto.actsOnDevices(parsed.data.definition)) {
+        const blocked = await overLimit(user.id, "control", { place: parsed.data.placeId });
+        if (blocked) return { error: blocked };
     }
     const self = id ? String(id) : null;
     const checked = await guard(() => automations.checkAutomation(install.id, parsed.data, self));
@@ -317,6 +327,10 @@ export async function startAutomationAction(
     const t = await placesT();
     const parsed = startInput.safeParse(input);
     if (!parsed.success) return { error: t("automations.errors.name") };
+    const over = await overLimit(user.id, "edit", { place: parsed.data.placeId });
+    if (over) return { error: over };
+    const blocked = await overLimit(user.id, "control", { place: parsed.data.placeId });
+    if (blocked) return { error: blocked };
     const result = await guard(async () => {
         // An automation starts only in a place on the open workspace's shelf.
         const place = await places.getPlace(install.id, parsed.data.placeId, await openPlaceShelf(user));
@@ -364,6 +378,8 @@ export async function setAutomationEnabledAction(
     enabled: boolean
 ): Promise<{ automation?: auto.AutomationView; error?: string }> {
     const { user, install } = await requireHome("home.manage");
+    const over = await overLimit(user.id, "edit", { automation: String(id) });
+    if (over) return { error: over };
     const result = await guard(() =>
         automations.setAutomationEnabled(install.id, String(id), enabled === true)
     );
@@ -379,6 +395,8 @@ export async function setAutomationEnabledAction(
 
 export async function deleteAutomationAction(id: string): Promise<{ error?: string }> {
     const { user, install } = await requireHome("home.manage");
+    const over = await overLimit(user.id, "edit", { automation: String(id) });
+    if (over) return { error: over };
     const result = await guard(() => automations.deleteAutomation(install.id, String(id)));
     if (result.error) return { error: result.error };
     await recordAudit({
@@ -394,6 +412,10 @@ export async function deleteAutomationAction(id: string): Promise<{ error?: stri
  *  rather than waiting on the steps. */
 export async function runAutomationAction(id: string): Promise<{ error?: string }> {
     const { user, install } = await requireHome("home.manage");
+    const over = await overLimit(user.id, "edit", { automation: String(id) });
+    if (over) return { error: over };
+    const blocked = await overLimit(user.id, "control", { automation: String(id) });
+    if (blocked) return { error: blocked };
     const result = await guard(() =>
         automations.runAutomationNow(install.id, String(id), user.name, randomUUID())
     );
@@ -498,11 +520,12 @@ const deviceSearchSchema = z
 
 /** The install, once the place asked about is one of its own. */
 async function readPlace(placeId: unknown): Promise<{ installId: string; placeId: string }> {
-    const { install } = await requireHome("home.read");
+    const { user, install } = await requireHome("home.read");
     const id = uuid.safeParse(placeId);
     if (!id.success || !(await places.getPlace(install.id, id.data))) {
         throw new HomeError((await placesT())("automations.errors.placeGone"));
     }
+    await requireAt(user.id, "view", { place: id.data });
     return { installId: install.id, placeId: id.data };
 }
 

@@ -6,6 +6,7 @@
  *   GET  ->  { located, weather }
  */
 
+import { mayAt } from "../../../../../../lib/limit";
 import { z } from "zod";
 import { host } from "@polaris/app-host";
 import { homeInstall } from "../../../../../../lib/access";
@@ -28,6 +29,7 @@ export async function GET(
     if (!id.success) return new Response("Not found", { status: 404 });
     const install = await homeInstall();
     if (!install) return new Response("Not found", { status: 404 });
+    if (!(await mayAt(user.id, "view", { panel: id.data }))) return new Response("Forbidden", { status: 403 });
     const answer = await panelWeather(install.id, id.data);
     if (!answer) return new Response("Not found", { status: 404 });
     return Response.json(answer, { headers: { "cache-control": "private, max-age=300" } });

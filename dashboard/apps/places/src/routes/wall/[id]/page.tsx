@@ -6,6 +6,7 @@
 
 import { notFound } from "next/navigation";
 import { addressesFor } from "../../../lib/cameras";
+import { mayAt } from "../../../lib/limit";
 import { markPanelOpened, panelContents } from "../../../lib/panels";
 import { requireHomeUser } from "../../../lib/access";
 import { PanelWall } from "../../../screens/panels/panel-wall";
@@ -19,7 +20,8 @@ export default async function WallPanelPage({
 }) {
     const { id } = await params;
     if (typeof id !== "string") notFound();
-    const { install, canControl, canManage } = await requireHomeUser("home.read");
+    const { user, install, canControl, canManage } = await requireHomeUser("home.read");
+    if (!(await mayAt(user.id, "view", { panel: id }))) notFound();
     const contents = await panelContents(install.id, id).catch(() => null);
     if (!contents) notFound();
     // The panels table says when a wall last opened it. Never in the way of the wall.

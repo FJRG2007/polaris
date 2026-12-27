@@ -13,6 +13,7 @@
  * Server-only.
  */
 
+import { listed, placesLimit } from "./limit";
 import { prisma } from "@polaris/db";
 import { homeInstall } from "./access";
 import { lentPlaces } from "./sharing";
@@ -36,12 +37,15 @@ export async function outsideWeather(user: SessionUser): Promise<OutsideWeather 
     if (!install) return null;
     const lent = lives ? null : await lentPlaces(user.id);
     if (lent?.length === 0) return null;
+    const limited = listed(await placesLimit(user.id), "view");
+    const reached = lent && limited ? lent.filter((id) => limited.includes(id)) : (lent ?? limited);
     const places = await prisma.place.findMany({
         where: {
             installedAppId: install.id,
             latitude: { not: null },
             longitude: { not: null },
-            ...(lent ? { id: { in: lent } } : { orgId: null })
+            ...(lent ? {} : { orgId: null }),
+            ...(reached ? { id: { in: reached } } : {})
         },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
         take: PLACES_READ,
@@ -51,7 +55,9 @@ export async function outsideWeather(user: SessionUser): Promise<OutsideWeather 
     if (home && home.latitude !== null && home.longitude !== null) {
         return reading(home.name, home.latitude, home.longitude);
     }
-    if (lent) return null;
+    // Where the server stands says nothing a limit was meant to keep, but a
+    // limited or visiting account is not told the house's weather for it.
+    if (reached) return null;
     const spot = await serverSpot();
     return spot ? reading(spot.name, spot.latitude, spot.longitude) : null;
 }

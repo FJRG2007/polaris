@@ -10,6 +10,7 @@ import { ANDROID_TV } from "./drivers/tv";
 import { homeInstall, managesHome } from "./access";
 import type { AppHostTypes } from "@polaris/app-host";
 import { placesReach, reachesNothing } from "./sharing";
+import { seenBy } from "./reach-view";
 import { listAccountAddresses } from "./device-accounts";
 
 type SessionUser = AppHostTypes["SessionUser"];
@@ -25,13 +26,14 @@ export async function tvsOnNetwork(viewer: SessionUser): Promise<AppTvs> {
     if (!install || reachesNothing(reach)) return { tvs: [], network: false };
     // Sweeping the network is how a TV is connected, which is for whoever manages the house.
     const network = await managesHome(viewer, reach);
+    const seen = seenBy(reach, "devices");
     const devices = await prisma.placeDevice.findMany({
         where: {
             installedAppId: install.id,
             kind: "tv",
             goneAt: null,
             accountId: { not: null },
-            ...(reach.everything ? {} : { id: { in: [...reach.devices.keys()] } })
+            ...(seen === true ? {} : { id: { in: [...seen.keys()] } })
         },
         take: TV_LIMIT,
         select: { id: true, name: true, accountId: true }

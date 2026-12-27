@@ -149,8 +149,36 @@ const deploy: ScopeSource = {
     labels: (ids) => projects({ id: { in: [...ids] } })
 };
 
+/** Places, each with the organization it belongs to: two can be named alike. */
+async function spots(where: {
+    id?: { in: string[] };
+    name?: { contains: string; mode: "insensitive" };
+}): Promise<ScopeResource[]> {
+    const rows = await prisma.place.findMany({
+        where,
+        orderBy: { name: "asc" },
+        ...(where.id ? {} : { take: PAGE }),
+        select: { id: true, name: true, orgId: true }
+    });
+    const orgs = await prisma.organization.findMany({
+        where: { id: { in: rows.flatMap((row) => (row.orgId ? [row.orgId] : [])) } },
+        select: { id: true, name: true }
+    });
+    const named = new Map(orgs.map((org) => [org.id, org.name]));
+    return rows.map((row) => {
+        const whose = row.orgId ? named.get(row.orgId) : undefined;
+        return { id: row.id, label: whose ? `${row.name} (${whose})` : row.name };
+    });
+}
+
+const places: ScopeSource = {
+    search: (query) => spots(query ? { name: { contains: query, mode: "insensitive" } } : {}),
+    labels: (ids) => spots({ id: { in: [...ids] } })
+};
+
 export const SCOPE_SOURCES: Readonly<Record<ScopableApp, ScopeSource>> = {
     analytics,
     notes,
-    deploy
+    deploy,
+    places
 };

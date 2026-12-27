@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 
 export default async function HomeSettingsPage() {
     const t = await placesT();
-    const { user } = await requireHomeUser("home.manage");
+    const { user } = await requireHomeUser("home.manage", "house");
     const footage = await footageTarget(null);
 
     return (

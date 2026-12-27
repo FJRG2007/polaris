@@ -21,6 +21,7 @@
  * in front of it.
  */
 
+import { mayAt } from "../../../../../lib/limit";
 import type { LiveBox } from "@polaris/core";
 import { homeInstall } from "../../../../../lib/access";
 import { liveBoxes } from "../../../../../lib/live-boxes";
@@ -51,6 +52,7 @@ export async function GET(request: Request): Promise<Response> {
 
     const boxes: Record<string, readonly LiveBox[]> = {};
     for (const id of asked) {
+        if (!(await mayAt(user.id, "live", { camera: id }))) continue;
         const found = liveBoxes(id);
         // Only what is there. A camera with nothing in front of it is most of
         // them most of the time, and an empty array each is the bulk of the

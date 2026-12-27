@@ -534,6 +534,7 @@
         "nearbyUnplaced": "The place has no location yet, so this cannot check you are near it",
         "notSetUp": "Home is not set up yet",
         "noAccess": "You do not have access to that",
+        "limited": "Your access limit does not allow that here. An administrator can change it",
         "giveName": "Give it a name",
         "chooseKinds": "Choose what it should tell you about",
         "chooseWho": "Choose who to tell",

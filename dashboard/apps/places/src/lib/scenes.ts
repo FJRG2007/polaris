@@ -6,6 +6,7 @@
  * back. Server-only.
  */
 
+import { placesLimit } from "./limit";
 import { z } from "zod";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
@@ -48,6 +49,8 @@ export interface Activation {
 
 export interface ScenePorts {
     automations(userId: string, keep: readonly string[]): Promise<readonly SceneSource[]>;
+    /** The account's Places limit; absent or null for none. */
+    limit?(userId: string): Promise<core.ResolvedScope | null>;
     legacyGraphs(refs: readonly string[]): Promise<readonly core.AutomationGraph[]>;
     run(userId: string, id: string): Promise<void>;
     stop(userId: string, id: string): Promise<void>;
@@ -161,6 +164,21 @@ export function createScenes(ports: ScenePorts) {
         return { devices: [...devices], cameras: [...cameras] };
     }
 
+    /** The automations this person may run here: under a limit, only those
+     *  whose every Places step is at a place they may operate. */
+    async function runnable(userId: string, keep: readonly string[]) {
+        const [sources, limit] = await Promise.all([
+            ports.automations(userId, keep),
+            ports.limit?.(userId) ?? null
+        ]);
+        if (!limit) return sources;
+        return sources.filter((source) =>
+            placeSteps(source.graph).every((step) =>
+                limit.get(step.config.placeId)?.has("control")
+            )
+        );
+    }
+
     async function list(
         installedAppId: string,
         userId: string,
@@ -170,7 +188,7 @@ export function createScenes(ports: ScenePorts) {
         const on = new Set(
             (await ports.store.list(installedAppId)).map((row) => row.automationId)
         );
-        const sources = await ports.automations(userId, [...on]);
+        const sources = await runnable(userId, [...on]);
         return sources
             .filter((source) =>
                 placeId ? atPlace(source, placeId) : placeSteps(source.graph).length > 0
@@ -186,7 +204,7 @@ export function createScenes(ports: ScenePorts) {
 
     /** The scene this person may run, or the same refusal whether it exists or not. */
     async function find(userId: string, id: string, keep: readonly string[]) {
-        const source = (await ports.automations(userId, keep)).find((row) => row.id === id);
+        const source = (await runnable(userId, keep)).find((row) => row.id === id);
         if (!source) throw new HomeError("That automation is not here");
         return source;
     }
@@ -277,6 +295,7 @@ export function createScenes(ports: ScenePorts) {
 
 export const scenes = createScenes({
     automations: (userId, keep) => host.automations.sceneAutomations(userId, keep),
+    limit: placesLimit,
     legacyGraphs: (refs) => host.automations.publishedGraphsForLegacy(refs),
     run: (userId, id) => host.automations.runSceneAutomation(userId, id),
     stop: (userId, id) => host.automations.stopSceneAutomation(userId, id),

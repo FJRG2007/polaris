@@ -534,6 +534,7 @@
         "nearbyUnplaced": "El lugar aún no tiene ubicación, así que no se puede comprobar que estás cerca",
         "notSetUp": "Places aún no está listo",
         "noAccess": "No tienes acceso a eso",
+        "limited": "Tu límite de acceso no permite eso aquí. Un administrador puede cambiarlo",
         "giveName": "Ponle un nombre",
         "chooseKinds": "Elige de qué debe avisarte",
         "chooseWho": "Elige a quién avisar",

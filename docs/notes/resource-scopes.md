@@ -20,7 +20,9 @@ view, a group's dialog and a policy's card under Management > Users / Groups
 - **`SCOPABLE_APPS`** (`packages/core/src/resource-scopes.ts`) is the registry:
   one entry per app that can be limited, naming its `features` and which ones
   `implies` which others. Today it holds `analytics`, `notes` and `deploy`, each with
-  `view`, `export`, `edit` and `manage`; `manage` implies `export` and `edit`.
+  `view`, `export`, `edit` and `manage` (`manage` implies `export` and `edit`), and
+  `places`, with `view`, `live`, `recordings`, `control`, `edit` and `manage`
+  (`manage` implies the last four before it).
 - **`ResourceScope`** (`packages/db/prisma/schema.prisma`) stores a principal's
   own limit per app: principal type (`user` | `group` | `policy`) and id, the
   app, and a JSON list of `{id, features}` entries, unique per
@@ -51,7 +53,7 @@ An app that wants a limit of its own adds three things:
    The UI only hides what the check would refuse anyway - never the other way
    around.
 
-Three apps are wired. Analytics
+Four apps are wired. Analytics
 (`apps/web/src/app/(app)/analytics/site-access.ts` and its callers): sites.
 Notes (`apps/web/src/lib/notes/access.ts` and the few reads that do not go
 through it): notebooks. There a limit becomes the role on a listed notebook
@@ -70,6 +72,21 @@ downloads and taking every variable at once are "export"; a terminal needs
 "manage"; a limited account makes no new project. What projects share (a
 variable group, a registry login) is changed only when every project using it
 may be edited.
+
+Places (`apps/places/src/lib/limit.ts`): places, each with its devices and
+cameras. A ceiling over permissions and lent keys, never a way in of its own.
+"view" lists a place and what is in it, "live" serves camera pictures,
+"recordings" the events, clips, timeline and alerts, "control" operates devices,
+cameras, scenes and automation steps, "edit" changes devices, cameras, rooms,
+labels, panels, alerts and automations, and "manage" covers the place itself,
+lending it and deleting recordings. What stands at no place and what is over the
+whole house (device accounts, people, detection defaults, new places) is out of a
+limited account's reach. A new Places action asks `overLimit`/`overHouse`
+(`lib/action-guard.ts`) or `test/home/places-access-limit.test.ts` fails.
+
+Not narrowed by a Places limit: the UPS, NAS, server and domain screens a place
+links to (their own permissions apply), public guest links already handed out,
+and the network screen's names for the devices it matched.
 
 ## Cleanup
 

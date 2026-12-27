@@ -7,7 +7,7 @@
 
 import { z } from "zod";
 import { host } from "@polaris/app-host";
-import { guard } from "../../lib/action-guard";
+import { guard, overLimit } from "../../lib/action-guard";
 import { currentPlace } from "../../lib/current-place";
 import { requireHome, requireHomeReach } from "../../lib/access";
 import { scenes, type RestoreProblem, type SceneView } from "../../lib/scenes";
@@ -41,6 +41,8 @@ export async function setSceneActiveAction(
     if (!parsed.success) return {};
     const [sceneId, active] = parsed.data;
     const actor = { id: user.id, name: user.name };
+    const over = await overLimit(user.id, "control", { automation: sceneId });
+    if (over) return { error: over };
     const result = await guard(async () => {
         if (!active) return scenes.deactivate(install.id, actor, sceneId);
         await scenes.activate(install.id, actor, sceneId);

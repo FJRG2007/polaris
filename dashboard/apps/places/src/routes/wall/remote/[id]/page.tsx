@@ -19,7 +19,7 @@ export default async function TvRemotePage({
     const { id } = await params;
     if (typeof id !== "string") notFound();
     const { install, reach, canControl, lent } = await requireHomeReach();
-    if (!reach.everything && !reach.devices.has(id)) notFound();
+    if (!(reach.everything ? reach.within?.devices.has(id) ?? true : reach.devices.has(id))) notFound();
     const device = await getDevice(install.id, id).catch(() => null);
     if (!device || device.kind !== "tv") notFound();
     return (

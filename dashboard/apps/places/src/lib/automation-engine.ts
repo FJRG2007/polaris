@@ -309,7 +309,11 @@ export interface EnginePorts {
     };
     /** Whether the owner still holds a right: "run" is keeping automations at
      *  all, "control" is operating the devices a step names. */
-    readonly mayOperate: (ownerId: string, right: "run" | "control") => Promise<boolean>;
+    readonly mayOperate: (
+        ownerId: string,
+        right: "run" | "control",
+        placeId?: string
+    ) => Promise<boolean>;
     /** Switch camera privacy for a target; answers each camera's result. Absent,
      *  a privacy step fails rather than claiming it switched anything. */
     readonly cameraPrivacy?: (
@@ -1395,7 +1399,7 @@ export function createEngine(ports: EnginePorts) {
         // A run starting for the first time checks its owner and its conditions.
         // One resuming after a delay has passed both already.
         if (run.status === "queued") {
-            if (!(await ports.mayOperate(automation.ownerId, "run"))) {
+            if (!(await ports.mayOperate(automation.ownerId, "run", automation.placeId))) {
                 await finish(run, "refused", steps, "owner");
                 return;
             }
@@ -1493,7 +1497,7 @@ export function createEngine(ports: EnginePorts) {
             if (step.kind === "privacy") {
                 // Asked for every step, as for a device: the owner may have lost
                 // the right to control the cameras since the run started.
-                if (!(await ports.mayOperate(automation.ownerId, "control"))) {
+                if (!(await ports.mayOperate(automation.ownerId, "control", automation.placeId))) {
                     log("refused", { code: "owner" });
                     await finish(run, "refused", steps, "step");
                     return;
@@ -1522,7 +1526,7 @@ export function createEngine(ports: EnginePorts) {
             }
 
             if (step.kind === "move") {
-                if (!(await ports.mayOperate(automation.ownerId, "control"))) {
+                if (!(await ports.mayOperate(automation.ownerId, "control", automation.placeId))) {
                     log("refused", { code: "owner" });
                     await finish(run, "refused", steps, "step");
                     return;
@@ -1631,7 +1635,7 @@ export function createEngine(ports: EnginePorts) {
     ): Promise<{ outcome: auto.StepOutcome; code?: string; said?: string }> {
         // Asked again for every step, not once per run: a run that waited an
         // hour may have outlived its owner's right to open the door.
-        if (!(await ports.mayOperate(automation.ownerId, "control")))
+        if (!(await ports.mayOperate(automation.ownerId, "control", automation.placeId)))
             return { outcome: "refused", code: "owner" };
         // Every device of a set is told, one failing or not; the step fails with
         // the first that did, so nobody reads "done" over a lamp still on.

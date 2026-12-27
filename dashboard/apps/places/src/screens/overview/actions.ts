@@ -19,6 +19,7 @@ import * as devices from "../../lib/devices";
 import * as cameras from "../../lib/cameras";
 import { guard } from "../../lib/action-guard";
 import { onlyReachable } from "../../lib/sharing";
+import { seenBy } from "../../lib/reach-view";
 import * as automations from "../../lib/automations";
 import { managesHome, requireHomeShared } from "../../lib/access";
 import { currentPlace } from "../../lib/current-place";
@@ -87,9 +88,9 @@ export async function placeOverviewAction(
         ]);
         return {
             placeId: current.id,
-            devices: onlyReachable(deviceList, reach.everything || reach.devices),
+            devices: onlyReachable(deviceList, seenBy(reach, "devices")),
             cameras: cameras.addressesFor(
-                onlyReachable(cameraList, reach.everything || reach.cameras),
+                onlyReachable(cameraList, seenBy(reach, "cameras")),
                 canManage
             ),
             automations:

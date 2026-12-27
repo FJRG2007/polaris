@@ -132,4 +132,27 @@ describe("the limit editor", () => {
         for (const name of ["Deploy and configure", "Logs and downloads"])
             expect(box(name).checked).toBe(true);
     });
+
+    it("offers Places one by one, where managing brings every other feature", async () => {
+        vi.mocked(actions.loadLimitsAction).mockResolvedValue({
+            limits: [{ app: "places", entries: null }]
+        });
+        vi.mocked(actions.searchLimitResourcesAction).mockResolvedValue([
+            { id: "home-1", label: "Home" }
+        ]);
+        open();
+        fireEvent.click(await screen.findByRole("radio", { name: "Only chosen" }));
+        fireEvent.focus(screen.getByRole("searchbox", { name: "Add a place..." }));
+        fireEvent.click(await screen.findByRole("button", { name: "Home" }));
+        fireEvent.click(box("Place settings and sharing"));
+        for (const implied of [
+            "Live cameras",
+            "Events and recordings",
+            "Operate devices",
+            "Devices, rooms and automations"
+        ]) {
+            expect(box(implied).checked).toBe(true);
+            expect(box(implied).disabled).toBe(true);
+        }
+    });
 });

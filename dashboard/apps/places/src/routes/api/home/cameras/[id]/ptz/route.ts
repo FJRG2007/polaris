@@ -12,6 +12,7 @@
  * The press is audited; the repeats of a held one are not.
  */
 
+import { mayAt } from "../../../../../../lib/limit";
 import { z } from "zod";
 import { host } from "@polaris/app-host";
 import * as ptz from "../../../../../../lib/ptz";
@@ -62,6 +63,8 @@ export async function POST(
     const body = bodySchema.safeParse(await request.json().catch(() => null));
     if (!camera.success || !body.success || (body.data.action === "move" && isStill(body.data)))
         return Response.json({ error: t("actions.someWrong") }, { status: 400 });
+    if (!(await mayAt(user.id, "control", { camera: camera.data })))
+        return new Response("Forbidden", { status: 403 });
     const command = body.data;
     const from = { client: `${user.id}:${command.client}`, seq: command.seq };
 

@@ -49,7 +49,7 @@ async function tvKeys(
         const owner = tv.userId === viewer.id ? viewer : await host.mcp.actingUser(tv.userId);
         if (!owner) continue;
         const reach = await placesReach(owner);
-        if (reach.everything || reach.devices.has(deviceId)) keys.push(tv.keyId);
+        if ((reach.everything ? reach.within?.devices.has(deviceId) ?? true : reach.devices.has(deviceId))) keys.push(tv.keyId);
     }
     return keys;
 }

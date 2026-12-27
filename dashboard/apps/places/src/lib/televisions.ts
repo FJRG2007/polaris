@@ -15,6 +15,7 @@ import type { AppHostTypes } from "@polaris/app-host";
 import { listAccountAddresses } from "./device-accounts";
 import { homeInstall, managesHome } from "./access";
 import { placesReach, reachesNothing } from "./sharing";
+import { seenBy } from "./reach-view";
 
 type AppTelevision = AppHostTypes["AppTelevision"];
 type SessionUser = AppHostTypes["SessionUser"];
@@ -33,12 +34,13 @@ const IPV4 = /^(?:\d{1,3}\.){3}\d{1,3}$/;
 export async function televisions(user: SessionUser): Promise<readonly AppTelevision[]> {
     const [reach, install] = await Promise.all([placesReach(user), homeInstall()]);
     if (!install || reachesNothing(reach)) return [];
+    const seen = seenBy(reach, "devices");
     const rows = await prisma.placeDevice.findMany({
         where: {
             installedAppId: install.id,
             kind: "tv",
             goneAt: null,
-            ...(reach.everything ? {} : { id: { in: [...reach.devices.keys()] } })
+            ...(seen === true ? {} : { id: { in: [...seen.keys()] } })
         },
         orderBy: [{ name: "asc" }, { id: "asc" }],
         take: TV_LIMIT,

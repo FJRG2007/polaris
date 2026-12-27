@@ -12,6 +12,7 @@
  * Server-only.
  */
 
+import { listed, placesLimit } from "./limit";
 import * as places from "./places";
 import * as devices from "./devices";
 import * as cameras from "./cameras";
@@ -20,6 +21,7 @@ import { host } from "@polaris/app-host";
 import * as automations from "./automations";
 import type { AppHostTypes } from "@polaris/app-host";
 import { onlyReachable, placesReach, reachesDevice } from "./sharing";
+import { seenBy } from "./reach-view";
 import { DEVICE_KIND_LABELS, deviceKind } from "./device-kinds";
 
 type McpCaller = AppHostTypes["McpCaller"];
@@ -38,6 +40,11 @@ function whereOf(place: string | null | undefined, zone: string | null | undefin
     return [place, zone].filter(Boolean).join(" / ") || null;
 }
 
+async function listedPlaces(userId: string, installedAppId: string) {
+    const only = listed(await placesLimit(userId), "view");
+    return places.listPlaces(installedAppId, undefined, only);
+}
+
 const thingsProvider = () =>
     host.mcp.defineSearch({
         id: "places.things",
@@ -52,11 +59,11 @@ const thingsProvider = () =>
             const [deviceList, cameraList, placeList] = await Promise.all([
                 devices.listDevices(context.install.id),
                 cameras.listCameras(context.install.id),
-                places.listPlaces(context.install.id)
+                listedPlaces(context.user.id, context.install.id)
             ]);
             const placeName = new Map(placeList.map((place) => [place.id, place.name]));
-            const seenDevices = onlyReachable(deviceList, reach.everything || reach.devices);
-            const seenCameras = onlyReachable(cameraList, reach.everything || reach.cameras);
+            const seenDevices = onlyReachable(deviceList, seenBy(reach, "devices"));
+            const seenCameras = onlyReachable(cameraList, seenBy(reach, "cameras"));
 
             const hits: McpSearchHit[] = [];
             for (const device of seenDevices) {
@@ -137,7 +144,7 @@ const routinesProvider = () =>
             if (!context) return [];
             // The routines screen's own rule: managing the house.
             if (!(await host.session.sessionCan(context.user, "home.manage"))) return [];
-            const placeList = await places.listPlaces(context.install.id);
+            const placeList = await listedPlaces(context.user.id, context.install.id);
             const lists = await Promise.all(
                 placeList.map(async (place) =>
                     (await automations.listAutomations(context.install.id, place.id)).map(

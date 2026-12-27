@@ -12,6 +12,8 @@
  * Server-only.
  */
 
+import { currentPlace } from "./current-place";
+import { placesLimit, type PlaceFeature } from "./limit";
 import { prisma } from "@polaris/db";
 import { HomeError } from "./home-error";
 import { redirect } from "next/navigation";
@@ -28,6 +30,14 @@ export interface HomeInstall {
     /** Whose shelf the relay, the storage and the servers belong to. */
     readonly ownerId: string;
     readonly name: string;
+}
+
+/** What a limit holds on the place open on screen; null when unlimited. */
+async function openHeld(userId: string, installedAppId: string): Promise<ReadonlySet<string> | null> {
+    const limit = await placesLimit(userId);
+    if (!limit) return null;
+    const { current } = await currentPlace(installedAppId);
+    return limit.get(current.id) ?? new Set();
 }
 
 /** The house, or null when nobody has set one up. */
@@ -79,7 +89,12 @@ export async function requireHome(
  * thing to do. Sent to their own landing page instead if they could not install
  * it anyway, since the marketplace would only refuse them next.
  */
-export async function requireHomeUser(permission: Permission): Promise<{
+export async function requireHomeUser(
+    permission: Permission,
+    /** What the screen needs of the open place under a limit; "house" for one
+     *  that is over every place, which no limited account opens. */
+    needs: PlaceFeature | "house" = "view"
+): Promise<{
     user: SessionUser;
     install: HomeInstall;
     canControl: boolean;
@@ -88,11 +103,20 @@ export async function requireHomeUser(permission: Permission): Promise<{
     const user = await requirePermission(permission);
     const install = await homeInstall();
     if (!install) redirect(user.isAdmin ? "/admin/apps?app=home" : await homePathForUser(user));
-    const [canControl, canManage] = await Promise.all([
+    const [control, manage, held] = await Promise.all([
         sessionCanAny(user, "home.control"),
-        sessionCanAny(user, "home.manage")
+        sessionCanAny(user, "home.manage"),
+        openHeld(user.id, install.id)
     ]);
-    return { user, install, canControl, canManage };
+    if (held && (needs === "house" || !held.has(needs))) {
+        redirect(`${await homePathForUser(user)}?denied=1`);
+    }
+    return {
+        user,
+        install,
+        canControl: control && (held?.has("control") ?? true),
+        canManage: manage && (held?.has("edit") ?? true)
+    };
 }
 
 /**
@@ -152,10 +176,11 @@ export async function requireHomeReach(): Promise<{
     if (!install) redirect(user.isAdmin ? "/admin/apps?app=home" : await homePathForUser(user));
     // A visitor holds neither, whatever they were lent: those two are what the
     // house's own people hold, and a lent door is not a standing over the house.
+    const held = await openHeld(user.id, install.id);
     const [canControl, canManage] = reach.everything
         ? await Promise.all([
-              sessionCanAny(user, "home.control"),
-              sessionCanAny(user, "home.manage")
+              sessionCanAny(user, "home.control").then((may) => may && (held?.has("control") ?? true)),
+              sessionCanAny(user, "home.manage").then((may) => may && (held?.has("edit") ?? true))
           ])
         : [false, false];
     return {

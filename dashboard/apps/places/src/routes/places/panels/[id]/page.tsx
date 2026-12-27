@@ -7,6 +7,7 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { PageHeader } from "@polaris/ui";
 import { notFound } from "next/navigation";
+import { mayAt } from "../../../../lib/limit";
 import { placesT } from "../../../../lib/i18n";
 import { listRooms } from "../../../../lib/rooms";
 import { listDevices } from "../../../../lib/devices";
@@ -25,7 +26,8 @@ export default async function PanelPage({
     const { id } = await params;
     if (typeof id !== "string" || id.length > 64) notFound();
     const t = await placesT();
-    const { install, canControl, canManage } = await requireHomeUser("home.read");
+    const { user, install, canControl, canManage } = await requireHomeUser("home.read");
+    if (!(await mayAt(user.id, "view", { panel: id }))) notFound();
     const panel = await requirePanel(install.id, id).catch(() => null);
     if (!panel) notFound();
     const placeId = panel.placeId;

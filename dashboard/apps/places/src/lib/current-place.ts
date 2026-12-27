@@ -18,6 +18,7 @@
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { HomeError } from "./home-error";
+import { LIMIT_REFUSAL, listed, placesLimit } from "./limit";
 import { openPlaceShelf } from "./shelf";
 import { host } from "@polaris/app-host";
 import { listPlaces, type PlaceView } from "./places";
@@ -51,9 +52,11 @@ export const currentPlace = cache(async (installedAppId: string): Promise<PlaceC
     const user = await host.session.requireUser();
     const shelf = (await host.session.sessionCan(user, "home.read")) ? await openPlaceShelf(user) : undefined;
     if (shelf && !shelf.member) throw new HomeError("You do not have access to that");
-    const places = await listPlaces(installedAppId, shelf);
+    const only = listed(await placesLimit(user.id), "view");
+    const places = await listPlaces(installedAppId, shelf, only);
+    if (places.length === 0) throw new HomeError(LIMIT_REFUSAL);
     const chosen = (await cookies()).get(PLACE_COOKIE)?.value ?? "";
-    // places is never empty: listPlaces creates the first one.
+    // Never empty here: listPlaces creates the first one, and a limit that leaves none was refused.
     const current = places.find((place) => place.id === chosen) ?? places[0]!;
     return { current, places };
 });

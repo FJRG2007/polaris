@@ -23,6 +23,7 @@
  * Server-only. Run from the scheduler, and safe to re-run.
  */
 
+import { mayAt } from "./limit";
 import { prisma } from "@polaris/db";
 import { isMuted } from "@polaris/core";
 import { raiseAlerts, type Said } from "./alerts";
@@ -253,7 +254,7 @@ async function reportOutage(
     );
 
     await tell(
-        camera.installedAppId,
+        camera,
         (t) => ({
             title: outageHeadline(camera.name, placeName, down, total, t),
             body: t("outage.notAnswering")
@@ -287,7 +288,7 @@ async function reportRecovery(camera: Watched, since: Date, now: Date, said: Sai
 
     if (open) await prisma.cameraEvent.update({ where: { id: open.id }, data: { endedAt: now } });
     await tell(
-        camera.installedAppId,
+        camera,
         (t) => ({
             title: t("outage.back", { camera: camera.name }),
             body: t("outage.wasQuiet", { length: outageLength(since, now, t) })
@@ -301,7 +302,7 @@ async function reportRecovery(camera: Watched, since: Date, now: Date, said: Sai
  *  the dispatcher to drop, for the same reason a sighting is - a muted event
  *  that still writes a delivery line is a history nobody can read. */
 async function tell(
-    installedAppId: string,
+    camera: Pick<Watched, "installedAppId" | "id">,
     words: (t: PlacesTranslator) => { title: string; body: string },
     eventId: string | null,
     said: Said
@@ -311,6 +312,7 @@ async function tell(
     // "Every camera at Home stopped answering". Across passes the same sentence
     // also carries the same `dedupKey`, so the dispatcher folds a repeat into
     // the entry already on the bell instead of writing another.
+    const installedAppId = camera.installedAppId;
     const line = `${installedAppId}:${words(englishPlaces).title}`;
     if (said.has(line)) return;
     said.add(line);
@@ -320,6 +322,7 @@ async function tell(
     });
     if (!install) return;
     if (isMuted(await ruleFor(install.ownerId, "places.offline"))) return;
+    if (!(await mayAt(install.ownerId, "view", { camera: camera.id }))) return;
     // In the language of whoever the house belongs to, not of the sweep.
     const { title, body } = words(await placesTFor(install.ownerId));
     await notify({

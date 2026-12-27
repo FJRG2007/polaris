@@ -20,6 +20,7 @@ import { host } from "@polaris/app-host";
 import { HomeError } from "./home-error";
 import type { AppHostTypes } from "@polaris/app-host";
 import { onlyReachable, reachesCamera, reachesDevice, type PlacesReach } from "./sharing";
+import { seenBy } from "./reach-view";
 import { NAS_KIND, type HardwareKind, type HardwareView } from "./device-list";
 
 type SessionUser = AppHostTypes["SessionUser"];
@@ -66,7 +67,7 @@ export async function listPlaceHardware(
         })
     ]);
     return [
-        ...onlyReachable(cameraList, reach.everything || reach.cameras).map((camera) => ({
+        ...onlyReachable(cameraList, seenBy(reach, "cameras")).map((camera) => ({
             id: camera.id,
             kind: "camera" as const,
             name: camera.name,

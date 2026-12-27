@@ -16,7 +16,7 @@ export async function GET(
     const { id } = await params;
     if (typeof id !== "string") return new Response(null, { status: 404 });
     const { install, reach } = await requireHomeReach();
-    if (!reach.everything && !reach.devices.has(id)) return new Response(null, { status: 404 });
+    if (!(reach.everything ? reach.within?.devices.has(id) ?? true : reach.devices.has(id))) return new Response(null, { status: 404 });
     const device = await getDevice(install.id, id).catch(() => null);
     if (!device || device.kind !== "tv") return new Response(null, { status: 404 });
     const start = `/wall/remote/${encodeURIComponent(id)}`;

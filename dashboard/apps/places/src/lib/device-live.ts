@@ -17,6 +17,7 @@
  * Server-only.
  */
 
+import { seenBy } from "./reach-view";
 import type { DeviceView } from "./device-kinds";
 import type { PlacesReach } from "./sharing";
 import type { DeviceAccountView } from "./device-accounts";
@@ -121,7 +122,8 @@ export function frameFor(
     reach: PlacesReach,
     placeId: string
 ): DeviceChange | null {
-    const reaches = (id: string) => reach.everything || reach.devices.has(id);
+    const seen = seenBy(reach, "devices");
+    const reaches = (id: string) => seen === true || seen.has(id);
     const here = (devicePlace: string | null) => devicePlace === null || devicePlace === placeId;
     const devices = change.devices.filter((device) => reaches(device.id) && here(device.placeId));
     const removed = [

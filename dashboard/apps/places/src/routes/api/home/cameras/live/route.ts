@@ -16,6 +16,7 @@ import { homeInstall } from "../../../../../lib/access";
 import { listCameras } from "../../../../../lib/cameras";
 import { servedCameraIds } from "../../../../../lib/live";
 import { onlyReachable, placesReach, reachesNothing } from "../../../../../lib/sharing";
+import { seenBy } from "../../../../../lib/reach-view";
 
 const { apiUser } = host.apiSession;
 
@@ -34,7 +35,7 @@ export async function GET(): Promise<Response> {
         return Response.json(
             {
                 live: await servedCameraIds(
-                    onlyReachable(await listCameras(install.id), reach.everything || reach.cameras)
+                    onlyReachable(await listCameras(install.id), seenBy(reach, "cameras"))
                 )
             },
             { headers: { "cache-control": "no-store" } }

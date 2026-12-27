@@ -30,6 +30,7 @@ import { cache } from "react";
 import * as core from "@polaris/core";
 import { prisma } from "@polaris/db";
 import { HomeError } from "./home-error";
+import { listed, mayAt, placesLimit, requireAt } from "./limit";
 import { host } from "@polaris/app-host";
 import type { AppHostTypes } from "@polaris/app-host";
 import { grantActionFor, type DeviceAction } from "./device-kinds";
@@ -231,6 +232,14 @@ export interface PlacesReach {
     /** The UPSes they were lent. Their screens are core's; Places lists them on
      *  the place they stand in, so somebody lent only a UPS has a way to it. */
     readonly upses: ReadonlyMap<string, string>;
+    /** Under a limit, what stands at the places it lets them see: nothing
+     *  outside these is reached, whatever else says so. Null when unlimited. */
+    readonly within?: {
+        readonly cameras: ReadonlyMap<string, string>;
+        readonly devices: ReadonlyMap<string, string>;
+        /** How many places the limit lets them see. */
+        readonly places: number;
+    } | null;
 }
 
 /**
@@ -240,13 +249,16 @@ export interface PlacesReach {
  * lives here, which is the common case and the one worth not paying for.
  */
 export async function placesReach(user: SessionUser): Promise<PlacesReach> {
+    const seen = listed(await placesLimit(user.id), "view");
+    const within = seen ? { ...(await placeContents(seen)), places: seen.length } : null;
     if (await sessionCan(user, "home.read")) {
         return {
             everything: true,
             cameras: new Map(),
             devices: new Map(),
             deviceActions: new Map(),
-            upses: new Map()
+            upses: new Map(),
+            within
         };
     }
     const [
@@ -293,7 +305,17 @@ export async function placesReach(user: SessionUser): Promise<PlacesReach> {
     };
     if (rooms.size > 0) lendInside(await roomContents([...rooms.keys()]), rooms, roomActions);
     if (places.size > 0) lendInside(await placeContents([...places.keys()]), places, placeActions);
-    return { everything: false, cameras, devices, deviceActions, upses };
+    if (within) {
+        for (const id of [...cameras.keys()]) if (!within.cameras.has(id)) cameras.delete(id);
+        for (const id of [...devices.keys()]) {
+            if (within.devices.has(id)) continue;
+            devices.delete(id);
+            deviceActions.delete(id);
+        }
+        // A UPS stands at a place its own screens do not ask about here.
+        upses.clear();
+    }
+    return { everything: false, cameras, devices, deviceActions, upses, within };
 }
 
 /** The places a visitor was lent whole. */
@@ -303,6 +325,7 @@ export async function lentPlaces(userId: string): Promise<string[]> {
 
 /** Whether a visitor's reach holds nothing at all, which is a refusal. */
 export function reachesNothing(reach: PlacesReach): boolean {
+    if (reach.within && reach.everything) return reach.within.places === 0;
     return (
         !reach.everything &&
         reach.cameras.size === 0 &&
@@ -336,6 +359,7 @@ export const reachesPlaces = cache(async (userId: string): Promise<boolean> =>
 
 /** Whether a reach covers one camera. */
 export function reachesCamera(reach: PlacesReach, cameraId: string): boolean {
+    if (reach.within && !reach.within.cameras.has(cameraId)) return false;
     return reach.everything || reach.cameras.has(cameraId);
 }
 
@@ -345,6 +369,7 @@ export function reachesDevice(
     deviceId: string,
     wanted: "view" | "control" = "view"
 ): boolean {
+    if (reach.within && !reach.within.devices.has(deviceId)) return false;
     if (reach.everything) return true;
     const held = reach.devices.get(deviceId);
     return Boolean(held && core.atLeast("place.device", held, wanted));
@@ -372,6 +397,7 @@ export function onlyReachable<T extends { id: string }>(
  * live view is refused and whose stills are not is a camera that is not refused.
  */
 export async function mayWatchCamera(user: SessionUser, cameraId: string): Promise<boolean> {
+    if (!(await mayAt(user.id, "live", { camera: cameraId }))) return false;
     if (await sessionCan(user, "home.read")) return true;
     if ((await liveGrants(user.id, "place.camera", cameraId)).length > 0) return true;
     if ((await roomGrants(user.id, await roomsOfCamera(cameraId))).some(watchesRoom)) return true;
@@ -423,6 +449,7 @@ export async function requireDeviceControl(
     deviceId: string,
     action: DeviceAction
 ): Promise<LentGrant | null> {
+    await requireAt(user.id, "control", { device: deviceId });
     if (await sessionCan(user, "home.control")) return null;
     const held: LentGrant[] = [
         ...(await liveGrants(user.id, "place.device", deviceId)).map((grant) => ({
@@ -466,6 +493,7 @@ export async function requireDeviceControl(
 
 /** Seeing a device, which is the weaker half of the same question. */
 export async function requireDeviceView(user: SessionUser, deviceId: string): Promise<void> {
+    await requireAt(user.id, "view", { device: deviceId });
     if (await sessionCan(user, "home.read")) return;
     const held = await liveGrants(user.id, "place.device", deviceId);
     if (held.length > 0) return;

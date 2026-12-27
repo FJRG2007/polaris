@@ -24,7 +24,7 @@ import {
 } from "@/lib/session-guard";
 import { appLockRedirect } from "@/lib/app-lock-service";
 import { signInHref, withReturn } from "@/lib/safe-redirect";
-import { canAny, userHasPermission } from "@polaris/auth";
+import { canAny, scopeFor, userHasPermission } from "@polaris/auth";
 import { isAppInstalled } from "@/lib/apps/install-presence";
 import { hasPermission, type GrantSubject, type Permission } from "@polaris/core";
 import { homePathFor, type AppAccessInput } from "@/lib/app-access";
@@ -330,6 +330,9 @@ export function accessFor(user: SessionUser): AppAccessInput {
         closes: async (appId) => {
             if (user.viewingAs?.mode === "role") return false;
             if (appId === "analytics") return (await analyticsLimit(user))?.size === 0;
+            if (appId === "home" && !user.isAdmin) {
+                return (await scopeFor(user.id, "places"))?.size === 0;
+            }
             if (appId === "polar")
                 return !(await (await import("@/lib/polar/access")).polarAccessFor(user.id)).use;
             if (appId === "vpn")
@@ -344,7 +347,7 @@ export function accessFor(user: SessionUser): AppAccessInput {
 /** The sites this account is limited to in Analytics, or null when it is not. */
 async function analyticsLimit(user: SessionUser) {
     if (user.isAdmin) return null;
-    return (await import("@polaris/auth")).scopeFor(user.id, "analytics");
+    return scopeFor(user.id, "analytics");
 }
 
 /** Where this user belongs: the first app they can open, or their own account. */
