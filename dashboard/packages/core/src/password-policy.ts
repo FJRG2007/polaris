@@ -2,8 +2,9 @@
  * What a password field accepts, and what a "Generate" button makes for it.
  *
  * A password for a Wi-Fi network and one for an account are not the same thing:
- * a WPA passphrase is 8 to 63 printable ASCII characters and gets typed on a TV
- * remote, an account password is 10 to 256 and is pasted from a manager. One
+ * a WPA passphrase is at most 63 printable ASCII characters and gets typed on a TV
+ * remote, an account password goes to 256 and is pasted from a manager. Both ask
+ * for the same shortest length. One
  * small object per context carries the range the field enforces and the shape of
  * what is generated, so the field never guesses and the generator can never make
  * something its own form then refuses.
@@ -12,6 +13,7 @@
  * says what to ask it for.
  */
 
+import { MIN_PASSWORD_LENGTH } from "./password-safety.js";
 import { generatePassword, PASSWORD_DEFAULTS, type PasswordWanted } from "./password-generator.js";
 
 export interface PasswordPolicy {
@@ -33,13 +35,13 @@ export const PASSWORD_POLICIES: Readonly<Record<PasswordPolicyName, PasswordPoli
         wanted: { ...PASSWORD_DEFAULTS, length: 20, avoidAmbiguous: false }
     },
     /**
-     * WPA2/WPA3 personal: 8 to 63 printable ASCII. Letters and digits only, minus
+     * WPA2/WPA3 personal: up to 63 printable ASCII, no shorter than an account's. Letters and digits only, minus
      * the characters that read as each other, so a person can type it on a TV or a
      * console: 20 characters of that is well over 100 bits and has no symbol key
      * to hunt for.
      */
     wifi: {
-        minLength: 8,
+        minLength: MIN_PASSWORD_LENGTH,
         maxLength: 63,
         wanted: {
             length: 20,

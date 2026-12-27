@@ -1089,5 +1089,8 @@
     "analytics.visitor.unmerge": "Undid a merge of analytics visitors",
     "router.equipment.client.kick": "Kicked a device off the network",
     "router.equipment.client.timeout": "Timed out a device on the network",
-    "router.equipment.client.timeoutEnd": "Ended a device's time-out"
+    "router.equipment.client.timeoutEnd": "Ended a device's time-out",
+    "router.portal.invited": "Invited a person to a guest network",
+    "router.portal.invite-revoked": "Revoked a guest network invitation",
+    "router.portal.invite-granted": "Got onto a guest network with an invitation"
 }

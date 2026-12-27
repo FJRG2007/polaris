@@ -55,7 +55,7 @@ import {
     wifiKey
 } from "./service";
 import { forgetDrift, stuckControllers } from "./wifi-drift-state";
-import { anyWifiPasswordBreached } from "../wifi-breach";
+import { wifiPasswordsRefusal } from "../wifi-breach";
 import { autoPlan, parsePlanMaker, uplinksOf, wantsAutoPlan, type PlanMaker } from "./wan-auto";
 import {
     EMPTY_WAN_PLAN,
@@ -729,10 +729,14 @@ export async function applyNetworkPlan(
     let plan = networkPlanSchema.parse(parsed.plan);
     // Only a password typed now is asked about; one kept from before was checked
     // when it was set.
-    const typed = Object.entries(parsed.wifiPasswords)
-        .filter(([id]) => plan.networks.some((one) => one.id === id && needsWifiPassword(one.wifi)))
-        .map(([, password]) => password);
-    if (await anyWifiPasswordBreached(typed)) throw new EquipmentRefusal("wifiBreached");
+    const typed = plan.networks.flatMap((one) => {
+        const password = parsed.wifiPasswords[one.id];
+        return password !== undefined && needsWifiPassword(one.wifi)
+            ? [{ password, identity: [one.name, one.wifi?.ssid] }]
+            : [];
+    });
+    const refused = await wifiPasswordsRefusal(typed);
+    if (refused) throw new EquipmentRefusal(refused);
     const stored = await findEquipment(parsed.routerId);
     if (stored.kind !== "routeros") throw new EquipmentRefusal("missing");
     if (await unreadable(wanKey(stored.id), wanPlanSchema))

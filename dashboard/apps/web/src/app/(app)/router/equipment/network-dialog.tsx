@@ -1,6 +1,7 @@
 "use client";
 
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { guestsHref } from "../networks/network-links";
 import * as ui from "@polaris/ui";
 import { Plus, Share2, Trash2 } from "lucide-react";
 import * as actions from "./actions";
@@ -15,6 +16,7 @@ import { takesVouchers, type PortalConfig } from "@/lib/router/portal/schema";
 import { firstHost } from "@/lib/vpn/networks";
 import { reachesByDefault } from "@/lib/router/equipment/legs";
 import { usePasswordBreached } from "@/lib/use-password-safety";
+import { wifiPasswordProblem } from "@/lib/router/wifi-password";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
     LEASE_MINUTES,
@@ -23,7 +25,6 @@ import {
     MAX_RESERVATIONS,
     networkSchema,
     WIFI_BANDS,
-    WIFI_PASSWORD,
     type NetworkRole,
     type WifiBand,
     type RouterNetwork,
@@ -58,10 +59,6 @@ const PROBLEMS = [
     "badRetention"
 ] as const;
 
-/** The staff screen of the portal loads when it is opened: it is never part of editing a network. */
-const PortalDialog = lazy(() =>
-    import("./portal-dialog").then((module) => ({ default: module.PortalDialog }))
-);
 
 /** Lease lengths offered, in minutes: the router's own 30 minutes and what is usual. */
 const LEASES = [10, 30, 60, 240, 720, 1440, 10080, 43200];
@@ -104,7 +101,6 @@ export function NetworkForm({
 }: NetworkFormProps) {
     const t = useTranslations("router");
     const formRef = useRef<HTMLFormElement>(null);
-    const [codesOpen, setCodesOpen] = useState(false);
     const [name, setName] = useState(initial.name);
     const [vlan, setVlan] = useState(String(initial.vlan));
     const [cidr, setCidr] = useState(initial.cidr);
@@ -213,11 +209,13 @@ export function NetworkForm({
     // An open network has no password: nothing typed for another mode is sent or judged.
     const open = security === "open";
     const passwordNeeded = wifiOn && !open && !passwordKept;
-    const passwordBad = !open && password !== "" && !WIFI_PASSWORD.test(password);
+    // The same rules the server applies, on every keystroke.
+    const passwordProblem = open || password === "" ? null : wifiPasswordProblem(password, [name, ssid]);
+    const passwordBad = passwordProblem !== null;
     // Typed blind, so a new one is asked twice; the second is only judged once it is as long.
     const repeatMissing = !open && password !== "" && repeat === "";
     const repeatWrong = !open && repeat !== "" && repeat.length >= password.length && repeat !== password;
-    const passwordLeaked = usePasswordBreached(passwordBad || open ? "" : password, 8);
+    const passwordLeaked = usePasswordBreached(passwordBad || open ? "" : password);
     const valid =
         parsed.success &&
         !passwordBad &&
@@ -426,8 +424,8 @@ export function NetworkForm({
                         id="net-password"
                         label={`${t("wifiPassword")}${passwordNeeded ? " *" : ""}`}
                         error={
-                            passwordBad
-                                ? t("equipment.problems.badWifiPassword")
+                            passwordProblem
+                                ? t(`equipment.problems.${passwordProblem}`)
                                 : passwordLeaked
                                   ? t("equipment.problems.wifiBreached")
                                   : null
@@ -503,7 +501,7 @@ export function NetworkForm({
                     routerId
                         ? {
                               applied: appliedPortal !== null && takesVouchers(appliedPortal),
-                              onOpen: () => setCodesOpen(true),
+                              href: guestsHref(routerId, initial.id, "vouchers"),
                               onApply: () => formRef.current?.requestSubmit()
                           }
                         : null
@@ -875,18 +873,6 @@ export function NetworkForm({
                 </>
             )}
         </form>
-        {codesOpen && routerId && appliedPortal ? (
-            <Suspense fallback={null}>
-                <PortalDialog
-                    routerId={routerId}
-                    networkId={initial.id}
-                    networkName={initial.name}
-                    mode={appliedPortal.mode}
-                    firstTab="vouchers"
-                    onClose={() => setCodesOpen(false)}
-                />
-            </Suspense>
-        ) : null}
         </>
     );
 }

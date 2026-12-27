@@ -20,3 +20,10 @@ export function networkHref(
     if (options.back) query.set("return", options.back);
     return `/router/networks/${encodeURIComponent(network)}?${query.toString()}`;
 }
+
+/** The guest portal of a network: codes, who is online, invitations and guests. */
+export function guestsHref(routerId: string, networkId: string, tab?: "vouchers" | "sessions" | "guests"): string {
+    const query = new URLSearchParams({ router: routerId });
+    if (tab) query.set("tab", tab);
+    return `/router/networks/${encodeURIComponent(networkId)}/guests?${query.toString()}`;
+}

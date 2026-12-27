@@ -14,6 +14,7 @@ import { blankNetwork, type RouterNetwork } from "@/lib/router/equipment/network
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 // The share dialog reaches the chat actions, which read the server environment on import.
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/app/(app)/router/wifi/share-dialog", () => ({ WifiShareDialog: () => null }));
 
 const ROUTER = {

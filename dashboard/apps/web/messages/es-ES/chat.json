@@ -2768,7 +2768,11 @@
         "password": "Contraseña",
         "show": "Ver contraseña",
         "hide": "Ocultar clave",
-        "snapshot": "Enviada {when}. La contraseña puede haber cambiado desde entonces."
+        "snapshot": "Enviada {when}. La contraseña puede haber cambiado desde entonces.",
+        "inviteLabel": "Invitación a la Wi-Fi de invitados: {name}",
+        "guest": "Al conectarte, inicia sesión con esta cuenta de Polaris en la página que se abre.",
+        "guestFrom": "Acceso desde el {from}.",
+        "guestWindow": "Acceso desde el {from} hasta el {until}."
     },
     "partyCard": {
         "title": "Invitación",
