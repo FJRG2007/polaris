@@ -36,7 +36,7 @@ const slugs = (names: readonly string[]) =>
         })
         .properties.find((entry) => entry.id === kinds.TV_PROPERTY.app)!.choices;
 
-const tv = (apps: readonly string[]) =>
+const tv = (apps: readonly string[], keys: readonly string[] = ["home"], text = false) =>
     ({
         id: "tv-1",
         kind: "tv",
@@ -50,8 +50,8 @@ const tv = (apps: readonly string[]) =>
             apps,
             app: null,
             playing: null,
-            keys: ["home"],
-            text: false
+            keys,
+            text
         })
     }) as unknown as kinds.DeviceView;
 
@@ -66,7 +66,8 @@ describe("the logo map", () => {
             if (slug === "settings") continue;
             const logo = tvAppLogo(String(slug));
             expect(logo, String(slug)).not.toBeNull();
-            expect(existsSync(join(__dirname, "../../public", logo!.src)), logo!.src).toBe(true);
+            for (const src of [logo!.src, logo!.darkSrc ?? logo!.src])
+                expect(existsSync(join(__dirname, "../../public", src)), src).toBe(true);
         }
     });
 
@@ -85,7 +86,8 @@ describe("the logo map", () => {
         for (const slug of slugs(names)) {
             const logo = tvAppLogo(String(slug));
             expect(logo, String(slug)).not.toBeNull();
-            expect(existsSync(join(__dirname, "../../public", logo!.src)), logo!.src).toBe(true);
+            for (const src of [logo!.src, logo!.darkSrc ?? logo!.src])
+                expect(existsSync(join(__dirname, "../../public", src)), src).toBe(true);
         }
     });
 
@@ -96,7 +98,7 @@ describe("the logo map", () => {
 });
 
 describe("the app keys", () => {
-    it("draws each app as its logo, named for readers, and launches it", () => {
+    it("draws each app as its wordmark, named for readers, and launches it", () => {
         const onAct = vi.fn();
         render(
             withMessages(
@@ -111,6 +113,8 @@ describe("the app keys", () => {
             const key = screen.getByRole("button", { name });
             expect(key.textContent).toBe("");
             expect(key.querySelector("img")?.getAttribute("src")).toMatch(/^\/logos\/tv-apps\//);
+            // A normal key of the theme: no fixed tile behind the wordmark.
+            expect(key.className).not.toMatch(/bg-(white|black)/);
         }
         const settings = screen.getByRole("button", { name: "Settings" });
         expect(settings.textContent).toBe("");
@@ -120,6 +124,110 @@ describe("the app keys", () => {
         );
         fireEvent.click(screen.getByRole("button", { name: "Prime Video" }));
         expect(onAct).toHaveBeenCalledWith("launch", { action: "launch", app: "prime_video" });
+    });
+});
+
+describe("a wordmark in each theme", () => {
+    const sources = (name: string) =>
+        [...screen.getByRole("button", { name }).querySelectorAll("img")].map((image) => [
+            image.getAttribute("src"),
+            image.className
+        ]);
+
+    it("swaps in the brand's dark file, or its one-color version", () => {
+        render(
+            withMessages(
+                <TvRemote
+                    device={tv(["YouTube", "Apple TV", "Spotify"])}
+                    canControl
+                    onAct={vi.fn()}
+                />
+            )
+        );
+        const [light, dark] = sources("YouTube");
+        expect(light![0]).toBe("/logos/tv-apps/youtube.svg");
+        expect(light![1]).toContain("dark:hidden");
+        expect(dark![0]).toBe("/logos/tv-apps/youtube-dark.svg");
+        expect(dark![1]).toContain("dark:block");
+        expect(sources("Apple TV")[0]![1]).toContain("dark:invert");
+        expect(sources("Spotify")[0]![1]).toContain("brightness-0 dark:brightness-100");
+    });
+});
+
+describe("Settings", () => {
+    it("is one control where the remote has its own key", () => {
+        render(
+            withMessages(
+                <TvRemote
+                    device={tv(["Netflix", "Settings"], ["home", "settings"])}
+                    canControl
+                    onAct={vi.fn()}
+                />
+            )
+        );
+        expect(screen.getAllByRole("button", { name: "Settings" })).toHaveLength(1);
+    });
+});
+
+describe("the computer keyboard on a remote in a panel", () => {
+    const keys = ["up", "num_5"];
+    const press = (onAct: ReturnType<typeof vi.fn>) => onAct.mock.calls.map((call) => call[1]);
+
+    it("drives the TV with nothing opened, and leaves a field alone", () => {
+        const onAct = vi.fn();
+        render(
+            <>
+                <input aria-label="elsewhere" />
+                {withMessages(<TvRemote device={tv([], keys)} canControl onAct={onAct} />)}
+            </>
+        );
+        fireEvent.keyDown(screen.getByLabelText("elsewhere"), { key: "ArrowUp" });
+        fireEvent.keyDown(screen.getByLabelText("elsewhere"), { key: "5" });
+        fireEvent.keyDown(document.body, { key: "5", ctrlKey: true });
+        expect(onAct).not.toHaveBeenCalled();
+        expect(fireEvent.keyDown(document.body, { key: "ArrowUp", code: "ArrowUp" })).toBe(false);
+        fireEvent.keyUp(document.body, { key: "ArrowUp", code: "ArrowUp" });
+        fireEvent.keyDown(document.body, { key: "5", code: "Digit5" });
+        fireEvent.keyUp(document.body, { key: "5", code: "Digit5" });
+        expect(press(onAct)).toEqual([
+            { action: "press", key: "up" },
+            { action: "press", key: "num_5" }
+        ]);
+    });
+
+    it("is read by the newest remote only", () => {
+        const first = vi.fn();
+        const second = vi.fn();
+        render(
+            withMessages(
+                <>
+                    <TvRemote device={tv([], keys)} canControl onAct={first} />
+                    <TvRemote device={tv([], keys)} canControl onAct={second} />
+                </>
+            )
+        );
+        fireEvent.keyDown(document.body, { key: "5" });
+        fireEvent.keyUp(document.body, { key: "5" });
+        expect(first).not.toHaveBeenCalled();
+        expect(second).toHaveBeenCalledOnce();
+    });
+
+    it("types with one keyboard control, digits pressed and letters as text", async () => {
+        const onAct = vi.fn();
+        render(
+            withMessages(<TvRemote device={tv([], ["num_1"], true)} canControl onAct={onAct} />)
+        );
+        expect(screen.queryByRole("button", { name: /123|Numbers/ })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Keyboard" }));
+        // The pad for touch screens lives inside it.
+        expect(screen.getByRole("button", { name: "1" })).toBeTruthy();
+        fireEvent.change(screen.getByRole("textbox"), { target: { value: "a1" } });
+        await vi.waitFor(() =>
+            expect(press(onAct)).toEqual([
+                { action: "press", text: "a" },
+                { action: "press", key: "num_1" }
+            ])
+        );
     });
 });
 
