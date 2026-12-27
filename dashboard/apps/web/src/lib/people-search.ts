@@ -47,7 +47,7 @@ import {
 export const SHORTEST_SEARCH = 2;
 
 export interface FoundPeople {
-    readonly people: { id: string; name: string }[];
+    readonly people: { id: string; name: string; username?: string | null }[];
     /**
      * How many the searcher was allowed to find but cannot use here - today,
      * accounts without the chat. Never counts anybody privacy kept back: a

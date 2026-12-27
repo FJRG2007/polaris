@@ -3532,7 +3532,8 @@
             "wrongPin": "That PIN is not right.",
             "terms": "Accept the terms first.",
             "account": "Your account cannot use this network.",
-            "router": "The network could not be reached. Ask for a new code and try again."
+            "router": "The network could not be reached. Ask for a new code and try again.",
+            "invite": "Your account has no invitation to this network that is open now. Ask whoever runs it."
         }
     }
 }

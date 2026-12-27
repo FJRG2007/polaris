@@ -11,8 +11,9 @@ import { z } from "zod";
 export const PORTAL_MODES = ["register", "voucher", "both"] as const;
 export type PortalMode = (typeof PORTAL_MODES)[number];
 
-/** Who may get in through the portal: anyone who fills the form, or only accounts of this Polaris. */
-export const PORTAL_ACCESS = ["anyone", "accounts"] as const;
+/** Who may get in through the portal: anyone who fills the form, only accounts of this
+ *  Polaris, or only the accounts somebody invited. */
+export const PORTAL_ACCESS = ["anyone", "accounts", "invited"] as const;
 export type PortalAccess = (typeof PORTAL_ACCESS)[number];
 
 /**
@@ -67,7 +68,8 @@ export const DEFAULT_PORTAL: PortalConfig = {
     retentionDays: RETENTION_DAYS.default
 };
 
-export const takesAccounts = (config: Pick<PortalConfig, "access">) => config.access === "accounts";
+/** Whether getting in by registering takes an account. */
+export const takesAccounts = (config: Pick<PortalConfig, "access">) => config.access !== "anyone";
 export const takesVouchers = (config: Pick<PortalConfig, "mode">) => config.mode !== "register";
 export const takesRegistration = (config: Pick<PortalConfig, "mode">) => config.mode !== "voucher";
 
@@ -332,3 +334,33 @@ export const voucherBulkSchema = z.discriminatedUnion("op", [
     bulk.extend({ op: z.literal("edit"), label: noteField, assignedName, assignedContact })
 ]);
 export type VoucherBulk = z.infer<typeof voucherBulkSchema>;
+
+/* --------------------------------------------------------------- invites */
+
+/** People invited by one action: each gets a message of their own. */
+export const MAX_INVITES = 50;
+
+const moment = z.string().datetime({ offset: true }).nullable();
+
+/** Who is invited, and the window their access has; no start is now, no end is until revoked. */
+export const inviteSchema = refSchema
+    .extend({
+        who: z.discriminatedUnion("kind", [
+            z.object({ kind: z.literal("people"), userIds: z.array(z.string().uuid()).min(1, "nobody").max(MAX_INVITES, "tooMany") }),
+            z.object({ kind: z.literal("group"), groupId: z.string().uuid() })
+        ]),
+        startsAt: moment,
+        endsAt: moment
+    })
+    .superRefine((value, ctx) => {
+        if (value.endsAt === null) return;
+        const end = Date.parse(value.endsAt);
+        if (end <= Date.now() || (value.startsAt !== null && end <= Date.parse(value.startsAt)))
+            ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["endsAt"], message: "badWindow" });
+    });
+export type InviteInput = z.infer<typeof inviteSchema>;
+
+export const inviteListSchema = refSchema.extend({
+    cursor: z.string().max(200).nullable().default(null),
+    limit: z.number().int().min(1).max(100).default(50)
+});

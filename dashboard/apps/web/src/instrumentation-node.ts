@@ -181,6 +181,16 @@ export async function registerNode(): Promise<void> {
         startShareSweep();
     }).catch((error) => console.error("polaris: could not start the share sweep:", error));
 
+    // A guest's access and an invitation's window end on time, with nobody on the
+    // portal to notice.
+    void whenAlone(async () => {
+        const { sweepPortals } = await import("./lib/router/portal/service");
+        setInterval(
+            () => void sweepPortals().catch((error) => console.error("polaris: a captive portal sweep failed:", error)),
+            5 * 60 * 1000
+        ).unref();
+    }).catch((error) => console.error("polaris: could not start the captive portal sweep:", error));
+
     // A file that arrived while VirusTotal had no requests left is still owed its scan.
     void whenAlone(async () => {
         const { startPendingScans } = await import("./lib/scan-service");

@@ -12,7 +12,7 @@ import { pendingGrantSchema } from "./sharing.js";
 import { accessRulesSchema } from "./account-security.js";
 import { MAX_ROLE_NAME_LENGTH, PERMISSIONS } from "../permissions.js";
 import { permissionSchema } from "./permission.js";
-import { IDENTITY_PASSWORD_MESSAGE, passwordMatchesIdentity } from "../password-safety.js";
+import { IDENTITY_PASSWORD_MESSAGE, MIN_PASSWORD_LENGTH, passwordMatchesIdentity } from "../password-safety.js";
 
 export const emailField = z.string().trim().min(1, "Email is required").email("Enter a valid email");
 
@@ -93,7 +93,7 @@ export const usernameField = z
     .refine((value) => !isReservedUsername(value), RESERVED_USERNAME_MESSAGE);
 export const passwordField = z
     .string()
-    .min(10, "Use at least 10 characters")
+    .min(MIN_PASSWORD_LENGTH, `Use at least ${MIN_PASSWORD_LENGTH} characters`)
     .max(256, "Too long");
 /** Long enough for a legal name, short enough that the field stays a label. */
 export const MAX_COMPANY_LENGTH = 80;

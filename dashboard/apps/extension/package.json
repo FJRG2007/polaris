@@ -1,6 +1,6 @@
 {
     "name": "@polaris/extension",
-    "version": "0.1.414",
+    "version": "0.1.415",
     "private": true,
     "type": "module",
     "description": "The Polaris browser extension for Chrome and Firefox: Polaris in the toolbar, starting with your logins and autofill.",

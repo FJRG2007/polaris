@@ -41,7 +41,8 @@ import {
     type PortalSession
 } from "./hotspot";
 import { OWNED_PREFIX } from "../equipment/reconcile";
-import type { AccountDeps } from "./account-deps";
+import { inviteStanding, sessionLimit } from "./invite-rules";
+import type { AccountDeps, AccountRow } from "./account-deps";
 import {
     GRANT_MS,
     openGrant,
@@ -70,7 +71,8 @@ export type PortalRefusalCode =
     | "router"
     | "mode"
     | "account"
-    | "limited";
+    | "limited"
+    | "invite";
 
 export class PortalRefusal extends Error {
     constructor(readonly code: PortalRefusalCode) {
@@ -315,6 +317,25 @@ interface Admission {
     /** The router itself reported this MAC at the address the guest asked from. */
     readonly macSeen: boolean;
     readonly dst: string;
+    /** Where an invitation ends this access; null or absent is the network's own limit. */
+    readonly until?: Date | null;
+}
+
+/** What the invitation of an account on a network, if any, allows now. */
+async function accountStanding(target: PortalTarget, userId: string, now: Date) {
+    const invite = await prisma.routerPortalInvite.findUnique({
+        where: {
+            routerId_networkId_userId: { routerId: target.routerId, networkId: target.network.id, userId }
+        }
+    });
+    return { ...inviteStanding(invite, target.config.access, now), invited: invite !== null };
+}
+
+/** The account's standing on a network, refused when it may not get on. */
+async function requireStanding(target: PortalTarget, userId: string, now: Date) {
+    const standing = await accountStanding(target, userId, now);
+    if (!standing.allowed) throw new PortalRefusal("invite");
+    return standing;
 }
 
 /**
@@ -329,7 +350,7 @@ async function admitGuest(
 ): Promise<{ redirect: string; user: { name: string; password: string } }> {
     const id = randomUUID();
     const user = { name: `g-${id.slice(0, 8)}`, password: password() };
-    const minutes = target.config.sessionMinutes;
+    const minutes = sessionLimit(target.config.sessionMinutes, who.until ?? null, now);
     try {
         await addUser(
             target.router,
@@ -490,7 +511,9 @@ export async function grantReturn(
 ): Promise<string> {
     const target = await portalTarget(ticket.r, ticket.n);
     if (!target) throw new PortalRefusal("gone");
+    // No grant is issued to an account its invitation, or the network, keeps out.
     const real = await accountDeps(deps);
+    await requireStanding(target, userId, new Date(real.now()));
     const grant = sealGrant(real.secret(), {
         ...ticket,
         user: userId,
@@ -524,8 +547,27 @@ export async function admitGrant(
     if (mac !== grant.mac) throw new PortalRefusal("account");
     const account = await real.byId(grant.user);
     if (!account || account.bannedAt !== null) throw new PortalRefusal("account");
+    // Asked again here: an invitation may have been taken back since the grant was made.
+    const standing = await requireStanding(target, account.id, now);
     const once = `portal:grant:${createHash("sha256").update(token).digest("hex").slice(0, 32)}`;
     if (!(await real.allow(once, 1, GRANT_MS))) throw new PortalRefusal("account");
+    return (await admitAccount(target, account, { mac, ip: address, dst: grant.dst }, standing, real, now))
+        .redirect;
+}
+
+/**
+ * The one way an account's device is let on, however it proved the account: the
+ * invitation's end cuts the session, an invited account is audited and the
+ * account is told. The caller has asked `requireStanding` and spent its request.
+ */
+async function admitAccount(
+    target: PortalTarget,
+    account: AccountRow,
+    device: { mac: string; ip: string; dst: string },
+    standing: Awaited<ReturnType<typeof requireStanding>>,
+    real: AccountDeps,
+    now: Date
+) {
     const admitted = await admitGuest(
         target,
         {
@@ -533,14 +575,26 @@ export async function admitGrant(
             contactKind: "account",
             contact: account.email,
             userId: account.id,
-            mac,
+            mac: device.mac,
+            // The router itself reported it, at the grant or when the code was made.
             macSeen: true,
-            dst: grant.dst
+            dst: device.dst,
+            until: standing.until
         },
         now
     );
-    await real.announce(account.id, { network: target.network.name, mac, ip: address });
-    return admitted.redirect;
+    if (standing.invited) {
+        const { recordAudit } = await import("@/lib/audit-service");
+        await recordAudit({
+            actorId: account.id,
+            action: "router.portal.invite-granted",
+            targetType: "network-equipment",
+            targetId: target.routerId,
+            metadata: { networkId: target.network.id }
+        });
+    }
+    await real.announce(account.id, { network: target.network.name, mac: device.mac, ip: device.ip });
+    return admitted;
 }
 
 /**
@@ -562,27 +616,22 @@ export async function admitApproved(
     const real = await accountDeps(deps);
     const account = await real.byId(userId);
     if (!account || account.bannedAt !== null) throw new PortalRefusal("account");
-    const { user } = await admitGuest(
+    const standing = await requireStanding(target, account.id, now);
+    let address = "";
+    const hosts = await target.router.list("/ip/hotspot/host").catch(() => []);
+    address =
+        hosts.find((one) => normalizeMac(one["mac-address"] ?? "") === ticket.mac)?.address ?? "";
+    const { user } = await admitAccount(
         target,
-        {
-            name: account.name,
-            contactKind: "account",
-            contact: account.email,
-            userId: account.id,
-            mac: ticket.mac,
-            // The MAC is the one the router reported when the code was made.
-            macSeen: true,
-            dst: ticket.dst
-        },
+        account,
+        { mac: ticket.mac, ip: address, dst: ticket.dst },
+        standing,
+        real,
         now
     );
     let online = false;
-    let address = "";
-    try {
-        const hosts = await target.router.list("/ip/hotspot/host");
-        address =
-            hosts.find((one) => normalizeMac(one["mac-address"] ?? "") === ticket.mac)?.address ?? "";
-        if (address) {
+    if (address) {
+        try {
             await target.router.command("/ip/hotspot/active/login", {
                 user: user.name,
                 password: user.password,
@@ -590,11 +639,10 @@ export async function admitApproved(
                 "mac-address": ticket.mac
             });
             online = true;
+        } catch (error) {
+            console.error("polaris: the router could not log an approved guest in:", error);
         }
-    } catch (error) {
-        console.error("polaris: the router could not log an approved guest in:", error);
     }
-    await real.announce(account.id, { network: target.network.name, mac: ticket.mac, ip: address });
     return { network: target.network.name, online };
 }
 
@@ -642,6 +690,8 @@ export async function rememberedEntry(
         const real = deps ?? (await import("./account-deps")).realAccountDeps();
         const account = await real.byId(row.userId);
         if (!account || account.bannedAt !== null || (await real.closed(account.id))) return null;
+        const standing = await accountStanding(target, account.id, now);
+        if (!standing.allowed) return null;
         const { limit, windowMs } = REMEMBERED_ATTEMPTS;
         if (!(await real.allow(`portal:remembered:ip:${device.address}`, limit, windowMs)))
             return null;
@@ -664,9 +714,11 @@ export async function rememberedEntry(
                     name,
                     password: derived,
                     server: target.server,
-                    limitMinutes: row.expiresAt
-                        ? Math.ceil((row.expiresAt.getTime() - now.getTime()) / 60_000)
-                        : null,
+                    limitMinutes: sessionLimit(
+                        row.expiresAt ? Math.ceil((row.expiresAt.getTime() - now.getTime()) / 60_000) : null,
+                        standing.until,
+                        now
+                    ),
                     limitMegabytes: null,
                     comment: `${USER_COMMENT}g:${row.id}`
                 })
@@ -964,6 +1016,13 @@ export async function purgeExpired(
             OR: [{ expiresAt: { lt: cutoff } }, { revokedAt: { lt: cutoff } }]
         }
     });
+    await prisma.routerPortalInvite.deleteMany({
+        where: {
+            routerId,
+            networkId,
+            OR: [{ endsAt: { lt: cutoff } }, { revokedAt: { lt: cutoff } }]
+        }
+    });
 }
 
 async function sweepNetwork(target: PortalTarget, now: Date): Promise<void> {
@@ -1025,6 +1084,7 @@ export async function purgeOrphans(
     const kept = { NOT: live.map((one) => ({ routerId: one.routerId, networkId: one.networkId })) };
     await prisma.routerPortalGuest.deleteMany({ where: { ...kept, createdAt: { lt: cutoff } } });
     await prisma.routerPortalVoucher.deleteMany({ where: { ...kept, createdAt: { lt: cutoff } } });
+    await prisma.routerPortalInvite.deleteMany({ where: { ...kept, createdAt: { lt: cutoff } } });
 }
 
 let sweeping = false;

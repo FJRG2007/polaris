@@ -20,7 +20,7 @@ import { fromText, toText } from "./base64url";
 import * as account from "@polaris/chat-crypto/account-key";
 import * as deviceLock from "@polaris/chat-crypto/device-lock";
 import * as recoveryCode from "@polaris/chat-crypto/recovery-code";
-import { adoptRecoveredKey, deviceStore, keyState, publishedKeyVerifier } from "./account-key-client";
+import { adoptRecoveredKey, deviceStore, keyState, publishedKeyVerifier, setUpAccountKey } from "./account-key-client";
 
 const ROUTE = "/api/e2ee/keys";
 const PROMPTED_KEY = "polaris.e2ee.recovery-kit-prompted";
@@ -71,10 +71,16 @@ async function heldKey(userId: string, akVersion: number): Promise<Uint8Array | 
     return null;
 }
 
-/** Where this account and this browser stand. Never throws. */
-export async function kitStatus(): Promise<KitStatus> {
+/**
+ * Where this account and this browser stand. Never throws. With `setUp`, an
+ * account that has no key yet gets its first one here, as a sign-in or the
+ * safety number would make it, so the kit (and Drive encryption, which needs
+ * one) is never a card that is simply missing for a new account.
+ */
+export async function kitStatus({ setUp = false }: { setUp?: boolean } = {}): Promise<KitStatus> {
     try {
-        const state = await keyState();
+        let state = await keyState();
+        if (state && !state.accountKey && setUp && (await setUpAccountKey())) state = await keyState();
         if (!state?.accountKey) return { kind: "none" };
         const saved = (state.accountKey as { hasRecoveryCode?: boolean }).hasRecoveryCode === true;
         const held = await deviceLock.openDeviceLock(deviceStore(), state.userId).catch(() => null);

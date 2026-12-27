@@ -106,15 +106,17 @@ export function TvRemoteScreen({
                     device={device}
                     canControl={canControl}
                     onAct={onAct}
-                    shortcuts
                     large
+                    escapeBack
                     className="my-auto"
                     polaris={
                         <hostUi.tvShow.PlaceTvOpen
                             deviceId={device.id}
                             large
                             disabled={controlReason(device, canControl, t) !== ""}
-                            onOpen={() => void onAct("launch", { action: "launch", app: "Polaris TV" })}
+                            onOpen={() =>
+                                void onAct("launch", { action: "launch", app: "Polaris TV" })
+                            }
                         />
                     }
                 />

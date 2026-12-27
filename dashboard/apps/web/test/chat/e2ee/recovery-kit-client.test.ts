@@ -28,6 +28,7 @@ const state = vi.hoisted(() => ({
     published: true,
     adopt: true,
     adopted: [] as { userId: string; accountKey: Uint8Array; akVersion: number }[],
+    setUps: 0,
     stored: null as null | { akVersion: number; envelope: string },
     bodies: [] as string[],
     down: false
@@ -53,6 +54,12 @@ vi.mock("@/lib/chat/e2ee/account-key-client", () => ({
     keyState: async () => state.keyState,
     deviceStore: () => ({}),
     publishedKeyVerifier: () => ({ verify: async () => state.published }),
+    setUpAccountKey: async () => {
+        state.setUps++;
+        if (!state.keyState) return false;
+        heldAccount();
+        return true;
+    },
     adoptRecoveredKey: async (userId: string, accountKey: Uint8Array, akVersion: number) => {
         state.adopted.push({ userId, accountKey: accountKey.slice(), akVersion });
         return state.adopt;
@@ -98,6 +105,7 @@ beforeEach(() => {
     state.published = true;
     state.adopt = true;
     state.adopted.length = 0;
+    state.setUps = 0;
     state.stored = null;
     state.bodies.length = 0;
     state.down = false;
@@ -119,6 +127,22 @@ describe("where the account and this browser stand", () => {
         heldAccount();
         state.published = false;
         expect((await kit.kitStatus()).kind).toBe("missing");
+    });
+});
+
+describe("a new account on the security page", () => {
+    it("gets its first key there with setUp, so the kit can be made; plain status never makes one", async () => {
+        state.keyState = { userId: USER, identity: { email: "alice@example.com" }, accountKey: null };
+        expect(await kit.kitStatus()).toEqual({ kind: "none" });
+        expect(state.setUps).toBe(0);
+        expect(await kit.kitStatus({ setUp: true })).toEqual({ kind: "held", userId: USER, email: "alice@example.com", saved: false, locks: { password: false, passkey: false, adopted: false } });
+        expect(state.setUps).toBe(1);
+    });
+
+    it("stays none where sealed chat is not served", async () => {
+        state.keyState = null;
+        expect(await kit.kitStatus({ setUp: true })).toEqual({ kind: "none" });
+        expect(state.setUps).toBe(0);
     });
 });
 

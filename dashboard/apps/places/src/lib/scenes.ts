@@ -28,6 +28,20 @@ export interface SceneSource {
     readonly graph: core.AutomationGraph;
 }
 
+export interface CandidateSource {
+    readonly id: string;
+    readonly name: string;
+    readonly marked: boolean;
+    readonly published: boolean;
+    readonly enabled: boolean;
+    readonly canEdit: boolean;
+    readonly graph: core.AutomationGraph;
+}
+
+export type SceneCandidate = Omit<CandidateSource, "graph">;
+export type SceneChange = "mark" | "publish" | "enable";
+export type SceneChangeRefusal = "forbidden" | "notReady";
+
 export interface CameraSnapshot {
     readonly id: string;
     readonly name: string;
@@ -48,6 +62,12 @@ export interface Activation {
 
 export interface ScenePorts {
     automations(userId: string, keep: readonly string[]): Promise<readonly SceneSource[]>;
+    candidates(
+        userId: string,
+        placeId: string,
+        stepTypes: readonly string[]
+    ): Promise<readonly CandidateSource[]>;
+    change(userId: string, id: string, change: SceneChange): Promise<SceneChangeRefusal | null>;
     legacyGraphs(refs: readonly string[]): Promise<readonly core.AutomationGraph[]>;
     run(userId: string, id: string): Promise<void>;
     stop(userId: string, id: string): Promise<void>;
@@ -114,7 +134,7 @@ function placeSteps(graph: core.AutomationGraph) {
 }
 
 /** Whether a scene belongs on a place's strip: one of its steps is there. */
-function atPlace(source: SceneSource, placeId: string): boolean {
+function atPlace(source: Pick<SceneSource, "graph">, placeId: string): boolean {
     return placeSteps(source.graph).some((step) => step.config.placeId === placeId);
 }
 
@@ -182,6 +202,13 @@ export function createScenes(ports: ScenePorts) {
                 color: core.sceneColorSchema.catch(core.SCENE_COLORS[0]).parse(source.color),
                 active: on.has(source.id)
             }));
+    }
+
+    /** Automations with a step at this place that are not on its strip yet. */
+    async function candidates(userId: string, placeId: string): Promise<SceneCandidate[]> {
+        return (await ports.candidates(userId, placeId, PLACES_NODES))
+            .filter((source) => atPlace(source, placeId))
+            .map(({ graph: _graph, ...candidate }) => candidate);
     }
 
     /** The scene this person may run, or the same refusal whether it exists or not. */
@@ -272,11 +299,14 @@ export function createScenes(ports: ScenePorts) {
         return problems.sort((left, right) => left.name.localeCompare(right.name));
     }
 
-    return { list, activate, deactivate };
+    return { list, candidates, change: ports.change, activate, deactivate };
 }
 
 export const scenes = createScenes({
     automations: (userId, keep) => host.automations.sceneAutomations(userId, keep),
+    candidates: (userId, placeId, stepTypes) =>
+        host.automations.sceneCandidates(userId, placeId, stepTypes),
+    change: (userId, id, change) => host.automations.changeSceneAutomation(userId, id, change),
     legacyGraphs: (refs) => host.automations.publishedGraphsForLegacy(refs),
     run: (userId, id) => host.automations.runSceneAutomation(userId, id),
     stop: (userId, id) => host.automations.stopSceneAutomation(userId, id),

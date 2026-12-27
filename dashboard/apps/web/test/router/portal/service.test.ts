@@ -20,7 +20,9 @@ interface Row {
 const db = vi.hoisted(() => ({
     vouchers: [] as Row[],
     guests: [] as Row[],
-    users: [] as Row[]
+    users: [] as Row[],
+    invites: [] as Row[],
+    audited: [] as string[]
 }));
 const hotspot = vi.hoisted(() => ({
     users: [] as Record<string, string>[],
@@ -98,6 +100,11 @@ vi.mock("@polaris/db", () => ({
             () => db.guests,
             (next) => (db.guests = next)
         ),
+        routerPortalInvite: {
+            findUnique: async ({ where }: { where: { routerId_networkId_userId: { userId: string } } }) =>
+                db.invites.find((one) => one.userId === where.routerId_networkId_userId.userId) ?? null,
+            deleteMany: async () => ({})
+        },
         user: {
             findMany: async ({ where }: { where: { id: { in: string[] }; bannedAt: null } }) =>
                 db.users.filter((one) => where.id.in.includes(one.id) && one.bannedAt === null)
@@ -143,6 +150,10 @@ vi.mock("@/lib/router/equipment/service", () => ({
             if (index >= 0) list.splice(index, 1);
         }
     })
+}));
+
+vi.mock("@/lib/audit-service", () => ({
+    recordAudit: async (entry: { action: string }) => void db.audited.push(entry.action)
 }));
 
 vi.mock("@/lib/router/portal/sign-in-host", () => ({
@@ -197,6 +208,8 @@ beforeEach(() => {
     db.vouchers = [];
     db.guests = [];
     db.users = [];
+    db.invites = [];
+    db.audited = [];
     hotspot.users.length = 0;
     hotspot.active.length = 0;
     hotspot.removed.length = 0;
@@ -657,6 +670,85 @@ describe("accounts only", () => {
         setPlan({ mode: "both", access: "accounts", terms: "New rules", sessionMinutes: 60 });
         await expect(admit(grant)).rejects.toMatchObject({ code: "terms" });
         expect(db.guests).toHaveLength(1);
+    });
+
+    describe("invitations", () => {
+        const hour = 3_600_000;
+        const invite = (extra: object = {}): Row => ({
+            id: "i1",
+            userId: account.id,
+            startsAt: new Date(NOW.getTime() - hour),
+            endsAt: new Date(NOW.getTime() + 30 * 60_000),
+            revokedAt: null,
+            ...extra
+        });
+        beforeEach(() => setPlan({ mode: "both", access: "invited", terms: "", sessionMinutes: 600 }));
+
+        it("gives no grant to an account that was not invited", async () => {
+            await expect(enter()).rejects.toMatchObject({ code: "invite" });
+            expect(db.guests).toHaveLength(0);
+            expect(hotspot.users).toHaveLength(0);
+        });
+
+        it("lets the invited account in until the window ends, and audits it", async () => {
+            db.invites = [invite()];
+            await enter();
+            expect(db.guests[0]).toMatchObject({ userId: "u1", expiresAt: invite().endsAt });
+            expect(hotspot.users[0]).toMatchObject({ "limit-uptime": "30m" });
+            expect(db.audited).toEqual(["router.portal.invite-granted"]);
+        });
+
+        it.each([
+            ["not started", { startsAt: new Date(NOW.getTime() + hour) }],
+            ["over", { endsAt: new Date(NOW.getTime() - 1000) }],
+            ["revoked", { revokedAt: NOW }]
+        ])("keeps the account out when the invitation is %s, whatever the network lets in", async (_, extra) => {
+            db.invites = [invite(extra)];
+            await expect(enter()).rejects.toMatchObject({ code: "invite" });
+            setPlan({ mode: "both", access: "anyone", terms: "" });
+            await expect(enter()).rejects.toMatchObject({ code: "invite" });
+            expect(db.guests).toHaveLength(0);
+        });
+
+        it("refuses a grant made before the invitation was revoked", async () => {
+            db.invites = [invite()];
+            const entry = await submit(await ticketFor());
+            db.invites = [invite({ revokedAt: NOW })];
+            await expect(
+                service.admitGrant(ref, grantOf(entry.to), address, deps(), NOW)
+            ).rejects.toMatchObject({ code: "invite" });
+        });
+
+        it("does not let a remembered device back once revoked", async () => {
+            db.invites = [invite()];
+            await enter();
+            db.invites = [invite({ revokedAt: NOW })];
+            expect(
+                await service.rememberedEntry(ref, { mac, address, dst: "" }, deps(), NOW)
+            ).toBeNull();
+        });
+
+        it.each([
+            ["not invited", []],
+            ["not started", [invite({ startsAt: new Date(NOW.getTime() + hour) })]],
+            ["over", [invite({ endsAt: new Date(NOW.getTime() - 1000) })]],
+            ["revoked", [invite({ revokedAt: NOW })]]
+        ])("refuses a device approval when the invitation is %s", async (_, invites) => {
+            db.invites = invites;
+            const device = { ...ref, mac, dst: "" };
+            await expect(
+                service.admitApproved(device, account.id, deps(), NOW)
+            ).rejects.toMatchObject({ code: "invite" });
+            expect(db.guests).toHaveLength(0);
+            expect(hotspot.users).toHaveLength(0);
+        });
+
+        it("cuts a device approval at the window's end and audits it", async () => {
+            db.invites = [invite()];
+            await service.admitApproved({ ...ref, mac, dst: "" }, account.id, deps(), NOW);
+            expect(hotspot.users[0]).toMatchObject({ "limit-uptime": "30m" });
+            expect(db.audited).toEqual(["router.portal.invite-granted"]);
+        });
     });
 
     describe("a device that signed in before", () => {

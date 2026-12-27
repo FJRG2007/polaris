@@ -100,10 +100,19 @@ export const WIFI_CARD_SECURITY = ["wpa2", "wpa2wpa3", "wpa3", "open"] as const;
 export const wifiCardSchema = z.object({
     ssid: z.string().min(1).max(64),
     security: z.enum(WIFI_CARD_SECURITY),
-    password: z.string().min(1).max(128),
+    /** Empty only for an open network. */
+    password: z.string().max(128),
     hidden: z.boolean(),
     /** When it was sent, in milliseconds since the epoch. */
-    sentAt: z.number().int().positive()
+    sentAt: z.number().int().positive(),
+    /** Set on an invitation to a guest network: the recipient then signs in on its
+     *  portal with their account, inside this window (milliseconds; null end is none). */
+    guest: z
+        .object({
+            startsAt: z.number().int().positive(),
+            endsAt: z.number().int().positive().nullable()
+        })
+        .optional()
 });
 export type WifiCardContent = z.infer<typeof wifiCardSchema>;
 

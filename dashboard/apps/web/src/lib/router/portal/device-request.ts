@@ -92,7 +92,7 @@ export async function describeDeviceRequest(typed: string): Promise<DeviceReques
 
 export type DeviceRequestDecision =
     | { ok: true; outcome: "connected" | "granted" | "denied" }
-    | { ok: false; reason: "gone" | "terms" | "account" | "router" };
+    | { ok: false; reason: "gone" | "terms" | "account" | "invite" | "router" };
 
 /** The answer of the account `userId`, whose session the caller has cleared. */
 export async function decideDeviceRequest(
@@ -135,7 +135,7 @@ export async function decideDeviceRequest(
         const code = (error as { code?: string }).code;
         await prisma.portalDeviceRequest.update({ where: { id: found.row.id }, data: { status: "denied" } });
         await audit("portal.device.failed");
-        return { ok: false, reason: code === "account" ? "account" : "router" };
+        return { ok: false, reason: code === "account" || code === "invite" ? code : "router" };
     }
     const outcome = online ? "connected" : "granted";
     await prisma.portalDeviceRequest.update({ where: { id: found.row.id }, data: { status: outcome } });

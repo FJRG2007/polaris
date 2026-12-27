@@ -25,6 +25,25 @@ export function normalizeForComparison(value: string): string {
     return value.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
+/** The shortest password anybody may choose here: accounts and Wi-Fi alike. */
+export const MIN_PASSWORD_LENGTH = 10;
+
+/** Why a password is weak before any corpus is asked, or null. */
+export type PasswordWeakness = "tooShort" | "identity";
+
+/**
+ * The local half of the rules a chosen password goes through: long enough, and not
+ * built out of what it protects. The breach corpus is the other half, asked by
+ * whoever can reach it.
+ */
+export function passwordWeakness(
+    password: string,
+    identity: Iterable<string | null | undefined>
+): PasswordWeakness | null {
+    if (password.length < MIN_PASSWORD_LENGTH) return "tooShort";
+    return passwordMatchesIdentity(password, identity) ? "identity" : null;
+}
+
 /** Below this, a shared run is a coincidence rather than a giveaway. */
 const IDENTITY_RUN = 4;
 

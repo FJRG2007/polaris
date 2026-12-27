@@ -23,6 +23,8 @@
  * scroll, Escape, or the element leaving the page.
  */
 
+import { windowControlsHeight } from "./window-controls-height";
+
 /** Where a moved title is kept. */
 export const TITLE_ATTRIBUTE = "data-polaris-title";
 /** Which accessible attribute (`aria-label` or `aria-description`) was made from a moved title. */
@@ -149,18 +151,20 @@ export function titledFrom(start: EventTarget | null): Element | null {
     return null;
 }
 
-/** Where the tooltip goes: centered above the anchor, below when above has no room, inside the window. */
+/** Where the tooltip goes: centered above the anchor, below when above has no room, inside the window
+ *  and never under the desktop app's window buttons. */
 export function placeTooltip(
     anchor: DOMRect,
     tip: { width: number; height: number },
     view: { width: number; height: number }
 ): { left: number; top: number; side: "top" | "bottom" } {
     const above = anchor.top - GAP - tip.height;
-    const side = above >= EDGE ? "top" : "bottom";
+    const highest = windowControlsHeight() + EDGE;
+    const side = above >= highest ? "top" : "bottom";
     const top =
         side === "top"
             ? above
-            : Math.min(anchor.bottom + GAP, Math.max(EDGE, view.height - EDGE - tip.height));
+            : Math.min(anchor.bottom + GAP, Math.max(highest, view.height - EDGE - tip.height));
     const centered = anchor.left + anchor.width / 2 - tip.width / 2;
     const left = Math.min(Math.max(EDGE, centered), Math.max(EDGE, view.width - EDGE - tip.width));
     return { left: Math.round(left), top: Math.round(top), side };

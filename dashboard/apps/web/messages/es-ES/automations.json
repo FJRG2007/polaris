@@ -21,8 +21,9 @@
         "runOff": "Actívala primero",
         "share": "Dar acceso",
         "sharedWithYou": "Compartida contigo",
-        "apps": "Origen",
-        "showApp": "Mostrar solo las automatizaciones de {name}"
+        "apps": "App",
+        "anyApp": "Todas",
+        "showApp": "Mostrar solo las de {name}"
     },
     "modes": {
         "single": "De uno en uno",
