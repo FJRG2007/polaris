@@ -1645,13 +1645,88 @@ async function waitForAgent(
         // own startup are seconds in which it says yes and there is nothing to
         // type into - which is how a first prompt came to be echoed onto the
         // screen as text. The probe asks the terminal itself.
-        const ready = await runInSession(
-            sessionId,
-            `${commands.runnerReadyCommand(stateDirFor(placement))} || { ${commands.agentReadyCommand()}; }`
+        const ready = await within(
+            runInSession(
+                sessionId,
+                `${commands.runnerReadyCommand(stateDirFor(placement))} || { ${commands.agentReadyCommand()}; }`
+            ),
+            PROBE_TIMEOUT_MS,
+            "the agent's machine"
         ).catch(() => null);
         if (ready?.code === 0) return true;
         if (Date.now() + AGENT_READY_POLL_MS >= deadline) return false;
         await new Promise((resolve) => setTimeout(resolve, AGENT_READY_POLL_MS));
+    }
+}
+
+/** The longest one delivery step may take before the person is told instead. A
+ *  command that never answers would otherwise leave the session on "Starting"
+ *  with nothing said. */
+const PROBE_TIMEOUT_MS = 30 * 1000;
+const ATTACHMENTS_TIMEOUT_MS = 2 * 60 * 1000;
+const PROMPT_TIMEOUT_MS = 3 * 60 * 1000;
+
+/** `work`, or a rejection naming `step` once `ms` has passed. The work itself is
+ *  not cancelled: there is no way to take a command back from the machine. */
+function within<T>(work: Promise<T>, ms: number, step: string): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${step} did not answer in time`)), ms);
+    });
+    return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** How many times a first paste looks for the screen to stop changing. */
+const SETTLE_POLLS = 30;
+const PASTE_ATTEMPTS = 5;
+const PASTE_SHOWS_POLLS = 6;
+const PASTE_SHOWS_POLL_MS = 500;
+const PASTE_RETRY_MS = 3000;
+
+/** The visible end of a pane, or "" where it cannot be read. */
+async function paneScreen(sessionId: string, target: string): Promise<string> {
+    const result = await runInSession(sessionId, commands.captureCommand(50, target)).catch(
+        () => null
+    );
+    return result?.code === 0 ? result.output : "";
+}
+
+/**
+ * Paste into a full-screen tool that has only just started, and make sure it
+ * took the text.
+ *
+ * A tool takes the terminal into raw mode before its input box exists (OpenCode
+ * draws, loads its plugins and migrates its database first), and a paste in
+ * that window is read and dropped while tmux reports success. So the screen is
+ * let settle, and a paste that changes nothing on it is pasted again. A screen
+ * that cannot be read is pasted to once, unchecked.
+ */
+async function pasteUntilShown(sessionId: string, text: string, target: string): Promise<void> {
+    let seen = await paneScreen(sessionId, target);
+    for (let poll = 0; seen && poll < SETTLE_POLLS; poll++) {
+        await pause(AGENT_READY_POLL_MS);
+        const now = await paneScreen(sessionId, target);
+        const settled = now === seen && now.trim() !== "";
+        seen = now;
+        if (settled) break;
+    }
+    for (let attempt = 1; ; attempt++) {
+        const before = await paneScreen(sessionId, target);
+        await steer(
+            sessionId,
+            commands.pastePromptCommand(text, target),
+            "The agent's terminal did not take the prompt"
+        );
+        if (!before) return;
+        for (let poll = 0; poll < PASTE_SHOWS_POLLS; poll++) {
+            await pause(PASTE_SHOWS_POLL_MS);
+            if ((await paneScreen(sessionId, target)) !== before) return;
+        }
+        if (attempt >= PASTE_ATTEMPTS)
+            throw new Error("the agent's screen never showed the pasted text");
+        await pause(PASTE_RETRY_MS);
     }
 }
 
@@ -1755,6 +1830,9 @@ export async function promptSession(
         /** Held in Chat: a Chat that will not start hands the turn to the
          *  terminal instead of failing it (`remoteTurn`). Never hands off. */
         chatFallback?: boolean;
+        /** For an agent that has only just started: check that a typed prompt
+         *  reached its screen (`pasteUntilShown`). */
+        confirmPaste?: boolean;
     } = {}
 ): Promise<void> {
     // Before the prompt is queued, so the turn it starts reads the credentials
@@ -1794,11 +1872,13 @@ export async function promptSession(
         target === commands.TMUX_SESSION
     )
         throw new Error("The agent's machine did not take the prompt");
-    await steer(
-        sessionId,
-        commands.pastePromptCommand(sent, target),
-        "The agent's terminal did not take the prompt"
-    );
+    if (options.confirmPaste) await pasteUntilShown(sessionId, sent, target);
+    else
+        await steer(
+            sessionId,
+            commands.pastePromptCommand(sent, target),
+            "The agent's terminal did not take the prompt"
+        );
     await new Promise((resolve) => setTimeout(resolve, commands.submitDelayMs(sent)));
     await steer(
         sessionId,
@@ -1865,20 +1945,47 @@ export async function deliverFirstPrompt(
             throw new Error("its agent never opened a terminal to type into");
         }
         // Once the agent is up, the checkout is there to write into.
-        if (files) await placeAttachments(files.session, files.userId, files.files);
+        if (files)
+            await within(
+                placeAttachments(files.session, files.userId, files.files),
+                ATTACHMENTS_TIMEOUT_MS,
+                "writing the attached files"
+            );
+        // Cues are extra context: a slow or failed read never costs the prompt.
+        const cues = await within(repoCuesFor(sessionId), PROBE_TIMEOUT_MS, "reading cues").catch(
+            (error: unknown) => {
+                logDeliveryFailure(sessionId, "first prompt sent without cues", error);
+                return "";
+            }
+        );
         // A session held in Chat from its start (Polar Code holds Claude and
         // Codex there) whose Chat will not start falls back to its terminal
         // rather than losing the first prompt, as a later message does.
-        await promptSession(sessionId, withCues(await repoCuesFor(sessionId), text), {
-            chatFallback: true
-        });
+        await within(
+            promptSession(sessionId, withCues(cues, text), {
+                chatFallback: true,
+                confirmPaste: true
+            }),
+            PROMPT_TIMEOUT_MS,
+            "sending the prompt"
+        );
     } catch (error) {
+        logDeliveryFailure(sessionId, "first prompt not delivered", error);
         await addSessionMessage(
             sessionId,
             "system",
             `Polaris could not send the first prompt: ${error instanceof Error ? error.message : "unknown"}. Send it again from the box below.`
-        ).catch(() => undefined);
+        ).catch((writeError: unknown) =>
+            logDeliveryFailure(sessionId, "could not say so on the session", writeError)
+        );
     }
+}
+
+function logDeliveryFailure(sessionId: string, what: string, error: unknown): void {
+    console.error(
+        `[agent-session] ${sessionId}: ${what}:`,
+        error instanceof Error ? error.message : "unknown"
+    );
 }
 
 /**
@@ -1919,8 +2026,13 @@ export async function deliverHandoff(
             ).catch(() => undefined);
             sent = bare;
         }
-        await promptSession(session.id, sent);
+        await within(
+            promptSession(session.id, sent, { confirmPaste: true }),
+            PROMPT_TIMEOUT_MS,
+            "sending the prompt"
+        );
     } catch (error) {
+        logDeliveryFailure(session.id, "earlier conversation not delivered", error);
         await addSessionMessage(
             session.id,
             "system",
