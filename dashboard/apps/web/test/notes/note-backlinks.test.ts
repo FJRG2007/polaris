@@ -44,6 +44,7 @@ vi.mock("@polaris/db", () => ({
 }));
 
 vi.mock("@/lib/notes/access", () => ({
+    notesLimit: async () => null,
     visibleSpaceIds: async () => ["space-1"]
 }));
 

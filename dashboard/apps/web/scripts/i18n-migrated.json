@@ -2,6 +2,9 @@
     "$comment": "Files whose every user-facing string comes from a catalog. test/i18n/scan.test.ts holds each to zero findings of scripts/i18n-scan.mjs, so a migrated screen cannot drift back to English. Add a file here in the same change that migrates it. Paths are relative to dashboard/apps.",
     "files": [
         "web/src/lib/agents/environments/actor.ts",
+        "web/src/components/access-limits.tsx",
+        "web/src/app/(app)/admin/access-limits/actions.ts",
+        "web/src/lib/access-scopes/sources.ts",
         "web/src/components/model-keys/key-standing.tsx",
         "web/src/components/model-keys/ai-providers-panel.tsx",
         "web/src/components/model-keys/gateway-key-tools.tsx",

@@ -17,6 +17,11 @@ export const SCOPABLE_APPS = {
     analytics: {
         features: ["view", "export", "edit", "manage"],
         implies: { manage: ["export", "edit"] }
+    },
+    // Notebooks. The private shelf is not one and is never limited.
+    notes: {
+        features: ["view", "export", "edit", "manage"],
+        implies: { manage: ["export", "edit"] }
     }
 } as const satisfies Record<
     string,

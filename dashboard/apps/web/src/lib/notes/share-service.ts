@@ -156,7 +156,8 @@ export async function publishNote(
     noteId: string,
     input: NoteShareInput
 ): Promise<{ url: string; share: NoteShareView }> {
-    await access.requireNote(actor, noteId, "member");
+    const { spaceId } = await access.requireNote(actor, noteId, "member");
+    await access.requireFeature(actor, spaceId, "manage");
 
     // The owning organization's external sharing level, before anything is made
     // or changed: a published note is a link anybody can open.
@@ -239,7 +240,8 @@ export async function publishNote(
 /** The link again, for an owner who closed the dialog. Needs the same
  *  permission publishing did: showing the URL is handing out the access. */
 export async function revealNoteShare(actor: access.NoteActor, noteId: string): Promise<string> {
-    await access.requireNote(actor, noteId, "member");
+    const { spaceId } = await access.requireNote(actor, noteId, "member");
+    await access.requireFeature(actor, spaceId, "manage");
     const share = await prisma.noteShare.findUnique({
         where: { noteId },
         select: { encryptedToken: true, tokenNonce: true, tokenKeyId: true }

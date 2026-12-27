@@ -97,18 +97,25 @@ describe("reading limits", () => {
                         { ...entries[0], label: "shop" },
                         { id: "application:gone", features: ["view"], label: null }
                     ]
-                }
+                },
+                { app: "notes", entries: null }
             ]
         });
     });
 
     it("tells no limit apart from a limit to nothing", async () => {
         expect(await actions.loadLimitsAction(principal)).toEqual({
-            limits: [{ app: "analytics", entries: null }]
+            limits: [
+                { app: "analytics", entries: null },
+                { app: "notes", entries: null }
+            ]
         });
         auth.scopesOn.mockResolvedValueOnce(new Map([["analytics", []]]));
         expect(await actions.loadLimitsAction(principal)).toEqual({
-            limits: [{ app: "analytics", entries: [] }]
+            limits: [
+                { app: "analytics", entries: [] },
+                { app: "notes", entries: null }
+            ]
         });
     });
 });
