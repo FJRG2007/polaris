@@ -466,7 +466,7 @@ export function declaresLook(manifest: Pick<PluginManifest, "settings">): boolea
  * The device's screen as its look draws it: the background color or picture,
  * and under each knob its icon, its name and a volume bar in the accent
  * color. The names are what each knob follows; the volumes are the
- * device's own, live, while it runs (a sample before it shows anything).
+ * device's own, live, while it runs; before it shows anything, an empty bar.
  */
 export function ScreenPreview({
     manifest,
@@ -510,7 +510,6 @@ export function ScreenPreview({
             : values.labelSize === "large"
               ? "0.75rem"
               : "0.625rem";
-    const sample = [72, 45, 88, 30];
     // The device gives the bottom of its screen to the buttons' names only when one has a name.
     const zone = actions.some((action) => action.trim() !== "");
     return (
@@ -565,7 +564,7 @@ export function ScreenPreview({
             {(frame ? [] : names.slice(0, 4)).map((name, index) => {
                 const icon = values[`knob${index + 1}Image`];
                 const knob = live?.knobs[index];
-                const volume = knob ? knob.volume : sample[index]!;
+                const volume = knob ? knob.volume : null;
                 const muted = knob?.muted === true;
                 const level = levels?.[index] ?? null;
                 return (

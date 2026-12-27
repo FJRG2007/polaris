@@ -203,13 +203,13 @@ fn range(
 pub fn plugin_groups() -> Value {
     json!([
         { "key": "knobs", "label": label("Knobs", "Ruedas"), "hint": label("What each knob turns up and down.", "Lo que sube y baja cada rueda."), "look": "dials" },
-        { "key": "buttons", "label": label("Lit buttons", "Botones iluminados"), "hint": label("What each button does in a Polaris call.", "Lo que hace cada botón en una llamada de Polaris."), "look": "buttons" },
-        { "key": "programs", "label": label("Programs a knob follows", "Programas que sigue cada rueda"), "hint": label("Each knob lists its programs above, with search. The raw text is here for anything else, as 2: Brave Browser, Spotify", "Cada rueda lista sus programas arriba, con búsqueda. El texto en bruto es para lo demás, como 2: Brave Browser, Spotify"), "look": "rows" },
-        { "key": "turning", "label": label("How the knobs turn", "Cómo giran las ruedas"), "look": "rows" },
-        { "key": "screen", "label": label("Screen", "Pantalla"), "hint": label("What the controller's screen shows with Polaris' driver.", "Lo que muestra la pantalla del controlador con el driver de Polaris."), "look": "rows" },
-        { "key": "look", "label": label("Look", "Aspecto"), "hint": label("Colors and images on the screen, like Stream Control's graphic settings.", "Colores e imágenes de la pantalla, como los ajustes gráficos de Stream Control."), "look": "rows" },
-        { "key": "deviceActions", "label": label("Mute and volume actions", "Acciones de silencio y volumen"), "look": "rows" },
-        { "key": "stream", "label": label("OBS Studio or Streamlabs", "OBS Studio o Streamlabs"), "hint": label("For the record, live, scene and source actions.", "Para las acciones de grabar, emitir, escena y fuente."), "look": "rows" },
+        { "key": "buttons", "label": label("Buttons", "Botones"), "hint": label("What each button does in a Polaris call.", "Lo que hace cada botón en una llamada de Polaris."), "look": "buttons" },
+        { "key": "programs", "label": label("Apps", "Apps"), "hint": label("Each knob also lists its own, with search.", "Cada rueda lista también las suyas."), "look": "rows" },
+        { "key": "turning", "label": label("Turning", "Giro"), "look": "rows" },
+        { "key": "screen", "label": label("Display", "Pantalla"), "hint": label("What the controller's screen shows with Polaris' driver.", "Lo que muestra la pantalla del controlador con el driver de Polaris."), "look": "rows" },
+        { "key": "look", "label": label("Appearance", "Apariencia"), "hint": label("Colors and images on the screen.", "Colores e imágenes de la pantalla."), "look": "rows" },
+        { "key": "deviceActions", "label": label("Audio", "Audio"), "look": "rows" },
+        { "key": "stream", "label": label("Streaming", "Directos"), "hint": label("For the record, live, scene and source actions.", "Para las acciones de grabar, emitir, escena y fuente."), "look": "rows" },
     ])
 }
 

@@ -3197,7 +3197,7 @@
             },
             "closeVendorApp": {
                 "label": "Close {app}",
-                "detail": "{app} is open and resets app volumes to its own levels, undoing the knobs.",
+                "detail": "{app} is open and undoes the knobs' volumes.",
                 "title": "Close {app}?",
                 "body": "{app} is not needed while Polaris drives the {device}, and it keeps resetting app volumes to the levels it stored. Polaris closes it now.",
                 "confirm": "Close it",
@@ -3333,7 +3333,7 @@
             "find": "Find an action",
             "volume": "Volume",
             "call": "In a call",
-            "device": "On the device",
+            "device": "Device settings",
             "more": "More actions",
             "noMatch": "No action matches.",
             "press": "Press",
@@ -3373,7 +3373,13 @@
                 "full": "The list is full. Remove a program first.",
                 "typed": "Add a program by name",
                 "sources": "Only running and saved programs are listed."
-            }
+            },
+            "about": {
+                "knob": "Turn it to change a volume. Press it to run an action.",
+                "button": "Press or hold it to run an action.",
+                "device": "The screen and everything shared by all controls."
+            },
+            "allKnobs": "All knobs"
         },
         "look": {
             "choose": "Choose image",
@@ -3441,12 +3447,12 @@
         },
         "discord": {
             "title": "Discord",
-            "modeDirect": "Connected as {user}: buttons go straight to Discord",
-            "modeAuthorizing": "Approve Polaris in the window Discord opened",
-            "modeKeys": "Not connected: mute and deafen press keyboard shortcuts",
+            "modeDirect": "connected as {user}",
+            "modeAuthorizing": "approve Polaris in Discord",
+            "modeKeys": "not connected",
             "application": "Application {id}",
             "disconnect": "Disconnect",
-            "why": "Discord lets only your own application control voice, so you create one once. It takes a minute.",
+            "why": "Without it, mute and deafen press keyboard shortcuts. Discord only allows your own application, so you create it once.",
             "step1": "Open the developer portal and choose New Application:",
             "portal": "Discord Developer Portal",
             "step2": "Name it, for example",
@@ -3470,7 +3476,8 @@
                 "offline": "Could not reach Discord to sign in. Check the connection.",
                 "unsafe-storage": "This computer has no secure place for the secret.",
                 "failed": "Discord did not connect. Try again."
-            }
+            },
+            "manage": "Manage"
         },
         "section": {
             "general": "General",
@@ -3495,6 +3502,12 @@
                 "system": "System",
                 "missing": "Missing"
             }
+        },
+        "apps": {
+            "set": "set up",
+            "notSet": "not set up",
+            "connect": "Connect",
+            "manage": "Settings"
         }
     }
 }
