@@ -57,6 +57,8 @@ function provider(
         id,
         app: id.split(".")[0]!,
         category: "home",
+        answersHouse: id.startsWith("places."),
+        words: id.startsWith("mail.") ? ["email"] : [],
         scope: scope as never,
         async search() {
             return (await hits()).map((hit) => ({ next: [], ...hit }));
@@ -140,11 +142,11 @@ describe("searchEverywhere", () => {
         const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
         const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
         const answer = await searchEverywhere({
-            query: "puerta",
+            query: "acme",
             caller: caller(["places.read", "mail.read", "tasks.read"]),
             providers: [
                 provider("places.things", "places.read", async () => [
-                    { id: "d1", name: "Puerta", kind: "device" }
+                    { id: "d1", name: "Acme", kind: "device" }
                 ]),
                 provider("mail.x", "mail.read", async () => {
                     throw new Error("connection refused at 10.0.0.9");
@@ -313,9 +315,25 @@ describe("polaris_search", () => {
     });
 
     it("says so when nothing at all is reachable", async () => {
-        const result = await call("polaris_search", { query: "door" }, []);
-        expect(result.content[0]?.text).toBe('Nothing this connection can reach matches "door".');
+        const result = await call("polaris_search", { query: "wedding" }, []);
+        expect(result.content[0]?.text).toBe(
+            'Nothing this connection can reach matches "wedding".'
+        );
         expect(result.structuredContent.results).toEqual([]);
+    });
+
+    it("says which apps it asked, and which it could not, when the words narrowed it", async () => {
+        mocks.extensions = [
+            {
+                id: "places",
+                mcpSearch: async () => [provider("places.things", "places.read", async () => [])]
+            }
+        ];
+        const narrowed = await call("polaris_search", { query: "kitchen budget" }, ["places.read"]);
+        expect(narrowed.content[0]?.text).toContain('Nothing in places matches "kitchen budget".');
+        expect(narrowed.content[0]?.text).toContain("Searched only places");
+        const refused = await call("polaris_search", { query: "kitchen budget" }, []);
+        expect(refused.content[0]?.text).toContain("not searched: places");
     });
 
     it("refuses an empty query as a bad argument", async () => {

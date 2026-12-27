@@ -105,7 +105,8 @@ export function NotesView({
     shelves: served,
     note: servedNote,
     shared: servedShared = null,
-    backlinks: servedBacklinks = NO_BACKLINKS
+    backlinks: servedBacklinks = NO_BACKLINKS,
+    limited = false
 }: {
     shelves: readonly ShelfData[];
     note: NoteView | null;
@@ -113,6 +114,8 @@ export function NotesView({
     shared?: "view" | "edit" | null;
     /** The notes linking to this one that the reader may open. */
     backlinks?: readonly Backlink[];
+    /** Held to some notebooks, so there is no making a new one. */
+    limited?: boolean;
 }) {
     const t = useTranslations("notes");
     const router = useRouter();
@@ -500,7 +503,7 @@ export function NotesView({
             <NoteTree
                 shelves={treeShelves}
                 activeNoteId={note?.id ?? null}
-                onNewNotebook={() => setNewNotebook(true)}
+                onNewNotebook={limited ? undefined : () => setNewNotebook(true)}
                 onPeople={setPeople}
                 onTemplates={(spaceId) => setManaging(spaceId ?? "")}
                 onImport={(where) =>
@@ -642,7 +645,7 @@ export function NotesView({
                                     {t("view.sharedWithYou")}
                                 </Badge>
                             ) : null}
-                            {!shared && (
+                            {!shared && noteShelf?.space?.shareable !== false && (
                                 <button
                                     type="button"
                                     aria-label={t("view.shareNote")}
@@ -666,24 +669,26 @@ export function NotesView({
                                     <LayoutTemplate className="size-4" />
                                 </button>
                             )}
-                            <button
-                                type="button"
-                                aria-label={t("view.exportNote")}
-                                title={t("view.export")}
-                                onClick={() =>
-                                    // A note Polaris does not have yet is written
-                                    // out from this device, as the one file it is.
-                                    needsServer
-                                        ? saveHere(title || note.title, body)
-                                        : saveFile(
-                                              `/api/notes/export?scope=note&id=${note.id}`,
-                                              `${note.title || "note"}.md`
-                                          )
-                                }
-                                className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                            >
-                                <Download className="size-4" />
-                            </button>
+                            {noteShelf?.space?.exportable !== false && (
+                                <button
+                                    type="button"
+                                    aria-label={t("view.exportNote")}
+                                    title={t("view.export")}
+                                    onClick={() =>
+                                        // A note Polaris does not have yet is written
+                                        // out from this device, as the one file it is.
+                                        needsServer
+                                            ? saveHere(title || note.title, body)
+                                            : saveFile(
+                                                  `/api/notes/export?scope=note&id=${note.id}`,
+                                                  `${note.title || "note"}.md`
+                                              )
+                                    }
+                                    className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                >
+                                    <Download className="size-4" />
+                                </button>
+                            )}
                             {!shared && (
                                 <button
                                     type="button"

@@ -404,7 +404,8 @@ An assistant is only shown the tools its permissions let it call, so one
 approved for the calendar is not handed the deploy tools as well. Ask it for
 `polaris_tools` to see the rest and the permission each one needs.
 `polaris_search` finds a thing by the name you gave it - a task, an alarm, a
-server - and says which tool acts on it.
+server - and says which tool acts on it. A query whose words name an app, or
+ask about the house, is searched only there; the answer says so.
 
 Where a tool takes a task, an alarm, a timer or an app by name, only an exact
 name is acted on, with case and accents set aside. When two share a name the

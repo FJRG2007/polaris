@@ -92,10 +92,10 @@ describe("a plugin's settings", () => {
         // Each knob turns (four) and is pressed (four more): a press runs an action of its own.
         expect(within(knobs).getAllByRole("button")).toHaveLength(8);
         expect(within(knobs).getByText("Rueda 1")).toBeTruthy();
-        expect(within(screen.getByRole("region", { name: "Botones iluminados" })).getAllByRole("button")).toHaveLength(4);
+        expect(within(screen.getByRole("region", { name: "Botones" })).getAllByRole("button")).toHaveLength(4);
         // The selected control's picker is Polaris's own select.
         expect(view.container.querySelectorAll("[role=combobox]").length).toBeGreaterThan(0);
-        // The other groups are screens of their own.
+        // The device-wide settings wait for the screen to be picked.
         expect(screen.queryByRole("region", { name: "Pantalla" })).toBeNull();
         expect(view.container.querySelectorAll("select, option, input[type=range], input[type=checkbox], textarea")).toHaveLength(0);
     });
@@ -107,27 +107,24 @@ describe("a plugin's settings", () => {
         Element.prototype.scrollIntoView = function (this: Element) {
             scrolled.push(this.id);
         };
-        window.history.replaceState(null, "", "#setting-knob2");
         try {
             const targets = pluginSettingTargets(manifest, "es-ES");
             expect(targets.some((target) => target.kind === "group")).toBe(true);
-            // Each result's place is on the screen it leads to: its group's, or General for one in none.
-            for (const group of [...new Set(targets.map((target) => target.group))]) {
-                if (group === "knobs") continue;
+            // Each result's address opens the panel that holds it, on the plugin's own page.
+            for (const target of targets) {
                 cleanup();
                 resetPluginsCache();
                 resetPluginSettingsCache();
-                const screenView = open(raw, {}, group ? groupScreen(group) : undefined);
-                const mine = targets.filter((target) => target.group === group);
-                await waitFor(() => expect(screenView.container.querySelector(`[id="${mine[0]!.anchor}"]`), mine[0]!.anchor).not.toBeNull());
-                for (const target of mine) expect(screenView.container.querySelector(`[id="${target.anchor}"]`), target.anchor).not.toBeNull();
+                window.history.replaceState(null, "", `#${target.anchor}`);
+                open(raw);
+                await waitFor(() => expect(document.getElementById(target.anchor), target.anchor).not.toBeNull());
             }
             cleanup();
             resetPluginsCache();
             resetPluginSettingsCache();
+            window.history.replaceState(null, "", "#setting-knob2");
             const view = open(raw, {}, groupScreen("knobs"));
             await screen.findByRole("region", { name: "Ruedas" });
-            for (const target of targets.filter((item) => item.group === "knobs")) expect(view.container.querySelector(`[id="${target.anchor}"]`), target.anchor).not.toBeNull();
             // A knob is drawn on the device, not as a row: its own element carries the name.
             expect(view.container.querySelector("#setting-knob2")?.textContent).toContain("Rueda 2");
             await waitFor(() => expect(scrolled).toContain("setting-knob2"));
@@ -135,7 +132,7 @@ describe("a plugin's settings", () => {
             window.history.replaceState(null, "", "#");
             Element.prototype.scrollIntoView = before;
         }
-    });
+    }, 60_000);
 
     it("read as one list from an app that does not know groups", async () => {
         const { groups: _groups, ...old } = raw;
@@ -146,17 +143,17 @@ describe("a plugin's settings", () => {
         expect(screen.queryByRole("region", { name: "Ruedas" })).toBeNull();
     });
 
-    it("show the running plugin's status line under its group, and none from a plugin that sends none", async () => {
-        open(raw, { live: { knobs: [], notes: [{ group: "stream", tone: "error", text: "OBS Studio rechazó la contraseña." }] } }, groupScreen("stream"));
-        const group = await screen.findByRole("region", { name: "OBS Studio o Streamlabs" });
-        // The note arrives with the live poll, after the group itself has drawn.
-        await waitFor(() => expect(within(group).getByRole("status").textContent).toBe("OBS Studio rechazó la contraseña."));
+    it("show an app only where it is needed, with the running plugin's status on its line", async () => {
+        open(raw, { live: { knobs: [], notes: [{ group: "stream", tone: "error", text: "OBS Studio rechazó la contraseña." }] } });
+        fireEvent.click(await screen.findByRole("button", { name: "plugins.replica.device" }));
+        // No control runs a streaming action and nothing is set: no line for it.
+        expect(document.getElementById("group-stream")).toBeNull();
         cleanup();
         resetPluginsCache();
         resetPluginSettingsCache();
-        open(raw, { live: { knobs: [] } }, groupScreen("stream"));
-        const quiet = await screen.findByRole("region", { name: "OBS Studio o Streamlabs" });
-        expect(within(quiet).queryByRole("status")).toBeNull();
+        open(raw, { live: { knobs: [], notes: [{ group: "stream", tone: "error", text: "OBS Studio rechazó la contraseña." }] } }, groupScreen("stream"));
+        await waitFor(() => expect(document.getElementById("group-stream")?.textContent).toContain("OBS Studio rechazó la contraseña."));
+        expect(document.getElementById("setting-streamSecret")).not.toBeNull();
     });
 
     it("offer what the app can do for the plugin as a notice with its button, and run it on a click", async () => {

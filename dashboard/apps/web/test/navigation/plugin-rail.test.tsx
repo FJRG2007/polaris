@@ -84,31 +84,19 @@ function hrefs(): string[] {
 }
 
 describe("a device plugin's rail", () => {
-    it("holds one screen per group of the manifest, and the common ones, from the manifest alone", () => {
+    it("lists no screen per group for a plugin drawn as a device: it is all on the Device screen", () => {
         const sub = nav.pluginSubapp(
             manifest.id,
             pluginNavOf(manifest, installed, ALL_OFFERS, "es-ES")
         );
-        const groups = (manifest.groups ?? []).map((group) => group.key);
-        expect(groups).toHaveLength(8);
-        expect(
-            sub.sections
-                .filter((section) => section.group === "Device")
-                .map((section) => section.href)
-        ).toEqual(groups.map((key) => `${BASE}/settings/${key}`));
-        // Named by the plugin, in the reader's language.
-        expect(
-            sub.sections.find((section) => section.href === `${BASE}/settings/knobs`)?.label
-        ).toBe("Ruedas");
-        expect(
-            sub.sections.filter((section) => !section.group).map((section) => section.href)
-        ).toEqual([
+        expect(sub.sections.map((section) => section.href)).toEqual([
             BASE,
             `${BASE}/profiles`,
             `${BASE}/actions`,
             `${BASE}/official`,
             `${BASE}/details`
         ]);
+        expect(sub.sections[0]!.label).toBe("Device");
         expect(sub.parent.href).toBe("/account/plugins");
     });
 
@@ -180,7 +168,7 @@ describe("a device plugin's rail", () => {
             expect.arrayContaining(["/account/plugins", BASE, `${BASE}/details`])
         );
         expect(hrefs().filter((href) => account.includes(href))).toEqual([]);
-        // After: the plugin's own groups too, each its own address.
+        // After: the plugin's own screens, each its own address.
         view.rerender(
             rail(
                 <SeedPluginNav
@@ -189,39 +177,8 @@ describe("a device plugin's rail", () => {
                 />
             )
         );
-        expect(hrefs()).toEqual(
-            expect.arrayContaining([
-                `${BASE}/settings/knobs`,
-                `${BASE}/settings/stream`,
-                `${BASE}/profiles`
-            ])
-        );
+        expect(hrefs()).toEqual(expect.arrayContaining([BASE, `${BASE}/profiles`]));
+        expect(hrefs()).not.toContain(`${BASE}/settings/knobs`);
         expect(hrefs().filter((href) => account.includes(href))).toEqual([]);
-        expect(screen.getByRole("link", { name: "Ruedas" }).getAttribute("href")).toBe(
-            `${BASE}/settings/knobs`
-        );
-    });
-
-    it("marks the group screen that is open, not General", () => {
-        pathname = `${BASE}/settings/stream`;
-        render(
-            rail(
-                <SeedPluginNav
-                    id={manifest.id}
-                    nav={pluginNavOf(manifest, installed, ALL_OFFERS, "es-ES")}
-                />
-            )
-        );
-        expect(
-            screen
-                .getByRole("link", { name: "OBS Studio o Streamlabs" })
-                .getAttribute("aria-current")
-        ).toBe("page");
-        expect(
-            screen
-                .getAllByRole("link")
-                .find((link) => link.getAttribute("href") === BASE)
-                ?.getAttribute("aria-current")
-        ).not.toBe("page");
     });
 });

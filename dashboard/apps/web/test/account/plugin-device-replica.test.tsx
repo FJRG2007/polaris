@@ -369,7 +369,7 @@ describe("the device replica", () => {
         const setSetting = app();
         open(setSetting, live, { "@pages": 2 });
         expect(await screen.findByText(/plugins.replica.page/)).toBeTruthy();
-        const buttons = screen.getByRole("region", { name: "Botones iluminados" });
+        const buttons = screen.getByRole("region", { name: "Botones" });
         const library = screen.getByRole("complementary", { name: "plugins.replica.library" });
         dragOnto(
             within(library).getByRole("button", { name: "plugins.action.camera" }),
@@ -408,10 +408,10 @@ describe("the device replica", () => {
     it("draws the whole device on General, with a button's press and hold edited together", async () => {
         const setSetting = app();
         const view = open(setSetting, null, {}, { kind: "general" });
-        await screen.findByRole("region", { name: "Botones iluminados" });
+        await screen.findByRole("region", { name: "Botones" });
         // Four keys, not eight: holding a button is part of that button.
         expect(
-            within(screen.getByRole("region", { name: "Botones iluminados" })).getAllByRole(
+            within(screen.getByRole("region", { name: "Botones" })).getAllByRole(
                 "button"
             )
         ).toHaveLength(4);
@@ -532,7 +532,7 @@ describe("a control that runs a list of actions", () => {
     it("adds from the list to what the selected control runs, and offers to use only that one", async () => {
         const setSetting = app();
         const view = open(setSetting, null, {}, { kind: "general" });
-        await screen.findByRole("region", { name: "Botones iluminados" });
+        await screen.findByRole("region", { name: "Botones" });
         fireEvent.click(view.container.querySelector("#setting-button1")!);
         const shelf = screen.getByRole("complementary", { name: "plugins.replica.library" });
         fireEvent.click(within(shelf).getByRole("button", { name: "plugins.action.camera" }));
@@ -557,7 +557,7 @@ describe("a control that runs a list of actions", () => {
         const setSetting = app();
         const list = [{ action: "call.mic" }, { action: "call.share" }];
         const view = open(setSetting, null, { button1: list }, { kind: "general" });
-        await screen.findByRole("region", { name: "Botones iluminados" });
+        await screen.findByRole("region", { name: "Botones" });
         const shelf = screen.getByRole("complementary", { name: "plugins.replica.library" });
         const hold = within(shelf).getByRole("button", {
             name: "Mantener para silenciar la rueda 1"
@@ -588,7 +588,7 @@ describe("a control that runs a list of actions", () => {
         const setSetting = app();
         const list = [{ action: "call.mic" }, { action: "call.share" }];
         const view = open(setSetting, null, { button1: list }, { kind: "general" });
-        await screen.findByRole("region", { name: "Botones iluminados" });
+        await screen.findByRole("region", { name: "Botones" });
         fireEvent.click(view.container.querySelector("#setting-button1")!);
         const shelf = screen.getByRole("complementary", { name: "plugins.replica.library" });
         fireEvent.click(
@@ -612,7 +612,7 @@ describe("a control that runs a list of actions", () => {
         const setSetting = app();
         const list = [{ action: "call.mic" }, { action: "call.camera" }, { action: "call.share" }];
         const view = open(setSetting, null, { button1: list }, { kind: "general" });
-        await screen.findByRole("region", { name: "Botones iluminados" });
+        await screen.findByRole("region", { name: "Botones" });
         fireEvent.click(view.container.querySelector("#setting-button1")!);
 
         fireEvent.click(await screen.findByRole("button", { name: "plugins.steps.down(1)" }));
@@ -649,7 +649,7 @@ describe("a control that runs a list of actions", () => {
         const setSetting = app();
         const list = [{ action: "call.mic" }, { action: "call.camera" }];
         const view = open(setSetting, null, { button1: list }, { kind: "general" });
-        await screen.findByRole("region", { name: "Botones iluminados" });
+        await screen.findByRole("region", { name: "Botones" });
         fireEvent.click(view.container.querySelector("#setting-button1")!);
         const rows = (await screen.findAllByRole("listitem")).filter((item) =>
             item.querySelector(":scope > span[draggable=true]")
@@ -662,5 +662,19 @@ describe("a control that runs a list of actions", () => {
                 { action: "call.mic" }
             ])
         );
+    });
+});
+
+describe("the apps a device reaches", () => {
+    it("are named only where an assigned action needs one, with the setup in a dialog", async () => {
+        open(async () => ({}), null, { button1: "device:stream.record" }, { kind: "general" });
+        await screen.findByRole("region", { name: "Botones" });
+        // Selected control is knob 1, which runs no streaming action.
+        expect(document.getElementById("group-stream")).toBeNull();
+        fireEvent.click(document.getElementById("setting-button1")!);
+        const row = await waitFor(() => document.getElementById("group-stream") ?? Promise.reject(new Error("no row")));
+        expect(document.getElementById("setting-streamSecret")).toBeNull();
+        fireEvent.click(within(row).getByRole("button", { name: "plugins.apps.connect" }));
+        await waitFor(() => expect(document.getElementById("setting-streamSecret")).not.toBeNull());
     });
 });

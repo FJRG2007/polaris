@@ -165,6 +165,20 @@ export interface DeviceActionOption {
     readonly hint: string;
 }
 
+const NO_CUSTOM: DeviceActionsView["actions"] = [];
+
+/** The person's custom actions as last read, empty before. */
+export function useCustomActions(): DeviceActionsView["actions"] {
+    return useSyncExternalStore(
+        (listener) => {
+            listeners.add(listener);
+            return () => listeners.delete(listener);
+        },
+        () => view?.actions ?? NO_CUSTOM,
+        () => NO_CUSTOM
+    );
+}
+
 /** The plugin's own actions, then the custom actions and launcher entries an `action` setting can pick, as select options. */
 export function useDeviceActionOptions(): DeviceActionOption[] {
     const t = useTranslations("account");

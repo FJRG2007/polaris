@@ -19,6 +19,7 @@
  * and Up and Down move between them; Enter picks; Escape closes.
  */
 
+import { useAsyncOptions, type AsyncLoad } from "../lib/use-async-options";
 import { cn } from "../lib/cn";
 import { useWide } from "./blocks";
 import { Input } from "../components/input";
@@ -64,6 +65,15 @@ export interface AddTargets {
     readonly groups: readonly AddGroup[];
     /** The blocks that apply to one target, ready to be made with it chosen. */
     readonly itemsFor: (target: string) => readonly AddItem[];
+    /** For targets too many to hand over: the groups carry no items, and the
+     *  dialog reads a group's - or, searching, every group's - a page at a
+     *  time. A null group is all of them. */
+    readonly paged?: {
+        readonly cacheKey: string;
+        readonly load: (
+            request: Parameters<AsyncLoad<AddItem>>[0] & { readonly group: string | null }
+        ) => ReturnType<AsyncLoad<AddItem>>;
+    };
 }
 
 export interface AddStrings {
@@ -85,6 +95,17 @@ type Tab = "target" | "type" | "blocks";
 
 /** How many search results are listed before "and N more". */
 const SEARCH_LIMIT = 40;
+/** How close to the end of the list the next page is asked for, in pixels. */
+const SCROLL_AHEAD = 240;
+
+/** A row standing for targets still on their way. */
+function Waiting() {
+    return (
+        <li aria-hidden className="px-2.5 py-1.5">
+            <div className="h-6 animate-pulse rounded bg-muted" />
+        </li>
+    );
+}
 
 /** Whether every word of `term` is in the item's words, ignoring case and accents. */
 export function matchesSearch(term: string, ...texts: (string | undefined)[]): boolean {
@@ -218,6 +239,24 @@ export function AddBlockDialog({
         onClose();
     };
 
+    const paged = targets?.paged;
+    const groupId = tab === "target" ? (chosen?.id ?? null) : null;
+    const listed = useAsyncOptions<AddItem>({
+        load: (request) => paged!.load({ ...request, group: groupId }),
+        cacheKey: `${paged?.cacheKey}:${groupId}`,
+        open: open && Boolean(paged) && groupId !== null && !term.trim(),
+        query: ""
+    });
+    const searched = useAsyncOptions<AddItem>({
+        load: (request) => paged!.load({ ...request, group: null }),
+        cacheKey: `${paged?.cacheKey}:search`,
+        open: open && Boolean(paged) && Boolean(term.trim()),
+        query: term.trim()
+    });
+    // A target picked from either list is named in its heading after the list is gone.
+    const seen = useRef(new Map<string, AddItem>());
+    for (const item of [...listed.items, ...searched.items]) seen.current.set(item.value, item);
+
     /** Everything the search matches, across every tab, at most `SEARCH_LIMIT`. */
     const found = useMemo(() => {
         if (!term.trim()) return null;
@@ -247,9 +286,19 @@ export function AddBlockDialog({
                             setTerm("");
                         }
                     });
+        for (const item of searched.items)
+            hits.push({
+                key: `target:${item.value}`,
+                item,
+                run: () => {
+                    setTab("target");
+                    setTarget(item.value);
+                    setTerm("");
+                }
+            });
         return hits;
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [term, groups, blocks, targets]);
+    }, [term, groups, blocks, targets, searched.items]);
 
     /** The target whose blocks are listed, once one is chosen. */
     const chosenTarget = tab === "target" ? target : null;
@@ -268,6 +317,7 @@ export function AddBlockDialog({
 
     const rightItems = (): ReactNode => {
         if (found) {
+            if (found.length === 0 && searched.pending && paged) return <Waiting />;
             if (found.length === 0)
                 return (
                     <li className="px-2.5 py-6 text-center text-sm text-muted-foreground">
@@ -276,10 +326,10 @@ export function AddBlockDialog({
                 );
             return (
                 <>
-                    {found.slice(0, SEARCH_LIMIT).map((hit) => (
+                    {found.slice(0, SEARCH_LIMIT + searched.items.length).map((hit) => (
                         <Option key={hit.key} item={hit.item} onPick={hit.run} />
                     ))}
-                    {found.length > SEARCH_LIMIT && (
+                    {!paged && found.length > SEARCH_LIMIT && (
                         <li className="px-2.5 py-2 text-xs text-muted-foreground">
                             {strings.more(found.length - SEARCH_LIMIT)}
                         </li>
@@ -294,7 +344,7 @@ export function AddBlockDialog({
         if (tab === "target") {
             if (chosenTarget) return targetItems(chosenTarget);
             if (!chosen) return null;
-            return chosen.items.map((item) => (
+            const rows = (paged ? listed.items : chosen.items).map((item) => (
                 <Option
                     key={item.value}
                     item={item}
@@ -304,6 +354,8 @@ export function AddBlockDialog({
                     onPick={() => setTarget(item.value)}
                 />
             ));
+            const waiting = paged && (listed.loading || listed.loadingMore);
+            return waiting ? [...rows, <Waiting key="waiting" />] : rows;
         }
         return (chosen?.items ?? []).map((item) => (
             <Option key={item.value} item={item} onPick={() => pick(item.value)} />
@@ -311,9 +363,9 @@ export function AddBlockDialog({
     };
     const targetItems = (target: string): ReactNode => {
         const items = targets?.itemsFor(target) ?? [];
-        const named = targets?.groups
-            .flatMap((each) => each.items)
-            .find((item) => item.value === target);
+        const named =
+            seen.current.get(target) ??
+            targets?.groups.flatMap((each) => each.items).find((item) => item.value === target);
         const heading = named && (
             <li
                 className="truncate px-2.5 pb-1 pt-2 text-xs font-medium text-muted-foreground"
@@ -510,6 +562,14 @@ export function AddBlockDialog({
                         <ul
                             ref={resultsRef}
                             onKeyDown={onListKey}
+                            onScroll={(event) => {
+                                const list = event.currentTarget;
+                                const left =
+                                    list.scrollHeight - list.scrollTop - list.clientHeight;
+                                if (left > SCROLL_AHEAD) return;
+                                const active = found ? searched : listed;
+                                if (active.hasMore) active.loadMore();
+                            }}
                             aria-label={found ? strings.search : (chosen?.label ?? tabLabel[tab])}
                             className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-1.5"
                         >

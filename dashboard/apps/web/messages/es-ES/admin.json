@@ -4868,7 +4868,11 @@
         "all": "Sin límite",
         "some": "Solo elegidos",
         "none": "Nada elegido: aquí no accede a nada.",
-        "search": "Añadir un sitio...",
+        "search": {
+            "deploy": "Añadir proyecto...",
+            "analytics": "Añadir un sitio...",
+            "notes": "Añadir un cuaderno..."
+        },
         "noMatch": "Sin resultados.",
         "gone": "Ya no existe",
         "remove": "Quitar {name}",
@@ -4877,13 +4881,24 @@
         "failed": "No ha funcionado. Reintenta.",
         "modeLabel": "Límite de {app}",
         "apps": {
-            "analytics": "Analytics"
+            "deploy": "Deploy",
+            "analytics": "Analytics",
+            "notes": "Notas"
         },
         "features": {
-            "view": "Ver",
-            "export": "Exportar",
-            "edit": "Editar",
-            "manage": "Compartir y borrar"
+            "deploy": { "view": "Ver", "export": "Registros y descargas", "edit": "Desplegar y ajustar", "manage": "Ajustes, miembros, borrar" },
+            "analytics": {
+                "view": "Ver",
+                "export": "Exportar",
+                "edit": "Editar y vaciar datos",
+                "manage": "Compartir y quitar"
+            },
+            "notes": {
+                "view": "Ver",
+                "export": "Exportar",
+                "edit": "Escribir y borrar notas",
+                "manage": "Compartir y gestionar"
+            }
         }
     }
 }

@@ -3197,7 +3197,7 @@
             },
             "closeVendorApp": {
                 "label": "Cerrar {app}",
-                "detail": "{app} está abierto y cambia el volumen de las apps, deshaciendo las ruedas.",
+                "detail": "{app} está abierto y deshace el volumen de las ruedas.",
                 "title": "¿Cerrar {app}?",
                 "body": "{app} no hace falta mientras Polaris controla el {device}, y sigue poniendo a las apps el volumen que guardó. Polaris lo cierra ahora.",
                 "confirm": "Cerrarlo",
@@ -3333,7 +3333,7 @@
             "find": "Buscar una acción",
             "volume": "Volumen",
             "call": "En llamada",
-            "device": "En el aparato",
+            "device": "Ajustes",
             "more": "Más acciones",
             "noMatch": "Ninguna acción coincide.",
             "press": "Pulsar",
@@ -3373,7 +3373,13 @@
                 "full": "La lista está llena. Quita un programa antes.",
                 "typed": "Añadir por nombre",
                 "sources": "Solo se listan los programas abiertos y los guardados."
-            }
+            },
+            "about": {
+                "knob": "Gírala para cambiar un volumen. Púlsala para una acción.",
+                "button": "Púlsalo o mantenlo para una acción.",
+                "device": "La pantalla y lo común a todos los controles."
+            },
+            "allKnobs": "En común"
         },
         "look": {
             "choose": "Elegir imagen",
@@ -3441,12 +3447,12 @@
         },
         "discord": {
             "title": "Discord",
-            "modeDirect": "Conectado como {user}: los botones van directos a Discord",
-            "modeAuthorizing": "Aprueba Polaris en la ventana que abrió Discord",
-            "modeKeys": "Sin conectar: silenciar y ensordecer pulsan atajos",
+            "modeDirect": "conectado como {user}",
+            "modeAuthorizing": "aprueba Polaris en Discord",
+            "modeKeys": "sin conectar",
             "application": "Aplicación {id}",
             "disconnect": "Desconectar",
-            "why": "Discord solo deja controlar la voz a tu propia aplicación, así que creas una vez. Lleva un minuto.",
+            "why": "Sin esto, silenciar y ensordecer pulsan atajos de teclado. Discord solo permite tu propia aplicación: créala una vez.",
             "step1": "Abre el portal de desarrolladores y elige New Application:",
             "portal": "Portal de Discord",
             "step2": "Llámala, por ejemplo",
@@ -3470,7 +3476,8 @@
                 "offline": "No se pudo llegar a Discord para entrar. Revisa la conexión.",
                 "unsafe-storage": "Este equipo no tiene un lugar seguro para el secreto.",
                 "failed": "Discord no se conectó. Vuelve a probar."
-            }
+            },
+            "manage": "Gestionar"
         },
         "section": {
             "general": "General",
@@ -3495,6 +3502,12 @@
                 "system": "Sistema",
                 "missing": "Ausente"
             }
+        },
+        "apps": {
+            "set": "listo",
+            "notSet": "sin datos",
+            "connect": "Conectar",
+            "manage": "Ajustes"
         }
     }
 }

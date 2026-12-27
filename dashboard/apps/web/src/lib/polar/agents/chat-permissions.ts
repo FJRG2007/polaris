@@ -75,6 +75,11 @@ export function withAgentRules<T extends ToolSet>(tools: T, rules: PermissionRul
     return out as T;
 }
 
+/** Whether an agent's own rules let a call through without a card. */
+export function agentAllows(name: string, input: unknown, rules: PermissionRuleset): boolean {
+    return matchingRule(name, callResource(input), rules)?.effect === "allow";
+}
+
 /** The approval rules of a turn under an agent's rules, for every tool named.
  *  A tool in `askEveryTime` is never allowed by a rule: an `allow` falls back
  *  to the tool's own approval, which asks. */

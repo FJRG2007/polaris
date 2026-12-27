@@ -49,7 +49,7 @@ export const StepSelectionContext = createContext<StepSelection>({
 
 export type StepTab = "input" | "settings" | "output";
 
-/** One side of a step's data, or the reason there is none. */
+/** One side of a step's data, or that the step was not reached. */
 export function StepData({
     step,
     side,
@@ -73,11 +73,7 @@ export function StepData({
                 <JsonView className="max-h-96" label={label} value={JSON.stringify(value)} />
             ) : (
                 <p className="text-xs text-muted-foreground">
-                    {!step
-                        ? side === "input"
-                            ? t("stepPanel.noInput")
-                            : t("stepPanel.noOutput")
-                        : t("stepPanel.notReached")}
+                    {t("stepPanel.notReached")}
                 </p>
             )}
         </div>
@@ -105,23 +101,24 @@ export function PanelTabs({
         { value: "settings" as const, label: t("stepPanel.settings") },
         { value: "output" as const, label: t("stepPanel.output") }
     ];
+    // With no test run there is nothing to show beside the settings.
+    const shown = step ? tab : "settings";
     return (
         <div className="flex min-w-0 flex-col gap-3">
-            <SegmentedControl
-                size="sm"
-                value={tab}
-                onValueChange={setTab}
-                aria-label={title}
-                options={tabs}
-            />
-            {tab === "settings" ? (
-                <div className="min-w-0 space-y-2">
-                    {settings}
-                    <p className="text-xs text-foreground-subtle">{t("stepPanel.pickerHint")}</p>
-                </div>
+            {step ? (
+                <SegmentedControl
+                    size="sm"
+                    value={tab}
+                    onValueChange={setTab}
+                    aria-label={title}
+                    options={tabs}
+                />
+            ) : null}
+            {shown === "settings" ? (
+                <div className="min-w-0 space-y-3">{settings}</div>
             ) : (
                 <>
-                    <StepData step={step} side={tab} label={t(`stepPanel.${tab}`)} />
+                    <StepData step={step} side={shown} label={t(`stepPanel.${shown}`)} />
                     {runId && step ? (
                         <Link
                             href={`/automations/runs/${runId}`}

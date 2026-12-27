@@ -30,6 +30,7 @@ vi.mock("@polaris/db", () => ({
 // Resource grants and organizations answer "nothing here" throughout: this file
 // is about the entries on the project, and the paths behind them have their own.
 vi.mock("@polaris/auth", () => ({
+    scopeFor: async () => null,
     canOn: async () => false,
     grantedResourceIds: async () => ({ ids: [], everyOne: false })
 }));

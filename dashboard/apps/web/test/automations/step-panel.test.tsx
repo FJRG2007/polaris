@@ -73,10 +73,10 @@ describe("a step's panel", () => {
         );
     });
 
-    it("asks for a test when there is none, and says a step was not reached", () => {
+    it("offers only the settings until there is a test, and says a step was not reached", () => {
         const { slot } = open({});
-        fireEvent.click(screen.getByRole("radio", { name: "Output" }));
-        expect(slot.textContent).toContain("Run a test to see what this step gives.");
+        expect(screen.queryByRole("radio")).toBeNull();
+        expect(slot.textContent).toContain("the step's fields");
         cleanup();
         const reached = open({ n1: step({ output: null }) });
         fireEvent.click(screen.getByRole("radio", { name: "Input" }));
@@ -91,7 +91,7 @@ describe("a step's panel", () => {
     });
 
     it("has no Input for a trigger, which starts the run", () => {
-        open({}, "core.manual");
+        open({ n1: step({}) }, "core.manual");
         expect(screen.queryByRole("radio", { name: "Input" })).toBeNull();
         expect(screen.getByRole("radio", { name: "Output" })).toBeTruthy();
     });

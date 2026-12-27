@@ -11,6 +11,10 @@ const NOTE = "0192f0aa-0000-7000-8000-0000000000f1";
 
 const state = vi.hoisted(() => ({ held: "", updated: [] as unknown[] }));
 
+vi.mock("@polaris/auth", async (original) => ({
+    ...(await original<object>()),
+    scopeFor: async () => null
+}));
 vi.mock("@polaris/db", () => ({
     prisma: {
         note: {

@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Connect Discord, on the page of a plugin with Discord buttons: the guide to
+ * Connect Discord, where a control runs a Discord action: the guide to
  * making a Discord application of your own (Discord grants its voice controls
  * only to an application's owner and testers), the fields for its client id
  * and secret, and which way the buttons run now - Discord directly, or the
@@ -16,6 +16,7 @@ import { useEffect, useState } from "react";
 import { Copy, ExternalLink } from "lucide-react";
 import { Button, cn, Input, settingType } from "@polaris/ui";
 import type { PluginsBridge } from "@/lib/device-plugins-client";
+import { IntegrationRow } from "./plugin-integrations";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { writeClipboardText } from "@polaris/ui/clipboard";
 
@@ -41,10 +42,15 @@ function readStatus(answer: unknown): Status | null {
     return state === "off" || state === "waiting" || state === "authorizing" || state === "connected" ? (value as Status) : null;
 }
 
-export function DiscordConnection({ bridge }: { bridge: PluginsBridge }) {
+/** The last status read, so the line draws at once on the next panel that shows it. */
+let lastStatus: Status | null = null;
+
+/** Nothing is drawn unless an assigned action needs Discord (`used`) or it is already connected. */
+export function DiscordConnection({ bridge, used }: { bridge: PluginsBridge; used: boolean }) {
     const t = useTranslations("account");
     const say = (key: string, values?: Record<string, string>) => (t as unknown as Say)(`plugins.discord.${key}`, values);
-    const [status, setStatus] = useState<Status | null>(null);
+    const [status, setStatus] = useState<Status | null>(lastStatus);
+    useEffect(() => void (lastStatus = status), [status]);
     const [clientId, setClientId] = useState("");
     const [secret, setSecret] = useState("");
     const [busy, setBusy] = useState(false);
@@ -60,7 +66,7 @@ export function DiscordConnection({ bridge }: { bridge: PluginsBridge }) {
         };
     }, [bridge]);
 
-    if (!bridge.discord) return null;
+    if (!bridge.discord || (!used && status?.state !== "connected")) return null;
     const id = clientId.trim();
     const key = secret.trim();
     const idError = id && !ID.test(id) ? say("idInvalid") : null;
@@ -94,16 +100,14 @@ export function DiscordConnection({ bridge }: { bridge: PluginsBridge }) {
     };
     const reason = status?.state === "waiting" && status.reason && REASONS.has(status.reason) ? say(`reason.${status.reason}`) : null;
 
+    const connected = status?.state === "connected";
     return (
-        <section aria-labelledby="discord-connection" className="flex min-w-0 flex-col gap-3 rounded-lg border border-border p-4">
-            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-                <h3 id="discord-connection" className={cn(settingType.title, "min-w-0")}>
-                    {say("title")}
-                </h3>
-                <span className={cn(settingType.hint, "min-w-0")} role="status">
-                    {status?.state === "connected" ? say("modeDirect", { user: status.user ?? "" }) : status?.state === "authorizing" ? say("modeAuthorizing") : say("modeKeys")}
-                </span>
-            </div>
+        <IntegrationRow
+            name={say("title")}
+            status={connected ? say("modeDirect", { user: status.user ?? "" }) : status?.state === "authorizing" ? say("modeAuthorizing") : say("modeKeys")}
+            action={connected ? say("manage") : say("connect")}
+            onClose={() => setSecret("")}
+        >
             {reason ? <p className={settingType.error}>{reason}</p> : null}
             {status?.state === "connected" || status?.state === "waiting" || status?.state === "authorizing" ? (
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -155,7 +159,7 @@ export function DiscordConnection({ bridge }: { bridge: PluginsBridge }) {
                     </div>
                 </>
             ) : null}
-        </section>
+        </IntegrationRow>
     );
 }
 

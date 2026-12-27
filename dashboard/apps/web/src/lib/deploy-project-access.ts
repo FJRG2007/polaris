@@ -20,7 +20,7 @@
 
 import { prisma } from "@polaris/db";
 import { requireOrgPermission, type OrgActor } from "@/lib/orgs/org-service";
-import { canOn, grantedResourceIds } from "@polaris/auth";
+import { canOn, grantedResourceIds, scopeFor } from "@polaris/auth";
 import {
     memberOrgIds,
     orgCan,
@@ -34,6 +34,7 @@ import {
     parseEnvironmentScope,
     projectRoleFor,
     expandProjectCapabilities,
+    limitedProjectCapabilities,
     PROJECT_ROLE_CAPABILITIES,
     ALL_PROJECT_CAPABILITIES,
     type ProjectCapability,
@@ -58,6 +59,42 @@ export interface ProjectAccess {
     readonly capabilities: readonly ProjectCapability[];
     /** The environments this access is limited to, or null for every one. */
     readonly environmentIds: readonly string[] | null;
+    /** False when an access limit holds this account on the project without
+     *  "export": it may not take everything out at once. */
+    readonly mayExport?: boolean;
+}
+
+export type LimitFeature = "view" | "export" | "edit" | "manage";
+
+/**
+ * The projects this account is limited to, or null when it has no limit. A
+ * limit replaces every other way into a project: what it lists is reached with
+ * exactly its features, and nothing else is. Administrators are never limited.
+ */
+export function deployLimit(userId: string) {
+    return scopeFor(userId, "deploy");
+}
+
+/** The ids a limit lists with `feature`, or null when the account has none. */
+export async function limitedProjectIds(
+    userId: string,
+    feature: LimitFeature = "view"
+): Promise<string[] | null> {
+    const limit = await deployLimit(userId);
+    if (!limit) return null;
+    return [...limit].filter(([, features]) => features.has(feature)).map(([id]) => id);
+}
+
+/** True unless a limit holds this account without `feature` on one of these
+ *  projects. For what a role alone decides, such as deleting a project. */
+export async function limitAllows(
+    userId: string,
+    projectIds: string | readonly string[],
+    feature: LimitFeature
+): Promise<boolean> {
+    const limit = await deployLimit(userId);
+    if (!limit) return true;
+    return [projectIds].flat().every((id) => limit.get(id)?.has(feature) === true);
 }
 
 /** True when the access carries this capability. */
@@ -146,14 +183,45 @@ async function entriesFor(
 }
 
 /**
- * The user's standing on a project, or null when they have none. Reading an
- * `internal` project is deliberately the weakest access there is - the viewer
- * set - so opening a project up never quietly hands out the ability to change it.
+ * The user's standing on a project, or null when they have none: what their
+ * access limit leaves them when they have one, and what their ownership, roster
+ * and shares give them otherwise.
  */
 export async function projectAccess(
     projectId: string,
     userId: string
 ): Promise<ProjectAccess | null> {
+    const limit = await deployLimit(userId);
+    if (!limit) return heldAccess(projectId, userId);
+    const features = limit.get(projectId);
+    if (!features) return null;
+    const project = await prisma.project.findUnique({
+        where: { id: projectId },
+        select: { id: true, ownerId: true, orgId: true }
+    });
+    if (!project) return null;
+    // An entry that names environments still narrows: a limit is a ceiling.
+    const held = await heldAccess(projectId, userId);
+    const capabilities = limitedProjectCapabilities(features);
+    const isOwner = project.ownerId === userId && features.has("manage");
+    return {
+        projectId: project.id,
+        ownerId: project.ownerId,
+        orgId: project.orgId,
+        role: isOwner ? "owner" : (projectRoleFor(capabilities) ?? "custom"),
+        isOwner,
+        capabilities,
+        environmentIds: held?.environmentIds ?? null,
+        mayExport: features.has("export")
+    };
+}
+
+/**
+ * What the roles, rosters and shares say, before any limit. Reading an
+ * `internal` project is deliberately the weakest access there is - the viewer
+ * set - so opening a project up never quietly hands out the ability to change it.
+ */
+async function heldAccess(projectId: string, userId: string): Promise<ProjectAccess | null> {
     const project = await prisma.project.findUnique({
         where: { id: projectId },
         select: { id: true, ownerId: true, orgId: true, visibility: true }
@@ -361,6 +429,8 @@ export async function requireEnvScopeAccess(
  * rows `projectAccess` cannot load, such as what sits in the recycle bin.
  */
 export async function managedProjectWhere(userId: string) {
+    const limited = await limitedProjectIds(userId, "manage");
+    if (limited) return { id: { in: limited } };
     const runs = await orgIdsWhere({ id: userId, isAdmin: false }, "deploy.manage");
     return { OR: [{ ownerId: userId }, ...(runs.length > 0 ? [{ orgId: { in: runs } }] : [])] };
 }
@@ -368,6 +438,15 @@ export async function managedProjectWhere(userId: string) {
 /** Ids of every project the user may at least read. Used to widen the Deploy
  *  landing beyond what they own without loading each project to check. */
 export async function visibleProjectIds(userId: string): Promise<string[]> {
+    const limited = await limitedProjectIds(userId);
+    if (limited) {
+        const listed = await prisma.project.findMany({
+            where: { id: { in: limited } },
+            select: { id: true },
+            orderBy: { createdAt: "asc" }
+        });
+        return listed.map((row) => row.id);
+    }
     const [belongsTo, runs, granted, entries] = await Promise.all([
         memberOrgIds(userId),
         orgIdsWhere({ id: userId, isAdmin: false }, "deploy.manage"),
@@ -403,6 +482,8 @@ export async function visibleProjectIds(userId: string): Promise<string[]> {
  * refuses on this, and the projects screen disables Import site on it.
  */
 export async function mayCreateProjectIn(actor: OrgActor, orgId: string | null): Promise<boolean> {
+    // A project made now would be outside a limited account's own list.
+    if (await deployLimit(actor.id)) return false;
     if (!orgId) return true;
     return requireOrgPermission(actor, orgId, "deploy.manage").then(
         () => true,

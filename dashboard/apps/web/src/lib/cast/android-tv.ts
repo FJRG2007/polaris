@@ -348,6 +348,7 @@ export const ANDROID_APPS: ReadonlyArray<{
 const ANDROID_SYSTEM_SCREENS: Readonly<Record<string, string>> = {
     "com.google.android.apps.tv.dreamx": "Screensaver",
     "com.google.android.backdrop": "Screensaver",
+    "com.android.dreams.basic": "Screensaver",
     "com.google.android.apps.tv.launcherx": "Home screen",
     "com.google.android.tvlauncher": "Home screen"
 };

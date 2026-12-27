@@ -19,7 +19,9 @@ import { requirePermission } from "@/lib/session";
 import * as activity from "@/lib/activity/activity";
 import { recordDeployAudit } from "@/lib/deploy-audit";
 import { redeployForEnvScope } from "@/lib/deploy-service";
-import { requireEnvScopeAccess } from "@/lib/deploy-project-access";
+import {
+    requireEnvScopeAccess,
+} from "@/lib/deploy-project-access";
 import { SET_TWICE, variableChangesSchema } from "@/lib/deploy/variable-changes";
 import { variableLinks, type VariableLink } from "@/lib/deploy/variable-links";
 import { environmentReferrers } from "@/lib/deploy/variable-referrers";
@@ -305,6 +307,7 @@ export async function revealEnvScopeAction(
             "variables.read",
             { reveal: true }
         );
+        if (access.mayExport === false) return { error: await reply("common.accessLimit") };
         const rows = await listEnvVars(scope, scopeId, access.ownerId);
         const values: Record<string, string> = {};
         const secrets: string[] = [];

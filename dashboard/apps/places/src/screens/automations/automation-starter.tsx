@@ -10,7 +10,8 @@
 import Link from "next/link";
 import * as actions from "./actions";
 import { Plus, X } from "lucide-react";
-import * as fields from "./flow-fields";
+import { matchesFilter } from "../../lib/automation-device-filters";
+import { DeviceSelect, DevicesProvider, useKnownDevices } from "./device-select";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { usePlacesT } from "../use-places-t";
@@ -20,15 +21,10 @@ import { hostUi } from "@polaris/app-host/client";
 import * as auto from "../../lib/automation-kinds";
 import type { DeviceView } from "../../lib/device-kinds";
 import { startingDraft, type Draft } from "./block-cards";
-import { Button, Input, Select, Skeleton, cn } from "@polaris/ui";
+import { Button, Input, Skeleton, cn } from "@polaris/ui";
 
 const { runAction } = hostUi.runAction;
 const { useDisplayFormat } = hostUi.displayFormat;
-
-/** A device a mirror can keep level: one that is switched on and off. */
-function canMirror(device: DeviceView): boolean {
-    return fields.operable(device) && auto.stepAllowed(device.kind, auto.MIRROR);
-}
 
 export function AutomationStarter({
     template,
@@ -51,10 +47,11 @@ export function AutomationStarter({
     const [pending, setPending] = useState(false);
     // The "keep in sync" template asks for its devices here, so it is made whole
     // in one step instead of a trigger and a step that each name the same devices.
-    const [devices, setDevices] = useState<DeviceView[]>([]);
+    const [context, setContext] = useState<actions.EditorContext | null>(null);
     const [mirrored, setMirrored] = useState<string[]>(["", ""]);
     const [renamed, setRenamed] = useState(false);
     const mirror = template === "mirror";
+    const known = useKnownDevices(context?.placeId ?? "", [], context?.has, setError);
 
     useEffect(() => {
         let cancelled = false;
@@ -69,9 +66,18 @@ export function AutomationStarter({
                 return;
             }
             const context = result.context;
+            let from: DeviceView | undefined;
+            if (deviceId) {
+                const found = await runAction(
+                    () => actions.devicesByIdsAction(context.placeId, [deviceId]),
+                    setError
+                );
+                if (cancelled) return;
+                from = found?.devices?.[0];
+            }
             const next = startingDraft(
                 template,
-                context.devices.find((device) => device.id === deviceId),
+                from,
                 context.placeId,
                 auto.readerZone(format.preferences.timeZone),
                 t,
@@ -84,9 +90,11 @@ export function AutomationStarter({
             );
             setDraft(next);
             setName(next.name);
-            const mirrorable = context.devices.filter(canMirror);
-            setDevices(mirrorable);
-            if (mirrorable.some((device) => device.id === deviceId)) setMirrored([deviceId!, ""]);
+            setContext(context);
+            if (from) {
+                known.remember([from]);
+                if (matchesFilter(from, "mirrorable")) setMirrored([from.id, ""]);
+            }
         })();
         return () => {
             cancelled = true;
@@ -99,25 +107,17 @@ export function AutomationStarter({
     const chosen = mirrored.filter((id) => id !== "");
     const blocked = !draft || trimmed === "" || pending || (mirror && chosen.length < 2);
 
-    const pick = (ids: string[]) => {
+    const pick = (ids: string[], added?: DeviceView) => {
         setMirrored(ids);
         if (renamed) return;
         const names = ids
-            .map((id) => devices.find((device) => device.id === id)?.name)
+            .map((id) => (added?.id === id ? added : known.byId.get(id))?.name)
             .filter((entry): entry is string => Boolean(entry))
             .join(", ");
         if (names)
             setName(t("automations.templates.mirror.name", { names }).slice(0, auto.LIMITS.name));
     };
-    const first = devices.find((device) => device.id === mirrored[0]);
-    /** The devices slot `at` can take: any for the first, then the first's kind. */
-    const optionsFor = (at: number) =>
-        (at === 0 || !first ? devices : fields.setCandidates(devices, first))
-            .filter((device) => device.id === mirrored[at] || !mirrored.includes(device.id))
-            .map((device) => ({
-                value: device.id,
-                label: device.zone ? `${device.name} - ${device.zone}` : device.name
-            }));
+    const first = known.byId.get(mirrored[0] ?? "");
 
     const create = async () => {
         if (blocked || !draft) return;
@@ -187,27 +187,32 @@ export function AutomationStarter({
                         <legend className="mb-1 text-sm">
                             {t("automations.mirror.devices")} *
                         </legend>
-                        {devices.length < 2 ? (
+                        {!context?.has.mirrorable ? (
                             <p className="text-xs text-muted-foreground">
                                 {t("automations.mirror.noDevices")}
                             </p>
                         ) : (
-                            <>
+                            <DevicesProvider value={known}>
                                 {mirrored.map((id, at) => (
                                     <div key={at} className="flex min-w-0 items-center gap-1">
-                                        <Select
+                                        <DeviceSelect
+                                            filter="mirrorable"
+                                            // The first may be any; the rest are of its kind.
+                                            kind={at === 0 ? undefined : first?.kind}
                                             value={id}
+                                            exclude={mirrored.filter((one) => one && one !== id)}
                                             className="min-w-0 flex-1"
                                             placeholder={t("automations.fields.chooseDevice")}
                                             aria-label={t("automations.mirror.device", {
                                                 number: at + 1
                                             })}
-                                            options={optionsFor(at)}
-                                            onValueChange={(next) =>
+                                            missingLabel={t("automations.missingDevice")}
+                                            onPick={(next) =>
                                                 pick(
                                                     mirrored.map((entry, index) =>
-                                                        index === at ? next : entry
-                                                    )
+                                                        index === at ? next.id : entry
+                                                    ),
+                                                    next
                                                 )
                                             }
                                         />
@@ -243,7 +248,7 @@ export function AutomationStarter({
                                         </Button>
                                     </div>
                                 )}
-                            </>
+                            </DevicesProvider>
                         )}
                         <p className="text-xs text-muted-foreground">
                             {t("automations.mirror.hint")}

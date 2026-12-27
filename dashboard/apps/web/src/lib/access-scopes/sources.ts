@@ -87,4 +87,70 @@ const analytics: ScopeSource = {
     }
 };
 
-export const SCOPE_SOURCES: Readonly<Record<ScopableApp, ScopeSource>> = { analytics };
+const NOTEBOOK = {
+    id: true,
+    name: true,
+    ownerId: true,
+    org: { select: { name: true } }
+} as const;
+
+/** Notebooks, each with whose it is: two people can name one the same. */
+async function notebooks(where: {
+    id?: { in: string[] };
+    name?: { contains: string; mode: "insensitive" };
+}): Promise<ScopeResource[]> {
+    const rows = await prisma.noteSpace.findMany({
+        where,
+        orderBy: { name: "asc" },
+        ...(where.id ? {} : { take: PAGE }),
+        select: NOTEBOOK
+    });
+    const owners = await prisma.user.findMany({
+        where: { id: { in: rows.filter((row) => !row.org).map((row) => row.ownerId) } },
+        select: { id: true, name: true, username: true }
+    });
+    const named = new Map(owners.map((user) => [user.id, user.name || user.username]));
+    return rows.map((row) => {
+        const whose = row.org?.name ?? named.get(row.ownerId);
+        return { id: row.id, label: whose ? `${row.name} (${whose})` : row.name };
+    });
+}
+
+const notes: ScopeSource = {
+    search: (query) =>
+        notebooks(query ? { name: { contains: query, mode: "insensitive" } } : {}),
+    labels: (ids) => notebooks({ id: { in: [...ids] } })
+};
+
+/** Deploy projects, each with whose it is: two people can name one the same. */
+async function projects(where: {
+    id?: { in: string[] };
+    name?: { contains: string; mode: "insensitive" };
+}): Promise<ScopeResource[]> {
+    const rows = await prisma.project.findMany({
+        where,
+        orderBy: { name: "asc" },
+        ...(where.id ? {} : { take: PAGE }),
+        select: { id: true, name: true, ownerId: true, org: { select: { name: true } } }
+    });
+    const owners = await prisma.user.findMany({
+        where: { id: { in: rows.filter((row) => !row.org).map((row) => row.ownerId) } },
+        select: { id: true, name: true, username: true }
+    });
+    const named = new Map(owners.map((user) => [user.id, user.name || user.username]));
+    return rows.map((row) => {
+        const whose = row.org?.name ?? named.get(row.ownerId);
+        return { id: row.id, label: whose ? `${row.name} (${whose})` : row.name };
+    });
+}
+
+const deploy: ScopeSource = {
+    search: (query) => projects(query ? { name: { contains: query, mode: "insensitive" } } : {}),
+    labels: (ids) => projects({ id: { in: [...ids] } })
+};
+
+export const SCOPE_SOURCES: Readonly<Record<ScopableApp, ScopeSource>> = {
+    analytics,
+    notes,
+    deploy
+};
