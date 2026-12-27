@@ -35,6 +35,14 @@ const HOME_WORDS = new Set([
     "habitaciones",
     "cuarto",
     "salon",
+    "cocina",
+    "kitchen",
+    "bedroom",
+    "dormitorio",
+    "bathroom",
+    "bano",
+    "living",
+    "lounge",
     "estancia",
     "zone",
     "zona",
@@ -78,6 +86,27 @@ const MAIL_WORDS = new Set([
     "thread",
     "hilo"
 ]);
+
+/**
+ * Words that name an app's things, to the apps whose search answers them. A
+ * query naming any of these is asked of those apps and no others. Words as
+ * much about money or paper ("invoice", "order") name none.
+ */
+const APP_WORDS: readonly (readonly [apps: readonly string[], words: ReadonlySet<string>])[] = (
+    [
+        [["mail"], "mail email correo inbox bandeja gmail newsletter"],
+        [["mail", "chat"], "message mensaje"],
+        [["chat"], "chat conversation conversacion channel canal"],
+        [["tasks"], "task tarea todo pendiente"],
+        [["notes"], "note nota notebook cuaderno"],
+        [["calendar"], "calendar calendario event evento meeting reunion cita appointment agenda"],
+        [["drive"], "file archivo document documento folder carpeta drive pdf photo foto"],
+        [["deploy"], "deploy deployment despliegue service servicio"],
+        [["databases"], "database bbdd postgres mysql redis"],
+        [["watch"], "monitor monitoring uptime monitorizacion"],
+        [["games", "game-servers"], "minecraft game juego"]
+    ] as const
+).map(([apps, words]) => [apps, new Set(words.split(" "))] as const);
 
 /** The device kinds the home app holds, as the concepts of `ENTITY_SYNONYMS`. */
 const DEVICE_CONCEPTS = [
@@ -145,6 +174,19 @@ export function searchIntent(query: string): SearchIntent {
     const sayHome = /\bhomes?\b/.test(core.normalizeSearchText(query));
     if (sayHome || has(HOME_WORDS) || has(DEVICE_WORDS)) return { kinds: HOME_KINDS };
     return NO_INTENT;
+}
+
+/** The apps a query names, empty when it names none. Pure. */
+export function namedApps(query: string): ReadonlySet<string> {
+    const words = core
+        .normalizeSearchText(query)
+        .split(/[^\p{L}\p{N}]+/u)
+        .filter(Boolean)
+        .flatMap(forms);
+    const apps = new Set<string>();
+    for (const [named, vocabulary] of APP_WORDS)
+        if (words.some((word) => vocabulary.has(word))) for (const app of named) apps.add(app);
+    return apps;
 }
 
 /** Whether a hit is what the intent leans toward. */

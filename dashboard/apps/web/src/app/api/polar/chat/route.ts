@@ -76,9 +76,12 @@ import {
     boundedLoad,
     currentViewTool,
     findToolsTool,
+    foundInSteps,
     nextStep,
     usedInMessages
 } from "@/lib/polar/tool-relevance";
+import { trimEarlierResults, withCachedHistory } from "@/lib/polar/history-trim";
+import { namedApps } from "@/lib/mcp/search-intent";
 import { POLAR_REFINES, polarSystemPrompt, refineLine, timeZoneLine } from "@/lib/polar/prompt";
 import { agentSkills, enabledSkills } from "@/lib/polar/skills/store";
 import { listAgents, polarThreadAgent } from "@/lib/polar/agents/store";
@@ -177,7 +180,12 @@ import { withoutEarlierReasoning } from "@/lib/polar/reasoning-replay";
 import { streamTiming } from "@/lib/polar/stream-timing";
 import { streamlessReason } from "@/lib/polar/bedrock-stream";
 import type { BedrockStreamRefusal } from "@/lib/polar/provider-failure";
-import { FINAL_ANSWER_NUDGE, failureIntoAnswer, finalAnswer } from "@/lib/polar/unanswered";
+import {
+    FINAL_ANSWER_NUDGE,
+    failureIntoAnswer,
+    finalAnswer,
+    noAnswerReason
+} from "@/lib/polar/unanswered";
 import {
     FAILURE_PART,
     classifyProviderFailure,
@@ -464,6 +472,13 @@ export async function POST(request: Request): Promise<Response> {
     const building = asksForAutomation(
         firstText([...messages].reverse().find((message) => message.role === "user"))
     );
+    // A follow-up in an automation's chat ("and the lights you did not do") is
+    // still about that automation, whatever its own words are.
+    const automationChat =
+        building ||
+        body.data.context?.record?.kind === "automation" ||
+        !!body.data.context?.route.startsWith("/automations") ||
+        messages.some((m) => m.role === "user" && asksForAutomation(firstText(m)));
     const signals = { ...turnSignals(messages), agentic: true, ...(building && { builds: true }) };
     // The thread stays on the model that answered it (`router/sticky.ts`), and
     // an image sent goes only to a model that reads images.
@@ -797,12 +812,14 @@ export async function POST(request: Request): Promise<Response> {
     const always = [
         READ_CURRENT_VIEW,
         FIND_TOOLS,
-        ...Object.keys(visualTools),
+        // Drawing a chart or a forecast is no part of editing an automation,
+        // and their schemas are thousands of tokens a step.
+        ...(automationChat ? [] : Object.keys(visualTools)),
         // The layout tool only for a question a layout helps; any other finds it.
         ...(wantsLayout(firstText(messages.at(-1))) ? [RENDER_UI_TOOL] : []),
         ...Object.keys(remembers ? memoryTools : {}),
         ...Object.keys(webTools),
-        ...Object.keys(web ? weatherTools : {}),
+        ...Object.keys(web && !automationChat ? weatherTools : {}),
         ...(repoOffered ? Object.keys(repoTools) : []),
         ...(browserOffered ? [BROWSER_TOOL] : []),
         // Skills are listed in the system prompt, so the tool that reads them goes with it.
@@ -821,11 +838,15 @@ export async function POST(request: Request): Promise<Response> {
     );
     // A turn that builds an automation starts with the tools that write one and
     // without the ones that operate the house now (`automation-request.ts`).
+    const latest = firstText([...messages].reverse().find((m) => m.role === "user"));
+    // Searching across apps only when the question names one.
+    const noSearch = building || (automationChat && namedApps(latest).size === 0);
     const activeFor = (found: ReadonlySet<string>) => {
         const loaded = boundedLoad(found, used);
-        if (building) for (const name of AUTOMATION_TOOLS) loaded.add(name);
+        if (automationChat) for (const name of AUTOMATION_TOOLS) loaded.add(name);
         return activeToolNames(catalog, always, loaded).filter(
-            (name) => !(building && (ACTING_TOOLS.has(name) || SEARCH_TOOLS.has(name)))
+            (name) =>
+                !(building && ACTING_TOOLS.has(name)) && !(noSearch && SEARCH_TOOLS.has(name))
         ) as (keyof typeof tools & string)[];
     };
     // A tool that throws is told apart from the provider failing (`tool-failure.ts`).
@@ -906,10 +927,13 @@ export async function POST(request: Request): Promise<Response> {
     // Compressed first when the person turned that on (`quality/summarizer.ts`).
     const modelMessages = await compressForChat(
         user.id,
-        withPairedToolCalls(
-            await convertToModelMessages(
-                withScreenNotes(withoutEarlierReasoning(withoutFailures(sendable))),
-                { tools: subagentTasks.taskToolStandIn() }
+        trimEarlierResults(
+            withPairedToolCalls(
+                await convertToModelMessages(
+                    withScreenNotes(withoutEarlierReasoning(withoutFailures(sendable))),
+                    // Polaris's tools say how their results read to a model.
+                    { tools: { ...toolset.tools, ...subagentTasks.taskToolStandIn() } }
+                )
             )
         ),
         resolved,
@@ -1011,8 +1035,10 @@ export async function POST(request: Request): Promise<Response> {
         activeTools: activeFor(new Set()),
         // A tool find_tools turned up is sent from the next step on, and the
         // last step has to answer.
-        prepareStep: ({ stepNumber, steps }) =>
-            nextStep(stepNumber, STEP_MAX, steps as never, activeFor),
+        prepareStep: ({ stepNumber, steps, messages: sent }) => ({
+            ...nextStep(stepNumber, STEP_MAX, steps as never, activeFor),
+            messages: withCachedHistory(sent)
+        }),
         toolApproval: approvalRules,
         // Without a length the provider reserves the model's whole output
         // window, which an account with little credit cannot cover (`credit.ts`).
@@ -1158,6 +1184,8 @@ export async function POST(request: Request): Promise<Response> {
                 { role: "user", content: FINAL_ANSWER_NUDGE }
             ],
             tools: turnTools,
+            // Every registered schema would be sent otherwise, to call none.
+            activeTools: activeFor(foundInSteps((await result.steps) as never)),
             toolChoice: "none",
             maxOutputTokens: polarOutputTokens(resolved.option),
             reasoning,
@@ -1198,7 +1226,11 @@ export async function POST(request: Request): Promise<Response> {
         generateId,
         execute: ({ writer }) => {
             const answered = answer
-                .pipeThrough(finalAnswer(finalAnswerStep, countFinalStep))
+                .pipeThrough(
+                    finalAnswer(finalAnswerStep, countFinalStep, async () =>
+                        noAnswerReason(await (finalStep ?? result).finishReason)
+                    )
+                )
                 .pipeThrough(failureIntoAnswer());
             // The counter over the composer reads the prompt's budget from here.
             const told =

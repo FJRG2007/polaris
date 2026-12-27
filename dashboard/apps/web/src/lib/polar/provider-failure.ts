@@ -678,6 +678,11 @@ export const storedFailureSchema = z.discriminatedUnion("code", [
     z.object({ code: z.literal("too_many_runs"), max: z.number().int().min(1).max(100) }),
     /** A UserPromptSubmit hook of the person's refused the message (`user-hooks/chat.ts`). */
     z.object({ code: z.literal("hook_blocked"), reason: z.string().max(2_000) }),
+    /** The turn ended with nothing to show, asked twice (`unanswered.ts`). */
+    z.object({
+        code: z.literal("no_answer"),
+        reason: z.enum(["length", "content", "empty", "error"])
+    }),
     subscriptionFailureSchema,
     localFailureSchema
 ]);

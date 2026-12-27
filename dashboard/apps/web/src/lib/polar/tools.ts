@@ -23,7 +23,7 @@
  * Server-only.
  */
 
-import { listTreeOf, SHOWN_NOTE } from "@/lib/polar/tool-results";
+import { listTreeOf, modelView, SHOWN_NOTE } from "@/lib/polar/tool-results";
 import { tool, type ToolSet } from "ai";
 import { mcpTools } from "@/lib/mcp/catalog";
 import { connectInProcess } from "@/lib/mcp/in-process";
@@ -212,6 +212,7 @@ export async function polarTools(
             inputSchema: polarInputSchema(entry.input, (value) =>
                 codeTaskInput(entry.name, value, codeTask)
             ),
+            toModelOutput: ({ output }) => ({ type: "json", value: modelView(output) as never }),
             async execute(written: unknown) {
                 const outcome = await runAs(entry, written);
                 if (outcome.kind === "denied") {

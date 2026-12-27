@@ -442,7 +442,7 @@ const typesTool: McpTool<z.infer<typeof typesInput>> = {
     title: "Automation node types",
     description:
         // i18n-ignore read by the calling model, not shown to a person
-        "The node types an automation can use here: what each does, its output ports, and the JSON shape of its config. Read it before building or changing a graph.",
+        "The node types an automation can use here: what each does and its output ports. Name the ones you will use in `types` to get the JSON shape of their config. Read it before building or changing a graph.",
     input: typesInput,
     category: "development",
     scope: "automations.use",
@@ -458,14 +458,27 @@ const typesTool: McpTool<z.infer<typeof typesInput>> = {
                     ? line.role === "trigger"
                     : line.role !== "trigger"
         );
+        // Every config at once is thousands of tokens, resent on each step
+        // after: they come for the types named.
+        const detailed = input.types.length > 0;
         const text = [
             "Rules: a graph needs a trigger; nothing leads into a trigger; connect steps by their ports; reference earlier output as {{trigger.*}} or {{steps.<nodeId>.*}}.",
             ...wanted.map(
                 (line) =>
-                    `- ${line.type} (${line.role}; ports: ${line.ports.join(", ") || "none"})${line.hint ? ` - ${line.hint}` : ""}\n  config: ${JSON.stringify(line.config)}`
-            )
-        ].join("\n");
-        return { text, structured: { types: wanted } };
+                    `- ${line.type} (${line.role}; ports: ${line.ports.join(", ") || "none"})${line.hint ? ` - ${line.hint}` : ""}${detailed ? `\n  config: ${JSON.stringify(line.config)}` : ""}`
+            ),
+            detailed
+                ? ""
+                : "Call automations_node_types again with `types` set to the ones you will use, to read their config shapes."
+        ]
+            .filter(Boolean)
+            .join("\n");
+        return {
+            text,
+            structured: {
+                types: detailed ? wanted : wanted.map(({ config: _config, ...line }) => line)
+            }
+        };
     }
 };
 

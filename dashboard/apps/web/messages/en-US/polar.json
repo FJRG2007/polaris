@@ -167,6 +167,12 @@
     "errors": {
         "failed": "Polar could not answer. Try again, or pick another model.",
         "unanswered": "Polar stopped without an answer.",
+        "noAnswer": {
+            "length": "Polar ran out of room before writing its answer.",
+            "content": "The model declined to answer this.",
+            "empty": "The model returned nothing, even when asked again.",
+            "error": "Something broke before Polar could answer."
+        },
         "modelGone": "The model this conversation used is no longer offered, so Polar answered with your first available one.",
         "streamless": {
             "permission": "Arrived without streaming: the IAM user or role of this key cannot use bedrock:InvokeModelWithResponseStream.",
@@ -1701,6 +1707,7 @@
         "toggle": "Search the web",
         "searched": "Searched the web",
         "reading": "Reading {site}",
+        "thisPage": "this page",
         "sources": "Sources",
         "calls": "{searches, plural, one {# search} other {# searches}} - {pages, plural, one {# page read} other {# pages read}}",
         "browserMissing": "Polar needs the Polaris extension connected in this browser.",

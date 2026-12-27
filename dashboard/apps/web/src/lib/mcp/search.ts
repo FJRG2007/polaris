@@ -58,7 +58,7 @@
 import * as core from "@polaris/core";
 import type { McpCategory, McpScope } from "./scope-table";
 import { toolScopes, type McpCaller, type McpTool } from "./protocol";
-import { leansTo, searchIntent } from "./search-intent";
+import { leansTo, namedApps, searchIntent } from "./search-intent";
 
 /** A call a model can make next about a hit. */
 export interface McpNextStep {
@@ -186,7 +186,17 @@ export async function searchEverywhere(input: {
     const usable = new Set(
         input.tools.filter((tool) => holds(toolScopes(tool))).map((tool) => tool.name)
     );
-    const asked = input.providers.filter((provider) => holds(toolScopes(provider)));
+    const intent = searchIntent(query);
+    const named = namedApps(query);
+    const held = input.providers.filter((provider) => holds(toolScopes(provider)));
+    // Only the apps the question is about are asked: the ones it names, and the
+    // home app for a question about the house. Another app's rows are neither
+    // read nor shown. A question that says neither asks them all.
+    const scoped = held.filter(
+        (provider) =>
+            named.has(provider.app) || (intent.kinds.size > 0 && provider.category === "home")
+    );
+    const asked = scoped.length > 0 ? scoped : held;
     const missing: string[] = [];
 
     const answers = await Promise.all(
@@ -226,7 +236,6 @@ export async function searchEverywhere(input: {
         one: "thing this connection can reach",
         other: "things this connection can reach"
     };
-    const intent = searchIntent(query);
     if (intent.kinds.size === 0) {
         const found = core.matchForModel(rows, query, REF_FIELDS, noun, limit);
         return {

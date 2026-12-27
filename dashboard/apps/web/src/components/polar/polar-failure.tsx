@@ -105,7 +105,9 @@ export function PolarFailureNotice({
                   amount: stored.amount,
                   period: t(`usage.periods.${stored.period}`)
               })
-            : stored?.code === "file_unreadable"
+            : stored?.code === "no_answer"
+              ? t(`errors.noAnswer.${stored.reason}`)
+              : stored?.code === "file_unreadable"
               ? stored.reason === "missing"
                   ? t("errors.fileMissing", { name: stored.name })
                   : stored.reason === "budget"

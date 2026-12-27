@@ -15,7 +15,8 @@ import {
     FAILURE_PART,
     decodeLocalFailure,
     decodePolarFailure,
-    decodeSubscriptionFailure
+    decodeSubscriptionFailure,
+    type StoredFailure
 } from "@/lib/polar/provider-failure";
 import { POLAR_VISUAL_TOOL } from "@/lib/polar/visuals";
 import { POLAR_ASK_TOOL } from "@/lib/polar/ask";
@@ -61,6 +62,28 @@ export function answered(parts: readonly AnswerPart[]): boolean {
     return !answeredNothing(parts.filter((part) => part.type !== FAILURE_PART));
 }
 
+/** Why a turn that was asked twice still has nothing to show. */
+export type NoAnswerReason = Extract<StoredFailure, { code: "no_answer" }>["reason"];
+
+/** The reason a model's finish reason amounts to. Pure. */
+export function noAnswerReason(finishReason: string | undefined): NoAnswerReason {
+    if (finishReason === "length") return "length";
+    if (finishReason === "content-filter") return "content";
+    if (finishReason === "error") return "error";
+    return "empty";
+}
+
+/** A card or a view the turn rightly ends on. */
+function endsOnCard(parts: readonly AnswerPart[]): boolean {
+    return parts.some(
+        (part) =>
+            part.state === "approval-requested" ||
+            part.type === `tool-${POLAR_VISUAL_TOOL}` ||
+            part.type === `tool-${POLAR_ASK_TOOL}` ||
+            part.type === `tool-${POLAR_FORM_TOOL}`
+    );
+}
+
 /**
  * A provider's refusal mid-answer is also written into the answer, just before
  * the stream's error, so the stored message says why it stopped - unless the
@@ -77,7 +100,10 @@ export function failureIntoAnswer(): TransformStream<UIMessageChunk, UIMessageCh
                     decodePolarFailure(chunk.errorText) ??
                     decodeSubscriptionFailure(chunk.errorText) ??
                     decodeLocalFailure(chunk.errorText);
-                if (failure) controller.enqueue({ type: FAILURE_PART, data: failure });
+                controller.enqueue({
+                    type: FAILURE_PART,
+                    data: failure ?? { code: "no_answer", reason: "error" }
+                });
             }
             controller.enqueue(chunk);
         }
@@ -91,7 +117,8 @@ function trackPart(parts: AnswerPart[], chunk: UIMessageChunk): void {
     else if (chunk.type === "tool-input-start" || chunk.type === "tool-input-available") {
         const type = chunk.dynamic ? "dynamic-tool" : `tool-${chunk.toolName}`;
         parts.push({ type, toolName: chunk.toolName });
-    } else if (chunk.type === "tool-approval-request") {
+    } else if (chunk.type === "tool-approval-request" && !chunk.isAutomatic) {
+        // An automatic verdict is not a card: nothing waits on the person.
         parts.push({ type: "tool-approval", state: "approval-requested" });
     } else if (chunk.type === "file") parts.push({ type: "file" });
 }
@@ -104,47 +131,72 @@ export const FINAL_ANSWER_NUDGE =
     "Answer the request above now, in plain words, from what your tool calls returned. Do not call any more tools.";
 
 /**
- * A turn that ends on its tool steps with nothing for the person gets one more
- * step: `more` is asked for it (a call with no tools offered), its chunks
- * follow the answer's own, and the answer's finish comes last - through
- * `finished`, so what it says (the usage) can count that step too. Nothing
- * more is asked after a failure or a stop, or when the answer did say
- * something.
+ * A turn that ends on its tool steps with nothing for the person - or still
+ * calling tools when it ran out of steps - gets one more step: `more` is asked
+ * for it (a call with no tools), its chunks follow the answer's own, and the
+ * answer's finish comes last - through `finished`, so what it says (the usage)
+ * can count that step too. When that says nothing either, the answer is given
+ * the reason (`reason`), so it never ends in silence. Nothing more is asked
+ * after a failure or a stop.
  */
 export function finalAnswer(
     more: () => Promise<ReadableStream<UIMessageChunk> | null>,
-    finished?: (held: UIMessageChunk) => Promise<UIMessageChunk>
+    finished?: (held: UIMessageChunk) => Promise<UIMessageChunk>,
+    reason?: () => Promise<NoAnswerReason>
 ): TransformStream<UIMessageChunk, UIMessageChunk> {
     const parts: AnswerPart[] = [{ type: "text", text: "" }];
-    let held: UIMessageChunk | null = null;
+    let held: Extract<UIMessageChunk, { type: "finish" }> | null = null;
     let ended = false;
+    const track = (chunk: UIMessageChunk) => {
+        trackPart(parts, chunk);
+        if (chunk.type === "error" || chunk.type === "abort") ended = true;
+    };
     return new TransformStream({
         transform(chunk, controller) {
-            trackPart(parts, chunk);
-            if (chunk.type === "error" || chunk.type === "abort") ended = true;
+            track(chunk);
             if (chunk.type === "finish") held = chunk;
             else controller.enqueue(chunk);
         },
         async flush(controller) {
-            if (held && !ended && answeredNothing(parts)) {
+            if (!held || ended) {
+                if (held) controller.enqueue(held);
+                return;
+            }
+            // Text written before the last tool calls is not the answer to them.
+            const cutOff = held.finishReason === "tool-calls" && !endsOnCard(parts);
+            if (answeredNothing(parts) || cutOff) {
                 let extra: ReadableStream<UIMessageChunk> | null = null;
+                let asked = true;
                 try {
                     extra = await more();
+                    asked = extra !== null;
                 } catch (error) {
                     console.error("polar: could not ask for the answer after the tool steps", error);
                 }
+                let out: UIMessageChunk = held;
                 if (extra) {
                     const reader = extra.getReader();
                     for (;;) {
                         const next = await reader.read();
                         if (next.done) break;
                         if (next.value.type === "start" || next.value.type === "finish") continue;
+                        track(next.value);
                         controller.enqueue(next.value);
                     }
-                    if (finished) held = await finished(held).catch(() => held!);
+                    if (finished) out = await finished(held).catch(() => held!);
                 }
+                // `more` answers null for a run that was stopped.
+                if (asked && !ended && answeredNothing(parts)) {
+                    const why = await reason?.().catch(() => "empty" as const);
+                    controller.enqueue({
+                        type: FAILURE_PART,
+                        data: { code: "no_answer", reason: why ?? "empty" }
+                    });
+                }
+                controller.enqueue(out);
+                return;
             }
-            if (held) controller.enqueue(held);
+            controller.enqueue(held);
         }
     });
 }

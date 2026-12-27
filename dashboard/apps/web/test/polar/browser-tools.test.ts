@@ -247,16 +247,16 @@ describe("approval", () => {
     });
 
     it("asks the first time a site is used, then not on a site allowed earlier or always", () => {
-        expect(browserNeedsCard({ action: "scroll", site: "x.com" }, [], [])).toBe(true);
-        expect(browserNeedsCard({ action: "scroll", site: "x.com" }, approved("x.com"), [])).toBe(
+        expect(browserNeedsCard({ action: "hover", ref: "e1", site: "x.com" }, [], [])).toBe(true);
+        expect(browserNeedsCard({ action: "hover", ref: "e1", site: "x.com" }, approved("x.com"), [])).toBe(
             false
         );
-        expect(browserNeedsCard({ action: "scroll", site: "x.com" }, [], ["x.com"])).toBe(false);
-        expect(browserNeedsCard({ action: "scroll", site: "y.com" }, approved("x.com"), [])).toBe(
+        expect(browserNeedsCard({ action: "hover", ref: "e1", site: "x.com" }, [], ["x.com"])).toBe(false);
+        expect(browserNeedsCard({ action: "hover", ref: "e1", site: "y.com" }, approved("x.com"), [])).toBe(
             true
         );
-        // A page it cannot name is asked about too.
-        expect(browserNeedsCard({ action: "read" }, [], ["x.com"])).toBe(true);
+        // Looking never asks, whether or not the page is named.
+        expect(browserNeedsCard({ action: "read" }, [], [])).toBe(false);
         expect(browserNeedsCard({ action: "wait", seconds: 1 }, [], [])).toBe(false);
     });
 
@@ -281,7 +281,7 @@ describe("approval", () => {
         expect(ask({ action: "type", site: "x.com", ref: "e1", text: "hi" })).toBe(true);
     });
 
-    it("knows the site of a tab from its earlier answer, so a read does not ask again", () => {
+    it("knows the site of a tab from its earlier answer", () => {
         const opened = [
             ...approved("x.com"),
             {
@@ -307,9 +307,6 @@ describe("approval", () => {
         ];
         expect(siteOfTab(5, opened)).toBe("x.com");
         expect(siteOfTab(6, opened)).toBeNull();
-        expect(browserNeedsCard({ action: "read", tab: 5 }, opened, [])).toBe(false);
-        expect(browserNeedsCard({ action: "find", tab: 5 }, opened, ["x.com"])).toBe(false);
-        expect(browserNeedsCard({ action: "read", tab: 6 }, opened, [])).toBe(true);
     });
 
     it("asks before opening an address the model made up, not one the person gave", () => {

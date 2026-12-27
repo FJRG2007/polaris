@@ -3583,7 +3583,7 @@ function MessageView({
         const browser = browserStepOf(name, input);
         if (browser) {
             // The element it acted on, else the site it was on (`step-words.ts`).
-            const target = browser.element || browser.site || "?";
+            const target = browser.element || browser.site || t("web.thisPage");
             return t(`web.browserSteps.${browser.kind}.${done ? "done" : "running"}`, { target });
         }
         const step = webStepOf(name, input);

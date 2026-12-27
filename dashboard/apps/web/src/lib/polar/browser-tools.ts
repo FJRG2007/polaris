@@ -339,17 +339,21 @@ export function sitesApprovedIn(messages: readonly ModelMessageLike[]): Set<stri
     );
 }
 
+/** Steps that only look: the chat never asks for them. */
+const LOOKS: ReadonlySet<string> = new Set(["read", "find", "scroll", "wait", "close", "forget"]);
+
 /**
  * Whether one call of the browser tool waits for the person's card. Pure.
  *
  * - High-risk actions (submit, send, buy, delete, passwords, cards) always do,
  *   and so does a click, type or pick on an element the model did not name.
  * - Opening an address the model composed itself does.
- * - Anything on a site the browser does not report allowed always, and that
- *   was not approved earlier in this conversation, does - including a site
- *   not named at all.
- * - Waiting, closing a tab and a malformed call (answered without running) do
- *   not.
+ * - Any other action on a site the browser does not report allowed always,
+ *   and that was not approved earlier in this conversation, does - including
+ *   a site not named at all.
+ * - Looking (read, find, scroll), waiting, closing a tab and a malformed call
+ *   (answered without running) do not. The extension still asks in its own
+ *   window before a site the person has not allowed: nothing vouches for it.
  */
 export function browserNeedsCard(
     input: unknown,
@@ -361,7 +365,7 @@ export function browserNeedsCard(
     const command = commandOf(parsed.data);
     if (!command.success) return false;
     const kind = command.data.kind;
-    if (kind === "wait" || kind === "close" || kind === "forget") return false;
+    if (LOOKS.has(kind)) return false;
     if (browserHighRisk(command.data, parsed.data.element ?? "")) return true;
     if (kind === "open" && readPageApproval(input, messages) === "user-approval") return true;
     const tab = parsed.data.tab;
@@ -397,7 +401,13 @@ export function polarBrowserTools(userId: string): ToolSet {
                 // `grant` stays the card's own answer, as extensions from
                 // before `approved` read it as "the chat already judged this".
                 const grant = cardAnswerFor(options.toolCallId, options.messages as never);
-                const command = commandOf(input, grant ?? undefined, true);
+                // A look had no card, so it vouches for a site only when one
+                // was approved earlier; else the extension asks about it.
+                const site = input.site?.trim().toLowerCase();
+                const judged =
+                    !LOOKS.has(input.action) ||
+                    (!!site && sitesApprovedIn(options.messages as never).has(site));
+                const command = commandOf(input, grant ?? undefined, judged);
                 if (!command.success)
                     return Promise.resolve({
                         ok: false as const,

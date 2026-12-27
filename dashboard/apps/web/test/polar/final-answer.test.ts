@@ -81,14 +81,18 @@ describe("finalAnswer", () => {
         }
     });
 
-    it("keeps the answer's finish when the extra step cannot be asked", async () => {
+    it("says why, then finishes, when the extra step cannot be asked", async () => {
         const more = vi.fn(async (): Promise<ReadableStream<UIMessageChunk> | null> => {
             throw new Error("offline");
         });
         const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
         const out = await read(streamOf(toolOnly).pipeThrough(finalAnswer(more)));
         error.mockRestore();
-        expect(out.at(-1)?.type).toBe("finish");
-        expect(out).toHaveLength(3);
+        expect(out.map((chunk) => chunk.type)).toEqual([
+            "start",
+            "tool-input-available",
+            "data-polar-failure",
+            "finish"
+        ]);
     });
 });
