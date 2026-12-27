@@ -321,6 +321,7 @@ const updateNoteTool: McpTool<z.infer<typeof updateInput>> = {
 export const NOTE_SEARCH = defineMcpSearch({
     id: "notes.notes",
     app: "notes",
+    words: ["note", "nota", "notebook", "cuaderno"],
     category: "productivity",
     scope: "notes.use",
     async search(query, caller, limit) {

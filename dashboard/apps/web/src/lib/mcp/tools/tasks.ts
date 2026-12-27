@@ -806,6 +806,7 @@ const cancelReminderTool: McpTool<z.infer<typeof cancelInput>> = {
 export const TASK_SEARCH = defineMcpSearch({
     id: "tasks.tasks",
     app: "tasks",
+    words: ["task", "tarea"],
     category: "productivity",
     scope: "tasks.read",
     async search(query, caller, limit) {

@@ -362,6 +362,7 @@ const connectivityTool: McpTool<z.infer<typeof connectivityInput>> = {
 export const WATCH_SEARCH = defineMcpSearch({
     id: "watch.alarms",
     app: "watch",
+    words: ["monitoring", "uptime", "monitorizacion"],
     category: "development",
     scope: "deploy.read",
     async search(query, caller, limit) {

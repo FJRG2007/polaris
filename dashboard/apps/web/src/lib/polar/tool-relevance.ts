@@ -37,6 +37,15 @@ export interface CatalogEntry extends SearchEntry {
     readonly category: McpCategory;
 }
 
+/** Polar's own tools as discovery lists them. */
+export function toolEntries(tools: ToolSet): CatalogEntry[] {
+    return Object.entries(tools).map(([name, entry]) => ({
+        name,
+        description: typeof entry.description === "string" ? entry.description : name,
+        category: "polaris"
+    }));
+}
+
 /** The MCP server's own discovery tools, sent on every turn the person has
  *  them on: finding a thing, and listing the tools by category. */
 export const DISCOVERY_TOOL_NAMES: readonly string[] = ["polaris_search", "polaris_tools"];
@@ -60,12 +69,12 @@ export function activeToolNames(
     const names = catalog
         .filter((entry) => discovery.has(entry.name) || extra.has(entry.name))
         .map((entry) => entry.name);
-    return [...always, ...names];
+    return [...new Set([...always, ...names])];
 }
 
 /** Most loaded tools one request carries, beside the ones always sent. A long
  *  conversation that has reached for many tools keeps the newest. */
-export const LOADED_MAX = 40;
+export const LOADED_MAX = 24;
 
 /**
  * The loaded tools a step is sent: what this turn's discovery found first,
@@ -212,20 +221,26 @@ export function foundInSteps(
     return found;
 }
 
-/** Tool names the conversation already used or loaded, so a follow-up (or an
- *  approval coming back) still has them. */
+/**
+ * Tool names the conversation already used or loaded, so a follow-up (or an
+ * approval coming back) still has them. What `find_tools` loaded was asked for
+ * by name and stays; the guesses a search or a listing turned up last only for
+ * the turn that made them, or every later turn pays for their schemas.
+ */
 export function usedInMessages(
-    messages: readonly { parts: readonly { type: string; output?: unknown }[] }[]
+    messages: readonly { role?: string; parts: readonly { type: string; output?: unknown }[] }[]
 ): Set<string> {
     const used = new Set<string>();
-    for (const message of messages) {
+    const turn = messages.map((message) => message.role).lastIndexOf("user");
+    messages.forEach((message, index) => {
         for (const part of message.parts) {
             if (!part.type.startsWith("tool-")) continue;
             const name = part.type.slice(5);
             used.add(name);
+            if (name !== FIND_TOOLS && index < turn) continue;
             for (const loaded of loadedBy(name, part.output)) used.add(loaded);
         }
-    }
+    });
     return used;
 }
 

@@ -167,6 +167,12 @@
     "errors": {
         "failed": "Polar no pudo responder. Reintenta o elige otro modelo.",
         "unanswered": "Polar paró sin dar una respuesta.",
+        "noAnswer": {
+            "length": "Polar agotó el espacio antes de responder.",
+            "content": "El modelo se negó a contestar.",
+            "empty": "El modelo no devolvió nada, ni al repetirlo.",
+            "error": "Algo falló antes de que Polar contestara."
+        },
         "modelGone": "El modelo de esta conversación ya no se ofrece; Polar respondió con el primero que tienes disponible.",
         "streamless": {
             "permission": "Llegó sin streaming: el usuario o rol IAM de esta clave no puede usar bedrock:InvokeModelWithResponseStream.",
@@ -1701,6 +1707,7 @@
         "toggle": "Buscar en la web",
         "searched": "Buscó en la web",
         "reading": "Leyendo {site}",
+        "thisPage": "esta web",
         "sources": "Fuentes",
         "calls": "{searches, plural, one {# búsqueda} other {# búsquedas}} - {pages, plural, one {# página leída} other {# páginas leídas}}",
         "browserMissing": "Polar necesita la extensión de Polaris conectada aquí.",

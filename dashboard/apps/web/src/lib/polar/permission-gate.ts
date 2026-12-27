@@ -281,6 +281,17 @@ function guardsRepeats(name: string, described: GateTool | undefined): boolean {
     return name !== SERVER_COMMAND_TOOL && described?.writes === true;
 }
 
+/** Whether the person's permissions let a call through by themselves: the
+ *  mode, an auto-approved kind or a trusted site. Pure. */
+export function gateApproves(
+    state: perm.PermissionState,
+    name: string,
+    input: unknown,
+    messages: readonly ModelMessageLike[]
+): boolean {
+    return perm.gateVerdict(state, callKind(name, input, undefined, messages)) === "approved";
+}
+
 /** The approvals of a turn under the person's permissions, for every tool named that asks. */
 export function gateApproval(
     approval: Partial<Record<string, Approval>>,

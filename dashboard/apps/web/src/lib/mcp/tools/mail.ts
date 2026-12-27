@@ -374,6 +374,17 @@ const SEARCHED_MAIL = 10;
 export const MAIL_SEARCH = defineMcpSearch({
     id: "mail.conversations",
     app: "mail",
+    words: [
+        "mail",
+        "email",
+        "correo",
+        "inbox",
+        "bandeja",
+        "gmail",
+        "newsletter",
+        "message",
+        "mensaje"
+    ],
     category: "mail",
     scope: "mail.read",
     async search(query, caller, limit) {

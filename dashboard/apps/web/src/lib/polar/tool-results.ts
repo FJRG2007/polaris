@@ -16,11 +16,46 @@ import { POLAR_VISUAL_TOOL, polarVisualSchema, type PolarVisual } from "@/lib/po
 export const SHOWN_NOTE =
     "The person already sees this list drawn under this step: do not repeat its items; answer what they asked in a sentence or two.";
 
+/**
+ * A Polaris tool's answer as the model reads it. A tool that writes its whole
+ * record out in `text` (`McpTool.textIsComplete`) hands the same one over as
+ * `data` for the chat to draw, and sending both paid for every graph and node
+ * type twice, on every step that followed. Any other tool's `data` may hold an
+ * id its text leaves out, so it goes. What was put beside them, such as a
+ * hook's feedback, always does.
+ */
+export function modelView(output: unknown, textIsComplete = false): unknown {
+    if (!textIsComplete || !output || typeof output !== "object") return output;
+    const { data: _data, ...rest } = output as Record<string, unknown>;
+    return rest;
+}
+
 /** Most records one result draws. */
 const LISTED_MAX = 50;
 
-const TITLE_KEYS = ["name", "title", "subject", "summary", "filename", "label", "path", "url"] as const;
-const DETAIL_KEYS = ["reference", "dueDate", "due", "start", "date", "when", "from", "list", "space", "folder", "snippet"] as const;
+const TITLE_KEYS = [
+    "name",
+    "title",
+    "subject",
+    "summary",
+    "filename",
+    "label",
+    "path",
+    "url"
+] as const;
+const DETAIL_KEYS = [
+    "reference",
+    "dueDate",
+    "due",
+    "start",
+    "date",
+    "when",
+    "from",
+    "list",
+    "space",
+    "folder",
+    "snippet"
+] as const;
 const BADGE_KEYS = ["status", "state", "priority"] as const;
 
 function text(value: unknown): string | null {
@@ -51,7 +86,10 @@ export function listTreeOf(output: unknown): UiTree | null {
     const items = records.slice(0, LISTED_MAX).flatMap((record) => {
         const title = first(record, TITLE_KEYS);
         if (!title) return [];
-        const detail = first(record, DETAIL_KEYS.filter((key) => !TITLE_KEYS.includes(key as never)));
+        const detail = first(
+            record,
+            DETAIL_KEYS.filter((key) => !TITLE_KEYS.includes(key as never))
+        );
         const badge = first(record, BADGE_KEYS);
         return [
             {
@@ -68,7 +106,8 @@ export function listTreeOf(output: unknown): UiTree | null {
 
 /** A call that writes or operates something: the lists read on the way to it
  *  were lookups, not the answer. */
-const ACTS = /^tool-(?:automations_(?!list$|get$)|places_(?:device_control|devices_switch|light_group_control|routine_run)$)/;
+const ACTS =
+    /^tool-(?:automations_(?!list$|get$)|places_(?:device_control|devices_switch|light_group_control|routine_run)$)/;
 
 /**
  * Which of a message's results are drawn as a list, by part: the same list read

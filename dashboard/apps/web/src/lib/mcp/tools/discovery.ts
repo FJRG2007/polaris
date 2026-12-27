@@ -51,11 +51,12 @@ const searchTool: McpTool<z.infer<typeof searchInput>> = {
     title: "Search everything",
     description:
         // i18n-ignore read by the calling model, not shown to a person
-        "Find anything this connection can reach - devices, cameras, rooms, routines, game servers, events, alarms, timers, tasks, notes, files, mail, apps - by name, kind or place, in any language. Returns each match with its app, kind, id, and the tools to call next. Use it first when unsure where something lives.",
+        "Find anything this connection can reach - devices, cameras, rooms, routines, game servers, events, alarms, timers, tasks, notes, files, mail, apps - by name, kind or place, in any language. Returns each match with its app, kind, id, and the tools to call next. A query whose words name an app or the house is searched only there, and the answer says so. Use it first when unsure where something lives.",
     input: searchInput,
     category: "polaris",
     scope: null,
     readOnly: true,
+    textIsComplete: true,
     async run(input, caller) {
         const { searchEverywhere } = await import("../search");
         const { tools, providers } = await catalogue(caller);
@@ -70,15 +71,31 @@ const searchTool: McpTool<z.infer<typeof searchInput>> = {
         const missing = answer.missing.length
             ? `\n(No answer in time from: ${answer.missing.join(", ")}. Their own tools may still find it.)`
             : "";
+        const scope =
+            (answer.only.length
+                ? `\n(Searched only ${answer.only.join(", ")}, going by the words of the query: this says nothing about any other app. To look in another, name it in the query or use its own tools.)`
+                : "") +
+            (answer.unavailable.length
+                ? `\n(Not available to this connection, so not searched: ${answer.unavailable.join(", ")}.)`
+                : "");
+        const nothing = answer.only.length
+            ? `Nothing in ${answer.only.join(", ")} matches "${input.query}".`
+            : answer.unavailable.length
+              ? `Nothing was searched for "${input.query}".`
+              : `Nothing this connection can reach matches "${input.query}".`;
         return {
             text:
-                lines.length === 0
-                    ? `Nothing this connection can reach matches "${input.query}".${missing}`
-                    : (answer.note ? `${answer.note}\n` : "") + lines.join("\n") + missing,
+                (lines.length === 0
+                    ? nothing
+                    : (answer.note ? `${answer.note}\n` : "") + lines.join("\n")) +
+                missing +
+                scope,
             structured: {
                 results: answer.refs,
                 matched: answer.matched,
-                missing: answer.missing
+                missing: answer.missing,
+                only: answer.only,
+                unavailable: answer.unavailable
             }
         };
     }
@@ -131,21 +148,20 @@ const toolsTool: McpTool<z.infer<typeof toolsInput>> = {
     category: "polaris",
     scope: null,
     readOnly: true,
+    textIsComplete: true,
     async run(input, caller) {
         const { tools } = await catalogue(caller);
         const rows = tools
-            .map(
-                (tool): ToolRow => ({
-                    name: tool.name,
-                    title: tool.title ?? tool.name,
-                    category: toolCategory(tool),
-                    purpose: purposeOf(tool.description),
-                    readOnly: tool.readOnly,
-                    needs: toolScopes(tool).some((scope) => caller.scopes.includes(scope))
-                        ? []
-                        : toolScopes(tool)
-                })
-            )
+            .map((tool): ToolRow => ({
+                name: tool.name,
+                title: tool.title ?? tool.name,
+                category: toolCategory(tool),
+                purpose: purposeOf(tool.description),
+                readOnly: tool.readOnly,
+                needs: toolScopes(tool).some((scope) => caller.scopes.includes(scope))
+                    ? []
+                    : toolScopes(tool)
+            }))
             .filter((row) => !input.category || row.category === input.category);
         const found = core.matchForModel(rows, input.intent, TOOL_FIELDS, {
             one: "tool",
