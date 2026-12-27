@@ -417,7 +417,9 @@ A un asistente solo se le muestran las herramientas que sus permisos le dejan
 usar, así que uno aprobado para el calendario no recibe también las de
 despliegue. Pídele `polaris_tools` para ver el resto y el permiso que necesita
 cada una. `polaris_search` encuentra una cosa por el nombre que le diste (una
-tarea, una alarma, un servidor) y dice qué herramienta actúa sobre ella.
+tarea, una alarma, un servidor) y dice qué herramienta actúa sobre ella. Una
+consulta cuyas palabras nombran una app, o preguntan por la casa, se busca
+solo ahí; la respuesta lo dice.
 
 Cuando una herramienta recibe una tarea, una alarma, un temporizador o una app
 por su nombre, solo actúa sobre un nombre exacto, sin tener en cuenta
