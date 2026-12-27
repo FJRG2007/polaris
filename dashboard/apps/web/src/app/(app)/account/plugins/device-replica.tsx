@@ -11,16 +11,17 @@
  * changed.
  */
 
-import { useDeviceActionOptions, useStepRules } from "./plugin-actions";
+import { useCustomActions, useDeviceActionOptions, useStepRules } from "./plugin-actions";
+import { actionGroups, IntegrationRow } from "./plugin-integrations";
 import { actionPickValue, actionStoreValue, NO_ACTION, PICKABLE_ACTIONS } from "./action-catalog";
 import { useActionCatalog } from "./action-picker";
 import { appendBlock, appendStep, OPEN_STEP_RULES, type StepRules } from "./action-steps";
 import { ActionCategoryMark } from "./action-marks";
-import { Volume2, type LucideIcon } from "lucide-react";
+import { Settings2, Volume2, type LucideIcon } from "lucide-react";
 import { KnobPrograms } from "./knob-programs";
 import * as programRules from "./device-programs";
 import { declaresLook, ScreenPreview } from "./plugin-look";
-import { cn, Input, Select, settingType } from "@polaris/ui";
+import { Button, cn, Input, Select, settingType } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { PluginLevels, PluginLive } from "@/lib/device-plugins-client";
 import { useMemo, useState, type DragEvent, type ReactNode } from "react";
@@ -36,6 +37,7 @@ import {
 } from "@polaris/core/device-plugins";
 
 type Words = ReturnType<typeof useTranslations<"account">>;
+type PluginNote = NonNullable<PluginLive["notes"]>[number];
 type Values = Record<string, PluginSettingValue>;
 type Option = { value: string; label: string };
 
@@ -193,6 +195,14 @@ const DRAG_TYPE = "application/x-polaris-device-action";
 const SCREEN = "@screen";
 /** The groups that say how the screen looks and when it sleeps: edited by picking the screen. */
 const SCREEN_GROUPS: readonly string[] = ["screen", "look"];
+/** The groups that hold for every knob: edited from any knob's panel too. */
+const KNOB_GROUPS: readonly string[] = ["turning"];
+
+/** The settings an assigned device action reads: `device:preset2` reads `presetVolume`. */
+function readBy(actions: readonly string[], settings: readonly PluginSetting[]): PluginSetting[] {
+    const stems = actions.filter((action) => action.startsWith("device:")).map((action) => action.slice("device:".length).replace(/\d+$/, ""));
+    return settings.filter((setting) => stems.some((stem) => stem.length > 3 && setting.key.startsWith(stem)));
+}
 
 /**
  * The layout with each control the device's current page moves elsewhere
@@ -233,8 +243,14 @@ interface ReplicaProps {
     readonly onChange: (patch: Values) => void;
     /** The setting's own picker, as the settings section draws it (a knob's icon too). */
     readonly control: (setting: PluginSetting) => ReactNode;
-    /** The group whose screen this is: its first control starts selected. */
+    /** The group asked for by address: its first control, or the device's own panel, starts selected. */
     readonly focus?: string;
+    /** Every stored value, all pages included: which apps the device's actions reach. */
+    readonly stored: Values;
+    /** What the running plugin says about a group now. */
+    readonly note: (group: string) => PluginNote | null;
+    /** The connection to Discord, drawn only where `used` or already connected. */
+    readonly discord?: (used: boolean) => ReactNode;
 }
 
 /** The device with its controls in place, the actions to drag onto them, and the selected control's pickers. */
@@ -248,7 +264,10 @@ export function DeviceReplica({
     locale,
     onChange,
     control,
-    focus
+    focus,
+    stored,
+    note,
+    discord
 }: ReplicaProps) {
     const t = useTranslations("account");
     const page = live?.page ?? null;
@@ -258,6 +277,7 @@ export function DeviceReplica({
         [declared, manifest, page?.slots]
     );
     const extra = useDeviceActionOptions();
+    const custom = useCustomActions();
     const rules = useStepRules();
     const catalog = useActionCatalog(extra, null);
     const slots = useMemo(() => {
@@ -271,14 +291,25 @@ export function DeviceReplica({
         return all;
     }, [layout]);
     // A search result that names one control (`#setting-<key>`) opens with it selected, so its pickers are the ones shown.
+    // The group or setting the address names (`#group-<key>`, `#setting-<key>`): its panel opens.
+    const [asked] = useState(() => {
+        const id = typeof window === "undefined" ? "" : decodeURIComponent(window.location.hash.slice(1));
+        const setting = manifest.settings.find((item) => pluginSettingAnchor(item.key) === id) ?? null;
+        const group = setting?.group ?? manifest.groups.find((item) => pluginGroupAnchor(item.key) === id)?.key ?? focus ?? null;
+        return { setting, group };
+    });
     const [selected, setSelected] = useState<string | null>(() => {
-        const id =
-            typeof window === "undefined" ? "" : decodeURIComponent(window.location.hash.slice(1));
-        const named = [...slots.keys()].find((key) => pluginSettingAnchor(key) === id);
-        const first = focus
-            ? [...slots.values()].find((slot) => slot.group === focus)?.key
-            : undefined;
-        return named ?? first ?? slots.keys().next().value ?? null;
+        const { setting, group } = asked;
+        const all = [...slots.values()];
+        if (setting) {
+            if (slots.has(setting.key)) return setting.key;
+            const knob = /^(?:knob|dial)(\d)/.exec(setting.key);
+            const turn = knob ? layout.knobs[Number(knob[1]) - 1]?.turn : null;
+            if (turn) return turn.key;
+        }
+        const first = group ? all.find((slot) => slot.group === group)?.key : undefined;
+        if (first) return first;
+        return group ? SCREEN : (all[0]?.key ?? null);
     });
     const [drag, setDrag] = useState<ReplicaDrag | null>(null);
     const [over, setOver] = useState<string | null>(null);
@@ -484,7 +515,7 @@ export function DeviceReplica({
                     shape !== "ring" &&
                         (lit ? "border-primary bg-primary/15" : "border-border bg-background"),
                     shape === "ring" && "border-border",
-                    selectedHere && "border-foreground",
+                    selectedHere && "border-foreground ring-2 ring-primary",
                     target.can && "border-dashed border-primary",
                     over === slot.key && "bg-primary/25"
                 )}
@@ -555,16 +586,19 @@ export function DeviceReplica({
               );
     const controlTitle = knob ? labelOf((knob.turn ?? knob.press)!) : button ? labelOf(button) : "";
 
-    // The screen's own settings, when it is the part picked; a knob's picture and name stay with that knob.
+    // The device's own panel: every setting that belongs to no one control, by group, the screen's first.
     const everyKnobOwn = new Set(layout.knobs.flatMap((_, index) => knobOwn(index)));
-    const screenSettings = manifest.groups
-        .filter((group) => SCREEN_GROUPS.includes(group.key))
-        .flatMap((group) =>
-            manifest.settings.filter(
-                (setting) => setting.group === group.key && !everyKnobOwn.has(setting.key)
-            )
-        );
-    const pickable = screenSettings.length > 0;
+    const appGroups = new Set((manifest.actions ?? []).flatMap((action) => action.group ?? []));
+    const onControls = [layout.dials?.key, layout.buttonsGroup?.key];
+    const rows = manifest.groups.filter((group) => !onControls.includes(group.key));
+    const inGroup = (key: string) => manifest.settings.filter((setting) => setting.group === key && !everyKnobOwn.has(setting.key));
+    const screenFirst = (key: string) => (SCREEN_GROUPS.includes(key) ? 0 : 1);
+    const deviceSections = rows
+        .filter((group) => !appGroups.has(group.key))
+        .map((group) => ({ group, settings: inGroup(group.key) }))
+        .filter((section) => section.settings.length > 0)
+        .sort((a, b) => screenFirst(a.group.key) - screenFirst(b.group.key));
+    const pickable = deviceSections.length > 0 || rows.some((group) => appGroups.has(group.key));
     const onScreen = selected === SCREEN && pickable;
 
     // Games, a category or "Programs I pick" on a knob's turn: the programs it controls are listed and edited right here.
@@ -594,7 +628,7 @@ export function DeviceReplica({
 
     /** One setting of the picked control, named above its picker; a part the list can fill is picked by its name. */
     const field = (setting: PluginSetting, body: ReactNode, pick?: () => void, picked = false) => (
-        <div key={setting.key} className="flex min-w-0 flex-col gap-1.5">
+        <div key={setting.key} id={slots.has(setting.key) ? undefined : pluginSettingAnchor(setting.key)} className="flex min-w-0 scroll-mt-24 flex-col gap-1.5">
             {pick ? (
                 <button
                     type="button"
@@ -629,8 +663,50 @@ export function DeviceReplica({
                 </p>
             )}
             {body}
+            {setting.hint && !slots.has(setting.key) ? <p className={settingType.hint}>{pluginText(setting.hint, locale)}</p> : null}
         </div>
     );
+
+    // The apps the assigned actions reach: all of them on the device's panel, the picked control's own on its panel.
+    const actionSettings = manifest.settings.filter((setting) => setting.kind === "action");
+    const assigned = Object.entries({ ...Object.fromEntries(actionSettings.map((setting) => [setting.key, setting.default as PluginSettingValue])), ...stored })
+        .filter(([key]) => actionSettings.some((setting) => setting.key === key.split("@")[0]))
+        .map(([, value]) => value);
+    const own = parts.filter((part) => part.kind === "action").map((part) => values[part.key] ?? null);
+    const usedHere = actionGroups(manifest, own, custom);
+    const usedAnywhere = actionGroups(manifest, assigned, custom);
+
+    /** An app's line: drawn when an action needs it, when something is already set, or when asked for. */
+    const app = (key: string, used: boolean) => {
+        const group = rows.find((item) => item.key === key);
+        if (!group) return null;
+        const settings = inGroup(key);
+        const set = settings.some((setting) => (values[setting.key] ?? setting.default) !== setting.default);
+        const wanted = asked.group === key;
+        if (!used && !set && !wanted) return null;
+        const picker = settings.find((setting): setting is ChoiceSetting => setting.kind === "choice");
+        const picked = picker ? (typeof values[picker.key] === "string" ? String(values[picker.key]) : picker.default) : null;
+        const option = picker?.options.find((item) => item.value === picked);
+        const said = note(key);
+        return (
+            <IntegrationRow
+                key={key}
+                anchor={pluginGroupAnchor(key)}
+                name={option ? pluginText(option.label, locale) : pluginText(group.label, locale)}
+                status={said ? said.text : say(t, set ? "apps.set" : "apps.notSet")}
+                action={say(t, set ? "apps.manage" : "apps.connect")}
+                startOpen={wanted}
+            >
+                {settings.map((setting) => field(setting, control(setting)))}
+            </IntegrationRow>
+        );
+    };
+    // Device-wide settings that change what this control does.
+    const shared = knob ? deviceSections.filter((section) => KNOB_GROUPS.includes(section.group.key)).flatMap((section) => section.settings) : [];
+    const read = readBy(
+        own.flatMap((value) => actionStepsOf(value).map((step) => step.action)),
+        deviceSections.filter((section) => !SCREEN_GROUPS.includes(section.group.key)).flatMap((section) => section.settings)
+    ).filter((setting) => !shared.includes(setting));
 
     return (
         <section className="flex min-w-0 flex-col gap-3" aria-label={manifest.name}>
@@ -675,6 +751,12 @@ export function DeviceReplica({
                                 />
                             )}
                         </div>
+                        {pickable ? (
+                            <Button type="button" size="sm" variant="secondary" aria-pressed={onScreen} onClick={() => setSelected(SCREEN)}>
+                                <Settings2 aria-hidden className="size-4 shrink-0" />
+                                {say(t, "replica.device")}
+                            </Button>
+                        ) : null}
                         {page ? (
                             <p
                                 className={cn(settingType.small, "text-foreground-subtle")}
@@ -729,19 +811,23 @@ export function DeviceReplica({
                         ) : null}
                     </div>
                     {onScreen ? (
-                        <div
-                            className="flex min-w-0 flex-col gap-3 rounded-md border border-border p-3"
-                            aria-live="polite"
-                        >
-                            <p
-                                className={cn(settingType.title, "truncate font-medium")}
-                                title={say(t, "replica.screen")}
-                            >
-                                {say(t, "replica.screen")}
-                            </p>
-                            <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-                                {screenSettings.map((setting) => field(setting, control(setting)))}
+                        <div className="flex min-w-0 flex-col gap-4 rounded-md border border-border p-3">
+                            <div className="min-w-0">
+                                <p className={cn(settingType.title, "truncate font-medium")}>{say(t, "replica.device")}</p>
+                                <p className={settingType.hint}>{say(t, "replica.about.device")}</p>
                             </div>
+                            {deviceSections.map(({ group, settings }) => {
+                                const said = note(group.key);
+                                return (
+                                    <section key={group.key} id={pluginGroupAnchor(group.key)} aria-label={pluginText(group.label, locale)} className="flex min-w-0 scroll-mt-24 flex-col gap-2 border-t border-border pt-3">
+                                        <h4 className="truncate text-sm font-medium">{pluginText(group.label, locale)}</h4>
+                                        {said ? <p role="status" className={settingType.hint}>{said.text}</p> : null}
+                                        <div className="grid min-w-0 items-start gap-3 sm:grid-cols-2">{settings.map((setting) => field(setting, control(setting)))}</div>
+                                    </section>
+                                );
+                            })}
+                            {rows.filter((group) => appGroups.has(group.key)).map((group) => app(group.key, usedAnywhere.has(group.key)))}
+                            {discord?.(usedAnywhere.has("discord"))}
                         </div>
                     ) : current ? (
                         <div
@@ -755,6 +841,7 @@ export function DeviceReplica({
                                 >
                                     {controlTitle || labelOf(current)}
                                 </p>
+                                <p className={settingType.hint}>{say(t, knob ? "replica.about.knob" : "replica.about.button")}</p>
                                 {current.hint ? (
                                     <p className={settingType.hint}>
                                         {pluginText(current.hint, locale)}
@@ -881,6 +968,15 @@ export function DeviceReplica({
                                     onChange={(text) => onChange({ programs: text })}
                                 />
                             ) : null}
+                            {read.map((setting) => field(setting, control(setting)))}
+                            {shared.length > 0 ? (
+                                <section aria-label={say(t, "replica.allKnobs")} className="flex min-w-0 flex-col gap-2 border-t border-border pt-3">
+                                    <h4 className="truncate text-sm font-medium">{say(t, "replica.allKnobs")}</h4>
+                                    <div className="grid min-w-0 items-start gap-3 sm:grid-cols-2">{shared.map((setting) => field(setting, control(setting)))}</div>
+                                </section>
+                            ) : null}
+                            {[...usedHere].map((key) => app(key, true))}
+                            {usedHere.has("discord") ? discord?.(true) : null}
                         </div>
                     ) : null}
                 </div>

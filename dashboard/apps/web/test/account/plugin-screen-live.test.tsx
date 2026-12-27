@@ -2,7 +2,7 @@
 /**
  * The drawing of the device's screen on the plugin's page follows the device
  * live: it starts from the newest values the app holds, takes every change the
- * app pushes without a reload, and keeps a sample only before the device has
+ * app pushes without a reload, and draws no volume before the device has
  * shown anything (or from an app older than live values).
  */
 
@@ -70,14 +70,14 @@ describe("the device's screen on its page", () => {
         expect(listeners.size).toBe(0);
     });
 
-    it("keeps a sample before the device shows anything and with an app older than live values", async () => {
+    it("draws no made-up volume before the device shows anything, or with an app older than live values", async () => {
         const { bridge } = liveBridge(null);
         render(<Page bridge={bridge} />);
         await act(async () => {});
-        expect(screen.getByText("72%")).toBeTruthy();
+        expect(screen.queryByText(/%/)).toBeNull();
         cleanup();
         render(<Page bridge={{} as Pick<PluginsBridge, "live" | "onLive">} />);
-        expect(screen.getByText("72%")).toBeTruthy();
+        expect(screen.queryByText(/%/)).toBeNull();
     });
 
     it("meters each channel only while the page is open and seen", async () => {

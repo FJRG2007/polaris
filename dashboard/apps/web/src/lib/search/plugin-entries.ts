@@ -70,6 +70,8 @@ export function pluginEntries(source: PluginSearchSource, words: PluginSearchWor
         });
         // A setting is only drawn once the plugin's own files are read.
         if (!plugin.manifest) continue;
+        // A device's settings are all on its own screen.
+        const drawn = plugin.manifest.groups.some((group) => group.look !== "rows");
         for (const target of pluginSettingTargets(plugin.manifest, source.locale)) {
             const group = target.kind === "group";
             entries.push({
@@ -77,7 +79,7 @@ export function pluginEntries(source: PluginSearchSource, words: PluginSearchWor
                 label: target.section ? `${manifest.name} - ${target.section} - ${target.label}` : `${manifest.name} - ${target.label}`,
                 group: words.installed,
                 // A group is a screen of its own; a setting in none is on General.
-                href: `${target.group ? pluginGroupHref(plugin.id, target.group) : href}#${target.anchor}`,
+                href: `${target.group && !drawn ? pluginGroupHref(plugin.id, target.group) : href}#${target.anchor}`,
                 icon: group ? LayoutGrid : SlidersHorizontal,
                 context: group ? words.section(manifest.name) : words.setting(manifest.name),
                 keywords: [target.label, ...(target.section ? [target.section] : []), ...target.words]
