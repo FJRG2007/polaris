@@ -35,6 +35,8 @@ export type PartyInviteCardView =
     | {
           readonly state: "open";
           readonly code: string;
+          /** The address that joins it, as its app serves it. */
+          readonly path: string;
           readonly game: string;
           readonly host: string;
       };

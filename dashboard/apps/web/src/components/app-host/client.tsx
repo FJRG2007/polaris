@@ -19,7 +19,6 @@
  * docs/i18n.md.
  */
 
-import { PartyInviteButton } from "@/components/party-invite-button";
 import { useAppUrl } from "@/components/app-url";
 import dynamic from "next/dynamic";
 import type { ComponentProps } from "react";
@@ -77,6 +76,12 @@ const FilePickerDialog = dynamic(
 /** The QR scanner (camera or picture), drawn inside the dialog that asks for it. */
 const QrScanPanel = dynamic(
     () => import("@/components/qr-scan-dialog").then((module) => module.QrScanPanel),
+    { ssr: false }
+);
+
+/** Invite on a party game's waiting screen. Drawn there only, so fetched there. */
+const PartyInviteButton = dynamic(
+    () => import("@/components/party-invite-button").then((module) => module.PartyInviteButton),
     { ssr: false }
 );
 

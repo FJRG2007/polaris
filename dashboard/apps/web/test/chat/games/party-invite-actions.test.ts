@@ -23,7 +23,15 @@ vi.mock("@/lib/session", () => ({
 }));
 vi.mock("@/lib/app-extensions/registry", () => ({
     partyMatchFacts: async () =>
-        state.ended ? null : { game: "Quiz", ownerId: state.ownerId, guests: state.guests }
+        state.ended
+            ? null
+            : {
+                  game: "Quiz",
+                  ownerId: state.ownerId,
+                  guests: state.guests,
+                  permissions: ["arcade.open", "arcade.calls"],
+                  path: "/play/NP715X"
+              }
 }));
 vi.mock("@/lib/chat/access", () => {
     class ChatAccessError extends Error {}
@@ -141,6 +149,7 @@ describe("the picker and the card", () => {
         expect(await actions.readPartyInviteCardAction("NP715X")).toEqual({
             state: "open",
             code: "NP715X",
+            path: "/play/NP715X",
             game: "Quiz",
             host: "Host"
         });

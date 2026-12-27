@@ -67,7 +67,7 @@ export function PartyInviteCard({ code }: { code: string }) {
                     </p>
                     <p className="text-2xl font-bold tracking-widest">{view.code}</p>
                     <Button asChild size="sm" className="self-start">
-                        <Link href={`/play/${view.code}`} prefetch={false}>
+                        <Link href={view.path} prefetch={false}>
                             {t("partyCard.join")}
                         </Link>
                     </Button>

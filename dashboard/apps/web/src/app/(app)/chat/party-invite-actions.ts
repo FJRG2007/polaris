@@ -18,6 +18,7 @@ import { rateLimit } from "@/lib/rate-limit-service";
 import { getTranslations } from "@/lib/i18n/request";
 import { getUserLocale } from "@/lib/i18n/locale-service";
 import { requirePermission, requireUser } from "@/lib/session";
+import type { PartyMatchFacts } from "@/lib/app-extensions/types";
 import { partyMatchFacts } from "@/lib/app-extensions/registry";
 import { chatE2eeState, type ChatE2eeState } from "@/lib/chat/e2ee/flag";
 import { conversationSealed } from "@/lib/chat/e2ee/sealed-conversation";
@@ -39,8 +40,10 @@ async function ownMatch(userId: string, code: string) {
     return match?.ownerId === userId ? match : null;
 }
 
-async function maySit(userId: string): Promise<boolean> {
-    return (await can(userId, "arcade.open")) && (await can(userId, "arcade.calls"));
+async function maySit(userId: string, match: PartyMatchFacts): Promise<boolean> {
+    for (const permission of match.permissions)
+        if (!(await can(userId, permission))) return false;
+    return true;
 }
 
 /** The picker's search: who the host may message, friends first. */
@@ -65,7 +68,7 @@ export async function searchPartyInviteesAction(
     const t = await getTranslations("chat");
     const results = await Promise.all(
         first.map(async ({ id, name }) =>
-            match.guests || (await maySit(id))
+            match.guests || (await maySit(id, match))
                 ? { id, name }
                 : { id, name, unavailable: t("partyCard.cannotPlay") }
         )
@@ -101,7 +104,7 @@ export async function sendPartyInvitesAction(input: unknown): Promise<PartyInvit
     const sealed: { userId: string; channelId: string; body: string }[] = [];
     for (const recipientId of reachable) {
         try {
-            if (!match.guests && !(await maySit(recipientId))) continue;
+            if (!match.guests && !(await maySit(recipientId, match))) continue;
             // In the reader's language, game name included
             const locale = await getUserLocale(recipientId);
             const facts = await partyMatchFacts(code, locale);
@@ -139,5 +142,11 @@ export async function readPartyInviteCardAction(
         where: { id: match.ownerId },
         select: { name: true }
     });
-    return { state: "open", code: parsed.data, game: match.game, host: host?.name ?? "" };
+    return {
+        state: "open",
+        code: parsed.data,
+        path: match.path,
+        game: match.game,
+        host: host?.name ?? ""
+    };
 }

@@ -17,7 +17,7 @@ import type { ServerNode as AutomationServerNode } from "@/lib/automations/types
 import type { McpTool } from "@/lib/mcp/protocol";
 import type { AppDeckAction } from "@/lib/deck/types";
 import type { McpSearchHit, McpSearchProvider } from "@/lib/mcp/search";
-import type { BusyEvent, Locale, PendingAppLink } from "@polaris/core";
+import type { BusyEvent, Locale, PendingAppLink, Permission } from "@polaris/core";
 import type { OwnTv } from "@polaris/core/tv-compat";
 import type { BackupSource } from "@/lib/backups/sources/types";
 import type { GamePortRow, GamePortsPage, GamePortsReading } from "@/lib/apps/port-advice";
@@ -193,8 +193,12 @@ export interface PartyMatchFacts {
     readonly game: string;
     /** Whose match it is: only they invite to it from here. */
     readonly ownerId: string;
-    /** Whether somebody without the Games permission may still sit down. */
+    /** Whether somebody without the permissions below may still sit down. */
     readonly guests: boolean;
+    /** What a signed-in person needs to sit down otherwise. */
+    readonly permissions: readonly Permission[];
+    /** The address that joins the match. */
+    readonly path: string;
 }
 
 export interface AppExtension {

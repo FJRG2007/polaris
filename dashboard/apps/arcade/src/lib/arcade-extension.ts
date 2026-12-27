@@ -26,7 +26,9 @@ export const arcadeExtension: AppExtension = {
         return {
             game: t(`games.${game.id}.name` as never),
             ownerId: match.ownerId,
-            guests: match.guests
+            guests: match.guests,
+            permissions: ["arcade.open", "arcade.calls"],
+            path: `/play/${code}`
         };
     },
     // The games a call can play together, named for the reader. Loaded when a
