@@ -55,6 +55,10 @@ const GRANT_WAIT_MS = 90_000;
 const LOAD_WAIT_MS = 30_000;
 /** How long Stop refuses commands for. */
 export const STOP_MS = 60_000;
+/** How long the bar stays on a tab after Polar's last command there. A turn
+ *  sends its commands seconds apart; once it has gone quiet, the tab is the
+ *  person's again and says nothing about Polar. */
+export const BAR_IDLE_MS = 8_000;
 
 /** The slice of the browser this uses, so the tests can hand in a fake. */
 export interface BrowserApi {
@@ -166,6 +170,8 @@ export class PolarBrowser {
     private readonly asking = new Map<string, (grant: Grant) => void>();
     /** Until when Stop refuses commands. */
     private stoppedUntil = 0;
+    /** Per tab, the timer that takes its bar down once Polar has gone quiet. */
+    private readonly barTimers = new Map<number, ReturnType<typeof setTimeout>>();
 
     constructor(private readonly deps: PolarBrowserDeps) {}
 
@@ -207,6 +213,21 @@ export class PolarBrowser {
             if (site) allowed.delete(site);
             else allowed.clear();
         }
+    }
+
+    /** Takes the bar off a tab once no command has reached it for a while. */
+    private unbarLater(tab: number): void {
+        const held = this.barTimers.get(tab);
+        if (held) clearTimeout(held);
+        this.barTimers.set(
+            tab,
+            setTimeout(() => {
+                this.barTimers.delete(tab);
+                void this.deps.api.tabs
+                    .sendMessage(tab, { polarAgent: { op: "unbanner" } })
+                    .catch(() => undefined);
+            }, BAR_IDLE_MS)
+        );
     }
 
     /** The person pressed Stop. */
@@ -427,6 +448,7 @@ export class PolarBrowser {
         if (!(await this.inject(tab))) return { ok: false, refusal: "unscriptable" };
         const [text, stop] = await Promise.all([this.deps.say("bar"), this.deps.say("stop")]);
         const banner = await this.ask(tab, { op: "banner", text, stop });
+        this.unbarLater(tab);
         if (unasked !== null && writes(op)) {
             if (!(await this.confirmed(tab, unasked, op)))
                 return { ok: false, refusal: "action-denied" };
