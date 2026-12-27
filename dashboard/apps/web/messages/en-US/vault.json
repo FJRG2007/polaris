@@ -1,4 +1,5 @@
 {
+    "viewAsClosed": "The vault is end-to-end encrypted and stays closed while viewing another account.",
     "app": {
         "anotherVault": "Another vault",
         "confirmDelete": {

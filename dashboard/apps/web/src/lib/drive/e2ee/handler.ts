@@ -60,6 +60,8 @@ export async function handleDriveE2ee(request: Request): Promise<Response> {
     if ((await service.driveE2eeServed()) === "off") return json(NOT_FOUND, 404);
     const user = await backgroundUser();
     if (!user) return json({ error: "unauthorized" }, 401);
+    // Nothing of somebody else's encrypted Drive is read or written from a view as them (VULN-0067).
+    if (user.viewingAs) return json({ error: "refused" }, 403);
     const parsed = driveE2eeBody.safeParse(await readBody(request));
     if (!parsed.success) return json({ error: "invalid" }, 400);
     const body = parsed.data;
@@ -69,7 +71,6 @@ export async function handleDriveE2ee(request: Request): Promise<Response> {
         body.op === "nodes" ||
         body.op === "node" ||
         body.op === "thumbnails";
-    if (!reads && user.viewingAs) return json({ error: "refused" }, 403);
     const treeOp =
         body.op === "nodes" ||
         body.op === "node" ||

@@ -18,6 +18,7 @@
  * was taken back.
  */
 
+import { viewingAsSomebody } from "@/lib/chat/e2ee/view-only";
 import { autoOpens, useOpenedSealed } from "./opened-sealed";
 import {
     onSealedKeyHere,
@@ -1262,7 +1263,7 @@ const Message = memo(function Message({
     // A sealed row with nothing opened yet is never an empty bubble (BUG-0103, BUG-0126): still opening or
     // waiting for its key it reads as WhatsApp's "Waiting for this message"; tried and not opened, it says so.
     // On a device without the account's chat key it says that instead (BUG-0232): no wait would ever open it there.
-    const sealedShell = sealedRowShell(
+    const shell = sealedRowShell(
         message,
         openedContent(message.id, message.sealedEditedAt),
         sealedChatActive(),
@@ -1270,12 +1271,15 @@ const Message = memo(function Message({
         stuckHere,
         !sealedCryptoAvailable()
     );
+    // A view as somebody else opens nothing sealed, so its rows say that rather than wait for a key.
+    const sealedShell = message.sealed && viewingAsSomebody() ? "viewOnly" : shell;
     const sealedWords = {
         waiting: "messageList.sealedWaiting",
         unopened: "messageList.sealedUnopened",
         noKey: "messageList.sealedNoKey",
         stuck: "messageList.sealedStuck",
-        insecure: "sealedHere.insecureRow"
+        insecure: "sealedHere.insecureRow",
+        viewOnly: "messageList.sealedViewOnly"
     } as const;
     const bodyText = sealedShell ? (
         <p

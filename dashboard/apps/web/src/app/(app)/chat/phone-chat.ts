@@ -42,7 +42,7 @@ export function phoneTabBadges(channels: readonly ChatChannelView[]): {
 }
 
 /** What became of a sealed message on this device: opened, or tried and not opened. */
-export type SealedOpening = "opened" | "failed";
+export type SealedOpening = "opened" | "failed" | "viewOnly";
 
 /** What a list row or a peek says a message was. Empty for a system line. */
 export function previewText(
@@ -58,7 +58,7 @@ export function previewText(
         readonly sealedUnopened?: boolean;
     },
     t: (
-        key: "listView.deleted" | "listView.call" | "listView.poll" | "listView.location" | "listView.attachment" | "listView.notOpened"
+        key: "listView.deleted" | "listView.call" | "listView.poll" | "listView.location" | "listView.attachment" | "listView.notOpened" | "listView.viewOnly"
     ) => string
 ): string {
     if (last.deleted) return t("listView.deleted");
@@ -68,6 +68,7 @@ export function previewText(
     if (last.kind === "system") return "";
     const text = last.body.replace(/\s+/g, " ").trim();
     if (!text && (last.sealed || last.sealedId)) {
+        if (last.sealedOpen === "viewOnly") return t("listView.viewOnly");
         // Tried and not opened here: said, rather than a blank line.
         if (last.sealedOpen === "failed" || last.sealedUnopened) return t("listView.notOpened");
         // Opened, and only files: what an unsealed one with no words says.

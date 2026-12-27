@@ -1,8 +1,8 @@
 /**
  * Registering an encrypted-chat device records what the request said it was
  * (user-agent, brands, platform), so the account's device list can name it once
- * its session is gone (`sealed-device-names.ts`). Recorded for the account's own
- * sessions only - not while an administrator views as somebody - and left as it
+ * its session is gone (`sealed-device-names.ts`). A view as somebody else
+ * registers nothing. A reading is left as it
  * was by a registration that carries no reading.
  */
 
@@ -52,11 +52,17 @@ describe("recording what an encrypted-chat device is", () => {
         expect(row("device-a")).toMatchObject({ sessionId: SESSION, userAgent: UA, userAgentBrands: BRANDS, userAgentPlatform: "Windows" });
     });
 
-    it("records nothing while an administrator views as the account", async () => {
+    it("registers no device at all while an administrator views as the account", async () => {
         state.user = { id: ALICE, sessionId: SESSION, viewingAs: { by: "admin" } };
-        await register("device-b", { "user-agent": UA });
-        expect(row("device-b")?.userAgent ?? null).toBeNull();
-        expect(row("device-b")?.sessionId ?? null).toBeNull();
+        const response = await handleMls(
+            new Request("http://x/api/e2ee/mls", {
+                method: "POST",
+                headers: { "content-type": "application/json", "user-agent": UA },
+                body: JSON.stringify({ op: "register-device", device: "device-b", signatureKey: Buffer.alloc(32, 7).toString("base64url"), e2eeVersion: 1 })
+            })
+        );
+        expect(response.status).toBe(403);
+        expect(row("device-b")).toBeUndefined();
     });
 
     it("leaves the last reading in place when a registration carries none, and bounds a long user-agent", async () => {

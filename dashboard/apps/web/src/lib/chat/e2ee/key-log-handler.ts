@@ -101,6 +101,8 @@ export async function handleKeyLog(request: Request): Promise<Response> {
     const user = await backgroundUser();
     // i18n-ignore: a status body no screen shows
     if (!user) return json({ error: "Unauthorized" }, 401);
+    // i18n-ignore: a reason code the client reads, never shown as it is
+    if (user.viewingAs) return json({ error: "refused" }, 403);
     const parsed = keyLogBody.safeParse(await readBody(request));
     if (!parsed.success) return json({ error: "invalid" }, 400);
     const limit = await rateLimit(`e2ee-key-log:${user.id}`, PER_ACCOUNT, WINDOW_MS);

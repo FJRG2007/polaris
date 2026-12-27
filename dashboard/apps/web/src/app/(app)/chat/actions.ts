@@ -100,6 +100,13 @@ async function actor(): Promise<{ id: string; name: string }> {
     return { id: user.id, name: user.name };
 }
 
+/** `actor` for what reads or writes sealed content: refused in a view as somebody else (VULN-0067). */
+async function sealedActor(): Promise<{ me?: { id: string; name: string }; error?: string }> {
+    const user = await requirePermission("chat.use");
+    if (user.viewingAs) return { error: (await getTranslations("chat"))("errors.viewAsSealed") };
+    return { me: { id: user.id, name: user.name } };
+}
+
 /** Run one write and turn a refusal into a sentence - see `guardChat`. */
 const guard = guardChat;
 
@@ -170,7 +177,8 @@ export async function readSinceAction(
     afterId: string | null,
     proof?: string | null
 ): Promise<{ page?: ChatNewerPage; sealed?: readonly sealedMessages.SealedWireJson[]; error?: string }> {
-    const me = await actor();
+    const user = await requirePermission("chat.use");
+    const me = { id: user.id, name: user.name };
     const unlock = proofSchema.safeParse(proof);
     const result = await guard(() =>
         messages.readSince(me, channelId, afterId, unlock.success ? unlock.data : null)
@@ -180,7 +188,7 @@ export async function readSinceAction(
     // The sealed content rides with the page: the device opens a new message
     // without asking for it again (`read-sealed`), which was a second round
     // trip on every sealed message that arrived. A failure leaves it to ask.
-    const ids = page.messages.filter((message) => message.sealed).map((message) => message.id);
+    const ids = user.viewingAs ? [] : page.messages.filter((message) => message.sealed).map((message) => message.id);
     const sealed = ids.length
         ? await sealedMessages
               .readSealed(me.id, channelId, ids)
@@ -415,8 +423,8 @@ const sealedSearchIds = z.array(z.string().uuid()).max(SEARCH_CANDIDATES);
  * Nothing while sealed chat is off.
  */
 export async function searchSealedAction(input: unknown, ids: unknown, proof?: string | null): Promise<SealedSearchAnswer> {
-    const me = await actor();
-    if (!(await sealedChatServed())) return { hits: [], gone: [] };
+    const { me } = await sealedActor();
+    if (!me || !(await sealedChatServed())) return { hits: [], gone: [] };
     const parsed = core.chatSearchSchema.safeParse(input);
     const named = sealedSearchIds.safeParse(ids);
     if (!parsed.success || !named.success || !parsed.data.term) return { hits: [], gone: [] };
@@ -863,7 +871,8 @@ export async function pollBallotsAction(
  * of a sealed conversation; the server stores it without being able to read it.
  */
 export async function putSealedReactionsAction(input: unknown): Promise<{ error?: string }> {
-    const me = await actor();
+    const { me, error } = await sealedActor();
+    if (!me) return { error };
     const parsed = sealedReactions.putReactionsSchema.safeParse(input);
     if (!parsed.success) return { error: (await getTranslations("chat"))("errors.sealedOnlyReload") };
     return guard(() => sealedReactions.putReactions(me, parsed.data));
@@ -873,7 +882,8 @@ export async function putSealedReactionsAction(input: unknown): Promise<{ error?
 export async function sealedReactionsAction(
     input: unknown
 ): Promise<{ page?: sealedReactions.SealedReactionsPage; error?: string }> {
-    const me = await actor();
+    const { me, error } = await sealedActor();
+    if (!me) return { error };
     const parsed = sealedReactions.readReactionsSchema.safeParse(input);
     if (!parsed.success) return { error: (await getTranslations("chat"))("errors.messageGone") };
     const result = await guard(() => sealedReactions.readReactions(me, parsed.data));

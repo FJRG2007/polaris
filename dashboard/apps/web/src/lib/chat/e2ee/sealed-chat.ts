@@ -26,6 +26,7 @@
  * finds it too.
  */
 
+import { viewingAsSomebody } from "./view-only";
 import { wifiCardSchema } from "@/lib/chat/message-components";
 import { z } from "zod";
 import { cardPicture, CARD_PICTURE_PATTERN, MAX_CARD_PICTURE_CHARS } from "./card-picture";
@@ -201,6 +202,8 @@ export function configureSealedChat(viewerId: string | null, options?: { readonl
         held = options.held;
         sealing.clear();
     }
+    // In a view as somebody, sealed chat stays off: no device, no keys, nothing opened in their name.
+    if (viewingAsSomebody()) viewerId = null;
     if (viewer === viewerId) return;
     sealing.clear();
     viewer = viewerId;

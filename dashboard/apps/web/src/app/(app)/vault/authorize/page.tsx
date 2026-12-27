@@ -13,6 +13,7 @@
  */
 
 import { VaultGate } from "../vault-session";
+import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
 import { AuthorizeView } from "./authorize-view";
@@ -21,6 +22,8 @@ export const dynamic = "force-dynamic";
 
 export default async function VaultAuthorizePage() {
     const user = await requireUser();
+    // The vault screen says why: nothing of somebody else's vault is approved from a view as them.
+    if (user.viewingAs) redirect("/vault");
     const t = await getTranslations("vault");
     // The width of the consent card it shares with every other approval
     // screen (`components/consent-card`), so the heading lines up with it.

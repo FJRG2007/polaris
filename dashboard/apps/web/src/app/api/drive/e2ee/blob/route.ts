@@ -77,7 +77,7 @@ export async function GET(request: Request): Promise<Response> {
     if ((await driveE2eeServed()) === "off") return answer("Not found", 404);
     const user = await apiUser();
     if (user instanceof Response) return user;
-    if (!(await sessionCan(user, "drive.read"))) return answer("Forbidden", 403);
+    if (user.viewingAs || !(await sessionCan(user, "drive.read"))) return answer("Forbidden", 403);
     if (new URL(request.url).searchParams.has("upload")) {
         const upload = uploadQuery.safeParse(queryOf(request, ["upload", "size"]));
         if (!upload.success) return answer("Invalid", 400);

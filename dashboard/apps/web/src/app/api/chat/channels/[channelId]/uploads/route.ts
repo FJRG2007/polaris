@@ -59,6 +59,8 @@ export async function PUT(
     // sender picked (`sealedFileSize`): allowed that much, so a file right at the limit
     // goes sealed as it would in the clear.
     const sealed = url.searchParams.get("sealed") === "1";
+    if (sealed && user.viewingAs)
+        return Response.json({ error: (await readerWords("chat"))("errors.viewAsSealed") }, { status: 403 });
     const biggest = sealed
         ? sealedFileSize(rules.maxAttachmentMib * 1024 * 1024)
         : rules.maxAttachmentMib * 1024 * 1024;

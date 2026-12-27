@@ -25,6 +25,8 @@ export async function POST(request: Request): Promise<Response> {
     const user = await backgroundUser();
     // i18n-ignore: a status body no screen shows
     if (!user) return json({ error: "Unauthorized" }, 401);
+    // i18n-ignore: a status body no screen shows
+    if (user.viewingAs) return json({ error: "refused" }, 403);
     const parsed = sealedLastsBody.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return json({ error: "invalid" }, 400);
     const limit = await rateLimit(`chat-sealed-lasts:${user.id}`, PER_ACCOUNT, WINDOW_MS);

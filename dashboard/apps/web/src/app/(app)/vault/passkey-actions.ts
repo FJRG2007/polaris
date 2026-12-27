@@ -8,7 +8,7 @@
 
 import * as passkeys from "@/lib/vault/passkeys";
 import { revalidatePath } from "next/cache";
-import { requirePermission } from "@/lib/session";
+import { requireVaultOwner } from "@/lib/vault/owner-session";
 import { vaultRefusal } from "./vault-refusal";
 import {
     vaultPasskeyEnrollSchema,
@@ -41,12 +41,12 @@ async function refusal(result: passkeys.PasskeyChangeResult): Promise<ChangeOutc
 
 /** The account's sign-in passkeys, each with whether it unlocks the vault. */
 export async function vaultPasskeyChoicesAction(): Promise<VaultPasskeyChoice[]> {
-    const user = await requirePermission("vault.use");
+    const user = await requireVaultOwner();
     return passkeys.listVaultPasskeyChoices(user.id);
 }
 
 export async function enrollVaultPasskeyAction(input: unknown): Promise<ChangeOutcome> {
-    const user = await requirePermission("vault.use");
+    const user = await requireVaultOwner();
     const parsed = vaultPasskeyEnrollSchema.safeParse(input);
     // Nothing in this body is typed by a person, so one sentence covers it.
     if (!parsed.success) return { error: await vaultRefusal("errors.invalidRequest") };
@@ -56,7 +56,7 @@ export async function enrollVaultPasskeyAction(input: unknown): Promise<ChangeOu
 }
 
 export async function removeVaultPasskeyAction(id: unknown): Promise<ChangeOutcome> {
-    const user = await requirePermission("vault.use");
+    const user = await requireVaultOwner();
     const parsed = vaultPasskeyIdSchema.safeParse(id);
     if (!parsed.success) return { error: await vaultRefusal("errors.invalidRequest") };
     const result = await passkeys.removeVaultPasskey(user.id, parsed.data);
@@ -66,7 +66,7 @@ export async function removeVaultPasskeyAction(id: unknown): Promise<ChangeOutco
 
 /** Recorded after the tab has opened the vault with a passkey; nothing depends on it. */
 export async function vaultPasskeyUsedAction(id: unknown): Promise<void> {
-    const user = await requirePermission("vault.use");
+    const user = await requireVaultOwner();
     const parsed = vaultPasskeyIdSchema.safeParse(id);
     if (parsed.success) await passkeys.markVaultPasskeyUsed(user.id, parsed.data);
 }

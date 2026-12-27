@@ -5,6 +5,7 @@
         "rejoin": "Rejoin"
     },
     "errors": {
+        "viewAsSealed": "Encrypted content cannot be read or sent while viewing another account.",
         "myInstantsBusy": "Too many MyInstants sounds in a row. Wait a moment.",
         "myInstantsOffline": "This server can't reach MyInstants right now.",
         "myInstantsUnavailable": "MyInstants didn't send that sound. Try another.",
@@ -682,6 +683,7 @@
         "thisMeeting": "this meeting"
     },
     "messageList": {
+        "sealedViewOnly": "Encrypted message, not readable in this view",
         "download": "Download",
         "blockedMessage": "Blocked message",
         "show": "Show",
@@ -2606,6 +2608,7 @@
         "notAnImage": "That is not an image"
     },
     "listView": {
+        "viewOnly": "Encrypted message",
         "label": "List view",
         "auto": "Automatic by width",
         "compact": "Compact",
@@ -3444,6 +3447,7 @@
         "report": "Report"
     },
     "sealedHere": {
+        "viewOnly": "This chat is end-to-end encrypted. It cannot be read or written while viewing another account.",
         "insecure": "Encrypted chats only open at this server's secure (https) address. Open Polaris there to read and send messages here.",
         "insecureNamed": "Encrypted chats only open at this server's secure address, {address}. Open Polaris there to read and send messages here.",
         "openSecure": "Open secure address",

@@ -28,11 +28,14 @@ export async function GET(): Promise<Response> {
     if (!(await sessionCan(session, "chat.use"))) return NextResponse.json(NO_CHAT_WAITING);
     const [counts, sealed] = await Promise.all([
         chatWaitingOnShelf(session.id),
-        sealedWaiting(session.id).catch((caught: unknown) => {
-            // The counts are still worth answering.
-            console.error("[chat] could not list sealed messages to open", caught);
-            return [];
-        })
+        // Nothing to open in a view as somebody: no device of theirs is opened there.
+        session.viewingAs
+            ? []
+            : sealedWaiting(session.id).catch((caught: unknown) => {
+                  // The counts are still worth answering.
+                  console.error("[chat] could not list sealed messages to open", caught);
+                  return [];
+              })
     ]);
     return NextResponse.json(sealed.length ? { ...counts, sealed } : counts);
 }

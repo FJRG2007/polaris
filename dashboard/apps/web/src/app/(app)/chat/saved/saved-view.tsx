@@ -18,6 +18,7 @@
  * all" clears the list (or that conversation's part of it) after asking.
  */
 
+import { viewingAsSomebody } from "@/lib/chat/e2ee/view-only";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -358,7 +359,7 @@ export function SavedView() {
                                         {message.sealed && !message.body ? (
                                             // Sealed and not opened (yet) here: said so, never an empty card.
                                             <span className="italic text-muted-foreground">
-                                                {t(message.sealedUnopened ? "messageList.sealedUnopened" : "messageList.sealedWaiting")}
+                                                {t(viewingAsSomebody() ? "messageList.sealedViewOnly" : message.sealedUnopened ? "messageList.sealedUnopened" : "messageList.sealedWaiting")}
                                             </span>
                                         ) : (
                                             <RichText value={message.body} flaggedLinks={message.flaggedLinks} />

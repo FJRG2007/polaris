@@ -3,7 +3,7 @@
  * the route serves. 404 while sealed chat is off (`sealedChatServed()`): nothing about it
  * exists then.
  *
- * Authorization, on every op: a session; a device is only ever the session's
+ * Authorization, on every op: a session that is not viewing as somebody else; a device is only ever the session's
  * own (`registerDevice` first); every conversation op needs the account to
  * reach the conversation (`channelAccess`), and so does every account the op
  * names - whose key packages are claimed, who a Welcome or a history-key
@@ -156,6 +156,9 @@ export async function handleMls(request: Request): Promise<Response> {
     const user = await backgroundUser();
     // i18n-ignore: a status body no screen shows
     if (!user) return json({ error: "Unauthorized" }, 401);
+    // An administrator viewing as somebody gets no sealed op in that name (VULN-0067): a device
+    // registered here would be added to their groups and read what is sent from then on.
+    if (user.viewingAs) return json(REFUSED, 403);
     // A Polaris app too old for sealed chat gets no device here, and its page says
     // to update instead (owner decision 5: no plaintext copy for old clients).
     const outdated = sealedAppOutdated(request.headers.get("user-agent"));
@@ -166,11 +169,10 @@ export async function handleMls(request: Request): Promise<Response> {
     const limit = await rateLimit(`e2ee-mls:${user.id}`, PER_ACCOUNT, WINDOW_MS);
     // i18n-ignore: a reason code the client reads, never shown as it is
     if (!limit.ok) return json({ error: "tooMany", retryAfterMs: limit.retryAfterMs }, 429);
-    const own = !user.viewingAs;
     return answerMls(user.id, parsed.data, {
         phone: fromPhoneApp(request.headers.get("user-agent")),
-        sessionId: own ? user.sessionId : undefined,
-        client: own ? deviceClient(request.headers) : undefined
+        sessionId: user.sessionId,
+        client: deviceClient(request.headers)
     });
 }
 

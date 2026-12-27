@@ -13,6 +13,7 @@
  * ever reaching the URL.
  */
 
+import { useViewOnly } from "@/components/use-view-only";
 import Link from "next/link";
 import { formatBytes } from "@polaris/core";
 import * as tree from "@/lib/drive/e2ee/tree-client";
@@ -190,7 +191,15 @@ export function pathIds(path: string): string[] {
             /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(part)
         );
 }
-export function EncryptedView({
+export function EncryptedView(props: Parameters<typeof OwnEncryptedView>[0]) {
+    const viewOnly = useViewOnly();
+    const t = useTranslations("drive");
+    // Somebody else's sealed files are never asked for from a view as them.
+    if (viewOnly) return <p className="p-4 text-sm text-muted-foreground">{t("encrypted.viewOnly")}</p>;
+    return <OwnEncryptedView {...props} />;
+}
+
+function OwnEncryptedView({
     write,
     path = "",
     visit = 0,

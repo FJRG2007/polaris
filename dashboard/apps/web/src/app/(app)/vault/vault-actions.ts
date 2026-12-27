@@ -21,7 +21,7 @@ import * as account from "@/lib/vault/account";
 import * as ciphers from "@/lib/vault/ciphers";
 import * as folders from "@/lib/vault/folders";
 import { auth } from "@/lib/auth";
-import { requirePermission } from "@/lib/session";
+import { requireVaultOwner } from "@/lib/vault/owner-session";
 import { getUserSecurity, verifyAccountPassword } from "@polaris/auth";
 import { withPasswordOrProof } from "@/lib/chat/e2ee/opaque-password";
 import { sharingBaseUrl } from "@/lib/domain-service";
@@ -55,7 +55,7 @@ export interface VaultState {
 
 /** Whether there is a vault, and what the browser needs to open it. */
 export async function vaultStateAction(): Promise<VaultState> {
-    const user = await requirePermission("vault.use");
+    const user = await requireVaultOwner();
     const row = await account.getVault(user.id);
     if (!row) {
         return {
@@ -92,7 +92,7 @@ export async function vaultStateAction(): Promise<VaultState> {
 
 /** Change how long a browser may keep this vault open while it is idle. */
 export async function setUnlockTimeoutAction(minutes: number): Promise<{ error?: string }> {
-    const user = await requirePermission("vault.use");
+    const user = await requireVaultOwner();
     if (!(await account.setUnlockTimeout(user.id, minutes))) {
         return { error: await vaultRefusal("errors.notAChoice") };
     }
@@ -121,7 +121,7 @@ async function accountPasswordOk(userId: string, given: unknown): Promise<boolea
 }
 
 export async function createAccountVaultAction(input: unknown): Promise<{ error?: string }> {
-    const user = await requirePermission("vault.use");
+    const user = await requireVaultOwner();
     const parsed = core.vaultSetupSchema.safeParse(input);
     if (!parsed.success) {
         return {
@@ -160,7 +160,7 @@ export async function createAccountVaultAction(input: unknown): Promise<{ error?
 
 /** Change the master password, with the vault key re-wrapped by the browser. */
 export async function changeMasterPasswordAction(input: unknown): Promise<{ error?: string }> {
-    const user = await requirePermission("vault.use");
+    const user = await requireVaultOwner();
     const parsed = core.vaultPasswordChangeSchema.safeParse(input);
     if (!parsed.success) {
         return {
@@ -205,7 +205,7 @@ export async function changeMasterPasswordAction(input: unknown): Promise<{ erro
 
 /** End every vault session on every device, keeping the password. */
 export async function deauthorizeVaultAction(): Promise<void> {
-    const user = await requirePermission("vault.use");
+    const user = await requireVaultOwner();
     await account.deauthorizeSessions(user.id);
 }
 
@@ -214,7 +214,7 @@ export async function deauthorizeVaultAction(): Promise<void> {
  * every vault of its own. Irreversible by design.
  */
 export async function deleteAccountVaultAction(input: unknown): Promise<{ error?: string }> {
-    const user = await requirePermission("vault.use");
+    const user = await requireVaultOwner();
     const parsed = core.vaultVerifySchema.safeParse(input);
     if (!parsed.success) return { error: await vaultRefusal("errors.invalidRequest") };
     if (!(await account.verifyMasterPassword(user.id, parsed.data.masterPasswordHash))) {
@@ -234,7 +234,7 @@ export async function vaultContentsAction(): Promise<{
      *  field for. */
     sendRules: Record<string, sends.SendRulesView>;
 }> {
-    const user = await requirePermission("vault.use");
+    const user = await requireVaultOwner();
     const [items, folderRows, sendRows, sendRules] = await Promise.all([
         ciphers.listCiphers(user.id),
         folders.listFolders(user.id),
@@ -256,7 +256,7 @@ export async function saveItemAction(
     input: unknown,
     collectionIds: string[] = []
 ): Promise<{ item?: Record<string, unknown>; error?: string }> {
-    const user = await requirePermission("vault.use");
+    const user = await requireVaultOwner();
     const parsed = core.cipherSchema.safeParse(input);
     if (!parsed.success) {
         return {
@@ -287,7 +287,7 @@ export async function saveItemAction(
 
 /** Star an item, or take the star off. */
 export async function setItemFavoriteAction(itemId: string, favorite: boolean): Promise<void> {
-    const user = await requirePermission("vault.use");
+    const user = await requireVaultOwner();
     await ciphers.setFavorite(user.id, itemId, favorite);
     revalidatePath("/vault");
 }
@@ -302,7 +302,7 @@ export async function setDefaultIdentityAction(
     itemId: string,
     isDefault: boolean
 ): Promise<{ error?: string }> {
-    const user = await requirePermission("vault.use");
+    const user = await requireVaultOwner();
     const parsed = defaultIdentitySchema.safeParse({ itemId, isDefault });
     if (!parsed.success) return { error: await vaultRefusal("errors.invalidRequest") };
     if (!(await ciphers.setDefaultIdentity(user.id, parsed.data.itemId, parsed.data.isDefault))) {
@@ -314,13 +314,13 @@ export async function setDefaultIdentityAction(
 
 /** What this account already says about its owner, to start an identity from. */
 export async function accountIdentityAction(): Promise<AccountIdentity | null> {
-    const user = await requirePermission("vault.use");
+    const user = await requireVaultOwner();
     return accountIdentity(user.id);
 }
 
 /** Send an item to the trash, or take it out for good. */
 export async function deleteItemAction(itemId: string, soft: boolean): Promise<{ error?: string }> {
-    const user = await requirePermission("vault.use");
+    const user = await requireVaultOwner();
     const count = await ciphers.deleteCiphers(user.id, [itemId], soft);
     if (count === 0) return { error: await vaultRefusal("errors.itemNotYours") };
     revalidatePath("/vault");
@@ -329,7 +329,7 @@ export async function deleteItemAction(itemId: string, soft: boolean): Promise<{
 
 /** Take an item back out of the trash. */
 export async function restoreItemAction(itemId: string): Promise<{ error?: string }> {
-    const user = await requirePermission("vault.use");
+    const user = await requireVaultOwner();
     if ((await ciphers.restoreCiphers(user.id, [itemId])) === 0) {
         return { error: await vaultRefusal("errors.itemNotYours") };
     }
@@ -342,7 +342,7 @@ export async function saveFolderAction(
     folderId: string | null,
     name: string
 ): Promise<{ folder?: Record<string, unknown>; error?: string }> {
-    const user = await requirePermission("vault.use");
+    const user = await requireVaultOwner();
     if (!core.isEncString(name)) return { error: await vaultRefusal("errors.folderNameEncrypted") };
     if (!folderId) {
         revalidatePath("/vault");
@@ -355,7 +355,7 @@ export async function saveFolderAction(
 }
 
 export async function deleteFolderAction(folderId: string): Promise<{ error?: string }> {
-    const user = await requirePermission("vault.use");
+    const user = await requireVaultOwner();
     if (!(await folders.deleteFolder(user.id, folderId)))
         return { error: await vaultRefusal("errors.folderNotYours") };
     revalidatePath("/vault");
@@ -376,7 +376,7 @@ export async function vaultDerivationAction(): Promise<{
     email: string;
     kdf: core.KdfSettings;
 } | null> {
-    const user = await requirePermission("vault.use");
+    const user = await requireVaultOwner();
     const vault = await account.getVault(user.id);
     if (!vault) return { exists: false, email: user.email, kdf: core.DEFAULT_KDF_SETTINGS };
     return {
@@ -403,7 +403,7 @@ export async function vaultDerivationAction(): Promise<{
  * vault, to this account.
  */
 export async function passwordOpensVaultAction(clientHash: string): Promise<{ opens: boolean }> {
-    const user = await requirePermission("vault.use");
+    const user = await requireVaultOwner();
     return { opens: await account.verifyMasterPassword(user.id, clientHash) };
 }
 
@@ -416,7 +416,7 @@ export async function createSendAction(
     input: unknown,
     rules?: unknown
 ): Promise<{ send?: Record<string, unknown>; url?: string; error?: string }> {
-    const user = await requirePermission("vault.use");
+    const user = await requireVaultOwner();
     const parsed = core.sendSchema.safeParse(input);
     if (!parsed.success) {
         return {
@@ -444,7 +444,7 @@ export async function createSendAction(
  * and the item is checked against what this account can actually reach.
  */
 export async function recordItemUseAction(input: unknown): Promise<{ error?: string }> {
-    const user = await requirePermission("vault.use");
+    const user = await requireVaultOwner();
     const parsed = core.itemUseSchema.safeParse(input);
     if (!parsed.success) return { error: await vaultRefusal("errors.notAUse") };
     await accessLog.recordItemUse(user.id, parsed.data.itemId, parsed.data.use);
@@ -452,7 +452,7 @@ export async function recordItemUseAction(input: unknown): Promise<{ error?: str
 }
 
 export async function itemUsesAction(itemId: string): Promise<ItemUseEntry[]> {
-    const user = await requirePermission("vault.use");
+    const user = await requireVaultOwner();
     return accessLog.listItemUses(user.id, itemId);
 }
 
@@ -461,7 +461,7 @@ export async function setSendRulesAction(
     sendId: string,
     rules: unknown
 ): Promise<{ error?: string }> {
-    const user = await requirePermission("vault.use");
+    const user = await requireVaultOwner();
     const parsed = sendRulesSchema.safeParse(rules);
     if (!parsed.success) return { error: await vaultRefusal("errors.sendRules") };
     if (!(await sends.setSendRules(user.id, String(sendId ?? ""), parsed.data)))
@@ -471,7 +471,7 @@ export async function setSendRulesAction(
 }
 
 export async function deleteSendAction(sendId: string): Promise<{ error?: string }> {
-    const user = await requirePermission("vault.use");
+    const user = await requireVaultOwner();
     if (!(await sends.deleteSend(user.id, sendId)))
         return { error: await vaultRefusal("errors.sendNotYours") };
     revalidatePath("/vault/sends");

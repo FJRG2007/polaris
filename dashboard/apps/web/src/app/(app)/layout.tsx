@@ -25,6 +25,7 @@ import { OwnTracker } from "@/components/analytics/own-tracker";
 import { PageTiming } from "@/components/telemetry/page-timing";
 import { PhonePerf } from "@/components/telemetry/phone-perf";
 import { getLocale } from "@/lib/i18n/request";
+import { VIEW_ONLY_ATTRIBUTE } from "@/lib/chat/e2ee/view-only";
 import { heldRuntimeAppViews } from "@/lib/apps/runtime-catalog";
 import { loadedBundles } from "@/lib/app-bundles/loader";
 import { integrationViewsOf } from "@/lib/app-bundles/integrations";
@@ -44,6 +45,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
                 integrations={integrationViewsOf(loadedBundles(), locale)}
             />
             <SessionKeeper />
+            {/* Seen by the sealed screens before any of their effects run (lib/chat/e2ee/view-only). */}
+            {user.viewingAs ? <span hidden {...{ [VIEW_ONLY_ATTRIBUTE]: "" }} /> : null}
             {/* The session's device proof and rotating token (lib/session-risk). */}
             {user.viewingAs ? null : <SessionRiskKeeper />}
             {/* How long this screen took to load, into Polaris' own Telemetry. */}

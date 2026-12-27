@@ -1384,6 +1384,7 @@
         "drop": "Drop"
     },
     "encrypted": {
+        "viewOnly": "Encrypted files stay closed while viewing another account.",
         "title": "Encrypted files",
         "description": "Names and contents are encrypted on this device before they leave it.",
         "newFolder": "New folder",
