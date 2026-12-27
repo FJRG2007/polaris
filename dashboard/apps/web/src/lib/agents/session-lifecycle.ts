@@ -19,6 +19,7 @@ import * as queue from "@/lib/agents/session-queue";
 import { readSessionCursor, sessionCursor } from "@/lib/agents/session-cursor";
 import { deliverIntoSession, type DeliveryResult } from "@/lib/agents/session-deliver";
 import {
+    messageFromSession,
     SESSION_LIST_PAGE,
     statusOf,
     type SessionListQuery,
@@ -211,20 +212,52 @@ export async function actOnChild(
     }
 }
 
-/**
- * A message one of the person's sessions sends another of theirs, as the
- * receiving agent reads it: who sent it and how to answer, since the receiver
- * cannot otherwise tell it from its person. Pure.
- */
-export function messageFromSession(
-    sender: { id: string; title: string } | null,
-    text: string
-): string {
-    if (!sender) return text;
-    return `[Message from the agent session "${sender.title.replace(/["\n\r]/g, " ").slice(0, 80)}" (${sender.id}). To reply, send a message back to session ${sender.id}.]\n\n${text}`;
-}
-
 export type SendRefusal = "notFound" | "self";
+
+export type Addressee =
+    | { readonly id: string }
+    | { readonly refusal: "notFound" | "self" }
+    | { readonly refusal: "ambiguous"; readonly ids: readonly string[] };
+
+/** How many sessions sharing a title a refusal names. */
+const SAME_TITLE_SHOWN = 5;
+
+/**
+ * The session a title means, among the ones the person started: a running one
+ * before a finished one, never an archived one, and never a guess between two
+ * of the same title. The calling session is not a candidate.
+ */
+export async function findAddressee(
+    userId: string,
+    fromId: string | null,
+    name: string
+): Promise<Addressee> {
+    const title = { equals: name, mode: "insensitive" as const };
+    const titled = (live: boolean) =>
+        prisma.agentSession.findMany({
+            where: {
+                startedById: userId,
+                title,
+                archivedAt: null,
+                state: live ? { notIn: OVER } : { in: OVER },
+                ...(fromId ? { id: { not: fromId } } : {})
+            },
+            select: { id: true },
+            orderBy: { createdAt: "desc" },
+            take: SAME_TITLE_SHOWN
+        });
+    let rows = await titled(true);
+    if (rows.length === 0) rows = await titled(false);
+    if (rows.length === 1) return { id: rows[0]!.id };
+    if (rows.length > 1) return { refusal: "ambiguous", ids: rows.map((row) => row.id) };
+    const own = fromId
+        ? await prisma.agentSession.findFirst({
+              where: { id: fromId, startedById: userId, title },
+              select: { id: true }
+          })
+        : null;
+    return { refusal: own ? "self" : "notFound" };
+}
 
 /**
  * Send `text` to one of the person's sessions, from another of theirs (or
