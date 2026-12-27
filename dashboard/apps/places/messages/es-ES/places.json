@@ -3043,7 +3043,6 @@
             "noTrigger": "Añade al menos un evento.",
             "noStep": "Añade al menos un paso.",
             "emptyGroup": "Un grupo necesita al menos una condición.",
-            "sameState": "Desde y hasta son lo mismo.",
             "sameTime": "El inicio y el final son la misma hora.",
             "name": "Ponle un nombre.",
             "place": "Ese sitio ya no está.",

@@ -3043,7 +3043,6 @@
             "noTrigger": "Add at least one trigger.",
             "noStep": "Add at least one step.",
             "emptyGroup": "A group needs at least one condition.",
-            "sameState": "From and to are the same.",
             "sameTime": "The start and the end are the same time.",
             "name": "Give it a name.",
             "place": "That place is no longer here.",

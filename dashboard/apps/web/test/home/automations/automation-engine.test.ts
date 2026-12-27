@@ -466,6 +466,17 @@ describe("a device changing", () => {
         expect(acted).toEqual([{ deviceId: "lamp", action: "turn-on" }]);
     });
 
+    it("fires a change saved from a state to the same one as from any other value", async () => {
+        automation("tank", {
+            triggers: [{ id: "trigtank", kind: "change", deviceId: "switch", attribute: "state", from: "on", to: "on" }],
+            actions: [{ id: "steptank", kind: "device", deviceId: "lamp", do: "turn-on" }]
+        });
+        await reads(readout("switch", "switch", "off"));
+        later(MINUTE);
+        await reads(readout("switch", "switch", "on"));
+        expect(store.runsOf("tank")).toHaveLength(1);
+    });
+
     it("still fires the others when one of them cannot", async () => {
         automation("broken", {
             triggers: [
