@@ -24341,6 +24341,28 @@ model RouterPortalVoucher {
     @@index([expiresAt])
 }
 
+// Somebody of this Polaris invited onto a captive-portal network, optionally for a
+// window of time. It governs that account on that network: in only inside the
+// window and until revoked, and on a network set to invited people, nobody else.
+model RouterPortalInvite {
+    id          String    @id @default(uuid(7)) @db.Uuid
+    routerId    String    @db.Uuid
+    networkId   String
+    // No relation: an account that is gone cannot sign in, and the sweep ends the row.
+    userId      String    @db.Uuid
+    invitedById String    @db.Uuid
+    startsAt    DateTime
+    // Null is no end: until revoked.
+    endsAt      DateTime?
+    revokedAt   DateTime?
+    createdAt   DateTime  @default(now())
+
+    @@unique([routerId, networkId, userId])
+    @@index([routerId, networkId, createdAt, id])
+    @@index([endsAt])
+    @@index([revokedAt])
+}
+
 // A guest who registered on a captive portal. Personal data, kept for the network's
 // retention period and then deleted by the sweep.
 model RouterPortalGuest {

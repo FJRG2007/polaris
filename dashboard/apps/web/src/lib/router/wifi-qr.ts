@@ -9,6 +9,8 @@ export interface WifiQrInput {
     readonly ssid: string;
     readonly password: string;
     readonly hidden: boolean;
+    /** No password at all. */
+    readonly open?: boolean;
 }
 
 /**
@@ -30,5 +32,7 @@ export function wifiQrField(value: string): string {
 
 /** WPA covers WPA2 and WPA2/WPA3 networks; cameras join a WPA3-only one with it too. */
 export function wifiQrPayload(network: WifiQrInput): string {
+    if (network.open)
+        return `WIFI:T:nopass;S:${wifiQrField(network.ssid)};H:${network.hidden ? "true" : "false"};;`;
     return `WIFI:T:WPA;S:${wifiQrField(network.ssid)};P:${wifiQrField(network.password)};H:${network.hidden ? "true" : "false"};;`;
 }

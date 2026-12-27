@@ -28,10 +28,12 @@ export async function sendWifiCard(input: {
     readonly recipientId: string;
     readonly credentials: WifiShareCredentials;
     readonly now?: number;
+    /** An invitation to a guest network, rather than the network alone. */
+    readonly guest?: { readonly startsAt: number; readonly endsAt: number | null };
 }): Promise<string> {
     const actor = { id: input.senderId };
     const t = translatorFor(await getUserLocale(input.recipientId), "chat");
-    const words = escapeLabel(t("wifiCard.label", { name: input.credentials.ssid }));
+    const words = escapeLabel(t(input.guest ? "wifiCard.inviteLabel" : "wifiCard.label", { name: input.credentials.ssid }));
     const channelId = await openDirect(actor, [input.recipientId]);
     return messages.send(
         actor,
@@ -49,7 +51,8 @@ export async function sendWifiCard(input: {
                 security: input.credentials.security,
                 password: input.credentials.password,
                 hidden: input.credentials.hidden,
-                sentAt: input.now ?? Date.now()
+                sentAt: input.now ?? Date.now(),
+                ...(input.guest ? { guest: input.guest } : {})
             }
         ]
     );

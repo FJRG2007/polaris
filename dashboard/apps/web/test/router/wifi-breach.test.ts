@@ -96,6 +96,7 @@ describe("applying a host router plan", () => {
         id: "0190f1c2-0000-7000-8000-000000000001",
         name: "Home",
         interface: "wlan0",
+                    vlan: null,
         vlan: null,
         cidr: "10.77.0.0/24",
         address: "10.77.0.1",
@@ -111,5 +112,43 @@ describe("applying a host router plan", () => {
         const attempt = applyRouter(ROUTER, "owner", plan);
         await expect(attempt).rejects.toBeInstanceOf(RouterRefusal);
         await expect(attempt).rejects.toMatchObject({ code: "wifiBreached" });
+    });
+});
+
+describe("the account password rules on a Wi-Fi password", () => {
+    const attempt = (password: string) =>
+        applyNetworkPlan({ routerId: ROUTER, plan: networkPlan, wifiPasswords: { iot1: password } });
+    const machine = (password: string) =>
+        applyRouter("host", "owner", {
+            wans: [{ interface: "eth0", vlan: null }],
+            forwards: [],
+            lans: [
+                {
+                    id: "0190f1c2-0000-7000-8000-00000000000b",
+                    name: "Home",
+                    interface: "wlan0",
+                    vlan: null,
+                    cidr: "10.0.0.0/24",
+                    address: "10.0.0.1",
+                    internet: true,
+                    isolated: false,
+                    reservations: [],
+                    wifi: { ssid: "Lighthouse", password, country: "ES", band: "5" }
+                }
+            ]
+        });
+
+    it.each([
+        ["nine-char", "wifiShort"],
+        ["polaris-iot-77", "wifiIdentity"]
+    ])("refuses %s on network equipment", async (password, code) => {
+        range.mockResolvedValue(false);
+        await expect(attempt(password)).rejects.toMatchObject({ code });
+    });
+
+    it("refuses a short or name-derived one on a Linux router", async () => {
+        range.mockResolvedValue(false);
+        await expect(machine("nine-char")).rejects.toMatchObject({ code: "wifiShort" });
+        await expect(machine("lighthouse-2030")).rejects.toMatchObject({ code: "wifiIdentity" });
     });
 });

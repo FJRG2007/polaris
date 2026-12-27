@@ -26,6 +26,7 @@ export type PortalProblem =
     | "terms"
     | "router"
     | "limited"
+    | "invite"
     | "refused"
     | "account"
     | "expired"
@@ -54,6 +55,7 @@ const WORDS = {
         back: "You are signed in. Continue to get online.",
         next: "Continue",
         account: "This sign-in can no longer be used here. Go back to the Wi-Fi page and try again.",
+        invite: "This account has no invitation to this network that is open now. Ask whoever runs it.",
         badCode: "That code is not valid. Check it and try again.",
         form: "Check your name and your email or phone.",
         badName: "Enter your full name, at least 2 letters.",
@@ -86,6 +88,7 @@ const WORDS = {
         back: "Ya estás identificado. Continúa para conectarte.",
         next: "Continuar",
         account: "Este inicio de sesión ya no sirve aquí. Vuelve a la página de la Wi-Fi e inténtalo de nuevo.",
+        invite: "Esta cuenta no tiene ahora una invitación abierta para esta red. Pregunta a quien la gestiona.",
         badCode: "Ese código no es válido. Revísalo e inténtalo de nuevo.",
         form: "Revisa tu nombre y tu correo o teléfono.",
         badName: "Escribe tu nombre completo, al menos 2 letras.",
@@ -176,6 +179,7 @@ function problemText(words: Words, problem: Exclude<PortalProblem, null>): strin
         limited: words.limited,
         refused: words.refused,
         account: words.account,
+        invite: words.invite,
         expired: words.expired
     };
     return texts[problem];

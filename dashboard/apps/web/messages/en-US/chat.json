@@ -2768,7 +2768,11 @@
         "password": "Password",
         "show": "Show password",
         "hide": "Hide password",
-        "snapshot": "Sent {when}. The password may have changed since."
+        "snapshot": "Sent {when}. The password may have changed since.",
+        "inviteLabel": "Guest Wi-Fi invitation: {name}",
+        "guest": "After joining, sign in on the page that opens with this Polaris account.",
+        "guestFrom": "Access from {from}.",
+        "guestWindow": "Access from {from} until {until}."
     },
     "partyCard": {
         "title": "Game invite",

@@ -13,12 +13,12 @@ import { Field } from "../router-field";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { usePasswordBreached } from "@/lib/use-password-safety";
+import { wifiPasswordProblem } from "@/lib/router/wifi-password";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useChooseFiles } from "@/components/file-picker/use-choose-files";
 import {
     MAX_NETWORKS,
     needsWifiPassword,
-    WIFI_PASSWORD,
     type NetworkPlan
 } from "@/lib/router/equipment/networks";
 import {
@@ -102,7 +102,8 @@ export function WifiImportDialog({
         chosen.every(
             ({ network }) =>
                 !needsWifiPassword(network.wifi) ||
-                (WIFI_PASSWORD.test(passwords[network.id] ?? "") && !leaked[network.id])
+                (wifiPasswordProblem(passwords[network.id] ?? "", [network.name, network.wifi?.ssid]) === null &&
+                    !leaked[network.id])
         );
 
     const include = useCallback(
@@ -317,8 +318,8 @@ const Incoming = memo(function Incoming({
 }) {
     const t = useTranslations("router");
     const { network } = one;
-    const bad = password !== "" && !WIFI_PASSWORD.test(password);
-    const leaked = usePasswordBreached(bad ? "" : password, 8);
+    const problem = password === "" ? null : wifiPasswordProblem(password, [network.name, network.wifi.ssid]);
+    const leaked = usePasswordBreached(problem ? "" : password);
     useEffect(() => onLeaked(network.id, leaked), [onLeaked, network.id, leaked]);
     const field = `import-password-${network.id}`;
     return (
@@ -366,8 +367,8 @@ const Incoming = memo(function Incoming({
                     id={field}
                     label={`${t("wifiPassword")}${password === "" ? " *" : ""}`}
                     error={
-                        bad
-                            ? t("equipment.problems.badWifiPassword")
+                        problem
+                            ? t(`equipment.problems.${problem}`)
                             : leaked
                               ? t("equipment.problems.wifiBreached")
                               : null

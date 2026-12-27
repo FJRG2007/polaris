@@ -12,6 +12,8 @@
 import type { EquipmentList } from "../first-list";
 import * as reads from "../reads";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { guestsHref } from "../networks/network-links";
 import * as ui from "@polaris/ui";
 import { WifiTable } from "./wifi-table";
 import { WifiShareDialog, type ShareMode } from "./share-dialog";
@@ -22,7 +24,7 @@ import { downloadBytes } from "@/lib/download";
 import * as rowActions from "./row-actions";
 import { useConfirm } from "@/components/confirm-dialog";
 import { ReadFailure } from "../read-failure";
-import { lazy, Suspense, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { NetworkDialog } from "../equipment/network-dialog";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -54,10 +56,6 @@ import {
     type RowItemId
 } from "@/lib/router/equipment/wifi-row";
 
-/** The staff screen of the portal loads when it is opened: it is never part of this table. */
-const PortalDialog = lazy(() =>
-    import("../equipment/portal-dialog").then((module) => ({ default: module.PortalDialog }))
-);
 
 export function WifiSection({ initial }: { initial?: EquipmentList }) {
     const t = useTranslations("router");
@@ -118,6 +116,7 @@ function WifiNetworks({
     const saved = read.data?.plan ?? null;
     const kept = read.data?.passwordsKept ?? [];
     const savedIds = useMemo(() => new Set(saved?.networks.map((one) => one.id)), [saved]);
+    const appRouter = useRouter();
     const [editing, setEditing] = useState<RouterNetwork | null>(null);
     const [sharing, setSharing] = useState<{ network: RouterNetwork; mode: ShareMode } | null>(
         null
@@ -135,7 +134,6 @@ function WifiNetworks({
     const [changingPassword, setChangingPassword] = useState(false);
     const [importing, setImporting] = useState(false);
     const [hoursOf, setHoursOf] = useState<RouterNetwork | null>(null);
-    const [portalOf, setPortalOf] = useState<RouterNetwork | null>(null);
     const { apply, applying, notice, legNote, confirmElement } = useApplyNetworks({
         routerId,
         read,
@@ -313,7 +311,7 @@ function WifiNetworks({
             case "guests": {
                 // The portal as the router has it, not as an unsaved edit has it.
                 const live = saved?.networks.find((one) => one.id === network.id && one.portal);
-                if (live) setPortalOf(live);
+                if (live && routerId) appRouter.push(guestsHref(routerId, live.id));
                 break;
             }
             case "pause":
@@ -476,17 +474,6 @@ function WifiNetworks({
                         );
                     }}
                 />
-            ) : null}
-            {portalOf?.portal ? (
-                <Suspense fallback={null}>
-                    <PortalDialog
-                        routerId={routerId}
-                        networkId={portalOf.id}
-                        networkName={portalOf.name}
-                        mode={portalOf.portal.mode}
-                        onClose={() => setPortalOf(null)}
-                    />
-                </Suspense>
             ) : null}
             {confirmElement}
             {askElement}

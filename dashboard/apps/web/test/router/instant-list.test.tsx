@@ -17,7 +17,6 @@ vi.mock("@/app/(app)/router/reads", () => ({
     readSitesAction: never,
     readCardAction
 }));
-vi.mock("@/app/(app)/router/equipment/portal-dialog", () => ({ PortalDialog: () => null }));
 
 const device = (id: string, name: string, kind: string) => ({
     id,

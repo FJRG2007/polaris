@@ -86,6 +86,7 @@ export async function GET(request: Request): Promise<Response> {
             if (!(error instanceof PortalRefusal))
                 console.error("polaris: the captive portal could not answer:", error);
             if (code === "gone" || code === "mode") return notFound();
+            if (code === "invite") return show("invite", 403);
             return code === "router" ? show("router", 503) : show("expired", 400);
         }
     }

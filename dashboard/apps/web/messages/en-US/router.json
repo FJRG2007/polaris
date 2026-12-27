@@ -97,10 +97,13 @@
         "badStaticLine": "The gateway must be inside the line's subnet, written like 203.0.113.2/29.",
         "lineSubnet": "A network uses the same subnet as a fixed line. Choose another subnet.",
         "badPppoe": "A PPPoE line needs a user. Edit that line.",
-        "badWifi": "Use a name up to 32 bytes, a password of 8 to 63 characters, and a two-letter country.",
+        "badWifi": "Use a name up to 32 bytes, a password of 10 to 63 characters, and a two-letter country.",
         "wifiBreached": "That Wi-Fi password has appeared in a known data breach. Pick a different one.",
         "wifiVlan": "Wi-Fi cannot run on a VLAN. Remove the VLAN from this network.",
-        "badVlan": "A VLAN is a number from 2 to 4094."
+        "badVlan": "A VLAN is a number from 2 to 4094.",
+        "badWifiPassword": "10 to 63 characters, letters, digits and symbols only.",
+        "wifiShort": "Use at least 10 characters.",
+        "wifiIdentity": "That password is too close to the network's name. Pick something unrelated."
     },
     "cannotRead": "Polaris cannot read this machine right now.",
     "searchClients": "Search devices",
@@ -142,7 +145,10 @@
         "wifiBreached": "That Wi-Fi password has appeared in a known data breach. Pick a different one.",
         "lockout": "Polaris reaches this machine through that port, so it would lose it. Choose another port, or use a VLAN.",
         "rolledBack": "The change did not hold, so the machine went back. Nothing changed.",
-        "unconfirmed": "Polaris lost this machine during the change. It should already be back on its previous setup."
+        "unconfirmed": "Polaris lost this machine during the change. It should already be back on its previous setup.",
+        "badWifiPassword": "10 to 63 characters, letters, digits and symbols only.",
+        "wifiShort": "Use at least 10 characters.",
+        "wifiIdentity": "That password is too close to the network's name. Pick something unrelated."
     },
     "modelTitle": "How a router is set up here",
     "modelLines": "An internet line is the port your modem or provider cable is plugged into. With several, the next takes over when one fails.",
@@ -333,7 +339,7 @@
             "badAddress": "Enter an address such as 10.30.0.1.",
             "gatewayOutside": "The router's address has to be inside the subnet.",
             "ssidTooLong": "A Wi-Fi name holds at most 32 bytes.",
-            "badWifiPassword": "8 to 63 characters, letters, digits and symbols only.",
+            "badWifiPassword": "10 to 63 characters, letters, digits and symbols only.",
             "wifiPasswordMismatch": "The passwords do not match.",
             "wifiBreached": "That Wi-Fi password has appeared in a known data breach. Pick a different one.",
             "poolOutside": "The range has to be inside the subnet.",
@@ -352,7 +358,9 @@
             "portalNeedsDhcp": "A portal needs DHCP on this network.",
             "portalNotHere": "A home automation network cannot have a portal.",
             "badSession": "Use at least 5 minutes.",
-            "badRetention": "Use a number of days between 1 and 365."
+            "badRetention": "Use a number of days between 1 and 365.",
+            "wifiShort": "Use at least 10 characters.",
+            "wifiIdentity": "That password is too close to the network's name. Pick something unrelated."
         },
         "errors": {
             "invalid": "Check the highlighted fields.",
@@ -404,7 +412,10 @@
             "pppoePassword": "A PPPoE line has no password yet. Type it, then apply again.",
             "clientAlreadyOut": "This device is already banned or timed out.",
             "clientNoClock": "The router's clock could not be read, so nothing would end the time-out. Try again in a moment.",
-            "clientWifiDown": "The Wi-Fi controller did not answer, so the device stays banned. Check that the controller is on and try again."
+            "clientWifiDown": "The Wi-Fi controller did not answer, so the device stays banned. Check that the controller is on and try again.",
+            "badWifiPassword": "10 to 63 characters, letters, digits and symbols only.",
+            "wifiShort": "Use at least 10 characters.",
+            "wifiIdentity": "That password is too close to the network's name. Pick something unrelated."
         },
         "networksHint": "Each network gets its own VLAN, addresses and DHCP on the router, and its Wi-Fi on every access point controller.",
         "networkTitle": "Network",
@@ -452,7 +463,7 @@
             "open": "Anyone nearby can join without a password or a portal.",
             "openPortal": "Anyone nearby can connect, then signs in through the portal."
         },
-        "wifiPasswordHint": "8 to 63 characters.",
+        "wifiPasswordHint": "10 to 63 characters.",
         "applyBody": "If Polaris cannot reach the router afterwards, the router undoes the change by itself within {seconds} seconds.",
         "applyFilters": "Giving a network its own port can cut the whole wired network for a moment.",
         "filteringAgain": "The router stopped filtering networks by port. Applying turns it back on, which can cut the whole wired network for a moment.",
@@ -1466,7 +1477,7 @@
         "badge": "Portal",
         "manage": "Guests and codes",
         "title": "Guest portal of {name}",
-        "body": "Codes, who is online, and the guests who registered.",
+        "body": "Codes, who is online, the people invited and the guests who registered.",
         "tabs": {
             "vouchers": "Codes",
             "sessions": "Online",
@@ -1515,7 +1526,6 @@
         "deleteGuest": "Delete",
         "deleteGuestTitle": "Delete this guest?",
         "deleteGuestBody": "Their name and contact are deleted now and they are disconnected.",
-        "close": "Close",
         "errors": {
             "invalid": "Check the highlighted fields.",
             "gone": "That network no longer has a portal. Reload to see the current list.",
@@ -1530,11 +1540,13 @@
         "access": "Who can get in",
         "accesses": {
             "anyone": "Anyone",
-            "accounts": "Only accounts of this Polaris"
+            "accounts": "Only accounts of this Polaris",
+            "invited": "Only people invited"
         },
         "accessHints": {
             "anyone": "Guests give a name and email or phone, or sign in with their account.",
-            "accounts": "Registering takes an account of this Polaris. Access codes still work. A device already signed in gets back on unasked."
+            "accounts": "Registering takes an account of this Polaris. Access codes still work. A device already signed in gets back on unasked.",
+            "invited": "Only the accounts you invite get in, while their invitation runs. Access codes still work."
         },
         "signInAt": "Accounts sign in at https://{host}. It must open from this Wi-Fi.",
         "signInOff": "Account sign-in is off: Polaris has no public domain. Add one in Admin > Domains.",
@@ -1607,6 +1619,66 @@
             "note": "Note for codes ({count})",
             "assign": "Assign codes ({count})",
             "edit": "Edit this code"
+        },
+        "backToNetwork": "Back to the network",
+        "invite": {
+            "title": "Invited people",
+            "open": "Invite people",
+            "body": "Each person gets a message with the Wi-Fi name, password and QR, and signs in with their Polaris account. Times are on your clock.",
+            "source": {
+                "people": "People",
+                "friends": "Friends",
+                "group": "A group"
+            },
+            "who": "Who",
+            "search": "Search by name or username",
+            "placeholder": {
+                "people": "Choose people",
+                "friends": "Choose friends",
+                "group": "Choose a group"
+            },
+            "empty": {
+                "people": "Type a name or username.",
+                "friends": "No friend matches.",
+                "group": "No group matches."
+            },
+            "from": "From",
+            "fromHint": "Leave empty to start now.",
+            "until": "Until",
+            "untilHint": "Leave empty for no end.",
+            "send": "Send invitations",
+            "sent": "{count, plural, one {# invitation made.} other {# invitations made.}}",
+            "undelivered": "No message reached {name}: {reason}",
+            "unsealed": "{count, plural, one {# encrypted message could not be sent. Invite that person again.} other {# encrypted messages could not be sent. Invite those people again.}}",
+            "none": "Nobody has been invited yet.",
+            "gone": "Deleted account",
+            "online": "Online",
+            "columns": {
+                "person": "Person",
+                "access": "Access"
+            },
+            "status": {
+                "invited": "Invited",
+                "pending": "Pending",
+                "connected": "Connected",
+                "ended": "Ended",
+                "revoked": "Revoked"
+            },
+            "revokeTitle": "Revoke the invitation of {name}?",
+            "revokeBody": "They are disconnected and their account can no longer get in on this network.",
+            "blocked": {
+                "noPortal": "This network has no guest portal right now.",
+                "noSignIn": "Nobody can be invited yet: signing in with an account needs a public domain. Add one in Admin > Domains.",
+                "noWifi": "This network has no Wi-Fi to invite people to.",
+                "noPassword": "Polaris does not keep this network's Wi-Fi password. Set it again on the network to invite people."
+            },
+            "errors": {
+                "invalid": "Check the people and the times.",
+                "gone": "That invitation or network is no longer there. Reload the page.",
+                "nobody": "There is nobody to invite there.",
+                "tooMany": "Invite at most 50 people at a time.",
+                "badWindow": "The end has to be later than now and than the start."
+            }
         }
     },
     "ipServices": {
