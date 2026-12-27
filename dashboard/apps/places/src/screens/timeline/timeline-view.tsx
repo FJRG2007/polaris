@@ -75,6 +75,7 @@ import { afterClick, afterMove, type SelectionModifiers } from "../../lib/list-s
 
 const { runAction } = hostUi.runAction;
 const { FramePreview } = hostUi.mediaPlayer;
+const { useAppUrl } = hostUi.appUrl;
 const { useDisplayFormat } = hostUi.displayFormat;
 
 const MINUTE = 60_000;
@@ -104,6 +105,7 @@ export function TimelineView({
     link?: { camera: string; at: number } | null;
 }) {
     const t = usePlacesT();
+    const appUrl = useAppUrl();
     const format = useDisplayFormat();
     const [now] = useState(() => Date.now());
     const [cameras, setCameras] = useState<CameraView[] | null>(null);
@@ -441,7 +443,7 @@ export function TimelineView({
 
     const copyLink = async (cameraId: string, at: number) => {
         const query = new URLSearchParams({ camera: cameraId, at: String(Math.round(at)) });
-        const copied = await clipboard.copy(`${window.location.origin}/places/timeline?${query}`);
+        const copied = await clipboard.copy(`${appUrl}/places/timeline?${query}`);
         setNote(t(copied ? "timeline.linkCopied" : "timeline.linkFailed"));
     };
 
