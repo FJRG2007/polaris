@@ -73,7 +73,7 @@ export const CORE_MENTIONS: Readonly<Record<string, Readonly<Record<string, read
     "apps/web/src/app/(app)/home/app-widgets.tsx": { "id:home": [3, HOME] },
     "apps/web/src/app/(app)/home/customize-dialog.tsx": { "id:home": [1, HOME] },
     "apps/web/src/app/(app)/home/home-polls.ts": { "route:/api/home": [2, OVERVIEW] },
-    "apps/web/src/app/(app)/home/overview-grid.tsx": { "id:calendar": [1, OVERVIEW], "id:home": [3, HOME] },
+    "apps/web/src/app/(app)/home/overview-grid.tsx": { "id:calendar": [1, OVERVIEW], "id:home": [2, HOME] },
     "apps/web/src/app/(app)/home/page.tsx": { "id:home": [1, HOME] },
     "apps/web/src/app/(app)/home/shortcut-picker.tsx": { "id:home": [1, HOME] },
     "apps/web/src/app/(app)/home/widget-card.tsx": { "id:home": [1, HOME] },
