@@ -107,6 +107,7 @@ export function TvRemoteScreen({
                     canControl={canControl}
                     onAct={onAct}
                     large
+                    escapeBack
                     className="my-auto"
                     polaris={
                         <hostUi.tvShow.PlaceTvOpen

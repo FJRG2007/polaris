@@ -129,6 +129,7 @@ export function TvRemote({
     canControl,
     onAct,
     large = false,
+    escapeBack = false,
     polaris,
     className
 }: {
@@ -137,6 +138,9 @@ export function TvRemote({
     onAct: RemoteAct;
     /** The Polaris key, first among the app keys, which the host draws only where Polaris TV runs. */
     polaris?: ReactNode;
+    /** Escape is Back too: only where the remote is the whole page, since around
+     *  any other it closes the panel or dialog. */
+    escapeBack?: boolean;
     /** Bigger touch targets, and two columns in landscape. */
     large?: boolean;
     className?: string;
@@ -245,7 +249,7 @@ export function TvRemote({
         const onOther = (event: KeyboardEvent) => {
             if (event.key !== "Escape") onKey(event);
         };
-        window.addEventListener("keydown", onEscape, true);
+        if (escapeBack) window.addEventListener("keydown", onEscape, true);
         window.addEventListener("keydown", onOther);
         window.addEventListener("keyup", onKeyUp);
         window.addEventListener("blur", letGo);
@@ -256,7 +260,7 @@ export function TvRemote({
             window.removeEventListener("keyup", onKeyUp);
             window.removeEventListener("blur", letGo);
         };
-    }, [disabled, token]);
+    }, [disabled, escapeBack, token]);
 
     const button = (key: kinds.TvKey, icon: ReactNode, extra?: string) => {
         if (!has(key)) return null;
