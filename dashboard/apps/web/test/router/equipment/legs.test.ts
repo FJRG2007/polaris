@@ -18,7 +18,7 @@ import {
 
 const route = vi.hoisted(() => ({ sync: vi.fn(async (_networks: readonly string[]) => {}) }));
 vi.mock("@/lib/router/equipment/leg-edge", () => ({ syncLegRoute: route.sync }));
-import { applyLegs, detectServerPort, type LegsDaemon } from "@/lib/router/equipment/leg-service";
+import { applyLegs, detectServerPort, legNeighbors, type LegsDaemon } from "@/lib/router/equipment/leg-service";
 import { desiredState, networkPlanSchema, type NetworkPlan } from "@/lib/router/equipment/networks";
 
 const cameras = {
@@ -399,5 +399,22 @@ describe("the https door to the server", () => {
         for (const role of ["iot", "trusted"] as const)
             expect(legSpecs(plan({}, { role }))[0]).toMatchObject({ edge: true });
         expect(legSpecs(plan({}, { role: "guest" }))[0]).not.toHaveProperty("edge");
+    });
+});
+
+describe("the neighbors a leg is told about", () => {
+    it("keeps only clients on a leg, an online one winning its address", () => {
+        const client = (mac: string, ip: string | null, online: boolean) => ({ mac, ip, online });
+        expect(
+            legNeighbors(
+                [
+                    client("C0:39:37:00:00:01", "10.77.0.112", true),
+                    client("C0:39:37:00:00:02", "10.77.0.112", false),
+                    client("C0:39:37:00:00:03", "192.168.1.20", true),
+                    client("C0:39:37:00:00:04", null, true)
+                ],
+                [{ network: "10.77.0.0/24" }]
+            )
+        ).toEqual([{ address: "10.77.0.112", mac: "c0:39:37:00:00:01" }]);
     });
 });

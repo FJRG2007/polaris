@@ -3,8 +3,10 @@
  * app drives, and the many sold under other names with the same Wi-Fi module.
  *
  * Local, like Home Assistant's `gree` integration and from the same library's
- * protocol (`integrations/gree-api.ts`): no account, no cloud, nothing that
- * stops working when Gree's servers do.
+ * protocol (`integrations/gree-api.ts`): no account needed, nothing that stops
+ * working when Gree's servers do. A Gree+ account may be added as a fallback
+ * (`integrations/gree-cloud.ts`): used only for a unit that does not answer on
+ * the network, and for the key of one that was paired again in the Gree+ app.
  *
  * One connection is the units it found. Left without an address it looks for
  * them: a broadcast, and a datagram to every address on this server's own
@@ -24,6 +26,7 @@
 import { z } from "zod";
 import { HomeError } from "../home-error";
 import * as gree from "../integrations/gree-api";
+import * as cloud from "../integrations/gree-cloud";
 import { GREE_BROADCAST } from "../integrations/gree-udp";
 import { forbiddenAddress } from "../integrations/lan-address";
 import { subnetTargets, unitAddressOf } from "../integrations/lan-unit";
@@ -297,6 +300,75 @@ async function rebind(unit: gree.GreeUnit, found: readonly gree.GreeFound[]): Pr
     return true;
 }
 
+// --- the Gree+ account, as the fallback ---------------------------------------
+
+/** The account typed on the connection, or null when there is none. */
+function accountOf(credentials: Credentials): cloud.GreeAccount | null {
+    const email = credentials.cloudEmail?.trim() ?? "";
+    const password = credentials.cloudPassword ?? "";
+    if (!email || !password) return null;
+    const region = credentials.cloudRegion ?? "";
+    return {
+        email,
+        password,
+        region: Object.hasOwn(cloud.GREE_REGIONS, region) ? (region as cloud.GreeRegion) : "europe"
+    };
+}
+
+/** One unit through the account: the session and the unit as it lists it. */
+async function cloudUnit(account: cloud.GreeAccount, mac: string) {
+    const session = await cloud.greeSession(account);
+    const listed = session.units.find((one) => one.mac.toLowerCase() === mac.toLowerCase());
+    if (!listed) throw new DriverError("The air conditioner did not answer.", "unreachable");
+    return { session, listed };
+}
+
+/** Read a silent unit through the cloud, keeping the key the account lists:
+ *  it is the one the unit answers to on the network as well. */
+async function cloudRead(
+    account: cloud.GreeAccount,
+    unit: gree.GreeUnit
+): Promise<gree.GreeStatus | null> {
+    try {
+        const { session, listed } = await cloudUnit(account, unit.mac);
+        if (listed.key !== located(unit).key)
+            rekeyed.set(unit.mac, { key: listed.key, cipher: located(unit).cipher });
+        const answer = await cloud.greeCloudRequest(
+            account,
+            session,
+            listed,
+            { t: "status", mac: listed.mac, cols: [...gree.STATUS_COLUMNS] },
+            "dat"
+        );
+        return gree.greeStatusOf(answer);
+    } catch (caught) {
+        if (caught instanceof DriverError) return null;
+        throw caught;
+    }
+}
+
+/** Run one request on the network, and through the account when the unit does
+ *  not answer there. */
+async function withFallback<T>(
+    credentials: Credentials,
+    unit: gree.GreeUnit,
+    local: () => Promise<T>,
+    viaCloud: (request: (inner: Record<string, unknown>, expect: string) => Promise<Record<string, unknown>>) => Promise<T>
+): Promise<T> {
+    const account = accountOf(credentials);
+    try {
+        if (!unit.address) throw new DriverError("The air conditioner did not answer.", "unreachable");
+        return await local();
+    } catch (caught) {
+        if (!account || !(caught instanceof DriverError) || caught.kind !== "unreachable")
+            throw caught;
+        const { session, listed } = await cloudUnit(account, unit.mac);
+        return viaCloud((inner, expect) =>
+            cloud.greeCloudRequest(account, session, listed, { ...inner, mac: listed.mac }, expect)
+        );
+    }
+}
+
 async function unitOf(credentials: Credentials, mac: string): Promise<gree.GreeUnit> {
     const unit = unitsOf(credentials).find((entry) => entry.mac === mac);
     if (!unit) throw new HomeError("That device is not here");
@@ -342,11 +414,14 @@ export const greeLocalDriver: DeviceDriver = {
      */
     async verify(credentials) {
         const typed = credentials.host?.trim() ?? "";
+        const account = accountOf(credentials);
+        // Signed in first, so a wrong password is said before anything else.
+        const listed = account ? (await cloud.greeSession(account)).units : [];
         const targets = typed ? [await unitAddressOf(typed)] : await scanTargets();
         const found = (await gree.scanGree(targets)).filter(
             (unit) => !forbiddenAddress(unit.address)
         );
-        if (found.length === 0) {
+        if (found.length === 0 && listed.length === 0) {
             throw new DriverError(
                 typed
                     ? "No Gree air conditioner answered at that address. Check it is switched on at the wall and on the same network as Polaris."
@@ -367,18 +442,43 @@ export const greeLocalDriver: DeviceDriver = {
                 model: unit.model.slice(0, 120)
             });
         }
+        // Units the account lists and the network did not show: paired with the
+        // account's key, and followed here once they answer.
+        for (const one of typed ? [] : listed) {
+            const mac = one.mac.toLowerCase();
+            if (!/^[0-9a-f]{12}$/.test(mac) || units.some((unit) => unit.mac === mac)) continue;
+            units.push({
+                mac,
+                address: found.find((unit) => unit.mac === mac)?.address ?? "",
+                key: one.key,
+                cipher: "v1",
+                name: one.name.slice(0, 120),
+                model: ""
+            });
+        }
         if (units.length === 0) {
             throw new DriverError(
                 "The air conditioner answered but would not pair. Switch it off at the wall for a minute and try again.",
                 "refused"
             );
         }
-        return { host: typed, units: JSON.stringify(units) };
+        return {
+            host: typed,
+            units: JSON.stringify(units),
+            ...(account
+                ? {
+                      cloudEmail: account.email,
+                      cloudPassword: account.password,
+                      cloudRegion: account.region
+                  }
+                : {})
+        };
     },
 
     async list(credentials) {
         const units = unitsOf(credentials);
         const read = async (unit: gree.GreeUnit) => {
+            if (!located(unit).address) return null;
             try {
                 return await gree.readGree(located(unit));
             } catch (caught) {
@@ -404,6 +504,12 @@ export const greeLocalDriver: DeviceDriver = {
                     units.map((unit, index) => statuses[index] ?? read(unit))
                 );
             }
+            const account = accountOf(credentials);
+            if (account) {
+                statuses = await Promise.all(
+                    units.map(async (unit, index) => statuses[index] ?? cloudRead(account, unit))
+                );
+            }
         }
         return units.map((unit, index) => greeSnapshot(unit, statuses[index] ?? null));
     },
@@ -414,11 +520,33 @@ export const greeLocalDriver: DeviceDriver = {
         // switched to Fahrenheit since the last sync changes what 24 means.
         const unitOfMeasure =
             action === "set-temperature"
-                ? numberOf((await gree.readGree(unit, ["TemUn"])).TemUn) === 1
-                    ? "F"
-                    : "C"
-                : "C";
-        await gree.commandGree(unit, greeValues(action, climateCommandOf(command), unitOfMeasure));
+                ? await withFallback(
+                      credentials,
+                      unit,
+                      async () => (await gree.readGree(unit, ["TemUn"])).TemUn,
+                      async (request) =>
+                          gree.greeStatusOf(
+                              await request({ t: "status", cols: ["TemUn"] }, "dat")
+                          )?.TemUn
+                  )
+                : 0;
+        const values = greeValues(
+            action,
+            climateCommandOf(command),
+            numberOf(unitOfMeasure) === 1 ? "F" : "C"
+        );
+        await withFallback(
+            credentials,
+            unit,
+            () => gree.commandGree(unit, values),
+            async (request) => {
+                const opt = Object.keys(values);
+                const p = opt.map((column) => values[column]);
+                const answer = await request({ t: "cmd", opt, p }, "res");
+                if (answer.r !== undefined && answer.r !== 200)
+                    throw new DriverError("The air conditioner refused that.", "refused");
+            }
+        );
     },
 
     /** Keep a unit's new address once it has been found there. */

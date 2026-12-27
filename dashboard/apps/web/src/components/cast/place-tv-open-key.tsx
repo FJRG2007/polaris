@@ -2,7 +2,7 @@
 
 /** The key of `PlaceTvOpen`, drawn inside its "cast" messages. */
 
-import { Button, PolarisStar, cn } from "@polaris/ui";
+import { cn } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { usePlaceTv } from "./place-tv-buttons";
 
@@ -20,17 +20,20 @@ export function PlaceTvOpenKey({ deviceId, onOpen, disabled = false, large = fal
     if (!tv) return null;
     const label = t("tv.place.open");
     return (
-        <Button
+        <button
             type="button"
-            variant="secondary"
-            size="icon"
             disabled={disabled}
             title={label}
             aria-label={label}
             onClick={onOpen}
-            className={cn("shrink-0 touch-manipulation select-none active:scale-95", large ? "size-14" : "size-10")}
+            // Sized like the other app keys, on the mark's own color in every theme.
+            className={cn(
+                "flex shrink-0 touch-manipulation select-none items-center justify-center rounded-lg border border-border bg-[#7632EC] px-2 transition active:scale-95 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                large ? "h-12 w-28" : "h-10 w-24"
+            )}
         >
-            <PolarisStar className={cn("shrink-0 text-primary", large ? "size-6" : "size-4")} />
-        </Button>
+            {/* The Polaris mark itself: the tab's icon. */}
+            <img src="/icon.svg" alt="" draggable={false} className={large ? "size-8" : "size-7"} />
+        </button>
     );
 }

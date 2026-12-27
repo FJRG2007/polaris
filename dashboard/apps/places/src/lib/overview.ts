@@ -17,7 +17,7 @@ import { batteryLow } from "./automation-kinds";
 import type { DeviceView } from "./device-kinds";
 
 /** Why a device is on the "needs attention" list, worst first. */
-export const ATTENTION_REASONS = ["jammed", "offline", "battery", "door-open"] as const;
+export const ATTENTION_REASONS = ["jammed", "tank-full", "offline", "battery", "filter", "door-open"] as const;
 
 export type AttentionReason = (typeof ATTENTION_REASONS)[number];
 
@@ -75,8 +75,11 @@ export function attentionFor(device: DeviceView): AttentionReason | null {
         return "jammed";
     }
     if (!device.online) return "offline";
+    // A full tank has already stopped the unit; a filter past its life is next.
+    if (device.air?.tankFull) return "tank-full";
     // The same line automations read, so the overview and an alert agree.
     if (batteryLow(device)) return "battery";
+    if (kinds.wornFilter(device.air)?.state === "now") return "filter";
     if (device.doorState === "open" && isLock(device)) return "door-open";
     return null;
 }
