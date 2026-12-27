@@ -43,7 +43,8 @@ import {
     isDirty,
     SegmentedControl,
     Switch,
-    cn
+    cn,
+    useOptimisticRemove
 } from "@polaris/ui";
 import { hostUi } from "@polaris/app-host/client";
 
@@ -116,6 +117,7 @@ export function ZonesDialog({
 }) {
     const t = usePlacesT();
     const [zones, setZones] = useState<zoning.Zone[]>([]);
+    const removal = useOptimisticRemove(zones, (zone) => zone.id);
     const [draft, setDraft] = useState<Draft>(emptyDraft);
     const [loading, setLoading] = useState(true);
     const [busy, setBusy] = useState(false);
@@ -205,17 +207,14 @@ export function ZonesDialog({
         setDraft(emptyDraft());
     };
 
-    const remove = async (zone: zoning.Zone) => {
-        setBusy(true);
-        const result = await runAction(
-            () => actions.deleteCameraZoneAction(camera.id, zone.id),
-            setError
-        );
-        setBusy(false);
-        if (result?.error) return;
-        setZones((current) => current.filter((entry) => entry.id !== zone.id));
-        if (draft.id === zone.id) setDraft(emptyDraft());
-    };
+    const remove = (zone: zoning.Zone) =>
+        removal.remove(zone.id, () => actions.deleteCameraZoneAction(camera.id, zone.id), {
+            onRefused: setError,
+            onRemoved: () => {
+                setZones((current) => current.filter((entry) => entry.id !== zone.id));
+                if (draft.id === zone.id) setDraft(emptyDraft());
+            }
+        });
 
     /** The areas drawn behind the one being edited, so a new outline is placed
      *  against the ones already there rather than on a bare picture. */
@@ -364,7 +363,7 @@ export function ZonesDialog({
                                 </p>
                             ) : (
                                 <ul className="flex flex-col gap-1">
-                                    {zones.map((zone, index) => (
+                                    {removal.items.map((zone, index) => (
                                         <li key={zone.id} className="flex items-center gap-2">
                                             <span
                                                 aria-hidden

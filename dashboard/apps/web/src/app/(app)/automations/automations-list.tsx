@@ -27,7 +27,14 @@ import type { AutomationTableRow } from "@/lib/automations/list";
 import { useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import type { VirtualRowProps } from "@/components/paged-list/virtual-table-body";
-import { LoadFailed, StatusChip, nodeTitle, useCachedAction, when } from "./shared";
+import {
+    LoadFailed,
+    StatusChip,
+    nodeTitle,
+    useCachedAction,
+    automationDepartures,
+    when
+} from "./shared";
 import {
     Copy,
     Download,
@@ -120,7 +127,14 @@ export function AutomationsList({
             return answer.ok ? { items: answer.items, next: answer.next } : { error: answer.error };
         }
     });
-    const { list, filter: cuts, setFilter } = table;
+    const { list: held, filter: cuts, setFilter } = table;
+    const removal = ui.useOptimisticRemove(held.items, (row) => row.id);
+    const leaving = automationDepartures.useLeaving();
+    const items = useMemo(
+        () => removal.items.filter((row) => !leaving.has(row.id)),
+        [removal.items, leaving]
+    );
+    const list = { ...held, items };
     const ids = useMemo(() => list.items.map((row) => row.id), [list.items]);
     const selection = ui.useRowSelection(ids);
     const chosen = list.items.filter((row) => selection.isChosen(row.id));
@@ -226,20 +240,42 @@ export function AutomationsList({
                   })
                 : t("bulk.done", { count: answer.done.length })
         });
-        if (input.op === "delete") selection.forget(answer.done);
         reload();
     };
 
+    /** The rows leave at once; any the server keeps come back where they were. */
     const remove = async (rows: readonly AutomationTableRow[]) => {
         setDeleting(null);
-        if (rows.length > 1) return bulk({ op: "delete" }, rows);
-        const row = rows[0]!;
-        list.update((items) => items.filter((entry) => entry.id !== row.id));
-        const answer = await deleteAutomationAction(row.id).catch(() => ({
-            ok: false as const,
-            error: t("errors.generic")
-        }));
-        toast.show({ title: answer.ok ? t("editor.deleted") : answer.error });
+        const ids = rows.map((row) => row.id);
+        selection.forget(ids);
+        if (ids.length > 1) {
+            await removal.remove(
+                ids,
+                async () => {
+                    const answer = await bulkAutomationsAction({ op: "delete", ids });
+                    if (!answer.ok) return { error: answer.error };
+                    toast.show({
+                        title: answer.failed
+                            ? t("bulk.partly", {
+                                  done: answer.done.length,
+                                  failed: answer.failed,
+                                  reason: answer.reason ?? ""
+                              })
+                            : t("bulk.done", { count: answer.done.length })
+                    });
+                    return { kept: ids.filter((id) => !answer.done.includes(id)) };
+                },
+                {
+                    failure: t("errors.generic"),
+                    kept: (result) => (result as { kept: string[] }).kept
+                }
+            );
+        } else {
+            await removal.remove(ids, () => deleteAutomationAction(ids[0]!), {
+                failure: t("errors.generic"),
+                onRemoved: () => toast.show({ title: t("editor.deleted") })
+            });
+        }
         reload();
     };
 
@@ -753,7 +789,7 @@ export function AutomationsList({
             ) : null}
             <div onKeyDown={selection.onKeyDown}>
                 <paged.PagedTable
-                    state={table}
+                    state={{ ...table, list }}
                     columns={columns}
                     estimate={56}
                     getKey={(row) => row.id}

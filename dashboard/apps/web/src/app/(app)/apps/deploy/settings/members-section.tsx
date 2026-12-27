@@ -33,7 +33,8 @@ import {
     Select,
     cn,
     isDirty,
-    settingType
+    settingType,
+    useOptimisticRemove
 } from "@polaris/ui";
 import {
     listProjectMembersAction,
@@ -210,6 +211,8 @@ export function MembersSection({ projectId }: { projectId: string }) {
     const [error, setError] = useState<string | null>(null);
     const [formError, setFormError] = useState<string | null>(null);
     const [pending, startTransition] = useTransition();
+    const removal = useOptimisticRemove(members ?? [], (member) => member.id);
+    const tCommon = useTranslations("common");
 
     function load() {
         void listProjectMembersAction(projectId).then((result) => {
@@ -268,14 +271,12 @@ export function MembersSection({ projectId }: { projectId: string }) {
 
     function remove() {
         if (!removing) return;
-        startTransition(async () => {
-            const result = await removeProjectMemberAction({ projectId, memberId: removing.id });
-            if (result.error) {
-                setError(result.error);
-                return;
-            }
-            setRemoving(null);
-            load();
+        const memberId = removing.id;
+        setRemoving(null);
+        void removal.remove(memberId, () => removeProjectMemberAction({ projectId, memberId }), {
+            keep: true,
+            onRemoved: () => load(),
+            onRefused: setError
         });
     }
 
@@ -367,9 +368,12 @@ export function MembersSection({ projectId }: { projectId: string }) {
                                             <Button
                                                 variant="ghost"
                                                 size="sm"
+                                                disabled={removal.isRemoving(entry.id)}
                                                 onClick={() => setRemoving(entry)}
                                             >
-                                                {t("members.remove")}
+                                                {removal.isRemoving(entry.id)
+                                                    ? tCommon("optimistic.removing")
+                                                    : t("members.remove")}
                                             </Button>
                                         </div>
                                     )}

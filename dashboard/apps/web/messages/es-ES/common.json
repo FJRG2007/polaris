@@ -5,7 +5,9 @@
         "cancel": "Cancelar"
     },
     "optimistic": {
-        "failed": "Ese cambio no se ha guardado. Vuelve a estar como antes."
+        "failed": "Ese cambio no se ha guardado. Vuelve a estar como antes.",
+        "deleting": "Borrando...",
+        "removing": "Quitando..."
     },
     "meta": {
         "description": "Panel de control para tu home lab: archivos, conexiones y más."
