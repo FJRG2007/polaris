@@ -181,7 +181,8 @@ export const DeviceCard = memo(function DeviceCard(props: DeviceCardProps) {
         automation: canManage ? list.automationHref(entry, placeId) : null
     };
     const details = [
-        device.zone,
+        // A compact card sits inside its room's card, which already names the room.
+        compact ? null : device.zone,
         device.model,
         device.doorState === "none" ? null : kinds.doorText(device.doorState, t)
     ]
