@@ -99,10 +99,12 @@ function Seats({ view, send }: MatchProps) {
 
 function Lobby({ view, send, code }: MatchProps & { code?: string }) {
     const t = useArcadeT();
+    const PartyInviteButton = hostUi.partyInvite?.PartyInviteButton;
     const { host } = view.you;
     return (
         <div className="flex min-w-0 flex-col items-center gap-6">
             {code && host && <Invite code={code} />}
+            {code && host && PartyInviteButton && <PartyInviteButton code={code} />}
             <p className="text-sm text-muted-foreground" aria-live="polite">
                 {!host && view.kind === "quiz" ? t("party.waitingHost") : t("party.waitingPlayers")}
             </p>

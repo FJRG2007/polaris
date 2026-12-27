@@ -2770,6 +2770,19 @@
         "hide": "Ocultar clave",
         "snapshot": "Enviada {when}. La contraseña puede haber cambiado desde entonces."
     },
+    "partyCard": {
+        "title": "Invitación",
+        "label": "Invitación a {game}, código {code}",
+        "host": "Organiza {name}",
+        "join": "Unirse",
+        "ended": "Esta partida ha terminado.",
+        "cannotPlay": "No tiene acceso a Juegos",
+        "errors": {
+            "invalid": "Elige al menos una persona.",
+            "ended": "Esta partida ha terminado.",
+            "limited": "Demasiadas invitaciones seguidas. Espera un minuto."
+        }
+    },
     "gameServerCard": {
         "gameServer": "Servidor",
         "version": "Versión {version}",

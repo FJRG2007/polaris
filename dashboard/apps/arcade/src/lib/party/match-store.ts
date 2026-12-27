@@ -238,6 +238,16 @@ export function matchInfo(code: string): { kind: PartyKind; guests: boolean } | 
     return entry ? { kind: entry.match.kind, guests: entry.guests } : null;
 }
 
+/** What a chat invite to a match is checked against, or null once it is gone or
+ *  its game is over. */
+export function liveMatch(
+    code: string
+): { kind: PartyKind; guests: boolean; ownerId: string } | null {
+    const entry = matches.get(code);
+    if (!entry || entry.match.phase === "over") return null;
+    return { kind: entry.match.kind, guests: entry.guests, ownerId: entry.ownerId };
+}
+
 export function joinByCode(
     code: string,
     name: string

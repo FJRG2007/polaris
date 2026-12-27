@@ -12,6 +12,25 @@ export const arcadeExtension: AppExtension = {
     id: "arcade",
     // The number behind its progress badge, counted when somebody's badges are.
     badgeValues: async (userId) => (await import("./badge-values")).arcadeBadgeValues(userId),
+    // Read by the invite card in a chat, so it says when the match has ended.
+    async partyMatch(code, locale) {
+        const [{ liveMatch }, { PARTY_GAMES }, { arcadeCatalogs }] = await Promise.all([
+            import("./party/match-store"),
+            import("../games/party/definitions"),
+            import("../../messages")
+        ]);
+        const match = liveMatch(code);
+        const game = match && PARTY_GAMES.find((each) => each.party === match.kind);
+        if (!match || !game) return null;
+        const t = arcadeCatalogs.translator(locale, "arcade");
+        return {
+            game: t(`games.${game.id}.name` as never),
+            ownerId: match.ownerId,
+            guests: match.guests,
+            permissions: ["arcade.open", "arcade.calls"],
+            path: `/play/${code}`
+        };
+    },
     // The games a call can play together, named for the reader. Loaded when a
     // call asks, so nothing of the registry or the messages rides along with
     // the extension.

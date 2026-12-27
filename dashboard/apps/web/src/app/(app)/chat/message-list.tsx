@@ -97,6 +97,8 @@ import { yearRecapIn } from "@/lib/chat/year-recap-card";
 import { YearRecapCard } from "./year-recap-card";
 import { GameInviteCard, GameServerAccessCard, GameServerCard } from "./game-server-card";
 import { gameInviteIn, gameServerIdIn } from "@/lib/chat/game-server-card";
+import { partyInviteIn } from "@/lib/chat/party-invite-card";
+import { PartyInviteCard } from "./party-invite-card";
 import { MessageInfoDialog } from "./message-info-dialog";
 import type { VoicePresence } from "@/lib/chat/meetings";
 import type { ChatMessageView, ChatQuoteView } from "@/lib/chat/messages";
@@ -866,7 +868,8 @@ function drawsTicks(message: ChatMessageView): boolean {
         message.kind !== "system" &&
         !message.deleted &&
         !gameInviteIn(message.body) &&
-        !gameServerIdIn(message.body)
+        !gameServerIdIn(message.body) &&
+        !partyInviteIn(message.body)
     );
 }
 
@@ -1184,12 +1187,15 @@ const Message = memo(function Message({
     // A game server the reader was let onto, sent by whoever did it: the same
     // card, in that person's row.
     const access = notice || message.deleted || invite ? null : gameServerIdIn(message.body);
+    // An invite to a party game, from its host: the match's card.
+    const party = notice || message.deleted ? null : partyInviteIn(message.body);
     // A recap somebody shared: a card around the picture they sent.
     const recap = notice || message.deleted ? null : yearRecapIn(message.body);
     const captionBelow =
         !notice &&
         !invite &&
         !access &&
+        !party &&
         !recap &&
         !message.deleted &&
         captionGoesBelow(captionPosition, message);
@@ -1848,6 +1854,8 @@ const Message = memo(function Message({
                             />
                         ) : access ? (
                             <GameServerAccessCard serverId={access} message={message} />
+                        ) : party ? (
+                            <PartyInviteCard code={party} />
                         ) : captionBelow || recap ? null : (
                             bodyText
                         )}
