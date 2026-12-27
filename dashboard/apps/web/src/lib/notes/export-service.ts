@@ -90,6 +90,7 @@ async function gather(
 ): Promise<{ notes: core.ExportableNote[]; folders: core.ExportableFolder[]; name: string }> {
     if (scope.kind === "note") {
         const note = await access.requireNote(actor, scope.id, "guest");
+        await access.requireFeature(actor, note.spaceId, "export");
         // The subtree, because the notes under one are part of it: exporting a
         // page and leaving its pages behind is not exporting the page.
         const shelf = await notesOnShelf(actor, note.spaceId);
@@ -108,6 +109,7 @@ async function gather(
 
     if (scope.kind === "folder") {
         const folder = await access.requireFolder(actor, scope.id, "guest");
+        await access.requireFeature(actor, folder.spaceId, "export");
         const [shelfFolders, shelfNotes] = await Promise.all([
             foldersOnShelf(actor, folder.spaceId),
             notesOnShelf(actor, folder.spaceId)
@@ -129,6 +131,7 @@ async function gather(
     // A whole shelf. The private one is the caller's own by definition; a
     // notebook has to be one they may read.
     if (scope.id) await access.requireSpace(actor, scope.id, "guest");
+    await access.requireFeature(actor, scope.id, "export");
     const [folders, notes] = await Promise.all([
         foldersOnShelf(actor, scope.id),
         notesOnShelf(actor, scope.id)

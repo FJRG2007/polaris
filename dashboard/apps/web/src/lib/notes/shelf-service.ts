@@ -13,6 +13,7 @@
  * where the ordering rules are one comparison instead of a query each.
  */
 
+import { limitedRole, notesLimit } from "./access";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import type { NoteActor } from "./access";
@@ -43,6 +44,10 @@ export interface ShelfView {
          *  refused rather than offer it and fail. */
         readonly role: core.SpaceRole | "owner";
         readonly archived: boolean;
+        /** False where a limit keeps the reader from taking the writing out, or
+         *  from handing it to others. */
+        readonly exportable: boolean;
+        readonly shareable: boolean;
     } | null;
     readonly folders: readonly FolderSummary[];
 }
@@ -115,6 +120,7 @@ export async function listShelves(
             : Promise.resolve([])
     ]);
 
+    const limit = spaces.length > 0 ? await notesLimit(actor) : null;
     const shelves: ShelfView[] = [{ space: null, folders: ownFolders }];
     for (const space of spaces) {
         shelves.push({
@@ -126,7 +132,11 @@ export async function listShelves(
                 visibility: space.visibility,
                 orgId: space.orgId,
                 archived: space.archived,
-                role: roleFrom(actor, space)
+                role: limit
+                    ? limitedRole(limit.get(space.id) ?? new Set(), space.ownerId === actor.id)
+                    : roleFrom(actor, space),
+                exportable: !limit || Boolean(limit.get(space.id)?.has("export")),
+                shareable: !limit || Boolean(limit.get(space.id)?.has("manage"))
             },
             folders: space.folders
         });
