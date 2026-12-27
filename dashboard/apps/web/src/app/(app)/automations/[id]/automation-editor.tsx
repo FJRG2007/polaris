@@ -109,6 +109,7 @@ import {
     nodeTitle,
     portLabel,
     useCachedAction,
+    automationDepartures,
     useRunError,
     when
 } from "../shared";
@@ -460,7 +461,8 @@ function Loaded({
         draft.change((current) => withList(current, { ...flow, ...change }), { group: true });
     const hasManual = graph.nodes.some((node) => node.type === "core.manual");
     // Offered where there is something to press: run by hand, with a Places step.
-    const sceneable = hasManual && graph.nodes.some((node) => (detail.sceneSteps ?? []).includes(node.type));
+    const sceneable =
+        hasManual && graph.nodes.some((node) => (detail.sceneSteps ?? []).includes(node.type));
     const storedScene = useMemo(
         () =>
             detail.sceneIcon === null
@@ -996,15 +998,20 @@ function Loaded({
                         kind={t("title")}
                         requireTyping={false}
                         confirmLabel={t("editor.delete")}
-                        pending={pending}
-                        onConfirm={() =>
-                            act(async () => {
-                                const answer = await deleteAutomationAction(detail.id);
-                                if (!answer.ok) return void toast.show({ title: answer.error });
-                                toast.show({ title: t("editor.deleted") });
-                                router.push(listHref(detail));
-                            })
-                        }
+                        onConfirm={() => {
+                            setDeleting(false);
+                            const back = `/automations/${detail.id}`;
+                            void automationDepartures
+                                .leave(detail.id, () => deleteAutomationAction(detail.id))
+                                .then((said) => {
+                                    if (said === null) {
+                                        return void toast.show({ title: t("editor.deleted") });
+                                    }
+                                    toast.show({ title: said || t("errors.generic") });
+                                    router.push(back);
+                                });
+                            router.push(listHref(detail));
+                        }}
                     />
                 </TestRunStarted.Provider>
             </EditorGraphProvider>
@@ -1413,7 +1420,11 @@ function ScenePicker({
             </div>
             {scene !== null ? (
                 <div className="flex flex-wrap gap-x-6 gap-y-2">
-                    <div role="group" aria-label={t("editor.sceneIcon")} className="flex flex-wrap gap-1">
+                    <div
+                        role="group"
+                        aria-label={t("editor.sceneIcon")}
+                        className="flex flex-wrap gap-1"
+                    >
                         {core.SCENE_ICONS.map((icon) => {
                             const Shape = SCENE_ICON_SHAPES[icon];
                             return (
@@ -1432,21 +1443,29 @@ function ScenePicker({
                             );
                         })}
                     </div>
-                    <div role="group" aria-label={t("editor.sceneColor")} className="flex flex-wrap gap-1">
+                    <div
+                        role="group"
+                        aria-label={t("editor.sceneColor")}
+                        className="flex flex-wrap gap-1"
+                    >
                         {core.SCENE_COLORS.map((color) => (
                             <button
                                 key={color}
                                 type="button"
                                 className={cn(
                                     "flex size-10 items-center justify-center rounded-full border-2",
-                                    scene.color === color ? "border-foreground" : "border-transparent"
+                                    scene.color === color
+                                        ? "border-foreground"
+                                        : "border-transparent"
                                 )}
                                 disabled={disabled}
                                 aria-pressed={scene.color === color}
                                 aria-label={t(`editor.sceneColors.${color}`)}
                                 onClick={() => onChange({ ...scene, color })}
                             >
-                                <span className={cn("size-6 rounded-full", SCENE_SWATCHES[color])} />
+                                <span
+                                    className={cn("size-6 rounded-full", SCENE_SWATCHES[color])}
+                                />
                             </button>
                         ))}
                     </div>

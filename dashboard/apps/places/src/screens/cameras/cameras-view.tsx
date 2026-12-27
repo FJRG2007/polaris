@@ -65,7 +65,8 @@ import {
     ContextMenuSeparator,
     ConfirmDeleteDialog,
     shortcutPressed,
-    ShortcutHint
+    ShortcutHint,
+    useOptimisticRemove
 } from "@polaris/ui";
 import { hostUi } from "@polaris/app-host/client";
 
@@ -154,6 +155,7 @@ export function CamerasView({
     const t = usePlacesT();
     const phone = usePhone();
     const [cameras, setCameras] = useState<CameraView[] | null>(null);
+    const removal = useOptimisticRemove(cameras ?? [], (row) => row.id);
     /** Which cameras the relay is serving, which only the wall reads. */
     const [live, setLive] = useState<ReadonlySet<string>>(() => new Set());
     const [layout, setLayout] = useState<CamerasLayout>("wall");
@@ -232,8 +234,9 @@ export function CamerasView({
                     signal: controller.signal,
                     cache: "no-store"
                 })
-                    .then((response): Promise<{ live?: string[] }> =>
-                        response.ok ? response.json() : Promise.resolve({})
+                    .then(
+                        (response): Promise<{ live?: string[] }> =>
+                            response.ok ? response.json() : Promise.resolve({})
                     )
                     .then((status) => {
                         if (current && status.live) setLive(new Set(status.live));
@@ -329,15 +332,13 @@ export function CamerasView({
         setAdding(null);
     };
 
-    const remove = async (camera: CameraView) => {
-        const result = await runAction(() => actions.deleteCameraAction(camera.id), setError);
+    const remove = (target: CameraView) => {
         setRemoving(null);
-        if (!result) return;
-        if (result.error) {
-            setError(result.error);
-            return;
-        }
-        setCameras((current) => (current ?? []).filter((item) => item.id !== camera.id));
+        void removal.remove(target.id, () => actions.deleteCameraAction(target.id), {
+            onRefused: setError,
+            onRemoved: () =>
+                setCameras((current) => (current ?? []).filter((item) => item.id !== target.id))
+        });
     };
 
     /** On or off, or what it keeps: shown at once, put back if it did not take. */
@@ -416,7 +417,7 @@ export function CamerasView({
      *  from what is shown, or choosing one area would empty the picker of every
      *  other and there would be no way back. */
     const areas = zonesOf(loaded);
-    const shown = filterCameras(loaded, { query, zone });
+    const shown = filterCameras(removal.among(loaded), { query, zone });
     /** Worth offering at all only once there is more than one answer to give. */
     const narrowing = loaded.length > 4 || areas.length > 1;
 
@@ -717,7 +718,9 @@ export function CamerasView({
                                                                                     name: camera.name
                                                                                 }
                                                                             )}
-                                                                            title={t("cameras.change")}
+                                                                            title={t(
+                                                                                "cameras.change"
+                                                                            )}
                                                                             onClick={() =>
                                                                                 setEditing(camera)
                                                                             }
@@ -733,7 +736,9 @@ export function CamerasView({
                                                                                     name: camera.name
                                                                                 }
                                                                             )}
-                                                                            title={t("cameras.areas")}
+                                                                            title={t(
+                                                                                "cameras.areas"
+                                                                            )}
                                                                             onClick={() =>
                                                                                 setDrawing(camera)
                                                                             }
@@ -749,7 +754,9 @@ export function CamerasView({
                                                                                     name: camera.name
                                                                                 }
                                                                             )}
-                                                                            title={t("cameras.share")}
+                                                                            title={t(
+                                                                                "cameras.share"
+                                                                            )}
                                                                             onClick={() =>
                                                                                 setSharing(camera)
                                                                             }
@@ -765,7 +772,9 @@ export function CamerasView({
                                                                                     name: camera.name
                                                                                 }
                                                                             )}
-                                                                            title={t("cameras.remove")}
+                                                                            title={t(
+                                                                                "cameras.remove"
+                                                                            )}
                                                                             onClick={() =>
                                                                                 setRemoving(camera)
                                                                             }

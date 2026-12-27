@@ -15,7 +15,16 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useConfirm } from "@/components/confirm-dialog";
 import { SelectionBar } from "./drop-points-view";
 import { useEffect, useMemo, useState, useTransition } from "react";
-import { Badge, Button, Card, CardBody, Checkbox, cn, useRowSelection } from "@polaris/ui";
+import {
+    Badge,
+    Button,
+    Card,
+    CardBody,
+    Checkbox,
+    cn,
+    useRowSelection,
+    useOptimisticRemove
+} from "@polaris/ui";
 import { useDisplayFormat } from "@/components/display-format";
 import { Ban, Check, Copy, Lock, MessageSquare, RotateCcw, Trash2 } from "lucide-react";
 import {
@@ -59,7 +68,9 @@ function status(row: TextDropPointRow): {
 export function TextDropPointsView({ requests }: { requests: TextDropPointRow[] }) {
     const t = useTranslations("drivePoints");
     const format = useDisplayFormat();
-    const [rows, setRows] = useState(requests);
+    const [held, setRows] = useState(requests);
+    const removal = useOptimisticRemove(held, (row) => row.id);
+    const rows = removal.items;
     const [pending, startTransition] = useTransition();
     const [busy, setBusy] = useState<string | null>(null);
     const [copied, setCopied] = useState<string | null>(null);
@@ -81,29 +92,42 @@ export function TextDropPointsView({ requests }: { requests: TextDropPointRow[] 
             danger: true
         });
         if (!confirmed) return;
-        setBusy("bulk");
-        startTransition(async () => {
-            const result = await deleteTextRequestsAction(chosen.map((row) => row.id));
-            setBusy(null);
-            setRows((prev) => prev.filter((row) => !result.deleted.includes(row.id)));
-            selection.forget(result.deleted);
-            if (result.error || result.failed.length > 0) {
-                await confirm({
-                    title: t("list.someNotDeleted", {
-                        count: result.failed.length || chosen.length
-                    }),
-                    description:
-                        result.error ??
-                        result.failed
-                            .map(
-                                (one) =>
-                                    `${chosen.find((row) => row.id === one.id)?.title ?? ""}: ${one.error}`
-                            )
-                            .join("\n"),
-                    alert: true
-                });
+        const ids = chosen.map((row) => row.id);
+        selection.forget(ids);
+        let kept: readonly string[] = [];
+        let reason = "";
+        const refused = (count: number) =>
+            void confirm({
+                title: t("list.someNotDeleted", { count }),
+                description: reason,
+                alert: true
+            });
+        const went = await removal.remove(
+            ids,
+            async () => {
+                const result = await deleteTextRequestsAction(ids);
+                kept = ids.filter((id) => !result.deleted.includes(id));
+                reason =
+                    result.error ??
+                    result.failed
+                        .map(
+                            (one) =>
+                                `${chosen.find((row) => row.id === one.id)?.title ?? ""}: ${one.error}`
+                        )
+                        .join("\n");
+                return { kept };
+            },
+            {
+                kept: (result) => (result as { kept: readonly string[] }).kept,
+                onRefused: (message) => {
+                    reason ||= message;
+                    refused(ids.length);
+                }
             }
-        });
+        );
+        if (!went) return;
+        setRows((prev) => prev.filter((row) => !ids.includes(row.id) || kept.includes(row.id)));
+        if (kept.length > 0 || reason) refused(kept.length || ids.length);
     }
 
     async function onCopyLink(row: TextDropPointRow) {
@@ -162,20 +186,11 @@ export function TextDropPointsView({ requests }: { requests: TextDropPointRow[] 
             danger: true
         });
         if (!confirmed) return;
-        setBusy(row.id);
-        startTransition(async () => {
-            const result = await deleteTextRequestAction(row.id);
-            setBusy(null);
-            if (result.error) {
-                await confirm({
-                    title: t("textList.couldNotDeleteIt"),
-                    description: result.error,
-                    alert: true
-                });
-                return;
-            }
-            setRows((prev) => prev.filter((item) => item.id !== row.id));
-            selection.forget([row.id]);
+        selection.forget([row.id]);
+        void removal.remove(row.id, () => deleteTextRequestAction(row.id), {
+            onRemoved: () => setRows((prev) => prev.filter((item) => item.id !== row.id)),
+            onRefused: (description) =>
+                void confirm({ title: t("textList.couldNotDeleteIt"), description, alert: true })
         });
     }
 

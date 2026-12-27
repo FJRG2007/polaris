@@ -58,7 +58,8 @@ import {
     cn,
     DateInput,
     pollWhileVisible,
-    useResetOnOpen
+    useResetOnOpen,
+    useOptimisticRemove
 } from "@polaris/ui";
 
 type Overview = NonNullable<Awaited<ReturnType<typeof actions.databaseOverviewAction>>["overview"]>;
@@ -1450,6 +1451,7 @@ function BucketsSection({ storeId, manage, ask }: { storeId: string; manage: boo
     const [adding, setAdding] = useState(false);
     const [pending, startTransition] = useTransition();
     const [removing, setRemoving] = useState<Bucket | null>(null);
+    const removal = useOptimisticRemove(list?.buckets ?? [], (bucket) => bucket.id);
 
     const load = useCallback(async () => {
         const result = await actions.listBucketsAction(storeId);
@@ -1529,10 +1531,10 @@ function BucketsSection({ storeId, manage, ask }: { storeId: string; manage: boo
                 ) : null}
             </AddDialog>
             {list === null && !error ? <Skeleton className="h-24 w-full" /> : null}
-            {list?.buckets?.length === 0 ? (
+            {list?.buckets && removal.items.length === 0 ? (
                 <p className="text-sm text-muted-foreground">{t("database.buckets.empty")}</p>
             ) : null}
-            {list?.buckets?.map((bucket) => (
+            {removal.items.map((bucket) => (
                 <BucketCard
                     key={bucket.id}
                     bucket={bucket}
@@ -1559,11 +1561,11 @@ function BucketsSection({ storeId, manage, ask }: { storeId: string; manage: boo
                     onConfirm={() => {
                         const target = removing;
                         setRemoving(null);
-                        startTransition(async () => {
-                            const result = await actions.deleteBucketAction(target.id);
-                            if (result.error) setError(result.error);
-                            await load();
-                        });
+                        void removal.remove(
+                            target.id,
+                            () => actions.deleteBucketAction(target.id),
+                            { onRemoved: () => void load() }
+                        );
                     }}
                 />
             ) : null}

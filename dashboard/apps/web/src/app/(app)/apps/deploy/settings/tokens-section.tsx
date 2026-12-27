@@ -40,7 +40,8 @@ import {
     Input,
     Select,
     settingType,
-    useResetOnOpen
+    useResetOnOpen,
+    useOptimisticRemove
 } from "@polaris/ui";
 import { writeClipboardText } from "@polaris/ui/clipboard";
 
@@ -58,8 +59,9 @@ export function TokensSection({ projectId, canManage }: { projectId: string; can
     const [creating, setCreating] = useState(false);
     const [issued, setIssued] = useState<string | null>(null);
     const [deleting, setDeleting] = useState<ProjectTokenView | null>(null);
+    const removal = useOptimisticRemove(tokens ?? [], (token) => token.id);
+    const tCommon = useTranslations("common");
     const [error, setError] = useState<string | null>(null);
-    const [pending, startTransition] = useTransition();
 
     function load() {
         void listProjectTokensAction(projectId).then((result) => {
@@ -75,23 +77,21 @@ export function TokensSection({ projectId, canManage }: { projectId: string; can
     useEffect(load, [projectId]);
 
     function revoke(token: ProjectTokenView) {
-        startTransition(async () => {
-            const result = await revokeProjectTokenAction({ projectId, tokenId: token.id });
-            if (result.error) setError(result.error);
-            load();
-        });
+        void removal.remove(
+            token.id,
+            () => revokeProjectTokenAction({ projectId, tokenId: token.id }),
+            { keep: true, onRemoved: () => load(), onRefused: setError }
+        );
     }
 
     function remove() {
         if (!deleting) return;
-        startTransition(async () => {
-            const result = await deleteProjectTokenAction({ projectId, tokenId: deleting.id });
-            if (result.error) {
-                setError(result.error);
-                return;
-            }
-            setDeleting(null);
-            load();
+        const tokenId = deleting.id;
+        setDeleting(null);
+        void removal.remove(tokenId, () => deleteProjectTokenAction({ projectId, tokenId }), {
+            keep: true,
+            onRemoved: () => load(),
+            onRefused: setError
         });
     }
 
@@ -160,14 +160,18 @@ export function TokensSection({ projectId, canManage }: { projectId: string; can
                                                 : t("tokens.neverUsed")}
                                         </p>
                                     </div>
-                                    {canManage && (
+                                    {removal.isRemoving(token.id) && (
+                                        <span className="ms-auto text-xs text-muted-foreground">
+                                            {tCommon("optimistic.deleting")}
+                                        </span>
+                                    )}
+                                    {canManage && !removal.isRemoving(token.id) && (
                                         <div className="ms-auto flex shrink-0 items-center gap-1">
                                             {!token.revokedAt && (
                                                 <Button
                                                     variant="ghost"
                                                     size="sm"
                                                     onClick={() => revoke(token)}
-                                                    disabled={pending}
                                                 >
                                                     {t("tokens.revoke")}
                                                 </Button>
@@ -221,7 +225,6 @@ export function TokensSection({ projectId, canManage }: { projectId: string; can
                 title={t("tokens.deleteTitle")}
                 confirmLabel={t("tokens.deleteTitle")}
                 description={t("tokens.deleteDescription")}
-                pending={pending}
                 onConfirm={remove}
             />
         </div>

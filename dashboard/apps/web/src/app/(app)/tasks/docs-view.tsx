@@ -242,12 +242,12 @@ export function DocsView({
                                         type="button"
                                         aria-label={t("docs.deleteThis")}
                                         title={t("docs.delete")}
-                                        onClick={async () => {
-                                            await runAction(
+                                        onClick={() => {
+                                            router.push("/tasks/docs");
+                                            void runAction(
                                                 () => actions.deleteDocAction(doc.id),
                                                 setError
                                             );
-                                            router.push("/tasks/docs");
                                         }}
                                         className="tap-target rounded p-1 transition-colors hover:bg-muted hover:text-danger"
                                     >
