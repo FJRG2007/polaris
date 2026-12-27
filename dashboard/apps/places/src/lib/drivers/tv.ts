@@ -111,7 +111,8 @@ async function wake(targets: readonly WakeTarget[], retry: () => Promise<void>):
             // Absent on a Polaris older than this app.
             sent = (await host.tvControl.tvWake?.(target.address, target.mac)) === true || sent;
         }
-        if (!sent) break;
+        // With no packet to send, the switch-on is still asked once more: the
+        // first one may have reached a TV that came on and dropped the line.
         await new Promise((resolve) => setTimeout(resolve, WAKE_EVERY_MS));
         try {
             await retry();
@@ -119,6 +120,7 @@ async function wake(targets: readonly WakeTarget[], retry: () => Promise<void>):
         } catch (error) {
             if (!(error instanceof DriverError) || error.kind !== "unreachable") throw error;
         }
+        if (!sent) break;
     }
     throw new DriverError(TV_STAYED_OFF, "unreachable");
 }
@@ -134,6 +136,19 @@ async function discovered(protocol: Protocol) {
         .map((unit) => ({ name: unit.name, model: unit.model, mac: null, address: unit.address }));
 }
 
+/** How long a TV whose power press failed is given before it is read back. */
+const SETTLE_MS = 1_500;
+
+/** Whether the TV, read again, is in the power state it was told. */
+async function settledAs(target: Target, on: boolean): Promise<boolean> {
+    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+    try {
+        return (await host.tvControl.tvRead(target))?.on === on;
+    } catch {
+        return false;
+    }
+}
+
 async function act(
     protocol: Protocol,
     credentials: Credentials,
@@ -143,7 +158,17 @@ async function act(
     const target = targetOf(protocol, credentials);
     await guarded(async () => {
         if (action === "turn-on" || action === "turn-off") {
-            await host.tvControl.tvPower(target, action === "turn-on");
+            const on = action === "turn-on";
+            try {
+                await host.tvControl.tvPower(target, on);
+            } catch (error) {
+                // A TV changing power often drops the connection the key went out
+                // on, so the press fails and the TV switches anyway: ask it before
+                // saying it did not. A switch-on that reached nothing is left to
+                // `wake`, which asks again itself.
+                const unreachable = (error as { kind?: unknown }).kind === "unreachable";
+                if ((on && unreachable) || !(await settledAs(target, on))) throw error;
+            }
             return;
         }
         if (action === "press" || action === "launch") {
