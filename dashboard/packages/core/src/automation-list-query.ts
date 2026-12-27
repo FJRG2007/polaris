@@ -31,6 +31,11 @@ export const automationPageQuerySchema = z
         /** "all", "none" (in no folder) or a folder's id. */
         folder: z.union([z.literal("all"), z.literal("none"), z.string().uuid()]).default("all"),
         tag: z.string().max(60).default(""),
+        /** An app id: made by it, or using one of its nodes; "" for any. */
+        app: z
+            .string()
+            .regex(/^([a-z][a-z0-9-]{0,39})?$/)
+            .default(""),
         /** A trigger's node type, "" for any. */
         trigger: z
             .string()

@@ -64,6 +64,7 @@ interface Cuts {
     readonly result: core.AutomationResult;
     readonly folder: string;
     readonly tag: string;
+    readonly app: string;
     readonly trigger: string;
 }
 
@@ -74,6 +75,7 @@ const UNCUT: Cuts = {
     result: "all",
     folder: "all",
     tag: "",
+    app: "",
     trigger: ""
 };
 
@@ -138,6 +140,10 @@ export function AutomationsList({
     const folders = shelf.data?.folders ?? [];
     const folderName = new Map(folders.map((entry) => [entry.id, entry.name]));
     const mayCreate = canEdit && !origin;
+    const apps = (shelf.data?.origins ?? []).flatMap((app) => {
+        const name = originName(app);
+        return name ? [{ value: app, label: name }] : [];
+    });
     const editable = (row: AutomationTableRow) => canEdit && !row.shared;
     // Bulk changes are offered only when every chosen row takes them.
     const mayChangeChosen = canEdit && chosen.every((row) => !row.shared);
@@ -307,10 +313,8 @@ export function AutomationsList({
         const picked = selection.isChosen(row.id);
         const triggers = row.triggers.map((type) => nodeTitle(t, type)).join(", ");
         const lastRun = row.lastRunAt ? when(row.lastRunAt, locale) : t("list.never");
-        const app =
-            row.origin && core.appOriginRef(row.origin, row.originRef)
-                ? `${originName(row.origin) ?? row.origin}: ${core.appOriginRef(row.origin, row.originRef)}`
-                : "";
+        const ref = row.origin ? core.appOriginRef(row.origin, row.originRef) : null;
+        const app = ref ? `${originName(row.origin!) ?? row.origin}: ${ref}` : "";
         return (
             <tr
                 {...virtual}
@@ -350,6 +354,21 @@ export function AutomationsList({
                         </p>
                     ) : null}
                     <div className="flex min-w-0 flex-wrap gap-1">
+                        {(row.apps ?? []).map((entry) =>
+                            originName(entry) ? (
+                                <button
+                                    key={entry}
+                                    type="button"
+                                    className="min-w-0 max-w-[10rem]"
+                                    title={t("list.showApp", { name: originName(entry)! })}
+                                    onClick={() => cut({ app: entry })}
+                                >
+                                    <ui.Badge variant="neutral" className="max-w-full truncate">
+                                        {originName(entry)}
+                                    </ui.Badge>
+                                </button>
+                            ) : null
+                        )}
                         {row.shared ? (
                             <ui.Badge variant="neutral">{t("list.sharedWithYou")}</ui.Badge>
                         ) : null}
@@ -570,6 +589,14 @@ export function AutomationsList({
                     ],
                     (trigger) => cut({ trigger })
                 )}
+                {!origin && apps.length > 0
+                    ? allOf(
+                          t("list.apps"),
+                          cuts.app,
+                          [{ value: "", label: t("list.anyApp") }, ...apps],
+                          (app) => cut({ app })
+                      )
+                    : null}
                 {folders.length > 0
                     ? allOf(
                           t("folders.filter"),
@@ -604,34 +631,6 @@ export function AutomationsList({
                     ) : null}
                 </div>
             </paged.PagedTableToolbar>
-            {!origin && (shelf.data?.origins.length ?? 0) > 0 ? (
-                <div
-                    className="flex flex-wrap items-center gap-1"
-                    role="group"
-                    aria-label={t("list.apps")}
-                >
-                    <span className="text-xs text-muted-foreground">{t("list.apps")}</span>
-                    {shelf.data!.origins.map((app) => {
-                        const name = originName(app);
-                        return name ? (
-                            <ui.Button
-                                key={app}
-                                asChild
-                                variant="ghost"
-                                size="sm"
-                                className="h-7 px-2"
-                            >
-                                <Link
-                                    href={core.automationsListHref(app)}
-                                    title={t("list.showApp", { name })}
-                                >
-                                    {name}
-                                </Link>
-                            </ui.Button>
-                        ) : null;
-                    })}
-                </div>
-            ) : null}
             {(shelf.data?.tags.length ?? 0) > 0 ? (
                 <div
                     className="flex flex-wrap items-center gap-1"
