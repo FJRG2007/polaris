@@ -108,6 +108,8 @@ export interface CallState {
     readonly hasCamera: boolean;
     /** Whether a screen is going out. */
     readonly sharing: boolean;
+    /** Between the press on Share and a share that is up or failed. */
+    readonly shareStarting: boolean;
     /** Whether what this browser shares has stopped sending pictures - a
      *  minimized window. Optional so a hand-made state need not say. */
     readonly shareStill?: boolean;

@@ -632,6 +632,14 @@
         "micSwitchedToDefault": "Your microphone disconnected. Switched to the system microphone.",
         "micLost": "Your microphone disconnected and no other one could be opened. Press unmute to try again.",
         "micFilterDropped": "Noise suppression kept stopping, so your microphone is sent without it.",
+        "shareStarting": "Starting your screen share... press again to cancel",
+        "shareReduced": "Your connection did not carry the share, so it is going out smaller.",
+        "shareFailed": {
+            "capture": "Your screen share could not start: what you picked could not be captured in time. Press Share to try again, or pick the whole screen.",
+            "publish": "Your screen share could not reach the call. Press Share to try again.",
+            "noFrames": "Your screen share was stopped: nothing could be captured from what you picked. If it is a minimized window or a full-screen game, share the whole screen instead.",
+            "notReceived": "Your screen share was stopped: the call never received it, even at a small size. Your connection may be blocking video. Try again, or try another network."
+        },
         "shareSoundHasCall": {
             "system": "Your stream's audio includes this call, so others may hear themselves. Windows 11 leaves the call out; until then, turn off Share stream audio.",
             "app": "Your stream's audio includes this call, so others may hear themselves. Update your browser or Polaris Desktop to leave it out, or turn off Share stream audio."

@@ -16,6 +16,7 @@
  * them shares nothing.
  */
 
+import { perfEvent } from "./perf-watch";
 import { allowPermission } from "./permissions";
 import type { ShareSource, ShareSources } from "@/shared/bridge";
 import {
@@ -248,8 +249,11 @@ async function choose(frame: WebFrameMain | null): Promise<{ source: Chosen; sou
     const seen = picked ? known.get(picked.id) : undefined;
     if (picked && seen) return { source: { id: picked.id, name: seen.name, display_id: seen.displayId }, sound: picked.sound };
 
-    const sources = await desktopCapturer.getSources({ types: ["screen", "window"], thumbnailSize: { width: 0, height: 0 } });
-    if (sources.length === 0) return null;
+    // Through `capture`, so it waits its turn and gives up: a listing that never
+    // ends must not leave the page's `getDisplayMedia` unanswered (BUG-0493).
+    const sources = await capture({ types: ["screen", "window"], thumbnailSize: { width: 0, height: 0 } });
+    if (!sources) perfEvent("share", { step: "list", result: "timeout" });
+    if (!sources || sources.length === 0) return null;
     if (picked) {
         const source = sources.find((candidate) => candidate.id === picked.id);
         // A window closed between the pick and the request: nothing is shared
@@ -287,8 +291,14 @@ export function installScreenShare(server: () => string | null): void {
                 return;
             }
             shared = null;
+            // Each step is written to `perf.log`, so a share that stops short
+            // says where.
+            const began = Date.now();
+            perfEvent("share", { step: "asked", picked: pick !== null, sound: pick?.sound ?? false });
             choose(request.frame).then(
                 (chosen) => {
+                    const kind = chosen ? (chosen.source.id.split(":")[0] ?? "") : "nothing";
+                    perfEvent("share", { step: "answered", result: kind, ms: Date.now() - began });
                     if (!chosen) {
                         refuse();
                         return;
@@ -301,6 +311,7 @@ export function installScreenShare(server: () => string | null): void {
                     });
                 },
                 (caught: unknown) => {
+                    perfEvent("share", { step: "answered", result: "error", ms: Date.now() - began });
                     console.error("[screen-share]", caught);
                     refuse();
                 }

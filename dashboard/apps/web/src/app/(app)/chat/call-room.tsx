@@ -1552,7 +1552,9 @@ export function CallRoom({
                                     label={
                                         call.sharing
                                             ? t("callRoom.shareMenu.stop")
-                                            : t("callRoom.shareScreen")
+                                            : call.shareStarting
+                                              ? t("callRoom.shareStarting")
+                                              : t("callRoom.shareScreen")
                                     }
                                     icon={
                                         call.sharing ? (

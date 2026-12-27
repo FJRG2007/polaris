@@ -533,12 +533,16 @@ export function CallBar({ onScreen }: { onScreen: string | null }) {
                             aria-label={
                                 call.sharing
                                     ? t("callRoom.stopSharing")
-                                    : t("callSession.shareScreen")
+                                    : call.shareStarting
+                                      ? t("callRoom.shareStarting")
+                                      : t("callSession.shareScreen")
                             }
                             title={
                                 call.sharing
                                     ? t("callRoom.stopSharing")
-                                    : t("callSession.shareScreen")
+                                    : call.shareStarting
+                                      ? t("callRoom.shareStarting")
+                                      : t("callSession.shareScreen")
                             }
                             className={cn(
                                 "rounded-full p-1.5 transition-colors hover:bg-muted",
