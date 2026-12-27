@@ -66,6 +66,12 @@ vi.mock("@/lib/deploy/direct-port", async () => ({
 }));
 const closeDirectPorts = vi.fn(async () => ({ closed: [SERVICE], failed: [], deferred: [] }));
 vi.mock("@/lib/deploy/direct-port-close", () => ({ closeDirectPorts }));
+// Nothing dismissed: the setting store is not under test here
+vi.mock("@/lib/setting-store", () => ({
+    getSetting: async () => null,
+    setSetting: async () => undefined,
+    swapSetting: async () => true
+}));
 
 const { closeDirectAccessAction, getDirectAccessAction } = await import(
     "../../src/app/(app)/firewall/actions"

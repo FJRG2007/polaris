@@ -1,4 +1,14 @@
 {
+    "partyInvite": {
+        "invite": "Invitar",
+        "dialogTitle": "Invitar a esta partida",
+        "dialogBody": "Cada persona recibe un mensaje con un botón para unirse.",
+        "people": "Personas",
+        "send": "Enviar",
+        "sent": "{count, plural, one {Invitación enviada.} other {# invitaciones enviadas.}}",
+        "missed": "No se envió a {names}. Pásales el código.",
+        "failed": "No se pudieron enviar las invitaciones. Inténtalo de nuevo."
+    },
     "passkeyElsewhere": {
         "browser": "{surface, select, app {Esta app no puede usar en esta dirección las llaves de acceso de {host}.} other {Este navegador no puede usar en esta dirección las llaves de acceso de {host}.}}",
         "host": "Las llaves de acceso de {host} no funcionan en esta dirección.",

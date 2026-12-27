@@ -187,6 +187,16 @@ export interface CallActivityControls {
     readonly leaveCall: () => void;
 }
 
+/** One open party match, as its invite card and the invite itself need it. */
+export interface PartyMatchFacts {
+    /** The game's name in the asked-for language. */
+    readonly game: string;
+    /** Whose match it is: only they invite to it from here. */
+    readonly ownerId: string;
+    /** Whether somebody without the Games permission may still sit down. */
+    readonly guests: boolean;
+}
+
 export interface AppExtension {
     /** The catalog id of the app, the one its install row carries. */
     readonly id: string;
@@ -1045,6 +1055,8 @@ export interface AppShareResolver {
 }
 
 export interface AppExtension {
+    /** A party match still open to join, for its chat invite card, or null. */
+    readonly partyMatch?: (code: string, locale: Locale) => Promise<PartyMatchFacts | null>;
     /** By subject (`crm.record`), what only its code answers about sharing it.
      *  Each subject must also be declared in the app's `shareSubjects`. */
     readonly shareResolvers?: () => Promise<Readonly<Record<string, AppShareResolver>>>;

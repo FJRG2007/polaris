@@ -27,6 +27,11 @@ vi.mock("@/lib/session", () => ({
     userHasManage: async () => false
 }));
 vi.mock("@/lib/access/grants", () => ({ grantedSubjects: async () => new Map() }));
+// Nobody here is limited to some sites
+vi.mock("@polaris/auth", async (original) => ({
+    ...(await original<typeof import("@polaris/auth")>()),
+    scopeFor: async () => null
+}));
 vi.mock("@/lib/deploy-service", () => ({
     listProjectScopes: async () => [],
     visibleApplication: (...args: unknown[]) => visibleApplication(...(args as []))

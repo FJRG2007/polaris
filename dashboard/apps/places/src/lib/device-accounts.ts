@@ -500,6 +500,7 @@ async function joinSameAccount(
         data: {
             secret: sealCredentials({
                 ...localLinkOf(previous),
+                ...speakerMemoryOf(previous),
                 ...optionsOf(connection, previous),
                 ...fields
             }),
@@ -581,6 +582,7 @@ export async function reconnectAccount(
                 label: input.label.trim() || existing.label,
                 secret: sealCredentials({
                     ...localLinkOf(previous),
+                    ...speakerMemoryOf(previous),
                     ...optionsOf(existing.connection, previous),
                     ...next
                 }),
@@ -775,6 +777,37 @@ export async function markAccount(
         data: { statusNote: note }
     });
     return false;
+}
+
+/** The speakers already added for an account, by MAC or address. Kept with the
+ *  credentials so one that was removed is not added again. */
+const SPEAKERS_ADDED = "speakersAdded";
+
+function speakerMemoryOf(credentials: Credentials | null): Record<string, string> {
+    const held = credentials?.[SPEAKERS_ADDED];
+    return held ? { [SPEAKERS_ADDED]: held } : {};
+}
+
+export function speakersAddedOf(credentials: Credentials): string[] {
+    return (credentials[SPEAKERS_ADDED] ?? "").split(",").filter(Boolean);
+}
+
+export async function rememberSpeakers(
+    installedAppId: string,
+    id: string,
+    keys: readonly string[]
+): Promise<void> {
+    const row = await prisma.placeDeviceAccount.findFirst({
+        where: { id, installedAppId },
+        select: { secret: true }
+    });
+    const held = row ? readCredentials(row.secret) : null;
+    if (!held) return;
+    const all = [...new Set([...speakersAddedOf(held), ...keys])];
+    await prisma.placeDeviceAccount.update({
+        where: { id },
+        data: { secret: sealCredentials({ ...held, [SPEAKERS_ADDED]: all.join(",") }) }
+    });
 }
 
 /** The status a driver's failure leaves its account in. */

@@ -473,3 +473,5 @@ A new folder is for a subject with several reports, never for one. A report left
 | ID | Title | Category | Area | Status | Location | Reported |
 | -- | ----- | -------- | ---- | ------ | -------- | -------- |
 | [BUG-0433](desktop-and-clients/BUG-0433-comet-opens-off-center-on-a-wide-display.md) | Comet sometimes opened far to the right of the screen, over another app | desktop-and-clients | Desktop app | Fixed, watching (reopened 2026-12-25) | clients/desktop/src/main/launcher.ts, clients/desktop/src/main/launcher-placement.ts | 2026-12-20 |
+| [BUG-0481](infrastructure/BUG-0481-gree-unit-silent-on-a-network-leg.md) | A Gree air conditioner went offline on a network leg | infrastructure | Places | Duplicate of BUG-0468 | dashboard/apps/places/src/screens/devices/climate-controls.tsx | 2026-12-26 |
+| [BUG-0482](infrastructure/BUG-0482-lg-speakers-found-but-never-added.md) | LG speakers found on the network were never added to Places | infrastructure | Places | Fixed, not verified end to end | dashboard/apps/places/src/lib/speaker-adopt.ts | 2026-12-26 |

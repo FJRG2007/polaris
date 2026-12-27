@@ -118,6 +118,7 @@ export {
     type ConfirmDeleteDialogProps
 } from "./components/confirm-delete-dialog";
 export { Switch } from "./components/switch";
+export { ReorderHandle, reorderItem, REORDER_ITEM_CLASS } from "./components/reorder-handle";
 export {
     VirtualKeyboard,
     type VirtualKeyboardLabels,
@@ -275,6 +276,7 @@ export {
     windowControlsHeight
 } from "./shell/window-controls";
 export type { CollisionPadding } from "./shell/window-controls";
+export { belowWindowControls } from "./shell/window-controls";
 export { SWIPE_BACK_EDGE } from "./shell/swipe-back";
 export {
     fitBoard,

@@ -718,10 +718,10 @@
     },
     "direct": {
         "title": "Reachable around the firewall",
-        "description": "These services also answer on the machine's address and a port. Anybody who reaches that address skips the login, the address lists and the rules here.",
+        "description": "Each one can also be opened directly at the address shown. That way in skips the login, address lists and rules set here.",
         "service": "{name} on {address}",
         "keptRelease": "Earlier deployments are kept running on their own ports. Turn off Keep previous deployments on the service to close them.",
-        "installed": "An installed app. Polaris reaches it on this port, so it stays open.",
+        "installed": "Expected: Polaris uses this port to reach it, so it stays open. Nothing to do.",
         "closingBadge": "Closing",
         "close": "Close port",
         "closeNamed": "Close the port of {name}",
@@ -731,7 +731,14 @@
         "confirm": "Close port",
         "closing": "Closing. Each service changes over in the background.",
         "closeFailed": "Could not close the port. The service keeps running as it was.",
-        "noPermission": "Only whoever runs this instance can close these."
+        "noPermission": "Only whoever runs this instance can close or dismiss these.",
+        "closable": "Safe to close: it keeps working on its domains.",
+        "dismiss": "Dismiss",
+        "dismissNamed": "Dismiss {name}",
+        "restore": "Restore",
+        "restoreNamed": "Restore {name}",
+        "showDismissed": "{count} dismissed - show",
+        "hideDismissed": "Hide dismissed"
     },
     "decide": {
         "title": "Decide for this address",
