@@ -12,11 +12,14 @@ name: polaris
 
 services:
   postgres:
-    # Pinned to the patch release. A moved tag is never applied to the running
-    # database by an update (scripts/update.sh, SINGLE_INSTANCE_SERVICES), so a
-    # security patch reaches existing installs only when this line changes. Only
-    # ever moved within major 16: another major cannot read this data directory.
-    image: postgres:16.16-alpine3.24
+    # Polaris's own build of postgres:16.16-alpine3.24 (dashboard/postgres), with
+    # the Alpine packages upgraded so the base image's fixed CVEs do not ship. The
+    # tag is dashboard/postgres/TAG and a test keeps the two equal. A moved tag is
+    # never applied to the running database by an update (scripts/update.sh,
+    # SINGLE_INSTANCE_SERVICES), so a security patch reaches existing installs only
+    # when this line changes. Only ever moved within major 16: another major cannot
+    # read this data directory.
+    image: ghcr.io/fjrg2007/polaris-postgres:16.16-alpine3.24-1
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-polaris}
