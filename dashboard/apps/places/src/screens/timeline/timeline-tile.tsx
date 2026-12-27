@@ -10,6 +10,7 @@
  */
 
 import { Select } from "@polaris/ui";
+import { PlayerBox } from "./player-shape";
 import { usePlacesT } from "../use-places-t";
 import { kindLabel } from "../detection-label";
 import * as model from "../../lib/timeline-model";
@@ -37,7 +38,9 @@ export function TimelineTile({
     onSeek,
     onEnded,
     onPlayingChange,
-    onSpeedChange
+    onSpeedChange,
+    shape,
+    onShape
 }: {
     lane: TimelineLane;
     /** What this slot can show instead. */
@@ -55,6 +58,9 @@ export function TimelineTile({
     onEnded: (cameraId: string, clip: model.ClipSpan) => void;
     onPlayingChange: (playing: boolean) => void;
     onSpeedChange: (speed: number) => void;
+    /** Width over height of this camera's footage, as last seen. */
+    shape: number;
+    onShape: (cameraId: string, shape: number) => void;
 }) {
     const t = usePlacesT();
     const format = useDisplayFormat();
@@ -118,7 +124,7 @@ export function TimelineTile({
                     options={[...cameras]}
                 />
             )}
-            <div className="rounded-lg border border-border bg-black">
+            <PlayerBox shape={shape} maxHeight={single ? 60 : 40}>
                 {clip ? (
                     <MediaPlayer
                         // One player per recording: the next one is a new file.
@@ -134,7 +140,9 @@ export function TimelineTile({
                         muted={!leader}
                         startAt={offset}
                         speed={speed}
-                        maxVideoHeight={single ? "60vh" : "40vh"}
+                        fill
+                        className="h-full"
+                        onShape={(seen) => onShape(lane.cameraId, seen)}
                         elementRef={(node) => {
                             element.current = node;
                         }}
@@ -154,12 +162,13 @@ export function TimelineTile({
                         onSpeedChange={onSpeedChange}
                     />
                 ) : (
-                    <div className="flex aspect-video max-h-[60vh] w-full items-center justify-center px-4 text-center text-sm text-white/70">
+                    <div className="flex h-full w-full items-center justify-center px-4 text-center text-sm text-white/70">
                         {t("timeline.nothingHereNow")}
                     </div>
                 )}
-            </div>
-            <figcaption className="min-w-0 text-xs text-foreground-subtle">
+            </PlayerBox>
+            {/* One line whatever it says, so the next recording moves nothing. */}
+            <figcaption className="h-4 min-w-0 truncate text-xs text-foreground-subtle">
                 <span className="font-medium text-foreground">{lane.name}</span>
                 {clip && cause ? (
                     <>

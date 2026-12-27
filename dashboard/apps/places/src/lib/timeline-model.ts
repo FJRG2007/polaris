@@ -93,9 +93,31 @@ export const JOIN_GAP_MS = 3_000;
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
-/** How much time the track shows at each zoom, widest first: a whole day down to
- *  ten minutes, which is where a moment can be picked to the second. */
-export const SCALES = [24 * HOUR, 12 * HOUR, 6 * HOUR, 3 * HOUR, HOUR, 30 * MINUTE, 10 * MINUTE] as const;
+/** The least and the most time the tracks show at once. */
+export const MIN_SCALE = MINUTE;
+export const MAX_SCALE = 24 * HOUR;
+
+export interface TimeWindow {
+    readonly from: number;
+    readonly to: number;
+}
+
+/** A window zoomed by `factor` (below 1 is in), keeping the instant `fraction` of
+ *  the way along it exactly where it is, which is what keeps the moment under the
+ *  cursor still. */
+export function zoomAt(window: TimeWindow, factor: number, fraction: number): TimeWindow {
+    const size = window.to - window.from;
+    const next = Math.min(MAX_SCALE, Math.max(MIN_SCALE, size * factor));
+    const at = Math.min(1, Math.max(0, fraction));
+    const from = Math.round(window.from + at * (size - next));
+    return { from, to: from + Math.round(next) };
+}
+
+/** A window moved by `ms`, never pushed further into the future than it is. */
+export function panBy(window: TimeWindow, ms: number, now: number): TimeWindow {
+    const by = Math.round(ms > 0 ? Math.min(ms, Math.max(0, now - window.to)) : ms);
+    return { from: window.from + by, to: window.to + by };
+}
 
 /** Fold clips into the stretches to draw, clamped to the window. Input order does
  *  not matter. */
@@ -165,20 +187,6 @@ export function windowAround(center: number, scale: number, now: number): { from
     return { from: Math.round(from), to: Math.round(to) };
 }
 
-/** The next scale in or out from a window's current length, staying inside the
- *  range. A length between two scales steps to the nearer one in that direction. */
-export function stepScale(current: number, direction: "in" | "out"): number {
-    if (direction === "in") {
-        for (const scale of SCALES) if (scale < current - 1) return scale;
-        return SCALES[SCALES.length - 1]!;
-    }
-    for (let index = SCALES.length - 1; index >= 0; index -= 1) {
-        const scale = SCALES[index]!;
-        if (scale > current + 1) return scale;
-    }
-    return SCALES[0]!;
-}
-
 /** A calendar day, local time, as a window: midnight to the next one, or to now
  *  for today. `day` is any instant inside it. */
 export function dayWindow(day: number, now: number): { from: number; to: number } {
@@ -193,7 +201,7 @@ export function dayWindow(day: number, now: number): { from: number; to: number 
  *  track-wise, rounded to a spacing people read ("every 15 minutes"). */
 export function tickEvery(scale: number, width: number): number {
     const wanted = scale / Math.max(1, Math.floor(width / 110));
-    const steps = [MINUTE, 2 * MINUTE, 5 * MINUTE, 10 * MINUTE, 15 * MINUTE, 30 * MINUTE, HOUR, 2 * HOUR, 3 * HOUR, 6 * HOUR];
+    const steps = [5_000, 10_000, 15_000, 30_000, MINUTE, 2 * MINUTE, 5 * MINUTE, 10 * MINUTE, 15 * MINUTE, 30 * MINUTE, HOUR, 2 * HOUR, 3 * HOUR, 6 * HOUR];
     return steps.find((step) => step >= wanted) ?? 6 * HOUR;
 }
 

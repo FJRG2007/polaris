@@ -39,7 +39,8 @@ const HEARD_IN: Readonly<Record<string, readonly string[]>> = {
     ],
     "web/src/app/(app)/office/p/[id]/slide-list.tsx": [
         "web/src/app/(app)/office/p/[id]/slides-editor.tsx"
-    ]
+    ],
+    "places/src/screens/timeline/timeline-menu.tsx": ["places/src/screens/timeline/timeline-view.tsx"]
 };
 
 function sources(root: string): string[] {
