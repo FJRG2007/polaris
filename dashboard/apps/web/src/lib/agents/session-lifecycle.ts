@@ -238,7 +238,7 @@ export async function findAddressee(
             where: {
                 startedById: userId,
                 title,
-                archivedAt: null,
+                polarHiddenAt: null,
                 state: live ? { notIn: OVER } : { in: OVER },
                 ...(fromId ? { id: { not: fromId } } : {})
             },
