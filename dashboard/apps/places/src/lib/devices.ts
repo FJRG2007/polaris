@@ -20,6 +20,7 @@ import { createHash } from "node:crypto";
 import * as live from "./device-live";
 import { afterTvPress } from "./tv-kinds";
 import * as kinds from "./device-kinds";
+import { filterKinds, matchesFilter, type DeviceFilter } from "./automation-device-filters";
 import { HomeError } from "./home-error";
 import { dropFavoritesOf } from "./favorites";
 import * as rooms from "./rooms";
@@ -308,6 +309,151 @@ export async function listDevices(
         select: DEVICE_FIELDS
     });
     return rows.map(toView);
+}
+
+export const DEVICE_PAGE = 50;
+
+/** What a picker asks of the devices at a place. */
+export interface DeviceSearch {
+    readonly placeId: string;
+    readonly query: string;
+    readonly cursor: string | null;
+    readonly filter: DeviceFilter;
+    /** Only this kind, as a set of devices is of one. */
+    readonly kind?: string;
+    /** Only these kinds, as a heading of kinds lists them. */
+    readonly kindsIn?: readonly string[];
+    /** Only this room; "" is the devices in none of the place's rooms. */
+    readonly roomId?: string;
+    readonly exclude?: readonly string[];
+}
+
+/** A set of kinds as the database is asked for it. A stored kind nobody knows
+ *  reads as a lock, so it goes wherever locks do. */
+function kindWhere(wanted: readonly kinds.DeviceKind[]): Prisma.PlaceDeviceWhereInput {
+    const named = { kind: { in: [...wanted] } };
+    return wanted.includes("lock")
+        ? { OR: [named, { kind: { notIn: [...kinds.DEVICE_KINDS] } }] }
+        : named;
+}
+
+function searchWhere(
+    ask: Omit<DeviceSearch, "cursor">
+): Prisma.PlaceDeviceWhereInput[] {
+    const asked = filterKinds(ask.filter);
+    let wanted = asked.kinds;
+    for (const only of [ask.kind ? [ask.kind] : undefined, ask.kindsIn]) {
+        if (!only) continue;
+        const set = new Set(only.map(kinds.deviceKind));
+        wanted = wanted.filter((kind) => set.has(kind));
+    }
+    const and: Prisma.PlaceDeviceWhereInput[] = [
+        { OR: [{ placeId: ask.placeId }, { placeId: null }] },
+        kindWhere(wanted)
+    ];
+    if (asked.controllable) and.push({ controllable: true });
+    if (ask.roomId) and.push({ roomId: ask.roomId });
+    if (ask.query) {
+        const contains = { contains: ask.query, mode: "insensitive" as const };
+        and.push({ OR: [{ name: contains }, { zone: contains }] });
+    }
+    if (ask.exclude?.length) and.push({ id: { notIn: [...ask.exclude] } });
+    return and;
+}
+
+/** One page of the devices a picker offers, by name. */
+export async function searchDevices(
+    installedAppId: string,
+    ask: DeviceSearch
+): Promise<{ items: kinds.DeviceView[]; next: string | null }> {
+    const and = searchWhere(ask);
+    if (ask.roomId === "") {
+        const known = await rooms.listRooms(installedAppId, ask.placeId);
+        and.push({ OR: [{ roomId: null }, { roomId: { notIn: known.map((room) => room.id) } }] });
+    }
+    let cursor = ask.cursor;
+    // Temperature is read off the reading, so a page can come up empty: read on
+    // a bounded way rather than answer nothing with more to come.
+    for (let round = 0; ; round += 1) {
+        const rows = await prisma.placeDevice.findMany({
+            where: { installedAppId, AND: and },
+            orderBy: [{ name: "asc" }, { id: "asc" }],
+            select: DEVICE_FIELDS,
+            take: DEVICE_PAGE + 1,
+            ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {})
+        });
+        const next = rows.length > DEVICE_PAGE ? rows[DEVICE_PAGE - 1]!.id : null;
+        const items = rows
+            .slice(0, DEVICE_PAGE)
+            .map(toView)
+            .filter((device) => ask.filter !== "temperature" || matchesFilter(device, ask.filter));
+        if (items.length > 0 || !next || round >= 9) return { items, next };
+        cursor = next;
+    }
+}
+
+/** How many devices a filter comes to, up to `enough`. */
+export async function countDevices(
+    installedAppId: string,
+    placeId: string,
+    filter: DeviceFilter,
+    enough: number
+): Promise<number> {
+    const rows = await prisma.placeDevice.findMany({
+        where: {
+            installedAppId,
+            AND: searchWhere({ placeId, filter, query: "" })
+        },
+        select: { id: true },
+        take: enough
+    });
+    return rows.length;
+}
+
+/** The rooms and kinds the devices of a filter are in, each pair once. */
+export async function deviceGroups(
+    installedAppId: string,
+    placeId: string,
+    filter: DeviceFilter
+): Promise<{ roomId: string; kind: string }[]> {
+    const rows = await prisma.placeDevice.groupBy({
+        by: ["roomId", "kind"],
+        where: {
+            installedAppId,
+            AND: searchWhere({ placeId, filter, query: "" })
+        },
+        orderBy: [{ roomId: "asc" }, { kind: "asc" }]
+    });
+    return rows.map((row) => ({ roomId: row.roomId ?? "", kind: row.kind }));
+}
+
+/** The first device, by name, that answers each test. Stops as soon as every
+ *  test is answered, and after a bounded number of pages regardless. */
+export async function firstDevicesFor(
+    installedAppId: string,
+    placeId: string,
+    filter: DeviceFilter,
+    tests: readonly ((device: kinds.DeviceView) => boolean)[]
+): Promise<kinds.DeviceView[]> {
+    const open = new Set(tests);
+    const found = new Map<string, kinds.DeviceView>();
+    let cursor: string | null = null;
+    for (let round = 0; round < 40 && open.size > 0; round += 1) {
+        const page: { items: kinds.DeviceView[]; next: string | null } = await searchDevices(
+            installedAppId,
+            { placeId, filter, query: "", cursor }
+        );
+        for (const device of page.items) {
+            for (const test of open) {
+                if (!test(device)) continue;
+                open.delete(test);
+                found.set(device.id, device);
+            }
+        }
+        cursor = page.next;
+        if (!cursor) break;
+    }
+    return [...found.values()];
 }
 
 /** One device, refusing rather than answering when it is not this install's. */

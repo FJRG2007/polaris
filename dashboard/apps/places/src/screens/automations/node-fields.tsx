@@ -23,7 +23,8 @@ import * as auto from "../../lib/automation-kinds";
 import * as words from "../../lib/automation-words";
 import * as summary from "../../lib/automation-summary";
 import * as nodes from "../../lib/automation-nodes";
-import type { DeviceView } from "../../lib/device-kinds";
+import { DevicesProvider, useKnownDevices } from "./device-select";
+import { referencedDeviceIds } from "../../lib/automation-device-filters";
 import type { LabelView, RoomView } from "../../lib/room-kinds";
 import { ConditionGroupCard, StepCard, TriggerCard } from "./block-cards";
 
@@ -38,7 +39,7 @@ export interface HomeNodeFieldsProps {
 
 interface Listing {
     readonly placeId: string;
-    readonly devices: DeviceView[];
+    readonly has: actions.DeviceAvailability;
     readonly rooms: RoomView[];
     readonly labels: LabelView[];
     readonly siblings: { id: string; name: string }[];
@@ -100,7 +101,7 @@ export function HomeNodeFields({ node, setConfig, disabled = false }: HomeNodeFi
             if (!result.context) return;
             setListing({
                 placeId: result.context.placeId,
-                devices: result.context.devices,
+                has: result.context.has,
                 rooms: result.context.rooms ?? NO_ROOMS,
                 labels: result.context.labels ?? NO_LABELS,
                 siblings: result.context.siblings,
@@ -120,22 +121,21 @@ export function HomeNodeFields({ node, setConfig, disabled = false }: HomeNodeFi
         if (seed) setConfig(seed);
     }, [seed !== null, node.id]);
 
-    const devices = listing?.devices ?? [];
-    const byId = useMemo(() => new Map(devices.map((device) => [device.id, device])), [devices]);
+    const referenced = useMemo(() => referencedDeviceIds(node.config), [node.config]);
+    const known = useKnownDevices(listing?.placeId ?? "", referenced, listing?.has, setError);
+    const byId = known.byId;
+    const devices = useMemo(() => [...byId.values()], [byId]);
 
-    if (error && !listing) {
+    if (error && (!listing || !known.ready)) {
         return (
             <p role="alert" className="text-sm text-danger">
                 {error}
             </p>
         );
     }
-    if (!listing) return <Skeleton className="h-24 w-full" />;
+    if (!listing || !known.ready) return <Skeleton className="h-24 w-full" />;
 
     const placeId = named ?? listing.placeId;
-    const watched = devices.filter(fields.watchable);
-    const sensors = devices.filter((device) => auto.measures(device.kind));
-    const operable = devices.filter(fields.operable);
     const path: (string | number)[] = [];
     const ignore = () => undefined;
 
@@ -156,8 +156,6 @@ export function HomeNodeFields({ node, setConfig, disabled = false }: HomeNodeFi
                 plain
                 trigger={trigger}
                 path={path}
-                devices={watched}
-                sensors={sensors}
                 byId={byId}
                 disabled={disabled}
                 onChange={(next) => setConfig(configOf(next, placeId))}
@@ -191,8 +189,6 @@ export function HomeNodeFields({ node, setConfig, disabled = false }: HomeNodeFi
                         plain
                         group={group}
                         path={[index]}
-                        devices={watched}
-                        sensors={sensors}
                         byId={byId}
                         disabled={disabled}
                         attempted={false}
@@ -221,8 +217,6 @@ export function HomeNodeFields({ node, setConfig, disabled = false }: HomeNodeFi
                 number={1}
                 step={step}
                 path={path}
-                watched={watched}
-                operable={operable}
                 canControl
                 byId={byId}
                 siblings={listing.siblings}
@@ -236,9 +230,8 @@ export function HomeNodeFields({ node, setConfig, disabled = false }: HomeNodeFi
 
     return (
         <RoomsProvider value={listing.rooms ?? NO_ROOMS}>
-            <fields.TargetPlaceProvider
-                value={{ labels: listing.labels, devices: listing.devices }}
-            >
+            <fields.TargetPlaceProvider value={{ labels: listing.labels }}>
+                <DevicesProvider value={known}>
                 <div className="flex min-w-0 flex-col gap-3">
                     {sentence && (
                         <p aria-live="polite" className="min-w-0 break-words text-sm font-medium">
@@ -247,6 +240,7 @@ export function HomeNodeFields({ node, setConfig, disabled = false }: HomeNodeFi
                     )}
                     {body}
                 </div>
+                </DevicesProvider>
             </fields.TargetPlaceProvider>
         </RoomsProvider>
     );

@@ -129,13 +129,14 @@ const RUNS: RunView[] = [
     }
 ];
 
-vi.mock("@polaris-app/places/src/screens/automations/actions", () => ({
+vi.mock("@polaris-app/places/src/screens/automations/actions", async () => ({
+    ...(await import("./fake-device-actions")).fakeDeviceActions(DEVICES),
     getAutomationAction: async (id: string | null) => ({
         automation: id ? SAVED : undefined,
         runs: id ? RUNS : [],
         context: {
             placeId: "place-1",
-            devices: DEVICES,
+            has: { watchable: true, sensor: true, operable: true, mirrorable: true },
             rooms: [],
             siblings: [{ id: "auto-1", name: "Fixture automation" }]
         }
@@ -161,7 +162,7 @@ vi.mock("@polaris-app/places/src/screens/automations/actions", () => ({
         return {
             context: {
                 placeId: placeId ?? "place-1",
-                devices: DEVICES,
+                has: { watchable: true, sensor: true, operable: true, mirrorable: true },
                 rooms: [],
                 siblings: [{ id: "auto-1", name: "Fixture automation" }]
             }
