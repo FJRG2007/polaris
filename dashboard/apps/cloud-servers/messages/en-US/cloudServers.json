@@ -27,7 +27,8 @@
             "clientSecret": "Client secret",
             "serviceAccountJson": "Service account key (JSON)"
         },
-        "forOrg": "{provider} - for {org}"
+        "forOrg": "{provider} - for {org}",
+        "removing": "Removing..."
     },
     "servers": {
         "title": "Servers",
@@ -95,7 +96,8 @@
         "title": "Destroy {name}?",
         "body": "The server and its disk are deleted at the provider, and it is removed from Polaris. This cannot be undone.",
         "typeName": "Type {name} to confirm",
-        "submit": "Destroy server"
+        "submit": "Destroy server",
+        "submitting": "Destroying..."
     },
     "cancel": "Cancel",
     "errors": {

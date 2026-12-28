@@ -447,7 +447,8 @@
         "noCategory": "No category",
         "moveFirst": "First in category",
         "moveLast": "Last in category",
-        "moveFailed": "Channel not moved"
+        "moveFailed": "Channel not moved",
+        "deleteFailed": "{name} could not be deleted"
     },
     "moderation": {
         "notice": {
@@ -2986,7 +2987,8 @@
         "dismiss": "Dismiss",
         "selectPlaceholder": "Make a selection",
         "selected": "{count} selected",
-        "apply": "Apply"
+        "apply": "Apply",
+        "notDismissed": "The message could not be dismissed"
     },
     "mediaEditor": {
         "title": "Edit before sending",

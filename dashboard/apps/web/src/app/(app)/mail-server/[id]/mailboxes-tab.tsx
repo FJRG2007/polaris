@@ -92,6 +92,7 @@ export function MailboxesTab({ serverId }: { serverId: string }) {
     const panel = usePanelData(`mailboxes:${serverId}`, () => listMailboxesAction(serverId));
     const [creating, setCreating] = useState(false);
     const [editing, setEditing] = useState<Mailbox | null>(null);
+    const [removingNow, setRemovingNow] = useState(false);
     const [deleting, setDeleting] = useState<Mailbox | null>(null);
     const [deleteError, setDeleteError] = useState<string | null>(null);
 
@@ -244,7 +245,11 @@ export function MailboxesTab({ serverId }: { serverId: string }) {
                 kind={t("boxes.kind")}
                 description={t("boxes.deleteBody")}
                 error={deleteError}
-                onConfirm={() => void remove()}
+                pending={removingNow}
+                onConfirm={() => {
+                    setRemovingNow(true);
+                    void remove().finally(() => setRemovingNow(false));
+                }}
             />
         </div>
     );

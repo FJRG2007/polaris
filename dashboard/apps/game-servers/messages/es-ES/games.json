@@ -68,7 +68,8 @@
         "stopNamed": "Parar {name}",
         "startNamed": "Arrancar {name}",
         "deleteNamed": "Borrar {name}",
-        "addressOf": "la dirección de {name}"
+        "addressOf": "la dirección de {name}",
+        "theServerCouldNotBeDeleted": "No se pudo eliminar {name}"
     },
     "create": {
         "newServer": "Nuevo",

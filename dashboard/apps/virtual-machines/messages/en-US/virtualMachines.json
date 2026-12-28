@@ -14,7 +14,8 @@
         "forgetDescription": "Its machines keep running. Polaris stops showing them until you connect it again.",
         "empty": "No hypervisor connected",
         "emptyHint": "Install Incus on one of your servers, or connect one you already run.",
-        "emptyAskAdmin": "An administrator has not connected a hypervisor yet."
+        "emptyAskAdmin": "An administrator has not connected a hypervisor yet.",
+        "forgetting": "Deleting..."
     },
     "machines": {
         "empty": "No machines yet",

@@ -241,7 +241,8 @@
             "save": "Guardar",
             "saved": "Guardado",
             "savedNext": "Opciones guardadas. Se aplican al volver a conectar."
-        }
+        },
+        "forgettingLogin": "Eliminando..."
     },
     "failure": {
         "unreachable": "{name} está apagado o no se alcanza. Comprueba que está encendido y en la red de la oficina.",

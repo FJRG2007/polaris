@@ -39,7 +39,8 @@
         "addPageInside": "Add a page inside {name}",
         "more": "More",
         "moreFor": "More for {name}",
-        "label": "Notes"
+        "label": "Notes",
+        "deleteFailed": "It could not be deleted"
     },
     "notebook": {
         "roles": {

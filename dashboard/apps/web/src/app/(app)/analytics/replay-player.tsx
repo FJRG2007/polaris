@@ -17,7 +17,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { deleteReplayAction, getReplayChunksAction } from "./recording-actions";
 import { deriveSignals, type MarkerKind, type ReplayEvent } from "@/lib/analytics-replay-model";
-import { Button, cn, Dialog, DialogContent, DialogHeader, DialogTitle, SegmentedControl, Skeleton, Switch } from "@polaris/ui";
+import { Button, cn, Dialog, DialogContent, DialogHeader, DialogTitle, SegmentedControl, Skeleton, Switch, useToast, createDepartures } from "@polaris/ui";
 
 interface Replayer {
     play(offset?: number): void;
@@ -76,6 +76,9 @@ const MARKER_STYLE: Readonly<Record<MarkerKind, string>> = {
     dead: "bg-warning"
 };
 
+/** Recordings being deleted, left out of the list meanwhile. */
+export const replayDepartures = createDepartures();
+
 export function ReplayPlayer({
     scope,
     siteId,
@@ -103,8 +106,7 @@ export function ReplayPlayer({
     const [now, setNow] = useState(0);
     const [total, setTotal] = useState(0);
     const [confirming, setConfirming] = useState(false);
-    const [deleting, setDeleting] = useState(false);
-    const [problem, setProblem] = useState<string | null>(null);
+    const toast = useToast();
 
     useEffect(() => {
         let live = true;
@@ -192,11 +194,15 @@ export function ReplayPlayer({
     };
 
     const remove = async () => {
-        setDeleting(true);
-        const result = await deleteReplayAction({ scopeType: scope, scopeId: siteId, id: replay.id });
-        setDeleting(false);
-        if (result.error) setProblem(result.error);
-        else onDeleted();
+        // The player closes and the recording leaves the list at once.
+        const { id } = replay;
+        void replayDepartures
+            .leave(id, () => deleteReplayAction({ scopeType: scope, scopeId: siteId, id }))
+            .then((refused) => {
+                if (refused === null) return onDeleted();
+                toast.show({ title: refused || t("replays.notDeleted") });
+            });
+        onClose();
     };
 
     return (
@@ -289,12 +295,11 @@ export function ReplayPlayer({
                     <div className="flex min-w-0 flex-col gap-3 rounded-md border border-border p-4">
                         <p className="text-sm font-medium">{t("replays.deleteTitle")}</p>
                         <p className="text-sm text-muted-foreground">{t("replays.deleteBody")}</p>
-                        {problem ? <p className="text-sm text-danger-ink">{problem}</p> : null}
                         <div className="flex flex-wrap justify-end gap-2">
-                            <Button type="button" variant="ghost" disabled={deleting} onClick={() => setConfirming(false)}>
+                            <Button type="button" variant="ghost" onClick={() => setConfirming(false)}>
                                 {t("replays.cancel")}
                             </Button>
-                            <Button type="button" variant="danger" disabled={deleting} onClick={remove}>
+                            <Button type="button" variant="danger" onClick={remove}>
                                 {t("replays.delete")}
                             </Button>
                         </div>

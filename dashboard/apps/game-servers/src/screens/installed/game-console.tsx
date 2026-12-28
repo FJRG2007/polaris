@@ -92,7 +92,8 @@ import {
     Input,
     Textarea,
     cn,
-    pollWhileVisible
+    pollWhileVisible,
+    useOptimisticRemove
 } from "@polaris/ui";
 import { hostUi } from "@polaris/app-host/client";
 import { useConsoleStream, type ConsoleStatus } from "./use-console-stream";
@@ -236,6 +237,8 @@ export function GameConsole({
     } | null>(null);
     const [askError, setAskError] = useState("");
     const [schedules, setSchedules] = useState<readonly ConsoleSchedule[]>([]);
+    const savedRemoval = useOptimisticRemove(saved, (entry) => entry.id);
+    const scheduleRemoval = useOptimisticRemove(schedules, (entry) => entry.id);
     /** The repeats on this server, whoever started them. */
     const [repeatList, setRepeatList] = useState<readonly ConsoleRepeatView[]>([]);
     /** The typed line being set to repeat, or null while that dialog is shut. */
@@ -683,21 +686,28 @@ export function GameConsole({
     }
 
     function unschedule(id: string): void {
-        startTransition(async () => {
-            const result = await consoleActions.removeConsoleScheduleAction(installedAppId, id);
-            if (result.schedules) setSchedules(result.schedules);
-            else
-                setReplies((current) =>
-                    [
-                        ...current,
-                        {
-                            command: t("consoleSchedule.scheduled"),
-                            output: result.error ?? t("consoleSchedule.stopFailed"),
-                            failed: true
-                        }
-                    ].slice(-KEPT_REPLIES)
-                );
-        });
+        void scheduleRemoval.remove(
+            id,
+            () => consoleActions.removeConsoleScheduleAction(installedAppId, id),
+            {
+                onRemoved: (answer) => {
+                    const result = answer as { schedules?: ConsoleSchedule[] };
+                    if (result.schedules) setSchedules(result.schedules);
+                },
+                onRefused: (message) =>
+                    setReplies((current) =>
+                        [
+                            ...current,
+                            {
+                                command: t("consoleSchedule.scheduled"),
+                                output: message,
+                                failed: true
+                            }
+                        ].slice(-KEPT_REPLIES)
+                    ),
+                failure: t("consoleSchedule.stopFailed")
+            }
+        );
     }
 
     function keep(draft: KeepDraft): void {
@@ -721,15 +731,20 @@ export function GameConsole({
     }
 
     function forget(id: string): void {
-        startTransition(async () => {
-            const result = await consoleActions.deleteConsoleCommandAction(installedAppId, id);
-            if (result.commands) {
-                setSaved(result.commands);
-                setHeard(true);
-                // Its schedules went with it.
-                setSchedules((current) => current.filter((one) => one.commandId !== id));
+        void savedRemoval.remove(
+            id,
+            () => consoleActions.deleteConsoleCommandAction(installedAppId, id),
+            {
+                onRemoved: (answer) => {
+                    const result = answer as { commands?: SavedCommand[] };
+                    if (!result.commands) return;
+                    setSaved(result.commands);
+                    setHeard(true);
+                    // Its schedules went with it.
+                    setSchedules((current) => current.filter((one) => one.commandId !== id));
+                }
             }
-        });
+        );
     }
 
     function clearHistory(): void {
@@ -852,9 +867,9 @@ export function GameConsole({
                             long list neither pushes the console down nor wraps into a
                             wall of buttons. */}
                         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                            {saved.length > 0 && (
+                            {savedRemoval.items.length > 0 && (
                                 <KeptCommandsMenu
-                                    saved={saved}
+                                    saved={savedRemoval.items}
                                     canRun={running && !pending && heard && queue === null}
                                     canManage={heard}
                                     onRun={pressSaved}
@@ -905,7 +920,11 @@ export function GameConsole({
                     }
                 />
 
-                <ConsoleSchedules schedules={schedules} pending={pending} onRemove={unschedule} />
+                <ConsoleSchedules
+                    schedules={scheduleRemoval.items}
+                    pending={pending}
+                    onRemove={unschedule}
+                />
 
                 <ConsoleRepeats list={repeatList} pending={pending} onStop={stopRepeat} />
 

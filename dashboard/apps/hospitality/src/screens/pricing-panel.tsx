@@ -506,11 +506,14 @@ function AreaEditor(props: {
             .catch(props.onFail)
             .finally(() => setPending(false));
     };
-    const remove = () =>
-        a &&
+    const remove = () => {
+        if (!a) return;
+        setPending(true);
         unwrap(() => deleteAreaAction({ id: a.id }), t("errors.saveFailed"))
             .then(props.onDone)
-            .catch(props.onFail);
+            .catch(props.onFail)
+            .finally(() => setPending(false));
+    };
 
     return (
         <div className="flex min-w-0 flex-col gap-3">
@@ -626,7 +629,7 @@ function AreaEditor(props: {
                             >
                                 {t("actions.cancel")}
                             </Button>
-                            <Button className={TOUCH} variant="danger" onClick={remove}>
+                            <Button className={TOUCH} variant="danger" onClick={remove} disabled={pending}>
                                 <Trash2 aria-hidden /> {t("areas.delete")}
                             </Button>
                         </>
@@ -1026,11 +1029,14 @@ function OfferEditor(props: {
             .catch(props.onFail)
             .finally(() => setPending(false));
     };
-    const remove = () =>
-        o &&
+    const remove = () => {
+        if (!o) return;
+        setPending(true);
         unwrap(() => deletePromotionAction({ id: o.id }), t("errors.saveFailed"))
             .then(props.onDone)
-            .catch(props.onFail);
+            .catch(props.onFail)
+            .finally(() => setPending(false));
+    };
     const scope = (slot: { categoryIds: string[] }, onChange: (ids: string[]) => void) => (
         <div className="flex flex-wrap gap-1.5">
             <Chip on={slot.categoryIds.length === 0} onClick={() => onChange([])}>
@@ -1312,7 +1318,7 @@ function OfferEditor(props: {
                             >
                                 {t("actions.cancel")}
                             </Button>
-                            <Button className={TOUCH} variant="danger" onClick={remove}>
+                            <Button className={TOUCH} variant="danger" onClick={remove} disabled={pending}>
                                 <Trash2 aria-hidden /> {t("promotions.delete")}
                             </Button>
                         </>

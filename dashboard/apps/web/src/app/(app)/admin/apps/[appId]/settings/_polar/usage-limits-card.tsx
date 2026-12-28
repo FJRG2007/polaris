@@ -13,7 +13,7 @@
 import { Plus, Trash2 } from "lucide-react";
 import { runAction } from "@/lib/run-action";
 import { useState, useTransition } from "react";
-import { Button, Card, CardBody, cn, Input, Select, settingType } from "@polaris/ui";
+import { Button, Card, CardBody, cn, Input, Select, settingType, useOptimisticRemove, removingRow } from "@polaris/ui";
 import { deleteUsageLimitAction, saveUsageLimitAction } from "./agent-actions";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { UsageLimitView } from "@/lib/agents/agent-usage-limits";
@@ -36,15 +36,15 @@ export function UsageLimitsCard({ limits }: { limits: UsageLimitView[] }) {
     const [rows, setRows] = useState(limits);
     const [adding, setAdding] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const [pending, startTransition] = useTransition();
 
+    // A limit is what keeps spending in check: the row dims until it is gone.
+    const removal = useOptimisticRemove(rows, (row) => row.id);
     const remove = (id: string) => {
         setError(null);
-        startTransition(() => {
-            void (async () => {
-                const result = await runAction(() => deleteUsageLimitAction({ id }), setError);
-                if (result && !result.error) setRows((was) => was.filter((row) => row.id !== id));
-            })();
+        void removal.remove(id, () => deleteUsageLimitAction({ id }), {
+            keep: true,
+            onRefused: setError,
+            onRemoved: () => setRows((was) => was.filter((row) => row.id !== id))
         });
     };
 
@@ -65,7 +65,12 @@ export function UsageLimitsCard({ limits }: { limits: UsageLimitView[] }) {
                 {rows.map((row) => (
                     <div
                         key={row.id}
-                        className={cn(settingType.body, "border-border/60 flex items-center gap-2 rounded-md border px-2 py-1.5")}
+                        inert={removal.isRemoving(row.id) || undefined}
+                        className={cn(
+                            settingType.body,
+                            "border-border/60 flex items-center gap-2 rounded-md border px-2 py-1.5",
+                            removal.isRemoving(row.id) && removingRow
+                        )}
                     >
                         <span className="min-w-0 flex-1 truncate">
                             {t(`agents.limits.subjects.${row.subjectType}.label`)}
@@ -85,7 +90,6 @@ export function UsageLimitsCard({ limits }: { limits: UsageLimitView[] }) {
                         <Button
                             variant="ghost"
                             size="icon"
-                            disabled={pending}
                             onClick={() => remove(row.id)}
                             aria-label={t("agents.limits.removeLabel")}
                             title={t("agents.limits.remove")}

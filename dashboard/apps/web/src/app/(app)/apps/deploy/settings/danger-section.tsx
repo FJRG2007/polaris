@@ -9,14 +9,15 @@
  * than shown a button that will fail.
  */
 
+import { projectDepartures } from "../project-departures";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { deleteProjectAction } from "../actions";
 import { SettingsCard } from "../project-settings";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { TransferButton } from "@/components/transfer/transfer-button";
 import { Trash2, TriangleAlert } from "lucide-react";
-import { Button, cn, ConfirmDeleteDialog, settingType } from "@polaris/ui";
+import { Button, cn, ConfirmDeleteDialog, settingType, useToast } from "@polaris/ui";
 import type { ProjectSettingsView } from "@/lib/deploy-project-service";
 
 export function DangerSection({
@@ -31,19 +32,19 @@ export function DangerSection({
     const router = useRouter();
     const t = useTranslations("deploySettings");
     const [confirming, setConfirming] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-    const [pending, startTransition] = useTransition();
+    const toast = useToast();
 
     function remove() {
-        setError(null);
-        startTransition(async () => {
-            const result = await deleteProjectAction(settings.id);
-            if (result.error) {
-                setError(result.error);
-                return;
-            }
-            router.push("/apps/deploy");
-        });
+        // Back to the grid at once, which leaves the project out meanwhile.
+        const { id, name } = settings;
+        setConfirming(false);
+        void projectDepartures
+            .leave(id, () => deleteProjectAction(id))
+            .then((refused) => {
+                if (refused !== null)
+                    toast.show({ title: refused || t("danger.deleteFailed", { name }) });
+            });
+        router.push("/apps/deploy");
     }
 
     return (
@@ -71,7 +72,6 @@ export function DangerSection({
                         </p>
                     )}
                 </div>
-                {error && <p className={settingType.error}>{error}</p>}
             </SettingsCard>
 
             <p className={settingType.hint}>
@@ -86,8 +86,6 @@ export function DangerSection({
                 title={t("danger.delete")}
                 confirmLabel={t("danger.delete")}
                 description={t("danger.confirmDescription")}
-                error={error}
-                pending={pending}
                 onConfirm={remove}
             />
         </div>

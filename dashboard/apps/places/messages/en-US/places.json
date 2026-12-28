@@ -1673,7 +1673,8 @@
         "fix": {
             "turnOnRecording": "Turn on recording on movement",
             "openSettings": "Open camera settings"
-        }
+        },
+        "deleting": "Deleting..."
     },
     "zones": {
         "corner": "Corner {number}",
@@ -3875,7 +3876,8 @@
         "duplicateName": "{name} (copy)",
         "actionsFor": "Actions for {name}",
         "back": "All panels",
-        "layoutValue": "{size}, {orientation}"
+        "layoutValue": "{size}, {orientation}",
+        "deleteFailed": "{name} could not be deleted"
     },
     "panelWall": {
         "nightDark": "Dark at night",
@@ -4117,7 +4119,8 @@
         "delete": "Delete group",
         "deleteHint": "The lights stay as they are, without this group.",
         "notDone": "Did not follow: {names}",
-        "unreachable": "No light in this group can be reached right now."
+        "unreachable": "No light in this group can be reached right now.",
+        "deleteFailed": "{name} could not be deleted"
     },
     "timeline": {
         "everyCamera": "All cameras",
@@ -4186,7 +4189,11 @@
         "publish": "Publish",
         "enable": "Turn on",
         "readOnly": "You cannot edit this automation.",
-        "refused": {"forbidden": "You cannot edit {name}.", "notReady": "{name} is not ready. Open it to see what is missing.", "invalid": "{name} could not be changed. Try again."},
+        "refused": {
+            "forbidden": "You cannot edit {name}.",
+            "notReady": "{name} is not ready. Open it to see what is missing.",
+            "invalid": "{name} could not be changed. Try again."
+        },
         "title": "Scenes",
         "on": "On",
         "off": "Off",

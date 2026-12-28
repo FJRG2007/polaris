@@ -3,6 +3,7 @@
  * cache so coming back to a list paints it before the request leaves.
  */
 
+import { createDepartures } from "@polaris/ui";
 import { useCalendarT } from "../i18n";
 import { listCalendarsAction } from "../../actions/calendars";
 import { loadInstanceSettingsAction } from "../../actions/instance";
@@ -52,6 +53,9 @@ export function useBookingSwitch(): { allowed: boolean; canManage: boolean } | n
 export function forgetBookingPages(): void {
     dropCached("booking-pages");
 }
+
+/** Pages deleted from their own screen, which the list leaves out at once. */
+export const bookingDepartures = createDepartures();
 
 /** A page's public address. */
 export function bookingUrl(base: string, slug: string): string {

@@ -65,6 +65,21 @@ import { hostUi } from "@polaris/app-host/client";
 const { useDisplayFormat } = hostUi.displayFormat;
 const { useConfirm } = hostUi.confirmDialog;
 
+/** The bag less `count` of one item, taken from its stacks in slot order. */
+function withoutItem(
+    items: readonly InventoryItem[],
+    id: string,
+    count: number
+): InventoryItem[] {
+    let owed = count;
+    return items.flatMap((item) => {
+        if (item.id !== id || owed <= 0) return [item];
+        const taken = Math.min(owed, item.count);
+        owed -= taken;
+        return item.count > taken ? [{ ...item, count: item.count - taken }] : [];
+    });
+}
+
 /** A bag's worth: 36 slots of 64, which is everything a player can hold. */
 const MOST_THAT_FITS = 2304;
 
@@ -390,6 +405,26 @@ export function InventoryEditor({
     // Somebody who left since the list was drawn is not somebody to send to.
     const sendTo = recipient !== null && others.includes(recipient) ? recipient : null;
 
+    /**
+     * Take stacks out of the grid at once, and put them back if the server
+     * refuses. Only for somebody who is on: for anyone else the removal is
+     * queued and the bag really does still hold them.
+     */
+    function takeOut(
+        left: (items: readonly InventoryItem[]) => InventoryItem[],
+        work: () => Promise<{ error?: string; queued?: true; note?: string }>
+    ): void {
+        const before = reading;
+        if (live && before) setReading({ ...before, items: left(before.items) });
+        run(async () => {
+            const result = await work().catch(() => ({
+                error: t("inventoryEditor.couldNotTakeOut")
+            }));
+            if (result.error && before) setReading(before);
+            return result;
+        });
+    }
+
     async function emptyAll(): Promise<void> {
         const agreed = await confirm({
             title: t("inventoryEditor.emptyTitle", { name: player }),
@@ -399,7 +434,11 @@ export function InventoryEditor({
             confirmLabel: t("inventoryEditor.emptyInventory"),
             danger: true
         });
-        if (agreed) run(() => actions.clearPlayerInventoryAction({ installedAppId, player }));
+        if (agreed)
+            takeOut(
+                () => [],
+                () => actions.clearPlayerInventoryAction({ installedAppId, player })
+            );
     }
 
     async function sendAll(to: string): Promise<void> {
@@ -741,13 +780,15 @@ export function InventoryEditor({
                         className="text-danger hover:text-danger"
                         onClick={() =>
                             picked &&
-                            run(() =>
-                                actions.clearPlayerItemAction({
-                                    installedAppId,
-                                    player,
-                                    item: picked,
-                                    count: amount
-                                })
+                            takeOut(
+                                (held) => withoutItem(held, picked, amount),
+                                () =>
+                                    actions.clearPlayerItemAction({
+                                        installedAppId,
+                                        player,
+                                        item: picked,
+                                        count: amount
+                                    })
                             )
                         }
                     >
@@ -771,12 +812,14 @@ export function InventoryEditor({
                             const carrying = held;
                             setHeld(null);
                             if (carrying?.kind !== "slot") return;
-                            run(() =>
-                                actions.clearInventorySlotAction(
-                                    installedAppId,
-                                    player,
-                                    carrying.slot
-                                )
+                            takeOut(
+                                (stacks) => stacks.filter((one) => one.slot !== carrying.slot),
+                                () =>
+                                    actions.clearInventorySlotAction(
+                                        installedAppId,
+                                        player,
+                                        carrying.slot
+                                    )
                             );
                         }}
                         className={cn(

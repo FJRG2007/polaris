@@ -5,6 +5,7 @@
  * calendar's sidebar that shows the open ones.
  */
 
+import { proposalDepartures } from "./departures";
 import Link from "next/link";
 import { useCalendarT } from "../i18n";
 import { StatusNote } from "../public/kit";
@@ -33,6 +34,7 @@ export function ProposalsView() {
     const t = useCalendarT();
     const [confirm, confirmElement] = hostUi.confirmDialog.useConfirm();
     const read = useProposals();
+    const leaving = proposalDepartures.useLeaving();
     const list = read.data;
     const [problem, setProblem] = useState<string | null>(null);
 
@@ -77,7 +79,7 @@ export function ProposalsView() {
                         <Skeleton key={index} className="h-14 w-full" />
                     ))}
                 </div>
-            ) : list && list.length === 0 ? (
+            ) : list && list.every((entry) => leaving.has(entry.id)) ? (
                 <EmptyState
                     icon={<CalendarClock />}
                     title={t("proposals.emptyTitle")}
@@ -93,7 +95,7 @@ export function ProposalsView() {
                 />
             ) : (
                 <ul className="flex flex-col divide-y divide-border rounded-lg border border-border bg-card">
-                    {list?.map((proposal) => (
+                    {list?.filter((entry) => !leaving.has(entry.id)).map((proposal) => (
                         <li key={proposal.id} className="group flex items-center gap-3 px-3 py-2.5">
                             <Link
                                 href={`/calendar/proposals/${proposal.id}`}

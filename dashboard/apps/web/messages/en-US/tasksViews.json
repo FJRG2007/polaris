@@ -108,7 +108,8 @@
         "save": "Save",
         "showSubtasks": "Show subtasks of {name}",
         "hideSubtasks": "Hide subtasks of {name}",
-        "subtaskCount": "{count, plural, one {# subtask} other {# subtasks}}"
+        "subtaskCount": "{count, plural, one {# subtask} other {# subtasks}}",
+        "statusNotDeleted": "The column could not be deleted"
     },
     "search": {
         "noMatch": "No task contains “{query}”.",

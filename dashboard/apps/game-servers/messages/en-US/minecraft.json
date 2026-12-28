@@ -976,7 +976,8 @@
             "days": "{count, plural, one {# day} other {# days}} ago"
         },
         "noFreeSlot": "There is no free slot to split it into.",
-        "queuedNote": "Saved. It happens when {name} next joins."
+        "queuedNote": "Saved. It happens when {name} next joins.",
+        "couldNotTakeOut": "Could not take it out of the inventory"
     },
     "inventory": {
         "worn": "Worn",

@@ -976,7 +976,8 @@
             "days": "hace {count, plural, one {# día} other {# días}}"
         },
         "noFreeSlot": "No hay casilla libre donde partirlo.",
-        "queuedNote": "Guardado. Ocurre cuando {name} vuelva a entrar."
+        "queuedNote": "Guardado. Ocurre cuando {name} vuelva a entrar.",
+        "couldNotTakeOut": "No se pudo quitar del inventario"
     },
     "inventory": {
         "worn": "Equipo",

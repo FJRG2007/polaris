@@ -31,7 +31,8 @@ import {
     Textarea,
     cn,
     settingType,
-    useToast
+    useToast,
+    removingRow
 } from "@polaris/ui";
 
 const NONE = "none";
@@ -60,13 +61,18 @@ export function PolarKeyAccess({
         const result = await actions.refreshGateway();
         if (result.ok) setView(result.value);
     };
-    const run = (work: () => Promise<{ ok: boolean; error?: string }>) =>
+    const [leavingId, setLeavingId] = useState<string | null>(null);
+    const run = (work: () => Promise<{ ok: boolean; error?: string }>, leaving?: string) => {
+        // A token or profile being deleted: its row dims until the server has.
+        setLeavingId(leaving ?? null);
         startTransition(async () => {
             const result = await work();
             if (!result.ok)
                 toast.show({ title: result.error ?? t("apiKeys.polar.errors.invalid") });
             await refresh();
+            setLeavingId(null);
         });
+    };
 
     const profileOptions = [
         { value: NONE, label: t("apiKeys.polar.profiles.none") },
@@ -118,9 +124,10 @@ export function PolarKeyAccess({
                                     confirmLabel: t("apiKeys.polar.revoke"),
                                     danger: true
                                 });
-                                if (sure) run(() => actions.revokeUrlToken(token.id));
+                                if (sure) run(() => actions.revokeUrlToken(token.id), token.id);
                             }}
-                            onDelete={() => run(() => actions.deleteUrlToken(token.id))}
+                            onDelete={() => run(() => actions.deleteUrlToken(token.id), token.id)}
+                                leaving={leavingId === token.id}
                         />
                     ))
                 )}
@@ -150,7 +157,11 @@ export function PolarKeyAccess({
                     view.profiles.map((profile) => (
                         <li
                             key={profile.id}
-                            className="flex min-w-0 flex-wrap items-center gap-2 px-3 py-2"
+                            inert={leavingId === profile.id || undefined}
+                            className={cn(
+                                "flex min-w-0 flex-wrap items-center gap-2 px-3 py-2",
+                                leavingId === profile.id && removingRow
+                            )}
                         >
                             <div className="flex min-w-0 flex-1 basis-48 flex-col">
                                 <p
@@ -213,7 +224,7 @@ export function PolarKeyAccess({
                                                 confirmLabel: t("apiKeys.polar.delete"),
                                                 danger: true
                                             });
-                                            if (sure) run(() => actions.deleteProfile(profile.id));
+                                            if (sure) run(() => actions.deleteProfile(profile.id), profile.id);
                                         }}
                                     >
                                         {t("apiKeys.polar.delete")}
@@ -287,17 +298,25 @@ function TokenRow({
     profile,
     readOnly,
     onRevoke,
-    onDelete
+    onDelete,
+    leaving
 }: {
     item: UrlTokenView;
     profile: string | null;
     readOnly: boolean;
     onRevoke: () => void;
     onDelete: () => void;
+    leaving: boolean;
 }) {
     const t = useTranslations("account");
     return (
-        <li className="flex min-w-0 flex-wrap items-center gap-2 px-3 py-2">
+        <li
+            inert={leaving || undefined}
+            className={cn(
+                "flex min-w-0 flex-wrap items-center gap-2 px-3 py-2",
+                leaving && removingRow
+            )}
+        >
             <div className="flex min-w-0 flex-1 basis-48 flex-col">
                 <p className={cn(settingType.body, "truncate text-foreground")} title={item.name}>
                     {item.name}

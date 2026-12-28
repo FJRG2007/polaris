@@ -76,7 +76,8 @@ import {
     Switch,
     cn,
     isDirty,
-    DateInput
+    DateInput,
+    useOptimisticRemove
 } from "@polaris/ui";
 import { hostUi } from "@polaris/app-host/client";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
@@ -380,6 +381,8 @@ export function MinecraftAnnounce({
             { name: naming.name, announcement: draft }
         );
 
+    const removal = useOptimisticRemove(templates, (template) => template.id);
+
     async function forget(template: AnnouncementTemplate): Promise<void> {
         const agreed = await confirm({
             title: t("announce.deleteTitle", { name: template.name }),
@@ -388,14 +391,20 @@ export function MinecraftAnnounce({
             danger: true
         });
         if (!agreed) return;
-        startTransition(async () => {
-            const result = await deleteAnnouncementTemplateAction(installedAppId, template.id);
-            if (result.templates) {
-                setTemplates(result.templates);
-                setTemplatesHeard(true);
+        void removal.remove(
+            template.id,
+            () => deleteAnnouncementTemplateAction(installedAppId, template.id),
+            {
+                onRemoved: (result) => {
+                    const answer = result as { templates?: readonly AnnouncementTemplate[] };
+                    if (answer.templates) {
+                        setTemplates(answer.templates);
+                        setTemplatesHeard(true);
+                    }
+                    if (from?.id === template.id) setFrom(null);
+                }
             }
-            if (from?.id === template.id) setFrom(null);
-        });
+        );
     }
 
     const java = edition !== "bedrock";
@@ -450,12 +459,12 @@ export function MinecraftAnnounce({
                                 {t("announce.templates")}
                             </span>
                             <div className="flex flex-wrap items-center gap-1.5">
-                                {templates.length === 0 && (
+                                {removal.items.length === 0 && (
                                     <span className="text-xs text-muted-foreground">
                                         {t("announce.noneYetWriteOneBelow")}
                                     </span>
                                 )}
-                                {templates.map((template) => (
+                                {removal.items.map((template) => (
                                     <span
                                         key={template.id}
                                         className={cn(

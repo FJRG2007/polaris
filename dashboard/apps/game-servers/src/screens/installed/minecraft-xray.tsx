@@ -32,7 +32,8 @@ import {
     Skeleton,
     Switch,
     cn,
-    isDirty
+    isDirty,
+    useOptimisticRemove
 } from "@polaris/ui";
 import {
     BAN_HITS_MIN,
@@ -252,6 +253,7 @@ export function MinecraftXray({
                 : { suspects: [], incidents: [] },
         [view]
     );
+    const removal = useOptimisticRemove(suspects, (one) => one.key);
     const shown = useMemo(() => {
         const needle = search.trim().toLowerCase();
         return suspects.filter((one) => {
@@ -313,11 +315,21 @@ export function MinecraftXray({
             confirmLabel: t("xray.clear")
         });
         if (!agreed) return;
-        startTransition(async () => {
-            const result = await clearXrayPlayerAction({ installedAppId, player });
-            if (result.view) keepView(result.view);
-            else setError(result.error ?? t("xray.clearFailed"));
-        });
+        // Their row leaves at once and comes back if the record could not be cleared.
+        const row = suspects.find((one) => one.name === player);
+        if (!row) return;
+        void removal.remove(
+            row.key,
+            () =>
+                clearXrayPlayerAction({ installedAppId, player }).then((result) =>
+                    result.view ? result : { error: result.error ?? t("xray.clearFailed") }
+                ),
+            {
+                failure: t("xray.clearFailed"),
+                onRefused: setError,
+                onRemoved: (result) => keepView((result as { view: XrayView }).view)
+            }
+        );
     }
 
     // Everything that is not the reading itself is drawn straight away: the
@@ -557,11 +569,11 @@ export function MinecraftXray({
                                 ? TABLE_LOADING
                                 : !loaded
                                   ? t("xray.playersFailed")
-                                  : suspects.length === 0
+                                  : removal.items.length === 0
                                     ? t("xray.nothingRecorded")
                                     : t("xray.noPlayerMatches")
                         }
-                        rows={shown.map((suspect) => (
+                        rows={removal.among(shown).map((suspect) => (
                             <tr
                                 key={suspect.key}
                                 className="border-t border-border hover:bg-card-hover"

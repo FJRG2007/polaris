@@ -1673,7 +1673,8 @@
         "fix": {
             "turnOnRecording": "Activar la grabación con movimiento",
             "openSettings": "Ajustes de la cámara"
-        }
+        },
+        "deleting": "Eliminando..."
     },
     "zones": {
         "corner": "Esquina {number}",
@@ -3875,7 +3876,8 @@
         "duplicateName": "{name} (copia)",
         "actionsFor": "Acciones de {name}",
         "back": "Paneles",
-        "layoutValue": "{size}, {orientation}"
+        "layoutValue": "{size}, {orientation}",
+        "deleteFailed": "No se pudo eliminar {name}"
     },
     "panelWall": {
         "nightDark": "Oscuro de noche",
@@ -4117,7 +4119,8 @@
         "delete": "Eliminar grupo",
         "deleteHint": "Las luces siguen como estaban, sin este grupo.",
         "notDone": "No lo siguieron: {names}",
-        "unreachable": "Ninguna luz del grupo responde ahora mismo."
+        "unreachable": "Ninguna luz del grupo responde ahora mismo.",
+        "deleteFailed": "No se pudo eliminar {name}"
     },
     "timeline": {
         "everyCamera": "Todas",
@@ -4186,7 +4189,11 @@
         "publish": "Publicar",
         "enable": "Activar",
         "readOnly": "No puedes editar esta automatización.",
-        "refused": {"forbidden": "No puedes editar {name}.", "notReady": "{name} no está lista. Ábrela para ver qué falta.", "invalid": "No se pudo cambiar {name}. Reinténtalo."},
+        "refused": {
+            "forbidden": "No puedes editar {name}.",
+            "notReady": "{name} no está lista. Ábrela para ver qué falta.",
+            "invalid": "No se pudo cambiar {name}. Reinténtalo."
+        },
         "title": "Escenas",
         "on": "Sí",
         "off": "No",

@@ -12,7 +12,7 @@ import { CopyValue } from "./copy-value";
 import { ListSkeleton, TableSkeleton } from "./skeleton-shapes";
 import { Download, Mail, Pencil, Plus, Printer, Sparkles, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Badge, Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, EmptyState, Input, Select, Textarea, cn, settingType, useToast } from "@polaris/ui";
+import { Badge, Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, EmptyState, Input, Select, Textarea, cn, settingType, useToast, createDepartures } from "@polaris/ui";
 import { TOUCH } from "./touch";
 import { LoadFailed } from "./states";
 import { Field, FormDialog } from "./menu-screen";
@@ -40,6 +40,9 @@ import type { HospitalityTranslator } from "../lib/i18n";
 
 // ---------------------------------------------------------------- suppliers
 
+/** Archived from the edit dialog, left out of the list while the server answers. */
+const supplierDepartures = createDepartures();
+
 export function SuppliersSection() {
     const t = useHospitalityT();
     const [q, setQ] = useState("");
@@ -57,6 +60,7 @@ export function SuppliersSection() {
         const timer = setTimeout(load, q ? 250 : 0);
         return () => clearTimeout(timer);
     }, [load, q]);
+    const leaving = supplierDepartures.useLeaving();
     if (failed && !list) return <LoadFailed message={failed} onRetry={load} />;
     return (
         <section className="flex min-w-0 flex-col gap-4" aria-label={t("stock.section.suppliers")}>
@@ -67,11 +71,11 @@ export function SuppliersSection() {
                 </Button>
             </header>
             <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("stock.supplier.search")} aria-label={t("stock.supplier.search")} />
-            {!list ? <ListSkeleton count={2} framed /> : list.suppliers.length === 0 ? (
+            {!list ? <ListSkeleton count={2} framed /> : list.suppliers.every((s) => leaving.has(s.id)) ? (
                 <EmptyState title={q ? t("stock.supplier.noMatch") : t("stock.supplier.none")} description={q ? undefined : t("stock.supplier.noneHint")} />
             ) : (
                 <ul className="flex min-w-0 flex-col divide-y rounded-lg border">
-                    {list.suppliers.map((s) => (
+                    {list.suppliers.filter((s) => !leaving.has(s.id)).map((s) => (
                         <li key={s.id} className="flex min-w-0 items-center gap-2 px-3 py-2">
                             <div className="min-w-0 flex-1">
                                 <p className="truncate font-medium" title={s.name}>{s.name}</p>
@@ -101,11 +105,21 @@ function SupplierDialog(props: { supplier: SupplierView | null; onClose: () => v
     const lead = Number(form.leadDays || "0");
     const emailOk = form.email.trim() === "" || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim());
     const ready = form.name.trim() !== "" && Number.isInteger(lead) && lead >= 0 && lead <= 365 && emailOk;
-    const archive = () =>
-        s &&
-        unwrap(() => archiveSupplierAction({ id: s.id }), t("errors.saveFailed"))
-            .then(() => (props.onSaved(), props.onClose()))
-            .catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }));
+    // The dialog closes and the row leaves at once; a refusal brings it back.
+    const archive = () => {
+        if (!s) return;
+        props.onClose();
+        void supplierDepartures
+            .leave(s.id, () =>
+                unwrap(() => archiveSupplierAction({ id: s.id }), t("errors.saveFailed")).catch(
+                    (caught: Error) => ({ error: caught.message })
+                )
+            )
+            .then((refused) => {
+                if (refused === null) return props.onSaved();
+                toast.show({ title: t("errors.saveFailed"), body: refused });
+            });
+    };
     return (
         <FormDialog
             title={s ? t("stock.supplier.editTitle") : t("stock.supplier.new")}

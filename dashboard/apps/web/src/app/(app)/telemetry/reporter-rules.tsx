@@ -118,6 +118,8 @@ export function ReporterRules({
 
     /** Admit the address that was just turned away. One click, because the
      *  alternative is copying an address out of a sentence into a field. */
+    const [dismissed, setDismissed] = useState(false);
+
     async function admitRefused() {
         const address = project.refused.ip;
         if (!address) return;
@@ -129,8 +131,16 @@ export function ReporterRules({
         };
         setDraft(next);
         await save(next);
+        await clearRefusals();
+    }
+
+    /** The notice leaves at once, and comes back if it could not be cleared. */
+    async function clearRefusals() {
+        setDismissed(true);
         await runAction(() => actions.clearTelemetryRefusalsAction(project.id), setError);
         await onDone();
+        // Read again by now: whatever it counts is what is there.
+        setDismissed(false);
     }
 
     return (
@@ -158,7 +168,7 @@ export function ReporterRules({
                 />
             </button>
 
-            {project.refused.count > 0 && (
+            {project.refused.count > 0 && !dismissed && (
                 <div className="flex flex-wrap items-center gap-2 rounded-md bg-warning-soft px-2.5 py-2 text-xs text-warning-foreground">
                     <span className="min-w-0 flex-[1_1_16rem]">
                         {t.rich("rules.refused", {
@@ -187,13 +197,7 @@ export function ReporterRules({
                         size="sm"
                         variant="ghost"
                         disabled={busy}
-                        onClick={async () => {
-                            await runAction(
-                                () => actions.clearTelemetryRefusalsAction(project.id),
-                                setError
-                            );
-                            await onDone();
-                        }}
+                        onClick={() => void clearRefusals()}
                     >
                         {t("rules.dismiss")}
                     </Button>

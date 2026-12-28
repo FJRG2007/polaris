@@ -9,6 +9,7 @@
  * re-validated server-side; this view only reflects the result.
  */
 
+import { dropPointDepartures } from "../drop-point-departures";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as core from "@polaris/core";
@@ -63,7 +64,8 @@ import {
     Checkbox,
     DateInput,
     ScrollRow,
-    useResetOnOpen
+    useResetOnOpen,
+    useToast
 } from "@polaris/ui";
 import {
     deleteFileRequestAction,
@@ -182,6 +184,7 @@ export function DropPointDetail({
 }) {
     const router = useRouter();
     const t = useTranslations("drivePoints");
+    const toast = useToast();
     const [pending, startTransition] = useTransition();
     const [editing, setEditing] = useState(false);
     const [cloning, setCloning] = useState(false);
@@ -218,20 +221,18 @@ export function DropPointDetail({
     }
 
     function onDelete(deleteFolder: boolean) {
-        startTransition(async () => {
-            const result = await deleteFileRequestAction(config.id, deleteFolder);
-            if (result.error) {
-                setDeleting(false);
-                await confirm({
-                    title: t("detail.deleteFailed"),
-                    description: result.error,
-                    alert: true
-                });
-                return;
-            }
-            // Back to the list: this page's subject no longer exists.
-            router.replace("/drive/drop-points");
-        });
+        // Back to the list at once: this page's subject is on its way out.
+        const { id, title } = config;
+        void dropPointDepartures
+            .leave(id, () => deleteFileRequestAction(id, deleteFolder))
+            .then((refused) => {
+                if (refused !== null)
+                    toast.show({
+                        title: t("detail.deleteFailed"),
+                        body: refused || title || undefined
+                    });
+            });
+        router.replace("/drive/drop-points");
     }
 
     async function onDeleteFile(row: SubmissionRow) {

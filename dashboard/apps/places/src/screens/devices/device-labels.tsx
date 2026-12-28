@@ -13,7 +13,7 @@ import { usePlacesT } from "../use-places-t";
 import { hostUi } from "@polaris/app-host/client";
 import { labelInputSchema } from "../../lib/schemas";
 import type { LabelView } from "../../lib/room-kinds";
-import { Badge, Button, Input, Select } from "@polaris/ui";
+import { Badge, Button, Input, Select, useOptimisticRemove } from "@polaris/ui";
 import { placesRefusalText } from "../../lib/refusal-text";
 import { Check, Pencil, Plus, Trash2, X } from "lucide-react";
 
@@ -83,7 +83,8 @@ export function DeviceLabelsField({
         ? (labelInputSchema.shape.name.safeParse(typed).error?.issues[0]?.message ?? null)
         : null;
     const issue = issueRaw ? placesRefusalText(t, issueRaw) : null;
-    const list = labels ?? [];
+    const removal = useOptimisticRemove(labels ?? [], (label) => label.id);
+    const list = removal.items;
     const carried = value
         .map((id) => list.find((label) => label.id === id))
         .filter((label): label is LabelView => label !== undefined);
@@ -241,12 +242,24 @@ export function DeviceLabelsField({
                                         )
                                     )
                                 }
-                                onDeleted={() => {
-                                    setLabels((current) =>
-                                        (current ?? []).filter((each) => each.id !== label.id)
+                                onDelete={() => {
+                                    setError("");
+                                    void removal.remove(
+                                        label.id,
+                                        () => actions.deleteLabelAction(label.id),
+                                        {
+                                            onRefused: setError,
+                                            onRemoved: () => {
+                                                setLabels((current) =>
+                                                    (current ?? []).filter(
+                                                        (each) => each.id !== label.id
+                                                    )
+                                                );
+                                                if (value.includes(label.id))
+                                                    onChange(value.filter((id) => id !== label.id));
+                                            }
+                                        }
                                     );
-                                    if (value.includes(label.id))
-                                        onChange(value.filter((id) => id !== label.id));
                                 }}
                             />
                         ))}
@@ -262,14 +275,14 @@ function LabelRow({
     uses,
     disabled,
     onRenamed,
-    onDeleted
+    onDelete
 }: {
     label: LabelView;
     /** How many of the place's automations name this label. */
     uses: number;
     disabled?: boolean;
     onRenamed: (label: LabelView) => void;
-    onDeleted: () => void;
+    onDelete: () => void;
 }) {
     const t = usePlacesT();
     const [name, setName] = useState(label.name);
@@ -298,20 +311,6 @@ function LabelRow({
             return;
         }
         onRenamed(result.label);
-    };
-    const remove = async () => {
-        if (busy) return;
-        setBusy(true);
-        setError("");
-        const result = await runAction(() => actions.deleteLabelAction(label.id), setError);
-        setBusy(false);
-        if (!result) return;
-        if (result.error) {
-            setError(result.error);
-            setSure(false);
-            return;
-        }
-        onDeleted();
     };
 
     return (
@@ -349,7 +348,7 @@ function LabelRow({
                     aria-label={t("deviceDialog.deleteLabel", { label: label.name })}
                     title={t("deviceDialog.deleteLabel", { label: label.name })}
                     disabled={disabled || busy}
-                    onClick={() => (sure ? void remove() : setSure(true))}
+                    onClick={() => (sure ? onDelete() : setSure(true))}
                     onBlur={() => setSure(false)}
                 >
                     <Trash2 className="size-4" />

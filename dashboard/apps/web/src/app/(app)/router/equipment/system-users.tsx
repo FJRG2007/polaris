@@ -2,6 +2,7 @@
 
 /** The accounts that can sign in to a router: added, moved between groups, given a new password, removed. */
 
+import { removingRow, cn } from "@polaris/ui";
 import * as reads from "../reads";
 import { useState } from "react";
 import * as ui from "@polaris/ui";
@@ -42,6 +43,7 @@ export function SystemUsers({ routerId }: { routerId: string }) {
     const view = read.data?.view ?? null;
     const groups = view?.groups.map((one) => one.name) ?? [];
 
+    const [removingId, setRemovingId] = useState<string | null>(null);
     async function run(call: Promise<{ error: string } | { error?: undefined; view: UsersView }>) {
         const answer = await call.catch(() => ({ error: t("errors.generic") }));
         if (answer.error !== undefined) return setNotice({ tone: "danger", text: answer.error });
@@ -56,7 +58,10 @@ export function SystemUsers({ routerId }: { routerId: string }) {
             confirmLabel: t("remove"),
             danger: true
         });
-        if (yes) await run(actions.removeUserAction({ routerId, id: user.id }));
+        if (!yes) return;
+        setRemovingId(user.id);
+        await run(actions.removeUserAction({ routerId, id: user.id }));
+        setRemovingId(null);
     }
 
     return (
@@ -81,7 +86,11 @@ export function SystemUsers({ routerId }: { routerId: string }) {
                     {view.users.map((user) => (
                         <li
                             key={user.id}
-                            className="flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-border p-2"
+                            inert={removingId === user.id || undefined}
+                            className={cn(
+                                "flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-border p-2",
+                                removingId === user.id && removingRow
+                            )}
                         >
                             <span className="min-w-0 truncate font-mono text-sm" title={user.name}>
                                 {user.name}

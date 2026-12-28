@@ -240,7 +240,6 @@ export function TranslateScreen({ manager }: { manager: boolean }) {
         readCache<HistoryEntry[]>("history")
     );
     const [clearing, setClearing] = useState(false);
-    const [clearPending, setClearPending] = useState(false);
 
     const loadStatus = useCallback(async () => {
         try {
@@ -565,16 +564,15 @@ export function TranslateScreen({ manager }: { manager: boolean }) {
     };
 
     const clearAll = async () => {
-        setClearPending(true);
+        const before = history;
+        setClearing(false);
+        setHistory([]);
         try {
             await unwrap(() => forgetAllAction(), t("errors.deleteFailed"));
-            setHistory([]);
             writeCache("history", []);
-            setClearing(false);
         } catch (caught) {
+            setHistory(before);
             toast.show({ title: t("errors.deleteFailed"), body: (caught as Error).message });
-        } finally {
-            setClearPending(false);
         }
     };
 
@@ -1196,7 +1194,6 @@ export function TranslateScreen({ manager }: { manager: boolean }) {
                 title={t("history.clearTitle")}
                 question={t("history.clearQuestion")}
                 confirmLabel={t("history.clear")}
-                pending={clearPending}
                 onConfirm={() => void clearAll()}
             />
         </div>

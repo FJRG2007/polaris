@@ -40,7 +40,8 @@ import {
     Input,
     Select,
     isDirty,
-    useToast
+    useToast,
+    useOptimisticRemove
 } from "@polaris/ui";
 
 interface FieldsDialogProps {
@@ -73,6 +74,8 @@ export function FieldsDialog({
     const [failure, setFailure] = useState<string | null>(null);
     const deleteDenied = canDelete ? null : t("errors.forbidden", { verb: "delete", object });
 
+    const removal = useOptimisticRemove(fields, (field) => field.id);
+
     const remove = async (field: CustomField) => {
         const ok = await confirm({
             title: t("customFields.deleteTitle", { name: field.label }),
@@ -82,16 +85,21 @@ export function FieldsDialog({
         });
         if (!ok) return;
         setFailure(null);
-        try {
-            await unwrap(
-                () => actions.deleteFieldAction({ object, fieldId: field.id }),
-                t("errors.fieldNotDeleted")
-            );
-            toast.show({ title: t("customFields.deleted", { name: field.label }) });
-            onChanged();
-        } catch (caught) {
-            setFailure(messageOf(caught));
-        }
+        void removal.remove(
+            field.id,
+            () =>
+                unwrap(
+                    () => actions.deleteFieldAction({ object, fieldId: field.id }),
+                    t("errors.fieldNotDeleted")
+                ).catch((caught: unknown) => ({ error: messageOf(caught) })),
+            {
+                onRefused: setFailure,
+                onRemoved: () => {
+                    toast.show({ title: t("customFields.deleted", { name: field.label }) });
+                    onChanged();
+                }
+            }
+        );
     };
 
     return (
@@ -122,13 +130,13 @@ export function FieldsDialog({
                     />
                 ) : (
                     <div className="flex flex-col gap-3">
-                        {fields.length === 0 ? (
+                        {removal.items.length === 0 ? (
                             <p className="text-[0.8125rem] text-muted-foreground">
                                 {t("customFields.empty")}
                             </p>
                         ) : (
                             <ul className="flex flex-col gap-1">
-                                {fields.map((field) => (
+                                {removal.items.map((field) => (
                                     <li key={field.id} className="flex min-w-0 items-center gap-2">
                                         <span
                                             className="min-w-0 flex-1 truncate text-[0.8125rem]"

@@ -116,6 +116,7 @@ export function UpsDetailView({
     const [range, setRange] = useState<RangeKey>("h24");
     const [editing, setEditing] = useState(false);
     const [removing, setRemoving] = useState(false);
+    const [removingNow, setRemovingNow] = useState(false);
     const [removeError, setRemoveError] = useState<string | null>(null);
     const live = useLiveResource<UpsDetailAnswer>({
         url: `/api/servers/ups/${initial.id}?hours=${RANGES[range]}`,
@@ -357,7 +358,11 @@ export function UpsDetailView({
                 description={t("ups.removeBody")}
                 confirmLabel={t("ups.remove")}
                 error={removeError}
-                onConfirm={() => void remove()}
+                pending={removingNow}
+                onConfirm={() => {
+                    setRemovingNow(true);
+                    void remove().finally(() => setRemovingNow(false));
+                }}
             />
             {standing.manage ? (
                 <ShareDialog

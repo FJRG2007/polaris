@@ -19,7 +19,9 @@ import {
     DialogTitle,
     Input,
     Switch,
-    isDirty
+    isDirty,
+    useToast,
+    createDepartures
 } from "@polaris/ui";
 import { usePlacesT } from "../use-places-t";
 import { hostUi } from "@polaris/app-host/client";
@@ -28,6 +30,9 @@ import { placesRefusalText } from "../../lib/refusal-text";
 import { lightGroupInputSchema, type LightGroupView } from "../../lib/light-group-kinds";
 
 const { runAction } = hostUi.runAction;
+
+/** Groups deleted from this dialog, left out of the list while the server answers. */
+export const lightGroupDepartures = createDepartures();
 
 export function LightGroupDialog({
     target,
@@ -45,6 +50,7 @@ export function LightGroupDialog({
     onChanged: () => void;
 }) {
     const t = usePlacesT();
+    const toast = useToast();
     const group = target !== null && target !== "new" ? target : null;
     const [name, setName] = useState("");
     const [sync, setSync] = useState(false);
@@ -99,18 +105,16 @@ export function LightGroupDialog({
         onChanged();
     };
 
-    const remove = async () => {
+    const remove = () => {
         if (!group || saving) return;
-        setSaving(true);
-        setError("");
-        const result = await runAction(() => actions.deleteLabelAction(group.id), setError);
-        setSaving(false);
-        if (!result) return;
-        if (result.error) {
-            setError(result.error);
-            return;
-        }
-        onChanged();
+        const { id, name } = group;
+        void lightGroupDepartures
+            .leave(id, () => actions.deleteLabelAction(id))
+            .then((refused) => {
+                if (refused === null) return onChanged();
+                toast.show({ title: refused || t("lightGroups.deleteFailed", { name }) });
+            });
+        onClose();
     };
 
     return (

@@ -133,6 +133,8 @@ export function MachinesScreen({ initialConnection }: { initialConnection?: stri
         }
     };
 
+    /** The connection holds a credential, so it stays until the server drops it. */
+    const [forgetting, setForgetting] = useState(false);
     const forget = async () => {
         if (!connection) return;
         const yes = await confirm({
@@ -142,9 +144,11 @@ export function MachinesScreen({ initialConnection }: { initialConnection?: stri
             danger: true
         });
         if (!yes) return;
+        setForgetting(true);
         const answer = await actions.removeConnectionAction(connection.id);
-        if (!answer.ok) return setError(answer.error);
-        await loadOverview();
+        if (answer.ok) await loadOverview();
+        else setError(answer.error);
+        setForgetting(false);
     };
 
     const options = useMemo(() => overview?.connections.map((one) => ({ value: one.id, label: one.name })) ?? [], [overview]);
@@ -175,8 +179,14 @@ export function MachinesScreen({ initialConnection }: { initialConnection?: stri
                 {manage && (
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="sm" aria-label={t("connections.menu")}>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                disabled={forgetting}
+                                aria-label={t("connections.menu")}
+                            >
                                 <MoreHorizontal className="size-4 shrink-0" />
+                                {forgetting && t("connections.forgetting")}
                             </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">

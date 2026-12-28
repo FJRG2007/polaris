@@ -27,7 +27,8 @@
             "clientSecret": "Secreto cliente",
             "serviceAccountJson": "Clave de servicio (JSON)"
         },
-        "forOrg": "{provider} - para {org}"
+        "forOrg": "{provider} - para {org}",
+        "removing": "Quitando..."
     },
     "servers": {
         "title": "Servidores",
@@ -95,7 +96,8 @@
         "title": "¿Destruir {name}?",
         "body": "El servidor y su disco se eliminan en el proveedor, y se quita de Polaris. No se puede deshacer.",
         "typeName": "Escribe {name} para confirmar",
-        "submit": "Destruir servidor"
+        "submit": "Destruir servidor",
+        "submitting": "Destruyendo..."
     },
     "cancel": "Cancelar",
     "errors": {

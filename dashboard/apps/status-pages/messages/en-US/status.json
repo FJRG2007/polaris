@@ -22,7 +22,8 @@
         "deleteFailed": "Not deleted",
         "domainTaken": "That hostname is already in use here.",
         "hostname": "Enter a full public hostname, like status.example.com. No wildcards or IP addresses.",
-        "edgeWrite": "The domain was saved, but its route could not be written. Polaris retries within the hour."
+        "edgeWrite": "The domain was saved, but its route could not be written. Polaris retries within the hour.",
+        "pageNotDeleted": "{title} could not be deleted"
     },
     "list": {
         "title": "Status pages",

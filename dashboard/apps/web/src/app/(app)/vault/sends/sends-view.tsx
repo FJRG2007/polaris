@@ -33,7 +33,9 @@ import {
     Input,
     Select,
     Textarea,
-    useResetOnOpen
+    useResetOnOpen,
+    removingRow,
+    cn
 } from "@polaris/ui";
 import {
     createSendAction,
@@ -229,6 +231,8 @@ export function SendsView() {
         await load(key);
     }
 
+    const [removingId, setRemovingId] = useState<string | null>(null);
+
     async function onDelete(row: SendRow) {
         const confirmed = await confirm({
             title: t("sends.deleteTitle", { name: row.name }),
@@ -237,8 +241,11 @@ export function SendsView() {
             danger: true
         });
         if (!confirmed || !key) return;
+        // A shared secret: it stays, dimmed, until the server has deleted it.
+        setRemovingId(row.id);
         await deleteSendAction(row.id);
         await load(key);
+        setRemovingId(null);
     }
 
     return (
@@ -371,7 +378,7 @@ export function SendsView() {
             ) : (
                 <div className="flex flex-col gap-2">
                     {rows.map((row) => (
-                        <Card key={row.id}>
+                        <Card key={row.id} inert={removingId === row.id || undefined} className={cn(removingId === row.id && removingRow)}>
                             <CardBody className="flex flex-wrap items-center justify-between gap-3">
                                 <div className="flex min-w-0 items-center gap-3">
                                     <SendHorizontal className="size-4 shrink-0 text-primary" />

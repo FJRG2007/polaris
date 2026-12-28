@@ -19,6 +19,7 @@
  * matched a helper or one of the service's containers is down.
  */
 
+import { containerDepartures } from "./container-departures";
 import Link from "next/link";
 import { formatBytes } from "@polaris/core";
 import { useRouter } from "next/navigation";
@@ -68,7 +69,9 @@ import {
     cn,
     SearchField,
     SortHeader,
-    useToast
+    useToast,
+    useOptimisticRemove,
+    removingRow
 } from "@polaris/ui";
 import { PagedPicker } from "@/components/paged-picker";
 import {
@@ -172,6 +175,9 @@ export function ContainersView({
     // engine takes a moment to stop one, and a row that sits there until the next
     // refresh reads as a button that did nothing. A refusal puts the row back.
     const [removing, setRemoving] = useState<string[]>([]);
+    const leaving = containerDepartures.useLeaving();
+    // A connection holds the way into a host: it stays, dimmed, until it is gone.
+    const hosts = useOptimisticRemove(connections, (connection) => connection.id);
     // Why an action failed, which is a different thing from the host having
     // stopped answering and must not be wiped by the next successful poll.
     const [actionError, setActionError] = useState<string | null>(null);
@@ -375,9 +381,9 @@ export function ContainersView({
             }))
         )
             return;
-        startTransition(async () => {
-            await deleteDockerConnectionAction(id);
-            router.refresh();
+        void hosts.remove(id, () => deleteDockerConnectionAction(id), {
+            keep: true,
+            onRemoved: () => router.refresh()
         });
     }
 
@@ -386,7 +392,12 @@ export function ContainersView({
     const containers = useMemo(
         () =>
             (snapshot?.containers ?? [])
-                .filter((container) => !removing.includes(container.id))
+                .filter(
+                    (container) =>
+                        !removing.includes(container.id) &&
+                        !leaving.has(container.id) &&
+                        !leaving.has(container.name)
+                )
                 .map((container) => {
                     const held = optimistic[container.id];
                     return held ? { ...container, state: held.state } : container;
@@ -661,7 +672,14 @@ export function ContainersView({
                         <p className="text-sm text-muted-foreground">{t("hosts.none")}</p>
                     ) : (
                         connections.map((connection) => (
-                            <div key={connection.id} className="group flex items-center gap-1">
+                            <div
+                                key={connection.id}
+                                inert={hosts.isRemoving(connection.id) || undefined}
+                                className={cn(
+                                    "group flex items-center gap-1",
+                                    hosts.isRemoving(connection.id) && removingRow
+                                )}
+                            >
                                 {downReason(connection) ? (
                                     // Off, so there is nothing to open: listing it
                                     // would only spend its connect timeout to say so.

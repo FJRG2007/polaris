@@ -13,6 +13,7 @@
  * confirm. The public link is never shown here - only its hash is stored.
  */
 
+import { dropPointDepartures } from "./drop-point-departures";
 import Link from "next/link";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { useConfirm } from "@/components/confirm-dialog";
@@ -83,7 +84,11 @@ export function DropPointsView({ requests }: { requests: DropPointRow[] }) {
     const format = useDisplayFormat();
     const [held, setRows] = useState(requests);
     const removal = useOptimisticRemove(held, (row) => row.id);
-    const rows = removal.items;
+    const leaving = dropPointDepartures.useLeaving();
+    const rows = useMemo(
+        () => removal.items.filter((row) => !leaving.has(row.id)),
+        [removal.items, leaving]
+    );
     const [query, setQuery] = useState("");
     const [pending, startTransition] = useTransition();
     const [busy, setBusy] = useState<string | null>(null);

@@ -264,7 +264,8 @@
         "delete": "Borrar proyecto",
         "ownerOnly": "Solo {owner}, que es el propietario del proyecto, puede eliminarlo.",
         "singleService": "Un servicio suelto se elimina desde el propio servicio, y queda preparado para poder revisarlo antes de que se aplique.",
-        "confirmDescription": "Es inmediato. A diferencia de eliminar un servicio, no se prepara y no hay nada que revisar después."
+        "confirmDescription": "Es inmediato. A diferencia de eliminar un servicio, no se prepara y no hay nada que revisar después.",
+        "deleteFailed": "No se pudo eliminar {name}"
     },
     "flags": {
         "title": "Opciones",

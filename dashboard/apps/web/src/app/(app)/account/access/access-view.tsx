@@ -42,7 +42,9 @@ import {
     DialogTitle,
     Input,
     settingType,
-    useResetOnOpen
+    useResetOnOpen,
+    useOptimisticRemove,
+    removingRow
 } from "@polaris/ui";
 
 /** One-line summary of what a saved list holds. */
@@ -110,6 +112,8 @@ export function AccessView({
             ? spellOut(enforced)
             : null;
 
+    const removal = useOptimisticRemove(groups, (group) => group.id);
+
     async function removeGroup(group: AccessGroupView) {
         const ok = await confirm({
             title: t("access.deleteTitle", { name: group.name }),
@@ -121,9 +125,12 @@ export function AccessView({
             danger: true
         });
         if (!ok) return;
-        const result = await deleteAccessGroupAction(group.id);
-        if (result.error) setError(result.error);
-        else router.refresh();
+        // Access rules: the group stays, dimmed, until the server drops it.
+        void removal.remove(group.id, () => deleteAccessGroupAction(group.id), {
+            keep: true,
+            onRefused: setError,
+            onRemoved: () => router.refresh()
+        });
     }
 
     return (
@@ -189,7 +196,11 @@ export function AccessView({
                         groups.map((group) => (
                             <div
                                 key={group.id}
-                                className="flex items-center justify-between gap-3 border-t border-border pt-3 first:border-t-0 first:pt-0"
+                                inert={removal.isRemoving(group.id) || undefined}
+                                className={cn(
+                                    "flex items-center justify-between gap-3 border-t border-border pt-3 first:border-t-0 first:pt-0",
+                                    removal.isRemoving(group.id) && removingRow
+                                )}
                             >
                                 <div className="flex min-w-0 items-center gap-3">
                                     <Globe className="size-4 shrink-0 text-muted-foreground" />

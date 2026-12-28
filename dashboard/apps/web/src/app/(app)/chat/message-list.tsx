@@ -56,7 +56,11 @@ import { copyText } from "./links";
 import { plainText } from "@/components/rich-text/excerpt";
 import { PollCard } from "./poll-card";
 import { LocationCard } from "./location-card";
-import { EphemeralNote, MessageComponents } from "./message-components-view";
+import {
+    ephemeralDepartures,
+    EphemeralNote,
+    MessageComponents
+} from "./message-components-view";
 import { hasCard, referenced } from "./message-references";
 import { ReportDialog } from "./report-dialog";
 import { useModerationVerdict } from "@/lib/chat/space-moderation-client";
@@ -666,6 +670,7 @@ export function MessageList({
         new Map()
     );
     // Without whoever just hung up from here - see `call-departures`.
+    const dismissed = ephemeralDepartures.useLeaving();
     const gone = useDepartures();
     const inVoice = useMemo<ReadonlyMap<string, readonly VoicePresence[]>>(
         () =>
@@ -695,6 +700,7 @@ export function MessageList({
         <CoverMedia.Provider value={coverMedia}>
             <ol className="flex flex-col">
                 {messages.map((message, index) => {
+                    if (dismissed.has(message.id)) return null;
                     const previous = index > 0 ? messages[index - 1] : undefined;
                     const newDay = !previous || !sameDay(previous.createdAt, message.createdAt);
                     const grouped = sharesBlock(previous, message);

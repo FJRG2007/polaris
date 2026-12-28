@@ -20,6 +20,7 @@ import type { BookingPageView } from "../../lib/scheduling-wire";
 import { BookingOffNote } from "./booking-off-note";
 import {
     bookingUrl,
+    bookingDepartures,
     forgetBookingPages,
     useBookingPages,
     useBookingSwitch,
@@ -133,7 +134,9 @@ export function BookingPagesView() {
     };
     const patch = (id: string, change: (page: BookingPageView) => BookingPageView) =>
         put(latest.current.map((entry) => (entry.id === id ? change(entry) : entry)));
-    const rows = arrangeBookingPages(list, { query, sort });
+    const leaving = bookingDepartures.useLeaving();
+    const kept = list.filter((page) => !leaving.has(page.id));
+    const rows = arrangeBookingPages(kept, { query, sort });
 
     async function run<T extends { ok: boolean }>(
         call: () => Promise<T>
@@ -246,14 +249,14 @@ export function BookingPagesView() {
             ) : null}
             {pages.loading ? (
                 <BookingPagesSkeleton />
-            ) : pages.data && list.length === 0 ? (
+            ) : pages.data && kept.length === 0 ? (
                 <EmptyState
                     icon={<CalendarClock />}
                     title={t("bookingPage.emptyTitle")}
                     description={t("bookingPage.emptyBody")}
                     action={off ? undefined : create}
                 />
-            ) : list.length > 0 && rows.length === 0 ? (
+            ) : kept.length > 0 && rows.length === 0 ? (
                 <EmptyState
                     title={t("bookingPage.noMatch")}
                     description={t("bookingPage.noMatchBody")}

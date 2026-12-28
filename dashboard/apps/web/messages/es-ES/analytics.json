@@ -948,7 +948,8 @@
         "deleteBody": "Se borra del almacenamiento y no se puede recuperar.",
         "cancel": "Cancelar",
         "gone": "Esta grabación ya no está almacenada.",
-        "playerFailed": "No se pudo reproducir la grabación."
+        "playerFailed": "No se pudo reproducir la grabación.",
+        "notDeleted": "No se pudo eliminar la grabacion"
     },
     "sectionHints": {
         "overview": "Visitas, orígenes y páginas del periodo elegido.",

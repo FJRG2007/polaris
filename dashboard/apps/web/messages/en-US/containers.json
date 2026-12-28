@@ -16,7 +16,8 @@
         "running": "It is still running, so it will be stopped first. Named volumes and images are left alone.",
         "stopped": "Named volumes and images are left alone.",
         "confirm": "Remove",
-        "connectionTitle": "Remove this Docker connection?"
+        "connectionTitle": "Remove this Docker connection?",
+        "failed": "{name} could not be removed"
     },
     "live": {
         "paused": "Paused",

@@ -9,6 +9,7 @@
  * the heading, the section rail and the search bar never wait on the database.
  */
 
+import { issueDepartures } from "./issue-departures";
 import Link from "next/link";
 import * as paths from "./paths";
 import * as actions from "./actions";
@@ -75,7 +76,8 @@ import {
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuSeparator,
-    DropdownMenuTrigger
+    DropdownMenuTrigger,
+    useToast
 } from "@polaris/ui";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
@@ -645,6 +647,7 @@ function IssueScreen({
             actions.assignIssuesAction({ issueIds: [issueId], assigneeId: person?.id ?? null })
         );
 
+    const toast = useToast();
     const back = paths.projectHref(projectId);
     if (!issue) {
         return (
@@ -861,11 +864,14 @@ function IssueScreen({
                 confirmLabel={t("issue.deleteConfirm")}
                 onConfirm={async () => {
                     setRemoving(false);
-                    const result = await runAction(() => actions.deleteIssueAction(projectId, issueId), setError);
-                    if (!result?.error) {
-                        await onChanged();
-                        router.push(back);
-                    }
+                    // Back to the stream at once, which leaves the issue out meanwhile.
+                    void issueDepartures
+                        .leave(issueId, () => actions.deleteIssueAction(projectId, issueId))
+                        .then((refused) => {
+                            if (refused === null) return onChanged();
+                            toast.show({ title: refused || t("issue.deleteFailed") });
+                        });
+                    router.push(back);
                 }}
             />
         </div>
@@ -1004,6 +1010,7 @@ function ProjectAddress({
     const locale = useLocale();
     const [dsn, setDsn] = useState(project.dsn);
     const [error, setError] = useState("");
+    const [removingNow, setRemovingNow] = useState(false);
     const [removing, setRemoving] = useState(false);
 
     useEffect(() => setDsn(project.dsn), [project.dsn]);
@@ -1073,11 +1080,15 @@ function ProjectAddress({
                 requireTyping
                 description={t("client.deleteBody")}
                 confirmLabel={t("client.deleteConfirm")}
+                pending={removingNow}
                 onConfirm={async () => {
+                    // Its keys are credentials: the dialog waits for the server.
+                    setRemovingNow(true);
                     await runAction(
                         () => actions.deleteTelemetryProjectAction(project.id),
                         setError
                     );
+                    setRemovingNow(false);
                     setRemoving(false);
                     await onDone();
                 }}

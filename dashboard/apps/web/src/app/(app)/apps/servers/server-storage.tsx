@@ -40,7 +40,7 @@ import type { ActiveMoveView } from "@/lib/storage-moves/service";
 import { moveOfVolume, movePhaseText, moveTarget } from "@/components/storage-move-words";
 import type { LeftoverContainer, Leftovers } from "@/lib/deploy/uninstall-leftovers";
 import { useLiveRead } from "@/components/use-live-resource";
-import { Badge, Button, EmptyState, Switch } from "@polaris/ui";
+import { Badge, Button, EmptyState, Switch, useOptimisticRemove } from "@polaris/ui";
 import { Boxes, HardDrive, Loader2, Trash2, FolderOpen } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
@@ -107,7 +107,6 @@ export function ServerStorage() {
     const tcommon = useTranslations("common");
     const tmove = useTranslations("components");
     const [confirm, confirmElement] = useConfirm();
-    const [removing, setRemoving] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [freed, setFreed] = useState<{ name: string; bytes: number | null } | null>(null);
     const [autoRemove, setAutoRemoveShown] = useState<boolean | null>(null);
@@ -169,6 +168,8 @@ export function ServerStorage() {
     const local = (movesRead?.moves ?? []).filter((move) => move.machine === "local");
     const canAnswer = movesRead?.canAnswer ?? false;
 
+    const removal = useOptimisticRemove(volumes ?? [], (volume) => volume.name);
+
     const remove = async (volume: HostVolume) => {
         const ok = await confirm({
             title: t("storage.deleteTitle", { name: volume.name }),
@@ -181,19 +182,17 @@ export function ServerStorage() {
             danger: true
         });
         if (!ok) return;
-        setRemoving(volume.name);
         setError(null);
-        const result = await removeHostVolumeAction(volume.name);
-        setRemoving(null);
-        if (result.error) {
-            setError(result.error);
-            return;
-        }
-        setFreed({ name: volume.name, bytes: volume.bytes });
-        await refresh();
+        await removal.remove(volume.name, () => removeHostVolumeAction(volume.name), {
+            onRefused: setError,
+            onRemoved: () => {
+                setFreed({ name: volume.name, bytes: volume.bytes });
+                void refresh();
+            }
+        });
     };
 
-    const held = volumes ?? [];
+    const held = removal.among(volumes ?? []);
     const spare = held.filter((volume) => volume.spare);
     const used = held.filter((volume) => !volume.spare);
     const spareBytes = spare.reduce((total, volume) => total + (volume.bytes ?? 0), 0);
@@ -453,18 +452,13 @@ export function ServerStorage() {
                                                         <Button
                                                             variant="ghost"
                                                             size="icon"
-                                                            disabled={removing !== null}
                                                             onClick={() => void remove(volume)}
                                                             aria-label={t("storage.deleteNamed", {
                                                                 name: volume.name
                                                             })}
                                                             title={t("storage.delete")}
                                                         >
-                                                            {removing === volume.name ? (
-                                                                <Loader2 className="size-4 shrink-0 animate-spin" />
-                                                            ) : (
-                                                                <Trash2 className="size-4 shrink-0" />
-                                                            )}
+                                                            <Trash2 className="size-4 shrink-0" />
                                                         </Button>
                                                     ) : null}
                                                 </span>
@@ -584,7 +578,6 @@ function rowsOf(found: Leftovers): LeftoverRow[] {
 function StrayContainers() {
     const t = useTranslations("servers");
     const [confirm, confirmElement] = useConfirm();
-    const [removing, setRemoving] = useState<string | null>(null);
     const [cleaning, setCleaning] = useState(false);
     const [cleaned, setCleaned] = useState<number | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -612,19 +605,19 @@ function StrayContainers() {
             danger: true
         });
         if (!ok) return;
-        setRemoving(stray.id);
         setError(null);
         setCleaned(null);
-        const result = await removeStrayContainerAction(stray.id);
-        setRemoving(null);
-        if (result.error) {
-            setError(result.error);
-            return;
-        }
-        await refresh();
+        const row = rows.find((one) => one.container?.id === stray.id);
+        if (!row) return;
+        await removal.remove(row.key, () => removeStrayContainerAction(stray.id), {
+            onRefused: setError,
+            onRemoved: () => void refresh()
+        });
     };
 
-    const rows = found ? rowsOf(found) : [];
+    const all = found ? rowsOf(found) : [];
+    const removal = useOptimisticRemove(all, (row) => row.key);
+    const rows = removal.items;
 
     const cleanUp = async () => {
         const ok = await confirm({
@@ -677,7 +670,7 @@ function StrayContainers() {
                 <Button
                     variant="outline"
                     size="sm"
-                    disabled={cleaning || removing !== null}
+                    disabled={cleaning}
                     onClick={() => void cleanUp()}
                 >
                     {cleaning ? <Loader2 className="size-4 shrink-0 animate-spin" /> : null}
@@ -737,16 +730,12 @@ function StrayContainers() {
                                         <Button
                                             variant="ghost"
                                             size="icon"
-                                            disabled={removing !== null || cleaning}
+                                            disabled={cleaning}
                                             onClick={() => void remove(row.container!)}
                                             aria-label={t("list.removeNamed", { name: row.name })}
                                             title={t("list.remove")}
                                         >
-                                            {removing === row.container.id ? (
-                                                <Loader2 className="size-4 shrink-0 animate-spin" />
-                                            ) : (
-                                                <Trash2 className="size-4 shrink-0" />
-                                            )}
+                                            <Trash2 className="size-4 shrink-0" />
                                         </Button>
                                     ) : null}
                                 </td>

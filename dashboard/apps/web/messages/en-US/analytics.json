@@ -948,7 +948,8 @@
         "deleteBody": "It is removed from storage and cannot be restored.",
         "cancel": "Cancel",
         "gone": "This recording is no longer stored.",
-        "playerFailed": "The recording could not be played."
+        "playerFailed": "The recording could not be played.",
+        "notDeleted": "The recording could not be deleted"
     },
     "sectionHints": {
         "overview": "Visitors, sources and pages for the chosen period.",

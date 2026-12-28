@@ -241,7 +241,8 @@
             "save": "Save",
             "saved": "Options saved",
             "savedNext": "Options saved. They apply when you connect again."
-        }
+        },
+        "forgettingLogin": "Deleting..."
     },
     "failure": {
         "unreachable": "{name} is off or cannot be reached. Check it is switched on and on the office network, then try again.",

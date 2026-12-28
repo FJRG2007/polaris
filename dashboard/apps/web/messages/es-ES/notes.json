@@ -39,7 +39,8 @@
         "addPageInside": "Añadir una página dentro de {name}",
         "more": "Más",
         "moreFor": "Más para {name}",
-        "label": "Notas"
+        "label": "Notas",
+        "deleteFailed": "No se pudo eliminar"
     },
     "notebook": {
         "roles": {

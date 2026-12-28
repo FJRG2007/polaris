@@ -105,6 +105,7 @@ export function MeetingRoom({ meetingId, viewerId }: { meetingId: string; viewer
     const [copied, setCopied] = useState(false);
     const [limiting, setLimiting] = useState(false);
     /** Who the host is about to show out, until they confirm it. */
+    const [removingNow, setRemovingNow] = useState(false);
     const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
 
     const load = useCallback(async () => {
@@ -464,7 +465,8 @@ export function MeetingRoom({ meetingId, viewerId }: { meetingId: string; viewer
 
                 <ConfirmDeleteDialog
                     open={removing !== null}
-                    onOpenChange={(next) => !next && setRemoving(null)}
+                    onOpenChange={(next) => !next && !removingNow && setRemoving(null)}
+                    pending={removingNow}
                     name={removing?.name ?? ""}
                     kind="person"
                     requireTyping={false}
@@ -485,12 +487,15 @@ export function MeetingRoom({ meetingId, viewerId }: { meetingId: string; viewer
                     confirmLabel={t("meetingRoom.remove")}
                     onConfirm={async () => {
                         const person = removing;
-                        setRemoving(null);
                         if (!person) return;
+                        // Access to the call: the dialog waits for the server.
+                        setRemovingNow(true);
                         const result = await runAction(
                             () => removeFromMeetingAction(meetingId, person.id),
                             setError
                         );
+                        setRemovingNow(false);
+                        setRemoving(null);
                         if (result?.warning) toast.show({ title: result.warning });
                         if (!result?.error) await load();
                     }}

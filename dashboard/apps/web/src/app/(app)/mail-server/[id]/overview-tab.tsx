@@ -52,6 +52,7 @@ export function OverviewTab({ serverId, seed }: { serverId: string; seed: Overvi
     const [error, setError] = useState<string | null>(null);
     const [repairFrom, setRepairFrom] = useState<string>("");
     const [busy, setBusy] = useState(false);
+    const [removingNow, setRemovingNow] = useState(false);
     const [removing, setRemoving] = useState(false);
     const [removeError, setRemoveError] = useState<string | null>(null);
 
@@ -234,7 +235,11 @@ export function OverviewTab({ serverId, seed }: { serverId: string; seed: Overvi
                 confirmLabel={t("overview.removeConfirm")}
                 description={t("overview.removeBody")}
                 error={removeError}
-                onConfirm={() => void remove()}
+                pending={removingNow}
+                onConfirm={() => {
+                    setRemovingNow(true);
+                    void remove().finally(() => setRemovingNow(false));
+                }}
             />
         </div>
     );

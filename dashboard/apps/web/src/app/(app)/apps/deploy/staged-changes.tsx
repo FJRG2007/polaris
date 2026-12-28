@@ -35,7 +35,8 @@ import {
     DialogContent,
     DialogDescription,
     DialogHeader,
-    DialogTitle
+    DialogTitle,
+    useOptimisticRemove
 } from "@polaris/ui";
 import {
     createContext,
@@ -135,10 +136,12 @@ export function StagedChangesBanner({
     const [error, setError] = useState<string | null>(null);
     const [pending, startTransition] = useTransition();
 
-    if (changes.length === 0) return null;
+    const removal = useOptimisticRemove(changes, (change) => change.id);
 
-    const here = changes.filter((change) => change.environmentId === environmentId);
-    const elsewhere = changes.length - here.length;
+    if (removal.items.length === 0) return null;
+
+    const here = removal.items.filter((change) => change.environmentId === environmentId);
+    const elsewhere = removal.items.length - here.length;
 
     function apply() {
         setError(null);
@@ -161,23 +164,30 @@ export function StagedChangesBanner({
         });
     }
 
+    function settled() {
+        refreshChanges();
+        router.refresh();
+    }
+
     function discard(id: string) {
-        startTransition(async () => {
-            const result = await discardStagedChangeAction({ projectId, id });
-            if (result.error) setError(result.error);
-            refreshChanges();
-            router.refresh();
+        setError(null);
+        void removal.remove(id, () => discardStagedChangeAction({ projectId, id }), {
+            onRefused: setError,
+            onRemoved: settled
         });
     }
 
     function discardAll() {
-        startTransition(async () => {
-            const result = await discardAllStagedChangesAction({ projectId, environmentId });
-            if (result.error) setError(result.error);
-            else setOpen(false);
-            refreshChanges();
-            router.refresh();
-        });
+        setError(null);
+        setOpen(false);
+        void removal.remove(
+            here.map((change) => change.id),
+            () => discardAllStagedChangesAction({ projectId, environmentId }),
+            {
+                onRefused: setError,
+                onRemoved: settled
+            }
+        );
     }
 
     const count = here.length;
@@ -227,7 +237,7 @@ export function StagedChangesBanner({
 
                     <div className="flex flex-col gap-3">
                         <ul className="max-h-72 overflow-y-auto overscroll-contain rounded-md border border-border/60">
-                            {changes.map((change) => {
+                            {removal.items.map((change) => {
                                 const environment = environments.find(
                                     (entry) => entry.id === change.environmentId
                                 );

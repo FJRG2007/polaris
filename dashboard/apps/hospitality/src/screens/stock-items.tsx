@@ -10,7 +10,7 @@
 import { ArrowLeftRight, Pencil, Plus, Upload } from "lucide-react";
 import { ListSkeleton } from "./skeleton-shapes";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Badge, Button, Checkbox, EmptyState, Input, Select, Skeleton, Switch, cn, settingType, useToast } from "@polaris/ui";
+import { Badge, Button, Checkbox, EmptyState, Input, Select, Skeleton, Switch, cn, settingType, useToast, createDepartures } from "@polaris/ui";
 import { TOUCH } from "./touch";
 import { LoadFailed } from "./states";
 import { hostUi } from "@polaris/app-host/client";
@@ -35,6 +35,9 @@ import { STOCK_UNITS, compatible, fromBase, type StockUnit } from "../model/stoc
 import type { StockItemView, StockItemsView } from "../lib/stock";
 
 const WASTE_REASONS = ["expired", "broken", "spoiled", "spilled", "staff"] as const;
+
+/** Archived from the edit dialog, left out of the list while the server answers. */
+const itemDepartures = createDepartures();
 
 export function ItemsSection({ venueId }: { venueId: string | null }) {
     const t = useHospitalityT();
@@ -67,6 +70,7 @@ export function ItemsSection({ venueId }: { venueId: string | null }) {
         return () => clearTimeout(timer);
     }, [load, q]);
 
+    const leaving = itemDepartures.useLeaving();
     if (failed && view === undefined) return <LoadFailed message={failed} onRetry={load} />;
     if (view === null) return <EmptyState title={t("stock.noVenue")} description={t("stock.noVenueHint")} />;
     const money = (cents: number) => format.money(cents, view?.venue.currency ?? "EUR");
@@ -130,11 +134,11 @@ export function ItemsSection({ venueId }: { venueId: string | null }) {
 
             {view === undefined ? (
                 <ListSkeleton count={3} framed />
-            ) : view.items.length === 0 ? (
+            ) : view.items.every((item) => leaving.has(item.id)) ? (
                 <EmptyState title={q || category || low ? t("stock.items.noMatch") : t("stock.items.empty")} description={q || category || low ? undefined : t("stock.items.emptyHint")} />
             ) : (
                 <ul className="flex min-w-0 flex-col divide-y rounded-lg border">
-                    {view.items.map((item) => (
+                    {view.items.filter((item) => !leaving.has(item.id)).map((item) => (
                         <li key={item.id} className="flex min-w-0 items-center gap-2 px-3 py-2">
                             <div className="min-w-0 flex-1">
                                 <p className="flex min-w-0 items-center gap-2">
@@ -207,14 +211,21 @@ function ItemDialog(props: { item: StockItemView | null; venueId: string; curren
     const parBase = par.trim() === "" ? null : typedBase(par, unit);
     const ready = name.trim() !== "" && cents !== null && (low.trim() === "" || lowBase !== null) && (par.trim() === "" || parBase !== null);
     const units = i ? STOCK_UNITS.filter((u) => compatible(u, i.unit)) : STOCK_UNITS;
-    const archive = () =>
-        i &&
-        unwrap(() => archiveStockItemAction({ id: i.id }), t("errors.saveFailed"))
-            .then(() => {
-                props.onSaved();
-                props.onClose();
-            })
-            .catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }));
+    // The dialog closes and the row leaves at once; a refusal brings it back.
+    const archive = () => {
+        if (!i) return;
+        props.onClose();
+        void itemDepartures
+            .leave(i.id, () =>
+                unwrap(() => archiveStockItemAction({ id: i.id }), t("errors.saveFailed")).catch(
+                    (caught: Error) => ({ error: caught.message })
+                )
+            )
+            .then((refused) => {
+                if (refused === null) return props.onSaved();
+                toast.show({ title: t("errors.saveFailed"), body: refused });
+            });
+    };
     return (
         <FormDialog
             title={i ? t("stock.item.editTitle") : t("stock.item.new")}

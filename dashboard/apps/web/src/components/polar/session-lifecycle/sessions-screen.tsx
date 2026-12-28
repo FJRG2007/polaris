@@ -156,29 +156,29 @@ export function SessionsScreen({
         }
     };
 
+    const removal = ui.useOptimisticRemove(rows ?? [], (row) => row.id);
+
+    /** It leaves the view it was in at once, and comes back if it was refused. */
     const archive = async (row: SessionListRow, archived: boolean) => {
-        try {
-            const answer = await postLifecycle<{ ok: boolean; error?: string }>(
-                "/api/polar/code/archive",
-                {
+        await removal.remove(
+            row.id,
+            () =>
+                postLifecycle<{ ok: boolean; error?: string }>("/api/polar/code/archive", {
                     action: archived ? "archive" : "unarchive",
                     sessionId: row.id
+                }),
+            {
+                failure: t("sessionLifecycle.errors.failed"),
+                onRemoved: () => {
+                    setRows((current) => current?.filter((entry) => entry.id !== row.id) ?? current);
+                    toast.show({
+                        title: archived
+                            ? t("sessionLifecycle.archive.done")
+                            : t("sessionLifecycle.archive.restored")
+                    });
                 }
-            );
-            if (!answer.ok) {
-                toast.show({ title: answer.error ?? t("sessionLifecycle.errors.failed") });
-                return;
             }
-            // It leaves the view it was in.
-            setRows((current) => current?.filter((entry) => entry.id !== row.id) ?? current);
-            toast.show({
-                title: archived
-                    ? t("sessionLifecycle.archive.done")
-                    : t("sessionLifecycle.archive.restored")
-            });
-        } catch {
-            toast.show({ title: t("sessionLifecycle.errors.failed") });
-        }
+        );
     };
 
     const tagOptions = useMemo(
@@ -308,7 +308,7 @@ export function SessionsScreen({
                         <ui.Skeleton key={key} className="h-14 w-full" />
                     ))}
                 </div>
-            ) : rows.length === 0 ? (
+            ) : removal.items.length === 0 ? (
                 <ui.EmptyState
                     icon={filters.view === "archived" ? <Archive /> : <ListFilter />}
                     title={
@@ -321,7 +321,7 @@ export function SessionsScreen({
                 />
             ) : (
                 <ul className="flex min-w-0 flex-col divide-y divide-border rounded-lg border border-border">
-                    {rows.map((row) => (
+                    {removal.items.map((row) => (
                         <li
                             key={row.id}
                             className="flex min-w-0 flex-col gap-2 px-3 py-2.5 sm:flex-row sm:items-center"

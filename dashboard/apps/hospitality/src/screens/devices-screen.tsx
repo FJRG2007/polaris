@@ -112,6 +112,7 @@ export function DevicesScreen() {
     }, [role, venue]);
     const [linking, setLinking] = useState(false);
     const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
+    const [unlinking, setUnlinking] = useState(false);
     const [revoking, setRevoking] = useState<DeviceView | null>(null);
     const [limiting, setLimiting] = useState<DeviceView | null>(null);
     const [pinning, setPinning] = useState<DeviceView | null>(null);
@@ -665,7 +666,9 @@ export function DevicesScreen() {
                                 <Button
                                     className={`flex-1 ${TOUCH}`}
                                     variant="danger"
-                                    onClick={() =>
+                                    disabled={unlinking}
+                                    onClick={() => {
+                                        setUnlinking(true);
                                         unwrap(
                                             () => revokeDeviceAction({ id: revoking.id }),
                                             t("errors.saveFailed")
@@ -675,7 +678,8 @@ export function DevicesScreen() {
                                                 load();
                                             })
                                             .catch(fail)
-                                    }
+                                            .finally(() => setUnlinking(false));
+                                    }}
                                 >
                                     {t("devices.unlink")}
                                 </Button>

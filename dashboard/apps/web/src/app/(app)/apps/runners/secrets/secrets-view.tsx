@@ -39,7 +39,9 @@ import {
     DialogHeader,
     DialogTitle,
     Input,
-    Select
+    Select,
+    removingRow,
+    cn
 } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 
@@ -122,7 +124,13 @@ function SecretRow({ secret }: { secret: RunnerSecretView }) {
     const [error, setError] = useState<string | null>(null);
 
     return (
-        <li className="flex items-center justify-between gap-3 border-t border-border py-2 first:border-0 first:pt-0">
+        <li
+            inert={pending || undefined}
+            className={cn(
+                "flex items-center justify-between gap-3 border-t border-border py-2 first:border-0 first:pt-0",
+                pending && removingRow
+            )}
+        >
             <span className="flex min-w-0 flex-col">
                 <span className="flex items-center gap-2">
                     <KeyRound className="size-3.5 text-muted-foreground" />

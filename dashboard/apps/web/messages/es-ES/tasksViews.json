@@ -108,7 +108,8 @@
         "save": "Guardar",
         "showSubtasks": "Mostrar las subtareas de {name}",
         "hideSubtasks": "Ocultar las subtareas de {name}",
-        "subtaskCount": "{count, plural, one {# subtarea} other {# subtareas}}"
+        "subtaskCount": "{count, plural, one {# subtarea} other {# subtareas}}",
+        "statusNotDeleted": "No se pudo eliminar la columna"
     },
     "search": {
         "noMatch": "Ninguna tarea contiene “{query}”.",

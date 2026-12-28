@@ -767,13 +767,18 @@ export function DuckDns({
         }
     }
 
+    /** A credential: it stays on screen until the server has forgotten it. */
+    const [clearingToken, setClearingToken] = useState(false);
     async function clearToken() {
         setError(null);
+        setClearingToken(true);
         try {
             const result = await clearDuckdnsTokenAction();
             onConfig(result.config);
         } catch (caught) {
             setError(caught instanceof Error ? caught.message : t("domains.duckdns.removeFailed"));
+        } finally {
+            setClearingToken(false);
         }
     }
 
@@ -842,12 +847,13 @@ export function DuckDns({
                 <button
                     type="button"
                     onClick={clearToken}
+                    disabled={clearingToken}
                     className={cn(
                         settingType.small,
                         "self-start text-muted-foreground underline-offset-2 hover:underline"
                     )}
                 >
-                    {t("domains.duckdns.removeToken")}
+                    {clearingToken ? tc("optimistic.deleting") : t("domains.duckdns.removeToken")}
                 </button>
             ) : null}
             {syncResult ? (

@@ -875,5 +875,8 @@
         "comments": "Comments",
         "panes": "Task sections",
         "close": "Back to the list"
+    },
+    "list": {
+        "statusNotDeleted": "The column could not be deleted"
     }
 }

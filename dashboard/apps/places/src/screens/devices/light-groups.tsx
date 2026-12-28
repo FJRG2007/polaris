@@ -27,7 +27,7 @@ import {
 import { usePlacesT } from "../use-places-t";
 import { LightControls } from "./light-controls";
 import { hostUi } from "@polaris/app-host/client";
-import { LightGroupDialog } from "./light-group-dialog";
+import { LightGroupDialog, lightGroupDepartures } from "./light-group-dialog";
 import {
     isLight,
     readGroup,
@@ -118,8 +118,10 @@ export function LightGroups({
             setError(t("lightGroups.notDone", { names: result.notDone.join(", ") }));
     };
 
+    const leaving = lightGroupDepartures.useLeaving();
     if (groups === null) return null;
-    if (groups.length === 0 && !(canManage && lights.length > 0)) return null;
+    const shownGroups = groups.filter((group) => !leaving.has(group.id));
+    if (shownGroups.length === 0 && !(canManage && lights.length > 0)) return null;
     const open = groups.find((group) => group.id === opened) ?? null;
     return (
         <section aria-label={t("lightGroups.title")} className="flex min-w-0 flex-col gap-2">
@@ -134,9 +136,9 @@ export function LightGroups({
                     </Button>
                 )}
             </div>
-            {groups.length > 0 && (
+            {shownGroups.length > 0 && (
                 <ul className="grid min-w-0 grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
-                    {groups.map((group) => {
+                    {shownGroups.map((group) => {
                         const members = group.memberIds.flatMap((id) => byId.get(id) ?? []);
                         const reading = readGroup(members);
                         const reachable = reading.reachable > 0;

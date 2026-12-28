@@ -21,6 +21,7 @@
  * is asking, which is not "how many" but "is anyone I want to talk to in there".
  */
 
+import { categoryDepartures, channelDepartures } from "./chat-departures";
 import { IntentLink } from "@/components/intent-link";
 import { OpeningContext, useOpening, useRowIntent } from "./rail-intent";
 import { TypingWatch, useTypingIn, type ListTypist } from "./typing-everywhere";
@@ -291,9 +292,9 @@ function useRowChat(): RowChat {
 
 function ChatSidebarList({ onListView }: { onListView?: (view: ChatListView) => void }) {
     const {
-        channels,
+        channels: everyChannel,
         spaces,
-        categories,
+        categories: everyCategory,
         activeSpaceId,
         setActiveSpaceId,
         refresh,
@@ -304,6 +305,26 @@ function ChatSidebarList({ onListView }: { onListView?: (view: ChatListView) => 
         viewerName
     } = useChat();
     const rowChat = useRowChat();
+    const toast = useToast();
+    // What is being deleted is left out at once. The channels of a heading that
+    // is going are drawn without one, as the server leaves them.
+    const goneChannels = channelDepartures.useLeaving();
+    const goneCategories = categoryDepartures.useLeaving();
+    const channels = useMemo(
+        () =>
+            everyChannel
+                .filter((channel) => !goneChannels.has(channel.id))
+                .map((channel) =>
+                    channel.categoryId && goneCategories.has(channel.categoryId)
+                        ? { ...channel, categoryId: null }
+                        : channel
+                ),
+        [everyChannel, goneChannels, goneCategories]
+    );
+    const categories = useMemo(
+        () => everyCategory.filter((category) => !goneCategories.has(category.id)),
+        [everyCategory, goneCategories]
+    );
     const params = useParams<{ channelId?: string; spaceId?: string }>();
     const open = params.channelId ?? null;
     // The row pressed is marked at once; the address follows when the router answers.
@@ -375,7 +396,6 @@ function ChatSidebarList({ onListView }: { onListView?: (view: ChatListView) => 
         order: move.ChannelOrder;
         stored: boolean;
     } | null>(null);
-    const toast = useToast();
 
     const space = useMemo(
         () => spaces.find((entry) => entry.id === activeSpaceId) ?? null,
@@ -565,6 +585,13 @@ function ChatSidebarList({ onListView }: { onListView?: (view: ChatListView) => 
             [categories, commitChannelOrder, inSpace, refresh, space]
         )
     });
+
+    const deleteCategory = async (id: string) => {
+        setError("");
+        const refused = await categoryDepartures.leave(id, () => actions.deleteCategoryAction(id));
+        if (refused === null) return refresh();
+        setError(refused);
+    };
 
     // The headings a channel can be moved under from its menu, in rail order.
     const spaceCategories = useMemo(
@@ -931,13 +958,7 @@ function ChatSidebarList({ onListView }: { onListView?: (view: ChatListView) => 
                                                                   name: category.name,
                                                                   was: category.name
                                                               }),
-                                                          onDelete: async () => {
-                                                              const result =
-                                                                  await actions.deleteCategoryAction(
-                                                                      category.id
-                                                                  );
-                                                              setError(result.error ?? "");
-                                                          }
+                                                          onDelete: () => void deleteCategory(category.id)
                                                       }
                                                     : null
                                             }
@@ -972,13 +993,7 @@ function ChatSidebarList({ onListView }: { onListView?: (view: ChatListView) => 
                                                     <DropdownMenuSeparator />
                                                     <DropdownMenuItem
                                                         variant="danger"
-                                                        onSelect={async () => {
-                                                            const result =
-                                                                await actions.deleteCategoryAction(
-                                                                    category.id
-                                                                );
-                                                            setError(result.error ?? "");
-                                                        }}
+                                                        onSelect={() => void deleteCategory(category.id)}
                                                     >
                                                         <Trash2 className="size-3.5" />
                                                         {t("sidebar.deleteCategory")}
@@ -1029,16 +1044,16 @@ function ChatSidebarList({ onListView }: { onListView?: (view: ChatListView) => 
                 onConfirm={async () => {
                     if (!deleting) return;
                     const gone = deleting;
-                    const result = await runAction(
-                        () => actions.deleteChannelAction(gone.id),
-                        setDeleteError
-                    );
-                    if (!result || result.error) {
-                        if (result?.error) setDeleteError(result.error);
-                        return;
-                    }
+                    // The dialog closes and the channel leaves the rail at once.
                     setDeleting(null);
-                    refresh();
+                    void channelDepartures
+                        .leave(gone.id, () => actions.deleteChannelAction(gone.id))
+                        .then((refused) => {
+                            if (refused === null) return refresh();
+                            toast.show({
+                                title: refused || t("channelMenu.deleteFailed", { name: gone.name })
+                            });
+                        });
                     // Only when it is the room on screen: deleting another one
                     // from the list must not throw the reader out of this one.
                     if (open === gone.id) router.push("/chat");

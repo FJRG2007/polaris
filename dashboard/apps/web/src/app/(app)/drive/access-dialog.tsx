@@ -34,7 +34,9 @@ import {
     DialogHeader,
     DialogTitle,
     Input,
-    Select
+    Select,
+    removingRow,
+    cn
 } from "@polaris/ui";
 import {
     getAccessSettingsAction,
@@ -98,6 +100,7 @@ export function AccessDialog({
 }) {
     const format = useDisplayFormat();
     const t = useTranslations("drive");
+    const [taking, setTaking] = useState<string | null>(null);
     const [settings, setSettings] = useState<AccessSettings | null>(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -168,6 +171,16 @@ export function AccessDialog({
         })();
     }
 
+    /** Permissions: the line stays, dimmed, until the server has taken it away. */
+    function take(id: string, work: () => Promise<{ error?: string } | void>) {
+        setTaking(id);
+        run(async () => {
+            const result = await work();
+            setTaking(null);
+            return result;
+        });
+    }
+
     function addGrant() {
         if (!principal) {
             setError(t("access.choosePrincipal"));
@@ -232,7 +245,11 @@ export function AccessDialog({
                                         return (
                                             <li
                                                 key={grant.id}
-                                                className="flex items-start justify-between gap-2 rounded-md border border-border px-2.5 py-2 text-sm"
+                                                inert={taking === grant.id || undefined}
+                                                className={cn(
+                                                    "flex items-start justify-between gap-2 rounded-md border border-border px-2.5 py-2 text-sm",
+                                                    taking === grant.id && removingRow
+                                                )}
                                             >
                                                 <div className="flex min-w-0 items-start gap-2">
                                                     {grant.principalType === "group" ? (
@@ -306,11 +323,8 @@ export function AccessDialog({
                                                     aria-label={t("access.removeGrant")}
                                                     disabled={busy}
                                                     onClick={() =>
-                                                        run(() =>
-                                                            removeDriveAclAction(
-                                                                target!.connectionId,
-                                                                grant.id
-                                                            )
+                                                        take(grant.id, () =>
+                                                            removeDriveAclAction(target!.connectionId, grant.id)
                                                         )
                                                     }
                                                 >
@@ -410,7 +424,13 @@ export function AccessDialog({
                                 <Lock className="size-4" /> {t("access.lockTitle")}
                             </h3>
                             {lock ? (
-                                <div className="flex items-center justify-between gap-2 text-sm">
+                                <div
+                                    inert={taking === lock.id || undefined}
+                                    className={cn(
+                                        "flex items-center justify-between gap-2 text-sm",
+                                        taking === lock.id && removingRow
+                                    )}
+                                >
                                     <span className="text-muted-foreground">
                                         {t("access.lockedBody")}
                                     </span>
@@ -419,7 +439,7 @@ export function AccessDialog({
                                         variant="ghost"
                                         disabled={busy}
                                         onClick={() =>
-                                            run(() =>
+                                            take(lock.id, () =>
                                                 removeLockAction(target!.connectionId, lock.id)
                                             )
                                         }

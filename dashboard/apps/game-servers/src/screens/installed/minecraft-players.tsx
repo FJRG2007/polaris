@@ -80,7 +80,9 @@ import {
     cn,
     useRowSelection,
     TagList,
-    useOptimisticToggle
+    useOptimisticToggle,
+    useOptimisticRemove,
+    removingRow
 } from "@polaris/ui";
 import {
     Backpack,
@@ -503,6 +505,9 @@ export function MinecraftPlayers({
         onChanged();
     }
 
+    // Access, accounts and passwords: the row dims until the server answers.
+    const removal = useOptimisticRemove(drawn, (player) => player.name);
+
     /** Take away the access of everybody chosen who has any. */
     async function removeMany(names: readonly string[]): Promise<void> {
         if (names.length === 0) return;
@@ -513,22 +518,27 @@ export function MinecraftPlayers({
             danger: true
         });
         if (!agreed) return;
-        run(async () => {
-            const removed: string[] = [];
-            for (const name of names) {
-                const result = await actions.revokePlayerAccessAction(installedAppId, name);
-                if (result.error) {
-                    if (removed.length > 0) {
-                        selection.forget(removed);
-                        onChanged();
+        setError(null);
+        void removal.remove(
+            names,
+            async () => {
+                const removed: string[] = [];
+                for (const name of names) {
+                    const result = await actions.revokePlayerAccessAction(installedAppId, name);
+                    if (result.error) {
+                        if (removed.length > 0) {
+                            selection.forget(removed);
+                            onChanged();
+                        }
+                        return result;
                     }
-                    return result;
+                    removed.push(name);
                 }
-                removed.push(name);
-            }
-            selection.forget(names);
-            return {};
-        });
+                selection.forget(names);
+                return {};
+            },
+            { keep: true, onRefused: setError, onRemoved: () => onChanged() }
+        );
     }
 
     /** What the chosen rows can all take, for the bar, the right button and keys. */
@@ -583,10 +593,14 @@ export function MinecraftPlayers({
             danger: true
         });
         if (!agreed) return;
-        run(async () => {
-            const result = await forgetLoginAction({ installedAppId, player });
-            if (!result.error) onPasswordsChanged?.();
-            return result;
+        setError(null);
+        void removal.remove(player, () => forgetLoginAction({ installedAppId, player }), {
+            keep: true,
+            onRefused: setError,
+            onRemoved: () => {
+                onPasswordsChanged?.();
+                onChanged();
+            }
         });
     }
 
@@ -1029,6 +1043,7 @@ export function MinecraftPlayers({
                     <PlayerRow
                         key={player.name.toLowerCase()}
                         player={player}
+                        removing={removal.isRemoving(player.name)}
                         where={where}
                         mode={modes[player.name] ?? null}
                         chosen={selection.isChosen(player.name)}
@@ -1131,7 +1146,12 @@ export function MinecraftPlayers({
                         }).then((agreed) => {
                             if (!agreed) return;
                             setActing(null);
-                            run(() => actions.unlinkPlayerAccountAction(installedAppId, username));
+                            setError(null);
+                                    void removal.remove(
+                                        username,
+                                        () => actions.unlinkPlayerAccountAction(installedAppId, username),
+                                        { keep: true, onRefused: setError, onRemoved: () => onChanged() }
+                                    );
                         });
                     }}
                     pending={pending}
@@ -1276,6 +1296,7 @@ export function MinecraftPlayers({
 
 function PlayerRow({
     player,
+    removing,
     where,
     mode,
     chosen,
@@ -1301,6 +1322,8 @@ function PlayerRow({
     onResetPassword,
     onRevoke
 }: {
+    /** Waiting for the server to take something of theirs away. */
+    removing: boolean;
     player: PlayerEntry;
     /** What a reference to one of their addresses reads as. */
     where: AddressWhere;
@@ -1398,6 +1421,7 @@ function PlayerRow({
         <RowContextMenu entries={bulk ?? [...quick, { kind: "separator" } as const, ...more]}>
             <tr
                 tabIndex={0}
+                inert={removing || undefined}
                 aria-selected={chosen}
                 onClick={onPress}
                 // Enter on a focused row opens its record, as it opens a file.
@@ -1409,7 +1433,8 @@ function PlayerRow({
                 className={cn(
                     "border-t border-border outline-none hover:bg-card-hover focus-visible:bg-card-hover",
                     chosen && "bg-primary/5",
-                    player.banned && "opacity-60"
+                    player.banned && "opacity-60",
+                    removing && removingRow
                 )}
             >
                 <td className="w-10 px-3 py-2">

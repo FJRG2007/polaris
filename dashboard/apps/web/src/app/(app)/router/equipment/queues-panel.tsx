@@ -8,6 +8,7 @@
  * Applied behind the router's own two-minute undo.
  */
 
+import { useOptimisticRemove } from "@polaris/ui";
 import * as ui from "@polaris/ui";
 import * as reads from "../reads";
 import { Field } from "../router-field";
@@ -72,6 +73,7 @@ export function QueuesPanel({
     const [editing, setEditing] = useState<QueueRow | "new" | null>(null);
     const [capping, setCapping] = useState<QueueRow | null>(null);
     const rows = read.data?.rows ?? null;
+    const removal = useOptimisticRemove(rows ?? [], (row) => rowKey(row));
     const shown = useVisible(routerId);
     const pending = useRef(false);
     const { reveal, onCloseAutoFocus } = useRevealListed();
@@ -161,12 +163,18 @@ export function QueuesPanel({
             danger: true
         });
         if (!yes) return;
-        await run(
+        await removal.remove(
+            rowKey(row),
             () =>
                 row.kind === "client"
                     ? clientActions.limitClientAction({ routerId, mac: row.mac ?? "", limit: null })
                     : actions.removeQueueAction({ routerId, id: row.id }),
-            t("queues.removed")
+            {
+                onRemoved: () => {
+                    toast.show({ title: t("queues.removed") });
+                    read.reload();
+                }
+            }
         );
     }
 
@@ -315,7 +323,7 @@ export function QueuesPanel({
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {rows.slice(0, shown.visible).map((row) => (
+                                    {removal.among(rows).slice(0, shown.visible).map((row) => (
                                         <QueueTableRow
                                             key={rowKey(row)}
                                             row={row}
