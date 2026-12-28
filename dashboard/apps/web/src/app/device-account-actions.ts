@@ -19,7 +19,7 @@
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
-import { clearOwnedCookie, setOwnedCookie } from "@/lib/host-cookies";
+import { clearOwnedCookie, setOwnedCookie, stemmedHeaders } from "@/lib/host-cookies";
 import { clientIp } from "@/lib/request-context";
 import { recordAudit } from "@/lib/audit-service";
 import { rateLimit } from "@/lib/rate-limit-service";
@@ -87,8 +87,18 @@ function view(account: DeviceAccount): DeviceAccountView {
     };
 }
 
+/**
+ * The request's headers with Polaris's cookies under their stems, the names
+ * better-auth reads and writes. These run behind an API route
+ * (`api/account/device-accounts/[op]`), which the middleware does not
+ * translate: over HTTPS the browser sends `__Host-polaris.session_token...`,
+ * and handed that as it came the switcher listed every account while finding
+ * none of them active, and refused every switch as "no longer signed in" (the
+ * plugin looks a held account up by the stem). Stemming twice changes nothing,
+ * so a server action reached through the middleware gets the same headers.
+ */
 async function requestHeaders(): Promise<Headers> {
-    return new Headers(await headers());
+    return new Headers(stemmedHeaders(await headers()));
 }
 
 // Under the names this request's transport calls for (lib/host-cookies).
