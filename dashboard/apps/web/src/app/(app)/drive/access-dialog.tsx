@@ -100,6 +100,7 @@ export function AccessDialog({
 }) {
     const format = useDisplayFormat();
     const t = useTranslations("drive");
+    const [taking, setTaking] = useState<string | null>(null);
     const [settings, setSettings] = useState<AccessSettings | null>(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -158,7 +159,6 @@ export function AccessDialog({
         });
     }
 
-    const [taking, setTaking] = useState<string | null>(null);
     function run(work: () => Promise<{ error?: string } | void>) {
         setBusy(true);
         setError(null);
@@ -323,7 +323,9 @@ export function AccessDialog({
                                                     aria-label={t("access.removeGrant")}
                                                     disabled={busy}
                                                     onClick={() =>
-                                                        take(grant.id, () => removeDriveAclAction(target!.connectionId, grant.id))
+                                                        take(grant.id, () =>
+                                                            removeDriveAclAction(target!.connectionId, grant.id)
+                                                        )
                                                     }
                                                 >
                                                     <Trash2 className="size-4" />
@@ -437,7 +439,9 @@ export function AccessDialog({
                                         variant="ghost"
                                         disabled={busy}
                                         onClick={() =>
-                                            take(lock.id, () => removeLockAction(target!.connectionId, lock.id))
+                                            take(lock.id, () =>
+                                                removeLockAction(target!.connectionId, lock.id)
+                                            )
                                         }
                                     >
                                         <Unlock className="size-4" />
