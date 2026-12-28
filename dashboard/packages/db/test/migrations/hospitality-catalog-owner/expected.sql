@@ -2,7 +2,7 @@
 CREATE TEMP TABLE expected (kind TEXT, name TEXT, shelves TEXT, original UUID);
 INSERT INTO expected VALUES
     ('Category', 'C_shared', 'LAB', '00000002-0000-4000-8000-000000000001'),
-    ('Category', 'C_a', 'A', '00000002-0000-4000-8000-000000000002'),
+    ('Category', 'C_a', 'AB', '00000002-0000-4000-8000-000000000002'),
     ('Category', 'C_b', 'B', '00000002-0000-4000-8000-000000000003'),
     ('Category', 'C_l', 'L', '00000002-0000-4000-8000-000000000004'),
     ('Category', 'C_route', 'AB', '00000002-0000-4000-8000-000000000005'),
