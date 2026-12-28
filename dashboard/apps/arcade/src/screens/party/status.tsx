@@ -3,8 +3,11 @@
 /** Whose turn it is, or how a board game ended, with the running score. */
 
 import { useArcadeT } from "../i18n";
-import { Button } from "@polaris/ui";
+import { Button, cn } from "@polaris/ui";
+import { Confetti } from "../kit/celebrate";
+import { SEAT_COLORS } from "../kit/palette";
 import type { MatchProps } from "./match-view";
+import { PlayerHeader } from "../kit/player-header";
 
 export function BoardStatus({ view, send, shared }: MatchProps) {
     const t = useArcadeT();
@@ -23,18 +26,34 @@ export function BoardStatus({ view, send, shared }: MatchProps) {
             : mine === view.turn
               ? t("party.yourTurn")
               : t("party.turnOf", { name: name(view.turn) });
+    const over = view.phase === "over";
+    // Lost only where one side is looking: a shared screen celebrates the winner
+    const lost = over && winner !== "draw" && winner !== null && mine !== null && winner !== mine;
+    const colors = view.kind === "quiz" ? SEAT_COLORS.quiz : SEAT_COLORS[view.kind];
     return (
-        <div className="flex min-w-0 flex-col items-center gap-2 text-center">
-            <p className="max-w-full break-words text-xl font-semibold" aria-live="polite">
+        <div className="flex w-full min-w-0 shrink-0 flex-col items-center gap-2 text-center">
+            <PlayerHeader players={view.players} turn={over ? null : view.turn} colors={colors} />
+            <p
+                key={line}
+                className={cn(
+                    "max-w-full break-words font-bold",
+                    over ? "kit-pop text-3xl sm:text-4xl" : "kit-slide text-xl",
+                    lost && "text-muted-foreground"
+                )}
+                aria-live="polite"
+            >
                 {line}
             </p>
-            <p className="text-sm text-muted-foreground">
-                {view.players
-                    .map((player) => t("party.score", { name: player.name, count: player.score }))
-                    .join(" - ")}
-            </p>
-            {view.phase === "over" && (you.host || you.seat !== null) && (
-                <Button onClick={() => send({ type: "rematch" })}>{t("party.again")}</Button>
+            {over && winner !== "draw" && winner !== null && !lost && <Confetti />}
+            {over && (you.host || you.seat !== null) && (
+                <Button
+                    size="lg"
+                    className="kit-rise"
+                    data-cursor
+                    onClick={() => send({ type: "rematch" })}
+                >
+                    {t("party.again")}
+                </Button>
             )}
         </div>
     );

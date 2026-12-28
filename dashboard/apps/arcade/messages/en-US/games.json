@@ -215,6 +215,10 @@
         "addPlayer": "Add player",
         "playerName": "Player name",
         "nameTaken": "Each player needs a different name.",
+        "mute": "Mute sound",
+        "unmute": "Turn sound on",
+        "volume": "Volume {percent}%",
+        "matchTitle": "Game {code}",
         "errors": {
             "invalid": "That is not valid.",
             "signin": "Sign in to join this game.",
