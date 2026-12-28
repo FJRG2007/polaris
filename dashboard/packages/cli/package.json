@@ -21,7 +21,7 @@
         "node": ">=20"
     },
     "devDependencies": {
-        "@clack/prompts": "1.8.1",
+        "@clack/prompts": "1.9.0",
         "@polaris/sdk": "0.1.0",
         "zod": "3.25.76"
     }
