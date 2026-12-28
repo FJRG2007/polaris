@@ -24,6 +24,8 @@ export interface Actor {
     readonly staffId?: string;
     /** A Polaris instance admin (never a device): reaches every organization's shelf. */
     readonly isAdmin?: boolean;
+    /** Venues of organizations this signed-in person is not a member of. */
+    readonly barred?: ReadonlySet<string>;
 }
 
 /**
@@ -32,6 +34,19 @@ export interface Actor {
  */
 export function ownVenue(actor: Actor, venueId: string | null | undefined): void {
     if (actor.device && actor.venueId !== venueId) throw new HospitalityRefusal("orders.gone");
+    if (venueId && actor.barred?.has(venueId)) throw new HospitalityRefusal("orders.gone");
+}
+
+/**
+ * Keeps the shift open until the transaction ends: money is never written into
+ * a till that closed a moment ago, and the close waits for money being written.
+ */
+export async function holdShift(tx: Prisma.TransactionClient, shiftId: string): Promise<void> {
+    const held = await tx.hospitalityShift.updateMany({
+        where: { id: shiftId, closedAt: null },
+        data: { closedAt: null }
+    });
+    if (held.count === 0) throw new HospitalityRefusal("till.noShift");
 }
 
 export const LIVE = ["open", "billed"];

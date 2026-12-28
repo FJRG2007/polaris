@@ -162,6 +162,8 @@ export const splitInput = z.object({
         .array(z.object({ lineId: id, quantity: z.number().int().min(1).max(999), newLineId: id }))
         .min(1)
         .max(200)
+        // A line named twice would be split twice from the same quantity.
+        .refine((lines) => new Set(lines.map((l) => l.lineId)).size === lines.length)
 });
 export type SplitInput = z.infer<typeof splitInput>;
 

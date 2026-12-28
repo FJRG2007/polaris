@@ -12,6 +12,7 @@
 
 import { hospitalityT } from "./i18n";
 import { host } from "@polaris/app-host";
+import { prisma } from "@polaris/db";
 import { cookies } from "next/headers";
 import type { Actor } from "./audit";
 import { deviceFromToken } from "./devices";
@@ -91,7 +92,24 @@ export async function actorFor(permission: HospitalityPermission, capability?: D
         }
     }
     const user = await host.session.requirePermission(own(permission));
-    return { id: user.id, name: user.name ?? "", isAdmin: user.isAdmin };
+    const barred = await barredVenues({ id: user.id, isAdmin: user.isAdmin === true });
+    return { id: user.id, name: user.name ?? "", isAdmin: user.isAdmin, ...(barred ? { barred } : {}) };
+}
+
+/** The venues that belong to an organization this person is not a member of; null for none. */
+async function barredVenues(user: { id: string; isAdmin: boolean }): Promise<Set<string> | null> {
+    const scope = host.workspaceScope;
+    if (!scope) return null;
+    const owned = await prisma.hospitalityVenue.findMany({
+        where: { orgId: { not: null } },
+        select: { id: true, orgId: true },
+        take: 5_000
+    });
+    if (owned.length === 0) return null;
+    const orgs = [...new Set(owned.map((v) => v.orgId!))];
+    const access = await Promise.all(orgs.map((orgId) => scope.orgAccess(user, orgId)));
+    const mine = new Set(orgs.filter((_, i) => access[i]));
+    return new Set(owned.filter((v) => !mine.has(v.orgId!)).map((v) => v.id));
 }
 
 export async function invalid(): Promise<{ readonly ok: false; readonly error: string }> {
