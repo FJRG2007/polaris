@@ -390,17 +390,20 @@ export function GamesView({
         const server = deleting;
         if (!server) return;
         setDeleteError(null);
-        startTransition(async () => {
-            const result = await deleteGameServerAction(server.id);
-            if (result.error) {
-                setDeleteError(result.error);
-                return;
-            }
-            setRemoved((ids) => [...ids, server.id]);
-            setDeleting(null);
-            await reload();
-            router.refresh();
-        });
+        // The row leaves and the dialog closes at once; a refusal puts it back.
+        setDeleting(null);
+        setRemoved((ids) => [...ids, server.id]);
+        void deleteGameServerAction(server.id)
+            .catch(() => ({ error: t("list.theServerCouldNotBeDeleted", { name: server.name }) }))
+            .then(async (result) => {
+                if (result.error) {
+                    setRemoved((ids) => ids.filter((id) => id !== server.id));
+                    setError(result.error);
+                    return;
+                }
+                await reload();
+                router.refresh();
+            });
     }
 
     if (!managerInstalled) return <TurnOnGameServers canAdd={canCreate} />;

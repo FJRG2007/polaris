@@ -22,7 +22,8 @@
         "deleteFailed": "No eliminado",
         "domainTaken": "Ese nombre ya está en uso aquí.",
         "hostname": "Escribe un nombre público completo, como status.example.com. Sin comodines ni direcciones IP.",
-        "edgeWrite": "El dominio se ha guardado, pero no se ha podido escribir su ruta. Polaris lo reintenta en menos de una hora."
+        "edgeWrite": "El dominio se ha guardado, pero no se ha podido escribir su ruta. Polaris lo reintenta en menos de una hora.",
+        "pageNotDeleted": "No se pudo eliminar {title}"
     },
     "list": {
         "title": "Estado público",

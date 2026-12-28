@@ -718,5 +718,8 @@
         "emptyRange": "Nada previsto para estos días.",
         "from": "Desde las {time}",
         "until": "Hasta las {time}"
+    },
+    "bookingPage": {
+        "deleteFailed": "No se pudo eliminar {title}"
     }
 }

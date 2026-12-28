@@ -68,7 +68,8 @@
         "stopNamed": "Stop {name}",
         "startNamed": "Start {name}",
         "deleteNamed": "Delete {name}",
-        "addressOf": "the address of {name}"
+        "addressOf": "the address of {name}",
+        "theServerCouldNotBeDeleted": "{name} could not be deleted"
     },
     "create": {
         "newServer": "New server",

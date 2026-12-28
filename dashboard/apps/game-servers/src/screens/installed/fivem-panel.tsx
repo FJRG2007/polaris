@@ -105,7 +105,9 @@ import {
     Switch,
     TagList,
     isDirty,
-    useOptimisticToggle
+    useOptimisticToggle,
+    useOptimisticRemove,
+    removingRow
 } from "@polaris/ui";
 import { hostUi } from "@polaris/app-host/client";
 import type { AppHostTypes } from "@polaris/app-host";
@@ -719,6 +721,9 @@ function PlayersTab({
         [status?.players, access, query, filter]
     );
 
+    // Taking somebody off the list is access: the row dims until the server answers.
+    const removal = useOptimisticRemove(rows, (entry) => entry.identifier ?? entry.name);
+
     async function run(
         key: string,
         work: () => Promise<{ access?: FivemAccessView; error?: string }>
@@ -777,6 +782,7 @@ function PlayersTab({
                         entry={entry}
                         seen={seenFor(seen, { id: entry.identifier, names: [entry.name] })}
                         busy={busy === entry.identifier}
+                        removing={removal.isRemoving(entry.identifier ?? entry.name)}
                         canModerate={canModerate}
                         canManage={canManage}
                         onAllow={() =>
@@ -800,8 +806,14 @@ function PlayersTab({
                                 }))
                             )
                                 return;
-                            void run(entry.identifier, () =>
-                                actions.removeFivemPlayerAction(installedAppId, entry.identifier!)
+                            void removal.remove(
+                                entry.identifier,
+                                () => actions.removeFivemPlayerAction(installedAppId, entry.identifier!),
+                                {
+                                    keep: true,
+                                    onRefused: setError,
+                                    onRemoved: (result) => onChanged((result as { access?: FivemAccessView }).access)
+                                }
                             );
                         }}
                         onKick={async () => {
@@ -938,6 +950,7 @@ function PlayersTab({
 
 function PlayerRow({
     entry,
+    removing,
     seen,
     busy,
     canModerate,
@@ -953,6 +966,8 @@ function PlayerRow({
 }: {
     entry: FivemPlayerEntry;
     seen: PlayerSeen | null;
+    /** Waiting to be taken off the list. */
+    removing: boolean;
     busy: boolean;
     canModerate: boolean;
     canManage: boolean;
@@ -981,7 +996,10 @@ function PlayerRow({
             : playerStanding.notAllowed;
 
     return (
-        <tr className="border-t border-border">
+        <tr
+            inert={removing || undefined}
+            className={cn("border-t border-border", removing && removingRow)}
+        >
             <td className="w-full max-w-0 px-3 py-2">
                 <span className="flex min-w-0 items-center gap-2">
                     <span className="min-w-0 truncate font-medium" title={entry.name}>

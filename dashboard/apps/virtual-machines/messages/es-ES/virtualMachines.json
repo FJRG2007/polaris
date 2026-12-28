@@ -14,7 +14,8 @@
         "forgetDescription": "Sus máquinas siguen en marcha. Polaris deja de mostrarlas hasta que lo conectes de nuevo.",
         "empty": "Ningún hipervisor conectado",
         "emptyHint": "Instala Incus en uno de tus servidores o conecta uno que ya tengas.",
-        "emptyAskAdmin": "Un administrador aún no ha conectado ningún hipervisor."
+        "emptyAskAdmin": "Un administrador aún no ha conectado ningún hipervisor.",
+        "forgetting": "Eliminando..."
     },
     "machines": {
         "empty": "Aún no hay máquinas",

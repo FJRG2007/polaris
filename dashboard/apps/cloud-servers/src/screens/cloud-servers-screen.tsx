@@ -1108,7 +1108,7 @@ function DestroyDialog({
                         disabled={busy || !matches}
                         aria-disabled={busy || !matches}
                     >
-                        {t("destroy.submit")}
+                        {busy ? t("destroy.submitting") : t("destroy.submit")}
                     </Button>
                 </DialogFooter>
             </DialogContent>
@@ -1154,7 +1154,7 @@ export function RemoveAccountDialog({
                         {t("cancel")}
                     </Button>
                     <Button variant="danger" onClick={submit} disabled={busy}>
-                        {t("accounts.remove")}
+                        {busy ? t("accounts.removing") : t("accounts.remove")}
                     </Button>
                 </DialogFooter>
             </DialogContent>

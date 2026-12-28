@@ -36,6 +36,7 @@ import { ArrowLeft, CopyPlus, ExternalLink, Share2, Trash2 } from "lucide-react"
 const { ShareDialog } = hostUi.accessShareDialog;
 import {
     bookingUrl,
+    bookingDepartures,
     forgetBookingPages,
     useBookingSwitch,
     useCalendarList,
@@ -65,7 +66,8 @@ import {
     Textarea,
     buttonVariants,
     isDirty,
-    settingType
+    settingType,
+    useToast
 } from "@polaris/ui";
 
 type Field = keyof BookingDraft;
@@ -132,6 +134,7 @@ export function BookingPageEditor({
     seed?: BookingSeed | null;
 }) {
     const t = useCalendarT();
+    const toast = useToast();
     const router = useRouter();
     const issueText = useIssueText();
     const base = useLinkBase();
@@ -255,13 +258,13 @@ export function BookingPageEditor({
             danger: true
         });
         if (!sure) return;
-        const answer = await hostUi.runAction.runAction(
-            () => actions.deleteBookingPageAction(pageId),
-            setProblem
-        );
-        if (!answer) return;
-        if (!answer.ok) return setProblem(answer.error);
-        forgetBookingPages();
+        const title = baseline.title;
+        void bookingDepartures
+            .leave(pageId, () => actions.deleteBookingPageAction(pageId))
+            .then((refused) => {
+                if (refused === null) return forgetBookingPages();
+                toast.show({ title: refused || t("bookingPage.deleteFailed", { title }) });
+            });
         router.push("/calendar/booking");
     }
 

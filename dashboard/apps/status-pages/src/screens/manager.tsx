@@ -11,6 +11,7 @@
 
 import "../lib/share-subjects";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, ExternalLink, Eye, Pencil, Plus, Share2, Trash2 } from "lucide-react";
 import { hostUi } from "@polaris/app-host/client";
@@ -22,7 +23,8 @@ import {
     PageHeader,
     Skeleton,
     cn,
-    useToast
+    useToast,
+    createDepartures
 } from "@polaris/ui";
 import { StatusView } from "./status-view";
 import { DomainSection } from "./domain-section";
@@ -89,6 +91,9 @@ function publicUrl(appUrl: string, slug: string): string {
     return `${appUrl}${PUBLIC_BASE}/${slug}`;
 }
 
+/** Pages deleted from their own screen, left out of the list while the server answers. */
+const pageDepartures = createDepartures();
+
 function PagesList({ manager }: { manager: boolean }) {
     const t = useStatusT();
     const [pages, setPages] = useState<PageSummary[] | null>(() => readCache("pages"));
@@ -105,6 +110,9 @@ function PagesList({ manager }: { manager: boolean }) {
             .catch((caught: Error) => setFailed(caught.message));
     }, [t]);
     useEffect(load, [load]);
+
+    const leaving = pageDepartures.useLeaving();
+    const listed = pages?.filter((page) => !leaving.has(page.id)) ?? null;
 
     return (
         <div className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-6">
@@ -135,7 +143,7 @@ function PagesList({ manager }: { manager: boolean }) {
                         <Skeleton key={row} className="h-14 w-full" />
                     ))}
                 </div>
-            ) : pages.length === 0 ? (
+            ) : listed?.length === 0 ? (
                 <EmptyState
                     title={t("list.emptyTitle")}
                     description={t("list.emptyBody")}
@@ -147,7 +155,7 @@ function PagesList({ manager }: { manager: boolean }) {
                 />
             ) : (
                 <ul className="divide-y divide-border rounded-lg border border-border bg-card">
-                    {pages.map((page) => (
+                    {listed?.map((page) => (
                         <li key={page.id} className="flex items-center gap-3 px-4 py-3">
                             <Link href={`/status-pages/${page.id}`} className="min-w-0 flex-1">
                                 <p className="truncate text-sm font-medium" title={page.title}>
@@ -206,6 +214,7 @@ function PageEditor({ pageId, manager }: { pageId: string; manager: boolean }) {
     const t = useStatusT();
     const locale = useStatusLocale();
     const toast = useToast();
+    const router = useRouter();
     const [page, setPage] = useState<PageDetail | null>(() => readCache(`page:${pageId}`));
     const [failed, setFailed] = useState<string | null>(null);
     const [editing, setEditing] = useState(false);
@@ -275,8 +284,20 @@ function PageEditor({ pageId, manager }: { pageId: string; manager: boolean }) {
         setDeletePending(true);
         try {
             if (deleting.kind === "page") {
-                await unwrap(() => deletePageAction({ id: page.id }), t("errors.generic"));
-                window.location.assign("/status-pages");
+                // Back to the list at once, which leaves the page out meanwhile.
+                const { id, title } = page;
+                void pageDepartures
+                    .leave(id, () =>
+                        unwrap(() => deletePageAction({ id }), t("errors.generic")).catch(
+                            (caught: Error) => ({ error: caught.message })
+                        )
+                    )
+                    .then((refused) => {
+                        if (refused !== null)
+                            toast.show({ title: t("errors.pageNotDeleted", { title }), body: refused });
+                    });
+                setDeleting(null);
+                router.push("/status-pages");
                 return;
             }
             const id = deleting.id;

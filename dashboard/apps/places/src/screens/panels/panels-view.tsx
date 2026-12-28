@@ -39,8 +39,10 @@ import {
     DialogTitle,
     EmptyState,
     cn,
-    useResetOnOpen
+    useResetOnOpen,
+    useToast
 } from "@polaris/ui";
+import { panelDepartures } from "./panel-departures";
 import * as actions from "./actions";
 import { usePlacesT } from "../use-places-t";
 import { hostUi } from "@polaris/app-host/client";
@@ -274,6 +276,7 @@ export function PanelDetail({
     canManage: boolean;
 }) {
     const t = usePlacesT();
+    const toast = useToast();
     const router = useRouter();
     const [selected, setSelected] = useState<PanelView>(initial);
     const [editing, setEditing] = useState(false);
@@ -343,11 +346,13 @@ export function PanelDetail({
     };
     const remove = async () => {
         setRemoving(false);
-        const result = await runAction(() => actions.deletePanelAction(selected.id), setError);
-        if (!result || result.error) {
-            if (result?.error) setError(result.error);
-            return;
-        }
+        const { id, name } = selected;
+        void panelDepartures
+            .leave(id, () => actions.deletePanelAction(id))
+            .then((refused) => {
+                if (refused !== null)
+                    toast.show({ title: refused || t("panels.deleteFailed", { name }) });
+            });
         router.push("/places/panels");
     };
 

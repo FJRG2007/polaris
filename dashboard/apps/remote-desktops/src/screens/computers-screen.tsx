@@ -66,7 +66,8 @@ import {
     nextSort,
     rowClickIntent,
     useToast,
-    type TableSortDirection as SortDirection
+    type TableSortDirection as SortDirection,
+    useOptimisticRemove
 } from "@polaris/ui";
 
 const { ShareDialog } = hostUi.accessShareDialog;
@@ -165,7 +166,8 @@ export function ComputersScreen({
         load: loadGroups
     });
     const groupList = groupsRead.data ?? null;
-    const groups = groupList?.groups ?? [];
+    const removal = useOptimisticRemove(groupList?.groups ?? [], (group) => group.id);
+    const groups = removal.items;
     const [grouping, setGrouping] = useState<{
         group: GroupView | null;
         parent: GroupView | null;
@@ -340,23 +342,30 @@ export function ComputersScreen({
             danger: true
         });
         if (!ok) return;
-        try {
-            await unwrap(
-                () => groupActions.deleteGroupAction({ id: group.id }),
-                t("errors.generic")
-            );
-            // Looking at the group that is gone, or one inside it: back to every computer.
-            if (
-                picked.group === group.id ||
-                groups.some((one) => one.id === picked.group && one.parentId === group.id)
-            ) {
-                setPicked((before) => ({ ...before, group: ALL_GROUPS }));
-            }
-            groupsRead.refresh();
-            startOver();
-        } catch (caught) {
-            toast.show({ title: caught instanceof Error ? caught.message : t("errors.generic") });
+        // The group and the ones inside it leave the rail at once.
+        const gone = [group, ...groups.filter((one) => one.parentId === group.id)].map(
+            (one) => one.id
+        );
+        // Looking at one of them: back to every computer.
+        if (gone.includes(picked.group)) {
+            setPicked((before) => ({ ...before, group: ALL_GROUPS }));
         }
+        void removal.remove(
+            gone,
+            () =>
+                unwrap(
+                    () => groupActions.deleteGroupAction({ id: group.id }),
+                    t("errors.generic")
+                ).catch((caught: unknown) => ({
+                    error: caught instanceof Error ? caught.message : t("errors.generic")
+                })),
+            {
+                onRemoved: () => {
+                    groupsRead.refresh();
+                    startOver();
+                }
+            }
+        );
     };
 
     /** A group changed hands (or was made): the rail and the list read again. */
@@ -462,7 +471,7 @@ export function ComputersScreen({
                 <div className="flex min-w-0 flex-col gap-4 lg:flex-row">
                     {manager || groups.length > 0 || groupList === null ? (
                         <GroupsRail
-                            list={groupList}
+                            list={groupList && { ...groupList, groups }}
                             selected={picked.group}
                             manager={manager}
                             onSelect={(group) => setPicked((before) => ({ ...before, group }))}

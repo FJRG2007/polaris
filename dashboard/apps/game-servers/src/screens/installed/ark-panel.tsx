@@ -74,7 +74,9 @@ import {
     Skeleton,
     Switch,
     TagList,
-    useOptimisticToggle
+    useOptimisticToggle,
+    useOptimisticRemove,
+    removingRow
 } from "@polaris/ui";
 import {
     Ban,
@@ -1037,6 +1039,9 @@ function PlayersTab({
         [players, query, filter, admins, timeouts]
     );
 
+    // Taking somebody off the list is access: the row dims until the server answers.
+    const removal = useOptimisticRemove(players, (entry) => entry.steamId);
+
     function run(
         work: () => Promise<{ error?: string; access?: ArkAccessView }>,
         done?: string
@@ -1216,6 +1221,7 @@ function PlayersTab({
                     <ArkPlayerRow
                         key={entry.steamId}
                         entry={entry}
+                        removing={removal.isRemoving(entry.steamId)}
                         linkedName={
                             entry.userId ? (access?.accounts?.[entry.userId] ?? null) : null
                         }
@@ -1257,8 +1263,14 @@ function PlayersTab({
                                 danger: true
                             }).then((agreed) => {
                                 if (agreed)
-                                    run(() =>
-                                        actions.removeArkPlayerAction(installedAppId, entry.steamId)
+                                    void removal.remove(
+                                        entry.steamId,
+                                        () => actions.removeArkPlayerAction(installedAppId, entry.steamId),
+                                        {
+                                            keep: true,
+                                            onRefused: setError,
+                                            onRemoved: (result) => onChanged((result as { access?: ArkAccessView }).access)
+                                        }
                                     );
                             })
                         }
@@ -1609,6 +1621,7 @@ function Broadcast({ installedAppId, answering }: { installedAppId: string; answ
  */
 function ArkPlayerRow({
     entry,
+    removing,
     linkedName,
     live: read,
     canModerate,
@@ -1635,6 +1648,8 @@ function ArkPlayerRow({
     onTimeout
 }: {
     entry: ArkPlayerEntry;
+    /** Waiting to be taken off the list. */
+    removing: boolean;
     /** What Polaris calls the account this player follows, when they follow one. */
     linkedName: string | null;
     /** Whether the server has been asked yet who is on it. Before that nobody is
@@ -1857,7 +1872,9 @@ function ArkPlayerRow({
     return (
         <RowContextMenu entries={[...quick, { kind: "separator" } as const, ...more]}>
             <tr
+                inert={removing || undefined}
                 className={cn(
+                    removing && removingRow,
                     "border-t border-border hover:bg-card-hover",
                     // Somebody the server will not let in is still worth showing and is
                     // not what anybody is scanning for.

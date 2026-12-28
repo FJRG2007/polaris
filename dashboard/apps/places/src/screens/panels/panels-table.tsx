@@ -36,6 +36,7 @@ import * as actions from "./actions";
 import { usePlacesT } from "../use-places-t";
 import { NameDialog } from "./panel-name-dialog";
 import { hostUi } from "@polaris/app-host/client";
+import { panelDepartures } from "./panel-departures";
 import { matchPanels, type PanelView } from "../../lib/panel-layout";
 
 const { runAction } = hostUi.runAction;
@@ -217,7 +218,9 @@ export function PanelsTable({
     const [naming, setNaming] = useState(false);
     const [removing, setRemoving] = useState<PanelView | null>(null);
     const [error, setError] = useState("");
-    const shown = useMemo(() => matchPanels(panels, query), [panels, query]);
+    const leaving = panelDepartures.useLeaving();
+    const kept = useMemo(() => panels.filter((panel) => !leaving.has(panel.id)), [panels, leaving]);
+    const shown = useMemo(() => matchPanels(kept, query), [kept, query]);
     const byName = (list: PanelView[]) => list.sort((a, b) => a.name.localeCompare(b.name));
 
     const create = async (name: string): Promise<string | null> => {
@@ -266,7 +269,7 @@ export function PanelsTable({
 
     return (
         <div className="flex flex-col gap-4">
-            {panels.length === 0 ? (
+            {kept.length === 0 ? (
                 <EmptyState
                     icon={<LayoutGrid />}
                     title={t("panels.empty")}

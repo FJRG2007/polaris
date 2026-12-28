@@ -643,7 +643,7 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                             session={phase.start}
                             saved={phase.saved}
                             refusedSaved={phase.refusedSaved}
-                            onForget={() => void forget(phase.start.name)}
+                            onForget={() => forget(phase.start.name)}
                             onSubmit={(username, password, remember) =>
                                 void signIn(
                                     phase.start,
@@ -709,7 +709,7 @@ export function SessionScreen({ computerId }: { computerId: string }) {
                             <SavedLogin
                                 username={phase.saved}
                                 onChange={() => void askAgain(phase.saved, false)}
-                                onForget={() => void forget(phase.name)}
+                                onForget={() => forget(phase.name)}
                             />
                         ) : null}
                     </Overlay>
@@ -824,9 +824,16 @@ function SavedLogin({
 }: {
     username: string;
     onChange?: () => void;
-    onForget: () => void;
+    onForget: () => void | Promise<void>;
 }) {
     const t = useRemoteT();
+    // A stored password: nothing pretends it is gone before the server says so.
+    const [forgetting, setForgetting] = useState(false);
+    const forget = async () => {
+        setForgetting(true);
+        await onForget();
+        setForgetting(false);
+    };
     return (
         <div className="flex min-w-0 max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
             <span className="min-w-0 truncate" title={username}>
@@ -839,8 +846,14 @@ function SavedLogin({
                     {t("session.changeLogin")}
                 </Button>
             ) : null}
-            <Button type="button" variant="ghost" size="xs" onClick={onForget}>
-                {t("session.forgetLogin")}
+            <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                disabled={forgetting}
+                onClick={() => void forget()}
+            >
+                {forgetting ? t("session.forgettingLogin") : t("session.forgetLogin")}
             </Button>
         </div>
     );
@@ -856,7 +869,7 @@ function SignInForm({
     session: Desktop;
     saved: string | null;
     refusedSaved: boolean;
-    onForget: () => void;
+    onForget: () => void | Promise<void>;
     onSubmit: (username: string, password: string, remember: boolean) => void;
 }) {
     const t = useRemoteT();

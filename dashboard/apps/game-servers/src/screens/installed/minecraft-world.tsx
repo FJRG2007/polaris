@@ -71,7 +71,8 @@ import {
     Select,
     SizeField,
     Skeleton,
-    cn
+    cn,
+    useOptimisticRemove
 } from "@polaris/ui";
 import { hostUi } from "@polaris/app-host/client";
 
@@ -312,7 +313,8 @@ function WorldsCard({
 
     // Named `entry` rather than `world`, which is the module namespace in this
     // file: a callback that shadowed it would silently take the wrong `world`.
-    const others = (view?.worlds ?? []).filter((entry) => !entry.current);
+    const removal = useOptimisticRemove(view?.worlds ?? [], (entry) => entry.level);
+    const others = removal.items.filter((entry) => !entry.current);
     const current = (view?.worlds ?? []).find((entry) => entry.current) ?? null;
 
     async function switchTo(level: string): Promise<void> {
@@ -325,13 +327,12 @@ function WorldsCard({
     }
 
     async function remove(level: string): Promise<void> {
-        setBusy(level);
         setFailed(null);
-        const result = await deleteWorldAction(installedAppId, level);
-        setBusy(null);
         setDeleting(null);
-        if (result.error) setFailed(result.error);
-        else await onChanged();
+        await removal.remove(level, () => deleteWorldAction(installedAppId, level), {
+            onRefused: setFailed,
+            onRemoved: () => void onChanged()
+        });
     }
 
     return (
@@ -759,6 +760,8 @@ export function GameServerBackups({
         }
     }
 
+    const removal = useOptimisticRemove(view?.backups ?? [], (backup) => backup.name);
+
     async function restore(name: string): Promise<void> {
         setBusy(name);
         setError(null);
@@ -774,13 +777,12 @@ export function GameServerBackups({
     }
 
     async function remove(name: string): Promise<void> {
-        setBusy(name);
         setError(null);
-        const result = await deleteWorldBackupAction(installedAppId, name);
-        setBusy(null);
         setDeleting(null);
-        if (result.error) setError(result.error);
-        else await onChanged();
+        await removal.remove(name, () => deleteWorldBackupAction(installedAppId, name), {
+            onRefused: setError,
+            onRemoved: () => void onChanged()
+        });
     }
 
     return (
@@ -816,13 +818,13 @@ export function GameServerBackups({
 
                 {view === null ? (
                     <Skeleton className="h-16 w-full" />
-                ) : view.backups.length === 0 ? (
+                ) : removal.items.length === 0 ? (
                     <p className="rounded-md border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">
                         {t("world.noBackupsYet")}
                     </p>
                 ) : (
                     <ul className="flex flex-col gap-1.5">
-                        {view.backups.map((backup) => (
+                        {removal.items.map((backup) => (
                             <li
                                 key={backup.name}
                                 className="flex items-center justify-between gap-2 rounded-md border border-border px-2.5 py-2 text-sm"

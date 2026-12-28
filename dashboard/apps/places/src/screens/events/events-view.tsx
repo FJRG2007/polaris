@@ -43,7 +43,8 @@ import {
     Select,
     Skeleton,
     cn,
-    DateInput
+    DateInput,
+    removingRow
 } from "@polaris/ui";
 import { hostUi } from "@polaris/app-host/client";
 
@@ -141,6 +142,8 @@ export function EventsView({
     const [shapes, setShapes] = useState<Record<string, number>>({});
     const [clearing, setClearing] = useState(false);
     const [loadingMore, setLoadingMore] = useState(false);
+    /** A bulk delete is at work: the feed dims and says so until it is read back. */
+    const [emptying, setEmptying] = useState(false);
     const [done, setDone] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -239,6 +242,7 @@ export function EventsView({
 
     const clearShown = async () => {
         setClearing(false);
+        setEmptying(true);
         const result = await runAction(
             () =>
                 actions.clearEventsAction({
@@ -254,6 +258,7 @@ export function EventsView({
         );
         if (result?.error) {
             setError(result.error);
+            setEmptying(false);
             return;
         }
         // Read back rather than blanking the list. The delete works through
@@ -272,6 +277,7 @@ export function EventsView({
         if (again.error) setError(again.error);
         setEvents(again.events ?? []);
         setDone(false);
+        setEmptying(false);
     };
 
     const acknowledge = async (event: EventView) => {
@@ -486,9 +492,14 @@ export function EventsView({
                     </Button>
                 ) : null}
                 {canControl && (events?.length ?? 0) > 0 ? (
-                    <Button variant="ghost" size="sm" onClick={() => setClearing(true)}>
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={emptying}
+                        onClick={() => setClearing(true)}
+                    >
                         <Trash2 className="size-4 shrink-0" />
-                        {t("events.deleteThese")}
+                        {emptying ? t("events.deleting") : t("events.deleteThese")}
                     </Button>
                 ) : null}
             </div>
@@ -510,7 +521,13 @@ export function EventsView({
                 />
             ) : (
                 <>
-                    <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    <ul
+                        inert={emptying || undefined}
+                        className={cn(
+                            "grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3",
+                            emptying && removingRow
+                        )}
+                    >
                         {events.map((event) => (
                             <li
                                 key={event.id}

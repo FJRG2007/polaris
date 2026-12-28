@@ -10,6 +10,8 @@
  * event appears here without a reload.
  */
 
+import { useOptimisticRemove } from "@polaris/ui";
+import type { OptimisticRemoval } from "@polaris/ui";
 import * as ui from "@polaris/ui";
 import * as actions from "./events-actions";
 import { EventEditor } from "./event-editor";
@@ -966,6 +968,31 @@ export function MinecraftEvents({
         });
     }
 
+    const owed = useOptimisticRemove(view?.pending ?? [], (one) => one.id);
+    const stashes = useOptimisticRemove(view?.stashFailures ?? [], (one) => one.id);
+    const arenas = useOptimisticRemove(view?.arenaRemains ?? [], (one) => one.id);
+
+    /** A dismissed row leaves at once; a refusal brings it back with the reason. */
+    function drop<T>(
+        list: OptimisticRemoval<T>,
+        id: string,
+        action: () => Promise<{ view?: EventsView; error?: string }>,
+        failure: string
+    ): void {
+        void list.remove(
+            id,
+            () =>
+                action().then((answer) =>
+                    answer.view ? answer : { error: answer.error ?? failure }
+                ),
+            {
+                failure,
+                onRefused: setError,
+                onRemoved: (answer) => accept((answer as { view: EventsView }).view, false)
+            }
+        );
+    }
+
     async function forget(id: string, player: string): Promise<void> {
         const sure = await confirm({
             title: t("events.forgetPrizeTitle", { name: player }),
@@ -973,11 +1000,8 @@ export function MinecraftEvents({
             confirmLabel: t("events.forgetIt")
         });
         if (!sure) return;
-        startTransition(async () => {
-            const answer = await actions.forgetPrizeAction({ installedAppId, pendingId: id });
-            if (answer.view) accept(answer.view, false);
-            else setError(answer.error ?? t("events.errors.forgetPrize"));
-        });
+        drop(owed, id, () => actions.forgetPrizeAction({ installedAppId, pendingId: id }),
+            t("events.errors.forgetPrize"));
     }
 
     function giveBackStash(id: string, player: string): void {
@@ -1003,11 +1027,8 @@ export function MinecraftEvents({
             confirmLabel: t("events.dismissIt")
         });
         if (!sure) return;
-        startTransition(async () => {
-            const answer = await actions.dismissStashAction({ installedAppId, id });
-            if (answer.view) accept(answer.view, false);
-            else setError(answer.error ?? t("events.errors.stashDismiss"));
-        });
+        drop(stashes, id, () => actions.dismissStashAction({ installedAppId, id }),
+            t("events.errors.stashDismiss"));
     }
 
     function retryArena(id: string): void {
@@ -1032,11 +1053,8 @@ export function MinecraftEvents({
             confirmLabel: t("events.dismissIt")
         });
         if (!sure) return;
-        startTransition(async () => {
-            const answer = await actions.dismissArenaAction({ installedAppId, id });
-            if (answer.view) accept(answer.view, false);
-            else setError(answer.error ?? t("events.errors.arenaDismiss"));
-        });
+        drop(arenas, id, () => actions.dismissArenaAction({ installedAppId, id }),
+            t("events.errors.arenaDismiss"));
     }
 
     const settings = draft?.settings;
@@ -2048,7 +2066,7 @@ export function MinecraftEvents({
             )}
 
             {/* Prizes still owed. */}
-            {view && view.pending.length > 0 && (
+            {view && owed.items.length > 0 && (
                 <ui.Card>
                     <ui.CardBody className="flex flex-col gap-2">
                         <div>
@@ -2058,7 +2076,7 @@ export function MinecraftEvents({
                             </p>
                         </div>
                         <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
-                            {view.pending.map((one) => (
+                            {owed.items.map((one) => (
                                 <li
                                     key={one.id}
                                     className="flex items-center gap-3 px-3 py-2 text-sm"
@@ -2088,7 +2106,7 @@ export function MinecraftEvents({
             )}
 
             {/* Players' own things an event could not give back whole. */}
-            {view && (view.stashFailures ?? []).length > 0 && (
+            {view && stashes.items.length > 0 && (
                 <ui.Card>
                     <ui.CardBody className="flex flex-col gap-2">
                         <div>
@@ -2098,7 +2116,7 @@ export function MinecraftEvents({
                             </p>
                         </div>
                         <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
-                            {(view.stashFailures ?? []).map((one) => {
+                            {stashes.items.map((one) => {
                                 const barrel = one.barrels[0];
                                 const where =
                                     one.missing === 0
@@ -2166,7 +2184,7 @@ export function MinecraftEvents({
             )}
 
             {/* Arenas whose box still held blocks after a few goes at taking them down. */}
-            {view && (view.arenaRemains ?? []).length > 0 && (
+            {view && arenas.items.length > 0 && (
                 <ui.Card>
                     <ui.CardBody className="flex flex-col gap-2">
                         <div>
@@ -2176,7 +2194,7 @@ export function MinecraftEvents({
                             </p>
                         </div>
                         <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
-                            {(view.arenaRemains ?? []).map((one) => {
+                            {arenas.items.map((one) => {
                                 const where = t("events.arenaBox", {
                                     x1: one.box.x1,
                                     y1: one.box.y1,
