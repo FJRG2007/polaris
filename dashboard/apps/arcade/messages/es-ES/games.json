@@ -74,7 +74,12 @@
         "stayHint": "Para salir, pulsa Desconectar.",
         "sprint": "Correr",
         "weapon": "Arma",
-        "look": "Mirar"
+        "look": "Mirar",
+        "taken": "Este juego se controla ahora desde otra página o teléfono.",
+        "reconnecting": "Reconectando...",
+        "waitingGame": "Esperando al juego",
+        "stopTv": "Quitar TV",
+        "stopFailed": "No se pudo quitar el juego."
     },
     "loadingInCall": "Cargando...",
     "together": "Jugar con otros",

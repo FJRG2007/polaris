@@ -96,3 +96,16 @@ other) comes from `Gamepad.id` and picks the button labels and which button
 confirms. Players remap at `/games/controllers`; the result is saved to their
 account (`/api/arcade/controllers`), cached in the browser, and sent to a game's
 page with `polaris-game:setup`.
+
+## Phone pads and a TV
+
+A game asks for a code with `polaris-game:pad-open` and says
+`polaris-game:pad-ready` once it listens, so a phone that paired while it loaded
+is told to it again. A pad is one session: a page that reloads, a TV show that
+asks again and the phone that holds it all come back to the same pad.
+
+A game opened on a television has `?screen=tv` in its address. New York then
+starts on Low, draws at most 1280 pixels wide and plays with the TV's remote
+(`engine/tv-remote.js`): the d-pad moves, OK is the pad's A, Back opens the menu
+and holding Back leaves (the TV app sends a page a `GoBack` key and leaves when
+nothing takes it).

@@ -88,8 +88,9 @@ class StartScreen {
     onLocaleChange?.(() => this.refresh());
     rooms?.onChange?.(() => this.refresh());
     // The phone that takes the pad while its page is open is the one to play with: no second step
+    // On a television there is nothing to choose once a phone is in, whichever page is up
     this.phone?.onChange(() => {
-      if (this.isOpen && this.view === 'phone' && this.phone.connected) this.choose('phone');
+      if (this.isOpen && this.phone.connected && (this.view === 'phone' || this.firstView?.() === 'phone')) this.choose('phone');
       else this.refresh();
     });
   }
@@ -117,6 +118,19 @@ class StartScreen {
     if (this.firstView?.() === 'phone' && this.phoneOpen) this.show('phone');
     else this.focusFirst();
     this.onOpenChange(true);
+  }
+
+  /**
+   * The screen as the game starts: on a television a phone already paired plays at once, with nothing shown, since
+   * asking again would draw the pairing code over a pairing that stands.
+   */
+  openAtStart() {
+    if (this.firstView?.() === 'phone' && this.phone?.connected) {
+      this.onChoose('phone');
+      this.onOpenChange(false);
+      return;
+    }
+    this.open();
   }
 
   choose(choice) {

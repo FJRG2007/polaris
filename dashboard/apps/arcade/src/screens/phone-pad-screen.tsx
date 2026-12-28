@@ -21,6 +21,7 @@ import {
     type PadControls
 } from "./phone-pad-input";
 import { offerLink } from "./phone-pad-link";
+import { reconnectDelay, rememberedPad, rememberPad } from "./phone-pad-session";
 import {
     useCallback,
     useEffect,
@@ -29,14 +30,14 @@ import {
     type PointerEvent as ReactPointerEvent
 } from "react";
 
-type Claimed = { id: string; token: string };
+type Claimed = { id: string; token: string; canStop?: boolean };
 /** A game open on the reader's own account, waiting for a phone. */
 type Waiting = { id: string; openedAt: number; game?: string; device?: string };
 
 /** How often the list of the reader's waiting games is asked again, so a game
  *  opened on another screen turns up without a reload. */
 export const WAITING_POLL_MS = 2000;
-type Problem = "notFound" | "tooMany" | "failed" | "closed" | "lost" | null;
+type Problem = "notFound" | "tooMany" | "failed" | "closed" | "lost" | "taken" | null;
 
 /** The face buttons in the standard layout, laid out as a pad's diamond. */
 const FACE = [
@@ -67,6 +68,8 @@ export function PhonePadScreen() {
     const [busy, setBusy] = useState(false);
     const [problem, setProblem] = useState<Problem>(null);
     const [claimed, setClaimed] = useState<Claimed | null>(null);
+    // The pad being taken back after its connection dropped, and how many tries so far
+    const [reconnecting, setReconnecting] = useState<{ id: string; attempt: number } | null>(null);
 
     const claim = useCallback(async (by: { code: string } | { id: string }) => {
         // Full screen from the tap itself: no browser bar to swipe away by accident
@@ -79,8 +82,14 @@ export function PhonePadScreen() {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(by)
             });
-            if (response.ok) setClaimed((await response.json()) as Claimed);
-            else
+            if (response.ok) {
+                const got = (await response.json()) as Claimed;
+                rememberPad(got.id);
+                // The code is spent: a reload comes back by the pad, not by the address
+                if (window.location.search)
+                    window.history.replaceState(window.history.state, "", window.location.pathname);
+                setClaimed(got);
+            } else
                 setProblem(
                     response.status === 404
                         ? "notFound"
@@ -95,6 +104,47 @@ export function PhonePadScreen() {
         }
     }, []);
 
+    useEffect(() => {
+        if (!reconnecting) return;
+        const { id, attempt } = reconnecting;
+        const wait = reconnectDelay(attempt);
+        if (wait === null) {
+            rememberPad(null);
+            setReconnecting(null);
+            setProblem("lost");
+            return;
+        }
+        let live = true;
+        const timer = window.setTimeout(() => {
+            void fetch("/api/arcade/pad/claim", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ id })
+            })
+                .then(async (response) => {
+                    if (response.ok) {
+                        const got = (await response.json()) as Claimed;
+                        if (!live) return;
+                        setClaimed(got);
+                        setReconnecting(null);
+                    } else if (response.status === 404) {
+                        if (!live) return;
+                        // The pad is gone: the game was closed
+                        rememberPad(null);
+                        setReconnecting(null);
+                        setProblem("closed");
+                    } else throw new Error("claim failed");
+                })
+                .catch(() => {
+                    if (live) setReconnecting({ id, attempt: attempt + 1 });
+                });
+        }, wait);
+        return () => {
+            live = false;
+            window.clearTimeout(timer);
+        };
+    }, [reconnecting]);
+
     // The QR's link carries the code; otherwise the games waiting on this account are offered
     useEffect(() => {
         const fromLink = new URLSearchParams(window.location.search).get("code")?.trim() ?? "";
@@ -103,6 +153,9 @@ export function PhonePadScreen() {
             void claim({ code: fromLink });
             return;
         }
+        // A reload of this tab takes back the pad it held
+        const held = rememberedPad();
+        if (held) setReconnecting({ id: held, attempt: 0 });
         let live = true;
         const read = () => {
             if (document.hidden) return;
@@ -133,9 +186,33 @@ export function PhonePadScreen() {
                 pad={claimed}
                 onEnd={(why) => {
                     setClaimed(null);
+                    if (why === "lost") {
+                        setProblem(null);
+                        setReconnecting({ id: claimed.id, attempt: 0 });
+                        return;
+                    }
+                    rememberPad(null);
                     setProblem(why);
                 }}
             />
+        );
+
+    if (reconnecting)
+        return (
+            <div className="mx-auto flex w-full max-w-sm min-w-0 flex-col items-center gap-4 px-4 py-10 text-center">
+                <p role="status" className="text-sm">
+                    {t("pad.reconnecting")}
+                </p>
+                <Button
+                    variant="outline"
+                    onClick={() => {
+                        rememberPad(null);
+                        setReconnecting(null);
+                    }}
+                >
+                    {t("pad.disconnect")}
+                </Button>
+            </div>
         );
 
     const digits = code.replace(/\D/g, "").slice(0, 6);
@@ -229,6 +306,9 @@ function PadController({ pad, onEnd }: { pad: Claimed; onEnd: (why: Problem) => 
     });
     const [tilt, setTilt] = useState(false);
     const [note, setNote] = useState<string | null>(null);
+    // Whether the game's page is listening, so a press is not sent into nothing unseen
+    const [listening, setListening] = useState(true);
+    const [stopFailed, setStopFailed] = useState(false);
     const send = useRef<() => void>(() => {});
     const ended = useRef(false);
     const end = useRef(onEnd);
@@ -266,9 +346,9 @@ function PadController({ pad, onEnd }: { pad: Claimed; onEnd: (why: Problem) => 
                 body: JSON.stringify({ token: pad.token, frame: padFrame(controls.current) })
             })
                 .then((response) => {
-                    if (response.status === 404 && !ended.current) {
+                    if ((response.status === 404 || response.status === 409) && !ended.current) {
                         ended.current = true;
-                        end.current("closed");
+                        end.current(response.status === 409 ? "taken" : "lost");
                     }
                 })
                 .catch(() => {})
@@ -287,6 +367,7 @@ function PadController({ pad, onEnd }: { pad: Claimed; onEnd: (why: Problem) => 
                 kind?: string;
                 sdp?: string;
                 rumble?: { strong: number; duration: number };
+                listening?: boolean;
             } = {};
             try {
                 data = JSON.parse(message.data);
@@ -297,9 +378,10 @@ function PadController({ pad, onEnd }: { pad: Claimed; onEnd: (why: Problem) => 
                 navigator.vibrate(Math.round(Math.min(2000, data.rumble.duration)));
             else if (data.kind === "answer" && typeof data.sdp === "string")
                 void link?.accept(data.sdp).catch(() => {});
-            else if (data.kind === "closed" && !ended.current) {
+            else if (data.kind === "game") setListening(data.listening === true);
+            else if ((data.kind === "closed" || data.kind === "taken") && !ended.current) {
                 ended.current = true;
-                end.current("closed");
+                end.current(data.kind);
             }
         };
         // Offered once the stream is open, so the answer has somewhere to arrive
@@ -428,7 +510,7 @@ function PadController({ pad, onEnd }: { pad: Claimed; onEnd: (why: Problem) => 
             <div className="flex min-w-0 shrink-0 items-center gap-2 pr-[env(safe-area-inset-right)]">
                 <span className="size-2 shrink-0 rounded-full bg-emerald-500" aria-hidden />
                 <span className="min-w-0 flex-1 truncate text-sm font-medium">
-                    {t("pad.connected")}
+                    {t(listening ? "pad.connected" : "pad.waitingGame")}
                 </span>
                 <label className="flex min-w-0 shrink items-center gap-2 text-sm">
                     <Switch
@@ -438,10 +520,34 @@ function PadController({ pad, onEnd }: { pad: Claimed; onEnd: (why: Problem) => 
                     />
                     <span className="truncate">{t("pad.tilt")}</span>
                 </label>
+                {pad.canStop && (
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        className="shrink-0"
+                        onClick={() => {
+                            setStopFailed(false);
+                            void fetch(`/api/arcade/pad/${pad.id}/phone`, {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({ token: pad.token, stop: true })
+                            })
+                                .then((response) => setStopFailed(!response.ok))
+                                .catch(() => setStopFailed(true));
+                        }}
+                    >
+                        {t("pad.stopTv")}
+                    </Button>
+                )}
                 <Button size="sm" variant="ghost" onClick={() => end.current(null)}>
                     {t("pad.disconnect")}
                 </Button>
             </div>
+            {stopFailed && (
+                <p role="alert" className="shrink-0 truncate text-xs text-danger">
+                    {t("pad.stopFailed")}
+                </p>
+            )}
             {note && (
                 <p
                     role="status"

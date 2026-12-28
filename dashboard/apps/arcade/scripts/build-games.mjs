@@ -163,11 +163,11 @@ async function buildNewYork() {
             throw new Error(`index.html lost ${placeholder}`);
     }
     const page = template
-        .replace('./GAME_FILE"', `./${game}"`)
-        .replace('./STYLE_FILE"', `./${style}"`)
-        .replace('./GEO_FILE"', `./${geo}" data-bytes="${geoBytes.length}"`)
-        .replace('./BUILDINGS_FILE"', `./${bundledData.BUILDINGS_FILE}"`)
-        .replace('./TREES_FILE"', `./${bundledData.TREES_FILE}"`);
+        .replaceAll('./GAME_FILE"', `./${game}"`)
+        .replaceAll('./STYLE_FILE"', `./${style}"`)
+        .replaceAll('./GEO_FILE"', `./${geo}" data-bytes="${geoBytes.length}"`)
+        .replaceAll('./BUILDINGS_FILE"', `./${bundledData.BUILDINGS_FILE}"`)
+        .replaceAll('./TREES_FILE"', `./${bundledData.TREES_FILE}"`);
     write("index.html", page);
 
     for (const [name, bytes] of files) {
