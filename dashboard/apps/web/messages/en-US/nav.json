@@ -575,6 +575,12 @@
         "newYear": "New Year",
         "lunarNewYear": "Lunar New Year"
     },
+    "newYear": {
+        "countdown": "{year} is almost here",
+        "greeting": "Happy New Year {year}!",
+        "message": "Here is to a great {year}.",
+        "dismiss": "Close"
+    },
     "seasonPreview": {
         "bar": "Previewing {season} - only you see this",
         "stop": "Stop",
