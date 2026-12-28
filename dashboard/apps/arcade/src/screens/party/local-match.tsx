@@ -11,12 +11,10 @@ import { Button } from "@polaris/ui";
 import * as ai from "../../lib/party/ai";
 import { MatchBoard } from "./match-view";
 import * as engine from "../../lib/party/engine";
-import { randomFleet, seaReport } from "../../lib/party/rules/sea";
+import { seaReport } from "../../lib/party/rules/sea";
+import { THINK_MS, computerAction } from "../../lib/party/computer";
 import { useCallback, useEffect, useState } from "react";
 import type { Action, PartyKind, Quiz } from "../../lib/party/schema";
-
-/** How long the computer seems to think. */
-const THINK_MS = 700;
 
 /** What the last shot did, told while the device changes hands. */
 function lastShot(match: engine.Match): "hit" | "miss" | "sunk" | null {
@@ -56,20 +54,6 @@ function seatDue(match: engine.Match, computer: boolean): number {
     return match.turn;
 }
 
-/** The computer's next action, or null when nothing waits on it. */
-function computerAction(match: engine.Match, level: ai.Level): Action | null {
-    if (match.phase === "placing")
-        return match.fleets[1] ? null : { type: "place", ships: randomFleet() };
-    if (match.phase !== "playing" || match.turn !== 1) return null;
-    if (match.kind !== "sea") {
-        const move = ai.gridMove(match.board, engine.shapeOf(match.kind), 1, level);
-        return { type: "move", move };
-    }
-    // From what its own shots have shown, never from where the ships are
-    const seen = engine.viewFor(match, { host: false, playerId: "1" }, 0).sides![0];
-    return { type: "shoot", cell: ai.seaShot(seen.shots, seen.sunk, level) };
-}
-
 export function LocalMatch(options: LocalOptions) {
     const t = useArcadeT();
     const [match, setMatch] = useState(() => begin(options));
@@ -97,7 +81,7 @@ export function LocalMatch(options: LocalOptions) {
 
     useEffect(() => {
         if (options.level === undefined) return;
-        const action = computerAction(match, options.level);
+        const action = computerAction(match, 1, options.level);
         if (!action) return;
         const timer = setTimeout(() => {
             setMatch(

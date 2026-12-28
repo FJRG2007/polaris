@@ -2,11 +2,10 @@
 
 /**
  * Small pieces every section of the Network filter shares: rules and resolvers edited
- * one per line, and how a service or a list group is named on screen.
+ * one per line.
  */
 
 import { Textarea } from "@polaris/ui";
-import * as dns from "@/lib/dns-blocker/settings";
 
 /** One rule or resolver per line, blank lines ignored. */
 export function lines(text: string): string[] {
@@ -19,11 +18,6 @@ export function lines(text: string): string[] {
 /** The lines `normalize` refuses, for saying which ones are wrong. */
 export function rejected(text: string, normalize: (line: string) => string | null): string[] {
     return lines(text).filter((line) => normalize(line) === null);
-}
-
-/** A service's name by id, or the id when it is no longer offered. */
-export function serviceName(id: string): string {
-    return dns.DNS_SERVICES.find((service) => service.id === id)?.name ?? id;
 }
 
 /** The zone this browser is in, which a first schedule is written in. */

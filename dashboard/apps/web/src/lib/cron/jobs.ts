@@ -110,7 +110,7 @@ import { watchDisks } from "@/lib/deploy/disk-watch";
 import { watchDiskHealth } from "@/lib/disk-health/service";
 import { ensureOwnProtection } from "@/lib/backups/own-protection";
 import { runCutoverPass } from "@/lib/deploy/dns-cutover-service";
-import { reapplyAfterClockChange } from "@/lib/dns-blocker/service";
+import { reapplyAfterClockChange, refreshServiceCategories } from "@/lib/dns-blocker/service";
 import { followQueryLog, rollUpHistory } from "@/lib/dns-blocker/insights";
 import { runReputationPass } from "@/lib/dns-blocker/reputation-service";
 import { sweepExpired as sweepExpiredSignins } from "@/lib/agents/signin-runtime";
@@ -383,6 +383,15 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // Unleased: what it reads is held by each process for its own screens.
         leaseMs: null,
         run: () => followQueryLog()
+    },
+    {
+        key: "dns-blocker-services",
+        // Daily: a service added to a group blocked whole is blocked within a
+        // day. A pass with no group blocked reads one row.
+        everyMs: 24 * HOUR,
+        // Longer than the gap between passes, as every lease here is.
+        leaseMs: 25 * HOUR,
+        run: () => refreshServiceCategories()
     },
     {
         key: "dns-blocker-reputation",

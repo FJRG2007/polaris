@@ -7,9 +7,9 @@ import * as marks from "@/components/service-marks";
 
 /**
  * Each blockable service's own mark, beside its name wherever the Network filter
- * offers it. ChatGPT is OpenAI's and draws OpenAI's. A service whose official mark
- * could not be sourced (LinkedIn, Disney+, Prime Video, Xbox, Nintendo) draws the
- * plain globe rather than a look-alike.
+ * offers it. ChatGPT is OpenAI's and draws OpenAI's. A service with no mark here
+ * draws the icon the public services registry gives it, and the plain globe when
+ * it has none.
  */
 const MARKS: Readonly<Record<string, ComponentType<SVGProps<SVGSVGElement>>>> = {
     facebook: marks.FacebookMark,
@@ -41,7 +41,17 @@ const MARKS: Readonly<Record<string, ComponentType<SVGProps<SVGSVGElement>>>> = 
     cloudflare: brand.CloudflareMark
 };
 
-export function DnsServiceMark({ id, className = "size-4" }: { id: string; className?: string }) {
+export function DnsServiceMark({
+    id,
+    icon = "",
+    className = "size-4"
+}: {
+    id: string;
+    /** The registry's SVG. Downloaded, so only ever drawn through a data:
+     *  address, where nothing in it runs or loads. */
+    icon?: string;
+    className?: string;
+}) {
     // Minecraft's mark is the vendor's raster file, as everywhere else it is drawn.
     if (id === "minecraft")
         return (
@@ -52,9 +62,17 @@ export function DnsServiceMark({ id, className = "size-4" }: { id: string; class
             />
         );
     const Mark = MARKS[id];
-    return Mark ? (
-        <Mark className={className} />
-    ) : (
-        <Globe className={cn(className, "text-muted-foreground")} />
+    if (Mark) return <Mark className={cn("shrink-0", className)} />;
+    if (!icon) return <Globe className={cn("shrink-0 text-muted-foreground", className)} />;
+    // The registry's icons are single ink: a mask filled with the text color
+    // reads on every theme.
+    const mask = `url("data:image/svg+xml,${encodeURIComponent(icon)}") center / contain no-repeat`;
+    return (
+        <span
+            aria-hidden="true"
+            data-registry-icon=""
+            style={{ mask, WebkitMask: mask }}
+            className={cn("inline-block shrink-0 bg-current", className)}
+        />
     );
 }

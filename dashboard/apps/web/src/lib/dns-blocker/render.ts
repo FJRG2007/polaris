@@ -13,7 +13,7 @@
 import { engineRule } from "./rules";
 import { DOT_PORT, type EngineTls } from "./dot";
 import { QUERY_LOG_DIR } from "./query-log";
-import { engineSchedules } from "./schedules";
+import { engineSchedules, neverBlocking } from "./schedules";
 import { safeSearchAliases } from "./safe-search";
 import { reputationList, reputationListPath } from "./reputation";
 import {
@@ -22,9 +22,12 @@ import {
     DNS_LIST_SOURCES,
     DNS_UPSTREAM_PRESETS,
     dnsReputationOn,
+    dnsServiceCategoriesInUse,
+    dnsServiceCategoryList,
     dnsServiceList,
     dnsServicesInUse,
     type DnsCategory,
+    type DnsSchedule,
     type DnsSettings
 } from "./settings";
 
@@ -47,6 +50,40 @@ export function ruleFiles(settings: Pick<DnsSettings, "allow" | "deny">): Map<st
         [RULES_ALLOW_PATH, file(settings.allow)],
         [RULES_DENY_PATH, file(settings.deny)]
     ]);
+}
+
+/** The blocked services' names that travel as files: every group blocked whole,
+ *  and each service when together they are too large for the configuration. */
+export function serviceFiles(settings: DnsSettings): Map<string, string> {
+    const files = new Map<string, string>();
+    const names = (list: readonly string[]) => inline(["# Polaris: blocked services", ...list]);
+    for (const category of dnsServiceCategoriesInUse(settings))
+        files.set(categoryPath(category), names(settings.serviceCategoryDomains[category] ?? []));
+    if (servicesInFiles(settings))
+        for (const id of dnsServicesInUse(settings))
+            files.set(servicePath(id), names(settings.serviceDomains[id] ?? []));
+    return files;
+}
+
+/** How much of the configuration's one environment value the services' names
+ *  may take before they are written as files on the engine's volume instead. */
+const INLINE_SERVICES_MAX = 24_000;
+
+const categoryPath = (category: string) => `${QUERY_LOG_DIR}/services-${category}.txt`;
+const servicePath = (id: string) => `${QUERY_LOG_DIR}/service-${id}.txt`;
+
+/** Whether the services' names are too many to travel inside the configuration,
+ *  counting the copies device groups with hours of their own need. */
+function servicesInFiles(settings: DnsSettings): boolean {
+    let size = 0;
+    for (const id of dnsServicesInUse(settings)) {
+        const list = dnsServiceList(id);
+        const copies = settings.clientGroups.filter((group) =>
+            group.schedules?.some((item) => item.lists.includes(list))
+        ).length;
+        size += (settings.serviceDomains[id]?.join("\n").length ?? 0) * (1 + copies);
+    }
+    return size > INLINE_SERVICES_MAX;
 }
 
 /** The group holding the operator's own blocked names. */
@@ -95,12 +132,20 @@ export function blockyConfig(
     for (const list of settings.customLists) add(list.category, list.url);
     // One list per service some device blocks, so a group or a schedule can
     // name it; a service whose names were never downloaded has none.
+    const inFiles = servicesInFiles(settings);
     for (const id of dnsServicesInUse(settings)) {
         const names = settings.serviceDomains[id] ?? [];
-        if (names.length > 0) denylists[dnsServiceList(id)] = [inline(names)];
+        if (names.length > 0)
+            denylists[dnsServiceList(id)] = [inFiles ? servicePath(id) : inline(names)];
     }
-    const servicesOf = (ids: readonly string[]) =>
-        ids.map(dnsServiceList).filter((list) => denylists[list]);
+    // A whole registry group is a file, so a service it gains later is blocked
+    // by writing the file again and never by deploying the server again.
+    for (const category of dnsServiceCategoriesInUse(settings))
+        denylists[dnsServiceCategoryList(category)] = [categoryPath(category)];
+    const servicesOf = (ids: readonly string[], categories: readonly string[] = []) =>
+        [...ids.map(dnsServiceList), ...categories.map(dnsServiceCategoryList)].filter(
+            (list) => denylists[list]
+        );
     // The check name stays inline, so the status check answers even before
     // the rules' file is written; the rules themselves are a file Polaris
     // writes, so editing one is a reload rather than a redeploy.
@@ -113,27 +158,43 @@ export function blockyConfig(
         return reputationList(category);
     });
 
+    // Allowed hours that cover the whole week leave a list blocking nobody.
+    const never = neverBlocking(settings.schedules);
     const groups = [
         ...DNS_CATEGORIES.filter((category) => denylists[category]),
-        ...servicesOf(settings.services),
+        ...servicesOf(settings.services, settings.serviceCategories),
         ...reputation,
         OWN_GROUP
-    ];
+    ].filter((list) => !never.has(list));
     const clientGroupsBlock: Record<string, string[]> = { default: groups };
+    const hours: DnsSchedule[] = [...settings.schedules];
     // A device in a group blocks that group's categories (of the ones that
     // have a list) and the operator's own names, which hold the check name.
     // A device named by two groups takes the first.
-    for (const group of settings.clientGroups) {
+    settings.clientGroups.forEach((group, index) => {
+        const own = new Set((group.schedules ?? []).flatMap((item) => item.lists));
+        const open = neverBlocking(group.schedules ?? []);
+        // The engine's hours belong to a list, so a list with hours of this
+        // group's own is a copy of it, under the group's number.
+        const copy = (list: string) => `${list}--${index + 1}`;
         const blocks = [
             ...DNS_CATEGORIES.filter(
                 (category) => denylists[category] && group.categories.includes(category)
             ),
-            ...servicesOf(group.services ?? []),
+            ...servicesOf(group.services ?? [], group.serviceCategories),
             ...reputation,
             OWN_GROUP
-        ];
+        ].flatMap((list) => {
+            if (list === OWN_GROUP || reputation.includes(list)) return [list];
+            if (!own.has(list)) return never.has(list) ? [] : [list];
+            if (open.has(list)) return [];
+            denylists[copy(list)] = denylists[list]!;
+            return [copy(list)];
+        });
+        for (const item of group.schedules ?? [])
+            hours.push({ ...item, lists: item.lists.map(copy) });
         for (const client of group.clients) clientGroupsBlock[client] ??= blocks;
-    }
+    });
     // The engine checks a name against the allow lists of every group a client
     // blocks with before any deny list, so one copy, in the group that always
     // has a deny list, covers them all.
@@ -143,7 +204,7 @@ export function blockyConfig(
 
     // Never the operator's own group: it holds the name the status check asks for.
     const scheduled = engineSchedules(
-        settings.schedules,
+        hours,
         settings.timeZone,
         new Set(
             Object.keys(denylists).filter(

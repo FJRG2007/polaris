@@ -415,7 +415,7 @@ describe("DnsBlockerView schedules", () => {
         expect(add).toHaveProperty("disabled", true);
         fireEvent.change(section.getByLabelText("Until"), { target: { value: "07:00" } });
         fireEvent.click(add);
-        expect(section.getByText("Mon, 21:00 - 07:00")).toBeTruthy();
+        expect(section.getByText("Block during: Mon, 21:00 - 07:00")).toBeTruthy();
         expect(screen.getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(false);
     });
 
@@ -447,10 +447,26 @@ describe("DnsBlockerView blocked services", () => {
         mount(DnsListsSection, { ...dns.DEFAULT_DNS_SETTINGS, sources: [] });
         await waitFor(() => expect(document.querySelector("[aria-busy='true']")).toBeNull());
         expect(screen.getByText("Turn on a list above to schedule it.")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: /^Video and music/ }));
         fireEvent.click(screen.getByRole("switch", { name: "YouTube" }));
         expect(screen.getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(false);
         const section = within(screen.getByText("Schedules").closest("div")!.parentElement!);
         expect(section.getByRole("switch", { name: "YouTube" })).toBeTruthy();
+    });
+
+    it("blocks a whole group, found by searching, and offers it to schedules", async () => {
+        standing("off");
+        mount(DnsListsSection, { ...dns.DEFAULT_DNS_SETTINGS, sources: [] });
+        await waitFor(() => expect(document.querySelector("[aria-busy='true']")).toBeNull());
+        fireEvent.change(screen.getByLabelText("Search services"), {
+            target: { value: "roblox" }
+        });
+        expect(screen.queryByRole("switch", { name: "YouTube" })).toBeNull();
+        fireEvent.click(screen.getByRole("switch", { name: "Block all of Games" }));
+        expect(screen.getByRole("switch", { name: "Roblox" })).toHaveProperty("disabled", true);
+        const section = within(screen.getByText("Schedules").closest("div")!.parentElement!);
+        expect(section.getByRole("switch", { name: "All: Games" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(false);
     });
 });
 
@@ -468,7 +484,7 @@ describe("DnsBlockerView unchanged settings", () => {
         mount(DnsListsSection, initial);
         await waitFor(() => expect(document.querySelector("[aria-busy='true']")).toBeNull());
         expect(screen.getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(true);
-        expect(screen.getByText("Mon, 21:00 - 07:00")).toBeTruthy();
+        expect(screen.getByText("Block during: Mon, 21:00 - 07:00")).toBeTruthy();
     });
 });
 
@@ -509,9 +525,32 @@ describe("Network filter sections", () => {
             </>
         ));
         await waitFor(() => expect(document.querySelector("[aria-busy='true']")).toBeNull());
+        fireEvent.click(screen.getByRole("button", { name: /^Video and music/ }));
         fireEvent.click(screen.getByRole("switch", { name: "YouTube" }));
         const saves = screen.getAllByRole("button", { name: "Save" });
         expect(saves).toHaveLength(2);
         for (const save of saves) expect(save.hasAttribute("disabled")).toBe(false);
+    });
+});
+
+describe("DnsBlockerView device groups", () => {
+    it("adds a group whose devices get hours of their own", async () => {
+        standing("off");
+        mount(DnsDevicesSection, { ...dns.DEFAULT_DNS_SETTINGS, sources: ["hagezi-social"] });
+        await waitFor(() => expect(document.querySelector("[aria-busy='true']")).toBeNull());
+        fireEvent.click(screen.getByRole("button", { name: "Add group" }));
+        const dialog = within(screen.getByRole("dialog"));
+        fireEvent.change(dialog.getByLabelText("Group name"), { target: { value: "Office" } });
+        fireEvent.change(dialog.getByLabelText(/^Devices:/), { target: { value: "10.0.0.9" } });
+        fireEvent.click(dialog.getAllByRole("switch", { name: "Social" })[0]!);
+        // The second switch of that name is the one in the hours.
+        fireEvent.click(dialog.getAllByRole("switch", { name: "Social" })[1]!);
+        fireEvent.click(dialog.getByRole("button", { name: "Mon" }));
+        fireEvent.click(dialog.getByRole("button", { name: "Add schedule" }));
+        const submit = dialog.getAllByRole("button", { name: "Add group" }).at(-1)!;
+        fireEvent.click(submit);
+        expect(screen.getByText("Own schedules: 1")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Edit Office" }));
+        expect(screen.getByRole("dialog")).toBeTruthy();
     });
 });

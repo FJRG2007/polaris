@@ -225,7 +225,8 @@
             "limited": "Demasiados intentos. Espera un minuto.",
             "refused": "Eso no se puede hacer ahora.",
             "failed": "No ha funcionado. Inténtalo de nuevo."
-        }
+        },
+        "addComputer": "Añadir máquina"
     },
     "controllers": {
         "title": "Mandos",
@@ -271,6 +272,16 @@
             "down": "Botón inferior",
             "left": "Botón izquierdo",
             "right": "Botón derecho"
+        }
+    },
+    "settings": {
+        "guests": {
+            "title": "Jugadores sin cuenta",
+            "hint": "Si quien solo tiene el enlace o el código puede unirse sin iniciar sesión.",
+            "host": "Decide el anfitrión",
+            "always": "Siempre",
+            "never": "Nunca",
+            "failed": "No se pudo guardar. Inténtalo de nuevo."
         }
     }
 }

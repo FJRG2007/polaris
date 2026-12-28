@@ -163,3 +163,38 @@ describe("rule edits at the same time", () => {
         expect(state.config).toBe(before);
     });
 });
+
+describe("the daily read of the groups blocked whole", () => {
+    const gaming = { ...dns.DEFAULT_DNS_SETTINGS, serviceCategories: ["gaming"] };
+    const stored = { ...gaming, serviceCategoryDomains: { gaming: ["*.a.test"] } };
+    const registry = {
+        blocked_services: [
+            { id: "a", group: "gaming", rules: ["||a.test^"] },
+            { id: "b", group: "gaming", rules: ["||b.test^"] }
+        ]
+    };
+
+    it("blocks a service added to a group by writing its file, with no redeploy", async () => {
+        state.config = JSON.stringify({ dns: stored });
+        state.deployed = encodeBlockyConfig(stored);
+        await expect(service.refreshServiceCategories(async () => registry)).resolves.toEqual({
+            updated: true
+        });
+        expect(calls).toContain("write /logs/services-gaming.txt");
+        expect(deployApplication).not.toHaveBeenCalled();
+        expect((await service.readSettings()).serviceCategoryDomains.gaming).toEqual([
+            "*.a.test",
+            "*.b.test"
+        ]);
+    });
+
+    it("asks nothing when no group is blocked, and keeps the names offline", async () => {
+        const fetch = vi.fn(async () => null as unknown);
+        state.config = JSON.stringify({ dns: dns.DEFAULT_DNS_SETTINGS });
+        await service.refreshServiceCategories(fetch);
+        expect(fetch).not.toHaveBeenCalled();
+        state.config = JSON.stringify({ dns: stored });
+        await expect(service.refreshServiceCategories(fetch)).resolves.toEqual({ updated: false });
+        expect((await service.readSettings()).serviceCategoryDomains.gaming).toEqual(["*.a.test"]);
+    });
+});

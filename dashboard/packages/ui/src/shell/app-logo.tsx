@@ -478,11 +478,11 @@ const LOGOS: Readonly<Record<string, LogoDefinition>> = {
     // Analytics: three bars rising on a panel.
     analytics: {
         palette: ["#FDBA74", "#EA580C", "#9A3412"],
-        draw: ({ base, face }) => (
+        draw: ({ base }) => (
             <>
                 <rect x="4" y="4" width="24" height="24" rx="6" fill={base} />
-                <rect x="9" y="16" width="3.4" height="7" rx="1.7" fill={face} />
-                <rect x="14.3" y="12" width="3.4" height="11" rx="1.7" fill={face} />
+                <rect x="9" y="16" width="3.4" height="7" rx="1.7" fill={WHITE} />
+                <rect x="14.3" y="12" width="3.4" height="11" rx="1.7" fill={WHITE} />
                 <rect x="19.6" y="8.5" width="3.4" height="14.5" rx="1.7" fill={WHITE} />
             </>
         )

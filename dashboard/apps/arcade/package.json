@@ -106,7 +106,7 @@
             "chatComponents": [],
             "deepLinks": [],
             "auditTypes": [],
-            "settingsAt": null,
+            "settingsAt": "/games/admin",
             "userSettingsAt": null,
             "apiRoutes": [
                 "/api/arcade"
