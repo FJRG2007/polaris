@@ -107,7 +107,9 @@ function rendererName(renderer) {
 }
 
 /** What Auto picks on this device before it has seen the game run. */
-function deviceQuality(renderer, name = rendererName(renderer)) {
+function deviceQuality(renderer, name = rendererName(renderer), tv = false) {
+  // A television's chip is a phone's from years ago behind a screen four times the size
+  if (tv) return 'low';
   const chip = gpuQuality(name);
   // A software rasterizer is low whatever else the device says
   if (chip === 'low') return 'low';
@@ -124,12 +126,21 @@ function deviceQuality(renderer, name = rendererName(renderer)) {
 }
 
 /** The level to draw at for a setting: Auto takes the device's level, or the lower one an earlier visit settled on. */
-function resolveQuality(setting, renderer) {
+function resolveQuality(setting, renderer, tv = false) {
   if (LEVELS.includes(setting)) return setting;
-  const device = deviceQuality(renderer);
+  const device = deviceQuality(renderer, rendererName(renderer), tv);
   const learned = readStorage(AUTO_KEY);
   if (LEVELS.includes(learned) && LEVELS.indexOf(learned) < LEVELS.indexOf(device)) return learned;
   return device;
+}
+
+/** The widest a television draws: past this the panel scales the picture up itself. */
+const TV_RENDER_WIDTH = 1280;
+
+/** The renderer's pixel ratio for a level's render scale, on a screen `width` CSS pixels wide. */
+function renderScale(scale, density, width, tv = false) {
+  const ratio = scale > 1 ? Math.min(scale, density) : scale;
+  return tv && width > 0 ? Math.min(ratio, TV_RENDER_WIDTH / width) : ratio;
 }
 
 /**
@@ -144,6 +155,6 @@ function learnAutoQuality(level, fps) {
 }
 
 export {
-  LEVELS, PRESETS, SETTINGS, deviceQuality, gpuQuality, learnAutoQuality, lightBudget, readQualitySetting, rendererName,
+  LEVELS, PRESETS, SETTINGS, deviceQuality, gpuQuality, learnAutoQuality, lightBudget, readQualitySetting, renderScale, rendererName,
   resolveQuality, saveQualitySetting, setCastLightShare
 };

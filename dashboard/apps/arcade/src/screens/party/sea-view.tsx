@@ -8,120 +8,64 @@ import { useArcadeT } from "../i18n";
 import { BoardStatus } from "./status";
 import { Button, cn } from "@polaris/ui";
 import type { MatchProps } from "./match-view";
+import { drawn, Placing } from "./sea-placing";
 import * as sea from "../../lib/party/rules/sea";
-import type { SeaSide } from "../../lib/party/engine";
-import { Circle, Flame, RotateCw, Shuffle } from "lucide-react";
+import type { SeaSide, Strike } from "../../lib/party/engine";
+import { FleetStrip, SeaBoard, type DrawnShip } from "./sea-board";
+import { Bomb, Crosshair, Radar, Rocket, Sparkles } from "lucide-react";
 
-const CELLS = Array.from({ length: sea.SEA_SIZE * sea.SEA_SIZE }, (_, cell) => cell);
+const ICONS = { shot: Crosshair, sonar: Radar, torpedo: Rocket, cluster: Sparkles, bomb: Bomb };
 
-function Sea({
-    label,
-    render
-}: {
-    label: string;
-    render: (cell: number, row: number, column: number) => React.ReactNode;
-}) {
-    return (
-        <div className="flex w-full min-w-0 max-w-[min(100%,max(20rem,60vh))] flex-col gap-2">
-            <p className="truncate text-center font-medium" title={label}>
-                {label}
-            </p>
-            <div role="group" aria-label={label} className="grid grid-cols-10 gap-0.5">
-                {CELLS.map((cell) =>
-                    render(cell, Math.floor(cell / sea.SEA_SIZE) + 1, (cell % sea.SEA_SIZE) + 1)
-                )}
-            </div>
-        </div>
-    );
+/** The hulls a viewer may draw: their whole fleet, or only what they have sunk. */
+function hulls(side: SeaSide): DrawnShip[] {
+    if (side.ships) return drawn(side.ships, side.sunkIds);
+    return side.sunk.map((cells, index) => ({ id: side.sunkIds[index]!, cells, sunk: true }));
 }
 
-const CELL =
-    "flex aspect-square min-w-0 items-center justify-center rounded-sm border border-border focus-visible:border-2 focus-visible:border-foreground focus-visible:outline-none";
-
-function Placing({ send }: Pick<MatchProps, "send">) {
-    const t = useArcadeT();
-    const [ships, setShips] = useState(() => sea.randomFleet());
-    const [chosen, setChosen] = useState<number | null>(null);
-
-    /** Moves the chosen ship there, or turns it where it is; kept only if it fits. */
-    const change = (next: Partial<sea.Ship>) => {
-        if (chosen === null) return;
-        const moved = ships.map((ship, index) => (index === chosen ? { ...ship, ...next } : ship));
-        if (sea.fits(moved)) setShips(moved);
-    };
-
-    return (
-        <div className="flex w-full min-w-0 flex-col items-center gap-3">
-            <p className="text-center text-sm text-muted-foreground">{t("party.placeHint")}</p>
-            <Sea
-                label={t("party.placeTitle")}
-                render={(cell, row, column) => {
-                    const index = ships.findIndex((ship) => sea.shipCells(ship)?.includes(cell));
-                    const content = index >= 0 ? t("party.ship") : t("party.water");
-                    return (
-                        <button
-                            key={cell}
-                            type="button"
-                            aria-label={t("party.cell", { row, column, content })}
-                            aria-pressed={index >= 0 && index === chosen}
-                            onClick={() => (index >= 0 ? setChosen(index) : change({ cell }))}
-                            className={cn(
-                                CELL,
-                                index < 0 ? "bg-muted" : "bg-muted-foreground",
-                                index >= 0 && index === chosen && "bg-primary"
-                            )}
-                        />
-                    );
-                }}
-            />
-            <div className="flex flex-wrap justify-center gap-2">
-                <Button
-                    variant="outline"
-                    disabled={chosen === null}
-                    onClick={() =>
-                        chosen !== null && change({ horizontal: !ships[chosen]!.horizontal })
-                    }
-                >
-                    <RotateCw className="h-4 w-4" aria-hidden />
-                    {t("party.rotate")}
-                </Button>
-                <Button
-                    variant="outline"
-                    onClick={() => {
-                        setChosen(null);
-                        setShips(sea.randomFleet());
-                    }}
-                >
-                    <Shuffle className="h-4 w-4" aria-hidden />
-                    {t("party.shuffle")}
-                </Button>
-                <Button onClick={() => send({ type: "place", ships })}>
-                    {t("party.fleetReady")}
-                </Button>
-            </div>
-        </div>
-    );
+/** Why a weapon cannot be used now, or null where it can. */
+function blocked(weapon: sea.Weapon, mine: SeaSide, theirs: SeaSide): "spent" | "locked" | null {
+    if (weapon === "shot") return null;
+    if (mine.arsenal[weapon] < 1) return "spent";
+    return weapon === "bomb" && theirs.sunk.length < sea.BOMB_AFTER_SINKS ? "locked" : null;
 }
 
 function Waters({
     side,
     label,
-    fire
+    strike,
+    attack
 }: {
     side: SeaSide;
     label: string;
-    fire: ((cell: number) => void) | null;
+    strike: Strike | null;
+    /** What the viewer is about to fire here, on their turn. */
+    attack: {
+        weapon: sea.Weapon;
+        horizontal: boolean;
+        fire: (cell: number) => void;
+    } | null;
 }) {
     const t = useArcadeT();
+    const [aim, setAim] = useState<number | null>(null);
     const shots = new Map(side.shots.map((shot) => [shot.cell, shot.hit]));
     const sunk = new Set(side.sunk.flat());
     const ships = new Set((side.ships ?? []).flatMap((ship) => sea.shipCells(ship) ?? []));
     return (
-        <Sea
+        <SeaBoard
             label={label}
-            render={(cell, row, column) => {
+            ships={hulls(side)}
+            shots={side.shots}
+            pings={side.pings}
+            strike={strike}
+            preview={attack && aim !== null ? sea.reach(attack.weapon, aim, attack.horizontal) : []}
+            cell={(cell, row, column) => {
                 const hit = shots.get(cell);
-                const open = fire !== null && hit === undefined;
+                const open =
+                    attack !== null &&
+                    (attack.weapon === "sonar" ||
+                        sea
+                            .reach(attack.weapon, cell, attack.horizontal)
+                            .some((each) => !shots.has(each)));
                 const content = sunk.has(cell)
                     ? t("party.sunk")
                     : hit === true
@@ -131,81 +75,227 @@ function Waters({
                         : ships.has(cell)
                           ? t("party.ship")
                           : t("party.unknown");
-                return (
-                    <button
-                        key={cell}
-                        type="button"
-                        aria-disabled={!open}
-                        aria-label={
-                            open
-                                ? t("party.shoot", { row, column })
-                                : t("party.cell", { row, column, content })
-                        }
-                        onClick={() => open && fire(cell)}
-                        className={cn(
-                            CELL,
-                            ships.has(cell) ? "bg-muted-foreground" : "bg-muted",
-                            sunk.has(cell) && "bg-danger-solid",
-                            open && "cursor-pointer hover:border-primary"
-                        )}
-                    >
-                        {hit === true && (
-                            <Flame
-                                className={cn(
-                                    "h-3/4 w-3/4",
-                                    sunk.has(cell) ? "text-danger-foreground" : "text-danger"
-                                )}
-                                aria-hidden
-                            />
-                        )}
-                        {hit === false && (
-                            <Circle className="h-1/3 w-1/3 text-muted-foreground" aria-hidden />
-                        )}
-                    </button>
-                );
+                const name = open
+                    ? t("party.shoot", { row, column })
+                    : t("party.cell", { row, column, content });
+                return {
+                    "aria-disabled": !open,
+                    "aria-label":
+                        open && attack.weapon !== "shot"
+                            ? `${name}, ${t(`party.weapons.${attack.weapon}`)}`
+                            : name,
+                    "data-cursor": cell === 44 && attack !== null ? true : undefined,
+                    className: open ? "cursor-crosshair hover:bg-white/15" : undefined,
+                    onClick: () => {
+                        if (!open) return;
+                        setAim(null);
+                        attack.fire(cell);
+                    },
+                    onPointerEnter: () => setAim(cell),
+                    onPointerLeave: () => setAim(null),
+                    onFocus: () => setAim(cell),
+                    onBlur: () => setAim(null)
+                };
             }}
         />
     );
 }
 
+function Weapons({
+    mine,
+    theirs,
+    armed,
+    horizontal,
+    pick,
+    turn
+}: {
+    mine: SeaSide;
+    theirs: SeaSide;
+    armed: sea.Weapon;
+    horizontal: boolean;
+    pick: (weapon: sea.Weapon) => void;
+    turn: () => void;
+}) {
+    const t = useArcadeT();
+    return (
+        <div className="flex w-full min-w-0 flex-col items-center gap-1">
+            <div
+                role="group"
+                aria-label={t("party.arsenal")}
+                className="flex w-full min-w-0 flex-wrap justify-center gap-1.5"
+            >
+                {sea.WEAPONS.map((weapon) => {
+                    const Icon = ICONS[weapon];
+                    const why = blocked(weapon, mine, theirs);
+                    const count = weapon === "shot" ? "∞" : mine.arsenal[weapon];
+                    return (
+                        <button
+                            key={weapon}
+                            type="button"
+                            aria-pressed={armed === weapon}
+                            aria-disabled={why !== null}
+                            title={t(`party.weaponHints.${weapon}`)}
+                            onClick={() => why === null && pick(weapon)}
+                            className={cn(
+                                "flex min-w-16 flex-1 flex-col items-center gap-0.5 rounded-lg border-2 bg-muted px-1 py-1.5 text-xs",
+                                armed === weapon ? "border-primary" : "border-transparent",
+                                why !== null && "opacity-40"
+                            )}
+                        >
+                            <span className="flex items-center gap-1">
+                                <Icon className="h-4 w-4 shrink-0" aria-hidden />
+                                <span className="font-bold tabular-nums">{count}</span>
+                            </span>
+                            <span className="max-w-full truncate">
+                                {t(`party.weapons.${weapon}`)}
+                            </span>
+                        </button>
+                    );
+                })}
+            </div>
+            {armed === "torpedo" && (
+                <Button variant="outline" size="sm" onClick={turn}>
+                    {horizontal ? t("party.torpedoRow") : t("party.torpedoColumn")}
+                </Button>
+            )}
+            <p className="max-w-full text-center text-xs text-muted-foreground">
+                {blocked("bomb", mine, theirs) === "locked" && armed === "shot"
+                    ? t("party.bombLocked", { count: sea.BOMB_AFTER_SINKS })
+                    : t(`party.weaponHints.${armed}`)}
+            </p>
+        </div>
+    );
+}
+
 export function SeaView({ view, send, shared }: MatchProps) {
     const t = useArcadeT();
+    const [weapon, setWeapon] = useState<sea.Weapon>("shot");
+    const [horizontal, setHorizontal] = useState(true);
     const sides = view.sides;
     if (!sides) return null;
     const seat = view.you.seat;
     if (view.phase === "placing") {
         if (seat !== null && !sides[seat].ready) return <Placing send={send} />;
+        const ships = seat === null ? null : sides[seat].ships;
         return (
-            <p className="text-center text-muted-foreground" aria-live="polite">
-                {t("party.waitingFleet")}
-            </p>
+            <div className="flex w-full min-w-0 flex-col items-center gap-3">
+                <p className="kit-bob text-center text-muted-foreground" aria-live="polite">
+                    {t("party.waitingFleet")}
+                </p>
+                {ships && (
+                    <div className="w-full max-w-[min(24rem,50vh)]">
+                        <SeaBoard
+                            label={t("party.yourFleet")}
+                            ships={drawn(ships)}
+                            cell={(_, row, column) => ({
+                                "aria-label": t("party.cell", { row, column, content: "" }),
+                                tabIndex: -1,
+                                disabled: true
+                            })}
+                        />
+                    </div>
+                )}
+            </div>
         );
     }
-    // A player sees the waters they shoot at first; a shared screen sees both
-    const order: (0 | 1)[] = seat === 0 ? [1, 0] : [0, 1];
+    const enemy = seat === null ? null : ((seat === 0 ? 1 : 0) as 0 | 1);
+    const mine = seat !== null && view.phase === "playing" && view.turn === seat;
+    const armed = seat === null || blocked(weapon, sides[seat], sides[enemy!]) ? "shot" : weapon;
+    const order: (0 | 1)[] = seat === null ? [0, 1] : [seat, enemy!];
+    // The side a strike was made at is the one its maker does not hold
+    const struck = view.strike ? (view.strike.by === 0 ? 1 : 0) : null;
+    const ping =
+        view.strike?.weapon === "sonar" && struck !== null ? sides[struck].pings.at(-1) : undefined;
+    const turnTorpedo = () => setHorizontal((across) => !across);
     return (
-        <div className="flex w-full min-w-0 flex-col items-center gap-4">
+        <div
+            className="flex w-full min-w-0 flex-col items-center gap-3"
+            onKeyDown={(event) => {
+                if (event.key.toLowerCase() === "r" && armed === "torpedo") turnTorpedo();
+            }}
+        >
             <BoardStatus view={view} send={send} shared={shared} />
-            <div className="flex w-full min-w-0 flex-col items-center justify-center gap-6 lg:flex-row lg:items-start">
-                {order.map((each) => (
-                    <Waters
-                        key={each}
-                        side={sides[each]}
-                        label={
-                            each === seat && !shared
-                                ? t("party.yourFleet")
-                                : t("party.fleetOf", { name: view.players[each]?.name ?? "" })
-                        }
-                        fire={
-                            view.phase === "playing" &&
-                            seat !== null &&
-                            each !== seat &&
-                            view.turn === seat
-                                ? (cell) => send({ type: "shoot", cell })
-                                : null
-                        }
-                    />
-                ))}
+            {view.strike && (
+                <p
+                    key={view.strike.seq}
+                    role="status"
+                    className="kit-slide text-center font-semibold"
+                >
+                    {view.strike.weapon === "sonar"
+                        ? ping
+                            ? t(ping.found ? "party.pingFound" : "party.pingClear")
+                            : t("party.pingMade")
+                        : t(
+                              view.strike.sank
+                                  ? "party.sunk"
+                                  : view.strike.hit
+                                    ? "party.hit"
+                                    : "party.miss"
+                          ).toLocaleUpperCase()}
+                </p>
+            )}
+            {/* Stacked, the sea to fire at comes first; side by side, your own is on the left */}
+            <div
+                className={cn(
+                    "flex w-full min-w-0 items-center justify-center gap-5 lg:flex-row lg:items-start",
+                    seat === null ? "flex-col" : "flex-col-reverse"
+                )}
+            >
+                {order.map((each) => {
+                    const label =
+                        seat === null
+                            ? t("party.fleetOf", { name: view.players[each]?.name ?? "" })
+                            : each === seat
+                              ? t("party.yourFleet")
+                              : t("party.attackTitle");
+                    const side = sides[each];
+                    return (
+                        <section
+                            key={each}
+                            className="flex w-full min-w-0 max-w-[min(32rem,54vh)] flex-col items-center gap-2 lg:flex-1"
+                        >
+                            <h2 className="max-w-full truncate font-semibold" title={label}>
+                                {label}
+                            </h2>
+                            <Waters
+                                side={side}
+                                label={label}
+                                strike={struck === each ? view.strike : null}
+                                attack={
+                                    mine && each === enemy
+                                        ? {
+                                              weapon: armed,
+                                              horizontal,
+                                              fire: (cell) =>
+                                                  send({
+                                                      type: "shoot",
+                                                      cell,
+                                                      weapon: armed,
+                                                      horizontal
+                                                  })
+                                          }
+                                        : null
+                                }
+                            />
+                            <FleetStrip
+                                sunk={side.sunkIds}
+                                label={t("party.shipsLeft", {
+                                    count: sea.FLEET.length - side.sunk.length
+                                })}
+                            />
+                            {seat !== null && each === enemy && view.phase === "playing" && (
+                                <Weapons
+                                    mine={sides[seat]}
+                                    theirs={side}
+                                    armed={armed}
+                                    horizontal={horizontal}
+                                    pick={setWeapon}
+                                    turn={turnTorpedo}
+                                />
+                            )}
+                        </section>
+                    );
+                })}
             </div>
         </div>
     );

@@ -24,8 +24,8 @@ import { publishHospitalityChange } from "./live";
 import { tellManagers } from "./manager-alerts";
 import { printRefundQuietly, type PrintOutcome } from "./printing";
 import { offlineApproval, type Approve, type OfflineApproval } from "./approval";
-import { lineTotal, orderTotals } from "../model/pricing";
-import { audit, LIVE, ownVenue, STANDING, touchOrder, type Actor } from "./audit";
+import { lineTotal, orderTotals, allocate } from "../model/pricing";
+import { audit, LIVE, ownVenue, STANDING, touchOrder, type Actor, holdShift } from "./audit";
 import { refundable, refundedLines, refundProblem, type Refundable } from "../model/refunds";
 import { tenderRules, venueTenders } from "./tenders";
 import { takeStock } from "./stock";
@@ -33,6 +33,16 @@ import { creditGiftCards } from "./gift-cards";
 import { reverseOnRefund, undoOnReopen } from "./loyalty";
 import { SET_STATUS } from "../model/set-menus";
 import type { RefundInput, ReopenInput, WalkOutInput } from "../model/till-schemas";
+
+/**
+ * Each line's part of what the check was charged: the order's discount, the
+ * service charge and tax added on top shared over the lines, to the cent.
+ */
+function shares(order: Pick<CheckRow, "lines" | "total">) {
+    const lines = linesOf(order);
+    const parts = allocate(order.total, lines.map(lineTotal));
+    return lines.map((l, i) => ({ ...l, share: parts[i] ?? 0 }));
+}
 
 export interface PaidCheck {
     readonly id: string;
@@ -125,11 +135,11 @@ export async function readPaidChecks(venueId: string, ticketNo?: string): Promis
             place: (o.tableId && names.get(o.tableId)) || o.label,
             total: o.total,
             closedAt: o.closedAt?.toISOString() ?? null,
-            lines: linesOf(o).map((l) => ({
+            lines: shares(o).map((l) => ({
                 id: l.id,
                 name: l.name,
                 quantity: l.quantity,
-                total: lineTotal(l),
+                total: l.share,
                 refunded: done.has(l.id)
             })),
             refundable: o.status === "paid" ? refundable(o.payments, o.refunds, as) : [],
@@ -301,12 +311,13 @@ async function refundPaid(
             amount: input.amount,
             tip: input.tip,
             lineIds: input.lineIds,
-            lines: linesOf(order).map((l) => ({ id: l.id, total: lineTotal(l) })),
+            lines: shares(order).map((l) => ({ id: l.id, total: l.share })),
             payments: order.payments,
             refunds: order.refunds,
             as
         });
         if (problem) throw new HospitalityRefusal(problem);
+        await holdShift(tx, shift.id);
         await tx.hospitalityRefund.create({
             data: {
                 id: input.id,
@@ -482,6 +493,7 @@ async function reopenPaid(
                     reason: input.reason,
                     ...by(approval, actor, input.offlineAt)
                 }));
+                await holdShift(tx, shift.id);
                 await tx.hospitalityRefund.createMany({ data: rows });
                 for (const r of rows)
                     if (r.method === "giftCard")
@@ -576,6 +588,14 @@ async function reopenPaid(
                             l.id === rewardLine
                                 ? Prisma.DbNull
                                 : ((l.discount as Prisma.InputJsonValue | null) ?? Prisma.DbNull),
+                        // Charged again as it was charged: the area surcharge and the offers with it.
+                        surcharge: l.surcharge,
+                        promoOff: l.promoOff,
+                        promoName: l.promoName,
+                        held: l.held,
+                        round: l.round,
+                        remakeOf: l.remakeOf ? (fresh.get(l.remakeOf) ?? l.remakeOf) : null,
+                        servedAt: l.servedAt,
                         // Already made: it never goes back to the kitchen. A set menu's own line stays one.
                         status:
                             l.status === "pending" || l.status === SET_STATUS ? l.status : "served",

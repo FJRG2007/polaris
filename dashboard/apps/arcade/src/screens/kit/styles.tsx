@@ -12,6 +12,25 @@ const CSS = `
 @keyframes kit-hover { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-7px) } }
 @keyframes kit-fall { 0% { transform: translate3d(0, -10vh, 0) rotate(0) } 100% { transform: translate3d(var(--kit-drift), 110vh, 0) rotate(720deg) } }
 @keyframes kit-shake { 0%, 100% { transform: none } 25% { transform: translateX(-6px) } 75% { transform: translateX(6px) } }
+@keyframes kit-mark { 0% { opacity: 0; transform: scale(.2) } 70% { opacity: 1; transform: scale(1.25) } 100% { opacity: 1; transform: scale(1) } }
+@keyframes kit-boom { 0% { opacity: 0; transform: scale(.2) } 10% { opacity: 1 } 100% { opacity: 0; transform: scale(1.7) } }
+@keyframes kit-droplet { 0% { opacity: 0; transform: translate(0, 0) } 15% { opacity: 1 } 60% { opacity: 1; transform: translate(var(--kit-drift), -55px) } 100% { opacity: 0; transform: translate(var(--kit-drift), 5px) } }
+@keyframes kit-sinking { 0% { transform: none } 25% { transform: translateY(-10px) rotate(3deg) } 55% { transform: translateY(14px) rotate(-4deg) scale(.94) } 100% { transform: none } }
+@keyframes kit-torpedo { 0% { opacity: 1; transform: translateX(var(--kit-from)) } 92% { opacity: 1; transform: none } 100% { opacity: 0; transform: none } }
+@keyframes kit-bomb { 0% { opacity: 0; transform: translateY(-600px) scale(2) } 15% { opacity: 1 } 90% { opacity: 1; transform: none } 100% { opacity: 0 } }
+@keyframes kit-ping { 0% { opacity: 1; transform: scale(.1) } 100% { opacity: 0; transform: scale(1) } }
+@keyframes kit-sweep { 0% { opacity: 1; transform: rotate(0) } 85% { opacity: 1 } 100% { opacity: 0; transform: rotate(720deg) } }
+@keyframes kit-float { 0% { opacity: 0; transform: translateY(0) scale(.6) } 10% { opacity: 1; transform: translateY(-2rem) scale(1.1) } 80% { opacity: 1 } 100% { opacity: 0; transform: translateY(-45vh) scale(1) } }
+.kit-mark, .kit-boom, .kit-sinking { transform-box: fill-box; transform-origin: center }
+.kit-mark { animation: kit-mark .4s ease-out both }
+.kit-boom { animation: kit-boom .7s ease-out both }
+.kit-droplet { animation: kit-droplet .7s ease-in-out both }
+.kit-sinking { animation: kit-sinking 1.4s ease-in-out both }
+.kit-torpedo { animation: kit-torpedo .7s linear both }
+.kit-bomb { animation: kit-bomb .6s ease-in both }
+.kit-ping { animation: kit-ping 1s ease-out both }
+.kit-sweep { animation: kit-sweep 1.4s linear both }
+.kit-float { animation: kit-float 3s ease-out both }
 .kit-pop { animation: kit-pop .45s cubic-bezier(.2,.8,.3,1.2) both }
 .kit-rise { animation: kit-rise .45s ease-out both }
 .kit-slide { animation: kit-slide .3s ease-out both }

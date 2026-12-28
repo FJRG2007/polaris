@@ -31,20 +31,20 @@ vi.mock("@polaris/db", () => ({
             findUnique: vi.fn(async () => db.shift)
         },
         hospitalityOrder: { findMany: vi.fn(async () => [{ waiterName: "Ana", status: "paid", total: 7000, covers: 2, discount: null, taxIncluded: true, serviceBp: 0, lines: [], payments: [] }]) },
-        hospitalityPayment: {
+        hospitalityPayment: { count: vi.fn(async () => 0),
             findMany: vi.fn(async () => [
                 { method: "cash", amount: 3000, tip: 300, rounding: 0, tendered: 0, byName: "Ana", order: { waiterName: "Ana" } },
                 { method: "card", amount: 4000, tip: 701, rounding: 0, tendered: 0, byName: "Till 1", order: { waiterName: "" } }
             ])
         },
-        hospitalityCashMove: { findMany: vi.fn(async () => []) },
-        hospitalityAccountSettlement: { findMany: vi.fn(async () => []) },
+        hospitalityCashMove: { count: vi.fn(async () => 0), findMany: vi.fn(async () => []) },
+        hospitalityAccountSettlement: { count: vi.fn(async () => 0), findMany: vi.fn(async () => []) },
         hospitalityGiftCardMove: { groupBy: vi.fn(async () => []) },
-        hospitalityRefund: { findMany: vi.fn(async () => []) },
+        hospitalityRefund: { count: vi.fn(async () => 0), findMany: vi.fn(async () => []) },
         hospitalityVenue: { findUnique: vi.fn(async () => ({ tenders: null, tipPool: db.tipPool })) },
         hospitalityStaff: { findMany: db.staff },
         hospitalityAuditEvent: { count: vi.fn(async () => 0), findFirst: vi.fn(async () => db.closing), findMany: db.actors },
-        $transaction: vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run({ hospitalityShift: { updateMany: vi.fn(async () => ({ count: 1 })) } }))
+        $transaction: vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run({ hospitalityPayment: { count: vi.fn(async () => 0) }, hospitalityRefund: { count: vi.fn(async () => 0) }, hospitalityCashMove: { count: vi.fn(async () => 0) }, hospitalityAccountSettlement: { count: vi.fn(async () => 0) }, hospitalityShift: { updateMany: vi.fn(async () => ({ count: 1 })) } }))
     }
 }));
 vi.mock("@polaris/app-host", () => ({ host: {} }));

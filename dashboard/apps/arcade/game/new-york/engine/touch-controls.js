@@ -20,7 +20,7 @@ class TouchControls {
     this.touchSeen = false;
     this.onAvailabilityChange = null;
     this.onShoot = null;
-    this.media = window.matchMedia('(any-pointer: coarse)');
+    this.media = window.matchMedia('(pointer: coarse)');
 
     if (!this.root || !this.stick || !this.knob) return;
 

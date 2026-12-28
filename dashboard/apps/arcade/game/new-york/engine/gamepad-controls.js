@@ -1,5 +1,6 @@
 import { isTypingInField } from './city-config.js';
 import { controllerSettings } from './embed.js';
+import { REMOTE_INDEX, withRemote } from './tv-remote.js';
 import {
   buttonAmount, menuButtons, normalizePad as readLayout, padName, usablePad, DEFAULT_SETTINGS
 } from '../../../src/lib/controllers/input.ts';
@@ -83,6 +84,11 @@ function helicopterPadInput(pad, held) {
   return { vertical: climb - descend, turbo: held(10) ? 1 : 0 };
 }
 
+/** The player's remapping is for gamepads: the TV remote's keys mean what they say. */
+function settingsFor(device) {
+  return device.index === REMOTE_INDEX ? DEFAULT_SETTINGS : controllerSettings();
+}
+
 class GamepadControls {
   constructor(controllerManager, cameraSystem, callbacks = {}) {
     this.controller = controllerManager;
@@ -91,6 +97,7 @@ class GamepadControls {
     this.connected = false;
     this.enabled = true;
     this.phone = null; // () => the paired phone's pad (phone-pad.js), set by main.js
+    this.remote = null; // the TV's remote (tv-remote.js), set by main.js
     this.padIndex = null;
     this.padId = null;
     this.padName = '';
@@ -124,10 +131,13 @@ class GamepadControls {
   readPad() {
     // A paired phone (phone-pad.js) is the pad while it is connected: the reader chose it to play with
     const phone = this.phone?.();
-    if (usablePad(phone)) return phone;
+    const remote = this.remote?.read() ?? null;
+    if (usablePad(phone)) return withRemote(phone, remote);
+    // The remote held down is the one being played with, over a pad lying on the sofa
+    if (remote && this.remote.active) return remote;
     // Some browsers expose the API but reject it through Permissions Policy.
     try {
-      if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') return null;
+      if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') return remote;
       const pads = navigator.getGamepads();
       // The pad in use stays in use; otherwise the first with the standard layout, then the first that can play at all
       let first = null, fallback = null;
@@ -138,9 +148,9 @@ class GamepadControls {
         if (pad.mapping === 'standard') first ||= pad;
         else fallback ||= pad;
       }
-      return first || fallback;
+      return first || fallback || remote;
     } catch {
-      return null;
+      return remote;
     }
   }
 
@@ -148,7 +158,7 @@ class GamepadControls {
   readButtons() {
     const device = this.readPad();
     if (!device) return null;
-    const pad = normalizePad(device, this.padState, controllerSettings());
+    const pad = normalizePad(device, this.padState, settingsFor(device));
     return { buttons: pad.buttons.map((value) => ({ value, pressed: value > 0.5 })) };
   }
 
@@ -157,7 +167,7 @@ class GamepadControls {
     this.controller.clearGamepadInput();
     const pad = this.readPad();
     if (pad && pad.index === this.padIndex && pad.id === this.padId) {
-      this.previousButtons = buttons(normalizePad(pad, this.padState, controllerSettings()));
+      this.previousButtons = buttons(normalizePad(pad, this.padState, settingsFor(pad)));
       this.suppressedButtons = this.previousButtons.slice();
       this.syncButtons = false;
     } else {
@@ -202,7 +212,7 @@ class GamepadControls {
     this.connected = connected;
     if (!device) return;
 
-    const pad = normalizePad(device, this.padState, controllerSettings());
+    const pad = normalizePad(device, this.padState, settingsFor(device));
     const pressed = buttons(pad);
     if (this.syncButtons) {
       // Connecting, switching pads, or resetting must not turn a held button into a fresh action.

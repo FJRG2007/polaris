@@ -20,6 +20,8 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 
 const fromGame = z.discriminatedUnion("type", [
     z.object({ type: z.literal("polaris-game:pad-open") }),
+    // The game started listening: a phone that took the pad while the city loaded is told to it now
+    z.object({ type: z.literal("polaris-game:pad-ready") }),
     z.object({
         type: z.literal("polaris-game:pad-rumble"),
         strong: z.number().min(0).max(1),
@@ -88,6 +90,7 @@ export function PhonePadBridge({
         let link: { close: () => void } | null = null;
         let linkTry = 0;
         let held = false;
+        let phoneName = "";
         const unlink = () => {
             linkTry += 1;
             link?.close();
@@ -189,6 +192,7 @@ export function PhonePadBridge({
                         void answer(opened.data.id, event.data.sdp).catch(() => unlink());
                     else {
                         held = event.data.connected;
+                        phoneName = event.data.name;
                         post({ type: "polaris-game:pad", connected: held, name: event.data.name });
                         if (held) return;
                         unlink();
@@ -229,7 +233,10 @@ export function PhonePadBridge({
             if (!fromFrame(event, frame.current?.contentWindow)) return;
             const message = fromGame.safeParse(event.data);
             if (!message.success) return;
-            if (message.data.type === "polaris-game:pad-open") {
+            if (message.data.type === "polaris-game:pad-ready") {
+                if (held) post({ type: "polaris-game:pad", connected: true, name: phoneName });
+            } else if (message.data.type === "polaris-game:pad-open") {
+                if (held) post({ type: "polaris-game:pad", connected: true, name: phoneName });
                 wanted = true;
                 // A game asking again after a failure gets a fresh round of tries
                 tries = 0;

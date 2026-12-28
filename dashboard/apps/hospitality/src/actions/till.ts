@@ -246,9 +246,10 @@ export async function readTillAction(
 ): Promise<Outcome<{ till: Awaited<ReturnType<typeof till.xReport>> }>> {
     const input = venueOnly.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.cash.read", async () => ({
-        till: await till.xReport(input.data.venueId)
-    }));
+    return outcome("hospitality.cash.read", async (user) => (
+        ownVenue(user, input.data.venueId),
+        { till: await till.xReport(input.data.venueId) }
+    ));
 }
 
 /** The till screen's load in one request: which venue (and its currency), and its X report. */
