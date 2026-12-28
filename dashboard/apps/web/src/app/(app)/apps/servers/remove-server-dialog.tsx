@@ -31,11 +31,14 @@ const MODES: readonly ServerRemovalMode[] = ["disconnect", "clean", "move"];
 export function RemoveServerDialog({
     server,
     onClose,
-    onRemoved
+    onRemoved,
+    onBusy
 }: {
     server: { id: string; name: string } | null;
     onClose: () => void;
     onRemoved: (result: RemoveServerResult) => void;
+    /** Told which server is being removed, so its row can dim; null once answered. */
+    onBusy?: (serverId: string | null) => void;
 }) {
     const t = useTranslations("servers");
     const [plan, setPlan] = useState<ServerRemovalPlan | null>(null);
@@ -66,11 +69,13 @@ export function RemoveServerDialog({
     function remove() {
         if (!server) return;
         setError(null);
+        onBusy?.(server.id);
         startTransition(async () => {
             const result = await removeServerAction(server.id, {
                 mode,
                 destinationId: mode === "move" ? destination : undefined
             });
+            onBusy?.(null);
             if (result.error) {
                 setError(
                     result.moved && result.moved.length > 0

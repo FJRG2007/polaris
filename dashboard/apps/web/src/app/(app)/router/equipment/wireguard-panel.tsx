@@ -7,6 +7,7 @@
  * Opening the port in the router's firewall is asked about, never assumed.
  */
 
+import { cn, removingRow } from "@polaris/ui";
 import * as ui from "@polaris/ui";
 import * as reads from "../reads";
 import { useEffect, useRef, useState } from "react";
@@ -44,6 +45,7 @@ export function WireguardPanel({ routerId }: { routerId: string }) {
         t("errors.generic")
     );
     const [busy, setBusy] = useState(false);
+    const [leaving, setLeaving] = useState<string | null>(null);
     const pending = useRef(false);
     const [open, setOpen] = useState<Open | null>(null);
     const [config, setConfig] = useState<{ text: string; address: string } | null>(null);
@@ -94,34 +96,34 @@ export function WireguardPanel({ routerId }: { routerId: string }) {
 
     async function removeInterface(one: WireguardInterface) {
         if (pending.current) return;
-        const yes = await confirm({
+        await confirm({
             title: t("wireguard.removeTitle", { name: one.name }),
             description: t("wireguard.removeBody", { count: one.peers.length }),
             confirmLabel: t("remove"),
-            danger: true
+            danger: true,
+            run: async () => {
+                setLeaving(one.name);
+                await run(() => actions.removeWireguardInterfaceAction({ routerId, name: one.name }), t("wireguard.removed"));
+                setLeaving(null);
+            }
         });
-        if (yes)
-            await run(
-                () => actions.removeWireguardInterfaceAction({ routerId, name: one.name }),
-                t("wireguard.removed")
-            );
     }
 
     async function removePeer(peer: WireguardPeer) {
         if (pending.current) return;
-        const yes = await confirm({
+        await confirm({
             title: t("wireguard.removePeerTitle", {
                 name: peer.label || peer.publicKey.slice(0, 8)
             }),
             description: t("wireguard.removePeerBody"),
             confirmLabel: t("remove"),
-            danger: true
+            danger: true,
+            run: async () => {
+                setLeaving(peer.id);
+                await run(() => actions.removeWireguardPeerAction({ routerId, id: peer.id }), t("wireguard.peerRemoved"));
+                setLeaving(null);
+            }
         });
-        if (yes)
-            await run(
-                () => actions.removeWireguardPeerAction({ routerId, id: peer.id }),
-                t("wireguard.peerRemoved")
-            );
     }
 
     async function makeDevice(input: unknown) {
@@ -175,6 +177,7 @@ export function WireguardPanel({ routerId }: { routerId: string }) {
                             key={one.name}
                             one={one}
                             busy={busy}
+                            leaving={leaving}
                             onDevice={() => setOpen({ kind: "device", iface: one.name })}
                             onPeer={() => setOpen({ kind: "peer", iface: one.name })}
                             onRemove={() => void removeInterface(one)}
@@ -241,7 +244,8 @@ function InterfaceCard({
     onDevice,
     onPeer,
     onRemove,
-    onRemovePeer
+    onRemovePeer,
+    leaving
 }: {
     one: WireguardInterface;
     busy: boolean;
@@ -249,6 +253,8 @@ function InterfaceCard({
     onPeer: () => void;
     onRemove: () => void;
     onRemovePeer: (peer: WireguardPeer) => void;
+    /** The interface name or peer id a removal is waiting on. */
+    leaving: string | null;
 }) {
     const t = useTranslations("router");
     const toast = ui.useToast();
@@ -256,7 +262,12 @@ function InterfaceCard({
         <li
             id={interfaceRowId(one.name)}
             tabIndex={-1}
-            className={`flex min-w-0 flex-col gap-2 rounded-md border border-border p-2 ${LISTED_ROW_FOCUS}`}
+            inert={leaving === one.name || undefined}
+            className={cn(
+                "flex min-w-0 flex-col gap-2 rounded-md border border-border p-2",
+                LISTED_ROW_FOCUS,
+                leaving === one.name && removingRow
+            )}
         >
             <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <span className="truncate text-sm font-medium" title={one.name}>
@@ -334,7 +345,12 @@ function InterfaceCard({
                                     key={peer.id}
                                     id={peerRowId(peer.id)}
                                     tabIndex={-1}
-                                    className={`border-t border-border align-top ${LISTED_ROW_FOCUS}`}
+                                    inert={leaving === peer.id || undefined}
+                                    className={cn(
+                                        "border-t border-border align-top",
+                                        LISTED_ROW_FOCUS,
+                                        leaving === peer.id && removingRow
+                                    )}
                                 >
                                     <td className="max-w-[12rem] py-1.5 pe-3">
                                         <div className="flex min-w-0 items-center gap-1.5">

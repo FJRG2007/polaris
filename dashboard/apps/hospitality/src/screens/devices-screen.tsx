@@ -66,7 +66,9 @@ import {
     cn,
     settingType,
     useToast,
-    CodeInput
+    CodeInput,
+    removingRow,
+    useUiStrings
 } from "@polaris/ui";
 
 const DEVICES_TOPIC = ["devices"] as const;
@@ -113,6 +115,7 @@ export function DevicesScreen() {
     const [linking, setLinking] = useState(false);
     const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
     const [unlinking, setUnlinking] = useState(false);
+    const words = useUiStrings();
     const [revoking, setRevoking] = useState<DeviceView | null>(null);
     const [limiting, setLimiting] = useState<DeviceView | null>(null);
     const [pinning, setPinning] = useState<DeviceView | null>(null);
@@ -421,7 +424,14 @@ export function DevicesScreen() {
                                 devices.map((d) => {
                                     const Icon = ROLE_ICON[d.role];
                                     return (
-                                        <tr key={d.id} className="border-t border-border">
+                                        <tr
+                                            key={d.id}
+                                            inert={(unlinking && revoking?.id === d.id) || undefined}
+                                            className={cn(
+                                                "border-t border-border",
+                                                unlinking && revoking?.id === d.id && removingRow
+                                            )}
+                                        >
                                             <td className="w-full max-w-0 px-3 py-2">
                                                 <div className="flex min-w-0 items-center gap-3">
                                                     <Icon
@@ -681,7 +691,8 @@ export function DevicesScreen() {
                                             .finally(() => setUnlinking(false));
                                     }}
                                 >
-                                    {t("devices.unlink")}
+                                    {unlinking && <Loader2 className="size-4 animate-spin" />}
+                                    {unlinking ? words.deleting : t("devices.unlink")}
                                 </Button>
                             </div>
                         </div>

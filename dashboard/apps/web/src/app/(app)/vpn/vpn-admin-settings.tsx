@@ -202,7 +202,12 @@ export function VpnAdminSettings() {
                             {...row}
                             id={listedRowId("vpn-node", node.id)}
                             tabIndex={-1}
-                            className={`border-t border-border ${LISTED_ROW_FOCUS}`}
+                            inert={(pending && removing?.id === node.id) || undefined}
+                            className={ui.cn(
+                                "border-t border-border",
+                                LISTED_ROW_FOCUS,
+                                pending && removing?.id === node.id && ui.removingRow
+                            )}
                         >
                             <td className={ui.cn(CELL, "max-w-64")}>
                                 <span className="block truncate font-medium" title={node.name}>

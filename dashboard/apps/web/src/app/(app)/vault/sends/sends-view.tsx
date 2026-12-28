@@ -234,18 +234,20 @@ export function SendsView() {
     const [removingId, setRemovingId] = useState<string | null>(null);
 
     async function onDelete(row: SendRow) {
-        const confirmed = await confirm({
+        await confirm({
             title: t("sends.deleteTitle", { name: row.name }),
             description: t("sends.deleteBody"),
             confirmLabel: t("vaults.delete"),
-            danger: true
+            danger: true,
+            run: async () => {
+                if (!key) return;
+                // A shared secret: it stays, dimmed, until the server has deleted it.
+                setRemovingId(row.id);
+                await deleteSendAction(row.id);
+                await load(key);
+                setRemovingId(null);
+            }
         });
-        if (!confirmed || !key) return;
-        // A shared secret: it stays, dimmed, until the server has deleted it.
-        setRemovingId(row.id);
-        await deleteSendAction(row.id);
-        await load(key);
-        setRemovingId(null);
     }
 
     return (

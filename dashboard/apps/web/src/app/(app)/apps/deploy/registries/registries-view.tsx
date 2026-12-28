@@ -14,7 +14,7 @@ import { RegistryKindIcon } from "./registry-kind-icon";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useCallback, useState, useTransition } from "react";
 import { useLiveRead } from "@/components/use-live-resource";
-import { Badge, Button, EmptyState, Skeleton } from "@polaris/ui";
+import { Badge, Button, EmptyState, Skeleton, cn, removingRow } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { RegistryShelf, RegistryView } from "@/lib/registry-credential-service";
 import {
@@ -49,6 +49,7 @@ export function RegistriesView() {
     const [testing, setTesting] = useState<string | null>(null);
     const [pending, startTransition] = useTransition();
     const [confirm, confirmDialog] = useConfirm();
+    const [leavingId, setLeavingId] = useState<string | null>(null);
 
     const canManage = data?.canManage ?? false;
     const shelfNote = data ? (data.orgId ? t("shelf.org") : t("shelf.personal")) : null;
@@ -64,27 +65,28 @@ export function RegistriesView() {
 
     async function remove(registry: RegistryView) {
         if (!data) return;
-        const ok = await confirm({
+        await confirm({
             title: t("remove.title", { name: registry.name }),
             description: t("remove.description"),
             confirmLabel: t("remove.confirm"),
-            danger: true
+            danger: true,
+            run: () => removeNow(registry)
         });
-        if (!ok) return;
+    }
+
+    // A stored credential: the row stays, dimmed, until the server has dropped it.
+    async function removeNow(registry: { id: string }) {
         setRowError(null);
-        const before = data;
-        // Gone at once; back where it was if the server says no.
-        replace({
-            ...data,
-            registries: data.registries.filter((entry) => entry.id !== registry.id)
-        });
-        startTransition(async () => {
-            const result = await deleteRegistryAction(registry.id);
-            if (result.error) {
-                replace(before);
-                setRowError(result.error);
-            }
-        });
+        if (!data) return;
+        setLeavingId(registry.id);
+        const result = await deleteRegistryAction(registry.id);
+        setLeavingId(null);
+        if (result.error) setRowError(result.error);
+        else
+            replace({
+                ...data,
+                registries: data.registries.filter((entry) => entry.id !== registry.id)
+            });
     }
 
     function test(registry: RegistryView) {
@@ -162,7 +164,11 @@ export function RegistriesView() {
                     {data.registries.map((registry) => (
                         <li
                             key={registry.id}
-                            className="flex items-center gap-3 rounded-lg border border-border/60 px-4 py-3 text-sm"
+                            inert={leavingId === registry.id || undefined}
+                            className={cn(
+                                "flex items-center gap-3 rounded-lg border border-border/60 px-4 py-3 text-sm",
+                                leavingId === registry.id && removingRow
+                            )}
                         >
                             <RegistryKindIcon kind={registry.kind} />
                             <div className="flex min-w-0 flex-1 flex-col">

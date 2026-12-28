@@ -65,13 +65,16 @@ export function PolarKeyAccess({
     const run = (work: () => Promise<{ ok: boolean; error?: string }>, leaving?: string) => {
         // A token or profile being deleted: its row dims until the server has.
         setLeavingId(leaving ?? null);
-        startTransition(async () => {
-            const result = await work();
-            if (!result.ok)
-                toast.show({ title: result.error ?? t("apiKeys.polar.errors.invalid") });
-            await refresh();
-            setLeavingId(null);
-        });
+        return new Promise<void>((done) =>
+            startTransition(async () => {
+                const result = await work();
+                if (!result.ok)
+                    toast.show({ title: result.error ?? t("apiKeys.polar.errors.invalid") });
+                await refresh();
+                setLeavingId(null);
+                done();
+            })
+        );
     };
 
     const profileOptions = [
@@ -116,15 +119,16 @@ export function PolarKeyAccess({
                             profile={profileName(token.profileId)}
                             readOnly={readOnly || pending}
                             onRevoke={async () => {
-                                const sure = await confirm({
+                                await confirm({
                                     title: t("apiKeys.polar.tokens.revokeTitle", {
                                         name: token.name
                                     }),
                                     description: t("apiKeys.polar.tokens.revokeHint"),
                                     confirmLabel: t("apiKeys.polar.revoke"),
-                                    danger: true
+                                    pendingLabel: t("apiKeys.polar.revoke"),
+                                    danger: true,
+                                    run: () => run(() => actions.revokeUrlToken(token.id), token.id)
                                 });
-                                if (sure) run(() => actions.revokeUrlToken(token.id), token.id);
                             }}
                             onDelete={() => run(() => actions.deleteUrlToken(token.id), token.id)}
                                 leaving={leavingId === token.id}
@@ -216,15 +220,15 @@ export function PolarKeyAccess({
                                         variant="ghost"
                                         disabled={pending}
                                         onClick={async () => {
-                                            const sure = await confirm({
+                                            await confirm({
                                                 title: t("apiKeys.polar.profiles.deleteTitle", {
                                                     name: profile.name
                                                 }),
                                                 description: t("apiKeys.polar.profiles.deleteHint"),
                                                 confirmLabel: t("apiKeys.polar.delete"),
-                                                danger: true
+                                                danger: true,
+                                                run: () => run(() => actions.deleteProfile(profile.id), profile.id)
                                             });
-                                            if (sure) run(() => actions.deleteProfile(profile.id), profile.id);
                                         }}
                                     >
                                         {t("apiKeys.polar.delete")}

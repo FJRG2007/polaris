@@ -241,7 +241,6 @@ export function EventsView({
     };
 
     const clearShown = async () => {
-        setClearing(false);
         setEmptying(true);
         const result = await runAction(
             () =>
@@ -256,6 +255,8 @@ export function EventsView({
                 }),
             setError
         );
+        // The dialog has said "Deleting..." until here; the feed stays dimmed for the read back.
+        setClearing(false);
         if (result?.error) {
             setError(result.error);
             setEmptying(false);
@@ -699,7 +700,8 @@ export function EventsView({
             {clearing ? (
                 <ConfirmDeleteDialog
                     open
-                    onOpenChange={(open) => !open && setClearing(false)}
+                    onOpenChange={(open) => !open && !emptying && setClearing(false)}
+                    pending={emptying}
                     name={t("events.theseDetections")}
                     kind="detections"
                     requireTyping={false}

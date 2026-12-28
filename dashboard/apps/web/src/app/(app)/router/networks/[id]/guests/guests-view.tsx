@@ -41,6 +41,7 @@ export function GuestsView({
 }) {
     const t = useTranslations("router");
     const [confirm, confirmElement] = useConfirm();
+    const [leavingId, setLeavingId] = useState<string | null>(null);
     const ref = { r: routerId, n: networkId };
     const read = useVpnRead(
         `router:portal:${routerId}:${networkId}`,
@@ -71,8 +72,20 @@ export function GuestsView({
         else read.reload();
     }
 
-    async function ask(title: string, description: string, label: string): Promise<boolean> {
-        return confirm({ title, description, confirmLabel: label, danger: true });
+    /** Access: the row stays, dimmed, and the dialog open, until the server answers. */
+    async function ask(title: string, description: string, label: string, id: string, work: () => Promise<unknown>) {
+        await confirm({
+            title,
+            description,
+            confirmLabel: label,
+            pendingLabel: label,
+            danger: true,
+            run: async () => {
+                setLeavingId(id);
+                await work();
+                setLeavingId(null);
+            }
+        });
     }
 
     const data = read.data;
@@ -139,7 +152,7 @@ export function GuestsView({
                         ) : (
                             <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
                                 {data.sessions.map((one) => (
-                                    <li key={one.id} className="flex min-w-0 flex-wrap items-center gap-2 p-2 text-sm">
+                                    <li key={one.id} inert={leavingId === one.id || undefined} className={ui.cn("flex min-w-0 flex-wrap items-center gap-2 p-2 text-sm", leavingId === one.id && ui.removingRow)}>
                                         {one.who ? (
                                             <span className="min-w-0 truncate font-medium" title={one.who}>
                                                 {one.who}
@@ -157,8 +170,7 @@ export function GuestsView({
                                             variant="ghost"
                                             className="ms-auto"
                                             onClick={async () => {
-                                                if (!(await ask(t("portal.endSessionTitle"), t("portal.endSessionBody"), t("portal.endSession")))) return;
-                                                void run(() => actions.revokeSessionAction({ ...ref, sessionId: one.id }));
+                                                await ask(t("portal.endSessionTitle"), t("portal.endSessionBody"), t("portal.endSession"), one.id, () => run(() => actions.revokeSessionAction({ ...ref, sessionId: one.id })));
                                             }}
                                         >
                                             <Ban aria-hidden />
@@ -182,7 +194,7 @@ export function GuestsView({
                         ) : (
                             <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
                                 {data.guests.map((one) => (
-                                    <li key={one.id} className="flex min-w-0 flex-wrap items-center gap-2 p-2 text-sm">
+                                    <li key={one.id} inert={leavingId === one.id || undefined} className={ui.cn("flex min-w-0 flex-wrap items-center gap-2 p-2 text-sm", leavingId === one.id && ui.removingRow)}>
                                         <span className="min-w-0 truncate font-medium" title={one.name}>{one.name}</span>
                                         <span className="min-w-0 truncate text-xs text-muted-foreground" title={one.contact}>{one.contact}</span>
                                         {one.account ? <ui.Badge variant="primary">{t("portal.account")}</ui.Badge> : null}
@@ -198,8 +210,7 @@ export function GuestsView({
                                                     size="sm"
                                                     variant="ghost"
                                                     onClick={async () => {
-                                                        if (!(await ask(t("portal.endGuestTitle"), t("portal.endGuestBody"), t("portal.endGuest")))) return;
-                                                        void run(() => actions.revokeGuestAction({ id: one.id, forget: false }));
+                                                        await ask(t("portal.endGuestTitle"), t("portal.endGuestBody"), t("portal.endGuest"), one.id, () => run(() => actions.revokeGuestAction({ id: one.id, forget: false })));
                                                     }}
                                                 >
                                                     <Ban aria-hidden />
@@ -211,8 +222,7 @@ export function GuestsView({
                                                 size="sm"
                                                 variant="ghost"
                                                 onClick={async () => {
-                                                    if (!(await ask(t("portal.deleteGuestTitle"), t("portal.deleteGuestBody"), t("portal.deleteGuest")))) return;
-                                                    void run(() => actions.revokeGuestAction({ id: one.id, forget: true }));
+                                                    await ask(t("portal.deleteGuestTitle"), t("portal.deleteGuestBody"), t("portal.deleteGuest"), one.id, () => run(() => actions.revokeGuestAction({ id: one.id, forget: true })));
                                                 }}
                                             >
                                                 <Trash2 aria-hidden />

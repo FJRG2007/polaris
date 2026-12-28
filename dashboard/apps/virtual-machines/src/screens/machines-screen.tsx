@@ -137,15 +137,19 @@ export function MachinesScreen({ initialConnection }: { initialConnection?: stri
     const [forgetting, setForgetting] = useState(false);
     const forget = async () => {
         if (!connection) return;
-        const yes = await confirm({
+        await confirm({
             title: t("connections.forgetTitle", { name: connection.name }),
             description: t("connections.forgetDescription"),
             confirmLabel: t("connections.forget"),
-            danger: true
+            pendingLabel: t("connections.forgetting"),
+            danger: true,
+            run: () => forgetNow(connection.id)
         });
-        if (!yes) return;
+    };
+
+    const forgetNow = async (id: string) => {
         setForgetting(true);
-        const answer = await actions.removeConnectionAction(connection.id);
+        const answer = await actions.removeConnectionAction(id);
         if (answer.ok) await loadOverview();
         else setError(answer.error);
         setForgetting(false);

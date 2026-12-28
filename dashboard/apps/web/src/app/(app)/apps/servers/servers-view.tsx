@@ -72,7 +72,8 @@ import {
     ShortcutHint,
     shortcutPressed,
     rowClickIntent,
-    TagList
+    TagList,
+    removingRow
 } from "@polaris/ui";
 import { writeClipboardText } from "@polaris/ui/clipboard";
 
@@ -96,6 +97,7 @@ export function ServersView({
     const [outcome, setOutcome] = useState<RemoveServerResult | null>(null);
     const [target, setTarget] = useState<EnvironmentTarget | null>(null);
     const [shell, setShell] = useState<ServerRow | null>(null);
+    const [leavingId, setLeavingId] = useState<string | null>(null);
     const [enrollLocal, setEnrollLocal] = useState(false);
     /** The row somebody clicked, which the keys act on when nothing is hovered. */
     const [selected, setSelected] = useState<string | null>(null);
@@ -314,9 +316,11 @@ export function ServersView({
                                                     router.push(`/apps/servers/${server.id}`);
                                                 }
                                             }}
+                                            inert={leavingId === server.id || undefined}
                                             className={cn(
                                                 "cursor-pointer border-t border-border outline-none hover:bg-card-hover focus-visible:bg-card-hover",
-                                                selected === server.id && "bg-muted"
+                                                selected === server.id && "bg-muted",
+                                                leavingId === server.id && removingRow
                                             )}
                                         >
                                             <td className="px-3 py-2">
@@ -640,6 +644,7 @@ export function ServersView({
             <ShellDialog server={shell} onClose={() => setShell(null)} />
             <RemoveServerDialog
                 server={removing}
+                onBusy={setLeavingId}
                 onClose={() => setRemoving(null)}
                 onRemoved={(result) => {
                     setOutcome(result);

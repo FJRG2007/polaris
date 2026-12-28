@@ -18,7 +18,7 @@ import { useConfirm } from "@/components/confirm-dialog";
 import { revokeApiKeyAction } from "../api-keys/actions";
 import { RelativeTime } from "@/components/relative-time";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { Button, cn, settingType } from "@polaris/ui";
+import { Button, cn, settingType, removingRow } from "@polaris/ui";
 import { DeckCard, DeckFile } from "@polaris/ui/account-downloads/deck-card";
 
 /** One connected deck, in the fields the list draws. */
@@ -55,24 +55,27 @@ export function StreamDeckSection({
     const [confirm, confirmElement] = useConfirm();
 
     const disconnect = async (deck: ConnectedDeck): Promise<void> => {
-        const ok = await confirm({
+        await confirm({
             title: t("downloads.streamdeck.disconnectTitle", { name: deck.name }),
             description: t("downloads.streamdeck.disconnectHint"),
             confirmLabel: t("downloads.streamdeck.disconnect"),
-            danger: true
+            pendingLabel: t("downloads.streamdeck.disconnect"),
+            danger: true,
+            run: () => disconnectNow(deck)
         });
-        if (!ok) return;
+    }
+
+    // A key: the deck stays, dimmed, until the server has revoked it.
+    async function disconnectNow(deck: (typeof list)[number]) {
         setBusy(deck.id);
         setError("");
-        // Taken off at once and put back if the server refuses.
-        const before = list;
-        setList((rows) => rows.filter((row) => row.id !== deck.id));
         const result = await runAction(() => revokeApiKeyAction(deck.id), setError);
         setBusy(null);
         if (!result || result.error) {
-            setList(before);
             if (result?.error) setError(result.error);
+            return;
         }
+        setList((rows) => rows.filter((row) => row.id !== deck.id));
     };
 
     return (
@@ -94,7 +97,14 @@ export function StreamDeckSection({
                 ) : (
                     <ul className="flex flex-col divide-y divide-border/60 border-y border-border/60">
                         {list.map((deck) => (
-                            <li key={deck.id} className="flex min-w-0 items-center gap-3 py-2">
+                            <li
+                                key={deck.id}
+                                inert={busy === deck.id || undefined}
+                                className={cn(
+                                    "flex min-w-0 items-center gap-3 py-2",
+                                    busy === deck.id && removingRow
+                                )}
+                            >
                                 <div className="min-w-0 flex-1">
                                     <Link
                                         href={`/account/api-keys/${deck.id}`}

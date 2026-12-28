@@ -82,14 +82,17 @@ export function SiteSettings({ site }: { site: SettingsSite }) {
     }
 
     async function remove(): Promise<void> {
-        const sure = await confirm({
+        await confirm({
             title: t("sites.settings.deleteTitle"),
             description: t("sites.settings.deleteBody", { name: site.hostname }),
             confirmLabel: t("sites.settings.danger"),
             cancelLabel: t("sites.settings.cancel"),
-            danger: true
+            danger: true,
+            run: removeNow
         });
-        if (!sure) return;
+    }
+
+    async function removeNow() {
         // Protection in front of a host: stay until the server has removed it.
         setDeletingSite(true);
         const result = await deleteSiteAction(site.id);

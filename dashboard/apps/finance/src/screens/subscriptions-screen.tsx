@@ -24,7 +24,7 @@ import { arrangementInput, recurringOptionsInput, subscriptionInput } from "../m
 import { unwrap, useFinanceRead, useFinanceT, useMoney } from "./i18n";
 import { ChargePeriods, usePeriodsOf } from "./charge-periods";
 import { Amount, Field, FormDialog, ReadFailed, RowsSkeleton } from "./parts";
-import { Badge, Button, Checkbox, EmptyState, Input, Select, Skeleton, Textarea, useToast } from "@polaris/ui";
+import { Badge, Button, Checkbox, EmptyState, Input, Select, Skeleton, Textarea, useToast, cn, removingRow } from "@polaris/ui";
 import type { AccountView, RecurringView, SubscriptionView, SubscriptionsPageView } from "../model/views";
 import {
     changeArrangementAction,
@@ -42,6 +42,7 @@ export function SubscriptionsScreen({ manager }: { manager: boolean }) {
     const money = useMoney();
     const format = hostUi.displayFormat.useDisplayFormat();
     const [confirm, confirmNode] = hostUi.confirmDialog.useConfirm();
+    const [leaving, setLeaving] = useState<string | null>(null);
     const [editing, setEditing] = useState<SubscriptionView | "new" | null>(null);
     const [arranging, setArranging] = useState<SubscriptionView | null>(null);
     const [finding, setFinding] = useState(false);
@@ -53,16 +54,22 @@ export function SubscriptionsScreen({ manager }: { manager: boolean }) {
     const accounts = useFinanceRead<AccountView[]>("accounts", readAccounts);
 
     const remove = async (subscription: SubscriptionView) => {
-        const ok = await confirm({ title: t("subscriptions.removeTitle"), description: subscription.name, confirmLabel: t("actions.remove"), danger: true });
-        if (!ok || !page.data) return;
+        await confirm({ title: t("subscriptions.removeTitle"), description: subscription.name, confirmLabel: t("actions.remove"), danger: true, run: () => removeNow(subscription) });
+    };
+
+    // Money: the subscription stays, dimmed, until the server has dropped it.
+    const removeNow = async (subscription: SubscriptionView) => {
+        if (!page.data) return;
         const before = page.data;
-        page.replace({ ...before, subscriptions: before.subscriptions.filter((one) => one.id !== subscription.id) });
+        setLeaving(subscription.id);
         try {
             await unwrap(() => removeSubscriptionAction({ id: subscription.id }), t("errors.saveFailed"));
+            page.replace({ ...before, subscriptions: before.subscriptions.filter((one) => one.id !== subscription.id) });
             page.refresh();
         } catch (caught) {
-            page.replace(before);
             toast.show({ title: t("errors.saveFailed"), body: (caught as Error).message });
+        } finally {
+            setLeaving(null);
         }
     };
 
@@ -121,7 +128,7 @@ export function SubscriptionsScreen({ manager }: { manager: boolean }) {
             ) : (
                 <ul className="flex flex-col divide-y rounded-lg border">
                     {data.subscriptions.map((subscription) => (
-                        <li key={subscription.id} className="flex min-w-0 flex-wrap items-center gap-3 px-3 py-2.5">
+                        <li key={subscription.id} inert={leaving === subscription.id || undefined} className={cn("flex min-w-0 flex-wrap items-center gap-3 px-3 py-2.5", leaving === subscription.id && removingRow)}>
                             <div className="flex min-w-0 flex-[1_1_16rem] flex-col">
                                 <span className="flex min-w-0 items-center gap-2">
                                     {manager ? (

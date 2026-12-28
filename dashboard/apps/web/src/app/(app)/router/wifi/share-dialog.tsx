@@ -11,6 +11,7 @@
  * once: the server keeps only a hash, so an old link can be revoked but not shown.
  */
 
+import { cn, removingRow } from "@polaris/ui";
 import * as ui from "@polaris/ui";
 import * as actions from "./share-actions";
 import { Link2, Loader2, Send, Trash2 } from "lucide-react";
@@ -42,6 +43,7 @@ export function WifiShareDialog({
     mode: ShareMode;
     onClose: () => void;
 }) {
+    const [leavingId, setLeavingId] = useState<string | null>(null);
     const t = useTranslations("router");
     const chat = useTranslations("chat");
     const format = useDisplayFormat();
@@ -150,7 +152,9 @@ export function WifiShareDialog({
     }
 
     async function revoke(id: string) {
+        setLeavingId(id);
         const answer = await actions.revokeWifiLinkAction({ ...target, id });
+        setLeavingId(null);
         if (answer.error !== undefined) {
             setError(answer.error);
             return;
@@ -298,7 +302,11 @@ export function WifiShareDialog({
                                             {links.map((link) => (
                                                 <li
                                                     key={link.id}
-                                                    className="flex min-w-0 items-center gap-2 text-sm"
+                                                    inert={leavingId === link.id || undefined}
+                                                    className={cn(
+                                                        "flex min-w-0 items-center gap-2 text-sm",
+                                                        leavingId === link.id && removingRow
+                                                    )}
                                                 >
                                                     <span className="min-w-0 flex-1 truncate">
                                                         {t("wifiShare.link.until", {

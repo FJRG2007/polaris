@@ -59,7 +59,8 @@ import {
     DropdownMenuTrigger,
     Input,
     settingType,
-    Skeleton
+    Skeleton,
+    removingRow
 } from "@polaris/ui";
 
 const POLL_LIST_MS = 30_000;
@@ -103,6 +104,7 @@ export function ComputersDialog({
     onClose: () => void;
     initial?: ComputerView[] | null;
 }) {
+    const [leavingId, setLeavingId] = useState<string | null>(null);
     const t = useTranslations("polar");
     const [items, setItems] = useState<ComputerView[] | null>(initial);
     const [error, setError] = useState<string | null>(null);
@@ -143,17 +145,16 @@ export function ComputersDialog({
     };
 
     const forget = async (computer: ComputerView) => {
-        const before = items;
         setView({ kind: "list" });
         setError(null);
-        replace(computer.id, null);
+        // A way into a computer: it stays, dimmed, until the server has revoked it.
+        setLeavingId(computer.id);
         const result = await revokeComputerAction(computer.id).catch(() => ({
             error: t("computers.errors.gone")
         }));
-        if (result.error) {
-            setItems(before);
-            setError(result.error);
-        }
+        setLeavingId(null);
+        if (result.error) setError(result.error);
+        else replace(computer.id, null);
     };
 
     return (
@@ -213,6 +214,7 @@ export function ComputersDialog({
                                         <ComputerRow
                                             key={computer.id}
                                             computer={computer}
+                                            leaving={leavingId === computer.id}
                                             onRename={() => setView({ kind: "rename", computer })}
                                             onForget={() => setView({ kind: "forget", computer })}
                                             onOff={(off) => void setOff(computer, off)}
@@ -259,12 +261,14 @@ export function ComputersEmpty({ compact = false }: { compact?: boolean }) {
 
 function ComputerRow({
     computer,
+    leaving,
     onRename,
     onForget,
     onOff,
     onNavigate
 }: {
     computer: ComputerView;
+    leaving: boolean;
     onRename: () => void;
     onForget: () => void;
     onOff: (off: boolean) => void;
@@ -277,7 +281,10 @@ function ComputerRow({
           ? t("computers.list.online")
           : t("computers.list.offline");
     return (
-        <li className="flex min-w-0 items-start gap-3 px-3 py-2.5">
+        <li
+            inert={leaving || undefined}
+            className={cn("flex min-w-0 items-start gap-3 px-3 py-2.5", leaving && removingRow)}
+        >
             <Laptop className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
             <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">

@@ -26,13 +26,16 @@ export function DangerSection({ user, isSelf }: { user: DirectoryUser; isSelf: b
     const [banFor, setBanFor] = useState("1440");
 
     async function onDelete() {
-        const ok = await confirm({
+        await confirm({
             title: t("users.remove.title", { name: user.name }),
             description: t("users.remove.description"),
             confirmLabel: t("users.remove.confirm"),
-            danger: true
+            danger: true,
+            run: removeNow
         });
-        if (!ok) return;
+    }
+
+    async function removeNow() {
         // The account this page is about is gone, so there is no page left to be
         // on - back to the list rather than a record of nobody.
         if (await run(() => deleteUserAction(user.id))) router.push("/admin/users");

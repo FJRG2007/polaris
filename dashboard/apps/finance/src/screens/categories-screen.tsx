@@ -16,7 +16,7 @@ import { unwrap, useFinanceRead, useFinanceT } from "./i18n";
 import { Field, FormDialog, ReadFailed, RowsSkeleton } from "./parts";
 import { parseCents } from "../model/money";
 import { RULE_DIRECTIONS } from "../model/rules";
-import { Badge, Button, EmptyState, Input, Select, useToast } from "@polaris/ui";
+import { Badge, Button, EmptyState, Input, Select, useToast, cn, removingRow } from "@polaris/ui";
 import { CATEGORY_KINDS, RULE_MATCHES, categoryInput, ruleInput } from "../model/schemas";
 import { listCategoriesAction, refileAction, removeCategoryAction, removeRuleAction, saveCategoryAction, saveRuleAction } from "../actions/books";
 
@@ -26,6 +26,7 @@ export function CategoriesScreen({ manager }: { manager: boolean }) {
     const t = useFinanceT();
     const toast = useToast();
     const [confirm, confirmNode] = hostUi.confirmDialog.useConfirm();
+    const [leaving, setLeaving] = useState<string | null>(null);
     const read = useCallback(async () => {
         const answer = await unwrap(() => listCategoriesAction(), t("errors.readFailed"));
         return { categories: answer.categories, rules: answer.rules };
@@ -64,25 +65,28 @@ export function CategoriesScreen({ manager }: { manager: boolean }) {
         }
     };
 
-    const removeOptimistic = async (next: Data, call: () => Promise<{ ok: boolean }>) => {
-        if (!data.data) return;
-        const before = data.data;
-        data.replace(next);
+    // Money: the row stays, dimmed, until the server has dropped it.
+    const removeWaiting = async (id: string, next: Data, call: () => Promise<{ ok: boolean }>) => {
+        setLeaving(id);
         try {
             await unwrap(call, t("errors.saveFailed"));
+            data.replace(next);
         } catch (caught) {
-            data.replace(before);
             toast.show({ title: t("errors.saveFailed"), body: (caught as Error).message });
+        } finally {
+            setLeaving(null);
         }
     };
 
     const removeCategory = async (category: CategoryView) => {
-        const ok = await confirm({ title: t("categories.removeTitle", { name: category.name }), description: t("categories.removeBody", { count: category.movements }), confirmLabel: t("actions.remove"), danger: true });
-        if (!ok || !data.data) return;
-        await removeOptimistic(
-            { categories: data.data.categories.filter((one) => one.id !== category.id), rules: data.data.rules.filter((rule) => rule.categoryId !== category.id) },
-            () => removeCategoryAction({ id: category.id })
-        );
+        await confirm({ title: t("categories.removeTitle", { name: category.name }), description: t("categories.removeBody", { count: category.movements }), confirmLabel: t("actions.remove"), danger: true, run: async () => {
+            if (!data.data) return;
+            await removeWaiting(
+                category.id,
+                { categories: data.data.categories.filter((one) => one.id !== category.id), rules: data.data.rules.filter((rule) => rule.categoryId !== category.id) },
+                () => removeCategoryAction({ id: category.id })
+            );
+        } });
     };
 
     if (!data.data) return data.error ? <ReadFailed message={data.error} retry={data.refresh} /> : <RowsSkeleton />;
@@ -105,7 +109,7 @@ export function CategoriesScreen({ manager }: { manager: boolean }) {
                 ) : (
                     <ul className="flex flex-col divide-y rounded-lg border">
                         {categories.map((category) => (
-                            <li key={category.id} className="flex min-w-0 items-center gap-3 px-3 py-2.5">
+                            <li key={category.id} inert={leaving === category.id || undefined} className={cn("flex min-w-0 items-center gap-3 px-3 py-2.5", leaving === category.id && removingRow)}>
                                 <span className="size-3 shrink-0 rounded-full border" style={category.color ? { backgroundColor: category.color } : undefined} aria-hidden />
                                 <span className="min-w-0 flex-1 truncate font-medium" title={category.name}>{category.name}</span>
                                 <span className="hidden text-xs text-muted-foreground sm:inline">{t(`categories.kind.${category.kind as (typeof CATEGORY_KINDS)[number]}`)}</span>
@@ -138,7 +142,7 @@ export function CategoriesScreen({ manager }: { manager: boolean }) {
                 ) : (
                     <ul className="flex flex-col divide-y rounded-lg border">
                         {rules.map((rule) => (
-                            <li key={rule.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 text-sm">
+                            <li key={rule.id} inert={leaving === rule.id || undefined} className={cn("flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 text-sm", leaving === rule.id && removingRow)}>
                                 <span className="w-24 shrink-0 text-xs text-muted-foreground">{t(`rules.match.${rule.matchType}`)}</span>
                                 <span className="flex min-w-0 flex-[1_1_16rem] flex-col">
                                     <span className="flex min-w-0 items-center gap-2">
@@ -154,7 +158,7 @@ export function CategoriesScreen({ manager }: { manager: boolean }) {
                                         <Button variant="ghost" size="sm" onClick={() => setEditingRule(rule)} aria-label={t("actions.editNamed", { name: rule.matchValue || t(`rules.match.${rule.matchType}`) })}>
                                             {t("actions.edit")}
                                         </Button>
-                                        <Button variant="ghost" size="sm" onClick={() => void removeOptimistic({ categories, rules: rules.filter((one) => one.id !== rule.id) }, () => removeRuleAction({ id: rule.id }))}>
+                                        <Button variant="ghost" size="sm" onClick={() => void removeWaiting(rule.id, { categories, rules: rules.filter((one) => one.id !== rule.id) }, () => removeRuleAction({ id: rule.id }))}>
                                             {t("actions.remove")}
                                         </Button>
                                     </div>

@@ -52,16 +52,17 @@ export function SystemUsers({ routerId }: { routerId: string }) {
     }
 
     async function remove(user: SystemUser) {
-        const yes = await confirm({
+        await confirm({
             title: t("equipment.system.removeUserTitle", { name: user.name }),
             description: t("equipment.system.removeUserBody"),
             confirmLabel: t("remove"),
-            danger: true
+            danger: true,
+            run: async () => {
+                setRemovingId(user.id);
+                await run(actions.removeUserAction({ routerId, id: user.id }));
+                setRemovingId(null);
+            }
         });
-        if (!yes) return;
-        setRemovingId(user.id);
-        await run(actions.removeUserAction({ routerId, id: user.id }));
-        setRemovingId(null);
     }
 
     return (

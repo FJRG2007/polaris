@@ -25,7 +25,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { RunsOnSnippet } from "./runs-on-snippet";
 import type { LocalServer } from "./pool-dialog";
-import { Badge, Button, Card, CardBody, CardHeader, CardTitle } from "@polaris/ui";
+import { Badge, Button, Card, CardBody, CardHeader, CardTitle, cn, removingRow } from "@polaris/ui";
 import { Box, FolderOpen, Github, Pause, Play, RefreshCw, Trash2 } from "lucide-react";
 import type { RunnerJobView, RunnerPoolView, RunnerTargetView } from "@/lib/runners/runner-service";
 import {
@@ -60,23 +60,22 @@ export function RunnersView({
     // Both are cleared by the refresh that follows a successful action, and rolled
     // back by hand when the server refuses.
     const [removed, setRemoved] = useState<Set<string>>(new Set());
+    const [leavingId, setLeavingId] = useState<string | null>(null);
     const [paused, setPaused] = useState<Map<string, boolean>>(new Map());
 
     function remove(pool: RunnerPoolView) {
         setConfirmId(null);
         setError(null);
-        setRemoved((current) => new Set(current).add(pool.id));
+        // It holds runner credentials: the pool stays, dimmed, until the server answers.
+        setLeavingId(pool.id);
         startTransition(async () => {
             const result = await deleteRunnerPoolAction(pool.id);
+            setLeavingId(null);
             if (result.error) {
-                setRemoved((current) => {
-                    const next = new Set(current);
-                    next.delete(pool.id);
-                    return next;
-                });
                 setError(result.error);
                 return;
             }
+            setRemoved((current) => new Set(current).add(pool.id));
             router.refresh();
         });
     }
@@ -164,6 +163,7 @@ export function RunnersView({
                         onConfirm={() => setConfirmId(pool.id)}
                         onCancel={() => setConfirmId(null)}
                         onDelete={() => remove(pool)}
+                        leaving={leavingId === pool.id}
                         onToggle={() => toggle(pool)}
                         onRefresh={() => refresh(pool)}
                     />
@@ -182,7 +182,8 @@ function PoolCard({
     onCancel,
     onDelete,
     onToggle,
-    onRefresh
+    onRefresh,
+    leaving
 }: {
     pool: RunnerPoolView;
     enabled: boolean;
@@ -193,6 +194,7 @@ function PoolCard({
     onDelete: () => void;
     onToggle: () => void;
     onRefresh: () => void;
+    leaving: boolean;
 }) {
     const t = useTranslations("runners");
     const tcommon = useTranslations("common");
@@ -203,7 +205,7 @@ function PoolCard({
     const shown = expanded ? pool.targets : pool.targets.slice(0, 5);
 
     return (
-        <Card>
+        <Card inert={leaving || undefined} className={cn(leaving && removingRow)}>
             <CardHeader className="flex items-start justify-between gap-3">
                 <div className="flex flex-col gap-1">
                     <CardTitle className="flex items-center gap-2">

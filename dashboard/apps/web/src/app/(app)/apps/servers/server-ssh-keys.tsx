@@ -33,7 +33,9 @@ import {
     Select,
     Skeleton,
     Textarea,
-    useResetOnOpen
+    useResetOnOpen,
+    cn,
+    removingRow
 } from "@polaris/ui";
 import {
     addServerKeysAction,
@@ -45,6 +47,7 @@ import * as polls from "./servers-polls";
 
 export function ServerSshKeys({ hostId }: { hostId: string }) {
     const t = useTranslations("servers");
+    const [leaving, setLeaving] = useState<string | null>(null);
     const [view, setView] = useState<ServerKeysView | null>(null);
     const [login, setLogin] = useState<string | undefined>(undefined);
     const [loading, setLoading] = useState(true);
@@ -157,7 +160,14 @@ export function ServerSshKeys({ hostId }: { hostId: string }) {
             ) : keys ? (
                 <ul className="flex flex-col divide-y divide-border/60 rounded-md border border-border">
                     {keys.map((key) => (
-                        <li key={key.fingerprint} className="flex items-center gap-3 px-3 py-2">
+                        <li
+                            key={key.fingerprint}
+                            inert={leaving === key.fingerprint || undefined}
+                            className={cn(
+                                "flex items-center gap-3 px-3 py-2",
+                                leaving === key.fingerprint && removingRow
+                            )}
+                        >
                             <KeyRound className="size-4 shrink-0 text-muted-foreground" />
                             <div className="flex min-w-0 flex-1 flex-col">
                                 <span className="flex min-w-0 items-center gap-2 text-sm">
@@ -203,6 +213,7 @@ export function ServerSshKeys({ hostId }: { hostId: string }) {
                 hostId={hostId}
                 login={current}
                 target={removing}
+                onBusy={setLeaving}
                 onClose={() => setRemoving(null)}
                 onRemoved={() => void changed(t("sshKeys.removed"))}
             />
@@ -237,6 +248,7 @@ function RemoveDialog(props: {
     login: string;
     target: AuthorizedKey | null;
     onClose: () => void;
+    onBusy: (fingerprint: string | null) => void;
     onRemoved: () => void;
 }) {
     const t = useTranslations("servers");
@@ -247,12 +259,14 @@ function RemoveDialog(props: {
     async function remove() {
         if (!target) return;
         setPending(true);
+        props.onBusy(target.fingerprint);
         const result = await removeServerKeyAction({
             hostId: props.hostId,
             login: props.login,
             fingerprint: target.fingerprint
         });
         setPending(false);
+        props.onBusy(null);
         if (result.error) return setError(result.error);
         props.onClose();
         props.onRemoved();

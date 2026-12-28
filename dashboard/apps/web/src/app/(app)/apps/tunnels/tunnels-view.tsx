@@ -27,7 +27,9 @@ import {
     CopyButton,
     EmptyState,
     Skeleton,
-    useToast
+    useToast,
+    cn,
+    removingRow
 } from "@polaris/ui";
 
 /** How often the running cards re-read their state while the page is open. */
@@ -161,6 +163,7 @@ function TunnelCard({
     refresh: () => void;
     onHide: (gone: boolean) => void;
 }) {
+    const [leaving, setLeaving] = useState(false);
     const t = useTranslations("tunnels");
     const toast = useToast();
     const router = useRouter();
@@ -201,10 +204,12 @@ function TunnelCard({
 
     async function remove(): Promise<void> {
         setConfirming(false);
-        onHide(true);
+        // It holds keys and a route: the card stays, dimmed, until the server answers.
+        setLeaving(true);
         const reply = await removeTunnelAction({ id: tunnel.id });
+        setLeaving(false);
+        if (!reply.error) onHide(true);
         if (reply.error) {
-            onHide(false);
             toast.show({ title: reply.error });
             // A removal that could not reach a server leaves the tunnel, paused.
             router.refresh();
@@ -218,7 +223,10 @@ function TunnelCard({
     const down = !paused && status?.health === "down";
 
     return (
-        <Card className="flex min-w-0 flex-col gap-3 p-4">
+        <Card
+            inert={leaving || undefined}
+            className={cn("flex min-w-0 flex-col gap-3 p-4", leaving && removingRow)}
+        >
             <div className="flex min-w-0 flex-wrap items-start gap-2">
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <a

@@ -40,7 +40,8 @@ import {
     settingType,
     TagList,
     useToast,
-    useResetOnOpen
+    useResetOnOpen,
+    removingRow
 } from "@polaris/ui";
 import {
     inviteOrgMemberAction,
@@ -110,6 +111,8 @@ export function PeopleView({
     const format = useDisplayFormat();
     const toast = useToast();
     const [confirm, confirmElement] = useConfirm();
+    /** The member or invitation a removal is waiting on: its row dims. */
+    const [leavingId, setLeavingId] = useState<string | null>(null);
     const [error, setError] = useState("");
     const [query, setQuery] = useState("");
     const [lastLink, setLastLink] = useState<string | null>(null);
@@ -235,7 +238,11 @@ export function PeopleView({
                                                     as="tr"
                                                     key={member.userId}
                                                     personId={member.userId}
-                                                    className="border-border hover:bg-muted border-t"
+                                                    inert={leavingId === member.userId || undefined}
+                                                    className={cn(
+                                                        "border-border hover:bg-muted border-t",
+                                                        leavingId === member.userId && removingRow
+                                                    )}
                                                 >
                                                     <td className="px-3 py-2">
                                                         <span className="flex min-w-0 items-center gap-2">
@@ -360,7 +367,7 @@ export function PeopleView({
                                                                 }
                                                                 className="text-muted-foreground hover:bg-danger-soft hover:text-danger rounded p-1 transition-colors"
                                                                 onClick={async () => {
-                                                                    const ok = await confirm({
+                                                                    await confirm({
                                                                         title: self
                                                                             ? t("people.leaveTitle")
                                                                             : t(
@@ -377,20 +384,24 @@ export function PeopleView({
                                                                         confirmLabel: self
                                                                             ? t("form.leave")
                                                                             : t("form.remove"),
-                                                                        danger: true
+                                                                        pendingLabel: self ? t("form.leave") : t("form.remove"),
+                                                                        danger: true,
+                                                                        run: async () => {
+                                                                            setLeavingId(member.userId);
+                                                                            const done = await run(() =>
+                                                                                removeOrgMemberAction(
+                                                                                    orgId,
+                                                                                    member.userId
+                                                                                )
+                                                                            );
+                                                                            if (done && self) {
+                                                                                router.push(
+                                                                                    "/account/organizations"
+                                                                                );
+                                                                            }
+                                                                            setLeavingId(null);
+                                                                        }
                                                                     });
-                                                                    if (!ok) return;
-                                                                    const done = await run(() =>
-                                                                        removeOrgMemberAction(
-                                                                            orgId,
-                                                                            member.userId
-                                                                        )
-                                                                    );
-                                                                    if (done && self) {
-                                                                        router.push(
-                                                                            "/account/organizations"
-                                                                        );
-                                                                    }
                                                                 }}
                                                             >
                                                                 <X className="size-4 shrink-0" />
@@ -422,7 +433,11 @@ export function PeopleView({
                             {emailed.map((invite) => (
                                 <div
                                     key={invite.id}
-                                    className="hover:bg-muted flex flex-wrap items-center gap-3 rounded-md px-2 py-1.5"
+                                    inert={leavingId === invite.id || undefined}
+                                    className={cn(
+                                        "hover:bg-muted flex flex-wrap items-center gap-3 rounded-md px-2 py-1.5",
+                                        leavingId === invite.id && removingRow
+                                    )}
                                 >
                                     <span className="bg-muted text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-full">
                                         <Mail className="size-4 shrink-0" aria-hidden />
@@ -500,18 +515,22 @@ export function PeopleView({
                                                 })}
                                                 className="text-muted-foreground hover:bg-danger-soft hover:text-danger rounded p-1 transition-colors"
                                                 onClick={async () => {
-                                                    const ok = await confirm({
+                                                    await confirm({
                                                         title: t("people.withdrawTitle", {
                                                             name: invite.email
                                                         }),
                                                         description: t("people.withdrawEmailBody"),
                                                         confirmLabel: t("people.withdraw"),
-                                                        danger: true
+                                                        pendingLabel: t("people.withdraw"),
+                                                        danger: true,
+                                                        run: async () => {
+                                                            setLeavingId(invite.id);
+                                                            await run(() =>
+                                                                revokeOrgEmailInviteAction(orgId, invite.id)
+                                                            );
+                                                            setLeavingId(null);
+                                                        }
                                                     });
-                                                    if (!ok) return;
-                                                    await run(() =>
-                                                        revokeOrgEmailInviteAction(orgId, invite.id)
-                                                    );
                                                 }}
                                             >
                                                 <X className="size-4 shrink-0" />
@@ -524,7 +543,11 @@ export function PeopleView({
                                 <PersonRow
                                     key={invitation.id}
                                     personId={invitation.userId}
-                                    className="hover:bg-muted flex flex-wrap items-center gap-3 rounded-md px-2 py-1.5"
+                                    inert={leavingId === invitation.id || undefined}
+                                    className={cn(
+                                        "hover:bg-muted flex flex-wrap items-center gap-3 rounded-md px-2 py-1.5",
+                                        leavingId === invitation.id && removingRow
+                                    )}
                                 >
                                     <Avatar
                                         person={{ id: invitation.userId, name: invitation.name }}
@@ -574,18 +597,22 @@ export function PeopleView({
                                             })}
                                             className="ms-auto text-muted-foreground hover:bg-danger-soft hover:text-danger rounded p-1 transition-colors"
                                             onClick={async () => {
-                                                const ok = await confirm({
+                                                await confirm({
                                                     title: t("people.withdrawTitle", {
                                                         name: invitation.name
                                                     }),
                                                     description: t("people.withdrawAccountBody"),
                                                     confirmLabel: t("people.withdraw"),
-                                                    danger: true
+                                                    pendingLabel: t("people.withdraw"),
+                                                    danger: true,
+                                                    run: async () => {
+                                                        setLeavingId(invitation.id);
+                                                        await run(() =>
+                                                            revokeOrgInvitationAction(orgId, invitation.id)
+                                                        );
+                                                        setLeavingId(null);
+                                                    }
                                                 });
-                                                if (!ok) return;
-                                                await run(() =>
-                                                    revokeOrgInvitationAction(orgId, invitation.id)
-                                                );
                                             }}
                                         >
                                             <X className="size-4 shrink-0" />

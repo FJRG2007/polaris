@@ -15,7 +15,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ConfirmDeleteDialog } from "@polaris/ui";
+import { ConfirmDeleteDialog, cn, removingRow } from "@polaris/ui";
 import type { DisplayFormat } from "@polaris/core";
 import { CopyButton } from "@/components/copy-button";
 import type { CheckedAddress } from "@/lib/address-health";
@@ -123,7 +123,10 @@ function AddressRow({
     const action = tunnel ? t("addresses.closeTunnel") : t("addresses.stopDomain");
 
     return (
-        <div className="flex flex-col gap-1">
+        <div
+            inert={(removing && !confirming) || undefined}
+            className={cn("flex flex-col gap-1", removing && removingRow)}
+        >
             <div className="flex items-center gap-2 text-sm">
                 <a
                     className={`truncate font-medium hover:underline ${down ? "text-muted-foreground" : "text-primary"}`}

@@ -15,7 +15,7 @@ import { Field, FormDialog, ReadFailed, RowsSkeleton } from "./parts";
 import { ExtraDialogView, ExtraList, type ExtraDialog, type ExtraTab } from "./plan-extras";
 import { unwrap, useFinanceRead, useFinanceT, useMoney } from "./i18n";
 import type { CategoryView, DebtView, GoalView, PlanView } from "../model/views";
-import { Badge, Button, Checkbox, EmptyState, Input, SegmentedControl, Select, useToast } from "@polaris/ui";
+import { Badge, Button, Checkbox, EmptyState, Input, SegmentedControl, Select, useToast, cn, removingRow } from "@polaris/ui";
 import { DEBT_KINDS, budgetInput, contributionInput, debtInput, debtPaymentInput, goalInput } from "../model/schemas";
 import {
     addContributionAction,
@@ -51,25 +51,32 @@ export function PlanScreen({ manager }: { manager: boolean }) {
     const [tab, setTab] = useState<Tab>("budgets");
     const [dialog, setDialog] = useState<Dialog>(null);
     const [extra, setExtra] = useState<ExtraDialog | null>(null);
+    const [leaving, setLeaving] = useState<string | null>(null);
     const read = useCallback(async () => (await unwrap(() => readPlanAction(), t("errors.readFailed"))).plan, [t]);
     const plan = useFinanceRead<PlanView>("plan", read);
 
     const remove = async (kind: "budget" | "debt" | "goal", id: string, name: string) => {
-        const ok = await confirm({ title: t("plan.removeTitle"), description: name, confirmLabel: t("actions.remove"), danger: true });
-        if (!ok || !plan.data) return;
+        await confirm({ title: t("plan.removeTitle"), description: name, confirmLabel: t("actions.remove"), danger: true, run: () => removeNow(kind, id) });
+    };
+
+    // Money: the line stays, dimmed, until the server has dropped it.
+    const removeNow = async (kind: "budget" | "debt" | "goal", id: string) => {
+        if (!plan.data) return;
         const before = plan.data;
         const key = kind === "budget" ? "budgets" : kind === "debt" ? "debts" : "goals";
-        plan.replace({ ...before, [key]: (before[key] as readonly { id: string }[]).filter((one) => one.id !== id) } as PlanView);
+        setLeaving(id);
         try {
             await unwrap(() => removePlanItemAction({ kind, id }), t("errors.saveFailed"));
+            plan.replace({ ...before, [key]: (before[key] as readonly { id: string }[]).filter((one) => one.id !== id) } as PlanView);
         } catch (caught) {
-            plan.replace(before);
             toast.show({ title: t("errors.saveFailed"), body: (caught as Error).message });
+        } finally {
+            setLeaving(null);
         }
     };
 
     const row = (key: string, main: ReactNode, side: ReactNode, actions?: ReactNode) => (
-        <li key={key} className="flex min-w-0 flex-wrap items-center gap-3 px-3 py-2.5">
+        <li key={key} inert={leaving === key || undefined} className={cn("flex min-w-0 flex-wrap items-center gap-3 px-3 py-2.5", leaving === key && removingRow)}>
             <div className="flex min-w-0 flex-1 flex-col gap-1">{main}</div>
             <div className="flex shrink-0 flex-col items-end text-sm">{side}</div>
             {manager && actions ? <div className="flex shrink-0 gap-1">{actions}</div> : null}

@@ -21,7 +21,7 @@ import { Field, useMoney } from "./menu-screen";
 import { useHospitalityFormat } from "./format";
 import { unwrap, useHospitalityT } from "./i18n";
 import { parsePrice } from "../model/catalog-csv";
-import { ArrowLeft, Plus, Trash2, Undo2 } from "lucide-react";
+import { ArrowLeft, Plus, Trash2, Undo2, Loader2 } from "lucide-react";
 import type { CategoryView, ProductView } from "../lib/catalog";
 import type { PricingView, AreaView } from "../lib/pricing-admin";
 import { bulkPreview, minuteText, parseMinute } from "../model/check-view";
@@ -46,7 +46,8 @@ import {
     Select,
     Switch,
     cn,
-    useToast
+    useToast,
+    useUiStrings
 } from "@polaris/ui";
 import {
     deleteAreaAction,
@@ -506,6 +507,7 @@ function AreaEditor(props: {
             .catch(props.onFail)
             .finally(() => setPending(false));
     };
+    const words = useUiStrings();
     const remove = () => {
         if (!a) return;
         setPending(true);
@@ -630,7 +632,8 @@ function AreaEditor(props: {
                                 {t("actions.cancel")}
                             </Button>
                             <Button className={TOUCH} variant="danger" onClick={remove} disabled={pending}>
-                                <Trash2 aria-hidden /> {t("areas.delete")}
+                                {pending ? <Loader2 aria-hidden className="animate-spin" /> : <Trash2 aria-hidden />}{" "}
+                                {pending ? words.deleting : t("areas.delete")}
                             </Button>
                         </>
                     ) : (
@@ -1029,6 +1032,7 @@ function OfferEditor(props: {
             .catch(props.onFail)
             .finally(() => setPending(false));
     };
+    const words = useUiStrings();
     const remove = () => {
         if (!o) return;
         setPending(true);
@@ -1319,7 +1323,8 @@ function OfferEditor(props: {
                                 {t("actions.cancel")}
                             </Button>
                             <Button className={TOUCH} variant="danger" onClick={remove} disabled={pending}>
-                                <Trash2 aria-hidden /> {t("promotions.delete")}
+                                {pending ? <Loader2 aria-hidden className="animate-spin" /> : <Trash2 aria-hidden />}{" "}
+                                {pending ? words.deleting : t("promotions.delete")}
                             </Button>
                         </>
                     ) : (

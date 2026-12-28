@@ -45,7 +45,9 @@ import {
     ContextMenuLabel,
     ContextMenuSeparator,
     ContextMenuTrigger,
-    useRowSelection
+    useRowSelection,
+    cn,
+    removingRow
 } from "@polaris/ui";
 
 const COPY_STATUSES = new Set(["available", "failed", "pending", "creating", "deleted", "missing"]);
@@ -276,6 +278,7 @@ export function CopiesTable({
                         point={point}
                         row={row}
                         chosen={selection.isChosen(point.id)}
+                        leaving={busy && (doomed?.some((one) => one.id === point.id) ?? false)}
                         canRestore={canRestore}
                         format={format}
                         onPress={(event) => selection.pressBox(point.id, event)}
@@ -320,6 +323,7 @@ function CopyLine({
     point,
     row,
     chosen,
+    leaving,
     canRestore,
     format,
     onPress,
@@ -329,6 +333,8 @@ function CopyLine({
     point: PointRow;
     row: VirtualRowProps;
     chosen: boolean;
+    /** Its removal is waiting for the server. */
+    leaving: boolean;
     canRestore: boolean;
     format: ReturnType<typeof useDisplayFormat>;
     onPress: (event: MouseEvent) => void;
@@ -348,7 +354,12 @@ function CopyLine({
                 <tr
                     {...row}
                     aria-selected={chosen}
-                    className={`border-t border-border align-top hover:bg-card-hover ${chosen ? "bg-primary/5" : ""}`}
+                    inert={leaving || undefined}
+                    className={cn(
+                        "border-t border-border align-top hover:bg-card-hover",
+                        chosen && "bg-primary/5",
+                        leaving && removingRow
+                    )}
                 >
                     <td className={`${CELL} w-8 px-2`}>
                         <Checkbox

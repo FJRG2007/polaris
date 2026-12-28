@@ -35,7 +35,7 @@ import { removeSealedDeviceAction } from "./actions";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useStepUpGate } from "@/components/use-step-up-gate";
 import { RelativeTime } from "@/components/relative-time";
-import { Badge, Button, Card, CardBody, cn, settingType } from "@polaris/ui";
+import { Badge, Button, Card, CardBody, cn, settingType, removingRow } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 
 export interface SealedDeviceRow {
@@ -91,21 +91,18 @@ export function SealedDevicesCard({ userId, devices }: { userId: string; devices
         if (!ok) return;
         setBusy(row.device);
         setError(null);
-        // Gone from the list at once, back if the server refuses.
-        setRemoved((before) => new Set(before).add(row.device));
+        // A key: the row stays, dimmed, until the server has dropped it.
         const result = await gate
             .run(() => removeSealedDeviceAction(row.device))
             .catch(() => ({ error: t("sessions.sealed.removeFailed") }));
         setBusy(null);
-        // Null is the reader backing out of the confirmation: put it back, quietly.
+        // Null is the reader backing out of the confirmation: leave it, quietly.
         if (!result || result.error) {
-            setRemoved((before) => {
-                const next = new Set(before);
-                next.delete(row.device);
-                return next;
-            });
             setError(result?.error ?? null);
-        } else router.refresh();
+            return;
+        }
+        setRemoved((before) => new Set(before).add(row.device));
+        router.refresh();
     }
 
     const shown = devices.filter((row) => !removed.has(row.device));
@@ -136,7 +133,8 @@ export function SealedDevicesCard({ userId, devices }: { userId: string; devices
                             return (
                                 <li
                                     key={row.device}
-                                    className={cn(settingType.body, "flex items-center gap-3 px-3 py-2", busy === row.device && "opacity-60")}
+                                    inert={busy === row.device || undefined}
+                                    className={cn(settingType.body, "flex items-center gap-3 px-3 py-2", busy === row.device && removingRow)}
                                 >
                                     <DeviceMark identity={row.identity} />
                                     <div className="min-w-0 flex-1">

@@ -168,10 +168,10 @@ describe("taking somebody's access back", () => {
         expect(components.share.stop).toBe("Stop sharing");
     });
 
-    it("drops the row on that answer and restores it on a refusal", async () => {
+    it("keeps the row, dimmed, until the server answers", async () => {
         const source = await dialog;
-        expect(source).toContain("const before = isLink ? links : rows;");
-        expect(source).toContain("(isLink ? setLinks : setRows)(before);");
-        expect(source).toContain("setTotal(beforeTotal);");
+        expect(source).toContain("run: async () => {");
+        expect(source).toContain("setLeavingId(grant.id);");
+        expect(source).toContain("removingRow");
     });
 });
