@@ -130,11 +130,13 @@ export function UninstallDialog({
                     </Button>
                     <Button variant="danger" onClick={() => void confirm()} disabled={pending}>
                         {pending && <Loader2 className="size-4 animate-spin" />}
-                        {failure
-                            ? t("uninstall.retry")
-                            : deleteData
-                              ? t("detail.confirmDelete")
-                              : t("uninstall.keepData")}
+                        {pending
+                            ? tc("optimistic.removing")
+                            : failure
+                              ? t("uninstall.retry")
+                              : deleteData
+                                ? t("detail.confirmDelete")
+                                : t("uninstall.keepData")}
                     </Button>
                 </div>
             </DialogContent>

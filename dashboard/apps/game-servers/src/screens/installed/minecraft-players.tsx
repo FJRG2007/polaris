@@ -511,15 +511,18 @@ export function MinecraftPlayers({
     /** Take away the access of everybody chosen who has any. */
     async function removeMany(names: readonly string[]): Promise<void> {
         if (names.length === 0) return;
-        const agreed = await confirm({
+        await confirm({
             title: t("playersTab.selection.removeTitle", { count: names.length }),
             description: t("playersTab.selection.removeBody"),
             confirmLabel: t("playersTab.remove"),
-            danger: true
+            danger: true,
+            run: () => removeNow(names)
         });
-        if (!agreed) return;
+    }
+
+    function removeNow(names: readonly string[]): Promise<boolean> {
         setError(null);
-        void removal.remove(
+        return removal.remove(
             names,
             async () => {
                 const removed: string[] = [];

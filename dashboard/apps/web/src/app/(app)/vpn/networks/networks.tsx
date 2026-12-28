@@ -165,7 +165,11 @@ export function VpnNetworksSection({ isAdmin }: { isAdmin: boolean }) {
             ) : (
                 <ul className="flex flex-col gap-3">
                     {networks.map((network) => (
-                        <li key={network.id}>
+                        <li
+                            key={network.id}
+                            inert={(pending && removing?.id === network.id) || undefined}
+                            className={ui.cn(pending && removing?.id === network.id && ui.removingRow)}
+                        >
                             <NetworkCard
                                 network={network}
                                 t={t}

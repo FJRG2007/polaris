@@ -74,7 +74,8 @@ import {
     Select,
     Switch,
     Textarea,
-    useResetOnOpen
+    useResetOnOpen,
+    removingRow
 } from "@polaris/ui";
 import { useOptimisticToggle } from "@polaris/ui";
 import { DomainEnabledSwitch } from "./domain-enabled-switch";
@@ -1452,6 +1453,7 @@ function SourceCards({
  * its tunnels and its TCP proxies, each once), and the form that adds another.
  */
 function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () => void }) {
+    const [leavingDomain, setLeavingDomain] = useState<string | null>(null);
     const t = useTranslations("deployService");
     const [confirmTunnel, tunnelDialog] = useConfirm();
     const can = useProjectCan();
@@ -1877,7 +1879,13 @@ function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () =
                         const tunneled = live.has(domain.hostname.toLowerCase());
                         return (
                             <Fragment key={domain.id}>
-                                <li className="group flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-2 py-1.5 hover:bg-card-hover">
+                                <li
+                                    inert={leavingDomain === domain.id || undefined}
+                                    className={cn(
+                                        "group flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-2 py-1.5 hover:bg-card-hover",
+                                        leavingDomain === domain.id && removingRow
+                                    )}
+                                >
                                     <span
                                         role="img"
                                         aria-label={domainHealthLabel(domain, t)}
@@ -2027,9 +2035,9 @@ function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () =
                                                 hostname={domain.hostname}
                                                 className={revealOnHover}
                                                 onRemove={async () => {
-                                                    await deployActions.removeDomainAction(
-                                                        domain.id
-                                                    );
+                                                    setLeavingDomain(domain.id);
+                                                    await deployActions.removeDomainAction(domain.id);
+                                                    setLeavingDomain(null);
                                                     onChanged();
                                                 }}
                                             />
@@ -2342,13 +2350,19 @@ function RemoveDomainButton({
                 title={t("settings.removeDomain")}
                 disabled={pending}
                 onClick={async () => {
-                    const yes = await confirm({
+                    await confirm({
                         title: t("kit.removeDomainTitle", { hostname }),
                         description: t("kit.removeDomainBody"),
                         confirmLabel: t("settings.removeDomain"),
-                        danger: true
+                        danger: true,
+                        run: () =>
+                            new Promise<void>((done) =>
+                                startTransition(async () => {
+                                    await onRemove();
+                                    done();
+                                })
+                            )
                     });
-                    if (yes) startTransition(onRemove);
                 }}
                 className={cn(
                     "rounded p-1 text-muted-foreground transition-colors hover:text-danger-ink disabled:opacity-50",

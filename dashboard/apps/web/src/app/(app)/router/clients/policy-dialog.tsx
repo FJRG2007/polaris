@@ -154,19 +154,20 @@ function Body({ routerId, onChanged }: { routerId: string; onChanged: () => void
     }
 
     async function remove(policy: PolicyView) {
-        const yes = await confirm({
+        await confirm({
             title: t("devices.policies.deleteTitle", { name: policy.name }),
             description: t("devices.policies.deleteBody", { count: policy.members }),
             confirmLabel: t("devices.policies.delete"),
-            danger: true
+            danger: true,
+            run: async () => {
+                setRemovingId(policy.id);
+                await run(
+                    () => actions.deletePolicyAction({ routerId, id: policy.id }),
+                    t("devices.policies.deleted")
+                );
+                setRemovingId(null);
+            }
         });
-        if (!yes) return;
-        setRemovingId(policy.id);
-        await run(
-            () => actions.deletePolicyAction({ routerId, id: policy.id }),
-            t("devices.policies.deleted")
-        );
-        setRemovingId(null);
     }
 
     return (

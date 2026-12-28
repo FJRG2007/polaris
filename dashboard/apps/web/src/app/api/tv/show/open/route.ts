@@ -22,12 +22,19 @@ export async function POST(request: Request): Promise<Response> {
         : null;
     if (!opened) return new Response(null, { status: 404 });
     const { show, cookie } = opened;
-    const endpoint = show.content.kind === "file" ? null : await callServer();
+    const endpoint =
+        show.content.kind === "screen" || show.content.kind === "meeting"
+            ? await callServer()
+            : null;
     return Response.json(
         {
             kind: show.content.kind,
             media: show.content.kind === "file" ? show.content.media : null,
             title: show.title,
+            game:
+                show.content.kind === "game"
+                    ? { id: show.content.gameId, match: show.content.match }
+                    : null,
             call:
                 endpoint && show.content.kind === "screen"
                     ? await screenTicket(endpoint, show, "tv")

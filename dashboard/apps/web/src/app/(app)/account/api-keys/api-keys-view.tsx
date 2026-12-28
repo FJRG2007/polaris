@@ -171,19 +171,21 @@ export function ApiKeysView({ keys: served }: { keys: ApiKeyView[] }) {
     }
 
     async function revoke(key: ApiKeyView) {
-        const ok = await confirm({
+        await confirm({
             title: t("apiKeys.list.revokeTitle", { name: key.name }),
             description: t("apiKeys.list.revokeDescription"),
             confirmLabel: t("apiKeys.list.revoke"),
-            danger: true
+            pendingLabel: t("apiKeys.list.revoke"),
+            danger: true,
+            // A credential: its row dims until the server has answered.
+            run: async () => {
+                setLeavingId(key.id);
+                const result = await revokeApiKeyAction(key.id);
+                if (result.error) setError(result.error);
+                else router.refresh();
+                setLeavingId(null);
+            }
         });
-        if (!ok) return;
-        // A credential: its row dims until the server has answered.
-        setLeavingId(key.id);
-        const result = await revokeApiKeyAction(key.id);
-        if (result.error) setError(result.error);
-        else router.refresh();
-        setLeavingId(null);
     }
 
     async function toggle(key: ApiKeyView, enabled: boolean) {
@@ -205,19 +207,20 @@ export function ApiKeysView({ keys: served }: { keys: ApiKeyView[] }) {
     }
 
     async function remove(key: ApiKeyView) {
-        const ok = await confirm({
+        await confirm({
             title: t("apiKeys.list.deleteTitle", { name: key.name }),
             description: t("apiKeys.list.deleteDescription"),
             confirmLabel: t("apiKeys.list.delete"),
-            danger: true
+            danger: true,
+            // A credential: its row dims until the server has answered.
+            run: async () => {
+                setLeavingId(key.id);
+                const result = await deleteApiKeyAction(key.id);
+                if (result.error) setError(result.error);
+                else router.refresh();
+                setLeavingId(null);
+            }
         });
-        if (!ok) return;
-        // A credential: its row dims until the server has answered.
-        setLeavingId(key.id);
-        const result = await deleteApiKeyAction(key.id);
-        if (result.error) setError(result.error);
-        else router.refresh();
-        setLeavingId(null);
     }
 
     return (

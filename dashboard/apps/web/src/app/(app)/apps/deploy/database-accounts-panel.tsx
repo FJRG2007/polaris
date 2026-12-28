@@ -28,7 +28,9 @@ import {
     Input,
     Select,
     Skeleton,
-    useResetOnOpen
+    useResetOnOpen,
+    cn,
+    removingRow
 } from "@polaris/ui";
 import { useCallback, useEffect, useState, useTransition, type ReactNode } from "react";
 
@@ -84,6 +86,16 @@ export function UsersSection({
     manage: boolean;
     ask: Ask;
 }) {
+    /** The account a removal is waiting on: its row dims. */
+    const [leaving, setLeaving] = useState<string | null>(null);
+    const waiting = (name: string, work: () => Promise<{ error?: string }>) => async () => {
+        setLeaving(name);
+        try {
+            return await work();
+        } finally {
+            setLeaving(null);
+        }
+    };
     const t = useTranslations("deployData");
     const [accounts, setAccounts] = useState<Listing | null>(null);
     const [databases, setDatabases] = useState<string[]>([]);
@@ -253,7 +265,14 @@ export function UsersSection({
             {accounts && accounts.length > 0 ? (
                 <ul className="flex max-h-96 flex-col divide-y divide-border overflow-y-auto overscroll-contain rounded-lg border border-border">
                     {accounts.map((account) => (
-                        <li key={account.username} className="flex flex-col gap-2 p-3">
+                        <li
+                            key={account.username}
+                            inert={leaving === account.username || undefined}
+                            className={cn(
+                                "flex flex-col gap-2 p-3",
+                                leaving === account.username && removingRow
+                            )}
+                        >
                             <div className="flex items-center gap-2">
                                 <span
                                     className="min-w-0 truncate font-mono text-sm"
@@ -303,11 +322,11 @@ export function UsersSection({
                                                     body: t("database.users.removeBody"),
                                                     label: t("database.users.removeConfirm"),
                                                     danger: true,
-                                                    run: () =>
+                                                    run: waiting(account.username, () =>
                                                         actions.dropDatabaseAccountAction({
                                                             databaseId,
                                                             username: account.username
-                                                        })
+                                                        }))
                                                 })
                                             }
                                         >
@@ -347,14 +366,14 @@ export function UsersSection({
                                                                 "database.users.revokeConfirm"
                                                             ),
                                                             danger: true,
-                                                            run: () =>
+                                                            run: waiting(account.username, () =>
                                                                 actions.revokeDatabaseAccountAction(
                                                                     {
                                                                         databaseId,
                                                                         username: account.username,
                                                                         database
                                                                     }
-                                                                )
+                                                                ))
                                                         })
                                                     }
                                                 >

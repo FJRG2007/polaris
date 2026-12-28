@@ -13,7 +13,7 @@ import type { ContactView } from "../model/views";
 import { useCallback, useEffect, useState } from "react";
 import { Field, FormDialog, ReadFailed, RowsSkeleton } from "./parts";
 import { unwrap, useFinanceRead, useFinanceT, useMoney } from "./i18n";
-import { Button, EmptyState, Input, Select, Textarea } from "@polaris/ui";
+import { Button, EmptyState, Input, Select, Textarea, cn, removingRow, useToast } from "@polaris/ui";
 import { addAliasAction, listContactsAction, mergeContactsAction, removeAliasAction, saveContactAction } from "../actions/books";
 
 export function ContactsScreen({ manager }: { manager: boolean }) {
@@ -86,6 +86,8 @@ function ContactDialog(props: { contact: ContactView | null; onClose: () => void
     const [notes, setNotes] = useState(start?.notes ?? "");
     const [alias, setAlias] = useState("");
     const [aliases, setAliases] = useState<readonly string[]>(start?.aliases ?? []);
+    const [leaving, setLeaving] = useState<string | null>(null);
+    const toast = useToast();
     const parsed = contactInput.safeParse({ id: start?.id, name, taxId, email, phone, notes });
     const emailBad = email.trim() !== "" && !parsed.success && parsed.error.issues.some((issue) => issue.path[0] === "email");
     const unchanged = start !== null && parsed.success && parsed.data.name === start.name && parsed.data.taxId === start.taxId && parsed.data.email === start.email && parsed.data.phone === start.phone && parsed.data.notes === start.notes;
@@ -103,12 +105,15 @@ function ContactDialog(props: { contact: ContactView | null; onClose: () => void
     };
     const dropAlias = async (value: string) => {
         if (!start) return;
-        setAliases((before) => before.filter((one) => one !== value));
+        setLeaving(value);
         try {
             await unwrap(() => removeAliasAction({ contactId: start.id, alias: value }), t("errors.saveFailed"));
+            setAliases((before) => before.filter((one) => one !== value));
             props.onSaved();
-        } catch {
-            setAliases((before) => [...before, value]);
+        } catch (caught) {
+            toast.show({ title: t("errors.saveFailed"), body: (caught as Error).message });
+        } finally {
+            setLeaving(null);
         }
     };
     return (
@@ -145,7 +150,7 @@ function ContactDialog(props: { contact: ContactView | null; onClose: () => void
                     <p className="text-xs text-muted-foreground">{t("contacts.aliasesHint")}</p>
                     <ul className="flex flex-wrap gap-1.5">
                         {aliases.map((value) => (
-                            <li key={value} className="flex min-w-0 max-w-full items-center gap-1 rounded-md border px-2 py-0.5 text-xs">
+                            <li key={value} inert={leaving === value || undefined} className={cn("flex min-w-0 max-w-full items-center gap-1 rounded-md border px-2 py-0.5 text-xs", leaving === value && removingRow)}>
                                 <span className="min-w-0 truncate" title={value}>{value}</span>
                                 <button type="button" className="shrink-0 text-muted-foreground hover:text-foreground" onClick={() => void dropAlias(value)} aria-label={t("contacts.removeAlias", { name: value })}>
                                     x

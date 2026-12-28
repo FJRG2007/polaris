@@ -32,7 +32,8 @@ import {
     Input,
     Select,
     settingType,
-    useResetOnOpen
+    useResetOnOpen,
+    removingRow
 } from "@polaris/ui";
 import {
     addTeamMemberAction,
@@ -81,6 +82,8 @@ export function TeamPanel({
      *  belongs to whichever team answered last. */
     const [heard, setHeard] = useState(false);
     const [identifier, setIdentifier] = useState("");
+    /** Whose removal is waiting for the server. */
+    const [leavingId, setLeavingId] = useState<string | null>(null);
     const [role, setRole] = useState<core.TeamRole>("member");
     const [error, setError] = useState("");
     useResetOnOpen(team !== null, () => {
@@ -183,7 +186,11 @@ export function TeamPanel({
                                     <PersonRow
                                         key={member.userId}
                                         personId={member.userId}
-                                        className="hover:bg-muted flex items-center gap-3 rounded-md px-2 py-1.5"
+                                        inert={leavingId === member.userId || undefined}
+                                        className={cn(
+                                            "hover:bg-muted flex items-center gap-3 rounded-md px-2 py-1.5",
+                                            leavingId === member.userId && removingRow
+                                        )}
                                     >
                                         <div className="min-w-0 flex-1">
                                             <p className={cn(settingType.body, "truncate")}>
@@ -245,6 +252,7 @@ export function TeamPanel({
                                                     className="text-muted-foreground hover:bg-danger-soft hover:text-danger rounded p-1 transition-colors"
                                                     onClick={async () => {
                                                         if (!teamId) return;
+                                                        setLeavingId(member.userId);
                                                         await runAction(
                                                             () =>
                                                                 removeTeamMemberAction(
@@ -254,6 +262,7 @@ export function TeamPanel({
                                                             setError
                                                         );
                                                         await reload();
+                                                        setLeavingId(null);
                                                     }}
                                                 >
                                                     <Trash2 className="size-4 shrink-0" />

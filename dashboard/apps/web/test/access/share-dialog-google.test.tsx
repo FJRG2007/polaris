@@ -51,7 +51,13 @@ vi.mock("@/app/(app)/access-actions", () => actions);
 vi.mock("@/components/access/access-log", () => ({ AccessLog: () => null }));
 let confirmAnswer = true;
 vi.mock("@/components/confirm-dialog", () => ({
-    useConfirm: () => [async () => confirmAnswer, null]
+    useConfirm: () => [
+        async (options: { run?: () => Promise<unknown> }) => {
+            if (confirmAnswer) await options.run?.();
+            return confirmAnswer;
+        },
+        null
+    ]
 }));
 
 const core = await import("@polaris/core");
@@ -156,16 +162,16 @@ describe("ShareDialog", () => {
         await act(async () => option.click());
     };
 
-    it("takes a row out at once and puts it back when the server refuses", async () => {
+    it("keeps the row until the server answers, and leaves it on a refusal", async () => {
         let answer: (value: { error: string }) => void = () => {};
         actions.revokeShareAction.mockReturnValue(new Promise((done) => (answer = done)));
         open();
         await screen.findByText("Ana");
         await pick("Access for Ana", "Remove access");
         await waitFor(() => expect(actions.revokeShareAction).toHaveBeenCalled());
-        expect(screen.queryByText("Ana")).toBeNull();
+        expect(screen.getByText("Ana").closest("[inert]")).not.toBeNull();
         await act(async () => answer({ error: "No" }));
-        expect(await screen.findByText("Ana")).toBeTruthy();
+        expect(screen.getByText("Ana").closest("[inert]")).toBeNull();
     });
 
     it("changes a role at once and puts it back when the server refuses", async () => {

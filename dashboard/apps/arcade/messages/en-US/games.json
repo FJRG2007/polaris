@@ -81,6 +81,15 @@
     "togetherIntro": "Open a room, share its code, or join one already running.",
     "togetherDenied": "An admin has turned off playing with others for your account.",
     "openRooms": "Open rooms: {count}",
+    "tv": {
+        "button": "Play on a TV",
+        "intro": "Pick a TV. Phones join once the game is on it.",
+        "quiz": "Quiz",
+        "noQuiz": "You have no quizzes yet.",
+        "makeQuiz": "Make a quiz",
+        "pad": "Use this phone as the controller",
+        "padScan": "Scan with a signed-in phone, or scan the code on the TV."
+    },
     "phonePad": "Phone controller",
     "phonePadIntro": "Control a game open on another screen",
     "multiplayerBadge": "Multiplayer",

@@ -153,7 +153,8 @@ import {
     Select,
     cn,
     settingType,
-    useToast
+    useToast,
+    removingRow
 } from "@polaris/ui";
 import {
     callOrderAction,
@@ -1566,11 +1567,17 @@ function OrderPanel(props: {
             });
         });
     /** A pending line: at once, a failure said in a note. A sent one goes through the manager's dialog, which says its own. */
-    const removePending = (line: { id: string; name: string }) =>
-        remove(line).catch((caught: Error) => {
-            props.onChanged();
-            toast.show({ title: t("errors.saveFailed"), body: caught.message });
-        });
+    /** Money on a check: the line stays, dimmed, until the server has taken it off. */
+    const [removingLine, setRemovingLine] = useState<string | null>(null);
+    const removePending = (line: { id: string; name: string }) => {
+        setRemovingLine(line.id);
+        return remove(line)
+            .catch((caught: Error) => {
+                props.onChanged();
+                toast.show({ title: t("errors.saveFailed"), body: caught.message });
+            })
+            .finally(() => setRemovingLine(null));
+    };
 
     const nothingToSend = drafts.length === 0 && !firesSomething;
 
@@ -2288,10 +2295,12 @@ function OrderPanel(props: {
                         key={l.id}
                         role="listitem"
                         data-chosen={chosenLine?.id === l.id || undefined}
+                        inert={removingLine === l.id || undefined}
                         className={cn(
                             "flex min-w-0 flex-col rounded-md border-b border-border/60 last:border-b-0",
                             chosenLine?.id === l.id &&
-                                "bg-primary/10 ring-2 ring-inset ring-primary"
+                                "bg-primary/10 ring-2 ring-inset ring-primary",
+                            removingLine === l.id && removingRow
                         )}
                     >
                         <div

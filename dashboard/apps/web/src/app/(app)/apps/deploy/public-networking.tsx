@@ -36,7 +36,8 @@ import {
     DnsRecordTable,
     Input,
     Select,
-    useResetOnOpen
+    useResetOnOpen,
+    removingRow
 } from "@polaris/ui";
 import * as polls from "./deploy-polls";
 
@@ -549,6 +550,7 @@ export function TcpProxyList({
     const t = useTranslations("deployService");
     const [view, setView] = useState<TcpProxyView | null>(null);
     const [stale, setStale] = useState(false);
+    const [leavingPort, setLeavingPort] = useState<number | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [pending, startTransition] = useTransition();
     const seenNonce = useRef(nonce);
@@ -579,6 +581,7 @@ export function TcpProxyList({
     const host = view.publicHost ?? view.lanHost;
 
     function remove(port: number): void {
+        setLeavingPort(port);
         startTransition(async () => {
             const result = await netActions.removeTcpProxyAction({ applicationId, port });
             if (result.error) {
@@ -615,7 +618,14 @@ export function TcpProxyList({
             {view.proxies.map((proxy) => {
                 const address = host ? `${host}:${proxy.host}` : `:${proxy.host}`;
                 return (
-                    <li key={proxy.container} className="group flex min-w-0 items-center gap-2">
+                    <li
+                        key={proxy.container}
+                        inert={(pending && leavingPort === proxy.container) || undefined}
+                        className={cn(
+                            "group flex min-w-0 items-center gap-2",
+                            pending && leavingPort === proxy.container && removingRow
+                        )}
+                    >
                         <Network className="size-3 shrink-0 text-muted-foreground" />
                         <span className="min-w-0 flex-1 truncate font-mono text-xs" title={address}>
                             {address}

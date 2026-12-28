@@ -17,7 +17,7 @@ import * as preferenceActions from "../actions/preferences";
 import type { CalendarPreferences } from "../lib/preferences";
 import { displayZone, formatInstant } from "./time";
 import { CalendarDays, RotateCcw, Trash2 } from "lucide-react";
-import { Button, EmptyState, Skeleton, useToast } from "@polaris/ui";
+import { Button, EmptyState, Skeleton, useToast, cn, removingRow } from "@polaris/ui";
 
 export function TrashView() {
     const t = useCalendarT();
@@ -28,6 +28,8 @@ export function TrashView() {
     const [retention, setRetention] = useState<number | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState<string | null>(null);
+    /** The row, or "all", a permanent delete is waiting on. */
+    const [purging, setPurging] = useState<string | null>(null);
     const [turn, setTurn] = useState(0);
     const format = hostUi.displayFormat.useDisplayFormat();
     const preferencesRead = useCachedRead<CalendarPreferences>(
@@ -62,22 +64,25 @@ export function TrashView() {
 
     const act = async (item: TrashItemView, kind: "restore" | "purge") => {
         if (busy) return;
-        if (kind === "purge") {
-            const ok = await confirm({
-                title: t("trashPage.purgeTitle", { title: titleOf(item) }),
-                description: t("trashPage.purgeBody"),
-                confirmLabel: t("trashPage.purge"),
-                danger: true
-            });
-            if (!ok) return;
-        }
+        if (kind === "restore") return settle(item, kind);
+        await confirm({
+            title: t("trashPage.purgeTitle", { title: titleOf(item) }),
+            description: t("trashPage.purgeBody"),
+            confirmLabel: t("trashPage.purge"),
+            pendingLabel: t("trashPage.purge"),
+            danger: true,
+            run: () => settle(item, kind)
+        });
+    };
+
+    const settle = async (item: TrashItemView, kind: "restore" | "purge") => {
         const previous = items;
+        const without = (current: typeof items) =>
+            current?.filter((entry) => !(entry.kind === item.kind && entry.id === item.id)) ?? null;
         setBusy(`${item.kind}:${item.id}`);
-        setItems(
-            (current) =>
-                current?.filter((entry) => !(entry.kind === item.kind && entry.id === item.id)) ??
-                null
-        );
+        // A restore leaves at once; a purge cannot be taken back, so its row waits, dimmed.
+        if (kind === "restore") setItems(without);
+        else setPurging(`${item.kind}:${item.id}`);
         try {
             if (kind === "restore")
                 await unwrap(
@@ -89,6 +94,7 @@ export function TrashView() {
                     () => trashActions.purgeTrashAction({ kind: item.kind, id: item.id }),
                     t("screen.failed")
                 );
+            if (kind === "purge") setItems(without);
             dropCached("range");
             dropCached("calendars");
             toast.show({
@@ -108,23 +114,29 @@ export function TrashView() {
             });
         } finally {
             setBusy(null);
+            setPurging(null);
         }
     };
 
     const empty = async () => {
         if (!items?.length || busy) return;
-        const ok = await confirm({
+        await confirm({
             title: t("trashPage.emptyTitle"),
             description: t("trashPage.emptyBody", { count: items.length }),
             confirmLabel: t("trashPage.empty"),
-            danger: true
+            pendingLabel: t("trashPage.empty"),
+            danger: true,
+            run: emptyNow
         });
-        if (!ok) return;
+    };
+
+    const emptyNow = async () => {
         const previous = items;
         setBusy("all");
-        setItems([]);
+        setPurging("all");
         try {
             await unwrap(() => trashActions.emptyTrashAction(), t("screen.failed"));
+            setItems([]);
             toast.show({ key: "calendar-trash", title: t("trashPage.emptied") });
         } catch (caught) {
             setItems(previous);
@@ -135,6 +147,7 @@ export function TrashView() {
             });
         } finally {
             setBusy(null);
+            setPurging(null);
         }
     };
 
@@ -199,7 +212,17 @@ export function TrashView() {
                                 return (
                                     <tr
                                         key={`${item.kind}:${item.id}`}
-                                        className="border-b border-border last:border-b-0"
+                                        inert={
+                                            purging === "all" ||
+                                            purging === `${item.kind}:${item.id}` ||
+                                            undefined
+                                        }
+                                        className={cn(
+                                            "border-b border-border last:border-b-0",
+                                            (purging === "all" ||
+                                                purging === `${item.kind}:${item.id}`) &&
+                                                removingRow
+                                        )}
                                     >
                                         <td className="w-full max-w-0 px-3 py-2">
                                             <span className="flex min-w-0 items-center gap-2">

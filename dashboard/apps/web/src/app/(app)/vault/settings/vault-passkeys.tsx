@@ -35,7 +35,8 @@ import {
     cn,
     settingType,
     Skeleton,
-    Switch
+    Switch,
+    removingRow
 } from "@polaris/ui";
 import {
     enrollVaultPasskeyAction,
@@ -140,24 +141,21 @@ export function VaultPasskeys() {
     async function turnOff(choice: VaultPasskeyChoice) {
         const vault = choice.vault;
         if (!vault) return;
-        const before = choices;
-        setChoices(
-            (current) =>
-                current?.map((entry) =>
-                    entry.passkeyId === choice.passkeyId ? { ...entry, vault: null } : entry
-                ) ?? null
-        );
         setPending(choice.passkeyId);
         try {
             const result = await removeVaultPasskeyAction(vault.id);
             if (result.error) {
-                setChoices(before);
                 setError(result.error);
                 return;
             }
+            setChoices(
+                (current) =>
+                    current?.map((entry) =>
+                        entry.passkeyId === choice.passkeyId ? { ...entry, vault: null } : entry
+                    ) ?? null
+            );
             setDone(t("passkeys.turnedOff", { name: nameOf(choice) }));
         } catch {
-            setChoices(before);
             setError(t("passkeys.failed"));
         } finally {
             setPending(null);
@@ -246,7 +244,11 @@ export function VaultPasskeys() {
                                 return (
                                     <li
                                         key={choice.passkeyId}
-                                        className="flex items-center gap-3 px-3 py-2"
+                                        inert={pending === choice.passkeyId || undefined}
+                                        className={cn(
+                                            "flex items-center gap-3 px-3 py-2",
+                                            pending === choice.passkeyId && removingRow
+                                        )}
                                     >
                                         <div className="min-w-0 flex-1">
                                             <p

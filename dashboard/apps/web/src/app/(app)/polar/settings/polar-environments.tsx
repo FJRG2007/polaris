@@ -31,7 +31,8 @@ import {
     Textarea,
     cn,
     settingType,
-    useToast
+    useToast,
+    removingRow
 } from "@polaris/ui";
 import { CodeEditor } from "@/components/json-view";
 import { VariablesEditor, type VariablesChange } from "@/components/variables/variables-editor";
@@ -236,7 +237,14 @@ export function PolarEnvironments({
                 <Card>
                     <CardBody className="flex flex-col divide-y p-0">
                         {list.map((view) => (
-                            <div key={view.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
+                            <div
+                                key={view.id}
+                                inert={(pending && deleting?.id === view.id) || undefined}
+                                className={cn(
+                                    "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3",
+                                    pending && deleting?.id === view.id && removingRow
+                                )}
+                            >
                                 <div className="min-w-0 flex-[1_1_14rem]">
                                     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                                         <p className={cn(settingType.body, "min-w-0 truncate font-medium")} title={view.name}>

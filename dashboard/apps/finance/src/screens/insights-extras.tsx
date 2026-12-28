@@ -17,7 +17,7 @@ import type { InsightsView, PeriodsView } from "../model/views";
 import { GRANULARITIES, type Granularity } from "../model/periods";
 import { unwrap, useFinanceRead, useFinanceT, useMoney } from "./i18n";
 import { loanCost, monthsToTarget, savingsGrowth } from "../model/calculators";
-import { Button, Input, SegmentedControl, Select, cn, useToast } from "@polaris/ui";
+import { Button, Input, SegmentedControl, Select, cn, useToast, removingRow } from "@polaris/ui";
 import { exportReportAction, readPeriodsAction, removeExceptionAction, saveExceptionAction } from "../actions/extras";
 import { saveBase64 } from "./document-files";
 
@@ -202,19 +202,23 @@ export function OccurrenceActions({ flow, onChanged }: { flow: Upcoming; onChang
     const t = useFinanceT();
     const toast = useToast();
     const [open, setOpen] = useState(false);
+    const [undoing, setUndoing] = useState(false);
     if (!flow.patternId || !flow.scheduled) return null;
     const undo = async () => {
+        setUndoing(true);
         try {
             await unwrap(() => removeExceptionAction({ patternId: flow.patternId, occurrence: flow.scheduled }), t("errors.saveFailed"));
             onChanged();
         } catch (caught) {
             toast.show({ title: t("errors.saveFailed"), body: (caught as Error).message });
+        } finally {
+            setUndoing(false);
         }
     };
     return (
         <>
             {flow.exception ? (
-                <Button size="sm" variant="ghost" onClick={() => void undo()} aria-label={t("insights.occurrence.undoNamed", { name: flow.label })} title={t("insights.occurrence.undo")}>
+                <Button size="sm" variant="ghost" disabled={undoing} onClick={() => void undo()} aria-label={t("insights.occurrence.undoNamed", { name: flow.label })} title={t("insights.occurrence.undo")}>
                     <Undo2 className="size-3.5" aria-hidden />
                 </Button>
             ) : (
@@ -269,13 +273,17 @@ export function SkippedList({ skipped, onChanged }: { skipped: InsightsView["ski
     const t = useFinanceT();
     const toast = useToast();
     const format = hostUi.displayFormat.useDisplayFormat();
+    const [leaving, setLeaving] = useState<string | null>(null);
     if (!skipped || skipped.length === 0) return null;
     const undo = async (one: InsightsView["skipped"][number]) => {
+        setLeaving(`${one.patternId}-${one.scheduled}`);
         try {
             await unwrap(() => removeExceptionAction({ patternId: one.patternId, occurrence: one.scheduled }), t("errors.saveFailed"));
             onChanged();
         } catch (caught) {
             toast.show({ title: t("errors.saveFailed"), body: (caught as Error).message });
+        } finally {
+            setLeaving(null);
         }
     };
     return (
@@ -283,7 +291,7 @@ export function SkippedList({ skipped, onChanged }: { skipped: InsightsView["ski
             <h3 className="text-xs font-medium text-muted-foreground">{t("insights.occurrence.skipped")}</h3>
             <ul className="flex flex-col divide-y rounded-lg border text-sm">
                 {skipped.map((one) => (
-                    <li key={`${one.patternId}-${one.scheduled}`} className="flex min-w-0 items-center gap-3 px-3 py-1.5">
+                    <li key={`${one.patternId}-${one.scheduled}`} inert={leaving === `${one.patternId}-${one.scheduled}` || undefined} className={cn("flex min-w-0 items-center gap-3 px-3 py-1.5", leaving === `${one.patternId}-${one.scheduled}` && removingRow)}>
                         <span className="w-20 shrink-0 text-xs tabular-nums text-muted-foreground line-through">{format.date(`${one.scheduled}T12:00:00Z`)}</span>
                         <span className="min-w-0 flex-1 truncate text-muted-foreground" title={one.label}>{one.label}</span>
                         <Button size="sm" variant="ghost" onClick={() => void undo(one)}>

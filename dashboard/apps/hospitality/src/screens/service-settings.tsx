@@ -9,14 +9,14 @@
  * server refuses it.
  */
 
-import { Pencil, Plus } from "lucide-react";
+import { Pencil, Plus, Loader2 } from "lucide-react";
 import { FieldsSkeleton, ListSkeleton } from "./skeleton-shapes";
 import { unwrap, useHospitalityT } from "./i18n";
 import { FormDialog, Field } from "./menu-screen";
 import type { StationsView } from "../lib/stations";
 import { useCallback, useEffect, useState } from "react";
 import { HINT, TOUCH, TOUCH_ROW, TOUCH_TALL } from "./touch";
-import { Button, Checkbox, Input, Select, Switch, cn, useToast } from "@polaris/ui";
+import { Button, Checkbox, Input, Select, Switch, cn, useToast, useUiStrings } from "@polaris/ui";
 import {
     PREP_MODES,
     STATION_KINDS,
@@ -253,6 +253,7 @@ function StationDialog(props: {
     const [prepMode, setPrepMode] = useState<StationPrepMode>(s?.prepMode ?? "");
     const [fire, setFire] = useState<StationFire>(s?.fireByPrep ?? "");
     const [removing, setRemoving] = useState(false);
+    const words = useUiStrings();
     // A kitchen or a bar may stay unnamed (it reads "Kitchen"); a station of the venue's own needs one.
     const ready = kind !== "other" || name.trim() !== "";
     const toggleRoom = (roomId: string, on: boolean) =>
@@ -284,7 +285,8 @@ function StationDialog(props: {
                         disabled={removing}
                         onClick={remove}
                     >
-                        {t("stations.remove")}
+                        {removing && <Loader2 aria-hidden className="size-4 animate-spin" />}
+                        {removing ? words.deleting : t("stations.remove")}
                     </Button>
                 ) : undefined
             }

@@ -350,16 +350,20 @@ export function ContainersView({
 
     async function onRemoveContainer(container: ContainerRow) {
         const running = container.state === "running";
-        const confirmed = await confirm({
+        await confirm({
             title: t("remove.title", { name: container.name }),
             description: running ? t("remove.running") : t("remove.stopped"),
             confirmLabel: t("remove.confirm"),
-            danger: true
+            danger: true,
+            run: () => removeNow(container, running)
         });
-        if (!confirmed) return;
+    }
+
+    function removeNow(container: ContainerRow, running: boolean): Promise<void> {
         keepOpen(container.id);
         setRemoving((ids) => [...ids, container.id]);
-        startTransition(async () => {
+        return new Promise((done) =>
+            startTransition(async () => {
             const result = await removeContainerAction(connectionId!, container.id, {
                 force: running,
                 volumes: false
@@ -369,21 +373,21 @@ export function ContainersView({
                 setActionError(result.error);
             }
             refresh();
-        });
+                done();
+            })
+        );
     }
 
     async function onDeleteConnection(id: string) {
-        if (
-            !(await confirm({
+        await confirm({
                 title: t("remove.connectionTitle"),
                 confirmLabel: t("remove.confirm"),
-                danger: true
-            }))
-        )
-            return;
-        void hosts.remove(id, () => deleteDockerConnectionAction(id), {
-            keep: true,
-            onRemoved: () => router.refresh()
+                danger: true,
+                run: () =>
+                    hosts.remove(id, () => deleteDockerConnectionAction(id), {
+                        keep: true,
+                        onRemoved: () => router.refresh()
+                    })
         });
     }
 

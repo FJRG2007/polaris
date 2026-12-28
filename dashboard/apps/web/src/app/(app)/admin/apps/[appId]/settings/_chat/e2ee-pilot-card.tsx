@@ -14,7 +14,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { PilotChat, PilotOverview } from "@/lib/chat/e2ee/pilot";
 import { rollBackChatMigrationAction } from "@/app/(app)/admin/security/chat-migration-actions";
 import { removePilotChatAction, setChatE2eeModeAction } from "./e2ee-pilot-actions";
-import { Button, Card, CardBody, SegmentedControl, cn, settingType, useToast } from "@polaris/ui";
+import { Button, Card, CardBody, SegmentedControl, cn, settingType, useToast, removingRow } from "@polaris/ui";
 
 type Mode = "off" | "pilot";
 
@@ -61,15 +61,13 @@ export function ChatE2eePilotCard({ overview }: { overview: PilotOverview }) {
 
     const remove = (row: PilotChat) => {
         setBusy(row.channelId);
-        const before = chats;
-        setChats((all) => all.filter((r) => r.channelId !== row.channelId));
         startTransition(async () => {
             const outcome = await removePilotChatAction(row.channelId);
             setBusy(null);
             if ("error" in outcome) {
-                setChats(before);
                 toast.show({ title: outcome.error });
             }
+            setChats((all) => all.filter((r) => r.channelId !== row.channelId));
         });
     };
 
@@ -121,7 +119,14 @@ export function ChatE2eePilotCard({ overview }: { overview: PilotOverview }) {
                         {chats.length ? (
                             <ul className="flex flex-col divide-y divide-border">
                                 {chats.map((row) => (
-                                    <li key={row.channelId} className="flex items-center gap-3 py-2">
+                                    <li
+                                        key={row.channelId}
+                                        inert={busy === row.channelId || undefined}
+                                        className={cn(
+                                            "flex items-center gap-3 py-2",
+                                            busy === row.channelId && removingRow
+                                        )}
+                                    >
                                         <div className="flex min-w-0 flex-1 flex-col">
                                             <span className={cn(settingType.body, "truncate")} title={label(row)}>
                                                 {label(row)}

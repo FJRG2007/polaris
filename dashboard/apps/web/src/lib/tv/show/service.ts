@@ -11,13 +11,16 @@
  * Server-only.
  */
 
+import { can } from "@polaris/auth";
 import { prisma } from "@polaris/db";
 import { createHmac } from "node:crypto";
 import { loadEnv } from "@polaris/config";
 import type { CastSource } from "@/lib/cast/grant";
 import { tvIdentity, type RoomLayout } from "./room";
 import { roomEncrypted, roomSeat } from "./room-seat";
+import { closePad } from "@/lib/arcade/phone-pads";
 import { readSource } from "@/lib/cast/cast-service";
+import { tvGames } from "@/lib/app-extensions/registry";
 import { tvTakesShows } from "@/lib/tv/version-order";
 import { connectedTvWhere } from "@/lib/tv/preferences";
 import { AccessToken, TrackSource } from "livekit-server-sdk";
@@ -32,7 +35,8 @@ import {
     type Show,
     type ShowCommand,
     type ShowCommandName,
-    type ShowMedia
+    type ShowMedia,
+    type GameMatch
 } from "./shows";
 
 export type ShowRefusalCode =
@@ -59,6 +63,7 @@ export const tvShows = (shared.polarisTvShows ??= new ShowRegistry((show) => {
     if (show.content.kind === "file" && show.content.source.kind === "upload") {
         void removeUpload(show.content.source.id);
     }
+    if (show.content.kind === "game") endGame(show, show.content.match);
     // A connection to a call outlives its ticket, so it is closed from here
     // rather than left to the page.
     if (show.content.kind === "meeting") {
@@ -67,6 +72,19 @@ export const tvShows = (shared.polarisTvShows ??= new ShowRegistry((show) => {
         );
     }
 }));
+
+/** Closes what a game show held: its pads, and its match once nothing else hosts it. */
+function endGame(show: Show, match: GameMatch | null): void {
+    for (const id of show.pads) closePad(id);
+    if (!match) return;
+    // After the caller: sending the same match to the same TV again ends the old show first.
+    queueMicrotask(() => {
+        if (tvShows.hostsMatch(match.code)) return;
+        void tvGames()
+            .then((games) => games?.end(match.code, match.token))
+            .catch(() => undefined);
+    });
+}
 
 export function ticketKey(): Buffer {
     return createHmac("sha256", loadEnv().POLARIS_MASTER_KEY).update("polaris-tv-show-key").digest();
@@ -123,6 +141,8 @@ export interface ShowView {
     readonly meetingId: string | null;
     readonly layout: RoomLayout | null;
     readonly media: ShowMedia | null;
+    /** The game on the TV; null for anything else. */
+    readonly gameId: string | null;
     readonly step: number | null;
     /** Controls the TV has not collected and applied yet. */
     readonly pending: number;
@@ -147,6 +167,7 @@ export function showView(show: Show): ShowView {
         meetingId: show.content.kind === "meeting" ? show.content.meetingId : null,
         layout: show.content.kind === "meeting" ? show.layout : null,
         media: show.content.kind === "file" ? show.content.media : null,
+        gameId: show.content.kind === "game" ? show.content.gameId : null,
         step: show.step,
         pending: show.pending.length,
         elapsedMs: Math.max(0, Date.now() - show.createdAt)
@@ -225,6 +246,39 @@ export async function showUpload(input: {
         await removeUpload(input.upload.id);
         throw error;
     }
+}
+
+/**
+ * Puts a game on one of the person's TVs. A party game brings the match the
+ * sender already opened (and so was already allowed to open): the TV takes the
+ * host's place in it and nothing else. A game in a frame brings no match, and
+ * its TV page may only open phone pads for it.
+ */
+export async function showGame(input: {
+    readonly userId: string;
+    readonly keyId: string;
+    readonly gameId: string;
+    readonly match: GameMatch | null;
+    readonly title: string;
+}): Promise<ShowView> {
+    if (!(await can(input.userId, "arcade.open"))) throw new ShowRefusal("cannotShow");
+    const tv = await ownTv(input.userId, input.keyId);
+    const games = await tvGames();
+    const game = await games?.find(input.gameId);
+    if (!games || !game || game.party !== (input.match !== null)) {
+        throw new ShowRefusal("cannotShow");
+    }
+    if (
+        input.match &&
+        !(await games.hosts(input.gameId, input.match.code, input.match.token, input.userId))
+    ) {
+        throw new ShowRefusal("gone");
+    }
+    return put(input.userId, tv, input.title, {
+        kind: "game",
+        gameId: input.gameId,
+        match: input.match
+    });
 }
 
 function put(userId: string, tv: ShowTv, title: string, content: Show["content"]): ShowView {
@@ -371,6 +425,11 @@ function cookieOf(request: Request, name: string): string | null {
  *  sender still in it. Ends it otherwise. */
 async function stillAllowed(show: Show): Promise<boolean> {
     if (!(await tvStillConnected(show))) return false;
+    if (show.content.kind === "game") {
+        if (await can(show.userId, "arcade.open")) return true;
+        tvShows.finish(show);
+        return false;
+    }
     if (show.content.kind !== "meeting") return true;
     if (await roomSeat(show.userId, show.content.meetingId)) return true;
     tvShows.finish(show);

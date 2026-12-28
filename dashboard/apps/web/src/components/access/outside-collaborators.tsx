@@ -17,7 +17,7 @@ import { ExternalLink, UserRoundX, X } from "lucide-react";
 import { revokeShareAction } from "@/app/(app)/access-actions";
 import { PersonName, PersonRow } from "@/components/person-name";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { Badge, Card, CardBody, CardHeader, CardTitle, cn, settingType, useToast } from "@polaris/ui";
+import { Badge, Card, CardBody, CardHeader, CardTitle, cn, settingType, useToast, removingRow } from "@polaris/ui";
 
 export interface OutsideGrantRow {
     readonly grantId: string;
@@ -43,20 +43,34 @@ export function OutsideCollaborators({ people: initial }: { people: readonly Out
     const t = useTranslations("accountOrgs");
     const toast = useToast();
     const [confirm, confirmElement] = useConfirm();
+    const [leavingId, setLeavingId] = useState<string | null>(null);
     const [people, setPeople] = useState(initial);
 
     if (people.length === 0) return null;
 
     async function revoke(person: OutsideCollaboratorRow, grant: OutsideGrantRow) {
         const what = grant.name ?? grant.kind;
-        const ok = await confirm({
+        await confirm({
             title: t("people.outside.revokeTitle", { what }),
             description: t("people.outside.revokeBody", { name: person.name }),
             confirmLabel: t("people.outside.revoke"),
-            danger: true
+            pendingLabel: t("people.outside.revoke"),
+            danger: true,
+            run: () => revokeNow(person, grant)
         });
-        if (!ok) return;
-        const before = people;
+    }
+
+    async function revokeNow(person: OutsideCollaboratorRow, grant: OutsideGrantRow) {
+        // Access: the line stays, dimmed, until the server has taken it away.
+        setLeavingId(grant.grantId);
+        const result = await revokeShareAction(grant.subject, grant.subjectId, grant.grantId).catch(() => ({
+            error: t("people.outside.revokeFailed")
+        }));
+        setLeavingId(null);
+        if (result.error) {
+            toast.show({ title: result.error });
+            return;
+        }
         setPeople((current) =>
             current
                 .map((entry) =>
@@ -66,14 +80,6 @@ export function OutsideCollaborators({ people: initial }: { people: readonly Out
                 )
                 .filter((entry) => entry.grants.length > 0)
         );
-        const result = await revokeShareAction(grant.subject, grant.subjectId, grant.grantId).catch(() => ({
-            error: t("people.outside.revokeFailed")
-        }));
-        if (result.error) {
-            setPeople(before);
-            toast.show({ title: result.error });
-            return;
-        }
         toast.show({ title: t("people.outside.revoked") });
     }
 
@@ -102,7 +108,14 @@ export function OutsideCollaborators({ people: initial }: { people: readonly Out
                                 {person.grants.map((grant) => {
                                     const what = grant.name ?? grant.kind;
                                     return (
-                                        <li key={grant.grantId} className="flex min-w-0 flex-wrap items-center gap-2">
+                                        <li
+                                            key={grant.grantId}
+                                            inert={leavingId === grant.grantId || undefined}
+                                            className={cn(
+                                                "flex min-w-0 flex-wrap items-center gap-2",
+                                                leavingId === grant.grantId && removingRow
+                                            )}
+                                        >
                                             <span className={cn(settingType.hint, "min-w-0 flex-[1_1_10rem] truncate")} title={`${what} - ${grant.kind}`}>
                                                 {grant.name ? (
                                                     <>

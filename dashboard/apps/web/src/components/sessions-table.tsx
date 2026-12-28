@@ -25,7 +25,7 @@ import {
     groupByDevice,
     type DeviceGroup
 } from "@/lib/device-sessions/device-groups";
-import { Badge, Button, cn } from "@polaris/ui";
+import { Badge, Button, cn, removingRow } from "@polaris/ui";
 import type { DeviceSessionView } from "@/lib/device-sessions/sessions";
 import { RelativeTime } from "@/components/relative-time";
 import type { VaultClientRow } from "@/lib/vault/devices";
@@ -398,7 +398,8 @@ export function SessionsTable({
         return (
             <tr
                 key={`extension-${extension.id}`}
-                className={cn("border-t border-border", busyId === extension.id && "opacity-60")}
+                inert={busyId === extension.id || undefined}
+                className={cn("border-t border-border", busyId === extension.id && removingRow)}
             >
                 <td className="w-full max-w-0 px-3 py-2">
                     <div className="flex items-center gap-3">
@@ -498,7 +499,11 @@ export function SessionsTable({
         return (
             <tr
                 key={session.id}
-                className={cn("border-t border-border", busyId === session.id && "opacity-60")}
+                inert={busyId === session.id || (busyId === "all" && !session.current) || undefined}
+                className={cn(
+                    "border-t border-border",
+                    (busyId === session.id || (busyId === "all" && !session.current)) && removingRow
+                )}
             >
                 <td className="w-full max-w-0 px-3 py-2">
                     <div className="flex items-center gap-3">

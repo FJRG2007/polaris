@@ -59,7 +59,9 @@ import {
     DialogTitle,
     Input,
     SegmentedControl,
-    Select
+    Select,
+    cn,
+    removingRow
 } from "@polaris/ui";
 import * as polls from "./drive-reads";
 
@@ -104,6 +106,7 @@ export function PeopleShareDialog({
     /** Something changed, so whatever drew the item should look again. */
     onChanged?: () => void;
 }) {
+    const [leavingInvite, setLeavingInvite] = useState<string | null>(null);
     const t = useTranslations("drive");
     const appUrl = useAppUrl();
     const format = useDisplayFormat();
@@ -296,9 +299,11 @@ export function PeopleShareDialog({
 
     async function withdraw(invite: PendingInvite) {
         if (!target) return;
+        setLeavingInvite(invite.id);
         const result = await revokeInviteAction(target.connectionId, invite.id);
         setError(result.error ?? null);
         await reload();
+        setLeavingInvite(null);
     }
 
     const preset = DRIVE_SHARE_PRESETS.find((one) => one.role === role) ?? DRIVE_SHARE_PRESETS[0];
@@ -575,7 +580,11 @@ export function PeopleShareDialog({
                                 {invites.map((invite) => (
                                     <li
                                         key={invite.id}
-                                        className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-1 py-1"
+                                        inert={leavingInvite === invite.id || undefined}
+                                        className={cn(
+                                            "flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-1 py-1",
+                                            leavingInvite === invite.id && removingRow
+                                        )}
                                     >
                                         <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted">
                                             <Mail className="size-3.5" />

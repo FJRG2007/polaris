@@ -43,7 +43,9 @@ import {
     Input,
     Select,
     Skeleton,
-    useResetOnOpen
+    useResetOnOpen,
+    cn,
+    removingRow
 } from "@polaris/ui";
 
 type Loaded = Extract<Awaited<ReturnType<typeof listMailboxesAction>>, { mailboxes: unknown }>;
@@ -147,7 +149,11 @@ export function MailboxesTab({ serverId }: { serverId: string }) {
                         </thead>
                         <tbody className="divide-y divide-border">
                             {mailboxes.map((mailbox) => (
-                                <tr key={mailbox.id}>
+                                <tr
+                                    key={mailbox.id}
+                                    inert={(removingNow && deleting?.id === mailbox.id) || undefined}
+                                    className={cn(removingNow && deleting?.id === mailbox.id && removingRow)}
+                                >
                                     <td className="w-full max-w-0 py-2 pe-3">
                                         <div className="flex min-w-0 items-center gap-2">
                                             <span

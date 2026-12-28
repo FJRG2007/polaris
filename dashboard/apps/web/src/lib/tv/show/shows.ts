@@ -2,8 +2,8 @@
  * What is being shown on connected Polaris TVs right now.
  *
  * A show is one thing on one TV, owned by the person who sent it. Its content's
- * `kind` says what the TV's page does with it: a file, a shared screen, or a
- * call the sender is in (`./room`), all over the same lifecycle: waiting for the
+ * `kind` says what the TV's page does with it: a file, a shared screen, a
+ * call the sender is in (`./room`), or a game of the Games app, all over the same lifecycle: waiting for the
  * TV, open on it, ended.
  *
  * Shows live in this process, like casts (`lib/cast/cast-service`): a restart
@@ -39,8 +39,19 @@ export type ShowSource =
 export type ShowContent =
     | { readonly kind: "file"; readonly media: ShowMedia; readonly source: ShowSource }
     | { readonly kind: "screen" }
-    | { readonly kind: "meeting"; readonly meetingId: string };
+    | { readonly kind: "meeting"; readonly meetingId: string }
+    | {
+          readonly kind: "game";
+          readonly gameId: string;
+          /** The party match the TV hosts, with the host's token; null for a game in a frame. */
+          readonly match: GameMatch | null;
+      };
 export type ShowKind = ShowContent["kind"];
+
+export interface GameMatch {
+    readonly code: string;
+    readonly token: string;
+}
 
 export type ShowCommandName = CastCommand | "next" | "previous" | "goto" | "layout";
 
@@ -89,6 +100,8 @@ export interface Show {
     step: number | null;
     offeredAt: number;
     offers: number;
+    /** The phone pads the TV opened for this show, closed with it. */
+    pads: string[];
     /** When the TV's page took it; null while it waits. */
     claimedAt: number | null;
     tvSeenAt: number;
@@ -147,6 +160,7 @@ export class ShowRegistry {
             step: null,
             offeredAt: 0,
             offers: 0,
+            pads: [],
             claimedAt: null,
             tvSeenAt: now,
             ownerSeenAt: now,
@@ -257,6 +271,16 @@ export class ShowRegistry {
         return { ended: isOver(show.state), commands: show.pending };
     }
 
+    /** Whether a running show is still hosting this party match. */
+    hostsMatch(code: string): boolean {
+        return [...this.shows.values()].some(
+            (show) =>
+                !isOver(show.state) &&
+                show.content.kind === "game" &&
+                show.content.match?.code === code
+        );
+    }
+
     /** The person's shows. Asking is how a shared screen's sender says they are still there. */
     ownedBy(userId: string, now = Date.now()): Show[] {
         this.sweep(now);
@@ -336,7 +360,8 @@ export class ShowRegistry {
 
 /** The controls that mean something for this show as it is now. */
 export function showCommands(show: Show): readonly ShowCommandName[] {
-    if (isOver(show.state) || show.content.kind === "screen") return ["stop"];
+    const { kind } = show.content;
+    if (isOver(show.state) || kind === "screen" || kind === "game") return ["stop"];
     if (show.content.kind === "meeting") {
         // The TV's sound and the layout; the call itself is the sender's seat's.
         return show.claimedAt === null ? ["stop"] : ["mute", "layout", "stop"];

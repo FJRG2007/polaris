@@ -13,6 +13,7 @@
  * screen never waits on the service.
  */
 
+import { Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import * as actions from "./cloud-actions";
 import { runAction } from "@/lib/run-action";
@@ -199,6 +200,7 @@ export function CloudCard() {
                                         disabled={busy}
                                         onClick={() => void run(() => actions.unlinkCloudAction())}
                                     >
+                                        {busy && <Loader2 className="size-4 animate-spin" />}
                                         {t("domains.cloud.forget")}
                                     </Button>
                                 ) : null}

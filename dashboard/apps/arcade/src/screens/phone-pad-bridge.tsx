@@ -56,11 +56,14 @@ const padEvent = z.discriminatedUnion("kind", [
 
 export function PhonePadBridge({
     frame,
-    game
+    game,
+    base: api = "/api/arcade/pad"
 }: {
     frame: RefObject<HTMLIFrameElement | null>;
     /** The game's id, so the owner's phone lists the pad by the game's name. */
     game?: string;
+    /** The routes the game's end of a pad goes through (a TV has its own). */
+    base?: string;
 }) {
     const gameId = useRef(game);
     gameId.current = game;
@@ -99,7 +102,7 @@ export function PhonePadBridge({
             if (!made) return;
             if (mine !== linkTry) return made.close();
             link = made;
-            await fetch(`/api/arcade/pad/${id}`, {
+            await fetch(`${api}/${id}`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ answer: made.answer })
@@ -117,7 +120,7 @@ export function PhonePadBridge({
             pad.current = null;
             if (!open) return;
             open.events.close();
-            void fetch(`/api/arcade/pad/${open.id}`, { method: "DELETE" }).catch(() => {});
+            void fetch(`${api}/${open.id}`, { method: "DELETE" }).catch(() => {});
         };
         let stopped = false;
         let tries = 0;
@@ -128,7 +131,7 @@ export function PhonePadBridge({
             const current = pad.current;
             if (!current) return;
             if (!current.coded) {
-                const response = await fetch(`/api/arcade/pad/${current.id}`, { method: "PUT" });
+                const response = await fetch(`${api}/${current.id}`, { method: "PUT" });
                 if (!response.ok || pad.current !== current) throw new Error("code refused");
                 current.coded = true;
                 // A spent or old code is replaced by the server
@@ -150,7 +153,7 @@ export function PhonePadBridge({
             // Read once: the game may ask to pair while this is on its way
             const coded = wanted;
             try {
-                const response = await fetch("/api/arcade/pad", {
+                const response = await fetch(api, {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
@@ -161,12 +164,12 @@ export function PhonePadBridge({
                 const opened = padOpened.safeParse(response.ok ? await response.json() : null);
                 if (!opened.success) throw new Error("pad refused");
                 if (stopped) {
-                    void fetch(`/api/arcade/pad/${opened.data.id}`, { method: "DELETE" }).catch(
+                    void fetch(`${api}/${opened.data.id}`, { method: "DELETE" }).catch(
                         () => {}
                     );
                     return;
                 }
-                const events = new EventSource(`/api/arcade/pad/${opened.data.id}`);
+                const events = new EventSource(`${api}/${opened.data.id}`);
                 events.onopen = () => {
                     tries = 0;
                 };
@@ -234,7 +237,7 @@ export function PhonePadBridge({
             }
             else if (pad.current) {
                 const { strong, weak, duration } = message.data;
-                void fetch(`/api/arcade/pad/${pad.current.id}`, {
+                void fetch(`${api}/${pad.current.id}`, {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ strong, weak, duration })
@@ -254,7 +257,7 @@ export function PhonePadBridge({
             window.removeEventListener("message", onMessage);
             close();
         };
-    }, [frame]);
+    }, [frame, api]);
 
     // The QR is drawn here (the game has no encoder) and sent in as an image once it is on the page
     useEffect(() => {

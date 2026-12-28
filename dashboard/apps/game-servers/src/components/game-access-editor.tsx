@@ -20,7 +20,7 @@ import { GameAccessForm } from "./game-access-form";
 import { ACCESS_REACH_NOTE } from "../lib/minecraft/access";
 import { addressShown, type AddressWhere } from "../lib/minecraft/address-label";
 import { hostUi } from "@polaris/app-host/client";
-import { Badge, Button, Card, CardBody, Switch, useOptimisticToggle } from "@polaris/ui";
+import { Badge, Button, Card, CardBody, Switch, useOptimisticToggle, cn, removingRow } from "@polaris/ui";
 import type { PlayerAccessView } from "../lib/minecraft/player-access";
 import {
     grantPlayerAccessAction,
@@ -45,6 +45,8 @@ export function GameAccessEditor({
     const t = useGameText("games");
     const [pending, startTransition] = useTransition();
     const [failure, setFailure] = useState<string | null>(null);
+    /** The person whose access is being taken away, until the server answers. */
+    const [leaving, setLeaving] = useState<string | null>(null);
 
     const edition = access?.edition ?? "java";
     const locale = hostUi.i18nProvider.useLocale();
@@ -115,10 +117,12 @@ export function GameAccessEditor({
         { onRefused: report }
     );
 
-    function run(action: () => Promise<{ error?: string }>): void {
+    function run(action: () => Promise<{ error?: string }>, from: string | null = null): void {
         report(null);
+        setLeaving(from);
         startTransition(async () => {
             const result = await action();
+            setLeaving(null);
             if (result.error) {
                 report(result.error);
                 return;
@@ -179,7 +183,14 @@ export function GameAccessEditor({
                 ) : (
                     <ul className="flex flex-col divide-y divide-border/60">
                         {people.map((person) => (
-                            <li key={person.username} className="flex items-start gap-2 py-2">
+                            <li
+                                key={person.username}
+                                inert={leaving === person.username || undefined}
+                                className={cn(
+                                    "flex items-start gap-2 py-2",
+                                    leaving === person.username && removingRow
+                                )}
+                            >
                                 <div className="min-w-0 flex-1">
                                     <p className="truncate text-sm" title={person.username}>
                                         {person.username}
@@ -235,12 +246,14 @@ export function GameAccessEditor({
                                                     })}
                                                     className="text-muted-foreground hover:text-danger disabled:opacity-50"
                                                     onClick={() =>
-                                                        run(() =>
-                                                            revokePlayerAddressAction(
-                                                                installedAppId,
-                                                                person.username,
-                                                                address
-                                                            )
+                                                        run(
+                                                            () =>
+                                                                revokePlayerAddressAction(
+                                                                    installedAppId,
+                                                                    person.username,
+                                                                    address
+                                                                ),
+                                                            person.username
                                                         )
                                                     }
                                                 >
@@ -261,11 +274,13 @@ export function GameAccessEditor({
                                         name: person.username
                                     })}
                                     onClick={() =>
-                                        run(() =>
-                                            revokePlayerAccessAction(
-                                                installedAppId,
-                                                person.username
-                                            )
+                                        run(
+                                            () =>
+                                                revokePlayerAccessAction(
+                                                    installedAppId,
+                                                    person.username
+                                                ),
+                                            person.username
                                         )
                                     }
                                 >

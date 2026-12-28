@@ -11,7 +11,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { PeoplePicker } from "@/components/people-picker";
 import { BadgeIcon } from "@/components/badges/badge-icon";
-import { Pencil, Plus, Trash2, Users, X } from "lucide-react";
+import { Pencil, Plus, Trash2, Users, X, Loader2 } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { BadgeDefinitionView, BadgeHolder } from "@/lib/badges/badge-service";
 import {
@@ -28,7 +28,9 @@ import {
     settingType,
     Skeleton,
     Textarea,
-    useToast
+    useToast,
+    removingRow,
+    useUiStrings
 } from "@polaris/ui";
 import {
     badgeHoldersAction,
@@ -50,6 +52,8 @@ export function BadgesAdmin() {
     const [definitions, setDefinitions] = useState<BadgeDefinitionView[] | null>(null);
     const [editing, setEditing] = useState<BadgeDefinitionView | "new" | null>(null);
     const [removing, setRemoving] = useState<BadgeDefinitionView | null>(null);
+    const [leaving, setLeaving] = useState<string | null>(null);
+    const words = useUiStrings();
     const [managing, setManaging] = useState<BadgeDefinitionView | null>(null);
 
     const reload = () =>
@@ -63,14 +67,13 @@ export function BadgesAdmin() {
     }, []);
 
     const remove = async (badge: BadgeDefinitionView) => {
-        const before = definitions;
-        setRemoving(null);
-        setDefinitions((current) => current?.filter((entry) => entry.id !== badge.id) ?? null);
+        // Taking a badge off its holders: the dialog and the row wait for the server.
+        setLeaving(badge.id);
         const answer = await deleteBadgeDefinitionAction(badge.id);
-        if (answer.error !== undefined) {
-            setDefinitions(before);
-            toast.show({ title: answer.error });
-        }
+        setLeaving(null);
+        setRemoving(null);
+        if (answer.error !== undefined) toast.show({ title: answer.error });
+        else setDefinitions((current) => current?.filter((entry) => entry.id !== badge.id) ?? null);
     };
 
     const changeHolders = (id: string, delta: number) =>
@@ -112,7 +115,11 @@ export function BadgesAdmin() {
                 {definitions && definitions.length > 0 && (
                     <ul className="flex flex-col divide-y divide-border">
                         {definitions.map((badge) => (
-                            <li key={badge.id} className="flex min-w-0 items-center gap-3 p-3">
+                            <li
+                                key={badge.id}
+                                inert={leaving === badge.id || undefined}
+                                className={cn("flex min-w-0 items-center gap-3 p-3", leaving === badge.id && removingRow)}
+                            >
                                 <BadgeIcon
                                     icon={badge.icon}
                                     kind="custom"
@@ -175,7 +182,7 @@ export function BadgesAdmin() {
             )}
 
             {removing && (
-                <Dialog open onOpenChange={(open) => !open && setRemoving(null)}>
+                <Dialog open onOpenChange={(open) => !open && !leaving && setRemoving(null)}>
                     <DialogContent className="max-w-md">
                         <DialogHeader>
                             <DialogTitle>{t("admin.removeTitle")}</DialogTitle>
@@ -184,11 +191,20 @@ export function BadgesAdmin() {
                             </DialogDescription>
                         </DialogHeader>
                         <div className="flex flex-wrap justify-end gap-2">
-                            <Button variant="secondary" onClick={() => setRemoving(null)}>
+                            <Button
+                                variant="secondary"
+                                disabled={leaving !== null}
+                                onClick={() => setRemoving(null)}
+                            >
                                 {t("admin.cancel")}
                             </Button>
-                            <Button variant="danger" onClick={() => void remove(removing)}>
-                                {t("admin.removeConfirm")}
+                            <Button
+                                variant="danger"
+                                disabled={leaving !== null}
+                                onClick={() => void remove(removing)}
+                            >
+                                {leaving && <Loader2 className="size-4 animate-spin" />}
+                                {leaving ? words.deleting : t("admin.removeConfirm")}
                             </Button>
                         </div>
                     </DialogContent>
@@ -328,6 +344,7 @@ function HoldersDialog({
     const t = useTranslations("badges");
     const toast = useToast();
     const [holders, setHolders] = useState<BadgeHolder[] | null>(null);
+    const [revoking, setRevoking] = useState<string | null>(null);
     const [next, setNext] = useState<string | null>(null);
     const [query, setQuery] = useState("");
     const [loadingMore, setLoadingMore] = useState(false);
@@ -399,13 +416,13 @@ function HoldersDialog({
     };
 
     const revoke = async (holder: BadgeHolder) => {
-        const before = holders;
-        setHolders((current) => current?.filter((entry) => entry.id !== holder.id) ?? null);
-        onChanged(-1);
+        setRevoking(holder.id);
         const answer = await revokeBadgeAction(badge.id, holder.id);
-        if (answer.error !== undefined) {
-            setHolders(before);
-            onChanged(1);
+        setRevoking(null);
+        if (answer.error === undefined) {
+            setHolders((current) => current?.filter((entry) => entry.id !== holder.id) ?? null);
+            onChanged(-1);
+        } else {
             toast.show({ title: answer.error });
         }
     };
@@ -442,7 +459,11 @@ function HoldersDialog({
                 {holders && holders.length > 0 && (
                     <ul className="flex max-h-72 flex-col divide-y divide-border overflow-y-auto overscroll-contain">
                         {holders.map((holder) => (
-                            <li key={holder.id} className="flex min-w-0 items-center gap-2 py-2">
+                            <li
+                                key={holder.id}
+                                inert={revoking === holder.id || undefined}
+                                className={cn("flex min-w-0 items-center gap-2 py-2", revoking === holder.id && removingRow)}
+                            >
                                 {holder.username ? (
                                     <Link
                                         href={`/u/${holder.username}`}
