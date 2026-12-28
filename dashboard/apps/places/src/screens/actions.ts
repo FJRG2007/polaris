@@ -31,6 +31,7 @@ import * as routing from "../lib/route-manager";
 import { revalidatePath } from "next/cache";
 import * as events from "../lib/events";
 import * as timeline from "../lib/timeline";
+import { type ClipRange, RANGE_CEILING, SAVE_CEILING } from "../lib/timeline-model";
 import * as alerts from "../lib/alerts";
 import * as places from "../lib/places";
 import type { Coordinate, LanDetails } from "@polaris/core";
@@ -1186,12 +1187,24 @@ function instant(value: unknown): Date | null {
     return new Date(value);
 }
 
+const clipRanges = zod
+    .array(
+        zod.object({
+            cameraId: zod.string().uuid(),
+            from: zod.number().int().nonnegative(),
+            to: zod.number().int().nonnegative()
+        })
+    )
+    .min(1)
+    .max(RANGE_CEILING);
+
 /** The recordings and events of the current place for a window of time, one lane
  *  per camera. Bounded by the window and by what one read returns. */
 export async function timelineAction(input: {
     from: number;
     to: number;
     cameraIds?: readonly string[] | null;
+    width?: number;
 }): Promise<{ lanes?: timeline.TimelineLane[]; error?: string }> {
     const { user, install } = await requireHome("home.read");
     const from = instant(input.from);
@@ -1204,10 +1217,45 @@ export async function timelineAction(input: {
             placeId: (await currentPlace(install.id)).current.id,
             cameraIds: input.cameraIds ?? null,
             from,
-            to
+            to,
+            width: input.width
         })
     );
     return result.error ? { error: result.error } : { lanes: result.value };
+}
+
+/** The real recordings around an instant, for playing inside a dense lane. */
+export async function clipsAroundAction(input: {
+    at: number;
+    cameraIds: readonly string[];
+}): Promise<{ cameras?: timeline.CameraStretch[]; error?: string }> {
+    const { user, install } = await requireHome("home.read");
+    const at = instant(input.at);
+    if (!at || !Array.isArray(input.cameraIds)) return { error: await say("actions.someWrong") };
+    const over = await overLimit(user.id, "recordings", { place: await openPlaceId(install.id) });
+    if (over) return { error: over };
+    const result = await guard(async () =>
+        timeline.clipsAround(install.id, {
+            placeId: (await currentPlace(install.id)).current.id,
+            cameraIds: input.cameraIds.map(String),
+            at
+        })
+    );
+    return result.error ? { error: result.error } : { cameras: result.value };
+}
+
+/** The recordings inside some spans, to save: one more than can be, so the
+ *  screen can say there were more. */
+export async function clipIdsAction(input: {
+    ranges: readonly ClipRange[];
+}): Promise<{ ids?: string[]; error?: string }> {
+    const { user, install } = await requireHome("home.read");
+    const ranges = clipRanges.safeParse(input.ranges);
+    if (!ranges.success) return { error: await say("actions.someWrong") };
+    const over = await overLimit(user.id, "recordings", { place: await openPlaceId(install.id) });
+    if (over) return { error: over };
+    const result = await guard(() => timeline.clipIdsIn(install.id, ranges.data, SAVE_CEILING));
+    return result.error ? { error: result.error } : { ids: result.value };
 }
 
 /** The event before or after an instant, on one camera or on all of them. */
@@ -1826,7 +1874,7 @@ export async function deleteClipAction(id: string): Promise<{ error?: string }> 
 /**
  * Remove several at once, or everything the screen is showing.
  *
- * With `ids`, exactly those. Without, every clip of the place being looked at -
+ * With `ids` or `ranges` (spans of the timeline), exactly those. Without, every clip of the place being looked at -
  * which is what the button says and what the screen used to only pretend to do,
  * by calling the single delete once per row until the request gave up.
  *
@@ -1835,15 +1883,20 @@ export async function deleteClipAction(id: string): Promise<{ error?: string }> 
 export async function deleteClipsAction(input: {
     ids?: readonly string[];
     cameraId?: string | null;
+    ranges?: readonly ClipRange[];
 }): Promise<{ removed?: number; error?: string }> {
     const { user, install } = await requireHome("home.manage");
+    // Checked before anything: a delete that names nothing takes everything.
+    const ranges = input.ranges === undefined ? null : clipRanges.safeParse(input.ranges);
+    if (ranges && !ranges.success) return { error: await say("actions.someWrong") };
     const over = await overLimit(user.id, "manage", { place: await openPlaceId(install.id), camera: input.cameraId });
     if (over) return { error: over };
     const result = await guard(async () =>
         recording.deleteClips(install.id, {
             placeId: (await currentPlace(install.id)).current.id,
             cameraId: input.cameraId ?? null,
-            ids: input.ids && input.ids.length > 0 ? input.ids : undefined
+            ids: input.ids && input.ids.length > 0 ? input.ids : undefined,
+            ranges: ranges?.data
         })
     );
     if (result.error) return { error: result.error };

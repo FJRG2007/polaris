@@ -1,8 +1,5 @@
 /** Saving recordings to the machine the browser is on. */
 
-/** The most one press saves: each is a whole file, started one at a time. */
-export const DOWNLOAD_CEILING = 50;
-
 export function saveUrl(href: string): void {
     const link = document.createElement("a");
     link.href = href;
