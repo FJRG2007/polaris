@@ -296,6 +296,28 @@ export const MIRROR = "mirror";
  *  socket. Sent as that unit's "indicator" setting, the device page's own path. */
 export const BACKLIGHT_ON = "backlight-on";
 export const BACKLIGHT_OFF = "backlight-off";
+/**
+ * What a step only means together with its `setting`: "set the option" says
+ * nothing until it says which option and to what. Without one the step would
+ * run and change nothing, and the run would still read as a success.
+ */
+export const SETTING_STEP_ACTIONS = [
+    "set-mode",
+    "set-temperature",
+    "set-fan",
+    "set-option",
+    "set-swing",
+    "set-humidity",
+    "press",
+    "launch"
+] as const;
+
+/** Whether a device step that sets something says what, as its own action. */
+export function settingMissing(step: { do: string; setting?: { action: string } | undefined }): boolean {
+    if (!(SETTING_STEP_ACTIONS as readonly string[]).includes(step.do)) return false;
+    return !step.setting || step.setting.action !== step.do;
+}
+
 export const STEP_DEVICE_ACTIONS = [
     ...kinds.DEVICE_ACTIONS,
     TOGGLE,
@@ -1021,7 +1043,12 @@ export const actionSchema = z.discriminatedUnion("kind", [
                 'What each device is told. backlight-on and backlight-off switch the backlight (indicator light) of a wall switch or socket that has one, without touching its power. Name several devices in targets. For all but some, use targets [{kind: "place", id: "all"}] with only and exclude.'
             ),
         /** What to set, for the actions that set something. */
-        setting: settingSchema.optional()
+        setting: settingSchema
+            .optional()
+            .describe(
+                // i18n-ignore read by the calling model, not shown to a person
+                `Required when do is one of ${SETTING_STEP_ACTIONS.join(", ")}, and its action is that same value. Shapes: {action:"set-mode", mode}, {action:"set-temperature", target:number}, {action:"set-fan", fan} (a purifier: speed), {action:"set-option", option, on:boolean} with option one of ${[...new Set([...kinds.CLIMATE_OPTIONS, ...kinds.AIR_OPTIONS])].join(", ")} (light is the unit's own display light, not its power), {action:"set-swing", axis, position}, {action:"set-humidity", target:number}, {action:"press", key}, {action:"launch", app}. Never put these fields beside do.`
+            )
     }),
     z.object({
         id: nodeId,
@@ -1644,6 +1671,8 @@ export function deviceIssues(
                 )
             ) {
                 issues.push({ path: [...at, "do"], message: "automations.errors.cannotDo" });
+            } else if (settingMissing(step)) {
+                issues.push({ path: [...at, "setting"], message: "automations.errors.setting" });
             } else if (step.setting) {
                 // Checked against the unit as it was last read: a mode it does
                 // not have, a target past its range, or a setting of the other

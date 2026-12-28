@@ -55,4 +55,14 @@ describe("drawnLists", () => {
         expect(drawnLists([devices, { type: "tool-automations_create" }]).size).toBe(0);
         expect(drawnLists([devices, { type: "tool-places_devices_switch" }]).size).toBe(0);
     });
+
+    it("draws no automations read on the way to changing one", () => {
+        const automations = {
+            type: "tool-automations_list",
+            output: { data: { automations: [{ name: "Modo cine" }, { name: "Dehumidifier" }] } }
+        };
+        expect(drawnLists([automations]).size).toBe(1);
+        expect(drawnLists([automations, { type: "tool-automations_update" }]).size).toBe(0);
+        expect(drawnLists([automations, { type: "tool-notes_create" }]).size).toBe(0);
+    });
 });
