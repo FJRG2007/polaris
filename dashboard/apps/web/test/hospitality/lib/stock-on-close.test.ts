@@ -16,6 +16,7 @@ const db = vi.hoisted(() => ({
 
 vi.mock("@polaris/db", () => {
     const tx = {
+        hospitalityShift: { updateMany: vi.fn(async () => ({ count: 1 })) },
         hospitalityPayment: { findMany: vi.fn(async () => []), createMany: vi.fn(async ({ data }: { data: unknown[] }) => ({ count: data.length })) },
         hospitalityOrder: { findUniqueOrThrow: vi.fn(async () => db.order), update: vi.fn(async () => ({})) },
         hospitalityCounter: { upsert: vi.fn(async () => ({ value: 7 })) },
@@ -25,7 +26,7 @@ vi.mock("@polaris/db", () => {
         Prisma: { DbNull: "DbNull", PrismaClientKnownRequestError: class extends Error {} },
         prisma: {
             hospitalityOrder: { findUnique: vi.fn(async () => ({ venueId: "v", status: "open", ticketNo: null })) },
-            hospitalityShift: { findFirst: vi.fn(async () => ({ id: "s", venueId: "v" })) },
+            hospitalityShift: { updateMany: vi.fn(async () => ({ count: 1 })), findFirst: vi.fn(async () => ({ id: "s", venueId: "v" })) },
             hospitalityVenue: { findUnique: vi.fn(async () => ({ ticketPrefix: "T", cashRoundingCents: 0 })) },
             $transaction: vi.fn(async (run: (t: unknown) => Promise<unknown>) => run(tx))
         }

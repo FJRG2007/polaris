@@ -25,7 +25,7 @@ const db = vi.hoisted(() => ({
 vi.mock("@polaris/db", () => {
     const tx = {
         hospitalityPayment: { count: vi.fn(async () => db.paymentsUnderLock) },
-        hospitalityOrderLine: { updateMany: db.linesVoided },
+        hospitalityOrderLine: { findMany: vi.fn(async () => []), updateMany: db.linesVoided },
         hospitalityOrder: { update: db.orderUpdated }
     };
     return {

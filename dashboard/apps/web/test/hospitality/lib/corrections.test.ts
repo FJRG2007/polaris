@@ -49,10 +49,10 @@ vi.mock("@polaris/db", () => {
         prisma: {
             ...client,
             hospitalityPayment: { findUnique: vi.fn(async () => db.payment) },
-            hospitalityShift: {
+            hospitalityShift: { updateMany: vi.fn(async () => ({ count: 1 })),
                 findFirst: vi.fn(async () => (db.oldShiftClosed ? { id: OLD } : null))
             },
-            $transaction: vi.fn(async (run: (t: unknown) => Promise<unknown>) => run(client))
+            $transaction: vi.fn(async (run: (t: unknown) => Promise<unknown>) => run({ ...client, hospitalityShift: { updateMany: vi.fn(async () => ({ count: 1 })) }, }))
         }
     };
 });

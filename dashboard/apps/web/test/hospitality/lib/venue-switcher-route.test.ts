@@ -23,6 +23,8 @@ const state = vi.hoisted(() => ({
 // The coarse manage key and every finer one it grants, as the host resolves them.
 const managerOnly = (permission: string) => permission === "hospitality.manage" || (BY_MANAGE as readonly string[]).includes(permission);
 
+// No venue belongs to an organization here.
+vi.mock("@polaris/db", () => ({ Prisma: {}, prisma: { hospitalityVenue: { findMany: async () => [] } } }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => (state.cookie ? { value: state.cookie } : undefined) }) }));
 vi.mock("@polaris/app-host", () => ({
     host: {

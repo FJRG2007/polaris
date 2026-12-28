@@ -15,7 +15,7 @@ import { openShift } from "./till";
 import { HospitalityRefusal } from "./outcome";
 import { prisma, type Prisma } from "@polaris/db";
 import { publishHospitalityChange } from "./live";
-import { audit, ownVenue, type Actor } from "./audit";
+import { audit, ownVenue, type Actor, holdShift } from "./audit";
 import type { AccountInput, SettleInput } from "../model/till-schemas";
 
 export interface AccountView {
@@ -108,6 +108,7 @@ export async function settleAccount(input: SettleInput, actor: Actor): Promise<n
         if (await tx.hospitalityAccountSettlement.findUnique({ where: { id: input.id }, select: { id: true } })) return owedBy(tx, input.accountId);
         const owed = await owedBy(tx, input.accountId);
         if (input.amount > owed) throw new HospitalityRefusal("accounts.overpaid");
+        await holdShift(tx, shift.id);
         await tx.hospitalityAccountSettlement.create({
             data: { id: input.id, accountId: input.accountId, shiftId: shift.id, method: input.method, amount: input.amount, byId: actor.device ? null : actor.id, byName: actor.name }
         });

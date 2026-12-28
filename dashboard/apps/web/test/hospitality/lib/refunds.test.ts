@@ -52,7 +52,7 @@ vi.mock("@polaris/db", () => {
             create: vi.fn(async ({ data }: { data: Row }) => (db.refunds.push(data), data)),
             createMany: vi.fn(async ({ data }: { data: Row[] }) => (db.refunds.push(...data), { count: data.length }))
         },
-        hospitalityShift: { findFirst: vi.fn(async () => db.shift) },
+        hospitalityShift: { updateMany: vi.fn(async () => ({ count: 1 })), findFirst: vi.fn(async () => db.shift) },
         hospitalityTable: { updateMany: vi.fn(async () => ({ count: 1 })) },
         hospitalityVenue: { findUnique: vi.fn(async () => ({ freeAfterPaying: false })) },
         hospitalityAuditEvent: { count: vi.fn(async () => 0) },

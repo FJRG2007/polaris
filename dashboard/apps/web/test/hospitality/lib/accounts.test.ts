@@ -34,7 +34,7 @@ vi.mock("@polaris/db", () => {
             create: vi.fn(async ({ data }: { data: { id: string; amount: number } }) => (db.settlements.add(data.id), (db.settled += data.amount), data))
         },
         hospitalityRefund: { aggregate: vi.fn(async () => ({ _sum: { amount: db.refunded } })) },
-        hospitalityShift: { findFirst: vi.fn(async () => ({ id: "s", venueId: "v" })) }
+        hospitalityShift: { updateMany: vi.fn(async () => ({ count: 1 })), findFirst: vi.fn(async () => ({ id: "s", venueId: "v" })) }
     };
     return {
         Prisma: { DbNull: "DbNull", PrismaClientKnownRequestError: class extends Error {} },
