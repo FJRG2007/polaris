@@ -54,6 +54,7 @@ beforeEach(() => {
 
 afterEach(() => {
     cleanup();
+    window.sessionStorage.clear();
     vi.useRealTimers();
     vi.unstubAllGlobals();
 });

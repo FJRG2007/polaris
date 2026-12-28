@@ -21,6 +21,7 @@ import {
     PRESETS,
     learnAutoQuality,
     readQualitySetting,
+    renderScale,
     resolveQuality,
     saveQualitySetting,
     setCastLightShare
@@ -45,6 +46,7 @@ import { GamepadControls } from "./gamepad-controls.js";
 import { buttonLabel } from "../../../src/lib/controllers/profiles.ts";
 import { StartScreen } from "../../shared/start-screen.js";
 import { PhonePad } from "./phone-pad.js";
+import { TvRemote } from "./tv-remote.js";
 import { CameraSystem, CAMERA_PRESETS } from "./cameras.js";
 import { LightingSystem } from "./lighting.js";
 import { NYCMapSystem } from "./nyc-map.js";
@@ -98,9 +100,13 @@ async function initApp() {
     // Firefox WebGL2 incurs a heavy renderbufferStorageMultisample + blitFramebuffer stall
     // on multisampled floating-point MRT post-processing render targets, so disable MSAA on Firefox.
     const isFirefox = typeof navigator !== "undefined" && /Firefox\//.test(navigator.userAgent);
+    // Made before any menu, so its keys are read first. Until the city can be played it has nothing to do, and Back
+    // falls through to the TV app, which leaves
+    const tvRemote = new TvRemote({ enabled: onTv() });
     const createRenderer = (forceWebGL) => {
         const made = new THREE.WebGPURenderer({
-            antialias: !isFirefox,
+            // A television's chip pays dearly for every extra sample
+            antialias: !isFirefox && !onTv(),
             powerPreference: "high-performance",
             reversedDepthBuffer: true,
             forceWebGL
@@ -139,7 +145,8 @@ async function initApp() {
     let renderer;
     try {
         // WebGPU, or WebGL 2 when WebGPU says no or never answers (graphics-start.js)
-        renderer = await startRenderer(createRenderer);
+        // A television's WebView has no WebGPU worth eight seconds of waiting
+        renderer = await startRenderer(createRenderer, onTv() ? { webgpuMs: 2000 } : {});
     } catch (e) {
         reportFailure("graphics");
         showFailure("graphics");
@@ -170,13 +177,13 @@ async function initApp() {
     const pipelineGate = drawOnlyCompiled(renderer, { near: () => viewPosition });
     pipelineGate.setBudget(LOADING_PIPELINE_BUDGET);
     const qualitySetting = readQualitySetting();
-    const quality = resolveQuality(qualitySetting, renderer);
+    const quality = resolveQuality(qualitySetting, renderer, onTv());
     const preset = PRESETS[quality];
     setCastLightShare(preset.castLights);
     renderer.shadowMap.enabled = preset.shadows;
     // The level's render scale: Low draws fewer pixels and upscales, Ultra supersamples a high-density screen
     const density = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
-    renderer.setPixelRatio(preset.resolutionScale > 1 ? Math.min(preset.resolutionScale, density) : preset.resolutionScale);
+    renderer.setPixelRatio(renderScale(preset.resolutionScale, density, window.innerWidth, onTv()));
     console.log(
         `[init] quality ${quality} (${qualitySetting}), ${renderer.backend.isWebGPUBackend ? "WebGPU" : "WebGL2"}`
     );
@@ -949,6 +956,25 @@ async function initApp() {
     // A phone paired from the start screen is one more gamepad (phone-pad.js)
     const phonePad = new PhonePad();
     gamepadControls.phone = () => phonePad.read();
+    gamepadControls.remote = tvRemote;
+    tvRemote.name = () => t("start.tvRemote");
+    tvRemote.context = () => ({
+        menu: Boolean(startScreen?.isOpen || gameMenu.isOpen),
+        mode: controllerManager.activeMode
+    });
+    // Back: out of the map, one page back in a menu, or the menu itself. False on the first start screen: leave
+    tvRemote.onSystemKey = (key) => {
+        if (startScreen?.isOpen) {
+            if (startScreen.view === "main") return false;
+            startScreen.goBack();
+        } else if (mapSystem.isFullMapOpen) mapSystem.toggleFullMap(false);
+        else if (gameMenu.isOpen) {
+            if (key === "back") gameMenu.goBack();
+            else gameMenu.close();
+        } else if (playing) gameMenu.open();
+        else return false;
+        return true;
+    };
     // Weapons answer the same pad as everything else, the phone included
     shooter.pad = () => gamepadControls.readButtons();
     touchControls.onShoot = (action, down) => shooter.touch(action, down);
@@ -1087,7 +1113,8 @@ async function initApp() {
     //     process compile the pipelines in parallel. The opaque pass draws nearest first, so the street around the
     //     player fills in first; the loading screen stays up until everything within FIRST_FRAME_RADIUS is drawn, and
     //     the far side of the city appears while playing.
-    const FIRST_FRAME_RADIUS = 80; // metres
+    // Smaller on a television: the streets around the player are on screen sooner, the rest follows
+    const FIRST_FRAME_RADIUS = onTv() ? 45 : 80; // metres
     // Nothing is built for the shadow maps until then (async-pipelines.js), so drawing them would only walk the city
     // twice per frame for nothing: they start with the game
     const sunShadow = lightingSystem.sunLight.shadow;
@@ -1231,7 +1258,7 @@ async function initApp() {
                     initTimings = null;
                     hideLoadingScreen();
                     playing = true;
-                    startScreen.open();
+                    startScreen.openAtStart();
                     sunShadow.autoUpdate = true;
                     audioSystem.ready = true;
                     reportReady();

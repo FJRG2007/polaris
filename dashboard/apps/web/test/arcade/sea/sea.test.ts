@@ -4,9 +4,9 @@ import * as sea from "../../../../arcade/src/lib/party/rules/sea";
 import * as engine from "../../../../arcade/src/lib/party/engine";
 
 const player = (id: string) => ({ host: false, playerId: id });
-/** One ship a row, from the left edge. */
+/** One ship every other row, from the left edge: none touches another. */
 const fleet: sea.Ship[] = sea.FLEET.map((length, row) => ({
-    cell: row * 10,
+    cell: row * 20,
     length,
     horizontal: true
 }));
@@ -42,8 +42,8 @@ describe("sea battle", () => {
         for (const [turn, cell] of targets.entries()) {
             match = engine.act(match, player("a"), { type: "shoot", cell }, 0)!;
             if (match.phase === "over") break;
-            expect(engine.act(match, player("a"), { type: "shoot", cell: 99 }, 0)).toBeNull();
-            match = engine.act(match, player("b"), { type: "shoot", cell: 60 + turn }, 0)!;
+            expect(engine.act(match, player("a"), { type: "shoot", cell: 50 }, 0)).toBeNull();
+            match = engine.act(match, player("b"), { type: "shoot", cell: 99 - turn }, 0)!;
             expect(engine.act(match, player("a"), { type: "shoot", cell }, 0)).toBeNull();
         }
         expect(match.winner).toBe(0);

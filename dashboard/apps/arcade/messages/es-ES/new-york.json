@@ -288,7 +288,8 @@
         "together": "Jugar con otros",
         "togetherHint": "Abre una sala o entra con un código",
         "togetherDenied": "Un admin lo ha desactivado en tu cuenta",
-        "phoneName": "Móvil"
+        "phoneName": "Móvil",
+        "tvRemote": "Mando TV"
     },
     "shooter": {
         "hint": "Clic derecho para apuntar, izquierdo para disparar, R recarga, rueda o G cambia de arma",

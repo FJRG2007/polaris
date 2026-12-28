@@ -8,7 +8,8 @@
 import { z } from "zod";
 import { describeDevice } from "@polaris/core";
 import { tvPadShow } from "@/lib/tv/show/pad";
-import { openPad } from "@/lib/arcade/phone-pads";
+import { openPad, reusePad } from "@/lib/arcade/phone-pads";
+import { tvShows } from "@/lib/tv/show/service";
 import { padError } from "@/lib/arcade/pad-route";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { smallJson } from "@/lib/tv/show/small-json";
@@ -32,12 +33,23 @@ export async function POST(request: Request): Promise<Response> {
     if (!(await rateLimit(`tv-show-pad:${show.id}`, 30, 5 * 60_000)).ok) {
         return padError("tooManyRequests", 429);
     }
-    const pad = openPad(show.userId, {
-        game: gameId,
-        device: describeDevice(request.headers.get("user-agent"), null, null).slice(0, 80),
-        byCode: body.data.auto !== true
-    });
-    if (!pad) return padError("tooManyRequests", 429);
-    show.pads = [...show.pads, pad.id].slice(-KEPT);
+    const byCode = body.data.auto !== true;
+    // One show, one pad: a TV page that reloads or asks again joins the session it has
+    const open = show.pads.at(-1);
+    let pad = open ? reusePad(open, show.userId, byCode) : null;
+    if (!pad) {
+        // Listed by the TV's name, so the phone offers "on Living room" and not a browser
+        pad = openPad(show.userId, {
+            game: gameId,
+            device: (
+                show.tvName ||
+                describeDevice(request.headers.get("user-agent"), null, null)
+            ).slice(0, 80),
+            byCode,
+            stop: () => tvShows.finish(show)
+        });
+        if (!pad) return padError("tooManyRequests", 429);
+        show.pads = [...show.pads, pad.id].slice(-KEPT);
+    }
     return Response.json(pad, { headers: { "cache-control": "no-store" } });
 }

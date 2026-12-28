@@ -294,7 +294,8 @@ export function GameFrame({
             <iframe
                 key={attempt}
                 ref={frame}
-                src={gameFrameSrc(game)}
+                // In the address as well as in the setup message: the game picks its graphics before that arrives
+                src={screen ? `${gameFrameSrc(game)}?screen=${screen}` : gameFrameSrc(game)}
                 title={name}
                 allow="fullscreen; gamepad"
                 sandbox={call ? FRAME_SANDBOX : undefined}

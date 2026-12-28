@@ -192,7 +192,7 @@ function StepScene({ kind, guide }: { kind: StepKind; guide: BrowserGuide }) {
                     className={cn("size-3.5 shrink-0 text-primary transition-transform duration-300", phase === 1 && "translate-y-0.5")}
                 />
                 <span className="font-mono text-[10px]">polaris-{guide.file}.zip</span>
-                {phase === 2 ? <Check aria-hidden className="size-3 shrink-0 text-success" /> : null}
+                {phase === 2 ? <Check aria-hidden className="check-pop size-3 shrink-0 text-success" /> : null}
             </span>
         );
     } else if (kind === "devMode" || kind === "private") {
@@ -241,7 +241,7 @@ function StepScene({ kind, guide }: { kind: StepKind; guide: BrowserGuide }) {
                 <span className="font-medium">{EXTENSION_NAME}</span>
                 <span className="flex items-center gap-1 text-muted-foreground">
                     <span className="font-mono">{typeof window === "undefined" ? "" : window.location.host}</span>
-                    {phase >= 1 ? <Check aria-hidden className="size-3 shrink-0 text-success" /> : null}
+                    {phase >= 1 ? <Check aria-hidden className="check-pop size-3 shrink-0 text-success" /> : null}
                 </span>
             </span>
         );
@@ -316,7 +316,7 @@ function GuidedSteps({
                                               : "border-border text-muted-foreground"
                                     )}
                                 >
-                                    {done ? <Check aria-hidden className="size-3 shrink-0" /> : index + 1}
+                                    {done ? <Check aria-hidden className="check-pop size-3 shrink-0" /> : index + 1}
                                 </span>
                                 <span
                                     className={cn(
@@ -363,7 +363,7 @@ function GuidedSteps({
             </ol>
             {finished ? (
                 <p role="status" className="flex items-center gap-1.5 px-3 text-xs text-muted-foreground">
-                    <Check aria-hidden className="size-3.5 shrink-0 text-success" />
+                    <Check aria-hidden className="check-pop size-3.5 shrink-0 text-success" />
                     {t("downloads.steps.finished")}
                 </p>
             ) : null}

@@ -4,8 +4,10 @@
 
 import { cn } from "@polaris/ui";
 import { useArcadeT } from "../i18n";
+import { playSound } from "./audio";
 import { avatarColor } from "./palette";
-import type { PublicPlayer } from "../../lib/party/engine";
+import { useEffect, useState } from "react";
+import type { Clock, PublicPlayer } from "../../lib/party/engine";
 
 export function Avatar({
     name,
@@ -30,15 +32,57 @@ export function Avatar({
     );
 }
 
+/** Minutes and seconds, rounded up: 0:00 only once the time is truly gone. */
+export function clockText(ms: number): string {
+    const seconds = Math.ceil(ms / 1000);
+    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+/** One player's time, counting down here from what the server last said. */
+function Time({ clock, seat, name }: { clock: Clock; seat: 0 | 1; name: string }) {
+    const t = useArcadeT();
+    const [left, setLeft] = useState(clock.remainingMs[seat]);
+    const running = clock.running === seat;
+    useEffect(() => {
+        const since = Date.now();
+        const read = () =>
+            setLeft(Math.max(0, clock.remainingMs[seat] - (running ? Date.now() - since : 0)));
+        read();
+        if (!running) return;
+        const timer = setInterval(read, 200);
+        return () => clearInterval(timer);
+    }, [clock, seat, running]);
+    const seconds = Math.ceil(left / 1000);
+    const low = seconds <= 10;
+    useEffect(() => {
+        if (running && low && seconds > 0) playSound("tick");
+    }, [running, low, seconds]);
+    return (
+        <span
+            role="timer"
+            aria-label={t("party.timeLeft", { name, time: clockText(left) })}
+            className={cn(
+                "block text-sm font-semibold tabular-nums",
+                low ? "text-danger" : "text-muted-foreground",
+                running && !low && "text-foreground"
+            )}
+        >
+            {clockText(left)}
+        </span>
+    );
+}
+
 export function PlayerHeader({
     players,
     turn,
-    colors
+    colors,
+    clock
 }: {
     players: readonly PublicPlayer[];
     /** The seat to move, or null once nobody is. */
     turn: number | null;
     colors: readonly string[];
+    clock?: Clock | null;
 }) {
     const t = useArcadeT();
     return (
@@ -54,8 +98,13 @@ export function PlayerHeader({
                     style={turn === seat ? { borderColor: colors[seat] } : undefined}
                 >
                     <Avatar name={player.name} color={colors[seat]} />
-                    <span className="min-w-0 flex-1 truncate text-left font-medium" title={player.name}>
-                        {player.name}
+                    <span className="min-w-0 flex-1 text-left">
+                        <span className="block truncate font-medium" title={player.name}>
+                            {player.name}
+                        </span>
+                        {clock && !player.computer && (
+                            <Time clock={clock} seat={seat as 0 | 1} name={player.name} />
+                        )}
                     </span>
                     <span
                         key={player.score}

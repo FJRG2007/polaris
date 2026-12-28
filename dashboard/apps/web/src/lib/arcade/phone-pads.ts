@@ -19,6 +19,9 @@ import { randomBytes, randomInt } from "node:crypto";
 export const PAD_UNCLAIMED_MS = 10 * 60_000;
 /** How long a pad outlives its game's stream, so a reconnecting page finds it again. */
 export const PAD_RECONNECT_MS = 15_000;
+/** How long a phone's hold outlives its stream: a locked screen or a lost signal
+ *  must not keep the pad from whoever picks it up next. */
+export const PHONE_GONE_MS = 30_000;
 /** Open pads one account may hold at once, and in the whole instance. */
 const PER_OWNER = 4;
 const TOTAL = 2_000;
@@ -46,7 +49,13 @@ export type HostEvent =
     | { kind: "phone"; connected: boolean; name: string }
     | { kind: "offer"; sdp: string };
 export type PhoneEvent =
-    { kind: "rumble"; rumble: Rumble } | { kind: "answer"; sdp: string } | { kind: "closed" };
+    | { kind: "rumble"; rumble: Rumble }
+    | { kind: "answer"; sdp: string }
+    /** Whether the game's page is listening: a phone says so rather than pressing into nothing. */
+    | { kind: "game"; listening: boolean }
+    /** The same account took the pad on another page or phone. */
+    | { kind: "taken" }
+    | { kind: "closed" };
 
 interface Pad {
     readonly id: string;
@@ -68,6 +77,10 @@ interface Pad {
     readonly hostEnds: Set<() => void>;
     readonly phones: Set<(event: PhoneEvent) => void>;
     unheard: ReturnType<typeof setTimeout> | null;
+    /** Set while the phone holds the pad with no stream open. */
+    gone: ReturnType<typeof setTimeout> | null;
+    /** Takes the game off the screen it is on (a TV); null where there is nothing to take off. */
+    readonly stop: (() => void) | null;
 }
 
 const KEY = Symbol.for("polaris.arcade.phone-pads");
@@ -106,9 +119,20 @@ function freshCode(): string {
  */
 export function openPad(
     ownerId: string,
-    about: { game?: string; device?: string; byCode?: boolean } = {}
+    about: { game?: string; device?: string; byCode?: boolean; stop?: () => void } = {}
 ): { id: string; code: string } | null {
     sweep();
+    // A page reloaded within the reconnect window gets its own pad back, phone and all
+    const lost = about.game
+        ? [...pads.values()].find(
+              (pad) =>
+                  pad.unheard !== null &&
+                  pad.ownerId === ownerId &&
+                  pad.game === about.game &&
+                  pad.device === (about.device ?? "")
+          )
+        : undefined;
+    if (lost) return reusePad(lost.id, ownerId, about.byCode !== false);
     const owned = [...pads.values()].filter((pad) => pad.ownerId === ownerId);
     // The oldest of the owner's pads makes way: a reloaded game tab leaves one behind
     const oldest = owned[0];
@@ -126,10 +150,26 @@ export function openPad(
         hosts: new Set(),
         hostEnds: new Set(),
         phones: new Set(),
-        unheard: null
+        unheard: null,
+        gone: null,
+        stop: about.stop ?? null
     };
     pads.set(pad.id, pad);
     return { id: pad.id, code: pad.code };
+}
+
+/**
+ * A pad its owner still has open, for a game asking again: the same session
+ * rather than a second one. Null when it is gone or somebody else's.
+ */
+export function reusePad(
+    id: string,
+    ownerId: string,
+    byCode: boolean
+): { id: string; code: string } | null {
+    const pad = pads.get(id);
+    if (!pad || pad.ownerId !== ownerId) return null;
+    return byCode ? offerCode(id, ownerId) : { id: pad.id, code: pad.code };
 }
 
 /** Closes a pad and tells its phone so. */
@@ -138,6 +178,7 @@ export function closePad(id: string) {
     if (!pad) return;
     pads.delete(id);
     if (pad.unheard) clearTimeout(pad.unheard);
+    if (pad.gone) clearTimeout(pad.gone);
     emit(pad.phones, { kind: "closed" });
     pad.hosts.clear();
     pad.phones.clear();
@@ -188,13 +229,15 @@ export function waitingPads(
 
 /**
  * A phone claims a pad: by its code (any signed-in reader who can see it) or
- * by its id (only the account that opened it). Returns the token the phone
- * sends its controls with, or null when there is no such pad or it is taken.
+ * by its id (only the account that opened it). Claiming again by id is how a
+ * phone comes back after a reload or a dropped connection, so the account that
+ * holds a pad takes it over; nobody else can. Returns the token the phone sends
+ * its controls with, or null when there is no such pad or it is taken.
  */
 export function claimPad(
     by: { code: string } | { id: string },
     phone: { userId: string; name: string }
-): { id: string; token: string } | null {
+): { id: string; token: string; canStop: boolean } | null {
     sweep();
     const pad =
         "code" in by
@@ -202,15 +245,44 @@ export function claimPad(
                   (candidate) => candidate.code === by.code && candidate.codeUntil > Date.now()
               )
             : pads.get(by.id);
-    if (!pad || pad.phone) return null;
+    if (!pad) return null;
     if ("id" in by && pad.ownerId !== phone.userId) return null;
+    if (pad.phone) {
+        if (pad.phone.userId !== phone.userId) return null;
+        emit(pad.phones, { kind: "taken" });
+        pad.phones.clear();
+    }
     const token = randomBytes(16).toString("hex");
     pad.phone = { token, userId: phone.userId, name: phone.name };
     // One code, one phone: the one just typed is never taken again
     pad.code = freshCode();
     pad.codeUntil = 0;
+    awaitPhone(pad, token);
     emit(pad.hosts, { kind: "phone", connected: true, name: phone.name });
-    return { id: pad.id, token };
+    return { id: pad.id, token, canStop: pad.stop !== null && phone.userId === pad.ownerId };
+}
+
+/** Lets go of the pad unless the phone's stream turns up in time. */
+function awaitPhone(pad: Pad, token: string) {
+    if (pad.gone) clearTimeout(pad.gone);
+    pad.gone = setTimeout(() => {
+        if (pad.phones.size === 0) releasePad(pad.id, token);
+    }, PHONE_GONE_MS);
+    pad.gone.unref?.();
+}
+
+/** Whether the pad is held, but by another token than this one. */
+export function heldElsewhere(id: string, token: string): boolean {
+    const held = pads.get(id)?.phone;
+    return Boolean(held && held.token !== token);
+}
+
+/** The owner's phone takes the game off the screen; false where it may not. */
+export function stopFromPhone(id: string, token: string): boolean {
+    const pad = phonePad(id, token);
+    if (!pad?.stop || pad.phone?.userId !== pad.ownerId) return false;
+    pad.stop();
+    return true;
 }
 
 function phonePad(id: string, token: string): Pad | null {
@@ -247,6 +319,8 @@ export function releasePad(id: string, token: string) {
     const pad = phonePad(id, token);
     if (!pad) return;
     pad.phone = null;
+    if (pad.gone) clearTimeout(pad.gone);
+    pad.gone = null;
     emit(pad.phones, { kind: "closed" });
     pad.phones.clear();
     emit(pad.hosts, { kind: "phone", connected: false, name: "" });
@@ -273,11 +347,13 @@ export function listenAsHost(
     pad.unheard = null;
     pad.hosts.add(listener);
     if (end) pad.hostEnds.add(end);
+    emit(pad.phones, { kind: "game", listening: true });
     if (pad.phone) listener({ kind: "phone", connected: true, name: pad.phone.name });
     return () => {
         if (end) pad.hostEnds.delete(end);
         if (!pad.hosts.delete(listener) || pad.hosts.size > 0 || pads.get(pad.id) !== pad) return;
         // The game's page is gone, unless its stream comes back in time
+        emit(pad.phones, { kind: "game", listening: false });
         pad.unheard = setTimeout(() => {
             if (pad.hosts.size === 0) closePad(pad.id);
         }, PAD_RECONNECT_MS);
@@ -289,14 +365,21 @@ export function listenAsHost(
 export function listenAsPhone(id: string, token: string, listener: (event: PhoneEvent) => void) {
     const pad = phonePad(id, token);
     if (!pad) return null;
+    if (pad.gone) clearTimeout(pad.gone);
+    pad.gone = null;
     pad.phones.add(listener);
+    listener({ kind: "game", listening: pad.hosts.size > 0 });
     return () => {
-        pad.phones.delete(listener);
+        if (!pad.phones.delete(listener) || pad.phones.size > 0) return;
+        if (pads.get(pad.id) === pad && pad.phone?.token === token) awaitPhone(pad, token);
     };
 }
 
 /** Test seam: forgets every pad. */
 export function resetPadsForTests() {
-    for (const pad of pads.values()) if (pad.unheard) clearTimeout(pad.unheard);
+    for (const pad of pads.values()) {
+        if (pad.unheard) clearTimeout(pad.unheard);
+        if (pad.gone) clearTimeout(pad.gone);
+    }
     pads.clear();
 }
