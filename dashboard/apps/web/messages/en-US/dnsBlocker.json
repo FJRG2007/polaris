@@ -339,6 +339,24 @@
         "noHours": "No hours of their own. The network's schedules apply.",
         "ownHours": "Own schedules: {count}"
     },
+    "networkRules": {
+        "title": "Network rules",
+        "intro": "What a network or Wi-Fi blocks, and when. A device group wins over its network.",
+        "add": "Add rule",
+        "addTitle": "New network rule",
+        "editTitle": "Edit network rule",
+        "namePlaceholder": "Guest Wi-Fi",
+        "empty": "No rules. Every network uses the lists above.",
+        "hours": "Hours for these networks",
+        "remove": "Remove rule",
+        "legged": "Polaris is on it: lookups come from the router",
+        "unsent": "Not using the filter yet: {names}"
+    },
+    "routerOnly": {
+        "body": "Every lookup comes from the router ({address}), so rules for devices and networks cannot apply.",
+        "waiting": "Lookups still come from the router ({address}). Devices change over as they reconnect.",
+        "fix": "Send devices to the filter"
+    },
     "history": {
         "title": "Long-term statistics",
         "days": "Days of lookups to keep",

@@ -19,6 +19,7 @@
  * Pure, so the form validates with the same schema and every record is asserted.
  */
 
+import { handedOutDns } from "./ros-dns";
 import { z } from "zod";
 import { FILTER_WRITABLE, type DesiredState, type ForeignSet, type OwnedRecord } from "./reconcile";
 import {
@@ -555,6 +556,9 @@ export interface RouterContext {
     readonly ipv6Pool?: string | null;
     /** The public name a portal's accounts sign in on over HTTPS; null offers none. */
     readonly signInHost?: string | null;
+    /** The networks the router sends to the Polaris filter, so an apply keeps
+     *  handing it out to them. */
+    readonly filter?: { readonly address: string; readonly ids: ReadonlySet<string> } | null;
 }
 
 /** The DHCP option record access points read the controller's address from. */
@@ -640,9 +644,13 @@ export function desiredState(plan: NetworkPlan, context: RouterContext): Desired
             add("/ip/dhcp-server/network", key, {
                 address: network.cidr,
                 gateway: network.gateway,
-                "dns-server": network.dnsServers.length
-                    ? network.dnsServers.join(",")
-                    : network.gateway,
+                "dns-server": context.filter?.ids.has(network.id)
+                    ? handedOutDns(
+                          network.dnsServers.join(","),
+                          network.gateway,
+                          context.filter.address
+                      )
+                    : network.dnsServers.join(",") || network.gateway,
                 domain: network.domain,
                 "ntp-server": network.ntpServer,
                 // Always written, so a controller that goes away is cleared too.
