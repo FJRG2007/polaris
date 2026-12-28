@@ -22,6 +22,7 @@ import { chargeable } from "./accounts";
 import { settleLoyalty } from "./loyalty";
 import { Prisma, prisma } from "@polaris/db";
 import { readDiscount, readModifiers } from "./orders";
+import { seriesYear } from "../model/invoices";
 import { allergenClash, allergenList, type Allergen } from "../model/allergens";
 import type { Approver, ApproveDiscount } from "./approval";
 import { discountShare, readLimits } from "../model/discount-limits";
@@ -593,6 +594,7 @@ export async function pay(
             freeAfterPaying: true,
             tenders: true,
             country: true,
+            timeZone: true,
             businessName: true,
             taxId: true
         }
@@ -607,7 +609,7 @@ export async function pay(
         if (p.tendered > 0 && !givesChange(p.method, tenders))
             throw new HospitalityRefusal("till.noChange");
     }
-    const year = new Date().getFullYear();
+    const year = seriesYear(venue ?? {});
     const result = await prisma.$transaction(async (tx) => {
         // A payment already stored (a retry, a queue replayed) answers what it did, before any lock.
         const unstored = async () => {

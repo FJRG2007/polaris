@@ -48,6 +48,7 @@ import {
     rectifyingDraft,
     rectifyingPrefix,
     seriesKey,
+    seriesYear,
     type InvoiceAdjustment,
     type InvoiceKind,
     type InvoiceLine,
@@ -133,10 +134,10 @@ export async function issueInvoice(orderId: string, customer: CustomerInput, iss
     if (head.status !== "paid") throw new HospitalityRefusal("invoice.notPaid");
     const venue = await prisma.hospitalityVenue.findUniqueOrThrow({
         where: { id: head.venueId },
-        select: { name: true, businessName: true, taxId: true, address: true, currency: true, invoicePrefix: true }
+        select: { name: true, businessName: true, taxId: true, address: true, currency: true, invoicePrefix: true, timeZone: true, country: true }
     });
     if (!venueReady(venue)) throw new HospitalityRefusal(issuer.kind === "staff" ? "invoice.venueIncomplete" : "invoice.notOffered");
-    const year = new Date().getFullYear();
+    const year = seriesYear(venue);
     const byName = issuer.kind === "staff" ? issuer.actor.name : "";
     try {
         const made = await prisma.$transaction(async (tx) => {
@@ -337,8 +338,8 @@ export async function rectifyRefund(
     for (const l of input.lines) if (chosen.has(l.id)) given.set(l.taxRateBp, (given.get(l.taxRateBp) ?? 0) + lineTotal(l));
     const draft = rectifyingDraft({ amount: input.given, left, given });
     if (!draft) return null;
-    const venue = await tx.hospitalityVenue.findUniqueOrThrow({ where: { id: full.venueId }, select: { invoicePrefix: true } });
-    const year = new Date().getFullYear();
+    const venue = await tx.hospitalityVenue.findUniqueOrThrow({ where: { id: full.venueId }, select: { invoicePrefix: true, timeZone: true, country: true } });
+    const year = seriesYear(venue);
     const n = await nextNumber(tx, seriesKey(full.venueId, "rectifying", year));
     const number = invoiceNumber(rectifyingPrefix(venue.invoicePrefix || "F"), year, n);
     const id = randomUUID();
