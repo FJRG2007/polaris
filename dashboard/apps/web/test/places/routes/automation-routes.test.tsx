@@ -23,7 +23,10 @@ vi.mock("next/navigation", () => ({
     }
 }));
 vi.mock("@polaris/app-host", () => ({
-    host: { session: { sessionCanAny: async () => state.canAny } }
+    host: {
+        session: { sessionCanAny: async () => state.canAny },
+        resourceScopes: { scopeFor: async () => null }
+    }
 }));
 vi.mock("@polaris/ui", () => ({ PageHeader: () => null }));
 vi.mock("@polaris-app/places/src/lib/i18n", () => ({ placesT: async () => (key: string) => key }));

@@ -118,7 +118,7 @@ function once<M>(load: () => Promise<M>): () => Promise<M> {
 
 const load = {
     accessGrants: once(() => import("@/lib/access/grants")),
-    auth: once(() => import("@polaris/auth")),
+    resourceScopes: once(() => import("@/lib/access/resource-scopes")),
     orgResources: once(() => import("@/lib/access/org-resources")),
     accessHolders: once(() => import("@/lib/access/holders")),
     receiptPrinters: once(() => import("@/lib/receipt-print/printers")),
@@ -246,7 +246,7 @@ export const serverHost = {
     },
     // The limit an administrator put on an account inside an app.
     resourceScopes: {
-        scopeFor: later(load.auth, "scopeFor")
+        scopeFor: later(load.resourceScopes, "scopeFor")
     },
     accessGrants: {
         dropGrantsFor: later(load.accessGrants, "dropGrantsFor"),
