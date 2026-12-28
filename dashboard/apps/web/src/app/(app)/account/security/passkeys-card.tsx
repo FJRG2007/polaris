@@ -125,6 +125,8 @@ export function PasskeysCard({
     const [protecting, setProtecting] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [removing, startRemove] = useTransition();
+    /** The passkey a removal is waiting on: its row dims. */
+    const [removingId, setRemovingId] = useState<string | null>(null);
     const [toggling, setToggling] = useState<PasskeyView | null>(null);
     const enabledCount = summary.enabled;
     const keepReason =
@@ -213,7 +215,9 @@ export function PasskeysCard({
         });
         if (!ok) return;
         startRemove(async () => {
+            setRemovingId(passkey.id);
             const result = await gate.run(() => removePasskeyAction(passkey.id));
+            setRemovingId(null);
             if (!result) return;
             if (result.error) {
                 setError(result.error);
@@ -253,6 +257,7 @@ export function PasskeysCard({
                     keepReason={keepReason}
                     relating={relating}
                     removing={removing}
+                    removingId={removingId}
                     onToggle={(passkey) => {
                         setError(null);
                         setToggling(passkey);

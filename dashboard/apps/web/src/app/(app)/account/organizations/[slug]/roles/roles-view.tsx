@@ -48,7 +48,8 @@ import {
     Input,
     settingType,
     Textarea,
-    useResetOnOpen
+    useResetOnOpen,
+    removingRow
 } from "@polaris/ui";
 
 /** The installed apps' own permissions, drawn after Polaris's, one group per app. */
@@ -131,6 +132,7 @@ function RoleCard({ orgId, role }: { orgId: string; role: OrgRoleView }) {
     const shownHeld = [...held].filter((permission) => listed.has(permission)).length;
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
+    const [leaving, setLeaving] = useState(false);
 
     const locked =
         role.slug === core.UNEDITABLE_ORG_ROLE ||
@@ -150,7 +152,7 @@ function RoleCard({ orgId, role }: { orgId: string; role: OrgRoleView }) {
     };
 
     return (
-        <Card>
+        <Card inert={leaving || undefined} className={cn(leaving && removingRow)}>
             <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <CardTitle className="flex items-center gap-2">
@@ -174,16 +176,20 @@ function RoleCard({ orgId, role }: { orgId: string; role: OrgRoleView }) {
                         aria-label={t("roles.deleteLabel", { name: role.name })}
                         title={t("roles.deleteLabel", { name: role.name })}
                         onClick={async () => {
-                            const ok = await confirm({
+                            await confirm({
                                 title: t("roles.deleteTitle", { name: role.name }),
                                 description:
                                     role.memberCount === 0
                                         ? t("roles.deleteNobody")
                                         : t("roles.deleteSome", { count: role.memberCount }),
                                 confirmLabel: t("roles.deleteConfirm"),
-                                danger: true
+                                danger: true,
+                                run: async () => {
+                                    setLeaving(true);
+                                    await run(() => deleteOrgRoleAction(orgId, role.slug));
+                                    setLeaving(false);
+                                }
                             });
-                            if (ok) await run(() => deleteOrgRoleAction(orgId, role.slug));
                         }}
                     >
                         <Trash2 className="size-4 shrink-0" />

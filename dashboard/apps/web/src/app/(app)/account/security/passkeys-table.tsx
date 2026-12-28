@@ -13,7 +13,7 @@ import type { PasskeyView } from "@/lib/passkey-directory";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { BrowserMark, SystemMark } from "@/components/client-marks";
 import { KeyRound, Trash2, Usb } from "lucide-react";
-import { Badge, Button, cn, EmptyState, settingType, Switch } from "@polaris/ui";
+import { Badge, Button, cn, EmptyState, settingType, Switch, removingRow } from "@polaris/ui";
 import {
     PASSKEY_FILTER_ALL,
     PASSKEY_KINDS,
@@ -42,6 +42,7 @@ export function PasskeysTable({
     keepReason,
     relating,
     removing,
+    removingId,
     onToggle,
     onRemove
 }: {
@@ -52,6 +53,7 @@ export function PasskeysTable({
     /** Whether this browser signs in on the main host's related hosts too. */
     relating: boolean;
     removing: boolean;
+    removingId: string | null;
     onToggle: (passkey: PasskeyView) => void;
     onRemove: (passkey: PasskeyView) => void;
 }) {
@@ -142,9 +144,11 @@ export function PasskeysTable({
                     <tr
                         key={passkey.id}
                         {...row}
+                        inert={removingId === passkey.id || undefined}
                         className={cn(
                             "border-t border-border",
-                            passkey.disabledAt && "bg-surface/40 text-muted-foreground"
+                            passkey.disabledAt && "bg-surface/40 text-muted-foreground",
+                            removingId === passkey.id && removingRow
                         )}
                     >
                         <td className="w-full max-w-0 px-3 py-2">
