@@ -389,7 +389,8 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // Daily: a service added to a group blocked whole is blocked within a
         // day. A pass with no group blocked reads one row.
         everyMs: 24 * HOUR,
-        leaseMs: 10 * MINUTE,
+        // Longer than the gap between passes, as every lease here is.
+        leaseMs: 25 * HOUR,
         run: () => refreshServiceCategories()
     },
     {

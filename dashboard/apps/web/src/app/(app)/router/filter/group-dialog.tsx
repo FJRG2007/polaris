@@ -89,7 +89,7 @@ export function GroupDialog({
 
     return (
         <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-            <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+            <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto overscroll-contain">
                 <DialogHeader>
                     <DialogTitle>{t(group ? "groups.editTitle" : "groups.addTitle")}</DialogTitle>
                     <DialogDescription>{t("groups.intro")}</DialogDescription>
