@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const reader = vi.hoisted(() => vi.fn());
 const handlers = vi.hoisted(() => ({ access: vi.fn(), chat: vi.fn(), mail: vi.fn(), notifications: vi.fn() }));
 
+vi.mock("@/lib/session", () => ({ backgroundUser: reader }));
 vi.mock("@/app/api/access/stream/route", () => ({ GET: handlers.access }));
 vi.mock("@/app/api/chat/stream/route", () => ({ GET: handlers.chat }));
 vi.mock("@/app/api/mail/stream/route", () => ({ GET: handlers.mail }));
@@ -26,7 +28,10 @@ function ask(...feeds: string[]): Promise<Response> {
     return GET(new Request(`http://polaris.test/api/live?${query}`, { headers: { cookie: "s=1" } }));
 }
 
-beforeEach(() => vi.resetAllMocks());
+beforeEach(() => {
+    vi.resetAllMocks();
+    reader.mockResolvedValue({ id: "reader" });
+});
 
 describe("GET /api/live", () => {
     it("hands each feed the request's cookies and names its frames, split anywhere", async () => {
@@ -48,6 +53,12 @@ describe("GET /api/live", () => {
     it("answers as the feed did when none would open, so the browser stops asking", async () => {
         handlers.chat.mockResolvedValue(new Response(null, { status: 401 }));
         expect((await ask("/api/chat/stream")).status).toBe(401);
+    });
+
+    it("opens nothing for somebody signed out", async () => {
+        reader.mockResolvedValue(null);
+        expect((await ask("/api/chat/stream")).status).toBe(401);
+        expect(handlers.chat).not.toHaveBeenCalled();
     });
 
     it("refuses anything but one of each feed", async () => {

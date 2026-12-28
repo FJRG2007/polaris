@@ -6,6 +6,7 @@
  */
 
 import { z } from "zod";
+import { backgroundUser } from "@/lib/session";
 import { mergeFeeds } from "@/lib/live/merge-feeds";
 import { GET as mail } from "@/app/api/mail/stream/route";
 import { GET as chat } from "@/app/api/chat/stream/route";
@@ -31,6 +32,9 @@ const feedsSchema = z
     .refine((paths) => new Set(paths.map(feedOf)).size === paths.length);
 
 export async function GET(request: Request): Promise<Response> {
+    // Nobody signed out is carried anything; what each feed allows is its own route's to say.
+    if (!(await backgroundUser())) return Response.json({ error: "Unauthorized" }, { status: 401 });
+
     const asked = feedsSchema.safeParse(new URL(request.url).searchParams.getAll("feed"));
     if (!asked.success) return Response.json({ error: "Bad request" }, { status: 400 });
 
