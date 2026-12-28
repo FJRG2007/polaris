@@ -11,6 +11,7 @@
  * Drawn as a dialog (the menu's "...") or as the Settings pages of the rail.
  */
 
+import { normalizeIssuerTaxId } from "../model/business-data";
 import { ExtrasPanel } from "./extras-panel";
 import { Fragment, useState, type ReactNode } from "react";
 import type { MenuView, VenueView } from "../lib/catalog";
@@ -285,7 +286,7 @@ function VenueSettings(props: {
         !drawing &&
         tendersProblem(tenders) === null &&
         (!tipsEnabled || (tipPercents !== null && tipPool !== null)) &&
-        (!invoicing || invoiceSettingsReady(invoice, v.ticketPrefix));
+        (!invoicing || invoiceSettingsReady(invoice, v.ticketPrefix, country, v.taxId));
     const known = (PRESET_COUNTRIES as readonly string[]).includes(country);
 
     // What Save sends, built once: the page compares it with what was last saved.
@@ -293,7 +294,7 @@ function VenueSettings(props: {
         id: v.id,
         name: name.trim(),
         businessName: invoice.businessName.trim(),
-        taxId: invoice.taxId.trim().toUpperCase(),
+        taxId: normalizeIssuerTaxId(invoice.taxId, country),
         address: invoice.address.trim(),
         // Sent only when the server gave them, so a cached copy never wipes what is stored.
         ...(typeof v.phone === "string" ? { phone: invoice.phone.trim() } : {}),
@@ -559,6 +560,8 @@ function VenueSettings(props: {
         invoicing: (
             <>
                 <InvoiceSettingsFields
+                    country={country}
+                    savedTaxId={v.taxId}
                     value={invoice}
                     onChange={setInvoice}
                     ticketPrefix={v.ticketPrefix}

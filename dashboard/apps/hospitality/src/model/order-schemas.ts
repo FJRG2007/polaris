@@ -4,6 +4,8 @@
  * replayed request change nothing the second time.
  */
 
+import { TAX_CLASSES } from "./tax-presets";
+import { CUSTOM_NAME_MAX, CUSTOM_ROUTES } from "./custom-item";
 import { z } from "zod";
 import { ALLERGEN_KEYS, allergenList } from "./allergens";
 import { PIN_ROLES } from "./discount-limits";
@@ -51,7 +53,15 @@ export const addLinesInput = z.object({
         .array(
             z.object({
                 id,
-                productId: id,
+                // Null for an item that is not on the menu: `custom` says what it is (model/custom-item).
+                productId: id.nullable().default(null),
+                custom: z
+                    .object({
+                        name: z.string().trim().min(1).max(CUSTOM_NAME_MAX),
+                        taxClass: z.enum(TAX_CLASSES).nullable().default(null),
+                        route: z.enum(CUSTOM_ROUTES).default("direct")
+                    })
+                    .optional(),
                 quantity: z.number().int().min(1).max(999),
                 modifierIds: z.array(z.string().min(1).max(40)).max(40).default([]),
                 // The words typed for "Other" options, by option id (model/modifiers); a line queued before them has none.
@@ -69,6 +79,14 @@ export const addLinesInput = z.object({
                 // The amount typed at the till, in cents, for a product priced at sale; ignored for any other.
                 price: z.number().int().min(0).max(10_000_000).optional()
             })
+            // A line is a product of the menu, or an item typed at the till with its price: never both or neither.
+            .refine(
+                (line) =>
+                    line.custom
+                        ? line.productId === null && (line.price ?? 0) > 0 && line.set.length === 0 && line.modifierIds.length === 0
+                        : line.productId !== null,
+                { path: ["productId"] }
+            )
         )
         .min(1)
         .max(200)
