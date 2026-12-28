@@ -47,7 +47,9 @@ import {
     Skeleton,
     Textarea,
     useResetOnOpen,
-    withConfirmName
+    withConfirmName,
+    cn,
+    removingRow
 } from "@polaris/ui";
 
 const CACHE_KEY = "polaris.cloud-servers.overview";
@@ -105,6 +107,8 @@ export function CloudServersScreen() {
     const [resizing, setResizing] = useState<ServerView | null>(null);
     const [destroying, setDestroying] = useState<ServerView | null>(null);
     const [removing, setRemoving] = useState<Overview["accounts"][number] | null>(null);
+    /** The server or account a delete is waiting on: its row dims. */
+    const [leavingId, setLeavingId] = useState<string | null>(null);
 
     const load = useCallback(async () => {
         const answer = await actions.overviewAction();
@@ -210,6 +214,7 @@ export function CloudServersScreen() {
                                 account={account}
                                 totals={data.monthTotals[account.id]}
                                 onRemove={() => setRemoving(account)}
+                                leaving={leavingId === account.id}
                             />
                         ))}
                     </ul>
@@ -240,6 +245,7 @@ export function CloudServersScreen() {
                         onRefresh={refresh}
                         onResize={setResizing}
                         onDestroy={setDestroying}
+                        leavingId={leavingId}
                     />
                 )}
             </section>
@@ -267,6 +273,7 @@ export function CloudServersScreen() {
             {destroying && (
                 <DestroyDialog
                     server={destroying}
+                    onBusy={(busy) => setLeavingId(busy ? destroying.id : null)}
                     onClose={() => setDestroying(null)}
                     onDone={() => {
                         setDestroying(null);
@@ -277,6 +284,7 @@ export function CloudServersScreen() {
             {removing && (
                 <RemoveAccountDialog
                     account={removing}
+                    onBusy={(busy) => setLeavingId(busy ? removing.id : null)}
                     onClose={() => setRemoving(null)}
                     onDone={() => {
                         setRemoving(null);
@@ -291,17 +299,25 @@ export function CloudServersScreen() {
 function AccountCard({
     account,
     totals,
-    onRemove
+    onRemove,
+    leaving
 }: {
     account: Overview["accounts"][number];
     totals: Overview["monthTotals"][string] | undefined;
     onRemove: () => void;
+    leaving: boolean;
 }) {
     const t = useCloudT();
     const money = useMoney();
     const sums = Object.entries(totals?.totals ?? {});
     return (
-        <li className="flex min-w-0 items-start justify-between gap-2 rounded-lg border border-border p-3">
+        <li
+            inert={leaving || undefined}
+            className={cn(
+                "flex min-w-0 items-start justify-between gap-2 rounded-lg border border-border p-3",
+                leaving && removingRow
+            )}
+        >
             <div className="min-w-0">
                 <p className="truncate font-medium" title={account.name}>
                     {account.name}
@@ -350,7 +366,8 @@ function ServerTable({
     onPower,
     onRefresh,
     onResize,
-    onDestroy
+    onDestroy,
+    leavingId
 }: {
     servers: readonly ServerView[];
     accountName: ReadonlyMap<string, string>;
@@ -358,6 +375,7 @@ function ServerTable({
     onRefresh: (server: ServerView) => void;
     onResize: (server: ServerView) => void;
     onDestroy: (server: ServerView) => void;
+    leavingId: string | null;
 }) {
     const t = useCloudT();
     const money = useMoney();
@@ -387,7 +405,11 @@ function ServerTable({
                 {servers.map((server) => (
                     <li
                         key={server.id}
-                        className="flex min-w-0 flex-col gap-2 rounded-lg border border-border p-3"
+                        inert={leavingId === server.id || undefined}
+                        className={cn(
+                            "flex min-w-0 flex-col gap-2 rounded-lg border border-border p-3",
+                            leavingId === server.id && removingRow
+                        )}
                     >
                         <div className="flex min-w-0 items-start justify-between gap-2">
                             <div className="min-w-0">
@@ -450,7 +472,14 @@ function ServerTable({
                     </thead>
                     <tbody>
                         {servers.map((server) => (
-                            <tr key={server.id} className="border-t border-border align-top">
+                            <tr
+                                key={server.id}
+                                inert={leavingId === server.id || undefined}
+                                className={cn(
+                                    "border-t border-border align-top",
+                                    leavingId === server.id && removingRow
+                                )}
+                            >
                                 <td className="max-w-[14rem] px-3 py-2">
                                     <ServerName server={server} />
                                 </td>
@@ -1052,10 +1081,12 @@ function ResizeDialog({
 
 function DestroyDialog({
     server,
+    onBusy,
     onClose,
     onDone
 }: {
     server: ServerView;
+    onBusy: (busy: boolean) => void;
     onClose: () => void;
     onDone: () => void;
 }) {
@@ -1067,8 +1098,11 @@ function DestroyDialog({
 
     async function submit() {
         setBusy(true);
+        onBusy(true);
+        onBusy(true);
         const answer = await actions.destroyAction({ serverId: server.id, typedName: typed });
         setBusy(false);
+        onBusy(false);
         if (!answer.ok) return setError(answer.error);
         onDone();
     }
@@ -1118,10 +1152,12 @@ function DestroyDialog({
 
 export function RemoveAccountDialog({
     account,
+    onBusy,
     onClose,
     onDone
 }: {
     account: Overview["accounts"][number];
+    onBusy?: (busy: boolean) => void;
     onClose: () => void;
     onDone: () => void;
 }) {
@@ -1131,8 +1167,11 @@ export function RemoveAccountDialog({
 
     async function submit() {
         setBusy(true);
+        onBusy?.(true);
+        onBusy?.(true);
         const answer = await actions.removeAccountAction(account.id);
         setBusy(false);
+        onBusy?.(false);
         if (!answer.ok) return setError(answer.error);
         onDone();
     }

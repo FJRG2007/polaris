@@ -39,7 +39,9 @@ import {
     Select,
     Skeleton,
     Switch,
-    useResetOnOpen
+    useResetOnOpen,
+    cn,
+    removingRow
 } from "@polaris/ui";
 import { hostUi } from "@polaris/app-host/client";
 import type { AppHostTypes } from "@polaris/app-host";
@@ -132,6 +134,7 @@ export function MinecraftAccess({ installedAppId }: { installedAppId: string }) 
                                 key={entry.grantId ?? "owner"}
                                 entry={entry}
                                 pending={pending || !heard}
+                                leaving={pending && removing?.grantId === entry.grantId}
                                 onRemove={() => {
                                     setRemoveError(null);
                                     setRemoving(entry);
@@ -201,17 +204,22 @@ function summarize(actions: readonly Permission[]): string {
 function AccessRow({
     entry,
     pending,
+    leaving,
     onRemove
 }: {
     entry: InstallAccessEntry;
     pending: boolean;
+    leaving: boolean;
     onRemove: () => void;
 }) {
     const t = useGameText("minecraft");
     const display = useDisplayFormat();
     const isOwner = entry.principalType === "owner";
     return (
-        <div className="flex items-center justify-between gap-3 py-3">
+        <div
+            inert={leaving || undefined}
+            className={cn("flex items-center justify-between gap-3 py-3", leaving && removingRow)}
+        >
             <div className="flex min-w-0 flex-col gap-0.5">
                 <div className="flex items-center gap-2">
                     {isOwner && <Crown className="size-4 shrink-0 text-muted-foreground" />}
