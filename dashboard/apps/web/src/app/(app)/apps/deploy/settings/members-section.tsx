@@ -34,7 +34,8 @@ import {
     cn,
     isDirty,
     settingType,
-    useOptimisticRemove
+    useOptimisticRemove,
+    removingRow
 } from "@polaris/ui";
 import {
     listProjectMembersAction,
@@ -319,7 +320,11 @@ export function MembersSection({ projectId }: { projectId: string }) {
                             return (
                                 <div
                                     key={entry.id}
-                                    className="flex flex-wrap items-center justify-between gap-3 border-b border-border/40 px-3 py-2.5 last:border-0"
+                                    inert={removal.isRemoving(entry.id) || undefined}
+                                    className={cn(
+                                        "flex flex-wrap items-center justify-between gap-3 border-b border-border/40 px-3 py-2.5 last:border-0",
+                                        removal.isRemoving(entry.id) && removingRow
+                                    )}
                                 >
                                     <div className="flex min-w-0 flex-[1_1_16rem] items-center gap-2.5">
                                         <PrincipalFace entry={entry} />

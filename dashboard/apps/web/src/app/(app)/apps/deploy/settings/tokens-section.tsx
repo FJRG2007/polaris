@@ -41,7 +41,8 @@ import {
     Select,
     settingType,
     useResetOnOpen,
-    useOptimisticRemove
+    useOptimisticRemove,
+    removingRow
 } from "@polaris/ui";
 import { writeClipboardText } from "@polaris/ui/clipboard";
 
@@ -131,7 +132,11 @@ export function TokensSection({ projectId, canManage }: { projectId: string; can
                             return (
                                 <div
                                     key={token.id}
-                                    className="flex flex-wrap items-center justify-between gap-3 border-b border-border/40 px-3 py-2.5 last:border-0"
+                                    inert={removal.isRemoving(token.id) || undefined}
+                                    className={cn(
+                                        "flex flex-wrap items-center justify-between gap-3 border-b border-border/40 px-3 py-2.5 last:border-0",
+                                        removal.isRemoving(token.id) && removingRow
+                                    )}
                                 >
                                     <div className="min-w-0 flex-[1_1_16rem]">
                                         <p className={cn(settingType.body, "truncate font-medium")}>
