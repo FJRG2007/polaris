@@ -77,7 +77,8 @@ import {
     cn,
     shortcutPressed,
     TagList,
-    settingType
+    settingType,
+    removingRow
 } from "@polaris/ui";
 
 /** How long typing settles before the search asks the server. */
@@ -147,6 +148,7 @@ export function UsersAdmin({
     const [inviting, setInviting] = useState(false);
     const [view, setView] = useState<"people" | "invites">("people");
     const [confirm, confirmElement] = useConfirm();
+    const [leavingId, setLeavingId] = useState<string | null>(null);
     /** Who is being shut out. Held here rather than in the row's own menu: the
      *  menu is unmounted the moment an item is chosen, and a dialog opened by
      *  something about to disappear never appears. */
@@ -222,20 +224,23 @@ export function UsersAdmin({
 
     const remove = useCallback(
         async (user: DirectoryUser) => {
-            const ok = await confirm({
+            await confirm({
                 title: t("users.remove.title", { name: user.name }),
                 description: t("users.remove.description"),
                 confirmLabel: t("users.remove.confirm"),
-                danger: true
+                danger: true,
+                run: async () => {
+                    setError("");
+                    setLeavingId(user.id);
+                    try {
+                        const result = await deleteUserAction(user.id);
+                        if (result.error) setError(result.error);
+                        else router.refresh();
+                    } finally {
+                        setLeavingId(null);
+                    }
+                }
             });
-            if (!ok) return;
-            setError("");
-            const result = await deleteUserAction(user.id);
-            if (result.error) {
-                setError(result.error);
-                return;
-            }
-            router.refresh();
         },
         [confirm, router, t]
     );
@@ -452,8 +457,10 @@ export function UsersAdmin({
                                                     }}
                                                     className={cn(
                                                         "cursor-pointer border-t border-border hover:bg-card-hover",
-                                                        user.banned && "opacity-60"
+                                                        user.banned && "opacity-60",
+                                                        leavingId === user.id && removingRow
                                                     )}
+                                                    inert={leavingId === user.id || undefined}
                                                 >
                                                     <td className="w-full max-w-0 px-3 py-2">
                                                         {/* The plate goes on this rather than on

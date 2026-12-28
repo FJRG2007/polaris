@@ -233,6 +233,7 @@ export function KeysPanel() {
                 title={t("keys.rotateTitle")}
                 question={t("keys.rotateBody")}
                 confirmLabel={t("keys.new")}
+                pendingLabel={t("keys.new")}
                 pending={rotatePending}
                 onConfirm={() => void rotate()}
             />

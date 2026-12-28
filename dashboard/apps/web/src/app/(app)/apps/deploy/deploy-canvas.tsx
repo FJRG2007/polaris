@@ -1459,6 +1459,7 @@ export function DeployCanvas({
                         : t("canvas.removeService")
                 }
                 confirmLabel={t("view.stageRemoval")}
+                pendingLabel={t("view.stageRemoval")}
                 error={deleteError}
                 pending={acting}
                 onConfirm={confirmDelete}

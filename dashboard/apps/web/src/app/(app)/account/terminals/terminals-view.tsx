@@ -30,7 +30,8 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
     Input,
-    settingType
+    settingType,
+    removingRow
 } from "@polaris/ui";
 import { offlineHintKeys } from "./offline-hint";
 import { TerminalViewer } from "./terminal-viewer";
@@ -57,6 +58,7 @@ export function TerminalsView({ initial, openId }: { initial: Lists; openId: str
         () => [...initial.owned, ...initial.shared].find((one) => one.id === openId) ?? null
     );
     const [confirm, confirmElement] = useConfirm();
+    const [leavingId, setLeavingId] = useState<string | null>(null);
 
     const reload = useCallback(() => {
         void listTerminalsAction()
@@ -76,29 +78,37 @@ export function TerminalsView({ initial, openId }: { initial: Lists; openId: str
             .join(" ");
 
     const revoke = async (terminal: TerminalView) => {
-        const ok = await confirm({
+        await confirm({
             title: t("terminals.revoke.title", { name: display(terminal) }),
             description: t("terminals.revoke.description"),
             confirmLabel: t("terminals.revoke.confirm"),
-            danger: true
+            danger: true,
+            // A credential: it stays, dimmed, until the server has revoked it.
+            run: async () => {
+                setLeavingId(terminal.id);
+                const result = await revokeTerminalAction(terminal.id).catch(() => ({
+                    error: t("terminals.errors.gone")
+                }));
+                if (result.error) setError(result.error);
+                else
+                    setLists((current) => ({
+                        ...current,
+                        owned: current.owned.filter((item) => item.id !== terminal.id)
+                    }));
+                setLeavingId(null);
+            }
         });
-        if (!ok) return;
-        const before = lists;
-        setLists((current) => ({
-            ...current,
-            owned: current.owned.filter((item) => item.id !== terminal.id)
-        }));
-        const result = await revokeTerminalAction(terminal.id).catch(() => ({
-            error: t("terminals.errors.gone")
-        }));
-        if (result.error) {
-            setLists(before);
-            setError(result.error);
-        }
     };
 
     const row = (terminal: TerminalView) => (
-        <li key={terminal.id} className="flex min-w-0 items-start gap-3 px-3 py-2.5">
+        <li
+            key={terminal.id}
+            inert={leavingId === terminal.id || undefined}
+            className={cn(
+                "flex min-w-0 items-start gap-3 px-3 py-2.5",
+                leavingId === terminal.id && removingRow
+            )}
+        >
             <SquareTerminal className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
             <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <div className="flex min-w-0 items-center gap-2">

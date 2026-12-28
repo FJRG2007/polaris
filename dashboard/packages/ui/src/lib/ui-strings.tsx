@@ -19,6 +19,8 @@ export interface UiStrings {
     readonly deleteTitle: (kind: string) => string;
     /** The button of a delete, when the caller does not give one. */
     readonly deleteConfirm: (kind: string) => string;
+    /** The button of a delete while the server has not answered. */
+    readonly deleting: string;
     /** The plain question, with the name already drawn. */
     readonly deleteQuestion: (name: ReactNode) => ReactNode;
     /** The line above the field a name is retyped into, with the name drawn. */
@@ -82,6 +84,7 @@ export const ENGLISH_UI_STRINGS: UiStrings = {
     cancel: "Cancel",
     deleteTitle: (kind) => `Delete ${kind}`,
     deleteConfirm: (kind) => `Delete ${kind}`,
+    deleting: "Deleting...",
     deleteQuestion: (name) => <>Delete {name}?</>,
     typeToConfirm: (name) => <>Type {name} to confirm.</>,
     copy: "Copy",

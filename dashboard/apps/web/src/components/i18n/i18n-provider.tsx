@@ -88,6 +88,7 @@ function UiWords({ children }: { children: ReactNode }) {
             cancel: t("ui.cancel"),
             deleteTitle: (kind) => t("ui.deleteTitle", { kind }),
             deleteConfirm: (kind) => t("ui.deleteConfirm", { kind }),
+            deleting: t("optimistic.deleting"),
             deleteQuestion: (name) => parts(t.rich("ui.deleteQuestion", { name })),
             typeToConfirm: (name) => parts(t.rich("ui.typeToConfirm", { name })),
             copy: t("ui.copy"),

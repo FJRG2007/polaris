@@ -306,27 +306,31 @@ function ResourcesCard({
         setError(null);
         setPending(true);
         try {
-            const ok = await confirm({
+            await confirm({
                 title: t("usersDetail.accessView.resources.confirmTitle"),
                 description: t("usersDetail.accessView.resources.confirmDescription", {
                     name: grant.resourceLabel
                 }),
                 confirmLabel: t("usersDetail.accessView.resources.confirm"),
-                danger: true
+                danger: true,
+                // Access: the grant stays, dimmed, until the server has taken it away.
+                run: () =>
+                    removal.remove(
+                        grant.id,
+                        () =>
+                            removeUserGrantAction(
+                                userId,
+                                grant.id,
+                                `${grant.kind}:${grant.resourceId}`
+                            ),
+                        {
+                            keep: true,
+                            failure: t("usersDetail.accessView.resources.noAnswer"),
+                            onRefused: setError,
+                            onRemoved: () => onChanged()
+                        }
+                    )
             });
-            if (!ok) return;
-            // Access: the grant stays, dimmed, until the server has taken it away.
-            await removal.remove(
-                grant.id,
-                () =>
-                    removeUserGrantAction(userId, grant.id, `${grant.kind}:${grant.resourceId}`),
-                {
-                    keep: true,
-                    failure: t("usersDetail.accessView.resources.noAnswer"),
-                    onRefused: setError,
-                    onRemoved: () => onChanged()
-                }
-            );
         } catch (cause) {
             console.error(cause);
             setError(t("usersDetail.accessView.resources.noAnswer"));

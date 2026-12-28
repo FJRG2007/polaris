@@ -115,21 +115,21 @@ export function AccessView({
     const removal = useOptimisticRemove(groups, (group) => group.id);
 
     async function removeGroup(group: AccessGroupView) {
-        const ok = await confirm({
+        await confirm({
             title: t("access.deleteTitle", { name: group.name }),
             description:
                 group.apiKeyCount > 0 || used.has(group.id)
                     ? t("access.deleteInUse")
                     : t("access.deleteFinal"),
             confirmLabel: t("apiKeys.list.delete"),
-            danger: true
-        });
-        if (!ok) return;
-        // Access rules: the group stays, dimmed, until the server drops it.
-        void removal.remove(group.id, () => deleteAccessGroupAction(group.id), {
-            keep: true,
-            onRefused: setError,
-            onRemoved: () => router.refresh()
+            danger: true,
+            // Access rules: the group stays, dimmed, until the server drops it.
+            run: () =>
+                removal.remove(group.id, () => deleteAccessGroupAction(group.id), {
+                    keep: true,
+                    onRefused: setError,
+                    onRemoved: () => router.refresh()
+                })
         });
     }
 

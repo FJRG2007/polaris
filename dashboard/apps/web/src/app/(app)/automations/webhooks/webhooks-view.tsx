@@ -325,6 +325,7 @@ export function WebhooksView({
                     title={t("webhooks.rotate.title")}
                     question={t("webhooks.rotate.question", { name: open.hook.name })}
                     confirmLabel={t("webhooks.rotate.confirm")}
+                    pendingLabel={t("webhooks.rotate.confirm")}
                     pending={pending}
                     error={dialogError}
                     onConfirm={() =>

@@ -621,6 +621,7 @@ function SettingsTab({
                 kind="volume"
                 title={t("volume.settings.delete")}
                 confirmLabel={t("volume.settings.stageRemoval")}
+                pendingLabel={t("volume.settings.stageRemoval")}
                 description={t("volume.settings.deleteDescription")}
                 blockedReason={blockedReason}
                 error={error}
