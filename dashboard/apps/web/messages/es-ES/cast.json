@@ -110,5 +110,9 @@
             "install": "Descargar app",
             "open": "Abrir Polaris TV"
         }
+    },
+    "header": {
+        "label": "Transmitir a una TV",
+        "heading": "Transmitir a una TV"
     }
 }

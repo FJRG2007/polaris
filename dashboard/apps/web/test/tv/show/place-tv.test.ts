@@ -6,6 +6,7 @@ vi.mock("@/lib/app-extensions/registry", () => ({ appTelevisions: televisions })
 vi.mock("@/lib/tv/update-requests", () => ({ listTvs: tvs }));
 
 const { polarisTvOf } = await import("@/lib/tv/show/place-tv");
+const lan = await import("@/lib/tv/lan-addresses");
 
 const user = { id: "user-1" } as Parameters<typeof polarisTvOf>[0];
 const placeTv = (id: string, address: string | null) => ({ id, name: `TV ${id}`, address });
@@ -15,6 +16,14 @@ describe("the Polaris TV behind a television of Places", () => {
     beforeEach(() => {
         televisions.mockReset();
         tvs.mockReset();
+        lan.forgetLanAddresses();
+    });
+
+    it("is the TV that says it has the television's address, when it calls from the router's", async () => {
+        televisions.mockResolvedValue([placeTv("dev-1", "192.168.1.20")]);
+        tvs.mockResolvedValue([ownTv("key-a", "203.0.113.7"), ownTv("key-b", "203.0.113.7")]);
+        lan.noteLanAddresses("key-b", ["192.168.1.20"]);
+        expect(await polarisTvOf(user, "dev-1")).toEqual({ keyId: "key-b", name: "Polaris key-b" });
     });
 
     it("is the account's TV that last called from the address the television is reached at", async () => {

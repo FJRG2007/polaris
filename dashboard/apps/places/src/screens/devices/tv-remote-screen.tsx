@@ -120,6 +120,10 @@ export function TvRemoteScreen({
                         />
                     }
                 />
+                {/* This screen or a file, on the Polaris TV this television runs. */}
+                <div className="flex justify-center">
+                    <hostUi.tvShow.PlaceTvShow deviceId={device.id} />
+                </div>
                 <p className="hidden text-center text-xs text-muted-foreground lg:block">
                     {t("devicePanel.tv.shortcuts")}
                 </p>

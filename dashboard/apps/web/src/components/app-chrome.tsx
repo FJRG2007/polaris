@@ -80,6 +80,7 @@ import { UpdateIndicator } from "@/components/update-indicator";
 import { SessionScopeProvider } from "@/components/session-scope";
 import { ShelfScopeProvider } from "@/components/shelf-scope";
 import { NotificationBell } from "@/components/notification-bell";
+import { HeaderCastButton } from "@/components/cast/header-cast-button";
 import { DesktopUpdateButton } from "@/components/desktop-update-button";
 import { headerSlots, textTranslator } from "@/lib/app-extensions/registry";
 import { AppSlotView } from "@/components/app-extensions/installed-client";
@@ -621,6 +622,7 @@ export async function AppChrome({ user, children }: { user: SessionUser; childre
                                                                                                                         <YearBanner userId={user.id} />
                                                                                                                     </Suspense>
                                                                                                                 )}
+                                                                                                                <HeaderCastButton />
                                                                                                                 <PolarToggle />
                                                                                                                 <DesktopUpdateButton />
                                                                                                                 {/* On a phone the tab bar carries both (see PhoneTabBar). */}

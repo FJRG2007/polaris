@@ -22,6 +22,9 @@
  * `house` says whether Places has anything this account may see (`/api/tv/house`),
  * null when it could not be told in time.
  *
+ * `?lan=` lists the addresses the TV has on its own network (lib/tv/lan-addresses),
+ * so Places knows which television it is even when it calls from the router's address.
+ *
  * `account` carries a `firstName` for the home greeting and the account's
  * `locale`, both null when there is none (lib/tv/account).
  */
@@ -39,6 +42,7 @@ import * as updates from "@/lib/tv/update-requests";
 import type { OutsideWeather } from "@/lib/app-extensions/types";
 import * as preferences from "@/lib/tv/preferences";
 import * as picks from "@/lib/tv/catalog-picks";
+import { noteLanAddresses, readLanAddresses } from "@/lib/tv/lan-addresses";
 
 /** What this TV says it runs, from the query or its user agent; null when neither reads. */
 function reportedVersion(request: Request): updates.TvVersion | null {
@@ -109,6 +113,7 @@ export const GET = withKeyUsage(async (request: Request): Promise<Response> => {
     if (blocking) await preferences.noteTvBlocking(caller.keyId, caller.userId, blocking);
     const catalog = picks.reportedCatalog(request);
     if (catalog) await picks.noteTvCatalog(caller.keyId, caller.userId, catalog);
+    noteLanAddresses(caller.keyId, readLanAddresses(new URL(request.url).searchParams.get("lan")));
     const unreadWhere = { userId: caller.userId, readAt: null };
     const [user, unread, alerts, updateRequest, desired, weather, calendar, house] =
         await Promise.all([
