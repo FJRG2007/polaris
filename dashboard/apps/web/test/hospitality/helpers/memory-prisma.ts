@@ -31,6 +31,17 @@ const MODELS: Record<string, { table: string; defaults?: () => Row }> = {
     hospitalityStockHold: { table: "hold" },
     hospitalityStockItem: { table: "stock" },
     hospitalityPromotion: { table: "promotion" },
+    hospitalitySupplier: { table: "supplier" },
+    hospitalityStockLevel: { table: "level" },
+    hospitalityImportKey: { table: "importKey" },
+    hospitalityRouting: { table: "routing" },
+    hospitalityPurchaseOrder: { table: "purchase" },
+    hospitalityPurchaseLine: { table: "purchaseLine" },
+    hospitalityStockCount: { table: "count" },
+    hospitalityStockCountLine: { table: "countLine" },
+    hospitalityOrder: { table: "order" },
+    hospitalityLoyaltyProgram: { table: "program" },
+    hospitalityStation: { table: "station" },
     hospitalityOrderLine: { table: "line" },
     hospitalityCatalogChange: { table: "change", defaults: () => ({ at: new Date() }) }
 };
