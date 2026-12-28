@@ -102,7 +102,7 @@ function Timeline({ id }: { id: string }) {
     }
 
     return (
-        <div className="flex max-h-[60vh] min-w-0 flex-col gap-3 overflow-y-auto">
+        <div className="flex max-h-[60vh] min-w-0 flex-col gap-3 overflow-y-auto overscroll-contain">
             <AuditTimeline
                 entries={mergeAdjacent([...(data?.items ?? []), ...older])}
                 loading={loading}

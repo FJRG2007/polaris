@@ -41,8 +41,8 @@ const ICONS: Readonly<Record<AuditKind, LucideIcon>> = {
 };
 
 const TONES: Readonly<Record<AuditTone, string>> = {
-    danger: "border-danger/50 text-danger",
-    warning: "border-warning/50 text-warning",
+    danger: "border-danger-edge text-danger",
+    warning: "border-warning-edge text-warning",
     info: "border-primary/50 text-primary",
     neutral: "border-border text-muted-foreground"
 };
