@@ -274,7 +274,9 @@ describe("a sealed conversation over its life", () => {
         const held = new Promise<void>((resolve) => {
             letThrough = resolve;
         });
-        await context.route("**/api/chat/stream", async (route) => {
+        // It travels with the other live feeds over one connection (`lib/live`), held as a whole.
+        const carriesChat = (url: URL) => url.pathname === "/api/live" && url.searchParams.getAll("feed").includes("/api/chat/stream");
+        await context.route(carriesChat, async (route) => {
             await held;
             await route.continue().catch(() => undefined);
         });

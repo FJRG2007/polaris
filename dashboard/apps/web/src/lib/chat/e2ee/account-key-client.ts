@@ -32,6 +32,7 @@ import * as keyLog from "@/lib/chat/e2ee/key-log-client";
 import * as passwordWorker from "@/lib/chat/e2ee/password-worker-client";
 import { platformSealedStore } from "@polaris/chat-crypto/platform-store";
 import { platformKeyWrap } from "@/lib/chat/e2ee/platform-key-wrap";
+import { signEd25519, verifyEd25519 } from "@polaris/chat-crypto/ed25519";
 
 /**
  * The password lock, loaded the first time a password opens or seals the key.
@@ -158,8 +159,7 @@ async function signedSuccessors(state: KeyState, held: { akVersion: number; sign
                   : null;
         if (!row || !next) break;
         const statement = generations.rotationStatement({ userId: state.userId, fromVersion: version, toVersion: version + 1, next });
-        const key = await crypto.subtle.importKey("raw", new Uint8Array(signer), { name: "Ed25519" }, false, ["verify"]);
-        if (!(await crypto.subtle.verify({ name: "Ed25519" }, key, new Uint8Array(fromText(row.handoverSignature)), new Uint8Array(statement)))) break;
+        if (!(await verifyEd25519(new Uint8Array(signer), new Uint8Array(fromText(row.handoverSignature)), new Uint8Array(statement)))) break;
         proved.set(version + 1, next);
         signer = next.signPublicKey;
     }
@@ -403,7 +403,7 @@ export async function signWithAccountKey(bytes: Uint8Array): Promise<{ userId: s
     if (!state || !held) return null;
     try {
         const { privateKey } = await account.accountSigningKeyPair(held.accountKey);
-        const signature = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, privateKey, new Uint8Array(bytes)));
+        const signature = await signEd25519(privateKey, new Uint8Array(bytes));
         return { userId: state.userId, akVersion: held.akVersion, signature };
     } finally {
         held.accountKey.fill(0);

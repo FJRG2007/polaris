@@ -91,10 +91,12 @@ beforeAll(async () => {
         window.EventSource = class extends Native {
             constructor(url: string | URL, init?: EventSourceInit) {
                 super(url, init);
-                if (!String(url).includes("/api/chat/stream")) return;
+                // The chat stream is one feed of the shared connection: its frames carry its place in it.
+                const feed = new URL(url, location.origin).searchParams.getAll("feed").indexOf("/api/chat/stream");
+                if (feed < 0) return;
                 const heard = (window as unknown as { e2eHeard?: (frame: string) => void }).e2eHeard;
                 this.addEventListener("open", () => heard?.(`open ${location.pathname}`));
-                this.addEventListener("message", (event) => heard?.(String((event as MessageEvent).data)));
+                this.addEventListener(`f${feed}`, (event) => heard?.(String((event as MessageEvent).data)));
             }
         };
     });

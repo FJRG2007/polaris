@@ -105,7 +105,8 @@ class FakeLocks {
     }
 }
 
-const PATH = "/api/notifications/stream";
+// Not one of the feeds that share a connection (`lib/live`): what is under test is the election.
+const PATH = "/api/drive/stream";
 
 let stops: Array<() => void> = [];
 

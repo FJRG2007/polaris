@@ -146,9 +146,12 @@ describe.skipIf(!process.env.E2E_CALL_SERVER_URL)("a call answered or joined sho
         const opened = Date.now();
 
         // Huw: both tiles, own and Gia's, from the moment the conversation opens.
-        const huwShown = await allShown(huw, [WORDS.you, "Gia"], opened);
         // Gia: Huw arrives on that screen once the seat exists.
-        const giaShown = await allShown(gia, [WORDS.you, "Huw"], pressed);
+        // Waited for side by side: one after the other, Gia's time held Huw's too.
+        const [huwShown, giaShown] = await Promise.all([
+            allShown(huw, [WORDS.you, "Gia"], opened),
+            allShown(gia, [WORDS.you, "Huw"], pressed)
+        ]);
         console.log(
             `[calls] answer -> conversation ${opened - pressed} ms; conversation -> both tiles on Huw ${huwShown} ms; answer -> Huw on Gia ${giaShown} ms`
         );
