@@ -77,6 +77,7 @@ export function VaultSettings() {
     const [error, setError] = useState<string | null>(null);
     const [done, setDone] = useState<string | null>(null);
     const [confirm, confirmDialog] = useConfirm();
+    const tc = useTranslations("common");
     const unsafeMessage = usePasswordSafety(next, [email, name, email.split("@")[0]]);
     const unsafe = unsafeMessage ? validationMessage(tv, unsafeMessage) : null;
 
@@ -382,7 +383,7 @@ export function VaultSettings() {
                         ) : (
                             <Trash2 className="size-4" />
                         )}
-                        {t("settings.deleteIt")}
+                        {pending === "delete" ? tc("optimistic.deleting") : t("settings.deleteIt")}
                     </Button>
                 </CardBody>
             </Card>

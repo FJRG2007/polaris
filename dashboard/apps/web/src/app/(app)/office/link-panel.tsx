@@ -38,7 +38,7 @@ import { useConfirm } from "@/components/confirm-dialog";
 import { refusalOf } from "@/app/(app)/mail/refusal";
 import type { OfficeLinkView } from "@/lib/office/links";
 import { Copy, Link2, Loader2, Plus, Trash2 } from "lucide-react";
-import { Button, Input, Select, useToast } from "@polaris/ui";
+import { Button, Input, Select, useToast, cn, removingRow } from "@polaris/ui";
 import { createLinkAction, revealLinkAction, revokeLinkAction } from "./link-actions";
 import * as polls from "./office-polls";
 import { writeClipboardText } from "@polaris/ui/clipboard";
@@ -53,6 +53,7 @@ const STANDING = {
 } as const satisfies Record<OfficeLinkView["standing"], NamespaceKey<"office">>;
 
 export function OfficeLinkPanel({ documentId }: { documentId: string }) {
+    const [leavingId, setLeavingId] = useState<string | null>(null);
     const t = useTranslations("office");
     const toast = useToast();
     const [confirm, confirmDialog] = useConfirm();
@@ -136,17 +137,23 @@ export function OfficeLinkPanel({ documentId }: { documentId: string }) {
     }
 
     async function revoke(link: OfficeLinkView): Promise<void> {
-        const sure = await confirm({
+        await confirm({
             title: t("links.stopThisLink"),
             description: t("links.anybodyWhoHasItStops"),
             confirmLabel: t("links.stopIt"),
-            danger: true
+            pendingLabel: t("links.stopIt"),
+            danger: true,
+            run: () => revokeNow(link)
         });
-        if (!sure) return;
+    }
+
+    async function revokeNow(link: OfficeLinkView): Promise<void> {
+        setLeavingId(link.id);
         const answer = await runAction(
             () => revokeLinkAction(documentId, link.id),
             (message) => toast.show({ title: message })
         );
+        setLeavingId(null);
         if (!answer) return;
         const said = refusalOf(answer);
         if (said || !("links" in answer)) {
@@ -262,7 +269,11 @@ export function OfficeLinkPanel({ documentId }: { documentId: string }) {
                     {links.map((link) => (
                         <li
                             key={link.id}
-                            className="flex items-center gap-2 rounded-md border border-border px-2.5 py-2"
+                            inert={leavingId === link.id || undefined}
+                            className={cn(
+                                "flex items-center gap-2 rounded-md border border-border px-2.5 py-2",
+                                leavingId === link.id && removingRow
+                            )}
                         >
                             <Link2 className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                             <div className="min-w-0 flex-1">

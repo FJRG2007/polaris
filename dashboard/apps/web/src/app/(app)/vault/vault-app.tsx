@@ -425,7 +425,7 @@ export function VaultApp() {
     const [removingId, setRemovingId] = useState<string | null>(null);
     async function onDelete(item: VaultItem): Promise<void> {
         const permanent = item.deleted;
-        const confirmed = await confirm({
+        await confirm({
             title: permanent
                 ? t("app.confirmDelete.title", { name: item.name })
                 : t("app.confirmTrash.title", { name: item.name }),
@@ -435,27 +435,29 @@ export function VaultApp() {
             confirmLabel: permanent
                 ? t("app.confirmDelete.confirm")
                 : t("app.confirmTrash.confirm"),
-            danger: true
+            danger: true,
+            run: async () => {
+                if (!key) return;
+                // A refusal here is real - an organization item in a read-only collection
+                // is one - and dropping it made the item come back on the next load with
+                // nothing said about why.
+                // A stored credential: it stays, dimmed, until the server has taken it.
+                setRemovingId(item.id);
+                const result = await deleteItemAction(item.id, !permanent);
+                if (result.error) setRemovingId(null);
+                if (result.error) {
+                    await confirm({
+                        title: permanent ? t("app.deleteFailed") : t("app.trashFailed"),
+                        description: result.error,
+                        alert: true
+                    });
+                    return;
+                }
+                closeItem();
+                await load(key);
+                setRemovingId(null);
+            }
         });
-        if (!confirmed || !key) return;
-        // A refusal here is real - an organization item in a read-only collection
-        // is one - and dropping it made the item come back on the next load with
-        // nothing said about why.
-        // A stored credential: it stays, dimmed, until the server has taken it.
-        setRemovingId(item.id);
-        const result = await deleteItemAction(item.id, !permanent);
-        if (result.error) setRemovingId(null);
-        if (result.error) {
-            await confirm({
-                title: permanent ? t("app.deleteFailed") : t("app.trashFailed"),
-                description: result.error,
-                alert: true
-            });
-            return;
-        }
-        closeItem();
-        await load(key);
-        setRemovingId(null);
     }
 
     /**

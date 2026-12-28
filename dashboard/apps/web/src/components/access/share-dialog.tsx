@@ -95,7 +95,8 @@ import {
     cn,
     useResetOnOpen,
     useToast,
-    windowControlsHeight
+    windowControlsHeight,
+    removingRow
 } from "@polaris/ui";
 import { writeClipboardText } from "@polaris/ui/clipboard";
 import { WORDED_CAPABILITIES as CAPABILITIES } from "@/lib/access/capability-words";
@@ -151,6 +152,7 @@ export function ShareDialog({
     /** Anything the thing being shared has of its own, under the grants. */
     extra?: ReactNode;
 }) {
+    const [leavingId, setLeavingId] = useState<string | null>(null);
     const toast = useToast();
     // Read through a ref where an effect needs it: opening the dialog must not
     // depend on whether the toast's identity is stable.
@@ -416,26 +418,29 @@ export function ShareDialog({
         grant.principalType === core.LINK_PRINCIPAL ? t("share.linkName") : grant.principalName;
 
     const revoke = async (grant: GrantView): Promise<void> => {
-        const sure = await confirm({
+        await confirm({
             title: t("share.stopTitle", { name: who(grant) }),
             description: t("share.stopBody", { who: who(grant), what: name }),
             confirmLabel: t("share.stop"),
-            danger: true
+            pendingLabel: t("share.stop"),
+            danger: true,
+            run: async () => {
+                const isLink = grant.principalType === core.LINK_PRINCIPAL;
+                // Access: the line stays, dimmed, until the server has taken it away.
+                setLeavingId(grant.id);
+                const answer = await revokeShareAction(subject, subjectId, grant.id);
+                setLeavingId(null);
+                if (answer.error) {
+                    toast.show({ title: answer.error });
+                    return;
+                }
+                (isLink ? setLinks : setRows)((held) =>
+                    (held ?? []).filter((one) => one.id !== grant.id)
+                );
+                if (!isLink) setTotal((count) => Math.max(0, count - 1));
+                toast.show({ title: t("share.takenBack") });
+            }
         });
-        if (!sure) return;
-        const isLink = grant.principalType === core.LINK_PRINCIPAL;
-        const before = isLink ? links : rows;
-        const beforeTotal = total;
-        (isLink ? setLinks : setRows)((held) => (held ?? []).filter((one) => one.id !== grant.id));
-        if (!isLink) setTotal((count) => Math.max(0, count - 1));
-        const answer = await revokeShareAction(subject, subjectId, grant.id);
-        if (answer.error) {
-            (isLink ? setLinks : setRows)(before);
-            setTotal(beforeTotal);
-            toast.show({ title: answer.error });
-            return;
-        }
-        toast.show({ title: t("share.takenBack") });
     };
 
     const roleMenu = (grant: GrantView) => {
@@ -952,7 +957,11 @@ export function ShareDialog({
                                                             key={grant.id}
                                                             role="listitem"
                                                             data-index={item.index}
-                                                            className="absolute start-0 end-0 flex min-w-0 items-center gap-3 px-1"
+                                                            inert={leavingId === grant.id || undefined}
+                                                            className={cn(
+                                                                "absolute start-0 end-0 flex min-w-0 items-center gap-3 px-1",
+                                                                leavingId === grant.id && removingRow
+                                                            )}
                                                             style={{
                                                                 top: item.start,
                                                                 height: ROW_HEIGHT
@@ -1075,7 +1084,11 @@ export function ShareDialog({
                                                 return (
                                                     <div
                                                         key={grant.id}
-                                                        className="flex min-w-0 items-start gap-3 px-1 py-1"
+                                                        inert={leavingId === grant.id || undefined}
+                                                        className={cn(
+                                                            "flex min-w-0 items-start gap-3 px-1 py-1",
+                                                            leavingId === grant.id && removingRow
+                                                        )}
                                                     >
                                                         <span className="mt-1 flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-foreground-subtle">
                                                             <Icon

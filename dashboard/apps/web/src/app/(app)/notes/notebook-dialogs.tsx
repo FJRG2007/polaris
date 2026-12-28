@@ -31,7 +31,9 @@ import {
     Input,
     Select,
     Checkbox,
-    useResetOnOpen
+    useResetOnOpen,
+    cn,
+    removingRow
 } from "@polaris/ui";
 import * as polls from "./notes-polls";
 
@@ -192,6 +194,7 @@ export function NotebookPeopleDialog({
     spaceId: string | null;
     onOpenChange: (spaceId: string | null) => void;
 }) {
+    const [leavingId, setLeavingId] = useState<string | null>(null);
     const t = useTranslations("notes");
     const router = useRouter();
     const [people, setPeople] = useState<ShelfPerson[]>([]);
@@ -239,12 +242,15 @@ export function NotebookPeopleDialog({
         };
     }, [query]);
 
-    const act = async (run: () => Promise<{ error?: string }>) => {
+    const act = async (run: () => Promise<{ error?: string }>, leaving: string | null = null) => {
+        // Taking access away: the row stays, dimmed, until the server answers.
+        setLeavingId(leaving);
         const result = await runAction(run, setError);
         if (!result?.error && spaceId) {
             await load(spaceId);
             router.refresh();
         }
+        setLeavingId(null);
     };
 
     const already = new Set(people.map((person) => person.userId));
@@ -302,7 +308,11 @@ export function NotebookPeopleDialog({
                                 as="li"
                                 key={person.userId}
                                 personId={person.userId}
-                                className="-mx-1.5 flex items-center gap-2 rounded-md px-1.5 py-0.5"
+                                inert={leavingId === person.userId || undefined}
+                                className={cn(
+                                    "-mx-1.5 flex items-center gap-2 rounded-md px-1.5 py-0.5",
+                                    leavingId === person.userId && removingRow
+                                )}
                             >
                                 <span
                                     className="min-w-0 flex-1 truncate text-sm"
@@ -343,11 +353,13 @@ export function NotebookPeopleDialog({
                                             })}
                                             title={t("notebook.takeOff")}
                                             onClick={() =>
-                                                void act(() =>
-                                                    actions.revokeSpaceAction({
-                                                        spaceId,
-                                                        userId: person.userId
-                                                    })
+                                                void act(
+                                                    () =>
+                                                        actions.revokeSpaceAction({
+                                                            spaceId,
+                                                            userId: person.userId
+                                                        }),
+                                                    person.userId
                                                 )
                                             }
                                             className="rounded p-1 text-muted-foreground transition-colors hover:text-danger"
@@ -370,7 +382,14 @@ export function NotebookPeopleDialog({
                                 {eligible.map((team) => {
                                     const grant = teams.find((row) => row.teamId === team.id);
                                     return (
-                                        <li key={team.id} className="flex items-center gap-2">
+                                        <li
+                                            key={team.id}
+                                            inert={leavingId === team.id || undefined}
+                                            className={cn(
+                                                "flex items-center gap-2",
+                                                leavingId === team.id && removingRow
+                                            )}
+                                        >
                                             <span className="min-w-0 flex-1 truncate text-sm">
                                                 {team.name}
                                             </span>
@@ -397,11 +416,13 @@ export function NotebookPeopleDialog({
                                                     })}
                                                     title={t("notebook.takeOff")}
                                                     onClick={() =>
-                                                        void act(() =>
-                                                            actions.revokeSpaceAction({
-                                                                spaceId,
-                                                                teamId: team.id
-                                                            })
+                                                        void act(
+                                                            () =>
+                                                                actions.revokeSpaceAction({
+                                                                    spaceId,
+                                                                    teamId: team.id
+                                                                }),
+                                                            team.id
                                                         )
                                                     }
                                                     className="rounded p-1 text-muted-foreground transition-colors hover:text-danger"

@@ -63,6 +63,7 @@ export function ClientActions({
 }) {
     const t = useTranslations("router");
     const actionsRun = useClientRun(routerId, onChanged);
+    const tc = useTranslations("common");
     const { busy, local, setLocal, run, confirmElement, confirmSelf, block, unblock, fix } =
         actionsRun;
     const [name, setName] = useState(client.customName);
@@ -300,7 +301,8 @@ export function ClientActions({
                                 disabled={working}
                                 onClick={() => void removeRestriction()}
                             >
-                                {t("devices.access.remove")}
+                                {busy === "restrict" && spinner}
+                            {busy === "restrict" ? tc("optimistic.removing") : t("devices.access.remove")}
                             </ui.Button>
                         ) : null}
                         {shown.limit ? (
@@ -310,7 +312,8 @@ export function ClientActions({
                                 disabled={working}
                                 onClick={() => void removeLimit()}
                             >
-                                {t("devices.actions.limitRemove")}
+                                {busy === "limit" && spinner}
+                            {busy === "limit" ? tc("optimistic.removing") : t("devices.actions.limitRemove")}
                             </ui.Button>
                         ) : null}
                     </div>

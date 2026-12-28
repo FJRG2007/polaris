@@ -232,23 +232,26 @@ export function InviteCard({ card, mine }: { card: ChatInviteCard; mine: boolean
     };
 
     const revoke = async () => {
-        const sure = await confirm({
+        await confirm({
             title: t("inviteCard.revokeTitle"),
             description: t("inviteCard.revokeBody"),
             confirmLabel: t("inviteCard.revoke"),
-            danger: true
+            pendingLabel: t("inviteCard.revoke"),
+            danger: true,
+            run: revokeNow
         });
-        if (!sure) return;
+    };
+
+    async function revokeNow() {
         setError("");
-        setRevoked(true);
         const result = await runAction(() => revokeInviteCardAction(card.code), setError);
         if (!result || result.error) {
-            setRevoked(false);
             if (result?.error) setError(result.error);
             return;
         }
+        setRevoked(true);
         router.refresh();
-    };
+    }
 
     return (
         <div className="flex w-full max-w-md flex-col gap-2 rounded-lg border border-border bg-muted/40 p-3">

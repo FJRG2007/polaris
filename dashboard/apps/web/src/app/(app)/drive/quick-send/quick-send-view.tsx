@@ -17,7 +17,7 @@ import { findTransferPeopleAction } from "../transfer-actions";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useEffect, useState, type DragEvent } from "react";
 import type { TransferView } from "@/lib/disposable-transfer-service";
-import { Button, CopyButton, Input, Select, Textarea } from "@polaris/ui";
+import { Button, CopyButton, Input, Select, Textarea, cn, removingRow } from "@polaris/ui";
 import { Clock, Download, FileUp, Send, Trash2, Upload, User, X } from "lucide-react";
 import {
     createQuickSendAction,
@@ -46,6 +46,7 @@ export function QuickSendView({
     /** Null when no cap applies to this account. */
     maxBytes: number | null;
 }) {
+    const [leavingId, setLeavingId] = useState<string | null>(null);
     const t = useTranslations("drive");
     const router = useRouter();
     const [confirm, confirmDialog] = useConfirm();
@@ -167,20 +168,21 @@ export function QuickSendView({
     }
 
     async function revoke(transfer: TransferView) {
-        const sure = await confirm({
+        await confirm({
             title: t("disposable.revokeTitle"),
             description: t("disposable.revokeBody"),
             confirmLabel: t("disposable.revoke"),
-            danger: true
+            pendingLabel: t("disposable.revoke"),
+            danger: true,
+            run: async () => {
+                setLeavingId(transfer.id);
+                const done = await revokeQuickSendAction(transfer.id).catch(() => ({ ok: false }));
+                setLeavingId(null);
+                if (done.ok)
+                    setTransfers((current) => current.filter((row) => row.id !== transfer.id));
+                else setError(t("disposable.errors.revokeFailed"));
+            }
         });
-        if (!sure) return;
-        const before = transfers;
-        setTransfers((current) => current.filter((row) => row.id !== transfer.id));
-        const done = await revokeQuickSendAction(transfer.id).catch(() => ({ ok: false }));
-        if (!done.ok) {
-            setTransfers(before);
-            setError(t("disposable.errors.revokeFailed"));
-        }
     }
 
     return (
@@ -426,6 +428,7 @@ export function QuickSendView({
                                 key={transfer.id}
                                 transfer={transfer}
                                 onRevoke={() => void revoke(transfer)}
+                                leaving={leavingId === transfer.id}
                             />
                         ))}
                     </ul>
@@ -435,7 +438,15 @@ export function QuickSendView({
     );
 }
 
-function TransferRow({ transfer, onRevoke }: { transfer: TransferView; onRevoke: () => void }) {
+function TransferRow({
+    transfer,
+    onRevoke,
+    leaving
+}: {
+    transfer: TransferView;
+    onRevoke: () => void;
+    leaving: boolean;
+}) {
     const t = useTranslations("drive");
     const first = transfer.files[0]?.name ?? "";
     const left = transfer.files.reduce<number | null>(
@@ -444,7 +455,10 @@ function TransferRow({ transfer, onRevoke }: { transfer: TransferView; onRevoke:
         0
     );
     return (
-        <li className="flex min-w-0 items-center gap-3 p-3">
+        <li
+            inert={leaving || undefined}
+            className={cn("flex min-w-0 items-center gap-3 p-3", leaving && removingRow)}
+        >
             <div className="min-w-0 flex-1">
                 <p
                     className="truncate text-sm font-medium"

@@ -32,7 +32,8 @@ import {
     Input,
     isDirty,
     Select,
-    Skeleton
+    Skeleton,
+    removingRow
 } from "@polaris/ui";
 import * as polls from "./chat-reads";
 import { WebhookFace } from "./webhook-face";
@@ -67,6 +68,7 @@ export function InvitesSection({ channel }: { channel: ChatChannelView }) {
     const t = useTranslations("chat");
     const baseUrl = useAppUrl();
     const format = useDisplayFormat();
+    const [leavingId, setLeavingId] = useState<string | null>(null);
     const [invites, setInvites] = useState<readonly ChatInviteView[] | null>(null);
     const [expires, setExpires] = useState(String(core.INVITE_DURATIONS[4]));
     const [uses, setUses] = useState(String(core.INVITE_UNLIMITED));
@@ -131,13 +133,13 @@ export function InvitesSection({ channel }: { channel: ChatChannelView }) {
     };
 
     const revoke = async (invite: ChatInviteView) => {
-        const before = invites;
-        setInvites((current) => (current ?? []).filter((entry) => entry.id !== invite.id));
+        // Access: the link stays, dimmed, until the server has revoked it.
+        setLeavingId(invite.id);
         const result = await runAction(() => actions.revokeInviteAction(invite.id), setError);
+        setLeavingId(null);
         if (!result || result.error) {
-            setInvites(before);
             if (result?.error) setError(result.error);
-        }
+        } else setInvites((current) => (current ?? []).filter((entry) => entry.id !== invite.id));
     };
 
     return (
@@ -210,7 +212,11 @@ export function InvitesSection({ channel }: { channel: ChatChannelView }) {
                         {invites.map((invite) => (
                             <li
                                 key={invite.id}
-                                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 px-3 py-2 text-sm md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_4rem_minmax(0,1fr)_4.5rem]"
+                                inert={leavingId === invite.id || undefined}
+                                className={cn(
+                                    "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 px-3 py-2 text-sm md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_4rem_minmax(0,1fr)_4.5rem]",
+                                    leavingId === invite.id && removingRow
+                                )}
                             >
                                 <span className="min-w-0 truncate" title={invite.createdBy ?? ""}>
                                     {invite.createdBy ?? t("messageList.somebodyWhoHasLeft")}
@@ -281,6 +287,7 @@ export function WebhooksSection({ channel }: { channel: ChatChannelView }) {
     const baseUrl = useAppUrl();
     const format = useDisplayFormat();
     const { refresh } = useChat();
+    const [leavingId, setLeavingId] = useState<string | null>(null);
     const [hooks, setHooks] = useState<readonly ChatWebhookView[] | null>(null);
     /** The one address on screen right now, the moment after it was made. */
     const [revealed, setRevealed] = useState<{ id: string; url: string } | null>(null);
@@ -391,7 +398,11 @@ export function WebhooksSection({ channel }: { channel: ChatChannelView }) {
                     {hooks.map((hook) => (
                         <li
                             key={hook.id}
-                            className="flex flex-col gap-2 rounded-lg border border-border px-3 py-3"
+                            inert={leavingId === hook.id || undefined}
+                            className={cn(
+                                "flex flex-col gap-2 rounded-lg border border-border px-3 py-3",
+                                leavingId === hook.id && removingRow
+                            )}
                         >
                             <div className="flex flex-wrap items-center gap-2">
                                 <button
@@ -589,18 +600,18 @@ export function WebhooksSection({ channel }: { channel: ChatChannelView }) {
                 onConfirm={async () => {
                     const hook = deleting;
                     if (!hook) return;
-                    const before = hooks;
-                    setHooks((current) => (current ?? []).filter((entry) => entry.id !== hook.id));
                     setDeleting(null);
+                    setLeavingId(hook.id);
                     const result = await runAction(
                         () => actions.deleteWebhookAction(hook.id),
                         setError
                     );
+                    setLeavingId(null);
                     if (!result || result.error) {
-                        setHooks(before);
                         if (result?.error) setError(result.error);
                         return;
                     }
+                    setHooks((current) => (current ?? []).filter((entry) => entry.id !== hook.id));
                     if (revealed?.id === hook.id) setRevealed(null);
                     refresh();
                 }}

@@ -67,25 +67,30 @@ export function JunkView({
     const enabled = on[account.id] ?? account.spamFilter;
 
     async function forget(): Promise<void> {
-        const sure = await confirm({
+        await confirm({
             title: t("junk.forgetTitle"),
             description: t("junk.forgetBody"),
             confirmLabel: t("junk.forgetConfirm"),
-            danger: true
+            pendingLabel: t("junk.forgetConfirm"),
+            danger: true,
+            run: forgetNow
         });
-        if (!sure) return;
-        startBusy(async () => {
+    }
+
+    function forgetNow(): Promise<void> {
+        return new Promise((done) => startBusy(async () => {
             const answer = await forgetSpamAction(account!.id);
             const said = refusalOf(answer);
             if (said) {
                 toast.show({ title: said });
-                return;
+                return done();
             }
             if ("learning" in answer && answer.learning) {
                 setTaught((held) => ({ ...held, [account!.id]: answer.learning }));
             }
             toast.show({ title: t("junk.forgotten") });
-        });
+            done();
+        }));
     }
 
     return (

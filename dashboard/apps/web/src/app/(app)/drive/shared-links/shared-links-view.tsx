@@ -123,17 +123,20 @@ export function SharedView({ shares }: { shares: ShareRow[] }) {
     const [confirm, confirmDialog] = useConfirm();
 
     async function onRevoke(id: string) {
-        if (
-            !(await confirm({
+        await confirm({
                 title: t("sharedLinks.revokeTitle"),
                 description: t("sharedLinks.revokeBody"),
                 confirmLabel: t("sharedLinks.revoke"),
-                danger: true
-            }))
-        )
-            return;
+            pendingLabel: t("sharedLinks.revoke"),
+            danger: true,
+            run: () => revokeNow(id)
+        });
+    }
+
+    function revokeNow(id: string): Promise<void> {
         setBusy(id);
-        startTransition(async () => {
+        return new Promise((done) =>
+          startTransition(async () => {
             await revokeShareAction(id);
             setRows((prev) =>
                 prev.map((row) =>
@@ -141,7 +144,9 @@ export function SharedView({ shares }: { shares: ShareRow[] }) {
                 )
             );
             setBusy(null);
-        });
+            done();
+          })
+        );
     }
 
     /** Show an edit at once; put the row back and say why if it is refused. */

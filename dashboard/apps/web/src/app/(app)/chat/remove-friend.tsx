@@ -38,15 +38,8 @@ export function useRemoveFriend(
     const [confirm, element] = useConfirm();
     const [busy, setBusy] = useState(false);
 
-    const ask = useCallback(
+    const removeNow = useCallback(
         async (person: FriendToRemove): Promise<void> => {
-            const sure = await confirm({
-                title: t("removeFriend.title", { name: person.name }),
-                description: t("removeFriend.description"),
-                confirmLabel: t("removeFriend.confirm"),
-                danger: true
-            });
-            if (!sure) return;
             setBusy(true);
             const result = await runAction(() => removeFriendAction(person.id), onError);
             setBusy(false);
@@ -57,7 +50,21 @@ export function useRemoveFriend(
             }
             refresh();
         },
-        [confirm, onError, refresh, t]
+        [onError, refresh]
+    );
+
+    const ask = useCallback(
+        async (person: FriendToRemove): Promise<void> => {
+            await confirm({
+                title: t("removeFriend.title", { name: person.name }),
+                description: t("removeFriend.description"),
+                confirmLabel: t("removeFriend.confirm"),
+                pendingLabel: t("removeFriend.confirm"),
+                danger: true,
+                run: () => removeNow(person)
+            });
+        },
+        [confirm, removeNow, t]
     );
 
     return [ask, element, busy];
