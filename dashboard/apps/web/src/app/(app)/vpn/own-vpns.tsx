@@ -5,6 +5,7 @@
  * Choosing one here selects it; the screen around it holds the Connect button.
  */
 
+import { useOptimisticRemove } from "@polaris/ui";
 import { toast } from "sonner";
 import * as ui from "@polaris/ui";
 import * as actions from "./profile-actions";
@@ -29,6 +30,7 @@ interface OwnVpnsProps {
 
 export function OwnVpns(props: OwnVpnsProps) {
     const { profiles, selected, active, where, onSelect, onChanged, onError } = props;
+    const removal = useOptimisticRemove(profiles, (profile) => profile.id);
     const t = useTranslations("vpn");
     const [chooseFiles, chooser] = useChooseFiles();
     const [removing, setRemoving] = useState<Profile | null>(null);
@@ -60,11 +62,13 @@ export function OwnVpns(props: OwnVpnsProps) {
 
     function remove(profile: Profile): void {
         onError(null);
-        startTransition(async () => {
-            const result = await actions.removeProfileAction(profile.id);
-            setRemoving(null);
-            if (result.error !== undefined) onError(result.error);
-            onChanged();
+        setRemoving(null);
+        void removal.remove(profile.id, () => actions.removeProfileAction(profile.id), {
+            onRefused: (message) => {
+                onError(message);
+                onChanged();
+            },
+            onRemoved: () => onChanged()
         });
     }
 
@@ -83,7 +87,7 @@ export function OwnVpns(props: OwnVpnsProps) {
                 </ui.Button>
                 {chooser}
             </div>
-            {profiles.length === 0 ? (
+            {removal.items.length === 0 ? (
                 <p className="text-xs text-muted-foreground">{t("connect.own.hint")}</p>
             ) : (
                 <div
@@ -91,7 +95,7 @@ export function OwnVpns(props: OwnVpnsProps) {
                     aria-label={t("connect.own.title")}
                     className="flex max-h-64 min-w-0 flex-col gap-1 overflow-y-auto overscroll-contain"
                 >
-                    {profiles.map((profile) => (
+                    {removal.items.map((profile) => (
                         <div
                             key={profile.id}
                             className={ui.cn(

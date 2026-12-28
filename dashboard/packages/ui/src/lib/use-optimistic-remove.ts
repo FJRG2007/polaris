@@ -16,6 +16,10 @@ import { useToast } from "../components/toast";
 import { refusalOf } from "./use-optimistic-toggle";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+/** How a row looks while a `keep` delete is waiting: dimmed and not pressable. Pair
+ *  it with `inert` on the same element. */
+export const removingRow = "pointer-events-none opacity-60";
+
 export interface RemoveOptions {
     /** What the toast says when the server refuses without saying why. */
     readonly failure?: string;

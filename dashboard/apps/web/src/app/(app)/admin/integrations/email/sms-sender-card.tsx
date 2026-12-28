@@ -36,7 +36,8 @@ import {
     DialogTitle,
     Input,
     isDirty,
-    settingType
+    settingType,
+    useOptimisticRemove
 } from "@polaris/ui";
 
 /** Only one provider exists today; the catalog keeps the form data-driven. */
@@ -53,7 +54,7 @@ export function SmsSenderCard({
     const t = useTranslations("admin");
     const router = useRouter();
     const [editing, setEditing] = useState<SmsSenderView | "new" | null>(null);
-    const [, startTransition] = useTransition();
+    const removal = useOptimisticRemove(senders, (sender) => sender.id);
 
     return (
         <Card>
@@ -72,7 +73,7 @@ export function SmsSenderCard({
                 ) : null}
             </CardHeader>
             <CardBody className="p-0">
-                {senders.length === 0 ? (
+                {removal.items.length === 0 ? (
                     <p
                         className={cn(
                             settingType.body,
@@ -83,7 +84,7 @@ export function SmsSenderCard({
                     </p>
                 ) : (
                     <ul className="divide-y divide-border">
-                        {senders.map((sender) => (
+                        {removal.items.map((sender) => (
                             <li key={sender.id} className="flex flex-col gap-1 px-4 py-3">
                                 <div className="flex items-center justify-between gap-3">
                                     <div className="min-w-0">
@@ -121,10 +122,11 @@ export function SmsSenderCard({
                                                     aria-label={t("inboxChannels.sms.remove")}
                                                     title={t("inboxChannels.sms.remove")}
                                                     onClick={() =>
-                                                        startTransition(async () => {
-                                                            await deleteSmsSenderAction(sender.id);
-                                                            router.refresh();
-                                                        })
+                                                        void removal.remove(
+                                                            sender.id,
+                                                            () => deleteSmsSenderAction(sender.id),
+                                                            { onRemoved: () => router.refresh() }
+                                                        )
                                                     }
                                                     className="rounded p-1 text-muted-foreground transition-colors hover:text-danger"
                                                 >

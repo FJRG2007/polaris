@@ -39,7 +39,8 @@ import {
     DialogTitle,
     Input,
     Select,
-    Switch
+    Switch,
+    useOptimisticRemove
 } from "@polaris/ui";
 import { CheckCircle2, CircleAlert, Loader2, Plus, Send, Trash2, Webhook } from "lucide-react";
 import {
@@ -85,6 +86,7 @@ export function ProjectWebhooks({
     const t = useTranslations("components");
     const [testResult, setTestResult] = useState<Record<string, string>>({});
     const [error, setError] = useState<string | null>(null);
+    const removal = useOptimisticRemove(hooks ?? [], (hook) => hook.id);
     const [pending, startTransition] = useTransition();
 
     function load() {
@@ -127,14 +129,11 @@ export function ProjectWebhooks({
 
     function remove() {
         if (!deleting) return;
-        startTransition(async () => {
-            const result = await deleteProjectWebhookAction({ projectId, id: deleting.id });
-            if (result.error) {
-                setError(result.error);
-                return;
-            }
-            setDeleting(null);
-            load();
+        const id = deleting.id;
+        setDeleting(null);
+        void removal.remove(id, () => deleteProjectWebhookAction({ projectId, id }), {
+            onRefused: setError,
+            onRemoved: () => load()
         });
     }
 
@@ -147,13 +146,13 @@ export function ProjectWebhooks({
             <div className="overflow-hidden rounded-md border border-border/60">
                 {hooks === null ? (
                     <RowSkeletons count={2} />
-                ) : hooks.length === 0 ? (
+                ) : removal.items.length === 0 ? (
                     <div className="flex flex-col items-center gap-1 px-3 py-8 text-center">
                         <Webhook className="size-5 text-muted-foreground" />
                         <p className="text-sm text-muted-foreground">{t("webhooks.none")}</p>
                     </div>
                 ) : (
-                    hooks.map((hook) => (
+                    removal.items.map((hook) => (
                         <div
                             key={hook.id}
                             id={listedRowId("project-webhook", hook.id)}

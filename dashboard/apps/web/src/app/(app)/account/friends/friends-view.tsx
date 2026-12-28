@@ -38,7 +38,8 @@ import {
     Input,
     settingType,
     Textarea,
-    useResetOnOpen
+    useResetOnOpen,
+    useOptimisticRemove
 } from "@polaris/ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { friendMatches } from "@/lib/friend-search";
@@ -129,6 +130,8 @@ function FriendsCard({
         setCursor(page.cursor);
         setWaiting(pending.requests);
     };
+
+    const removal = useOptimisticRemove(people, (friend) => friend.id);
 
     const act = async (run: () => Promise<{ error?: string }>) => {
         setBusy(true);
@@ -243,7 +246,9 @@ function FriendsCard({
             danger: true
         });
         if (!sure) return;
-        await act(() => removeFriendAction(friend.id));
+        void removal.remove(friend.id, () => removeFriendAction(friend.id), {
+            onRemoved: () => void reload()
+        });
     };
 
     return (
@@ -339,7 +344,7 @@ function FriendsCard({
                 ) : (
                     <>
                         <ul className="flex flex-col gap-1">
-                            {shown.map((friend) => (
+                            {removal.among(shown).map((friend) => (
                                 <PersonRow
                                     as="li"
                                     key={friend.id}

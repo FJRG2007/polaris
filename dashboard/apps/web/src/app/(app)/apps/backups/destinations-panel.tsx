@@ -51,7 +51,10 @@ import {
     Input,
     Select,
     Skeleton,
-    Switch
+    Switch,
+    useOptimisticRemove,
+    removingRow,
+    cn
 } from "@polaris/ui";
 
 /** The kinds of destination, and what each one survives: `destinations.notes.<kind>`. */
@@ -83,6 +86,7 @@ export function DestinationsPanel({
     const format = useDisplayFormat();
     const [adding, setAdding] = useState(false);
     const [removing, setRemoving] = useState<DestinationSummary | null>(null);
+    const removal = useOptimisticRemove(destinations, (destination) => destination.id);
     const [testing, setTesting] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [notice, setNotice] = useState<string | null>(null);
@@ -143,13 +147,14 @@ export function DestinationsPanel({
         if (!removing) return;
         const target = removing;
         setRemoving(null);
-        try {
-            const result = await deleteDestinationAction(target.id);
-            if (result.error) setError(result.error);
-        } catch (caught) {
-            setError(readReasonText(tc, reasonFor(caught)));
-        }
-        await onChanged();
+        void removal.remove(
+            target.id,
+            () =>
+                deleteDestinationAction(target.id).catch((caught) => ({
+                    error: readReasonText(tc, reasonFor(caught))
+                })),
+            { keep: true, onRefused: setError, onRemoved: () => void onChanged() }
+        );
     }
 
     return (
@@ -217,7 +222,11 @@ export function DestinationsPanel({
             ) : (
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                     {destinations.map((destination) => (
-                        <Card key={destination.id}>
+                        <Card
+                            key={destination.id}
+                            inert={removal.isRemoving(destination.id)}
+                            className={cn(removal.isRemoving(destination.id) && removingRow)}
+                        >
                             <CardBody className="flex flex-col gap-2">
                                 <div className="flex items-start justify-between gap-2">
                                     <div className="min-w-0">

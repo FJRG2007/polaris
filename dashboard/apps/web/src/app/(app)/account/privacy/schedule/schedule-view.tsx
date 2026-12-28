@@ -48,7 +48,8 @@ import {
     Select,
     Switch,
     DateInput,
-    settingType
+    settingType,
+    useOptimisticRemove
 } from "@polaris/ui";
 
 /** What a new window starts as: hidden overnight, every day. The most common
@@ -164,6 +165,8 @@ export function ScheduleView({
         router.refresh();
     };
 
+    const removal = useOptimisticRemove(schedules, (rule) => rule.id);
+
     const remove = async (rule: PresenceScheduleView) => {
         const ok = await confirm({
             title: t("schedule.deleteTitle"),
@@ -174,10 +177,11 @@ export function ScheduleView({
             danger: true
         });
         if (!ok) return;
-        const result = await runAction(() => deleteScheduleAction(rule.id), setError);
-        if (result?.error) return setError(result.error);
-        router.refresh();
-    };
+        void removal.remove(rule.id, () => deleteScheduleAction(rule.id), {
+            onRefused: setError,
+            onRemoved: () => router.refresh()
+        });
+        };
 
     return (
         <div className="flex flex-col gap-4">
@@ -204,7 +208,7 @@ export function ScheduleView({
                         </Button>
                     </div>
 
-                    {schedules.length === 0 ? (
+                    {removal.items.length === 0 ? (
                         <EmptyState
                             icon={<CalendarClock className="size-5" />}
                             title={t("schedule.emptyTitle")}
@@ -212,7 +216,7 @@ export function ScheduleView({
                         />
                     ) : (
                         <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-md border border-border">
-                            {schedules.map((rule) => {
+                            {removal.items.map((rule) => {
                                 const enabled = turned[rule.id] ?? rule.enabled;
                                 return (
                                     <li

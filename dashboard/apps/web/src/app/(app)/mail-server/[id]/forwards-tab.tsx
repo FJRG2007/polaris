@@ -26,7 +26,8 @@ import {
     Select,
     Skeleton,
     Textarea,
-    useResetOnOpen
+    useResetOnOpen,
+    useOptimisticRemove
 } from "@polaris/ui";
 
 type Loaded = Extract<Awaited<ReturnType<typeof listForwardsAction>>, { forwards: unknown }>;
@@ -40,17 +41,17 @@ export function ForwardsTab({ serverId }: { serverId: string }) {
 
     async function remove(): Promise<void> {
         if (!deleting) return;
+        const forwardId = deleting.id;
         setDeleteError(null);
-        const answer = await deleteForwardAction({ serverId, forwardId: deleting.id });
-        if (answer.error) {
-            setDeleteError(answer.error);
-            return;
-        }
         setDeleting(null);
-        await panel.reload();
+        void removal.remove(forwardId, () => deleteForwardAction({ serverId, forwardId }), {
+            onRefused: setDeleteError,
+            onRemoved: () => void panel.reload()
+        });
     }
 
     const forwards = panel.data?.forwards ?? [];
+    const removal = useOptimisticRemove(forwards, (forward) => forward.id);
     const domains = panel.data?.domains ?? [];
 
     return (
@@ -67,7 +68,7 @@ export function ForwardsTab({ serverId }: { serverId: string }) {
                 ) : (
                     <Skeleton className="h-40 w-full" />
                 )
-            ) : forwards.length === 0 ? (
+            ) : removal.items.length === 0 ? (
                 <EmptyState
                     icon={<Forward />}
                     title={t("forwards.none")}
@@ -75,7 +76,7 @@ export function ForwardsTab({ serverId }: { serverId: string }) {
                 />
             ) : (
                 <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
-                    {forwards.map((forward) => (
+                    {removal.items.map((forward) => (
                         <li key={forward.id} className="flex items-center gap-3 px-3 py-2">
                             <div className="flex min-w-0 flex-1 flex-col">
                                 <span

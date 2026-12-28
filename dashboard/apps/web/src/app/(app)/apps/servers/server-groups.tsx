@@ -27,7 +27,8 @@ import {
     DialogHeader,
     DialogTitle,
     Input,
-    useResetOnOpen
+    useResetOnOpen,
+    useOptimisticRemove
 } from "@polaris/ui";
 import {
     createHostGroupAction,
@@ -61,6 +62,7 @@ export function ServerGroups({
     const [renaming, setRenaming] = useState<string | null>(null);
     const [confirmDelete, setConfirmDelete] = useState<Group | null>(null);
     const [error, setError] = useState<string | null>(null);
+    const removal = useOptimisticRemove(groups ?? [], (group) => group.id);
     const [saving, start] = useTransition();
 
     // Only enrolled machines can be grouped: the local row before anybody enrolls it
@@ -130,12 +132,12 @@ export function ServerGroups({
                     <p className="py-4 text-center text-sm text-muted-foreground">
                         {t("groups.loading")}
                     </p>
-                ) : groups.length === 0 ? (
+                ) : removal.items.length === 0 ? (
                     <p className="rounded-md border border-dashed border-border px-3 py-6 text-center text-xs text-muted-foreground">
                         {t("groups.none")}
                     </p>
                 ) : (
-                    groups.map((group) => (
+                    removal.items.map((group) => (
                         <div
                             key={group.id}
                             className="flex flex-col gap-2 rounded-md border border-border px-3 py-2.5"
@@ -264,10 +266,9 @@ export function ServerGroups({
                     const group = confirmDelete;
                     setConfirmDelete(null);
                     if (!group) return;
-                    start(async () => {
-                        const result = await deleteHostGroupAction(group.id);
-                        if (result.error) setError(result.error);
-                        reload();
+                    void removal.remove(group.id, () => deleteHostGroupAction(group.id), {
+                        onRefused: setError,
+                        onRemoved: () => reload()
                     });
                 }}
             />

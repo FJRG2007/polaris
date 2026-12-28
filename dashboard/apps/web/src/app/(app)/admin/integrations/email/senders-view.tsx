@@ -6,9 +6,10 @@
  * dialog stays open on a sender straight after it is saved.
  */
 
+import { deleteEmailChannelAction } from "./sender-actions";
 import { useState } from "react";
 import { Plus } from "lucide-react";
-import { Button, Card, CardBody, cn, settingType } from "@polaris/ui";
+import { Button, Card, CardBody, cn, settingType, useOptimisticRemove } from "@polaris/ui";
 import { ChannelCard } from "./channel-card";
 import { EMAIL_CHANNEL_MARK } from "./email-mark";
 import { EmailChannelDialog, senderRowId } from "./email-channel-dialog";
@@ -27,6 +28,7 @@ export function EmailSendersView({
 }) {
     const t = useTranslations("admin");
     const [senders, setSenders] = useState(initialSenders);
+    const removal = useOptimisticRemove(senders, (sender) => sender.id);
     // "new" while adding one; the saved sender once it exists, so its test is next.
     const [editing, setEditing] = useState<EmailChannelView | "new" | null>(null);
 
@@ -44,7 +46,7 @@ export function EmailSendersView({
                     </Button>
                 ) : null}
             </div>
-            {senders.length === 0 ? (
+            {removal.items.length === 0 ? (
                 <Card>
                     <CardBody className={cn(settingType.body, "text-muted-foreground")}>
                         {t("email.senders.empty")}
@@ -52,7 +54,7 @@ export function EmailSendersView({
                 </Card>
             ) : (
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    {senders.map((sender) => (
+                    {removal.items.map((sender) => (
                         <ChannelCard
                             key={sender.id}
                             id={senderRowId(sender.id)}
@@ -90,9 +92,11 @@ export function EmailSendersView({
                         );
                         setEditing(saved);
                     }}
-                    onRemoved={(id) => {
-                        setSenders((prev) => prev.filter((item) => item.id !== id));
+                    onRemove={(id) => {
                         setEditing(null);
+                        void removal.remove(id, () => deleteEmailChannelAction(id), {
+                            onRemoved: () => setSenders((prev) => prev.filter((item) => item.id !== id))
+                        });
                     }}
                     // The mail server made its sender on its own: show it in the list.
                     onPolarisMailSending={() => {
