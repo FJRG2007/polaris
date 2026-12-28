@@ -35,6 +35,9 @@ export interface ConfirmOptions {
      * and only then does the confirmation resolve.
      */
     run?: () => Promise<unknown>;
+    /** What the button reads while `run` is pending, for an action that is not a
+     *  delete. Defaults to "Deleting...". */
+    pendingLabel?: string;
 }
 
 export function useConfirm(): [(options: ConfirmOptions) => Promise<boolean>, ReactNode] {
@@ -101,7 +104,7 @@ export function useConfirm(): [(options: ConfirmOptions) => Promise<boolean>, Re
                     >
                         {running && <Loader2 className="size-4 animate-spin" />}
                         {running
-                            ? tc("optimistic.deleting")
+                            ? (options?.pendingLabel ?? tc("optimistic.deleting"))
                             : (options?.confirmLabel ??
                               (options?.alert ? t("actions.ok") : t("actions.confirm")))}
                     </Button>
