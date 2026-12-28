@@ -8,6 +8,7 @@
  * answer at once and are read again in the background.
  */
 
+import { useOptimisticRemove } from "@polaris/ui";
 import Link from "next/link";
 import * as reads from "../reads";
 import * as ui from "@polaris/ui";
@@ -97,6 +98,8 @@ export function DnsPanel({ routerId }: { routerId: string }) {
         if (yes) await run("authorities", () => actions.installAuthoritiesAction({ routerId }));
     }
 
+    const removal = useOptimisticRemove(read.data?.view?.entries ?? [], (entry) => entry.id);
+
     async function remove(entry: StaticEntry) {
         const yes = await confirm({
             title: t("ipServices.entries.removeTitle", { name: entry.name }),
@@ -104,8 +107,12 @@ export function DnsPanel({ routerId }: { routerId: string }) {
             confirmLabel: t("remove"),
             danger: true
         });
-        if (yes)
-            await run(entry.id, () => actions.removeStaticEntryAction({ routerId, id: entry.id }));
+        if (!yes) return;
+        await removal.remove(
+            entry.id,
+            () => actions.removeStaticEntryAction({ routerId, id: entry.id }),
+            { onRemoved: () => read.reload() }
+        );
     }
 
     return (
@@ -177,7 +184,7 @@ export function DnsPanel({ routerId }: { routerId: string }) {
                         )}
                     </Part>
                     <EntriesCard
-                        entries={view.entries}
+                        entries={removal.among(view.entries)}
                         busy={busy}
                         onAdd={() => setEditing("new")}
                         onEdit={setEditing}

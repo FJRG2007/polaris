@@ -6,6 +6,7 @@
  * and removed. Changing or removing one is written to every member at once.
  */
 
+import { removingRow, cn } from "@polaris/ui";
 import * as reads from "../reads";
 import { useState } from "react";
 import * as ui from "@polaris/ui";
@@ -104,6 +105,7 @@ function Body({ routerId, onChanged }: { routerId: string; onChanged: () => void
     const name = editing?.name.trim() ?? "";
     const ready = editing !== null && name !== "" && restriction?.ok === true && limit?.ok === true;
 
+    const [removingId, setRemovingId] = useState<string | null>(null);
     async function run(call: () => Promise<{ error?: string }>, done: string): Promise<boolean> {
         setBusy(true);
         const answer = await call().catch(() => ({ error: t("errors.generic") }));
@@ -158,11 +160,13 @@ function Body({ routerId, onChanged }: { routerId: string; onChanged: () => void
             confirmLabel: t("devices.policies.delete"),
             danger: true
         });
-        if (yes)
-            await run(
-                () => actions.deletePolicyAction({ routerId, id: policy.id }),
-                t("devices.policies.deleted")
-            );
+        if (!yes) return;
+        setRemovingId(policy.id);
+        await run(
+            () => actions.deletePolicyAction({ routerId, id: policy.id }),
+            t("devices.policies.deleted")
+        );
+        setRemovingId(null);
     }
 
     return (
@@ -247,7 +251,11 @@ function Body({ routerId, onChanged }: { routerId: string; onChanged: () => void
                             {items.map((policy) => (
                                 <li
                                     key={policy.id}
-                                    className="flex min-w-0 items-center gap-2 px-3 py-2"
+                                    inert={removingId === policy.id || undefined}
+                                    className={cn(
+                                        "flex min-w-0 items-center gap-2 px-3 py-2",
+                                        removingId === policy.id && removingRow
+                                    )}
                                 >
                                     <button
                                         type="button"

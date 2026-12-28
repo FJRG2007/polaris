@@ -49,6 +49,7 @@ export function RepoOverview({
     const router = useRouter();
     const [on, setOn] = useState(initial);
     const [error, setError] = useState<string | null>(null);
+    const [removingNow, setRemovingNow] = useState(false);
     const [removing, setRemoving] = useState(false);
 
     const toggle = async (next: boolean) => {
@@ -195,7 +196,9 @@ export function RepoOverview({
                     requireTyping={false}
                     description={t("repoPage.removeBody")}
                     confirmLabel={t("repoPage.remove")}
+                    pending={removingNow}
                     onConfirm={async () => {
+                        setRemovingNow(true);
                         const result = await runAction(
                             () => removeRepoAction({ repoId: repo.id }),
                             setError
@@ -203,6 +206,7 @@ export function RepoOverview({
                         if (result?.error) {
                             setError(result.error);
                             setRemoving(false);
+                            setRemovingNow(false);
                             return;
                         }
                         router.push("/polar/code-review/repositories");
