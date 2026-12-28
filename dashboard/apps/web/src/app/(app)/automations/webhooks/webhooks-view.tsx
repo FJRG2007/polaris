@@ -55,7 +55,8 @@ import {
     DialogTitle,
     Input,
     Switch,
-    cn
+    cn,
+    useOptimisticRemove
 } from "@polaris/ui";
 import { useOptimisticToggle } from "@polaris/ui";
 
@@ -90,6 +91,7 @@ export function WebhooksView({
     const [pending, startTransition] = useTransition();
     const [notice, setNotice] = useState<{ id: string; ok: boolean; text: string } | null>(null);
     const [dialogError, setDialogError] = useState<string | null>(null);
+    const removal = useOptimisticRemove(hooks, (hook) => hook.id);
     // Switched here first and put back if the save fails.
     const [enabled, setEnabled] = useState<Record<string, boolean>>({});
     const atLimit = hooks.length >= MAX_OUTBOUND_WEBHOOKS;
@@ -147,13 +149,13 @@ export function WebhooksView({
                 </Button>
             </CardHeader>
             <CardBody className="p-0">
-                {hooks.length === 0 ? (
+                {removal.items.length === 0 ? (
                     <p className="px-4 py-6 text-center text-sm text-muted-foreground">
                         {t("webhooks.list.empty")}
                     </p>
                 ) : (
                     <ul className="divide-y divide-border">
-                        {hooks.map((hook) => {
+                        {removal.items.map((hook) => {
                             const on = enabled[hook.id] ?? hook.enabled;
                             return (
                                 <li
@@ -346,16 +348,13 @@ export function WebhooksView({
                     kind="webhook"
                     question={t("webhooks.remove.question", { name: open.hook.name })}
                     confirmLabel={t("webhooks.remove.confirm")}
-                    pending={pending}
-                    error={dialogError}
-                    onConfirm={() =>
-                        startTransition(async () => {
-                            const result = await actions.deleteOutboundHookAction(open.hook.id);
-                            if (result.error) return setDialogError(result.error);
-                            close();
-                            router.refresh();
-                        })
-                    }
+                    onConfirm={() => {
+                        const id = open.hook.id;
+                        close();
+                        void removal.remove(id, () => actions.deleteOutboundHookAction(id), {
+                            onRemoved: () => router.refresh()
+                        });
+                    }}
                 />
             ) : null}
         </Card>

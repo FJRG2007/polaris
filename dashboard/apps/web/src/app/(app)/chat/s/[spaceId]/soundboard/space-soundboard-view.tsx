@@ -50,7 +50,8 @@ import {
     isDirty,
     Skeleton,
     Switch,
-    Slider
+    Slider,
+    useOptimisticRemove
 } from "@polaris/ui";
 import * as actions from "@/app/(app)/chat/soundboard-actions";
 import type { SoundSource } from "@/lib/chat/myinstants";
@@ -70,12 +71,11 @@ export function SpaceSoundboardView({ spaceId }: { spaceId: string }) {
     const { spaces } = useChat();
     const space = spaces.find((entry) => entry.id === spaceId) ?? null;
     const [board, setBoard] = useState<SpaceSoundboard | null>(null);
+    const removal = useOptimisticRemove(board?.sounds ?? [], (sound) => sound.id);
     const [failed, setFailed] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [editing, setEditing] = useState<SoundView | "new" | null>(null);
     const [deleting, setDeleting] = useState<SoundView | null>(null);
-    const [deletePending, setDeletePending] = useState(false);
-    const [deleteError, setDeleteError] = useState<string | null>(null);
 
     const load = useCallback(() => {
         void actions.spaceSoundboardAction(spaceId).then((answer) => {
@@ -104,24 +104,19 @@ export function SpaceSoundboardView({ spaceId }: { spaceId: string }) {
         }
     };
 
-    const remove = async () => {
+    const remove = () => {
         if (!deleting) return;
-        setDeletePending(true);
-        setDeleteError(null);
-        const answer = await actions.deleteSoundAction({ soundId: deleting.id }).catch(() => ({
-            error: t("errors.notDone")
-        }));
-        setDeletePending(false);
-        if (answer.error) {
-            setDeleteError(answer.error);
-            return;
-        }
-        setBoard((current) =>
-            current
-                ? { ...current, sounds: current.sounds.filter((one) => one.id !== deleting.id) }
-                : current
-        );
+        const { id } = deleting;
         setDeleting(null);
+        void removal.remove(id, () => actions.deleteSoundAction({ soundId: id }), {
+            failure: t("errors.notDone"),
+            onRemoved: () =>
+                setBoard((current) =>
+                    current
+                        ? { ...current, sounds: current.sounds.filter((one) => one.id !== id) }
+                        : current
+                )
+        });
     };
 
     const spaceName = board?.spaceName ?? space?.name ?? "";
@@ -138,7 +133,8 @@ export function SpaceSoundboardView({ spaceId }: { spaceId: string }) {
     return (
         <div className="flex min-h-0 flex-1 flex-col">
             <div className="flex h-header shrink-0 items-center gap-2 border-b border-border px-3">
-                <Link data-swipe-back
+                <Link
+                    data-swipe-back
                     href="/chat"
                     aria-label={t("soundboardSettings.back")}
                     className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:hidden"
@@ -146,7 +142,10 @@ export function SpaceSoundboardView({ spaceId }: { spaceId: string }) {
                     <ArrowLeft className="size-4" />
                 </Link>
                 <Music2 className="size-4 shrink-0 text-primary" />
-                <span className="min-w-0 max-w-full shrink-0 truncate text-sm font-semibold" title={t("soundboardSettings.title")}>
+                <span
+                    className="min-w-0 max-w-full shrink-0 truncate text-sm font-semibold"
+                    title={t("soundboardSettings.title")}
+                >
                     {t("soundboardSettings.title")}
                 </span>
                 {spaceName && (
@@ -247,13 +246,13 @@ export function SpaceSoundboardView({ spaceId }: { spaceId: string }) {
                         )}
                         {board === null && !failed ? (
                             <Skeleton className="h-32 w-full" />
-                        ) : board && board.sounds.length === 0 ? (
+                        ) : board && removal.items.length === 0 ? (
                             <p className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
                                 {t("soundboardSettings.none")}
                             </p>
                         ) : board ? (
                             <ul className="flex flex-col divide-y divide-border rounded-lg border border-border bg-card">
-                                {board.sounds.map((sound) => (
+                                {removal.items.map((sound) => (
                                     <li
                                         key={sound.id}
                                         className="flex min-w-0 items-center gap-3 px-3 py-2"
@@ -305,7 +304,6 @@ export function SpaceSoundboardView({ spaceId }: { spaceId: string }) {
                                                 name: sound.name
                                             })}
                                             onClick={() => {
-                                                setDeleteError(null);
                                                 setDeleting(sound);
                                             }}
                                         >
@@ -576,8 +574,6 @@ export function SpaceSoundboardView({ spaceId }: { spaceId: string }) {
                 question={t("soundboardSettings.deleteQuestion", { name: deleting?.name ?? "" })}
                 description={t("soundboardSettings.deleteBody")}
                 confirmLabel={t("soundboardSettings.deleteConfirm")}
-                error={deleteError}
-                pending={deletePending}
                 onConfirm={() => void remove()}
             />
         </div>
@@ -866,7 +862,10 @@ function SoundDialog({
                                     </span>
                                 )}
                                 {file && source && (
-                                    <SoundCredit url={source.sourceUrl} title={source.sourceTitle} />
+                                    <SoundCredit
+                                        url={source.sourceUrl}
+                                        title={source.sourceTitle}
+                                    />
                                 )}
                             </div>
                             {picking && (
@@ -900,7 +899,12 @@ function SoundDialog({
                                         format={(from) =>
                                             t("soundboardSettings.window", {
                                                 from: seconds(from),
-                                                to: seconds(Math.min(decoded.durationMs, from + rules.SOUND_MAX_MS))
+                                                to: seconds(
+                                                    Math.min(
+                                                        decoded.durationMs,
+                                                        from + rules.SOUND_MAX_MS
+                                                    )
+                                                )
                                             })
                                         }
                                         onValueChange={setStartMs}

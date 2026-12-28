@@ -79,6 +79,7 @@ export interface UninstallOptions {
 export const INSTALL_SCOPED_MODELS = [
     "alertRule",
     "placeSceneActivation",
+    "placeSceneTv",
     "placeAutomation",
     "placeDeviceAccount",
     "placeDevice",

@@ -200,6 +200,43 @@ builder's disk layout - account name included.
   above knew to handle it - never silence or narrow this check to make a build
   pass.
 
+## Anything shared goes to Polaris people
+
+Polaris knows the reader's friends, contacts, groups and organization members.
+So **every code, link, invitation, access grant or share offers "Send to" a
+Polaris person or group** next to Copy - never only a value to paste somewhere
+else. The owner has had to ask for this on screen after screen; it is part of
+the feature, not a follow-up.
+
+- Pick people with the shared `PeoplePicker` (server search, friends and recent
+  chats first, groups too), never a free-text username box.
+- Send through the existing `messages.send` path as a **card** in a direct
+  message, like the game server and party invite cards: the same read, notify
+  and E2EE as a typed message, never a side channel or an email.
+- The card carries what the recipient needs to act in one tap (open, join,
+  accept) and shows its live state (waiting, used, expired, revoked).
+- When the thing can be limited to who was invited, the invitee's Polaris
+  account is the key and the code or password is only the fallback.
+- A code people type has one fixed format (fixed length, digits only, grouped
+  for reading) and is entered with the shared `CodeInput`, so a complete code
+  submits by itself as a 2FA code does, and a paste fills every box.
+
+## Polaris works with no internet
+
+Polaris runs on the operator's own network and must keep working when that
+network has no way out to the internet (an office, a plant, a government site).
+Every feature that only involves machines on the local network - signing in,
+chat, calls, remote help between two computers, files, devices - works over the
+LAN alone: no public STUN/TURN, CDN, font, map tile, license or update check in
+its path, and no step that waits on one before falling back. Anything that truly
+needs the internet says so on screen and the rest of the page keeps working.
+
+The reader never chooses between "local" and "internet". Polaris picks the path
+itself, for the most stable and fastest one available, and switches without a
+visible step. It does so with one bounded decision, not with loops that retry,
+reconnect or flip between paths: that is how calls ended up dropping and
+reconnecting in a cycle.
+
 ## Lists grow
 
 Anything drawn from data - servers, repositories, accounts, members - can be

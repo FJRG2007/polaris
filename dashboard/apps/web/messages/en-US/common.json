@@ -5,7 +5,9 @@
         "cancel": "Cancel"
     },
     "optimistic": {
-        "failed": "That change was not saved. It is back to how it was."
+        "failed": "That change was not saved. It is back to how it was.",
+        "deleting": "Deleting...",
+        "removing": "Removing..."
     },
     "meta": {
         "description": "Home-lab control plane - drive, connections, and more."

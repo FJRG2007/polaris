@@ -36,7 +36,7 @@ import { useFollowBottom } from "@/lib/use-follow-bottom";
 import { RelativeTime } from "@/components/relative-time";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { RichText } from "@/components/rich-text/rich-text";
-import { cn, Input, Button, SegmentedControl, Checkbox } from "@polaris/ui";
+import { cn, Input, Button, SegmentedControl, Checkbox, useOptimisticRemove } from "@polaris/ui";
 import { Composer } from "@/app/(app)/chat/composer";
 import { PolarBadge, PolarBotCard, PolarFace, POLAR_NAME } from "@/components/polar/polar-bot";
 import { CheckCircle2, Paperclip, Play, Square, Trash2 } from "lucide-react";
@@ -528,6 +528,7 @@ export function TimeSection({
     onError: (message: string) => void;
 }) {
     const t = useTranslations("tasksDetail");
+    const removal = useOptimisticRemove(entries, (entry) => entry.id);
     const [manual, setManual] = useState("");
     const [note, setNote] = useState("");
     const [billable, setBillable] = useState(false);
@@ -598,7 +599,7 @@ export function TimeSection({
 
             {entries.length > 0 && (
                 <ul className="divide-y divide-border rounded-md border border-border text-sm">
-                    {entries.map((entry) => (
+                    {removal.items.map((entry) => (
                         <li key={entry.id} className="flex items-center gap-2 px-3 py-2">
                             <span className="w-16 font-mono text-xs">
                                 {entry.running
@@ -619,13 +620,13 @@ export function TimeSection({
                                     type="button"
                                     aria-label={t("time.remove")}
                                     title={t("time.remove")}
-                                    onClick={async () => {
-                                        await runAction(
+                                    onClick={() =>
+                                        void removal.remove(
+                                            entry.id,
                                             () => actions.deleteTimeEntryAction(taskId, entry.id),
-                                            onError
-                                        );
-                                        onChanged();
-                                    }}
+                                            { onRefused: onError, onRemoved: () => onChanged() }
+                                        )
+                                    }
                                     className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
                                 >
                                     <Trash2 className="size-3.5" />

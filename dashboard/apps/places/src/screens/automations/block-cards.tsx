@@ -327,11 +327,12 @@ export function TriggerCard({
                     <fields.ValuePicker
                         device={device}
                         attribute={trigger.attribute}
-                        value={trigger.from}
+                        value={sameWord(trigger.from, trigger.to) ? "" : trigger.from}
                         field="from"
                         path={path}
                         label={t("automations.fields.from")}
                         allowAny
+                        except={trigger.to}
                         disabled={disabled}
                         onChange={(from) => onChange({ ...trigger, from })}
                     />
@@ -344,7 +345,11 @@ export function TriggerCard({
                         label={t("automations.fields.to")}
                         allowAny
                         disabled={disabled}
-                        onChange={(to) => onChange({ ...trigger, to })}
+                        // Picking the state it was coming from as where it goes
+                        // leaves "from" at any other value: never from X to X.
+                        onChange={(to) =>
+                            onChange({ ...trigger, to, from: sameWord(trigger.from, to) ? "" : trigger.from })
+                        }
                     />
                     {device &&
                         trigger.to &&

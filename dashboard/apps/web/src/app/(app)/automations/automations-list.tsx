@@ -27,7 +27,14 @@ import type { AutomationTableRow } from "@/lib/automations/list";
 import { useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import type { VirtualRowProps } from "@/components/paged-list/virtual-table-body";
-import { LoadFailed, StatusChip, nodeTitle, useCachedAction, when } from "./shared";
+import {
+    LoadFailed,
+    StatusChip,
+    nodeTitle,
+    useCachedAction,
+    automationDepartures,
+    when
+} from "./shared";
 import {
     Copy,
     Download,
@@ -64,6 +71,7 @@ interface Cuts {
     readonly result: core.AutomationResult;
     readonly folder: string;
     readonly tag: string;
+    readonly app: string;
     readonly trigger: string;
 }
 
@@ -74,6 +82,7 @@ const UNCUT: Cuts = {
     result: "all",
     folder: "all",
     tag: "",
+    app: "",
     trigger: ""
 };
 
@@ -118,7 +127,14 @@ export function AutomationsList({
             return answer.ok ? { items: answer.items, next: answer.next } : { error: answer.error };
         }
     });
-    const { list, filter: cuts, setFilter } = table;
+    const { list: held, filter: cuts, setFilter } = table;
+    const removal = ui.useOptimisticRemove(held.items, (row) => row.id);
+    const leaving = automationDepartures.useLeaving();
+    const items = useMemo(
+        () => removal.items.filter((row) => !leaving.has(row.id)),
+        [removal.items, leaving]
+    );
+    const list = { ...held, items };
     const ids = useMemo(() => list.items.map((row) => row.id), [list.items]);
     const selection = ui.useRowSelection(ids);
     const chosen = list.items.filter((row) => selection.isChosen(row.id));
@@ -138,6 +154,10 @@ export function AutomationsList({
     const folders = shelf.data?.folders ?? [];
     const folderName = new Map(folders.map((entry) => [entry.id, entry.name]));
     const mayCreate = canEdit && !origin;
+    const apps = (shelf.data?.origins ?? []).flatMap((app) => {
+        const name = originName(app);
+        return name ? [{ value: app, label: name }] : [];
+    });
     const editable = (row: AutomationTableRow) => canEdit && !row.shared;
     // Bulk changes are offered only when every chosen row takes them.
     const mayChangeChosen = canEdit && chosen.every((row) => !row.shared);
@@ -220,20 +240,42 @@ export function AutomationsList({
                   })
                 : t("bulk.done", { count: answer.done.length })
         });
-        if (input.op === "delete") selection.forget(answer.done);
         reload();
     };
 
+    /** The rows leave at once; any the server keeps come back where they were. */
     const remove = async (rows: readonly AutomationTableRow[]) => {
         setDeleting(null);
-        if (rows.length > 1) return bulk({ op: "delete" }, rows);
-        const row = rows[0]!;
-        list.update((items) => items.filter((entry) => entry.id !== row.id));
-        const answer = await deleteAutomationAction(row.id).catch(() => ({
-            ok: false as const,
-            error: t("errors.generic")
-        }));
-        toast.show({ title: answer.ok ? t("editor.deleted") : answer.error });
+        const ids = rows.map((row) => row.id);
+        selection.forget(ids);
+        if (ids.length > 1) {
+            await removal.remove(
+                ids,
+                async () => {
+                    const answer = await bulkAutomationsAction({ op: "delete", ids });
+                    if (!answer.ok) return { error: answer.error };
+                    toast.show({
+                        title: answer.failed
+                            ? t("bulk.partly", {
+                                  done: answer.done.length,
+                                  failed: answer.failed,
+                                  reason: answer.reason ?? ""
+                              })
+                            : t("bulk.done", { count: answer.done.length })
+                    });
+                    return { kept: ids.filter((id) => !answer.done.includes(id)) };
+                },
+                {
+                    failure: t("errors.generic"),
+                    kept: (result) => (result as { kept: string[] }).kept
+                }
+            );
+        } else {
+            await removal.remove(ids, () => deleteAutomationAction(ids[0]!), {
+                failure: t("errors.generic"),
+                onRemoved: () => toast.show({ title: t("editor.deleted") })
+            });
+        }
         reload();
     };
 
@@ -307,10 +349,8 @@ export function AutomationsList({
         const picked = selection.isChosen(row.id);
         const triggers = row.triggers.map((type) => nodeTitle(t, type)).join(", ");
         const lastRun = row.lastRunAt ? when(row.lastRunAt, locale) : t("list.never");
-        const app =
-            row.origin && core.appOriginRef(row.origin, row.originRef)
-                ? `${originName(row.origin) ?? row.origin}: ${core.appOriginRef(row.origin, row.originRef)}`
-                : "";
+        const ref = row.origin ? core.appOriginRef(row.origin, row.originRef) : null;
+        const app = ref ? `${originName(row.origin!) ?? row.origin}: ${ref}` : "";
         return (
             <tr
                 {...virtual}
@@ -350,6 +390,21 @@ export function AutomationsList({
                         </p>
                     ) : null}
                     <div className="flex min-w-0 flex-wrap gap-1">
+                        {(row.apps ?? []).map((entry) =>
+                            originName(entry) ? (
+                                <button
+                                    key={entry}
+                                    type="button"
+                                    className="min-w-0 max-w-[10rem]"
+                                    title={t("list.showApp", { name: originName(entry)! })}
+                                    onClick={() => cut({ app: entry })}
+                                >
+                                    <ui.Badge variant="neutral" className="max-w-full truncate">
+                                        {originName(entry)}
+                                    </ui.Badge>
+                                </button>
+                            ) : null
+                        )}
                         {row.shared ? (
                             <ui.Badge variant="neutral">{t("list.sharedWithYou")}</ui.Badge>
                         ) : null}
@@ -570,6 +625,14 @@ export function AutomationsList({
                     ],
                     (trigger) => cut({ trigger })
                 )}
+                {!origin && apps.length > 0
+                    ? allOf(
+                          t("list.apps"),
+                          cuts.app,
+                          [{ value: "", label: t("list.anyApp") }, ...apps],
+                          (app) => cut({ app })
+                      )
+                    : null}
                 {folders.length > 0
                     ? allOf(
                           t("folders.filter"),
@@ -604,34 +667,6 @@ export function AutomationsList({
                     ) : null}
                 </div>
             </paged.PagedTableToolbar>
-            {!origin && (shelf.data?.origins.length ?? 0) > 0 ? (
-                <div
-                    className="flex flex-wrap items-center gap-1"
-                    role="group"
-                    aria-label={t("list.apps")}
-                >
-                    <span className="text-xs text-muted-foreground">{t("list.apps")}</span>
-                    {shelf.data!.origins.map((app) => {
-                        const name = originName(app);
-                        return name ? (
-                            <ui.Button
-                                key={app}
-                                asChild
-                                variant="ghost"
-                                size="sm"
-                                className="h-7 px-2"
-                            >
-                                <Link
-                                    href={core.automationsListHref(app)}
-                                    title={t("list.showApp", { name })}
-                                >
-                                    {name}
-                                </Link>
-                            </ui.Button>
-                        ) : null;
-                    })}
-                </div>
-            ) : null}
             {(shelf.data?.tags.length ?? 0) > 0 ? (
                 <div
                     className="flex flex-wrap items-center gap-1"
@@ -754,7 +789,7 @@ export function AutomationsList({
             ) : null}
             <div onKeyDown={selection.onKeyDown}>
                 <paged.PagedTable
-                    state={table}
+                    state={{ ...table, list }}
                     columns={columns}
                     estimate={56}
                     getKey={(row) => row.id}

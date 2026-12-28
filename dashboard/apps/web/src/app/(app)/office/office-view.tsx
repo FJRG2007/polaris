@@ -72,7 +72,8 @@ import {
     Select,
     Skeleton,
     cn,
-    useToast
+    useToast,
+    useOptimisticRemove
 } from "@polaris/ui";
 
 /** The mark each kind is recognized by, before its name is read. */
@@ -247,10 +248,14 @@ export function OfficeView({
         router.push("/office/local");
     });
 
+    // A row being archived, binned or destroyed is left out rather than taken out,
+    // so a refusal puts it back in its own place without undoing anything else.
+    const removal = useOptimisticRemove(documents ?? [], (row) => row.id);
     const shown = useMemo(
-        () => (documents ?? []).filter((row) => !sharedOnly || row.shared),
-        [documents, sharedOnly]
+        () => removal.items.filter((row) => !sharedOnly || row.shared),
+        [removal.items, sharedOnly]
     );
+    const { remove } = removal;
 
     /**
      * A file somebody already has, opened as a document.
@@ -354,8 +359,16 @@ export function OfficeView({
 
     /** Off this list: every screen here is one shelf, so archiving, binning and
      *  putting back all mean the row belongs somewhere else now. */
-    const drop = (id: string) => (rows: OfficeDocumentView[]) =>
-        rows.filter((row) => row.id !== id);
+    const leave = useCallback(
+        (id: string, run: () => Promise<{ error?: string }>, said: string) =>
+            void remove(id, run, {
+                onRemoved: () => {
+                    toast.show({ title: said });
+                    void load();
+                }
+            }),
+        [remove, load, toast]
+    );
 
     /**
      * Into the bin, once they have said so.
@@ -375,13 +388,13 @@ export function OfficeView({
                 });
                 if (!sure) return;
             }
-            await act(
-                drop(row.id),
+            leave(
+                row.id,
                 () => trashDocumentAction(row.id, !row.trashed),
                 row.trashed ? t("view.restored") : t("view.binned")
             );
         },
-        [act, confirm, t]
+        [leave, confirm, t]
     );
 
     return (
@@ -505,25 +518,26 @@ export function OfficeView({
                             key={row.id}
                             layout={layout}
                             row={row}
-                            onStar={() =>
+                            onStar={() => {
+                                const save = () => starDocumentAction(row.id, !row.starred);
+                                const said = row.starred ? t("view.unstarred") : t("view.starred");
+                                // Unstarred on the starred shelf is a row that no
+                                // longer belongs to this list.
+                                if (starredOnly) return leave(row.id, save, said);
                                 void act(
-                                    // Unstarred on the starred shelf is a row
-                                    // that no longer belongs to this list.
-                                    starredOnly
-                                        ? drop(row.id)
-                                        : (rows) =>
-                                              rows.map((one) =>
-                                                  one.id === row.id
-                                                      ? { ...one, starred: !row.starred }
-                                                      : one
-                                              ),
-                                    () => starDocumentAction(row.id, !row.starred),
-                                    row.starred ? t("view.unstarred") : t("view.starred")
-                                )
-                            }
+                                    (rows) =>
+                                        rows.map((one) =>
+                                            one.id === row.id
+                                                ? { ...one, starred: !row.starred }
+                                                : one
+                                        ),
+                                    save,
+                                    said
+                                );
+                            }}
                             onArchive={() =>
-                                void act(
-                                    drop(row.id),
+                                leave(
+                                    row.id,
                                     () => archiveDocumentAction(row.id, !row.archived),
                                     row.archived ? t("view.restored") : t("view.archived")
                                 )
@@ -571,11 +585,7 @@ export function OfficeView({
                     onConfirm={() => {
                         const gone = burning;
                         setBurning(null);
-                        void act(
-                            drop(gone.id),
-                            () => deleteDocumentAction(gone.id),
-                            t("view.burned")
-                        );
+                        leave(gone.id, () => deleteDocumentAction(gone.id), t("view.burned"));
                     }}
                 />
             ) : null}

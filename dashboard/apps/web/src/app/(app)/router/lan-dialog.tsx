@@ -5,6 +5,7 @@
 
 import { useMemo, useState } from "react";
 import { usePasswordBreached } from "@/lib/use-password-safety";
+import { wifiPasswordProblem } from "@/lib/router/wifi-password";
 import * as ui from "@polaris/ui";
 import { Field, HelpNote, VlanField } from "./router-field";
 import { PortSelect, usePortEntries } from "./port-select";
@@ -158,11 +159,13 @@ export function LanDialog({
     const pool = isUsableCidr(clean) ? dhcpRange(clean) : null;
     const wifiComplete =
         !airing || (ssid.trim() !== "" && (hasPassword || wifiPassword !== "") && vlan === null);
-    const wifiLeaked = usePasswordBreached(wifiPassword, 8);
+    const wifiProblem = airing && wifiPassword !== "" ? wifiPasswordProblem(wifiPassword, [ssid]) : null;
+    const wifiLeaked = usePasswordBreached(wifiProblem ? "" : wifiPassword);
     const valid =
         parsed.success &&
         !subnetTaken &&
         wifiComplete &&
+        wifiProblem === null &&
         !wifiLeaked &&
         !clash &&
         vlanError(vlan) === null;
@@ -351,6 +354,11 @@ export function LanDialog({
                                     onChange={(event) => setCountry(event.target.value)}
                                 />
                             </Field>
+                            {wifiProblem ? (
+                                <p role="alert" className="text-xs text-danger sm:col-span-2">
+                                    {t(`problems.${wifiProblem}`)}
+                                </p>
+                            ) : null}
                             {wifiLeaked ? (
                                 <p role="alert" className="text-xs text-danger sm:col-span-2">
                                     {t("problems.wifiBreached")}

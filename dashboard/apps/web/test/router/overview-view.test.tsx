@@ -7,7 +7,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 
 // Each test loads the screen afresh, which is slow the first time.
 vi.setConfig({ testTimeout: 30_000 });
@@ -21,11 +21,6 @@ vi.mock("@/app/(app)/router/reads", async () => ({
 }));
 vi.mock("@/app/(app)/router/equipment/actions", () => ({ listEquipmentAction }));
 vi.mock("@/app/(app)/router/overview-actions", () => ({ readCardAction }));
-vi.mock("@/app/(app)/router/equipment/portal-dialog", () => ({
-    PortalDialog: ({ networkName }: { networkName: string }) => (
-        <div role="dialog">{`Portal of ${networkName}`}</div>
-    )
-}));
 const readSitesAction = vi.fn(async () => ({ sites: [], routers: [] as unknown[] }));
 vi.mock("@/app/(app)/router/sites/actions", () => ({ readSitesAction }));
 
@@ -97,16 +92,15 @@ describe("OverviewSection", () => {
         expect(readCardAction).toHaveBeenCalledWith({ id: ROUTER.id });
     });
 
-    it("links a network to its page and opens Guests and codes on a portal network", async () => {
+    it("links a network to its page and a portal network to its guests page", async () => {
         listEquipmentAction.mockResolvedValue({ items: [ROUTER] });
         readCardAction.mockResolvedValue({ card: CARD });
         await open();
         const link = (await screen.findByRole("link", { name: "Office" })) as HTMLAnchorElement;
         expect(link.getAttribute("href")).toContain(`/router/networks/lan?router=${ROUTER.id}`);
-        const buttons = screen.getAllByRole("button", { name: "Guests and codes" });
-        expect(buttons).toHaveLength(1);
-        fireEvent.click(buttons[0] as HTMLElement);
-        expect(await screen.findByText("Portal of Guests")).toBeTruthy();
+        const guests = screen.getAllByRole("link", { name: "Guests and codes" });
+        expect(guests).toHaveLength(1);
+        expect(guests[0]!.getAttribute("href")).toBe(`/router/networks/gst/guests?router=${ROUTER.id}`);
     });
 
     it("paints the card header before the device answers", async () => {

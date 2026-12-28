@@ -2085,7 +2085,8 @@
                 "allergen": "Allergen index",
                 "gas": "Gas level",
                 "humidity": "Humidity",
-                "temperature": "Temperature"
+                "temperature": "Temperature",
+                "tank": "Water in the tank"
             },
             "quality": {
                 "good": "Good",
@@ -2467,6 +2468,7 @@
             "typedRange": "Between {min} and {max}",
             "typedStep": "In steps of {step}",
             "optionName": "{option} on {name}",
+            "offline": "It is not answering on the network. Switch it off at the wall for a minute, then check its own app shows it connected.",
             "unknown": "It has not said what it can be set to yet. It will once it answers a check.",
             "vertical": "Up and down",
             "horizontal": "Left and right",
@@ -2474,6 +2476,8 @@
             "directionName": "{axis}, {name}"
         },
         "air": {
+            "tankOnlyFull": "The water tank is full. This unit says only whether it is full, not how much water it holds.",
+            "tankOnlyNotFull": "The water tank is not full. This unit says only whether it is full, not how much water it holds.",
             "unknown": "It has not said what it can be set to yet. It will once it answers a check.",
             "mode": "Mode",
             "noMode": "No preset",
@@ -2628,12 +2632,10 @@
             "touchpad": "Touchpad",
             "touchHint": "Swipe to move, tap for OK",
             "keyboard": "Keyboard",
-            "numbers": "Numbers",
             "colors": "Color keys",
             "apps": "Apps",
             "textLabel": "Text to type on the TV",
             "textHint": "What you type appears on the TV as you write. Enter sends it.",
-            "send": "Send",
             "volume": "Volume",
             "channel": "Channel",
             "shortcuts": "Keyboard: arrows, Enter, Backspace goes back, Space plays or pauses, M mutes, + and - change volume.",
@@ -3074,7 +3076,6 @@
             "noTrigger": "Add at least one trigger.",
             "noStep": "Add at least one step.",
             "emptyGroup": "A group needs at least one condition.",
-            "sameState": "From and to are the same.",
             "sameTime": "The start and the end are the same time.",
             "name": "Give it a name.",
             "place": "That place is no longer here.",
@@ -4031,6 +4032,7 @@
             "power": "Power",
             "energy": "Energy",
             "co2": "CO2",
+            "tank": "Water tank",
             "reading": "Reading"
         },
         "stats": {
@@ -4177,6 +4179,13 @@
         }
     },
     "scenes": {
+        "candidates": "Automations here that are not scenes yet",
+        "draft": "Draft",
+        "make": "Make it a scene",
+        "publish": "Publish",
+        "enable": "Turn on",
+        "readOnly": "You cannot edit this automation.",
+        "refused": {"forbidden": "You cannot edit {name}.", "notReady": "{name} is not ready. Open it to see what is missing.", "invalid": "{name} could not be changed. Try again."},
         "title": "Scenes",
         "on": "On",
         "off": "Off",
@@ -4190,6 +4199,21 @@
             "unknownState": "How {name} was before is not known.",
             "leftLocked": "{name} stays locked. Unlock it yourself if you want.",
             "refused": "{name} did not accept the change."
+        },
+        "tv": {
+            "title": "Turn on with a TV",
+            "hint": "Playing turns the scene on. Pausing or stopping puts everything back.",
+            "device": "TV",
+            "never": "Never",
+            "apps": "Apps that count",
+            "add": "Add an app",
+            "addButton": "Add",
+            "openNow": "Open now: {app}",
+            "playState": "This TV reports play and pause.",
+            "foreground": "This TV does not report play or pause: opening one of these apps counts as playing, leaving it as stopped.",
+            "none": "No TV here can be read. Android TV, Google TV and Roku work; LG webOS does not yet.",
+            "save": "Save",
+            "cancel": "Cancel"
         }
     },
     "quickActions": {

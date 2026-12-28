@@ -51,6 +51,7 @@ import { usePlacesT } from "../use-places-t";
 import * as kinds from "../../lib/device-kinds";
 import { controlReason } from "./device-switch";
 import { tvAppLogo } from "./tv-app-logos";
+import { TvAppWordmark } from "./tv-app-logo";
 import * as voice from "./tv-voice";
 import { Button, Input, Select, cn } from "@polaris/ui";
 import type { DeviceAction, DeviceCommand, DeviceView } from "../../lib/device-kinds";
@@ -84,7 +85,7 @@ const REPEATS: ReadonlySet<kinds.TvKey> = new Set([
     "backspace"
 ]);
 
-/** What the computer keyboard sends, on the full-screen remote. */
+/** What the computer keyboard sends while a remote is on screen. */
 const SHORTCUTS: Readonly<Record<string, kinds.TvKey>> = {
     ArrowUp: "up",
     ArrowDown: "down",
@@ -108,6 +109,14 @@ const SHORTCUTS: Readonly<Record<string, kinds.TvKey>> = {
 /** The apps drawn as keys; the rest are picked from a list. */
 const APP_KEYS = 12;
 
+/** Where a key already means something, so the remote leaves it alone. */
+const OWN_KEYS =
+    "input, textarea, select, [contenteditable]:not([contenteditable=false]), " +
+    "[role=listbox], [role=menu], [role=slider], [role=combobox]";
+
+/** The mounted remotes, newest last: only that one reads the keyboard. */
+const remotes: symbol[] = [];
+
 /** A swipe this far moves once; each further step moves again. */
 const SWIPE_PX = 40;
 
@@ -119,8 +128,8 @@ export function TvRemote({
     device,
     canControl,
     onAct,
-    shortcuts = false,
     large = false,
+    escapeBack = false,
     polaris,
     className
 }: {
@@ -129,8 +138,9 @@ export function TvRemote({
     onAct: RemoteAct;
     /** The Polaris key, first among the app keys, which the host draws only where Polaris TV runs. */
     polaris?: ReactNode;
-    /** Read the computer keyboard: only where the remote is the whole page. */
-    shortcuts?: boolean;
+    /** Escape is Back too: only where the remote is the whole page, since around
+     *  any other it closes the panel or dialog. */
+    escapeBack?: boolean;
     /** Bigger touch targets, and two columns in landscape. */
     large?: boolean;
     className?: string;
@@ -141,7 +151,7 @@ export function TvRemote({
     const remote = kinds.tvRemoteOf(device.profile);
     const has = (key: kinds.TvKey) => remote.keys.has(key);
     const [touch, setTouch] = useState(false);
-    const [panel, setPanel] = useState<"keyboard" | "numbers" | null>(null);
+    const [typingOpen, setTypingOpen] = useState(false);
     const [text, setText] = useState("");
     const [listening, setListening] = useState<"off" | "starting" | "on">("off");
     const [voiceProblem, setVoiceProblem] = useState<string | null>(null);
@@ -189,8 +199,15 @@ export function TvRemote({
     available.current = remote.keys;
     const holding = useRef(hold);
     holding.current = hold;
+    const root = useRef<HTMLDivElement>(null);
+    const [token] = useState(() => Symbol("tv-remote"));
     useEffect(() => {
-        if (!shortcuts || disabled) return;
+        remotes.push(token);
+        return () => void remotes.splice(remotes.indexOf(token), 1);
+    }, [token]);
+    const typed = useRef<(digit: string) => boolean>(() => false);
+    useEffect(() => {
+        if (disabled) return;
         // By its place on the keyboard: letting Shift go first turns "+" into "=".
         let down: string | null = null;
         const letGo = () => {
@@ -200,14 +217,21 @@ export function TvRemote({
         };
         const onKey = (event: KeyboardEvent) => {
             if (event.ctrlKey || event.metaKey || event.altKey) return letGo();
-            if (event.defaultPrevented) return;
-            const target = event.target as HTMLElement | null;
-            if (target?.closest("input, textarea, select, [role=listbox], [role=dialog]")) return;
+            if (event.defaultPrevented || remotes.at(-1) !== token) return;
+            const target = event.target instanceof Element ? event.target : null;
+            if (target?.closest(OWN_KEYS)) return;
+            // A dialog the remote is not part of is above it.
+            const dialog = target?.closest("[role=dialog], [role=alertdialog]");
+            if (dialog && !dialog.contains(root.current)) return;
             // Somebody who tabbed to a button presses that button.
             if ((event.key === "Enter" || event.key === " ") && target?.closest("button, a"))
                 return;
             const key = SHORTCUTS[event.key.length === 1 ? event.key.toLowerCase() : event.key];
-            if (!key || !available.current.has(key)) return;
+            if (!key) return;
+            if (!available.current.has(key)) {
+                if (!event.repeat && typed.current(event.key)) event.preventDefault();
+                return;
+            }
             event.preventDefault();
             // The hold repeats at the TV's pace; the keyboard's own is far faster.
             if (event.repeat) return;
@@ -217,16 +241,26 @@ export function TvRemote({
         const onKeyUp = (event: KeyboardEvent) => {
             if (event.code === down) letGo();
         };
-        window.addEventListener("keydown", onKey);
+        // Escape is taken on the way down, before a panel around the remote
+        // reads it as "close me"; every other key after whatever is under focus.
+        const onEscape = (event: KeyboardEvent) => {
+            if (event.key === "Escape") onKey(event);
+        };
+        const onOther = (event: KeyboardEvent) => {
+            if (event.key !== "Escape") onKey(event);
+        };
+        if (escapeBack) window.addEventListener("keydown", onEscape, true);
+        window.addEventListener("keydown", onOther);
         window.addEventListener("keyup", onKeyUp);
         window.addEventListener("blur", letGo);
         return () => {
             letGo();
-            window.removeEventListener("keydown", onKey);
+            window.removeEventListener("keydown", onEscape, true);
+            window.removeEventListener("keydown", onOther);
             window.removeEventListener("keyup", onKeyUp);
             window.removeEventListener("blur", letGo);
         };
-    }, [shortcuts, disabled]);
+    }, [disabled, escapeBack, token]);
 
     const button = (key: kinds.TvKey, icon: ReactNode, extra?: string) => {
         if (!has(key)) return null;
@@ -295,8 +329,10 @@ export function TvRemote({
     const apps =
         device.profile?.properties.find((entry) => entry.id === kinds.TV_PROPERTY.app) ?? null;
     // Apps with a logo take the keys first: a Roku lists channels by the hundred.
+    // The remote's own settings key already opens Settings: one control, not two.
     const appKeys = (apps?.choices ?? [])
         .map(String)
+        .filter((choice) => choice !== "settings" || !has("settings"))
         .sort((a, b) => Number(tvAppLogo(b) !== null) - Number(tvAppLogo(a) !== null));
     const inputs = kinds.TV_INPUT_KEYS.filter(has);
     const muted =
@@ -310,26 +346,6 @@ export function TvRemote({
     const row = "flex flex-wrap items-center justify-center gap-3";
     const rocker = "flex flex-col items-center gap-2 rounded-2xl border border-border p-2";
     const icon = large ? "size-6" : "size-4";
-
-    const toggle = (name: "keyboard" | "numbers", glyph: ReactNode) => (
-        <Button
-            type="button"
-            variant={panel === name ? "primary" : "secondary"}
-            size="icon"
-            disabled={disabled}
-            aria-pressed={panel === name}
-            title={reason || t(`devicePanel.tv.${name}`)}
-            aria-label={t(`devicePanel.tv.${name}`)}
-            onClick={() =>
-                name === "keyboard"
-                    ? openKeyboard(panel !== "keyboard")
-                    : setPanel(panel === name ? null : name)
-            }
-            className={large ? "size-14" : "size-10"}
-        >
-            {glyph}
-        </Button>
-    );
 
     // Typed as it is written: what changed since the TV was last told goes out,
     // a deletion as backspaces and the rest as text, one after the other.
@@ -359,15 +375,28 @@ export function TvRemote({
         const deletes = has("backspace") ? before.length - same : 0;
         const added = next.slice(same);
         for (let n = 0; n < deletes; n++) queue(() => press("backspace"));
-        for (let at = 0; at < added.length; at += kinds.TV_TEXT_MAX) {
-            const piece = added.slice(at, at + kinds.TV_TEXT_MAX);
-            queue(() => tell("press", { action: "press", text: piece }));
+        // A digit the TV has a key for is pressed, so it also tunes channels;
+        // everything between goes as text.
+        for (const piece of added.split(/(\d)/)) {
+            const key = `num_${piece}` as kinds.TvKey;
+            if (/^\d$/.test(piece) && has(key)) queue(() => press(key));
+            else
+                for (let at = 0; at < piece.length; at += kinds.TV_TEXT_MAX) {
+                    const part = piece.slice(at, at + kinds.TV_TEXT_MAX);
+                    queue(() => tell("press", { action: "press", text: part }));
+                }
         }
+    };
+    // A digit the TV has no key for still reaches it, as text.
+    typed.current = (digit) => {
+        if (!remote.text || !/^\d$/.test(digit)) return false;
+        void tell("press", { action: "press", text: digit });
+        return true;
     };
     const openKeyboard = (open: boolean) => {
         // Each time it opens it starts empty: the TV's field is its own.
         startOver();
-        setPanel(open ? "keyboard" : null);
+        setTypingOpen(open);
     };
     const submitTyped = () => {
         buzz();
@@ -419,6 +448,7 @@ export function TvRemote({
 
     return (
         <div
+            ref={root}
             className={cn(
                 "flex min-w-0 flex-col gap-4",
                 large &&
@@ -478,7 +508,21 @@ export function TvRemote({
                             <Mic className={icon} />
                         </Button>
                     )}
-                    {remote.text && toggle("keyboard", <Keyboard className={icon} />)}
+                    {(remote.text || numbers.length > 0) && (
+                        <Button
+                            type="button"
+                            variant={typingOpen ? "primary" : "secondary"}
+                            size="icon"
+                            disabled={disabled}
+                            aria-pressed={typingOpen}
+                            title={reason || t("devicePanel.tv.keyboard")}
+                            aria-label={t("devicePanel.tv.keyboard")}
+                            onClick={() => openKeyboard(!typingOpen)}
+                            className={large ? "size-14" : "size-10"}
+                        >
+                            <Keyboard className={icon} />
+                        </Button>
+                    )}
                     <Button
                         type="button"
                         variant="secondary"
@@ -515,7 +559,7 @@ export function TvRemote({
                               : "")}
                 </p>
 
-                {panel === "keyboard" && remote.text && (
+                {typingOpen && (remote.text || numbers.length > 0) && (
                     <form
                         className="flex min-w-0 flex-col gap-2"
                         onSubmit={(event) => {
@@ -523,33 +567,54 @@ export function TvRemote({
                             submitTyped();
                         }}
                     >
-                        <Input
-                            value={text}
-                            onChange={(event) => typeLive(event.target.value)}
-                            onKeyDown={(event) => {
-                                // Deleting past what was typed here deletes on the TV.
-                                if (event.key === "Backspace" && text === "" && has("backspace")) {
-                                    event.preventDefault();
-                                    queue(() => press("backspace"));
-                                }
-                            }}
-                            maxLength={kinds.TV_TEXT_MAX}
-                            disabled={disabled}
-                            autoFocus
-                            autoComplete="off"
-                            autoCapitalize="none"
-                            enterKeyHint="search"
-                            placeholder={t("devicePanel.tv.textPlaceholder")}
-                            aria-label={t("devicePanel.tv.textLabel")}
-                            className="min-w-0"
-                        />
-                        <p className="text-xs text-muted-foreground">
-                            {t("devicePanel.tv.textHint")}
-                        </p>
-                        <div className={row}>
-                            {button("backspace", <Delete className={icon} />)}
-                            {button("enter", <CornerDownLeft className={icon} />)}
-                        </div>
+                        {remote.text && (
+                            <>
+                                <Input
+                                    value={text}
+                                    onChange={(event) => typeLive(event.target.value)}
+                                    onKeyDown={(event) => {
+                                        // Deleting past what was typed here deletes on the TV.
+                                        if (
+                                            event.key === "Backspace" &&
+                                            text === "" &&
+                                            has("backspace")
+                                        ) {
+                                            event.preventDefault();
+                                            queue(() => press("backspace"));
+                                        }
+                                    }}
+                                    maxLength={kinds.TV_TEXT_MAX}
+                                    disabled={disabled}
+                                    autoFocus
+                                    autoComplete="off"
+                                    autoCapitalize="none"
+                                    enterKeyHint="search"
+                                    placeholder={t("devicePanel.tv.textPlaceholder")}
+                                    aria-label={t("devicePanel.tv.textLabel")}
+                                    className="min-w-0"
+                                />
+                                <p className="text-xs text-muted-foreground">
+                                    {t("devicePanel.tv.textHint")}
+                                </p>
+                                <div className={row}>
+                                    {button("backspace", <Delete className={icon} />)}
+                                    {button("enter", <CornerDownLeft className={icon} />)}
+                                </div>
+                            </>
+                        )}
+                        {numbers.length > 0 && (
+                            <div className="grid w-fit grid-cols-3 gap-2 self-center">
+                                {numbers.map((key) =>
+                                    button(
+                                        key,
+                                        <span className="text-lg tabular-nums">
+                                            {key.slice(4)}
+                                        </span>,
+                                        key === "num_0" ? "col-start-2" : undefined
+                                    )
+                                )}
+                            </div>
+                        )}
                     </form>
                 )}
 
@@ -641,21 +706,7 @@ export function TvRemote({
                     {button("captions", <Captions className={icon} />)}
                     {button("last_channel", <History className={icon} />)}
                     {button("find_remote", <Radio className={icon} />)}
-                    {numbers.length > 0 &&
-                        toggle("numbers", <span className="text-sm font-medium">123</span>)}
                 </div>
-
-                {panel === "numbers" && (
-                    <div className="grid w-fit grid-cols-3 gap-2 self-center">
-                        {numbers.map((key) =>
-                            button(
-                                key,
-                                <span className="text-lg tabular-nums">{key.slice(4)}</span>,
-                                key === "num_0" ? "col-start-2" : undefined
-                            )
-                        )}
-                    </div>
-                )}
 
                 {has("red") && (
                     <div className={row} role="group" aria-label={t("devicePanel.tv.colors")}>
@@ -690,36 +741,28 @@ export function TvRemote({
                                     void tell("launch", { action: "launch", app: choice });
                                 };
                                 return logo || choice === "settings" ? (
-                                    <button
+                                    <Button
                                         key={choice}
                                         type="button"
+                                        variant="secondary"
                                         disabled={disabled}
                                         onClick={open}
                                         aria-label={name}
                                         aria-pressed={current}
                                         title={reason || name}
                                         className={cn(
-                                            "flex shrink-0 touch-manipulation select-none items-center justify-center rounded-lg border border-border px-2 transition active:scale-95 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                                            logo ? logo.tile : "bg-background text-foreground",
+                                            "touch-manipulation select-none px-2 active:scale-95",
                                             large ? "h-12 w-28" : "h-10 w-24",
                                             current &&
                                                 "ring-2 ring-primary ring-offset-2 ring-offset-background"
                                         )}
                                     >
                                         {logo ? (
-                                            <img
-                                                src={logo.src}
-                                                alt=""
-                                                draggable={false}
-                                                className={cn(
-                                                    "max-w-full object-contain",
-                                                    large ? "max-h-7" : "max-h-6"
-                                                )}
-                                            />
+                                            <TvAppWordmark logo={logo} large={large} />
                                         ) : (
                                             <Settings className={icon} />
                                         )}
-                                    </button>
+                                    </Button>
                                 ) : (
                                     <Button
                                         key={choice}

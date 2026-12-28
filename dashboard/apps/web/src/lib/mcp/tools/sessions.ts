@@ -19,9 +19,16 @@ import { McpRefusal, type McpCaller, type McpTool } from "../protocol";
 import * as runtime from "@/lib/agents/session-runtime";
 import * as sessions from "@/lib/agents/session-service";
 import { promptRefusal, startAgentSession } from "@/lib/agents/session-api";
+import { messageFromSession } from "@/lib/agents/session-lifecycle-shared";
 
 const listInput = z.object({
-    live: z.boolean().default(true).describe("Only sessions that have not ended.")
+    live: z.boolean().default(true).describe("Only sessions that have not ended."),
+    addressable: z
+        .boolean()
+        .default(false)
+        .describe(
+            "Only sessions agent_session_send_message can reach: the ones this person started, without the calling one."
+        )
 });
 
 const listSessionsTool: McpTool<z.infer<typeof listInput>> = {
@@ -36,13 +43,18 @@ const listSessionsTool: McpTool<z.infer<typeof listInput>> = {
     scope: "agents.read",
     readOnly: true,
     async run(input, caller) {
-        const rows = await sessions.listSessions(caller.userId, { live: input.live });
+        const listed = await sessions.listSessions(caller.userId, {
+            live: input.live,
+            ...(input.addressable ? { mine: true } : {})
+        });
+        const self = caller.sessionId;
+        const rows = input.addressable ? listed.filter((row) => row.id !== self) : listed;
         if (rows.length === 0) return { text: "No sessions.", structured: { sessions: [] } };
         return {
             text: rows
                 .map(
                     (row) =>
-                        `${row.id}  ${row.title}  [${core.AGENT_SESSION_STATE_LABELS[row.state]}]  ${row.repoFullName}`
+                        `${row.id}  ${row.title}  [${core.AGENT_SESSION_STATE_LABELS[row.state]}]  ${row.repoFullName}${row.id === self ? "  (this session)" : ""}`
                 )
                 .join("\n"),
             structured: {
@@ -52,7 +64,8 @@ const listSessionsTool: McpTool<z.infer<typeof listInput>> = {
                     state: row.state,
                     repo: row.repoFullName,
                     branch: row.branch,
-                    doing: row.detail
+                    doing: row.detail,
+                    self: row.id === self
                 }))
             }
         };
@@ -127,23 +140,12 @@ const promptSessionTool: McpTool<z.infer<typeof promptInput>> = {
         const sender = caller.sessionId
             ? await sessions.getSession(caller.sessionId, caller.userId)
             : null;
-        const text = sender ? fromSession(sender, input.text) : input.text;
+        const text = sender ? messageFromSession(sender, input.text) : input.text;
         await sessions.addSessionMessage(session.id, "user", text, caller.userId);
         await runtime.promptSession(session.id, text);
         return { text: "Sent." };
     }
 };
-
-/**
- * A message one agent sends another, as the receiving agent reads it.
- *
- * Says who sent it and how to answer, because the receiver has no other way to
- * know the prompt came from an agent rather than from its person, or where a
- * reply should go: an answer is just another `agent_session_prompt`, back.
- */
-export function fromSession(sender: { id: string; title: string }, text: string): string {
-    return `[Message from the agent session "${sender.title}" (${sender.id}). To reply, call agent_session_prompt with sessionId ${sender.id}.]\n\n${text}`;
-}
 
 const startInput = z.object({
     repo: z

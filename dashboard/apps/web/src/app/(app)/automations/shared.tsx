@@ -8,7 +8,7 @@
 import * as core from "@polaris/core";
 import { appStepView } from "./app-step-words";
 import { APP_ICONS } from "@/lib/apps/bundled-apps";
-import { Badge, Button, Skeleton } from "@polaris/ui";
+import { Badge, Button, Skeleton, createDepartures } from "@polaris/ui";
 import {
     Bell,
     Bot,
@@ -505,3 +505,6 @@ export function when(iso: string | null, locale: string): string {
         ? new Date(iso).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" })
         : "";
 }
+
+/** Automations deleted from the editor, which has already gone back to a list. */
+export const automationDepartures = createDepartures();

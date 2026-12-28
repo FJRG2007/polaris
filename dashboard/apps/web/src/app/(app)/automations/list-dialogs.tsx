@@ -19,7 +19,8 @@ import {
     DialogTitle,
     Input,
     isDirty,
-    useToast
+    useToast,
+    useOptimisticRemove
 } from "@polaris/ui";
 
 export function FoldersDialog({
@@ -40,6 +41,7 @@ export function FoldersDialog({
     const [editing, setEditing] = useState<{ id: string; value: string } | null>(null);
     const [deleting, setDeleting] = useState<FolderRow | null>(null);
     const [pending, start] = useTransition();
+    const removal = useOptimisticRemove(folders, (folder) => folder.id);
     const fresh = core.automationFolderNameSchema.safeParse(name);
     const taken = (value: string, except?: string) =>
         folders.some(
@@ -115,11 +117,11 @@ export function FoldersDialog({
                 ) : atLimit ? (
                     <p className="text-xs text-muted-foreground">{t("folders.atLimit")}</p>
                 ) : null}
-                {folders.length === 0 ? (
+                {removal.items.length === 0 ? (
                     <p className="text-sm text-muted-foreground">{t("folders.empty")}</p>
                 ) : (
                     <ul className="max-h-80 divide-y divide-border overflow-y-auto overscroll-contain rounded-lg border border-border">
-                        {folders.map((folder) => (
+                        {removal.items.map((folder) => (
                             <li key={folder.id} className="flex min-w-0 items-center gap-2 p-2">
                                 {editing?.id === folder.id ? (
                                     <Input
@@ -198,24 +200,18 @@ export function FoldersDialog({
                         requireTyping={false}
                         description={t("folders.deleteHint")}
                         confirmLabel={t("folders.delete")}
-                        pending={pending}
-                        onConfirm={() =>
-                            start(async () => {
-                                const folder = deleting;
-                                const answer = await deleteFolderAction(folder.id).catch(
-                                    () => null
-                                );
-                                setDeleting(null);
-                                if (!answer?.ok)
-                                    return void toast.show({
-                                        title: answer?.error ?? t("errors.generic")
-                                    });
-                                onChange(
-                                    folders.filter((entry) => entry.id !== folder.id),
-                                    folder.id
-                                );
-                            })
-                        }
+                        onConfirm={() => {
+                            const folder = deleting;
+                            setDeleting(null);
+                            void removal.remove(folder.id, () => deleteFolderAction(folder.id), {
+                                failure: t("errors.generic"),
+                                onRemoved: () =>
+                                    onChange(
+                                        folders.filter((entry) => entry.id !== folder.id),
+                                        folder.id
+                                    )
+                            });
+                        }}
                     />
                 ) : null}
             </DialogContent>

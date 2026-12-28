@@ -547,7 +547,10 @@ export function mideaAir(status: protocol.A1Status): kinds.AirSettings | null {
         options: {},
         readings: {
             humidity: percent(status.currentHumidity),
-            temperature: temperature(status.currentTemperature)
+            temperature: temperature(status.currentTemperature),
+            // How full the tank is, as the unit reports it (midea-local's
+            // `tank`, 0-100); it counts as full at `waterLevelSet`.
+            tank: percent(status.tank)
         },
         filters: [],
         tankFull: status.tankFull,

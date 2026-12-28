@@ -26,7 +26,8 @@ import {
     DialogTitle,
     Input,
     Skeleton,
-    Switch
+    Switch,
+    useOptimisticRemove
 } from "@polaris/ui";
 import { useOptimisticToggle } from "@polaris/ui";
 
@@ -48,6 +49,8 @@ export function DeployHooksCard({ applicationId }: { applicationId: string }) {
     const [open, setOpen] = useState<Open>(null);
     const [error, setError] = useState<string | null>(null);
     const [pending, startTransition] = useTransition();
+    const removal = useOptimisticRemove(hooks ?? [], (hook) => hook.id);
+    const otherRemoval = useOptimisticRemove(others, (hook) => hook.id);
     // This Polaris's own address, so a copied URL never carries the tab's host.
     const urlFor = (id: string) => `${baseUrl.replace(/\/+$/, "")}/api/hooks/in/${id}`;
 
@@ -74,7 +77,8 @@ export function DeployHooksCard({ applicationId }: { applicationId: string }) {
         );
     }
 
-    const atLimit = hooks !== null && max > 0 && hooks.length + others.length >= max;
+    const atLimit =
+        hooks !== null && max > 0 && removal.items.length + otherRemoval.items.length >= max;
     const addRefusal = !mayCreate
         ? t("deployHooks.errors.forbidden")
         : atLimit
@@ -120,11 +124,11 @@ export function DeployHooksCard({ applicationId }: { applicationId: string }) {
                     <Skeleton className="h-10 w-full" />
                     <Skeleton className="h-10 w-full" />
                 </div>
-            ) : hooks.length === 0 ? (
+            ) : removal.items.length === 0 ? (
                 <p className="text-sm text-muted-foreground">{t("deployHooks.empty")}</p>
             ) : (
                 <ul className="divide-y divide-border rounded-md border border-border">
-                    {hooks.map((hook) => (
+                    {removal.items.map((hook) => (
                         <li
                             key={hook.id}
                             className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
@@ -164,14 +168,14 @@ export function DeployHooksCard({ applicationId }: { applicationId: string }) {
                     ))}
                 </ul>
             )}
-            {others.length > 0 ? (
+            {otherRemoval.items.length > 0 ? (
                 <div className="flex flex-col gap-1">
                     <p className="text-xs font-medium">{t("deployHooks.others")}</p>
                     <p className="text-xs text-muted-foreground">
                         {t("deployHooks.othersHint", { max })}
                     </p>
                     <ul className="divide-y divide-border rounded-md border border-border">
-                        {others.map((hook) => (
+                        {otherRemoval.items.map((hook) => (
                             <li
                                 key={hook.id}
                                 className="flex items-center justify-between gap-2 px-3 py-2"
@@ -246,22 +250,22 @@ export function DeployHooksCard({ applicationId }: { applicationId: string }) {
                     kind="webhook"
                     question={t("deployHooks.removeQuestion", { name: open.hook.name })}
                     confirmLabel={t("deployHooks.removeConfirm")}
-                    pending={pending}
                     error={error}
-                    onConfirm={() =>
-                        startTransition(async () => {
-                            const result = await actions.deleteDeployHookAction(open.hook.id);
-                            if (result.error) return setError(result.error);
-                            setHooks(
-                                (current) =>
-                                    current?.filter((entry) => entry.id !== open.hook.id) ?? null
-                            );
-                            setOthers((current) =>
-                                current.filter((entry) => entry.id !== open.hook.id)
-                            );
-                            close();
-                        })
-                    }
+                    onConfirm={() => {
+                        const id = open.hook.id;
+                        const list = others.some((entry) => entry.id === id)
+                            ? otherRemoval
+                            : removal;
+                        close();
+                        void list.remove(id, () => actions.deleteDeployHookAction(id), {
+                            onRemoved: () => {
+                                setHooks(
+                                    (current) => current?.filter((entry) => entry.id !== id) ?? null
+                                );
+                                setOthers((current) => current.filter((entry) => entry.id !== id));
+                            }
+                        });
+                    }}
                 />
             ) : null}
         </SettingsCard>

@@ -17,7 +17,7 @@ import Image from "next/image";
 import * as actions from "./actions";
 import { useState } from "react";
 import { runAction } from "@/lib/run-action";
-import { Button, Input } from "@polaris/ui";
+import { Button, Input, useOptimisticRemove } from "@polaris/ui";
 import { DropZone } from "@/components/drop-zone";
 import { CopyButton } from "@/components/copy-button";
 import { asFiles } from "@/components/file-picker/as-files";
@@ -64,6 +64,7 @@ export function AttachmentSection({
     onError: (message: string) => void;
 }) {
     const t = useTranslations("tasksDetail");
+    const removal = useOptimisticRemove(attachments, (file) => file.id);
     const tFiles = useTranslations("components");
     const [busy, setBusy] = useState(false);
     const [picking, setPicking] = useState(false);
@@ -170,13 +171,16 @@ export function AttachmentSection({
                                     type="button"
                                     aria-label={t("files.removeNamed", { name: file.name })}
                                     title={t("files.remove")}
-                                    onClick={async () => {
-                                        await runAction(
+                                    onClick={() =>
+                                        void removal.remove(
+                                            file.id,
                                             () => actions.deleteAttachmentAction(taskId, file.id),
-                                            onError
-                                        );
-                                        onChanged();
-                                    }}
+                                            {
+                                                onRefused: onError,
+                                                onRemoved: () => onChanged()
+                                            }
+                                        )
+                                    }
                                     className="tap-target absolute end-1 top-1 rounded bg-background/80 p-1 text-muted-foreground transition-opacity md:opacity-0 hover:text-danger md:group-hover:opacity-100"
                                 >
                                     <X className="size-3.5" />
@@ -208,13 +212,16 @@ export function AttachmentSection({
                                     type="button"
                                     aria-label={t("files.removeNamed", { name: file.name })}
                                     title={t("files.remove")}
-                                    onClick={async () => {
-                                        await runAction(
+                                    onClick={() =>
+                                        void removal.remove(
+                                            file.id,
                                             () => actions.deleteAttachmentAction(taskId, file.id),
-                                            onError
-                                        );
-                                        onChanged();
-                                    }}
+                                            {
+                                                onRefused: onError,
+                                                onRemoved: () => onChanged()
+                                            }
+                                        )
+                                    }
                                     className="tap-target rounded p-1 text-muted-foreground transition-opacity md:opacity-0 hover:text-danger md:group-hover:opacity-100"
                                 >
                                     <Trash2 className="size-3.5" />
@@ -250,6 +257,7 @@ export function CommitSection({
     onError: (message: string) => void;
 }) {
     const t = useTranslations("tasksDetail");
+    const removal = useOptimisticRemove(links, (commit) => commit.id);
     const [value, setValue] = useState("");
     const [busy, setBusy] = useState(false);
 
@@ -306,13 +314,16 @@ export function CommitSection({
                                     type="button"
                                     aria-label={t("commits.unlinkNamed", { sha: commit.shortSha })}
                                     title={t("commits.unlink")}
-                                    onClick={async () => {
-                                        await runAction(
+                                    onClick={() =>
+                                        void removal.remove(
+                                            commit.id,
                                             () => actions.unlinkCommitAction(taskId, commit.id),
-                                            onError
-                                        );
-                                        onChanged();
-                                    }}
+                                            {
+                                                onRefused: onError,
+                                                onRemoved: () => onChanged()
+                                            }
+                                        )
+                                    }
                                     className="tap-target rounded p-1 text-muted-foreground transition-opacity md:opacity-0 hover:text-danger md:group-hover:opacity-100"
                                 >
                                     <X className="size-3.5" />

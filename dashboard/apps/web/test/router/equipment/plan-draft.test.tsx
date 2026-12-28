@@ -51,7 +51,6 @@ vi.mock("@/app/(app)/router/access-actions", () => ({
     readNetworkAccessAction: vi.fn(() => new Promise(() => undefined)),
     listGrantsAction: vi.fn(() => new Promise(() => undefined))
 }));
-vi.mock("@/app/(app)/router/equipment/portal-dialog", () => ({ PortalDialog: () => null }));
 vi.mock("@/lib/use-password-safety", () => ({ usePasswordBreached: () => false }));
 vi.mock("next/link", () => ({
     default: ({ children, href, ...rest }: { children: React.ReactNode; href: string }) => (

@@ -966,6 +966,7 @@ export function ValuePicker({
     field,
     label,
     allowAny,
+    except,
     disabled
 }: {
     device: DeviceView | undefined;
@@ -976,6 +977,9 @@ export function ValuePicker({
     field: string;
     label: string;
     allowAny?: boolean;
+    /** A word this field must not offer: the other end of a change, since a
+     *  change from a state to the same state never happens. */
+    except?: string;
     disabled?: boolean;
 }) {
     const t = usePlacesT();
@@ -1004,6 +1008,10 @@ export function ValuePicker({
     const open = attribute === "reading" || reported.isProperty(attribute);
     if (value && !offered.includes(value) && open && offered.length > 0)
         offered.push(value);
+    if (except) {
+        const left = offered.filter((word) => word.toLowerCase() !== except.toLowerCase());
+        offered.splice(0, offered.length, ...left);
+    }
 
     if (open && offered.length === 0) {
         return (

@@ -184,9 +184,10 @@ describe("hook file rendering, per tool", () => {
         for (const signal of core.HOOK_SIGNALS) {
             const event = core.HOOK_SIGNAL_EVENTS[signal];
             const read = normalizeHookEvent({ hook_event_name: event });
-            // Neither says anything a session's timeline shows: one is
-            // Antigravity's per-invocation tick, the other only clears a block.
-            if (signal === "pre-invocation" || signal === "permission-resolved") expect(read).toBeNull();
+            // None says anything a session's timeline shows: one is
+            // Antigravity's per-invocation tick, one only clears a block, and one
+            // carries an answer (`session-hook-reply.ts`).
+            if (["pre-invocation", "permission-resolved", "agent-response"].includes(signal)) expect(read).toBeNull();
             else expect(read, signal).not.toBeNull();
         }
         expect(normalizeHookEvent({ hook_event_name: "PostToolUseFailure", tool_name: "Bash" })).toEqual(

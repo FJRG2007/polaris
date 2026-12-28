@@ -10,6 +10,7 @@
  * already exist.
  */
 
+import { taskDepartures } from "./departures";
 import * as actions from "./actions";
 import * as core from "@polaris/core";
 import { useMemo, useRef, useState } from "react";
@@ -37,7 +38,16 @@ import {
     Trash2,
     X
 } from "lucide-react";
-import { Button, Card, CardBody, Checkbox, cn, ConfirmDeleteDialog, Input } from "@polaris/ui";
+import {
+    Button,
+    Card,
+    CardBody,
+    Checkbox,
+    cn,
+    ConfirmDeleteDialog,
+    Input,
+    useOptimisticRemove
+} from "@polaris/ui";
 
 /**
  * A row that can be picked up and put down somewhere else in its own list.
@@ -205,6 +215,8 @@ export function SubtaskSection({
 }) {
     const canEdit = context.canEdit;
     const t = useTranslations("tasksDetail");
+    const removal = useOptimisticRemove(subtasks, (task) => task.id);
+    const leaving = taskDepartures.useLeaving();
     const tt = useTranslations("tasks");
     const [dragging, setDragging] = useState<string | null>(null);
     const [deleting, setDeleting] = useState<TaskRow | null>(null);
@@ -213,8 +225,11 @@ export function SubtaskSection({
     // the click rather than on the reload. Cleared when fresh rows arrive.
     const [pending, setPending] = useState<Record<string, TaskOverlay>>({});
     const rows = useMemo(
-        () => subtasks.map((task) => ({ ...task, ...pending[task.id] })),
-        [subtasks, pending]
+        () =>
+            removal.items
+                .filter((task) => !leaving.has(task.id))
+                .map((task) => ({ ...task, ...pending[task.id] })),
+        [removal.items, pending, leaving]
     );
 
     const progress = core.rollupProgress(rows.map((task) => ({ statusType: task.statusType })));
@@ -409,16 +424,15 @@ export function SubtaskSection({
                 })}
                 description={tt("deleteTask.description")}
                 confirmLabel={tt("deleteTask.title")}
-                onConfirm={async () => {
+                onConfirm={() => {
                     if (!deleting) return;
+                    const id = deleting.id;
                     onError("");
-                    const result = await runAction(
-                        () => actions.deleteTaskAction(deleting.id),
-                        onError
-                    );
-                    if (result?.error) onError(result.error);
                     setDeleting(null);
-                    reload();
+                    void removal.remove(id, () => actions.deleteTaskAction(id), {
+                        onRemoved: () => reload(),
+                        onRefused: onError
+                    });
                 }}
             />
         </section>
@@ -769,17 +783,18 @@ export function ChecklistSection({
                                                             name: checklist.name
                                                         })}
                                                         title={t("subwork.removeChecklist")}
-                                                        onClick={async () => {
-                                                            await runAction(
+                                                        onClick={() =>
+                                                            void apply(
+                                                                shown.filter(
+                                                                    (one) => one.id !== checklist.id
+                                                                ),
                                                                 () =>
                                                                     actions.deleteChecklistAction(
                                                                         taskId,
                                                                         checklist.id
-                                                                    ),
-                                                                onError
-                                                            );
-                                                            onChanged();
-                                                        }}
+                                                                    )
+                                                            )
+                                                        }
                                                         className="rounded p-2.5 text-muted-foreground md:p-1 transition-colors hover:bg-muted hover:text-danger"
                                                     >
                                                         <Trash2 className="size-3.5" />
@@ -902,17 +917,22 @@ export function ChecklistSection({
                                                                 name: item.name
                                                             })}
                                                             title={t("subwork.removeStep")}
-                                                            onClick={async () => {
-                                                                await runAction(
+                                                            onClick={() =>
+                                                                void apply(
+                                                                    shown.map((one) => ({
+                                                                        ...one,
+                                                                        items: one.items.filter(
+                                                                            (step) =>
+                                                                                step.id !== item.id
+                                                                        )
+                                                                    })),
                                                                     () =>
                                                                         actions.deleteChecklistItemAction(
                                                                             taskId,
                                                                             item.id
-                                                                        ),
-                                                                    onError
-                                                                );
-                                                                onChanged();
-                                                            }}
+                                                                        )
+                                                                )
+                                                            }
                                                             className="rounded p-2.5 text-muted-foreground md:p-1 transition-colors hover:bg-muted hover:text-danger"
                                                         >
                                                             <X className="size-3.5" />
@@ -1065,13 +1085,12 @@ export function DependencySection({
                                 type="button"
                                 aria-label={t("subwork.unlinkNamed", { name: edge.name })}
                                 title={t("subwork.removeLink")}
-                                onClick={async () => {
-                                    await runAction(
-                                        () => actions.removeDependencyAction(taskId, edge.id),
-                                        onError
-                                    );
-                                    onChanged();
-                                }}
+                                onClick={() =>
+                                    void apply(
+                                        shown.filter((one) => one.id !== edge.id),
+                                        () => actions.removeDependencyAction(taskId, edge.id)
+                                    )
+                                }
                                 className="rounded p-2.5 text-muted-foreground md:p-1 transition-colors hover:bg-muted hover:text-danger"
                             >
                                 <X className="size-3.5" />

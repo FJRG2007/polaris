@@ -16,6 +16,8 @@ import { mayEditShelf, mayReadShelf, type Shelf } from "./runner";
 export interface AutomationTableRow extends AutomationRow {
     /** The node types of the draft's triggers, each once. */
     readonly triggers: readonly string[];
+    /** The apps it belongs to; absent on a list cached before. */
+    readonly apps?: readonly string[];
     /** Who made it; null when that account is gone. */
     readonly owner: string | null;
 }
@@ -98,6 +100,15 @@ export function filterWhere(query: core.AutomationPageQuery): Prisma.AutomationW
     if (query.result === "never") where.push({ lastRunAt: null });
     if (query.folder === "none") where.push({ folderId: null });
     else if (query.folder !== "all") where.push({ folderId: query.folder });
+    if (query.app)
+        where.push({
+            OR: [
+                { origin: query.app },
+                ...core.appNodesOf([query.app]).map((node) => ({
+                    draft: { path: ["nodes"], array_contains: [{ type: node.type }] }
+                }))
+            ]
+        });
     if (query.tag) where.push({ tags: { has: query.tag } });
     if (query.trigger)
         where.push({ draft: { path: ["nodes"], array_contains: [{ type: query.trigger }] } });
@@ -129,6 +140,18 @@ export async function visibleWhere(
         where: { AND: [scope, origin] },
         canEdit: granted ? false : await mayEditShelf(actor, shelf)
     };
+}
+
+/** The app that made it and the apps whose nodes its draft uses. */
+function appsOf(origin: string | null | undefined, draft: unknown): string[] {
+    const nodes = (draft as { nodes?: unknown } | null)?.nodes;
+    const used = (Array.isArray(nodes) ? nodes : []).flatMap((node) => {
+        const type = (node as { type?: unknown } | null)?.type;
+        if (typeof type !== "string" || !type.includes(".")) return [];
+        const app = type.slice(0, type.indexOf("."));
+        return app === "core" ? [] : [app];
+    });
+    return [...new Set([...(origin ? [origin] : []), ...used])];
 }
 
 function triggersOf(draft: unknown): string[] {
@@ -236,6 +259,7 @@ export async function automationPage(
             origin: row.origin ?? null,
             originRef: row.originRef ?? null,
             triggers: triggersOf(row.draft),
+            apps: appsOf(row.origin, row.draft),
             owner: row.createdById ? (names.get(row.createdById) ?? null) : null,
             ...(own(row) ? {} : { shared: true }),
             runnable:
@@ -257,7 +281,7 @@ export async function automationFacets(
         where: visible.where,
         // A shelf holds at most this many; shared ones ride within it.
         take: core.AUTOMATION_LIMITS.perShelf,
-        select: { tags: true, origin: true, folderId: true }
+        select: { tags: true, origin: true, folderId: true, draft: true }
     });
     const folderCounts: Record<string, number> = {};
     for (const row of rows)
@@ -268,7 +292,7 @@ export async function automationFacets(
         canRun: !actor.scoped && (await mayEditShelf(actor, shelf, "run")),
         canManage: !actor.scoped && (await mayEditShelf(actor, shelf, "manage")),
         tags: [...new Set(rows.flatMap((row) => row.tags ?? []))].sort(),
-        origins: [...new Set(rows.flatMap((row) => (row.origin ? [row.origin] : [])))],
+        origins: [...new Set(rows.flatMap((row) => appsOf(row.origin, row.draft)))],
         folderCounts
     };
 }

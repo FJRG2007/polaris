@@ -3,6 +3,7 @@
 /** The captive portal setting of a network, inside the network dialog. Off by default. */
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import * as ui from "@polaris/ui";
 import { Ticket } from "lucide-react";
 import { Field } from "../router-field";
@@ -29,7 +30,8 @@ const SESSIONS = [60, 240, 720, 1440, 4320, 10080, 43200];
 export interface PortalCodes {
     /** The router already has this network's portal, so codes can be made. */
     readonly applied: boolean;
-    readonly onOpen: () => void;
+    /** The page of the portal's codes. */
+    readonly href: string;
     /** Applies the network, which is what brings the portal to the router. */
     readonly onApply: () => void;
 }
@@ -102,9 +104,11 @@ export function PortalFields({
                     {takesVouchers(value) && codes ? (
                         <div className="flex min-w-0 flex-col justify-end gap-1 pb-1">
                             {codes.applied ? (
-                                <ui.Button type="button" variant="secondary" size="sm" onClick={codes.onOpen}>
-                                    <Ticket aria-hidden />
-                                    {t("portal.makeCodes")}
+                                <ui.Button type="button" variant="secondary" size="sm" asChild>
+                                    <Link href={codes.href}>
+                                        <Ticket aria-hidden />
+                                        {t("portal.makeCodes")}
+                                    </Link>
                                 </ui.Button>
                             ) : (
                                 <>

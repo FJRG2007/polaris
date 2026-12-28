@@ -19,7 +19,15 @@ import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import type { ServiceCronRunView, ServiceCronView } from "@/lib/deploy/service-cron";
-import { Button, ConfirmDeleteDialog, Input, Switch, cn, isDirty } from "@polaris/ui";
+import {
+    Button,
+    ConfirmDeleteDialog,
+    Input,
+    Switch,
+    cn,
+    isDirty,
+    useOptimisticRemove
+} from "@polaris/ui";
 import { CodeEditor } from "@/components/json-view";
 import { ChevronRight, Clock, Loader2, Pencil, Play, Plus, Trash2 } from "lucide-react";
 import {
@@ -129,6 +137,7 @@ export function CronPanel({ applicationId }: { applicationId: string }) {
     const [draft, setDraft] = useState<Draft | null>(null);
     const [openRuns, setOpenRuns] = useState<string | null>(null);
     const [deleting, setDeleting] = useState<ServiceCronView | null>(null);
+    const removal = useOptimisticRemove(crons ?? [], (cron) => cron.id);
     const [pending, startTransition] = useTransition();
 
     function reload() {
@@ -204,7 +213,7 @@ export function CronPanel({ applicationId }: { applicationId: string }) {
 
             {crons === null ? (
                 <RowSkeletons count={2} className="rounded-md border border-border" />
-            ) : crons.length === 0 ? (
+            ) : removal.items.length === 0 ? (
                 !draft && (
                     <p className="rounded-md border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
                         {t("cron.empty")}
@@ -212,7 +221,7 @@ export function CronPanel({ applicationId }: { applicationId: string }) {
                 )
             ) : (
                 <ul className="flex flex-col gap-2">
-                    {crons.map((cron) => (
+                    {removal.items.map((cron) => (
                         <li key={cron.id} className="rounded-lg border border-border">
                             <div className="flex flex-wrap items-center gap-3 p-3">
                                 <button
@@ -315,16 +324,15 @@ export function CronPanel({ applicationId }: { applicationId: string }) {
                     strong: (chunks) => <strong key="name">{chunks}</strong>
                 })}
                 description={t("cron.deleteDescription")}
-                pending={pending}
                 onConfirm={() => {
                     const target = deleting;
                     if (!target) return;
-                    startTransition(async () => {
-                        const result = await deleteServiceCronAction(applicationId, target.id);
-                        setError(result.error ?? null);
-                        setDeleting(null);
-                        reload();
-                    });
+                    setDeleting(null);
+                    void removal.remove(
+                        target.id,
+                        () => deleteServiceCronAction(applicationId, target.id),
+                        { onRemoved: reload }
+                    );
                 }}
             />
         </div>

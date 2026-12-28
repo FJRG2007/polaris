@@ -302,4 +302,59 @@ describe("hook event -> activity, the tools written from AGENT_HOOK_WRITERS", ()
         expect(at("prime-agent", "UserPromptSubmit")).toBe("active");
         expect(at("mimo-code", "PermissionRequest")).toBe("blocked");
     });
+
+    async function events(cli: string, act: (plugin: Record<string, any>) => Promise<void>) {
+        const { state } = scratch();
+        const read = recorder(state);
+        const previous = process.env.POLARIS_STATE_DIR;
+        process.env.POLARIS_STATE_DIR = state;
+        try {
+            await act(await drive(core.hookFileAnswers(cli)[0]!.text!, state));
+            return read();
+        } finally {
+            process.env.POLARIS_STATE_DIR = previous;
+        }
+    }
+
+    it.each(["opencode", "kilocode", "mimo-code"])("%s: the turn's answer goes with its end", async (cli) => {
+        const seen = await events(cli, async (plugin) => {
+            const hooks = plugin.PolarisActivity ? await plugin.PolarisActivity({}) : plugin.default;
+            const send = (type: string, properties: unknown) => hooks.event({ event: { type, properties } });
+            const say = (messageID: string, id: string, text: string, extra = {}) =>
+                send("message.part.updated", { part: { id, messageID, type: "text", text, ...extra } });
+            await send("session.created", { info: { id: "s1" } });
+            await send("message.updated", { info: { id: "m1", sessionID: "s1", role: "user" } });
+            await say("m1", "p1", "Reply hola");
+            await send("message.updated", { info: { id: "a1", sessionID: "s1", role: "assistant" } });
+            await say("a1", "p2", "ho");
+            await say("a1", "p2", "hola");
+            await say("a1", "p3", "hidden", { synthetic: true });
+            await send("session.status", { sessionID: "s1", status: { type: "idle" } });
+            await send("session.status", { sessionID: "s1", status: { type: "idle" } });
+        });
+        const stops = seen.filter((one) => one.event === "Stop");
+        expect(stops.map((one) => one.payload.last_assistant_message)).toEqual(["hola", ""]);
+    });
+
+    it.each(["pi", "omp", "prime-agent", "amp"])("%s: the answer is the last assistant text, bounded", async (cli) => {
+        const long = "x".repeat(core.HOOK_REPLY_MAX_CHARS + 50);
+        const messages = [
+            { role: "user", content: [{ type: "text", text: "go" }] },
+            { role: "assistant", content: [{ type: "thinking", thinking: "no" }, { type: "text", text: long }] }
+        ];
+        const seen = await events(cli, async (plugin) => {
+            const handlers: Record<string, (...args: any[]) => unknown> = {};
+            const api = {
+                on: (name: string, handler: (...args: any[]) => unknown) => (handlers[name] = handler),
+                activeThread: { current: { id: "t1" } }
+            };
+            plugin.default(api);
+            if (cli !== "amp") return void (await handlers.agent_end!({ messages }, {}));
+            const thread = { id: "t1", state: { subscribe: () => ({ unsubscribe() {} }), get: () => "" } };
+            await handlers["agent.start"]!({ thread: { id: "t1" }, message: "go" }, { thread });
+            await handlers["agent.end"]!({ thread: { id: "t1" }, messages });
+        });
+        const stop = seen.find((one) => one.event === "Stop")!;
+        expect(stop.payload.last_assistant_message).toBe("x".repeat(core.HOOK_REPLY_MAX_CHARS));
+    });
 });

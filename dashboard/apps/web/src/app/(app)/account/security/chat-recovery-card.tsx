@@ -46,7 +46,7 @@ export function ChatRecoveryCard({ username }: { username: string }) {
     const qrRef = useRef<HTMLDivElement>(null);
     const inputId = useId();
 
-    const load = useCallback(async () => setStatus(await kit.kitStatus()), []);
+    const load = useCallback(async () => setStatus(await kit.kitStatus({ setUp: true })), []);
     useEffect(() => {
         void load();
     }, [load]);
