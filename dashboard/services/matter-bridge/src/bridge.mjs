@@ -67,14 +67,22 @@ const matter = spawn(
         stdio: "inherit"
     }
 );
+let stopping = false;
 matter.on("exit", (code) => {
+    if (stopping) process.exit(0);
     console.error(`The Matter server stopped (${code}); stopping with it`);
     process.exit(1);
 });
+// The Matter server holds a lock on its storage until it has shut down. Leaving
+// before it has would leave that lock behind, and the next start refuses the
+// storage as "locked by another process" once, so it is given time to close.
 for (const signal of ["SIGTERM", "SIGINT"]) {
     process.on(signal, () => {
+        if (stopping) return;
+        stopping = true;
+        if (matter.exitCode !== null || matter.signalCode !== null) process.exit(0);
         matter.kill("SIGTERM");
-        process.exit(0);
+        setTimeout(() => process.exit(0), 8_000).unref();
     });
 }
 
@@ -403,12 +411,32 @@ if (!HOST_NETWORK) {
     http.listen(PORT, "0.0.0.0", () => console.log(`Matter bridge listening on ${PORT}`));
 } else {
     const open = new Map();
+    const listening = new Set();
+    let told = "";
+    // One line for the whole set, written when it changes: a host with many
+    // container networks would otherwise fill the log with one line each.
+    const tell = () => {
+        const now = [...listening].sort().join(", ");
+        if (now === told) return;
+        told = now;
+        console.log(`Matter bridge listening on port ${PORT} at ${listening.size} addresses: ${now}`);
+    };
+    let pending = null;
+    const tellSoon = () => {
+        if (pending) return;
+        pending = setTimeout(() => {
+            pending = null;
+            tell();
+        }, 200);
+    };
     const reconcile = () => {
         const wanted = privateAddresses();
         for (const [address, listener] of open) {
             if (wanted.has(address)) continue;
             listener.close();
             open.delete(address);
+            listening.delete(address);
+            tellSoon();
         }
         for (const address of wanted) {
             if (open.has(address)) continue;
@@ -419,7 +447,10 @@ if (!HOST_NETWORK) {
                 console.error(`Matter bridge cannot listen on ${address}:${PORT} (${error.code ?? error.message})`);
                 open.delete(address);
             });
-            listener.listen(PORT, address, () => console.log(`Matter bridge listening on ${address}:${PORT}`));
+            listener.listen(PORT, address, () => {
+                listening.add(address);
+                tellSoon();
+            });
             open.set(address, listener);
         }
     };
