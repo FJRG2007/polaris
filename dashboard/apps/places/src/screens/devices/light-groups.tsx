@@ -31,7 +31,6 @@ import { LightControls } from "./light-controls";
 import { hostUi } from "@polaris/app-host/client";
 import { LightGroupDialog, lightGroupDepartures } from "./light-group-dialog";
 import {
-    isLight,
     readGroup,
     type GroupAction,
     type LightGroupView

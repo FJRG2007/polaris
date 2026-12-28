@@ -2,8 +2,9 @@
 
 /**
  * The card grid with only the rows near the screen drawn, so a place with tens
- * of thousands of devices scrolls like one with ten. The page itself scrolls;
- * the rows are laid out the way the grid they replace places its cards.
+ * of thousands of devices scrolls like one with ten. The shell's content box
+ * scrolls; the rows are laid out the way the grid they replace places its
+ * cards.
  */
 
 import { cn } from "@polaris/ui";
@@ -100,22 +101,12 @@ export function VirtualCardGrid<T extends GridCard>({
         scrollMargin: placed?.margin ?? 0,
         initialRect: { width: 1024, height: 800 },
         overscan: 4,
-        // The document scrolls the window, not its own element.
+        // With no scrolling ancestor (outside the shell) the screen's height
+        // says how many rows to draw.
         ...(placed?.scroller === document.documentElement
             ? {
-                  observeElementRect: (_, report) => {
-                      const read = () =>
-                          report({ width: window.innerWidth, height: window.innerHeight });
-                      read();
-                      window.addEventListener("resize", read);
-                      return () => window.removeEventListener("resize", read);
-                  },
-                  observeElementOffset: (_, report) => {
-                      const read = () => report(window.scrollY, false);
-                      read();
-                      window.addEventListener("scroll", read, { passive: true });
-                      return () => window.removeEventListener("scroll", read);
-                  }
+                  observeElementRect: (_, report) =>
+                      report({ width: window.innerWidth, height: window.innerHeight })
               }
             : {})
     });

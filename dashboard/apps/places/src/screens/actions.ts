@@ -2079,7 +2079,6 @@ export async function syncDevicesAction(options: { probe?: boolean } = {}): Prom
     if (over) return { error: over };
     const result = await guard(async () => {
         const outcome = await devices.syncDevices(install.id, { probe: options.probe === true });
-        const { current } = await currentPlace(install.id);
         return {
             outcome,
             connected: await deviceAccounts.listAccounts(install.id)
@@ -2310,7 +2309,6 @@ export async function connectDeviceAccountAction(input: unknown): Promise<{
             fields
         });
         await devices.syncDevices(install.id);
-        const { current } = await currentPlace(install.id);
         return {
             connected: await deviceAccounts.listAccounts(install.id)
         };
@@ -2354,7 +2352,6 @@ export async function reconnectDeviceAccountAction(
             fields
         });
         await devices.syncDevices(install.id);
-        const { current } = await currentPlace(install.id);
         return {
             connected: await deviceAccounts.listAccounts(install.id)
         };
@@ -2480,7 +2477,6 @@ export async function pollDevicePairingAction(input: unknown): Promise<{
             };
         }
         await devices.syncDevices(install.id);
-        const { current } = await currentPlace(install.id);
         return {
             connected: await deviceAccounts.listAccounts(install.id),
             unsupported: [...(answer.unsupported ?? [])],
@@ -2550,7 +2546,6 @@ export async function finishDevicePairingAction(): Promise<{
     if (over) return { error: over };
     const result = await guard(async () => {
         await devices.syncDevices(install.id);
-        const { current } = await currentPlace(install.id);
         return {
             connected: await deviceAccounts.listAccounts(install.id)
         };
@@ -2598,7 +2593,6 @@ export async function disconnectDeviceAccountAction(accountId: string): Promise<
     if (over) return { error: over };
     const result = await guard(async () => {
         await deviceAccounts.disconnectAccount(install.id, String(accountId));
-        const { current } = await currentPlace(install.id);
         return {
             connected: await deviceAccounts.listAccounts(install.id)
         };
