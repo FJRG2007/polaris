@@ -5,7 +5,13 @@
 import Link from "next/link";
 import { useArcadeT } from "../i18n";
 import { call, type Failure } from "./api";
+import { useGameAudio } from "../kit/audio";
+import { KitStyles } from "../kit/styles";
+import { ACCENTS } from "../kit/palette";
+import { PartyCover } from "../party-covers";
 import { RemoteMatch } from "./remote-match";
+import { GameStage, pressSound } from "../kit/stage";
+import { SoundControls } from "../kit/sound-controls";
 import { QuizLibrary } from "./quiz-library";
 import type { Level } from "../../lib/party/ai";
 import { useGameInput } from "./use-game-input";
@@ -53,6 +59,8 @@ export function PartyHub({
     const [inside, setInside] = useState(false);
     const game = GAME_IDS[kind];
     const hasTv = useHasTv();
+    // The menu has its own tune; a match brings its own with its stage
+    useGameAudio(remote || local ? null : "lobby");
 
     const address = useCallback(
         (code: string | null) =>
@@ -122,38 +130,62 @@ export function PartyHub({
         kind === "quiz" ? ["screen", "online", "local"] : ["screen", "online", "local", "computer"];
 
     return (
-        <div ref={root} className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-6">
+        <div
+            ref={root}
+            onClickCapture={playing ? undefined : pressSound}
+            className="kit-root mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-6"
+        >
+            <KitStyles />
             {confirmNode}
-            <div className="flex min-w-0 flex-wrap items-center gap-3">
-                {playing ? (
-                    <Button variant="ghost" data-back onClick={() => void leave()}>
-                        <ArrowLeft className="h-4 w-4" aria-hidden />
-                        {remote ? t("party.end") : t("party.back")}
-                    </Button>
-                ) : (
-                    !inside && (
-                        <Button asChild variant="ghost">
-                            <Link href="/games" data-back>
-                                <ArrowLeft className="h-4 w-4" aria-hidden />
-                                {t("party.allGames")}
-                            </Link>
+            {playing ? (
+                <GameStage
+                    title={t(`games.${game}.name`)}
+                    accent={ACCENTS[kind]}
+                    mood={kind === "quiz" ? "quiz" : kind === "sea" ? "sea" : "board"}
+                    exit={
+                        <Button variant="ghost" size="sm" data-back onClick={() => void leave()}>
+                            <ArrowLeft className="h-4 w-4" aria-hidden />
+                            {remote ? t("party.end") : t("party.back")}
                         </Button>
-                    )
-                )}
-                <h1 className="min-w-0 flex-[1_1_12rem] truncate text-xl font-semibold">
-                    {t(`games.${game}.name`)}
-                </h1>
-                {!playing && !inside && (
-                    <Button asChild variant="outline">
-                        <Link href="/play">{t("party.joinWithCode")}</Link>
-                    </Button>
-                )}
-            </div>
-            <p role="alert" className="text-sm text-danger">
-                {error && t(`party.errors.${error}`)}
-            </p>
-            {remote && <RemoteMatch code={remote.code} token={remote.token} />}
-            {local && <LocalMatch {...local} />}
+                    }
+                >
+                    <p role="alert" className="text-center text-sm text-danger">
+                        {error && t(`party.errors.${error}`)}
+                    </p>
+                    {remote && <RemoteMatch code={remote.code} token={remote.token} />}
+                    {local && <LocalMatch {...local} />}
+                </GameStage>
+            ) : (
+                <>
+                    <div className="flex min-w-0 flex-wrap items-center gap-3">
+                        {!inside && (
+                            <Button asChild variant="ghost">
+                                <Link href="/games" data-back>
+                                    <ArrowLeft className="h-4 w-4" aria-hidden />
+                                    {t("party.allGames")}
+                                </Link>
+                            </Button>
+                        )}
+                        <h1 className="min-w-0 flex-[1_1_12rem] truncate text-2xl font-bold">
+                            {t(`games.${game}.name`)}
+                        </h1>
+                        <SoundControls />
+                        {!inside && (
+                            <Button asChild variant="outline">
+                                <Link href="/play">{t("party.joinWithCode")}</Link>
+                            </Button>
+                        )}
+                    </div>
+                    {!inside && (
+                        <div className="kit-pop mx-auto w-full max-w-md overflow-hidden rounded-2xl shadow-lg">
+                            <PartyCover party={kind} />
+                        </div>
+                    )}
+                    <p role="alert" className="text-sm text-danger">
+                        {error && t(`party.errors.${error}`)}
+                    </p>
+                </>
+            )}
             {!playing && (
                 <>
                     {together ? (
@@ -185,10 +217,19 @@ export function PartyHub({
                                 const Icon = ICONS[mode];
                                 const shared = mode === "screen" || mode === "online";
                                 return (
-                                    <li key={mode} className="min-w-0">
+                                    <li
+                                        key={mode}
+                                        className="kit-rise kit-lift min-w-0 rounded-lg"
+                                        style={{ animationDelay: `${modes.indexOf(mode) * 70}ms` }}
+                                    >
                                         <Card className="h-full">
                                             <CardBody className="flex h-full min-w-0 flex-col items-start gap-3">
-                                                <Icon className="h-8 w-8" aria-hidden />
+                                                <span
+                                                    className="flex h-12 w-12 items-center justify-center rounded-xl text-white"
+                                                    style={{ background: ACCENTS[kind] }}
+                                                >
+                                                    <Icon className="h-7 w-7" aria-hidden />
+                                                </span>
                                                 <p className="font-medium">
                                                     {t(`party.modes.${mode}.title`)}
                                                 </p>
@@ -214,6 +255,7 @@ export function PartyHub({
                                                     />
                                                 )}
                                                 <Button
+                                                    size="lg"
                                                     disabled={shared && (!together || busy)}
                                                     onClick={() =>
                                                         mode === "local" || mode === "computer"

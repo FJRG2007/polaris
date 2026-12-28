@@ -10,9 +10,10 @@ import { useArcadeT } from "../i18n";
 import { Button } from "@polaris/ui";
 import * as ai from "../../lib/party/ai";
 import { MatchBoard } from "./match-view";
+import { useMatchSounds } from "../kit/match-sounds";
 import * as engine from "../../lib/party/engine";
 import { randomFleet, seaReport } from "../../lib/party/rules/sea";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Action, PartyKind, Quiz } from "../../lib/party/schema";
 
 /** How long the computer seems to think. */
@@ -128,17 +129,28 @@ export function LocalMatch(options: LocalOptions) {
         return () => clearTimeout(timer);
     }, [match.deadline]);
 
+    const actor = { host: true, playerId: player?.id ?? null };
+    // Once a question closes the screen belongs to the whole room
+    const viewer =
+        match.kind === "quiz" && match.phase !== "question" ? null : actor.playerId;
+    const view = useMemo(
+        () => engine.viewFor(match, { host: true, playerId: viewer }, Date.now()),
+        [match, viewer]
+    );
+    useMatchSounds(view, !computer);
+
     const quizTurn = match.kind === "quiz" && match.phase === "question" && match.deadline === null;
     if (player && (quizTurn || (hidden && holder !== due))) {
         const shot = lastShot(match);
         return (
-            <div className="flex flex-col items-center gap-4 py-12 text-center">
+            <div key={due} className="kit-rise m-auto flex flex-col items-center gap-4 py-8 text-center">
                 {shot && <p className="text-3xl font-bold capitalize">{t(`party.${shot}`)}</p>}
                 <p className="max-w-full break-words text-xl font-semibold" aria-live="polite">
                     {t("party.passTo", { name: player.name })}
                 </p>
                 <Button
                     size="lg"
+                    data-cursor
                     onClick={() => {
                         setHolder(due);
                         if (quizTurn) send({ type: "ready" });
@@ -150,15 +162,5 @@ export function LocalMatch(options: LocalOptions) {
         );
     }
 
-    const actor = { host: true, playerId: player?.id ?? null };
-    // Once a question closes the screen belongs to the whole room
-    const viewer =
-        match.kind === "quiz" && match.phase !== "question" ? { ...actor, playerId: null } : actor;
-    return (
-        <MatchBoard
-            view={engine.viewFor(match, viewer, Date.now())}
-            send={send}
-            shared={!computer}
-        />
-    );
+    return <MatchBoard view={view} send={send} shared={!computer} />;
 }
