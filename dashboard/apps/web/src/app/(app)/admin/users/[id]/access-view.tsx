@@ -320,7 +320,12 @@ function ResourcesCard({
                 grant.id,
                 () =>
                     removeUserGrantAction(userId, grant.id, `${grant.kind}:${grant.resourceId}`),
-                { keep: true, onRefused: setError, onRemoved: () => onChanged() }
+                {
+                    keep: true,
+                    failure: t("usersDetail.accessView.resources.noAnswer"),
+                    onRefused: setError,
+                    onRemoved: () => onChanged()
+                }
             );
         } catch (cause) {
             console.error(cause);
