@@ -370,6 +370,7 @@ const frameSchema = z.discriminatedUnion("kind", [
         admission: z.string()
     }),
     z.object({ kind: z.literal("roster"), joined: rosterSync.joinedSchema.optional() }),
+    z.object({ kind: z.literal("present"), present: z.array(rosterSync.joinedSchema) }),
     z.object({ kind: z.literal("ended") }),
     // Somebody typed something into the room's chat. Carried on the connection
     // the room already holds rather than on one of its own: a second stream per
@@ -2499,6 +2500,11 @@ export function useSfuCall(
                     if (frame.data.admission === "admitted") {
                         void callRequests.claimCall(inCall, callDeviceId()).catch(() => undefined);
                     }
+                    return;
+                }
+                if (frame.data.kind === "present") {
+                    const { present } = frame.data;
+                    setMeeting((current) => present.reduce(rosterSync.withJoined, current));
                     return;
                 }
                 if (frame.data.kind === "roster") {

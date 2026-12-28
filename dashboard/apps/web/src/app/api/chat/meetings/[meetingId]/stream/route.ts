@@ -26,6 +26,9 @@ export const dynamic = "force-dynamic";
 /** Idle keep-alive, under every proxy's patience. */
 const HEARTBEAT_MS = 20_000;
 
+/** The most seats named to a stream as it opens; the roster read has them all. */
+const PRESENT_LIMIT = 100;
+
 export async function GET(
     request: Request,
     { params }: { params: Promise<{ meetingId: string }> }
@@ -144,11 +147,29 @@ export async function GET(
                 });
             }
 
+            /**
+             * Who is already sitting here, for a stream that opened after they
+             * sat down and so never heard them join. Drawn from this, without
+             * waiting for the roster to be read.
+             */
+            async function sendPresent(): Promise<void> {
+                const present = await prisma.meetingParticipant
+                    .findMany({
+                        where: { meetingId, leftAt: null, admission: "admitted" },
+                        select: { id: true, userId: true, name: true },
+                        take: PRESENT_LIMIT
+                    })
+                    .catch(() => []);
+                if (present.length > 0) send({ kind: "present", present });
+            }
+
             // Gets the response on the wire so EventSource fires `open`, and
             // tells the browser which participant it is - the identity it is
             // about to be given a ticket under.
             write(":ok\n\n");
             send({ kind: "seated", participantId, admission: seat.admission });
+            // Only to somebody in the room, who may read the roster anyway.
+            if (admitted) void sendPresent();
             heartbeat = setInterval(() => write(":\n\n"), HEARTBEAT_MS);
         },
         cancel() {
