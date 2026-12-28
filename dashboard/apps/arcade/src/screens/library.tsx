@@ -63,10 +63,10 @@ export function GamesScreen({ together }: { together: boolean }) {
                         const Icon = game.icon;
                         const open = counts[game.id] ?? 0;
                         return (
-                            <li key={game.id} className="min-w-0">
-                                <Card className="overflow-hidden">
+                            <li key={game.id} className="flex min-w-0">
+                                <Card className="flex w-full flex-col overflow-hidden">
                                     <GameCover game={game} />
-                                    <CardBody className="flex min-w-0 flex-col gap-3">
+                                    <CardBody className="flex min-w-0 flex-1 flex-col gap-3">
                                         <div className="flex min-w-0 items-center gap-3">
                                             <Icon className="h-8 w-8 shrink-0" aria-hidden />
                                             <div className="min-w-0">
@@ -95,7 +95,7 @@ export function GamesScreen({ together }: { together: boolean }) {
                                         <p className="text-sm text-muted-foreground">
                                             {t(`games.${game.id}.summary` as never)}
                                         </p>
-                                        <div className="flex flex-wrap gap-2">
+                                        <div className="mt-auto flex flex-wrap gap-2">
                                             <Button asChild size="sm">
                                                 <Link href={`/games/${game.id}`}>
                                                     <Play className="h-4 w-4" aria-hidden />

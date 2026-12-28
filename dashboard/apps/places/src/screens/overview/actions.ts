@@ -20,6 +20,7 @@ import * as cameras from "../../lib/cameras";
 import { guard } from "../../lib/action-guard";
 import { onlyReachable } from "../../lib/sharing";
 import { seenBy } from "../../lib/reach-view";
+import { markLiveRefused } from "../../lib/limit";
 import * as automations from "../../lib/automations";
 import { managesHome, requireHomeShared } from "../../lib/access";
 import { currentPlace } from "../../lib/current-place";
@@ -89,9 +90,9 @@ export async function placeOverviewAction(
         return {
             placeId: current.id,
             devices: onlyReachable(deviceList, seenBy(reach, "devices")),
-            cameras: cameras.addressesFor(
-                onlyReachable(cameraList, seenBy(reach, "cameras")),
-                canManage
+            cameras: await markLiveRefused(
+                user.id,
+                cameras.addressesFor(onlyReachable(cameraList, seenBy(reach, "cameras")), canManage)
             ),
             automations:
                 automationList?.map((automation) => ({

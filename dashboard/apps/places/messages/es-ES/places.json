@@ -18,6 +18,7 @@
     "camera": {
         "batteryAsleep": "Dormida o fuera de alcance: ábrela para despertarla",
         "batteryOpenToWatch": "Con batería: ábrela para verla",
+        "liveRefused": "Tu acceso no incluye el directo",
         "notAnswering": "No responde",
         "notAnsweringSince": "No responde desde {since}",
         "open": "Abrir {name}",
