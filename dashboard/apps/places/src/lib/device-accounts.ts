@@ -24,6 +24,7 @@ import * as registry from "./device-connections";
 import * as handover from "./device-handover";
 import { accountName } from "./account-names";
 import { announceMoves, withAddresses } from "./driver-addresses";
+import { batched } from "./drivers/write-batch";
 import { legNetworkLookup } from "./integrations/lan-unit";
 import { decryptSecret, encryptSecret } from "@polaris/storage";
 import { NUKI_WEB, nukiWebDriver } from "./drivers/nuki-web";
@@ -92,7 +93,10 @@ const BUILT: Readonly<Record<string, DeviceDriver>> = {
 /** The drivers as everything here uses them: an address field may hold a MAC,
  *  which each call is handed as the IP it answers on now (`driver-addresses.ts`). */
 const DRIVERS: Readonly<Record<string, DeviceDriver>> = Object.fromEntries(
-    Object.entries(BUILT).map(([connection, driver]) => [connection, withAddresses(driver)])
+    Object.entries(BUILT).map(([connection, driver]) => [
+        connection,
+        batched(withAddresses(driver))
+    ])
 );
 
 export function driverFor(connection: string): DeviceDriver {

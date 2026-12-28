@@ -192,6 +192,7 @@ export function registerRuntimeApps(views: readonly RuntimeAppView[]): void {
                 ...(section.icon ? { icon: section.icon } : {}),
                 ...(section.group ? { group: section.group } : {}),
                 ...(section.permission ? { permission: section.permission } : {}),
+                ...(section.limitFeature ? { limitFeature: section.limitFeature } : {}),
                 keywords: section.keywords.map((keyword) => ({ "en-US": keyword })),
                 ...(section.hidden ? { hidden: true } : {})
             }))

@@ -108,6 +108,8 @@ const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
     ],
     ["The Matter bridge did not answer for this device", "refusals.matterBridgeNoDevice"],
     ["The Matter bridge did not answer", "refusals.matterBridgeNoAnswer"],
+    ["The device did not answer", "refusals.writeNoAnswer"],
+    ["Too many commands are waiting for that device", "refusals.writeQueueFull"],
     ["The device did not take that", "refusals.matterDeviceNoTake"],
     ["A Matter remote cannot be told to do that", "refusals.matterRemoteNoAct"],
     ["A Matter device cannot be told to do that", "refusals.matterDeviceNoAct"],

@@ -56,6 +56,7 @@ export function AppSidebar({
     appIds = [],
     held = [],
     installed: installedApps = [],
+    limited,
     isAdmin = false,
     sheet = false,
     sheetTitle = ""
@@ -72,6 +73,8 @@ export function AppSidebar({
     /** The marketplace apps installed, out of the ones any section requires.
      *  Resolved on the server for the same reason; absent means none. */
     installed?: string[];
+    /** The section limits this viewer's access limit rules out. */
+    limited?: string[];
     isAdmin?: boolean;
     /** Drawn as a phone screen of grouped rows (see the module's note). */
     sheet?: boolean;
@@ -141,7 +144,7 @@ export function AppSidebar({
         // the three: it advertises something, spends a navigation, and says no
         // somewhere nobody can act on it. A screen for an app nobody installed is
         // left out the same way.
-        if (!nav.sectionOffered(section, { isAdmin, held, installed: installedApps, desktop, phone })) return false;
+        if (!nav.sectionOffered(section, { isAdmin, held, installed: installedApps, limited, desktop, phone })) return false;
         // Outside an organization - and inside one before the answer arrives -
         // the baseline rail is the entries that ask for nothing.
         if (!org) return !section.permission;

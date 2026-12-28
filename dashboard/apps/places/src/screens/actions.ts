@@ -15,7 +15,7 @@
  * password or the relay's address.
  */
 
-import { listed, placesLimit, requireCameras } from "../lib/limit";
+import { listed, markLiveRefused, placesLimit, requireCameras } from "../lib/limit";
 import type { z } from "zod";
 import { z as zod } from "zod";
 import { dismissBanner } from "../lib/account-dismissals";
@@ -243,9 +243,12 @@ export async function listCamerasAction(): Promise<{
     const result = await guard(async () => {
         const { current } = await currentPlace(install.id);
         const list = await cameras.listCameras(install.id, current.id);
-        return cameras.addressesFor(
-            onlyReachable(list, seenBy(reach, "cameras")),
-            await managesHome(user, reach)
+        return markLiveRefused(
+            user.id,
+            cameras.addressesFor(
+                onlyReachable(list, seenBy(reach, "cameras")),
+                await managesHome(user, reach)
+            )
         );
     });
     return result.error ? { error: result.error } : { cameras: result.value };

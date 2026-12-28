@@ -40,12 +40,14 @@ export function LauncherSearch({
     isAdmin,
     appIds,
     held,
-    installed
+    installed,
+    limited
 }: {
     isAdmin: boolean;
     appIds: string[];
     held: string[];
     installed: string[];
+    limited: string[];
 }) {
     const host = useMemo<SearchHost>(() => {
         const bridge = typeof window === "undefined" ? undefined : window.polarisLauncher;
@@ -82,5 +84,5 @@ export function LauncherSearch({
             openLink: typeof openLink === "function" ? (url, browser) => openLink(url, browser).then((done) => done === true) : undefined
         };
     }, []);
-    return <CommandPalette host={host} isAdmin={isAdmin} appIds={appIds} held={held} installed={installed} />;
+    return <CommandPalette host={host} isAdmin={isAdmin} appIds={appIds} held={held} installed={installed} limited={limited} />;
 }

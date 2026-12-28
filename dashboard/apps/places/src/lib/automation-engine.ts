@@ -35,6 +35,8 @@
  */
 
 import * as auto from "./automation-kinds";
+import { goesTogether } from "./step-batch";
+import { inOrder } from "./drivers/write-batch";
 import type { NoticeDelivery } from "@polaris/core";
 import type { DeviceAction, DeviceCommand, IndicatorMode } from "./device-kinds";
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -382,6 +384,32 @@ function causedByDevices(cause: auto.RunCause): boolean {
         cause.kind === "threshold" ||
         cause.kind === "automation"
     );
+}
+
+type DeviceStep = Extract<auto.Step, { kind: "device" }>;
+type StepResult = { outcome: auto.StepOutcome; code?: string; said?: string };
+
+/** Whether a step can be sent along with its neighbors: what it does is known
+ *  without reading what the one before it left (`step-batch`). */
+function sendsTogether(step: auto.Step): step is DeviceStep {
+    if (step.kind !== "device" || auto.deviceTargets(step).length === 0) return false;
+    if (step.do === auto.BACKLIGHT_ON || step.do === auto.BACKLIGHT_OFF) return true;
+    if (step.do === auto.MIRROR || step.do === auto.TOGGLE) return false;
+    return goesTogether({ action: step.do, command: step.setting });
+}
+
+/** The device step at `from`, with those right after it that can go with it. */
+function stepsTogether(actions: readonly auto.Step[], from: number): DeviceStep[] {
+    const first = actions[from] as DeviceStep;
+    const together = [first];
+    if (!sendsTogether(first)) return together;
+    const key = (step: DeviceStep) => [...auto.deviceTargets(step)].sort().join();
+    for (let at = from + 1; at < actions.length; at += 1) {
+        const next = actions[at]!;
+        if (!sendsTogether(next) || key(next) !== key(first)) break;
+        together.push(next);
+    }
+    return together;
 }
 
 function iso(date: Date): string {
@@ -1482,18 +1510,31 @@ export function createEngine(ports: EnginePorts) {
             }
 
             if (step.kind === "device") {
-                const outcome = await deviceStep(automation, run, step);
-                if (outcome.outcome !== "ok") {
-                    log(outcome.outcome, { code: outcome.code, said: outcome.said });
+                // Steps in a row for the same devices are sent together, so a
+                // light told to switch, dim and color is told once.
+                const together = stepsTogether(definition.actions, index);
+                const results = await deviceSteps(automation, run, together);
+                let failed: auto.StepOutcome | null = null;
+                for (const [at, { outcome, code, said }] of results.entries()) {
+                    steps.push({
+                        stepId: together[at]!.id,
+                        kind: step.kind,
+                        outcome,
+                        ...(outcome === "ok" ? {} : { code, said }),
+                        at: iso(ports.now())
+                    });
+                    if (outcome !== "ok") failed ??= outcome;
+                }
+                if (failed) {
                     await finish(
                         run,
-                        outcome.outcome === "refused" ? "refused" : "failed",
+                        failed === "refused" ? "refused" : "failed",
                         steps,
                         "step"
                     );
                     return;
                 }
-                log("ok");
+                index += results.length - 1;
             }
 
             if (step.kind === "privacy") {
@@ -1606,6 +1647,37 @@ export function createEngine(ports: EnginePorts) {
         await finish(run, "succeeded", steps);
     }
 
+    /**
+     * One outcome per step. More than one step only for the same devices: each
+     * device is then told all of them at once, in order, and none of the devices
+     * waits for another.
+     */
+    async function deviceSteps(
+        automation: AutomationRecord,
+        run: RunRecord,
+        together: readonly DeviceStep[]
+    ): Promise<StepResult[]> {
+        const [first] = together;
+        if (together.length === 1) return [await deviceStep(automation, run, first!)];
+        if (!(await ports.mayOperate(automation.ownerId, "control", automation.placeId)))
+            return [{ outcome: "refused", code: "owner" }];
+        const perDevice = await Promise.all(
+            auto
+                .deviceTargets(first!)
+                .map((id) =>
+                    inOrder(together.map((step) => () => deviceAct(automation, run, step, id)))
+                )
+        );
+        return together.map((_, at) => {
+            const outcomes = perDevice.map((results): StepResult => {
+                const result = results[at]!;
+                if (result.status === "rejected") throw result.reason;
+                return result.value;
+            });
+            return outcomes.find((each) => each.outcome !== "ok") ?? { outcome: "ok" };
+        });
+    }
+
     /** Whether a wait step's devices are where it waits for them now; null when
      *  every one of them is gone. */
     async function waitReached(
@@ -1644,12 +1716,12 @@ export function createEngine(ports: EnginePorts) {
         const members = auto.deviceTargets(step);
         if (members.length === 0) return { outcome: "failed", code: "deviceGone" };
         if (step.do === auto.MIRROR) return mirrorStep(automation, run, step, members);
-        let first: { outcome: auto.StepOutcome; code?: string; said?: string } | null = null;
-        for (const deviceId of members) {
-            const outcome = await deviceAct(automation, run, step, deviceId);
-            if (outcome.outcome !== "ok" && !first) first = outcome;
-        }
-        return first ?? { outcome: "ok" };
+        // Together: a room should not light up one lamp at a time, and a device
+        // that is slow to answer holds up no other.
+        const outcomes = await Promise.all(
+            members.map((deviceId) => deviceAct(automation, run, step, deviceId))
+        );
+        return outcomes.find((outcome) => outcome.outcome !== "ok") ?? { outcome: "ok" };
     }
 
     /**

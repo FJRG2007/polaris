@@ -58,6 +58,19 @@ describe("an app's declared screens", () => {
         expect(APP_SECTIONS.bakery?.[0]?.keywords).toEqual(["hornear"]);
     });
 
+    it("keeps a section's access limit, and leaves out one naming another app's", () => {
+        deliver([
+            {
+                ...bakery,
+                sections: [
+                    { label: { "en-US": "Ovens" }, path: "/x/bakery/ovens", limitFeature: "bakery.view" },
+                    { label: { "en-US": "Till" }, path: "/x/bakery/till", limitFeature: "places.view" }
+                ]
+            }
+        ]);
+        expect(APP_SECTIONS.bakery?.map((section) => [section.href, section.limitFeature])).toEqual([["/x/bakery/ovens", "bakery.view"]]);
+    });
+
     it("lists them in search and the launcher, and they go with the app", () => {
         deliver([bakery]);
         const hrefs = navigationEntries(false, ["bakery"]).map((entry) => entry.href);

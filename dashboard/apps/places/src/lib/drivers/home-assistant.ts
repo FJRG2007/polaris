@@ -30,7 +30,14 @@ import {
 import { haClimateService, haClimateSettings } from "./home-assistant-climate";
 import { haLightData, haLightSettings } from "./home-assistant-light";
 import { haAirService, haAirSettings, haAirUnits, type HaAirUnit } from "./home-assistant-air";
-import { DriverError, type Credentials, type DeviceDriver, type DeviceSnapshot } from "./contract";
+import {
+    DriverError,
+    type Credentials,
+    type DeviceDriver,
+    type DeviceSnapshot,
+    type DeviceWrite
+} from "./contract";
+import { asOne, byGroup, positionsBy, sendSegments } from "./write-batch";
 
 export const HOME_ASSISTANT = "home-assistant";
 
@@ -203,6 +210,104 @@ function serviceFor(domain: string, action: string): string | null {
     return null;
 }
 
+interface HaCall {
+    readonly domain: string;
+    readonly service: string;
+    readonly data: Record<string, unknown>;
+    readonly entity: string;
+    readonly done: (result: PromiseSettledResult<void>) => void;
+}
+
+/** One request for calls that say the same thing to different entities. One it
+ *  will not take refuses the whole request, so those are then asked one by one
+ *  and only that one fails. */
+async function haMake(home: ha.HomeAssistant, calls: readonly HaCall[]): Promise<void> {
+    const { domain, service, data } = calls[0]!;
+    const send = (entity: string | string[]) => ha.callService(home, domain, service, entity, data);
+    const [together] = await asOne(1, () =>
+        send(calls.length > 1 ? calls.map((each) => each.entity) : calls[0]!.entity)
+    );
+    const alone =
+        calls.length > 1 &&
+        together!.status === "rejected" &&
+        !(together!.reason instanceof DriverError && together!.reason.kind === "unreachable");
+    await Promise.all(
+        calls.map(async (call) =>
+            call.done(alone ? (await asOne(1, () => send(call.entity)))[0]! : together!)
+        )
+    );
+}
+
+/** Calls asked for in the same turn, made once per thing said. */
+function haCalls(home: ha.HomeAssistant) {
+    let waiting: HaCall[] = [];
+    return (entity: string, service: string, data: Record<string, unknown>) =>
+        new Promise<void>((resolve, reject) => {
+            if (waiting.length === 0) {
+                setTimeout(() => {
+                    const taken = waiting;
+                    waiting = [];
+                    const same = positionsBy(taken, (each) =>
+                        JSON.stringify([each.domain, each.service, each.data])
+                    );
+                    for (const group of same)
+                        void haMake(
+                            home,
+                            group.map((index) => taken[index]!)
+                        );
+                }, 0);
+            }
+            const done = (result: PromiseSettledResult<void>) =>
+                result.status === "fulfilled" ? resolve() : reject(result.reason);
+            waiting.push({ domain: domainOf(entity), service, data, entity, done });
+        });
+}
+
+/** Lights and switches: each one's writes folded into its calls, and calls that
+ *  say the same thing made once for all of them. Everything else one at a time. */
+function haSend(
+    home: ha.HomeAssistant,
+    writes: readonly DeviceWrite[],
+    single: (write: DeviceWrite) => Promise<void>
+): Promise<PromiseSettledResult<void>[]> {
+    const call = haCalls(home);
+    return byGroup(
+        writes,
+        positionsBy(writes, (write) => write.device.externalId),
+        async (members) => {
+            const entity = members[0]!.device.externalId;
+            const domain = domainOf(entity);
+            if (domain !== "light" && domain !== "switch") {
+                const results: PromiseSettledResult<void>[] = [];
+                for (const write of members)
+                    results.push((await asOne(1, () => single(write)))[0]!);
+                return results;
+            }
+            return sendSegments(members, async (segment) => {
+                if (segment.off) return call(entity, "turn_off", {});
+                let data: Record<string, unknown> = {};
+                for (const write of segment.writes) {
+                    const light = domain === "light" ? lightCommandOf(write.command) : undefined;
+                    if (!light) {
+                        if (!serviceFor(domain, write.action))
+                            throw new HomeError("That device cannot be told to do that");
+                        continue;
+                    }
+                    const next = haLightData(light);
+                    const { hs_color, color_temp_kelvin, ...rest } = data;
+                    data = {
+                        ...rest,
+                        ...(hs_color && !next.color_temp_kelvin ? { hs_color } : {}),
+                        ...(color_temp_kelvin && !next.hs_color ? { color_temp_kelvin } : {}),
+                        ...next
+                    };
+                }
+                return call(entity, "turn_on", data);
+            });
+        }
+    );
+}
+
 export const homeAssistantDriver: DeviceDriver = {
     connection: HOME_ASSISTANT,
 
@@ -251,6 +356,14 @@ export const homeAssistantDriver: DeviceDriver = {
             (entityId) => changed([entityId]),
             signal
         );
+    },
+
+    batching: {
+        hub: true,
+        send: (credentials, writes) =>
+            haSend(homeOf(credentials), writes, (write) =>
+                homeAssistantDriver.act(credentials, write.device, write.action, write.command)
+            )
     },
 
     async act(credentials, device, action, command) {

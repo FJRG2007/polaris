@@ -24,7 +24,14 @@ import * as cloud from "../integrations/midea-cloud";
 import * as protocol from "../integrations/midea-protocol";
 import { forbiddenAddress } from "../integrations/lan-address";
 import { subnetTargets, unitAddressOf } from "../integrations/lan-unit";
-import { DriverError, type Credentials, type DeviceDriver, type DeviceSnapshot } from "./contract";
+import {
+    DriverError,
+    type Credentials,
+    type DeviceDriver,
+    type DeviceSnapshot,
+    type DeviceWrite
+} from "./contract";
+import { byGroup, positionsBy } from "./write-batch";
 
 export const MIDEA_LAN = "midea-lan";
 
@@ -579,20 +586,18 @@ export function mideaSnapshot(
 
 /** The set that does what was asked, built on the status just read: a set
  *  replaces the whole state, so everything else stays as the unit has it. */
-export function mideaCommand(
-    status: protocol.A1Status,
+/** What one write changes of a unit's settings. */
+function mideaChange(
     action: kinds.DeviceAction,
     command: kinds.DeviceCommand | undefined
-): protocol.A1Command {
-    const base = { ...protocol.commandFromStatus(status), promptTone: true };
-    if (action === "turn-on") return { ...base, power: true };
-    if (action === "turn-off") return { ...base, power: false };
+): Partial<protocol.A1Command> {
+    if (action === "turn-on") return { power: true };
+    if (action === "turn-off") return { power: false };
     const setting = kinds.airCommandOf(command);
     if (setting?.action === "set-mode" && setting.action === action) {
         if (!uniqueModes.includes(setting.mode as protocol.A1Mode))
             throw new DriverError("This dehumidifier has no such mode.", "refused");
         return {
-            ...base,
             power: true,
             modeCode: protocol.a1ModeCode(setting.mode as protocol.A1Mode)
         };
@@ -600,7 +605,7 @@ export function mideaCommand(
     if (setting?.action === "set-fan" && setting.action === action) {
         if (!uniqueSpeeds.includes(setting.speed as protocol.A1Speed))
             throw new DriverError("This dehumidifier has no such fan speed.", "refused");
-        return { ...base, fanCode: protocol.a1SpeedCode(setting.speed as protocol.A1Speed) };
+        return { fanCode: protocol.a1SpeedCode(setting.speed as protocol.A1Speed) };
     }
     if (setting?.action === "set-humidity" && setting.action === action) {
         if (setting.target < protocol.A1_MIN_HUMIDITY || setting.target > protocol.A1_MAX_HUMIDITY)
@@ -608,9 +613,85 @@ export function mideaCommand(
                 `A dehumidifier takes ${protocol.A1_MIN_HUMIDITY} to ${protocol.A1_MAX_HUMIDITY}% humidity.`,
                 "refused"
             );
-        return { ...base, targetHumidity: Math.round(setting.target) };
+        return { targetHumidity: Math.round(setting.target) };
     }
     throw new DriverError("A dehumidifier cannot do that.", "refused");
+}
+
+/** The full settings write for these changes, over what the unit reads now. */
+export function mideaCommand(
+    status: protocol.A1Status,
+    action: kinds.DeviceAction,
+    command: kinds.DeviceCommand | undefined
+): protocol.A1Command {
+    return {
+        ...protocol.commandFromStatus(status),
+        promptTone: true,
+        ...mideaChange(action, command)
+    };
+}
+
+/** Several writes over one read of the unit: the last value of each wins, and a
+ *  write it cannot take fails alone. */
+export function mideaBatch(
+    status: protocol.A1Status,
+    writes: readonly DeviceWrite[]
+): { command: protocol.A1Command; results: PromiseSettledResult<void>[] } {
+    let command: protocol.A1Command = { ...protocol.commandFromStatus(status), promptTone: true };
+    const results = writes.map((write): PromiseSettledResult<void> => {
+        try {
+            command = { ...command, ...mideaChange(write.action, write.command) };
+            return { status: "fulfilled", value: undefined };
+        } catch (reason) {
+            return { status: "rejected", reason };
+        }
+    });
+    return { command, results };
+}
+
+/** One unit's writes as one read and one settings write. */
+async function mideaSend(
+    credentials: Credentials,
+    externalId: string,
+    writes: readonly DeviceWrite[]
+): Promise<PromiseSettledResult<void>[]> {
+    const find = async (fresh: boolean) =>
+        (await dehumidifiers(credentials, fresh)).find(
+            (entry) => entry.appliance.id === externalId
+        );
+    let unit = await find(false);
+    if (!unit?.appliance.online) unit = await find(true);
+    if (!unit)
+        throw new DriverError(
+            "That dehumidifier is no longer on the MSmartHome account.",
+            "refused"
+        );
+    if (!unit.appliance.online) throw offline(unit.appliance.name);
+    let results: PromiseSettledResult<void>[] = [];
+    const send = () =>
+        withUnit(unit, async (session, address) => {
+            const status = await session.ask(protocol.a1Query(nextMessageId()), address);
+            const made = mideaBatch(status, writes);
+            results = made.results;
+            if (results.every((each) => each.status === "rejected")) return;
+            await session.ask(protocol.a1Set(made.command, nextMessageId()), address);
+        });
+    const wanted = [unit.appliance.id];
+    if (!addresses.has(unit.appliance.id)) await locateUnits(credentials, wanted);
+    try {
+        await send();
+    } catch (caught) {
+        // Moved since the last sync: scanned for once, and asked again where
+        // it answers now.
+        if (!(caught instanceof DriverError) || caught.kind !== "unreachable") throw caught;
+        const before = addresses.get(unit.appliance.id);
+        addresses.delete(unit.appliance.id);
+        await locateUnits(credentials, wanted);
+        const after = addresses.get(unit.appliance.id);
+        if (!after || after === before) throw caught;
+        await send();
+    }
+    return results;
 }
 
 // --- the driver -----------------------------------------------------------------------
@@ -663,41 +744,20 @@ export const mideaLanDriver: DeviceDriver = {
         return units.map((unit, index) => mideaSnapshot(unit.appliance, statuses[index] ?? null));
     },
 
-    async act(credentials, device, action, command) {
-        const find = async (fresh: boolean) =>
-            (await dehumidifiers(credentials, fresh)).find(
-                (entry) => entry.appliance.id === device.externalId
+    batching: {
+        async send(credentials, writes) {
+            return byGroup(
+                writes,
+                positionsBy(writes, (write) => write.device.externalId),
+                (members) => mideaSend(credentials, members[0]!.device.externalId, members)
             );
-        let unit = await find(false);
-        if (!unit?.appliance.online) unit = await find(true);
-        if (!unit)
-            throw new DriverError(
-                "That dehumidifier is no longer on the MSmartHome account.",
-                "refused"
-            );
-        if (!unit.appliance.online) throw offline(unit.appliance.name);
-        const send = () =>
-            withUnit(unit, async (session, address) => {
-                const status = await session.ask(protocol.a1Query(nextMessageId()), address);
-                await session.ask(
-                    protocol.a1Set(mideaCommand(status, action, command), nextMessageId()),
-                    address
-                );
-            });
-        const wanted = [unit.appliance.id];
-        if (!addresses.has(unit.appliance.id)) await locateUnits(credentials, wanted);
-        try {
-            await send();
-        } catch (caught) {
-            // Moved since the last sync: scanned for once, and asked again where
-            // it answers now.
-            if (!(caught instanceof DriverError) || caught.kind !== "unreachable") throw caught;
-            const before = addresses.get(unit.appliance.id);
-            addresses.delete(unit.appliance.id);
-            await locateUnits(credentials, wanted);
-            const after = addresses.get(unit.appliance.id);
-            if (!after || after === before) throw caught;
-            await send();
         }
+    },
+
+    async act(credentials, device, action, command) {
+        const [result] = await mideaSend(credentials, device.externalId, [
+            { device, action, command }
+        ]);
+        if (result!.status === "rejected") throw result!.reason;
     }
 };

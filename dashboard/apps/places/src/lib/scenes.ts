@@ -6,6 +6,7 @@
  * back. Server-only.
  */
 
+import { actInOrder } from "./step-batch";
 import { placesLimit } from "./limit";
 import { z } from "zod";
 import { prisma } from "@polaris/db";
@@ -289,8 +290,9 @@ export function createScenes(ports: ScenePorts) {
                     }
                     try {
                         // One device's steps in order: on before how bright.
-                        for (const step of plan.steps)
-                            await ports.act(installedAppId, was.id, step, source.name);
+                        await actInOrder(plan.steps, (step) =>
+                            ports.act(installedAppId, was.id, step, source.name)
+                        );
                     } catch (error) {
                         console.error("places: a scene could not put a device back:", error);
                         problems.push({ name: was.name, reason: "refused" });

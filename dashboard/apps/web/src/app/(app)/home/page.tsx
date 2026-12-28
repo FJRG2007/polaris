@@ -20,7 +20,12 @@ import { availableOverviewWidgets } from "@/lib/overview/catalog";
 import { availableAppWidgetKinds } from "@/lib/overview/app-widgets";
 import { EMPTY_CARDS_COOKIE, parseEmptyCardsCookie } from "@/lib/overview/empty-cards";
 import { getOverviewPreferences } from "@/lib/overview/prefs-service";
-import { heldSectionPermissions, installedSectionApps, reachableApps } from "@/lib/app-access";
+import {
+    deniedSectionLimits,
+    heldSectionPermissions,
+    installedSectionApps,
+    reachableApps
+} from "@/lib/app-access";
 
 export const dynamic = "force-dynamic";
 
@@ -28,12 +33,13 @@ export default async function OverviewPage() {
     const user = await requireUser();
     const access = accessFor(user);
     const features = await overviewFeatures(user.id);
-    const [preferences, available, apps, held, installed, appKinds, jar] = await Promise.all([
+    const [preferences, available, apps, held, installed, limited, appKinds, jar] = await Promise.all([
         getOverviewPreferences(user.id),
         availableOverviewWidgets({ ...access, features }),
         reachableApps(access),
         heldSectionPermissions(access),
         installedSectionApps(access),
+        deniedSectionLimits(access),
         // The cards the installed apps offer. Their names only: what each card
         // shows is read once the grid is on screen.
         availableAppWidgetKinds().catch(() => []),
@@ -54,7 +60,7 @@ export default async function OverviewPage() {
                     description: app.description,
                     href: app.href
                 }))}
-                gate={{ held, installed }}
+                gate={{ held, installed, limited }}
                 appKinds={appKinds}
                 knownEmpty={parseEmptyCardsCookie(jar.get(EMPTY_CARDS_COOKIE)?.value)}
             />

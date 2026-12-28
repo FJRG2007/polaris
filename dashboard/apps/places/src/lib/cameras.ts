@@ -38,6 +38,9 @@ const { dropGrantsFor } = host.accessGrants;
 /** A camera as a screen sees it. No credential, ever. */
 export interface CameraView {
     readonly id: string;
+    /** Set when the viewer's access limit keeps this camera's place out of live
+     *  view (`markLiveRefused`); absent for everybody else. */
+    readonly liveRefused?: true;
     readonly name: string;
     readonly placeId: string;
     readonly zone: string;
