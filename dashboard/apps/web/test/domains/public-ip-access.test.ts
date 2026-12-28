@@ -90,7 +90,7 @@ describe("the edge", () => {
     });
 
     it("stamps what it lets through, and redirects :80 to https", () => {
-        expect(open.get("middlewares")).toBe("polaris-public-ip");
+        expect(open.get("middlewares")).toBe("polaris-public-ip,polaris-retry");
         expect(labels("traefik.http.middlewares.polaris-public-ip.").get("headers.customrequestheaders.X-Polaris-Public-Ip")).toBe("1");
         expect(openHttp.get("middlewares")).toBe("polaris-redirect-https");
     });

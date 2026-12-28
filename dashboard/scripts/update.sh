@@ -224,19 +224,6 @@ roll_over() {
     # routed and not reached, after the old container that could reach it is gone.
     connect_networks "$(container_networks "$first")" "$new"
 
-    # Both containers are routed by the edge while they overlap, and the edge drops a
-    # router whose definition differs between them ("Router defined multiple times
-    # with different configurations") - which would 404 the dashboard for the whole
-    # rollover instead of serving it from either container. So when a release changes
-    # those labels, the previous container goes first and the gap is the price.
-    if [ "$(edge_labels "$first")" != "$(edge_labels "$new")" ]; then
-        log "this release changes how the edge routes the $label; retiring the previous container first"
-        for id in $old; do
-            retire "$id"
-        done
-        old=""
-    fi
-
     log "waiting for it to pass its healthcheck (up to ${READY_TIMEOUT}s)"
     if ! wait_ready "$new"; then
         err "the new $label did not become healthy; keeping the current one and rolling back"
@@ -246,6 +233,11 @@ roll_over() {
         return 1
     fi
 
+    # The edge leaves a starting container out, so up to here only the previous one
+    # was routed, whatever their labels say. From here both are, and the edge drops
+    # a router the two define differently ("Router defined multiple times with
+    # different configurations"): so the previous one goes at once, and never
+    # before the new one is ready, which was downtime for its whole boot.
     if [ -n "$(printf '%s' "$old" | tr -d ' ')" ]; then
         log "the new $label is serving; retiring the previous one"
         for id in $old; do
@@ -471,12 +463,6 @@ container_ref() {
 
 container_hash() {
     docker inspect --format '{{ index .Config.Labels "com.docker.compose.config-hash" }}' "$1" 2>/dev/null
-}
-
-# A container's edge-routing labels, as one sorted block to compare against another's.
-edge_labels() {
-    docker inspect --format '{{range $key, $value := .Config.Labels}}{{$key}}={{$value}}{{"\n"}}{{end}}' "$1" 2>/dev/null \
-        | grep '^traefik\.' | sort
 }
 
 # Take a container out of service.

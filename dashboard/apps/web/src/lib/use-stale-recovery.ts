@@ -18,7 +18,8 @@
  */
 
 import { useEffect, useState } from "react";
-import { fetchCurrentBuild, servedBuild } from "@/lib/new-build";
+import { runningSkewed } from "@/lib/hard-navigation-guard";
+import { fetchCurrentBuild, newBuildReady, servedBuild } from "@/lib/new-build";
 import { reloadWhenSafe } from "@/lib/reload-when-safe";
 import { claimStaleReload, decideStaleRecovery, staleBuildKind } from "@/lib/stale-build";
 
@@ -31,7 +32,11 @@ const RELOAD_LIMIT = 3;
 export function useStaleRecovery(
     error: { name?: string; message?: string } | null | undefined
 ): StaleRecovery {
-    const kind = staleBuildKind(error);
+    // A render that fails on a newer build's data is the update too: asked about
+    // like a missing chunk. Never a server render's failure (it has a digest).
+    const local = Boolean(error) && !(error as { digest?: string }).digest;
+    const kind =
+        staleBuildKind(error) ?? (local && (runningSkewed() || newBuildReady()) ? "chunk" : null);
     const [state, setState] = useState<StaleRecovery>(kind ? "checking" : "none");
 
     useEffect(() => {

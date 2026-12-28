@@ -120,6 +120,12 @@ services:
       # that would not connect, on exactly the addresses used from the sofa.
       # This one is the catch-all and belongs underneath all of them.
       - "traefik.http.routers.polaris-web.priority=10"
+      # For the second in which the container an update retired is still in the
+      # pool: a request it refused is sent to the other one. Traefik retries only
+      # what never reached a server, so a write is not sent twice.
+      - "traefik.http.routers.polaris-web.middlewares=polaris-retry"
+      - "traefik.http.middlewares.polaris-retry.retry.attempts=3"
+      - "traefik.http.middlewares.polaris-retry.retry.initialinterval=200ms"
       # The container exposes two services (dashboard + WS sidecar), so every
       # router must name its service explicitly - Traefik will not auto-link.
       - "traefik.http.routers.polaris-web.service=polaris-web"
@@ -139,7 +145,7 @@ services:
       - "traefik.http.routers.polaris-web-ip.tls=true"
       - "traefik.http.routers.polaris-web-ip.priority=10"
       - "traefik.http.routers.polaris-web-ip.service=polaris-web"
-      - "traefik.http.routers.polaris-web-ip.middlewares=polaris-lan-only"
+      - "traefik.http.routers.polaris-web-ip.middlewares=polaris-lan-only,polaris-retry"
       - "traefik.http.routers.polaris-web-ip-http.rule=HostRegexp(`^[0-9]{1,3}(\\.[0-9]{1,3}){3}$$`)"
       - "traefik.http.routers.polaris-web-ip-http.entrypoints=web"
       - "traefik.http.routers.polaris-web-ip-http.priority=10"
@@ -160,7 +166,7 @@ services:
       - "traefik.http.routers.polaris-web-ip-open.tls=true"
       - "traefik.http.routers.polaris-web-ip-open.priority=11"
       - "traefik.http.routers.polaris-web-ip-open.service=polaris-web"
-      - "traefik.http.routers.polaris-web-ip-open.middlewares=polaris-public-ip"
+      - "traefik.http.routers.polaris-web-ip-open.middlewares=polaris-public-ip,polaris-retry"
       - "traefik.http.routers.polaris-web-ip-open-http.rule=HostRegexp(`^[0-9]{1,3}(\\.[0-9]{1,3}){3}$$`) && (Path(`/oauth/setup`) || PathPrefix(`/_next/`) || HeaderRegexp(`Cookie`, `(^|;\\s*)polaris\\.ip_access=`))"
       - "traefik.http.routers.polaris-web-ip-open-http.entrypoints=web"
       - "traefik.http.routers.polaris-web-ip-open-http.priority=11"

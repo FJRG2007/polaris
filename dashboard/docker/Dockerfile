@@ -157,7 +157,13 @@ ARG POLARIS_BUILD_SKIP_TYPECHECK=""
 # (.github/actions/core-rs-bindings): `crates/` sits outside this context, so an
 # operator's own build has none, and its facades answer with TypeScript.
 ARG POLARIS_CORE_RS_REQUIRED=""
-RUN NODE_OPTIONS="$NODE_BUILD_OPTIONS" POLARIS_BUILD_COMPILE_CACHE=off POLARIS_CORE_RS_REQUIRED="$POLARIS_CORE_RS_REQUIRED" npm run build
+# Server action ids are a hash of this key, the file and the export. A key per
+# build (Next's default) renames every action on every release, and each open tab
+# then fails its next save. So the build uses a fixed one - public, which is why
+# the entrypoint replaces it with the deployment's own before anything is served
+# (apps/web/boot/action-key.mjs).
+RUN NEXT_SERVER_ACTIONS_ENCRYPTION_KEY="cG9sYXJpcy1zZXJ2ZXItYWN0aW9uLWlkcy12MS4uLi4=" \
+    NODE_OPTIONS="$NODE_BUILD_OPTIONS" POLARIS_BUILD_COMPILE_CACHE=off POLARIS_CORE_RS_REQUIRED="$POLARIS_CORE_RS_REQUIRED" npm run build
 
 # The Rust core's facades as the server loads them: the built package, its one
 # dependency, the Node binding for Linux and the check that proves it loads.
@@ -447,6 +453,7 @@ COPY --from=builder --chown=node:node /build/apps/web/public ./apps/web/public
 # The deploy terminal sidecar, bundled into a single self-contained CJS file in
 # the builder stage. server.js does not import it, so Next's output tracing omits
 # it; the bundle inlines every dependency, so no node_modules copy is needed.
+COPY --from=builder --chown=node:node /build/apps/web/boot ./apps/web/boot
 COPY --from=builder --chown=node:node /build/apps/web/ws-server.bundle.cjs ./apps/web/ws-server.bundle.cjs
 COPY --from=builder --chown=node:node /build/apps/web/desktop-gateway-service.bundle.cjs ./apps/web/desktop-gateway-service.bundle.cjs
 COPY --from=builder --chown=node:node /build/apps/web/backup-snapshot-worker.bundle.cjs ./apps/web/backup-snapshot-worker.bundle.cjs

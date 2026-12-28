@@ -11,6 +11,9 @@
  * replaces the page - which hangs up a call in progress, in every tab that
  * refreshed at that moment (BUG-0426).
  *
+ * A refresh of the screen somebody is looking at never loads the page, held or
+ * not (`quietly`); a tab out of sight with nothing unsaved takes the full load.
+ *
  * So while something holds the page (`safeToReload` refuses: a call, a
  * recording, unsaved work), a request for the screen the tab is already on - a
  * refresh, or a replace that only trims the query - that would have become a
@@ -26,6 +29,7 @@
  * the screen.
  */
 
+import { isIdle } from "@/lib/idle";
 import { isCallLive } from "@/lib/keep-call";
 import { safeToReload } from "@/lib/reload-safety";
 import { checkForNewBuild, fetchCurrentBuild } from "@/lib/new-build";
@@ -197,12 +201,95 @@ function keptAnswer(build: string, url: string): Response {
     return answer;
 }
 
-/** What the router gets for an in-place request made while the page is held. */
+let skewed = false;
+
+/** Whether this tab has drawn a newer build's data with its own code. A render
+ *  that fails after that is the update's doing (`use-stale-recovery`). */
+export function runningSkewed(): boolean {
+    return skewed;
+}
+
+/** `response` with its build id rewritten to this tab's, as it streams in. */
+function asOwnBuild(response: Response, theirs: string, own: string, url: string): Response {
+    const needle = `"b":"${theirs}"`;
+    const encoder = new TextEncoder();
+    // One character per byte, so an index in the text is an index in the bytes.
+    const latin = new TextDecoder("latin1");
+    let pending = new Uint8Array(0);
+    let done = false;
+    const body = response.body!.pipeThrough(
+        new TransformStream<Uint8Array, Uint8Array>({
+            transform(chunk, controller) {
+                if (done) return controller.enqueue(chunk);
+                const joined = new Uint8Array(pending.length + chunk.length);
+                joined.set(pending);
+                joined.set(chunk, pending.length);
+                const at = latin.decode(joined).indexOf(needle);
+                if (at === -1) {
+                    pending = joined;
+                    return;
+                }
+                done = true;
+                controller.enqueue(joined.slice(0, at));
+                controller.enqueue(encoder.encode(`"b":"${own}"`));
+                controller.enqueue(joined.slice(at + needle.length));
+            },
+            flush(controller) {
+                if (!done) controller.enqueue(pending);
+            }
+        })
+    );
+    const headers = new Headers(response.headers);
+    headers.delete("content-length");
+    const answer = new Response(body, { status: response.status, headers });
+    Object.defineProperty(answer, "url", { value: response.url || url });
+    Object.defineProperty(answer, "redirected", { value: response.redirected });
+    return answer;
+}
+
+/**
+ * A refresh of the screen somebody is looking at, with nothing holding the page.
+ * The update is not taken here: a full load is a reload nobody asked for. A
+ * request that got no dashboard keeps the screen, and a newer build's answer is
+ * drawn by the code already loaded, as Next itself does with a server action's.
+ */
+async function quietly(
+    sent: Promise<Response>,
+    url: string,
+    signal: AbortSignal | null | undefined
+): Promise<Response> {
+    const build = documentBuildId();
+    if (build === null) return sent;
+    let response: Response;
+    try {
+        response = await sent;
+    } catch (error) {
+        if (signal?.aborted) throw error;
+        void checkForNewBuild();
+        return keptAnswer(build, url);
+    }
+    if (response.status >= 502 && response.status <= 504) {
+        void checkForNewBuild();
+        return keptAnswer(build, url);
+    }
+    const type = response.headers.get("content-type") ?? "";
+    if (!response.ok || !response.body || !type.startsWith(FLIGHT_TYPE)) return response;
+    const theirs = await answerBuildId(response);
+    if (theirs === null || theirs === build) return response;
+    skewed = true;
+    void checkForNewBuild();
+    return asOwnBuild(response, theirs, build, url);
+}
+
+/** What the router gets for an in-place request. */
 async function settle(
     sent: Promise<Response>,
     url: string,
     signal: AbortSignal | null | undefined
 ): Promise<Response> {
+    // Out of sight with nothing to lose, the router's full load is how the
+    // update is picked up.
+    if (safeToReload()) return isIdle() ? sent : quietly(sent, url, signal);
     let response: Response;
     try {
         response = await sent;

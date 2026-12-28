@@ -49,7 +49,7 @@ describe("the bare-address router", () => {
     });
 
     it("carries the allow list on both entrypoints", () => {
-        expect(ipRouter.get("middlewares")).toBe("polaris-lan-only");
+        expect(ipRouter.get("middlewares")).toBe("polaris-lan-only,polaris-retry");
         expect(ipRouterHttp.get("middlewares")).toContain("polaris-lan-only");
         // :80 still redirects, or reaching the address by http would answer 403
         // where it used to answer a redirect somebody's browser follows.
@@ -64,7 +64,8 @@ describe("the bare-address router", () => {
     });
 
     it("leaves the named hosts open, which is what a domain is for", () => {
-        expect(named.has("middlewares")).toBe(false);
+        // The retry only; no allow list.
+        expect(named.get("middlewares")).toBe("polaris-retry");
         expect(namedHttp.get("middlewares")).toBe("polaris-redirect-https");
     });
 });

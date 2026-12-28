@@ -60,10 +60,24 @@ async function walk(root: string, found: string[]): Promise<void> {
     }
 }
 
+async function carriedOver(dir: string): Promise<string[]> {
+    try {
+        const list: unknown = JSON.parse(
+            await readFile(join(dir, ".next", "retained-static.json"), "utf8")
+        );
+        return Array.isArray(list) ? list.map((file) => `/_next/static/${String(file)}`) : [];
+    } catch {
+        return [];
+    }
+}
+
 /** Every file of code the server serves, under the path it is served at, hashed.
  *  The same walk as dashboard/scripts/integrity-manifest.mjs. */
 export async function servedFiles(dir: string): Promise<CheckedFile[]> {
     const files: CheckedFile[] = [];
+    // Earlier builds' files kept for tabs opened before an update
+    // (boot/retain-static.mjs) are not this build's to judge.
+    const carried = new Set(await carriedOver(dir));
     for (const [root, prefix] of [
         [join(dir, ".next", "static"), "/_next/static/"],
         [join(dir, "public"), "/"]
@@ -73,6 +87,7 @@ export async function servedFiles(dir: string): Promise<CheckedFile[]> {
         for (const full of found) {
             const path = prefix + relative(root, full).split(sep).join("/");
             if (!CODE_EXTENSIONS.some((extension) => path.endsWith(extension))) continue;
+            if (carried.has(path)) continue;
             const digest = `sha256-${createHash("sha256").update(await readFile(full)).digest("base64")}`;
             files.push({ path, digest });
         }
