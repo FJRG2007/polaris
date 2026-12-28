@@ -3208,5 +3208,16 @@
         "exitFullscreen": "Leave full screen",
         "seek": "Seek",
         "volume": "Volume"
+    },
+    "remoteHelpSend": {
+        "open": "Send to",
+        "title": "Send this code",
+        "body": "They get a message with a button. The code works for one person.",
+        "people": "People",
+        "send": "Send",
+        "sent": "{count, plural, one {Sent.} other {Sent to # people.}}",
+        "sentReadCode": "Sent. Read them the code: the chat is not end-to-end encrypted.",
+        "missed": "Not sent to {names}. Read them the code instead.",
+        "failed": "The code could not be sent. Try again."
     }
 }

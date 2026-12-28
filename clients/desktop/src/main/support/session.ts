@@ -61,6 +61,8 @@ export interface SupportInput {
 export interface SupportDeps {
     /** `guest` asks without this app's sign-in: another Polaris, or nobody signed in. */
     readonly api: (origin: string, guest: boolean) => SupportApi;
+    /** The other addresses the Polaris in use answers on, as learned from it. */
+    readonly addresses?: () => readonly string[];
     readonly input: SupportInput;
     readonly stream: (heard: (event: StreamEvent) => void) => SupportStream;
     readonly indicator: SupportIndicator;
@@ -167,11 +169,19 @@ export class SupportSession {
         });
     }
 
+    /** The dashboard page that sends the shown code to somebody, or null while none is. */
+    sendPath(): string | null {
+        const live = this.#live;
+        if (this.#phase !== "waiting" || !live || !this.#code || live.origin !== live.home) return null;
+        // The digits after `#`, which no server is sent.
+        return `/remote-desktops/help?send=${live.id}#${this.#code.replace(/\D/g, "")}`;
+    }
+
     /** Join with the code or link the helper gave, with or without an account. */
     async enter(typed: string): Promise<void> {
         if (this.active) return;
         const home = this.deps.server();
-        const input = readHelpInput(typed, home);
+        const input = readHelpInput(typed, home, this.deps.addresses?.() ?? []);
         if (!input) return this.#say("Type the nine digits your helper gave you, or paste their https link.");
         const origin = input.origin ?? home;
         if (!origin) return this.#say("Paste the whole link your helper sent, so Polaris knows where to connect.");

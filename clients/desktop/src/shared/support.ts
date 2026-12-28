@@ -97,7 +97,7 @@ const LINK = /^(?:polaris:\/\/help\/([^/\s]+)\/|(https?:\/\/[^/\s?#]+)\/h(?:\/|(
  * Polaris. A link for the Polaris in use keeps that address (and its scheme); any
  * other one must be reached over https.
  */
-export function readHelpInput(typed: string, origin: string | null): HelpInput | null {
+export function readHelpInput(typed: string, origin: string | null, same: readonly string[] = []): HelpInput | null {
     const text = typed.trim();
     if (text.length > 512) return null;
     const link = LINK.exec(text);
@@ -111,7 +111,9 @@ export function readHelpInput(typed: string, origin: string | null): HelpInput |
         const code = parseSupportCode(link[3]!);
         if (!code) return null;
         const invite = INVITE.exec(text)?.[1] ?? null;
-        if (origin && new URL(origin).host === named.host) return { kind: "code", code, origin, invite };
+        // A link on another address of the same Polaris is taken on the one in use,
+        // which is known to work here: the public one may not answer on this network.
+        if (origin && (new URL(origin).host === named.host || same.includes(named.origin))) return { kind: "code", code, origin, invite };
         if (named.protocol !== "https:" || named.username || named.password) return null;
         return { kind: "code", code, origin: named.origin, invite };
     }

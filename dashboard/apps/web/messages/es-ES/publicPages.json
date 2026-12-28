@@ -399,7 +399,8 @@
             "install": "Instala la app Polaris en este equipo. No hace falta cuenta.",
             "computerOnly": "Abre esta página en el equipo que necesita ayuda.",
             "open": "Abre la app con el código y pulsa Connect.",
-            "allow": "Pulsa Allow cuando Polaris pregunte. Stop corta al instante."
+            "allow": "Pulsa Allow cuando Polaris pregunte. Stop corta al instante.",
+            "offline": "¿Este equipo no tiene internet? Pide el instalador a quien te ayuda."
         },
         "download": {
             "windows": "Descargar para Windows",

@@ -99,6 +99,8 @@ import { GameInviteCard, GameServerAccessCard, GameServerCard } from "./game-ser
 import { gameInviteIn, gameServerIdIn } from "@/lib/chat/game-server-card";
 import { partyInviteIn } from "@/lib/chat/party-invite-card";
 import { PartyInviteCard } from "./party-invite-card";
+import { RemoteHelpCard } from "./remote-help-card";
+import { remoteHelpIn } from "@/lib/chat/remote-help-card";
 import { MessageInfoDialog } from "./message-info-dialog";
 import type { VoicePresence } from "@/lib/chat/meetings";
 import type { ChatMessageView, ChatQuoteView } from "@/lib/chat/messages";
@@ -869,7 +871,8 @@ function drawsTicks(message: ChatMessageView): boolean {
         !message.deleted &&
         !gameInviteIn(message.body) &&
         !gameServerIdIn(message.body) &&
-        !partyInviteIn(message.body)
+        !partyInviteIn(message.body) &&
+        !remoteHelpIn(message.body)
     );
 }
 
@@ -1189,6 +1192,8 @@ const Message = memo(function Message({
     const access = notice || message.deleted || invite ? null : gameServerIdIn(message.body);
     // An invite to a party game, from its host: the match's card.
     const party = notice || message.deleted ? null : partyInviteIn(message.body);
+    // A remote support code somebody sent: its card, with where it stands.
+    const help = notice || message.deleted ? null : remoteHelpIn(message.body);
     // A recap somebody shared: a card around the picture they sent.
     const recap = notice || message.deleted ? null : yearRecapIn(message.body);
     const captionBelow =
@@ -1196,6 +1201,7 @@ const Message = memo(function Message({
         !invite &&
         !access &&
         !party &&
+        !help &&
         !recap &&
         !message.deleted &&
         captionGoesBelow(captionPosition, message);
@@ -1854,6 +1860,8 @@ const Message = memo(function Message({
                             />
                         ) : access ? (
                             <GameServerAccessCard serverId={access} message={message} />
+                        ) : help ? (
+                            <RemoteHelpCard help={help} />
                         ) : party ? (
                             <PartyInviteCard code={party} />
                         ) : captionBelow || recap ? null : (

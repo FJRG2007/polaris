@@ -85,6 +85,15 @@ const PartyInviteButton = dynamic(
     { ssr: false }
 );
 
+/** "Send to" beside a remote support code. */
+const RemoteHelpSendButton = dynamic(
+    () =>
+        import("@/components/remote-help-send-button").then(
+            (module) => module.RemoteHelpSendButton
+        ),
+    { ssr: false }
+);
+
 /** The crop dialog every picture upload goes through: framing, resize, WebP. */
 const ImageCropDialog = dynamic(
     () => import("@/components/image-cropper").then((module) => module.ImageCropDialog),
@@ -401,6 +410,7 @@ export const clientHost = {
     },
     pagedPicker: { PagedPicker },
     partyInvite: { PartyInviteButton },
+    remoteHelp: { RemoteHelpSendButton },
     polar: { usePolarAllowed },
     qrCode: { QRCodeSVG },
     qrScan: { QrScanPanel },

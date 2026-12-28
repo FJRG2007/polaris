@@ -3208,5 +3208,16 @@
         "exitFullscreen": "Reducir",
         "seek": "Buscar",
         "volume": "Volumen"
+    },
+    "remoteHelpSend": {
+        "open": "Enviar a",
+        "title": "Enviar este código",
+        "body": "Recibe un mensaje con un botón. El código sirve para una persona.",
+        "people": "Personas",
+        "send": "Enviar",
+        "sent": "{count, plural, one {Enviado.} other {Enviado a # personas.}}",
+        "sentReadCode": "Enviado. Léele el código: el chat no está cifrado de extremo a extremo.",
+        "missed": "No se envió a {names}. Léele el código.",
+        "failed": "No se pudo enviar el código. Inténtalo de nuevo."
     }
 }

@@ -187,7 +187,10 @@ export const SUPPORT_CODE_LIMITS = Object.freeze({
 
 const RENDEZVOUS = new RegExp(`^\\d{${SUPPORT_CODE_LIMITS.rendezvousDigits}}$`);
 const SECRET = new RegExp(`^\\d{${SUPPORT_CODE_LIMITS.secretDigits}}$`);
-const CODE_DIGITS = SUPPORT_CODE_LIMITS.rendezvousDigits + SUPPORT_CODE_LIMITS.secretDigits;
+/** The whole code a person reads or types: nine digits, shown in threes. Installed apps generate it. */
+export const SUPPORT_CODE_DIGITS =
+    SUPPORT_CODE_LIMITS.rendezvousDigits + SUPPORT_CODE_LIMITS.secretDigits;
+export const SUPPORT_CODE_GROUP = 3;
 
 export const supportRendezvousSchema = z.string().regex(RENDEZVOUS);
 export const supportSecretSchema = z.string().regex(SECRET);
@@ -200,15 +203,15 @@ export interface SupportCode {
 /** `123 456 789`: three groups of three, the way it is read aloud. */
 export function formatSupportCode(code: SupportCode): string {
     const digits = `${code.rendezvous}${code.secret}`;
-    if (digits.length !== CODE_DIGITS || !/^\d+$/.test(digits))
+    if (digits.length !== SUPPORT_CODE_DIGITS || !/^\d+$/.test(digits))
         throw new RangeError("Not a support code");
-    return `${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6)}`;
+    return digits.match(new RegExp(`.{1,${SUPPORT_CODE_GROUP}}`, "g"))!.join(" ");
 }
 
 /** What somebody typed, with spaces and dashes forgiven; null when it is not nine digits. */
 export function parseSupportCode(typed: string): SupportCode | null {
     const digits = typed.replace(/[\s-]/g, "");
-    if (digits.length !== CODE_DIGITS || !/^\d+$/.test(digits)) return null;
+    if (digits.length !== SUPPORT_CODE_DIGITS || !/^\d+$/.test(digits)) return null;
     return {
         rendezvous: digits.slice(0, SUPPORT_CODE_LIMITS.rendezvousDigits),
         secret: digits.slice(SUPPORT_CODE_LIMITS.rendezvousDigits)

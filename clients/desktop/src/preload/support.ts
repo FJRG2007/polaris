@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld("polarisSupport", {
         ipcRenderer.on(SUPPORT_IPC.changed, (_event: IpcRendererEvent, view: HelpView) => listener(view));
     },
     offer: () => ipcRenderer.send(SUPPORT_IPC.offer),
+    sendCode: () => ipcRenderer.send(SUPPORT_IPC.send),
     enter: (text: string) => ipcRenderer.send(SUPPORT_IPC.enter, text),
     allow: (mode: "view" | "control") => ipcRenderer.send(SUPPORT_IPC.allow, mode),
     deny: () => ipcRenderer.send(SUPPORT_IPC.deny),

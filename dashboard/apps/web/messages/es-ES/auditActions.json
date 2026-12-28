@@ -849,6 +849,7 @@
     "remote-desktops.support.enabled": "Activó la asistencia remota",
     "remote-desktops.support.ended": "Finalizó una sesión de asistencia remota",
     "remote-desktops.support.redeem": "Usó un código de asistencia remota",
+    "remote-desktops.support.sent": "Envió un código de ayuda remota",
     "request.create": "Creó una solicitud de archivos",
     "request.delete": "Eliminó una solicitud de archivos",
     "request.reopen": "Reabrió una solicitud de archivos",

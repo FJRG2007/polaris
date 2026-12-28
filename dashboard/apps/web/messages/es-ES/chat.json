@@ -3516,5 +3516,25 @@
         "remove": "Quitar de la TV",
         "dropped": "{device} ha dejado de mostrar la llamada.",
         "failed": "No se pudo conectar con la TV. Inténtalo de nuevo."
+    },
+    "remoteHelpCard": {
+        "title": "Ayuda remota",
+        "label": "Código de ayuda",
+        "offer": "{name} quiere ayudarte.",
+        "ask": "{name} pide tu ayuda.",
+        "typeCode": "Pide que te lea los nueve dígitos.",
+        "getHelp": "Pedir ayuda",
+        "help": "Ayudar",
+        "state": {
+            "waiting": "Esperando",
+            "connected": "Conectado",
+            "used": "Usado",
+            "expired": "Caducado"
+        },
+        "errors": {
+            "invalid": "Elige al menos a una persona.",
+            "gone": "Este código ya se usó o caducó.",
+            "limited": "Demasiados mensajes. Espera un minuto."
+        }
     }
 }
