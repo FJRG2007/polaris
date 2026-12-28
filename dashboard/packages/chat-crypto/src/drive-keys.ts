@@ -26,6 +26,7 @@ import { XWing } from "@hpke/hybridkem-x-wing";
 import { openHybrid, sealHybrid } from "./hybrid-envelope";
 import { canonical, concat, owned, randomBytes } from "./bytes";
 import { accountHpkeKeyPair, accountSigningKeyPair } from "./account-key";
+import { signEd25519, verifyEd25519 } from "./ed25519";
 
 export const DRIVE_KEY_BYTES = 32;
 export const FOLDER_KEY_BYTES = 32;
@@ -306,7 +307,7 @@ const recordBytes = (purpose: DriveRecordPurpose, fields: ReadonlyArray<string |
 
 /** Sign a record a server could otherwise inject or swap: a folder, a version, a share, a key rotation. */
 export async function signDriveRecord(signingKey: CryptoKey, purpose: DriveRecordPurpose, fields: ReadonlyArray<string | number | Uint8Array>): Promise<Uint8Array> {
-    return new Uint8Array(await crypto.subtle.sign("Ed25519", signingKey, recordBytes(purpose, fields)));
+    return signEd25519(signingKey, recordBytes(purpose, fields));
 }
 
 /** Whether `signature` is the writer's over this record. Public values only. */
@@ -317,8 +318,7 @@ export async function verifyDriveRecord(
     fields: ReadonlyArray<string | number | Uint8Array>
 ): Promise<boolean> {
     try {
-        const key = await crypto.subtle.importKey("raw", owned(signPublicKey), "Ed25519", false, ["verify"]);
-        return await crypto.subtle.verify("Ed25519", key, owned(signature), recordBytes(purpose, fields));
+        return await verifyEd25519(signPublicKey, signature, recordBytes(purpose, fields));
     } catch {
         return false;
     }

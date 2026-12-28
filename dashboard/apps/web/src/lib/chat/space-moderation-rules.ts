@@ -11,6 +11,7 @@
  */
 
 import { z } from "zod";
+import { verifyEd25519 } from "@polaris/chat-crypto/ed25519";
 
 /** What a rule does when it matches. */
 export const MODERATION_ACTIONS = ["block", "warn", "blur", "report"] as const;
@@ -158,8 +159,7 @@ function fromBase64Url(text: string): Uint8Array {
 /** Whether `signature` is the account's over `payload`, under its raw Ed25519 key. */
 export async function verifyPolicySignature(signPublicKey: Uint8Array, payload: string, signature: string): Promise<boolean> {
     try {
-        const key = await crypto.subtle.importKey("raw", new Uint8Array(signPublicKey), { name: "Ed25519" }, false, ["verify"]);
-        return await crypto.subtle.verify({ name: "Ed25519" }, key, new Uint8Array(fromBase64Url(signature)), new Uint8Array(signedBytes(payload)));
+        return await verifyEd25519(new Uint8Array(signPublicKey), new Uint8Array(fromBase64Url(signature)), new Uint8Array(signedBytes(payload)));
     } catch {
         return false;
     }
