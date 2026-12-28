@@ -238,7 +238,7 @@ export function Bubbles({
     texts?: boolean;
 }) {
     return (
-        <div aria-hidden className="pointer-events-none fixed inset-0 z-30 overflow-hidden">
+        <div aria-hidden className="pointer-events-none fixed inset-x-0 bottom-0 top-16 z-30 overflow-hidden">
             {messages.map(
                 (message) =>
                     (texts || "reaction" in message) && (

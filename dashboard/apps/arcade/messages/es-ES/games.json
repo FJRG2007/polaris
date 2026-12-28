@@ -254,7 +254,7 @@
         "torpedoColumn": "Por la columna",
         "pingFound": "Sonar: ahí hay algo",
         "pingClear": "Sonar: agua despejada",
-        "pingMade": "Pulso de sonar",
+        "pingMade": "Sonar lanzado",
         "shipsLeft": "Barcos a flote: {count}",
         "clockTitle": "Tiempo por jugador",
         "clockOff": "Sin reloj",
@@ -274,7 +274,7 @@
             "laugh": "Risa",
             "wow": "Vaya",
             "clap": "Bien jugado",
-            "sad": "Qué pena",
+            "sad": "Triste",
             "fire": "En racha",
             "heart": "Me encanta"
         }
