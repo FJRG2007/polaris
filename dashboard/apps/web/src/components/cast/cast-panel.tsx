@@ -416,9 +416,17 @@ function Remote({
                     {playing ? <Pause className="size-4" /> : <Play className="size-4" />}
                 </Button>
                 ) : null}
-                <Button type="button" size="icon" variant="ghost" aria-label={t("remote.stop")} title={t("remote.stop")} onClick={() => void onControl({ command: "stop" })}>
-                    <Square className="size-4" />
-                </Button>
+                {playable ? (
+                    <Button type="button" size="icon" variant="ghost" aria-label={t("remote.stop")} title={t("remote.stop")} onClick={() => void onControl({ command: "stop" })}>
+                        <Square className="size-4" />
+                    </Button>
+                ) : (
+                    // A game, a screen or a page has nothing else to press: the way off the TV says so
+                    <Button type="button" size="sm" variant="outline" className="gap-1.5" onClick={() => void onControl({ command: "stop" })}>
+                        <Square className="size-3.5" />
+                        {t("tv.presenter.stop")}
+                    </Button>
+                )}
                 {playable ? (
                 <Button
                     type="button"

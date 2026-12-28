@@ -13,6 +13,7 @@ import { PartyHub } from "../../../screens/party/hub";
 import { codeSchema } from "../../../lib/party/schema";
 import { ControllersScreen } from "../../../screens/controllers-screen";
 import { PhonePadScreen } from "../../../screens/phone-pad-screen";
+import { GuestSettings } from "../../../screens/guest-settings";
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +32,12 @@ export default async function GamesPage({
     // A phone used as a controller for a game open elsewhere (phone-pad-screen.tsx)
     if (id === "pad") return <PhonePadScreen />;
     if (id === "controllers") return <ControllersScreen />;
+    // Drawn inside Management > Polaris apps > Games > Settings, for whoever changes instance settings
+    if (id === "admin") {
+        const user = await host.session.requireUser();
+        if (!user.isAdmin && !(await host.session.sessionCan(user, "settings.manage"))) notFound();
+        return <GuestSettings />;
+    }
     const game = id === undefined ? null : findGame(id);
     if (id !== undefined && !game) notFound();
     // Rooms are offered only to whoever may play with others, the same check

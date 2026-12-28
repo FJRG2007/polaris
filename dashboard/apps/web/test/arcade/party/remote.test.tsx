@@ -119,13 +119,25 @@ describe("joining from a phone", () => {
         expect(sessionStorage).toHaveLength(0);
     });
 
-    it("comes back to this game after signing in", async () => {
+    it("goes straight to signing in, and comes back to this game", async () => {
+        const replace = vi.fn();
+        vi.stubGlobal("location", { ...window.location, replace });
         render(<JoinScreen code="" />);
         fetched.mockImplementation(async () => reply(401, { error: "signin" }));
         fill();
         await settle();
-        const link = screen.getByRole("link", { name: "party.signIn" });
-        expect(link.getAttribute("href")).toBe("/oauth/login?redirect=%2Fplay%2FABC123");
+        expect(replace).toHaveBeenCalledWith("/oauth/login?redirect=%2Fplay%2FABC123");
+        vi.unstubAllGlobals();
+    });
+
+    it("sends a link that needs an account to signing in before anything is typed", async () => {
+        const replace = vi.fn();
+        vi.stubGlobal("location", { ...window.location, replace });
+        fetched.mockImplementation(async () => reply(200, { signIn: true }));
+        render(<JoinScreen code="ABC123" />);
+        await settle();
+        expect(replace).toHaveBeenCalledWith("/oauth/login?redirect=%2Fplay%2FABC123");
+        vi.unstubAllGlobals();
     });
 });
 

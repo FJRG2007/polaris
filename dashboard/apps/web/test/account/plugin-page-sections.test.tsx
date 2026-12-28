@@ -160,7 +160,7 @@ describe("a device plugin's store page (Details)", () => {
         expect(within(info).getByText("0.1.4")).toBeTruthy();
         expect(within(info).getByText(manifest.publisher)).toBeTruthy();
         // The platforms are the ones the catalog has a package for, not every one the plugin builds for.
-        expect(within(info).getByText("plugins.platform.windows")).toBeTruthy();
+        expect(within(info).getByText("plugins.platform.windows").querySelector("svg")).toBeTruthy();
         expect(within(info).getByText(devices.join(", "))).toBeTruthy();
     });
 

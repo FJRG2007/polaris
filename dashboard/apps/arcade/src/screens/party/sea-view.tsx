@@ -22,7 +22,7 @@ function Sea({
     render: (cell: number, row: number, column: number) => React.ReactNode;
 }) {
     return (
-        <div className="flex w-full min-w-0 max-w-sm flex-col gap-2">
+        <div className="flex w-full min-w-0 max-w-[min(100%,max(20rem,60vh))] flex-col gap-2">
             <p className="truncate text-center font-medium" title={label}>
                 {label}
             </p>

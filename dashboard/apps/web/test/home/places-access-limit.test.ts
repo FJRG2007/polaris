@@ -173,7 +173,7 @@ describe("every Places action", () => {
         "listCamerasAction",
         "listPlaceHardwareAction",
         "listPlacesAction",
-        "listDevicesAction",
+        "devicePageAction",
         "listDeviceOrderAction",
         "saveDeviceOrderAction",
         "liveCamerasAction",

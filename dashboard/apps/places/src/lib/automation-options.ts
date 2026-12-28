@@ -14,9 +14,19 @@ import type { AutomationOption } from "../screens/automations/actions";
 
 const PAGE = 50;
 
+/** The first page of a list and, where the screen already names one further
+ *  down, that one too: enough to draw it without holding the list. */
+export function firstAndNamed<T>(
+    rows: readonly T[],
+    keyOf: (row: T) => string,
+    named: readonly string[]
+): T[] {
+    return rows.filter((row, index) => index < PAGE || named.includes(keyOf(row)));
+}
+
 export interface OptionSearch {
     readonly placeId: string;
-    readonly list: "room" | "camera" | "automation" | "privacy";
+    readonly list: "room" | "label" | "camera" | "automation" | "privacy";
     readonly query: string;
     readonly cursor: string | null;
 }
@@ -43,6 +53,9 @@ export async function searchOptions(
     });
     const named = (row: { id: string; name: string }) => ({ value: row.id, label: row.name });
     const select = { id: true, name: true } as const;
+    if (ask.list === "label") {
+        return page(await prisma.placeLabel.findMany({ ...paged, select }), named);
+    }
     if (ask.list === "camera") {
         return page(await prisma.camera.findMany({ ...paged, select }), named);
     }

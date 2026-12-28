@@ -8,12 +8,14 @@ import {
     nextSeason,
     packLastDay,
     packOn,
-    packPlays,
+    packKey,
     parseSeasonalPrefs,
     SEASONAL_DEFAULTS,
     seasonalPrefsSchema,
     seasonLastDay,
-    seasonOn
+    seasonOn,
+    seasonsOn,
+    soundSeasonOn
 } from "../src/seasons.js";
 
 const on = (year: number, month: number, day: number) => new Date(year, month - 1, day, 12);
@@ -77,50 +79,76 @@ describe("seasonLastDay", () => {
     });
 });
 
-describe("the sound pack in force", () => {
-    it("names one run of a pack, winter's carried across New Year", () => {
+describe("the sound packs in force", () => {
+    it("names one run of each pack, carried across New Year", () => {
         expect(packOn(on(2026, 10, 9))).toBe("halloween-2026");
         expect(packOn(on(2026, 12, 20))).toBe("winter-2026");
-        expect(packOn(on(2026, 12, 31))).toBe("winter-2026");
+        expect(packOn(on(2026, 12, 31))).toBe("newYear-2026");
+        expect(packKey("winter", on(2026, 12, 31))).toBe("winter-2026");
+        expect(packKey("newYear", on(2027, 1, 1))).toBe("newYear-2026");
         expect(packOn(on(2027, 1, 9))).toBe("winter-2026");
         expect(packOn(on(2026, 6, 15))).toBeNull();
     });
 
-    it("ends winter's on 9 January, through New Year", () => {
-        const last = packLastDay(on(2026, 12, 20));
-        expect([last?.getFullYear(), last?.getMonth(), last?.getDate()]).toEqual([2027, 0, 9]);
+    it("ends winter's on 9 January, and New Year's on the 1st", () => {
+        const winter = packLastDay(on(2026, 12, 31), undefined, "winter");
+        expect([winter?.getFullYear(), winter?.getMonth(), winter?.getDate()]).toEqual([
+            2027, 0, 9
+        ]);
+        const newYear = packLastDay(on(2026, 12, 31));
+        expect([newYear?.getFullYear(), newYear?.getMonth(), newYear?.getDate()]).toEqual([
+            2027, 0, 1
+        ]);
         expect(packLastDay(on(2026, 6, 15))).toBeNull();
     });
 
     it("plays unless this run was turned off, and comes back for the next", () => {
-        expect(packPlays(on(2026, 10, 9), SEASONAL_DEFAULTS)).toBe(true);
-        const off = { mutedPack: "halloween-2026" };
-        expect(packPlays(on(2026, 10, 9), off)).toBe(false);
-        expect(packPlays(on(2026, 12, 20), off)).toBe(true);
-        expect(packPlays(on(2027, 10, 9), off)).toBe(true);
-        expect(packPlays(on(2026, 6, 15), SEASONAL_DEFAULTS)).toBe(false);
+        expect(soundSeasonOn(on(2026, 10, 9), SEASONAL_DEFAULTS)).toBe("halloween");
+        const off = { mutedPacks: ["halloween-2026"] };
+        expect(soundSeasonOn(on(2026, 10, 9), off)).toBeNull();
+        expect(soundSeasonOn(on(2026, 12, 20), off)).toBe("winter");
+        expect(soundSeasonOn(on(2027, 10, 9), off)).toBe("halloween");
+    });
+});
+
+describe("events that overlap", () => {
+    it("has New Year and winter both in force on 31 December and 1 January", () => {
+        expect(seasonsOn(on(2026, 12, 31))).toEqual(["newYear", "winter"]);
+        expect(seasonsOn(on(2027, 1, 1))).toEqual(["newYear", "winter"]);
+        expect(seasonsOn(on(2027, 1, 2))).toEqual(["winter"]);
+    });
+
+    it("turns each pack off on its own", () => {
+        const day = on(2026, 12, 31);
+        expect(soundSeasonOn(day, { mutedPacks: ["winter-2026"] })).toBe("newYear");
+        expect(soundSeasonOn(day, { mutedPacks: ["newYear-2026"] })).toBe("winter");
+        expect(soundSeasonOn(day, { mutedPacks: ["winter-2026", "newYear-2026"] })).toBeNull();
     });
 });
 
 describe("parseSeasonalPrefs", () => {
     it("plays every pack by default", () => {
-        expect(parseSeasonalPrefs(null)).toEqual({ mutedPack: null });
+        expect(parseSeasonalPrefs(null)).toEqual({ mutedPacks: [] });
     });
 
-    it("reads the pack turned off, and nothing from the switches kept before", () => {
+    it("reads the packs turned off, the single one kept before included", () => {
         expect(parseSeasonalPrefs('{"mutedPack":"winter-2026"}')).toEqual({
-            mutedPack: "winter-2026"
+            mutedPacks: ["winter-2026"]
+        });
+        expect(parseSeasonalPrefs('{"mutedPacks":["newYear-2026"],"newYearSeen":2027}')).toEqual({
+            mutedPacks: ["newYear-2026"]
         });
         expect(parseSeasonalPrefs('{"theme":false,"sounds":false}')).toEqual(SEASONAL_DEFAULTS);
         expect(parseSeasonalPrefs("not json")).toEqual(SEASONAL_DEFAULTS);
         expect(parseSeasonalPrefs('{"mutedPack":7}')).toEqual(SEASONAL_DEFAULTS);
     });
 
-    it("accepts only a real pack from an account", () => {
-        expect(seasonalPrefsSchema.safeParse({ mutedPack: "halloween-2026" }).success).toBe(true);
-        expect(seasonalPrefsSchema.safeParse({ mutedPack: null }).success).toBe(true);
-        expect(seasonalPrefsSchema.safeParse({ mutedPack: "newYear-2026" }).success).toBe(false);
-        expect(seasonalPrefsSchema.safeParse({ mutedPack: "x".repeat(5000) }).success).toBe(false);
-        expect(seasonalPrefsSchema.safeParse({ theme: false }).success).toBe(false);
+    it("accepts only real packs from an account", () => {
+        const ok = (input: unknown) => seasonalPrefsSchema.safeParse(input).success;
+        expect(ok({ mutedPacks: ["halloween-2026", "newYear-2026"] })).toBe(true);
+        expect(ok({ mutedPacks: [] })).toBe(true);
+        expect(ok({ mutedPacks: ["x".repeat(5000)] })).toBe(false);
+        expect(ok({ mutedPacks: Array(20).fill("winter-2026") })).toBe(false);
+        expect(ok({ theme: false })).toBe(false);
     });
 });

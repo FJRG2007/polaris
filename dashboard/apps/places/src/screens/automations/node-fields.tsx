@@ -88,11 +88,23 @@ export function HomeNodeFields({ node, setConfig, disabled = false }: HomeNodeFi
 
     const config = (node.config ?? {}) as Record<string, unknown>;
     const named = typeof config.placeId === "string" ? config.placeId : null;
+    // The other automation, camera or privacy target this block names.
+    const referencedNames = [
+        config.automationId,
+        config.target,
+        typeof config.cameraId === "string" ? `camera:${config.cameraId}` : undefined
+    ]
+        .filter((value) => typeof value === "string" && value !== "")
+        .join("\n");
 
     useEffect(() => {
         let cancelled = false;
         void (async () => {
-            const result = await runAction(() => actions.nodeContextAction(named), setError);
+            const refs = referencedNames.split("\n").filter(Boolean);
+            const result = await runAction(
+                () => actions.nodeContextAction(named, refs),
+                setError
+            );
             if (cancelled || !result) return;
             if (result.error) {
                 setError(result.error);
@@ -111,7 +123,7 @@ export function HomeNodeFields({ node, setConfig, disabled = false }: HomeNodeFi
         return () => {
             cancelled = true;
         };
-    }, [named]);
+    }, [named, referencedNames]);
 
     // A node just added from the central picker carries no block yet: start it as
     // the Places editor starts the same block, on the place the listing names.

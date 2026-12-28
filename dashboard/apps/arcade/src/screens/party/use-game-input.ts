@@ -7,6 +7,7 @@
  * input itself.
  */
 
+import { playSound } from "../kit/audio";
 import * as input from "../../lib/party/input";
 import { useEffect, type RefObject } from "react";
 
@@ -56,9 +57,14 @@ function run(root: HTMLElement, action: input.InputAction) {
         const box = item.getBoundingClientRect();
         return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
     });
-    const to = from < 0 ? 0 : input.nextBox(boxes, from, action);
+    // The first press puts the cursor where the game says it starts: on its board
+    const start = items.findIndex((item) => item.hasAttribute("data-cursor"));
+    const to = from < 0 ? Math.max(0, start) : input.nextBox(boxes, from, action);
     const next = to === null ? undefined : items[to];
-    if (next) mark(next);
+    if (next) {
+        mark(next);
+        playSound("move");
+    }
 }
 
 export function useGameInput(
@@ -70,6 +76,8 @@ export function useGameInput(
             const action = mapping.keys[event.key];
             const target = event.target as HTMLElement | null;
             if (!action || !root.current || event.defaultPrevented) return;
+            // A shortcut of the browser is not a move
+            if (event.ctrlKey || event.metaKey || event.altKey) return;
             // A field, a list or a dialog keeps its own keys
             if (target?.closest('input, textarea, select, [role="dialog"], [role="radiogroup"]'))
                 return;

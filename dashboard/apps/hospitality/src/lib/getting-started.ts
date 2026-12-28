@@ -8,6 +8,7 @@
 
 import { prisma } from "@polaris/db";
 import { tillPrinterReady } from "./printing";
+import { missingForReceipt, needsBusinessData } from "../model/business-data";
 import type { SetupFacts } from "../model/getting-started";
 
 export async function readSetupFacts(venueId: string): Promise<SetupFacts> {
@@ -16,10 +17,11 @@ export async function readSetupFacts(venueId: string): Promise<SetupFacts> {
         prisma.hospitalityStaff.count({ where: { venueId, active: true }, take: 1 }),
         prisma.hospitalityDevice.count({ where: { venueId, revokedAt: null }, take: 1 }),
         prisma.hospitalityTable.count({ where: { room: { venueId } }, take: 1 }),
-        prisma.hospitalityVenue.findUnique({ where: { id: venueId }, select: { country: true, taxRates: true } }),
+        prisma.hospitalityVenue.findUnique({ where: { id: venueId }, select: { country: true, taxRates: true, businessName: true, taxId: true, address: true } }),
         tillPrinterReady(venueId)
     ]);
     return {
+        business: venue && needsBusinessData(venue.country) ? missingForReceipt(venue).length === 0 && venue.address.trim() !== "" : null,
         products: products > 0,
         printer,
         staff: staff > 0,

@@ -70,6 +70,7 @@ export {
 export * from "./clock-commands.js";
 export * from "./scaling.js";
 export * from "./seasons.js";
+export * from "./new-year.js";
 export * from "./season-mark.js";
 export * from "./app-icon-season.js";
 export * from "./sleep.js";

@@ -691,3 +691,35 @@ export function leftoverIds(records: readonly RosRecord[]): string[] {
         (one.name ?? "").startsWith(CA_PREFIX) && one[".id"] ? [one[".id"]] : []
     );
 }
+
+/* ------------------------------------------------- handing the filter out */
+
+/**
+ * The `dns-server` a network's DHCP hands out. With `address` the filter goes
+ * first, so devices ask it directly and keep their own address in its log; what
+ * was there (else the router) stays behind it, so a stopped filter never leaves
+ * the network without DNS. Without it, `stale` is taken out.
+ */
+export function handedOutDns(
+    current: string,
+    gateway: string,
+    address: string | null,
+    stale: string | null = null
+): string {
+    const listed = current.split(",").filter((one) => one !== "");
+    const rest = listed.filter((one) => one !== address && one !== stale);
+    if (address) return [address, ...(rest.length ? rest : [gateway])].join(",");
+    if (rest.length === listed.length) return current;
+    return rest.length ? rest.join(",") : gateway;
+}
+
+/** The filter address the router's rules send DNS to, and the networks they cover. */
+export function filterTarget(
+    nat: readonly RosRecord[]
+): { address: string; ids: ReadonlySet<string> } | null {
+    const rule = nat.find(
+        (one) => one.action === "dst-nat" && (one.comment ?? "").startsWith(FILTER_PREFIX)
+    );
+    const address = rule?.["to-addresses"];
+    return address ? { address, ids: new Set(filteredNetworks(nat).ids) } : null;
+}

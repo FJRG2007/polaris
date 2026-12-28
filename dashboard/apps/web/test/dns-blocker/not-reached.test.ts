@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { noLookups, notReached } from "@/lib/dns-blocker/not-reached";
+import { noLookups, notReached, routerOnly } from "@/lib/dns-blocker/not-reached";
 
 const unfiltered = { search: "", outcome: "all", client: "", type: "" } as const;
 const read = (queries: number, logOff = false) => ({ stats: { queries }, logOff });
@@ -35,5 +35,33 @@ describe("a filter nobody asks", () => {
             kind: "address"
         });
         expect(notReached({ forced: false, routers: [], unread: true })).toBeNull();
+    });
+});
+
+describe("routerOnly", () => {
+    const network = {
+        routerId: "r1",
+        id: "a",
+        name: "Office",
+        cidr: "192.0.2.0/24",
+        gateway: "192.0.2.1",
+        filtered: false,
+        legged: false,
+        handedOut: false,
+        supported: true
+    };
+
+    it("says so when the only source is a router, with what sets it up", () => {
+        expect(routerOnly([{ address: "192.0.2.1" }], [network])).toEqual({
+            address: "192.0.2.1",
+            routerIds: ["r1"]
+        });
+    });
+
+    it("is quiet once devices show under their own address", () => {
+        expect(routerOnly([{ address: "192.0.2.20" }], [network])).toBeNull();
+        expect(
+            routerOnly([{ address: "192.0.2.1" }, { address: "192.0.2.20" }], [network])
+        ).toBeNull();
     });
 });

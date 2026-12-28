@@ -106,7 +106,15 @@ export const actionSchema = z.discriminatedUnion("type", [
     z
         .object({ type: z.literal("place"), ships: z.array(shipSchema).length(FLEET.length) })
         .strict(),
-    z.object({ type: z.literal("shoot"), cell: seaCell }).strict()
+    z.object({ type: z.literal("shoot"), cell: seaCell }).strict(),
+    /** The host fills the empty seat of a board game with the computer. */
+    z
+        .object({
+            type: z.literal("computer"),
+            level: z.enum(["easy", "hard"]),
+            name: z.string().trim().min(1).max(40)
+        })
+        .strict()
 ]);
 
 export type Action = z.infer<typeof actionSchema>;

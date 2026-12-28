@@ -23,6 +23,7 @@ import { useDnsBlocker } from "./dns-blocker-context";
 import { DnsInsightsCard, EMPTY_FILTER } from "./dns-insights";
 import { primeInsights } from "./dns-blocker-cache";
 import { DnsHistoryCard } from "./history-card";
+import { RouterOnlyNotice } from "./router-only-notice";
 import { RouterDnsGuide, type RouterBrandOption } from "./router-dns-guide";
 
 const STATE_TONE: Record<DnsBlockerState, "success" | "warning" | "danger" | "neutral"> = {
@@ -184,6 +185,7 @@ export function DnsOverviewSection({ brands }: { brands: RouterBrandOption[] }) 
                     ) : null}
                 </CardBody>
             </Card>
+            {state === "blocking" ? <RouterOnlyNotice /> : null}
             {state === "blocking" ? (
                 <DnsInsightsCard
                     mode="overview"

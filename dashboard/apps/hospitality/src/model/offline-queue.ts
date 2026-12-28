@@ -21,6 +21,7 @@
  * without a browser.
  */
 
+import type { CustomItem } from "./custom-item";
 import type { SetPick } from "./set-menus";
 
 export interface QueuedOp {
@@ -108,7 +109,9 @@ export function memoryStore(): QueueStore {
 /** A round as the offline queue holds it (the "add" op's payload). */
 export interface QueuedLine {
     readonly id: string;
-    readonly productId: string;
+    /** Null for an item that is not on the menu: `custom` says what it is. */
+    readonly productId: string | null;
+    readonly custom?: CustomItem;
     readonly quantity: number;
     readonly course: number;
     /** "Send later"; missing on a round queued before it. */

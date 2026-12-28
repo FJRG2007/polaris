@@ -4479,8 +4479,30 @@
             "notSaved": "No se pudo guardar el cambio. Inténtalo de nuevo en un momento."
         },
         "seasonal": {
+            "newYear": {
+                "title": "Cuenta atrás de Año Nuevo",
+                "body": "Una cuenta atrás desde las 23:50 del 31 de diciembre y una felicitación a medianoche, con el reloj de cada persona. Funciona mientras la temporada de Año Nuevo está activada.",
+                "style": "Rotulación del año",
+                "styles": {
+                    "marquee": "Marquesina",
+                    "neon": "Neón",
+                    "ribbon": "Cinta"
+                },
+                "primary": "Arriba",
+                "secondary": "Abajo",
+                "message": "Tu mensaje",
+                "messageHint": "Opcional. {example} se sustituye por el año nuevo.",
+                "notAColor": "Usa un color como #ffd166.",
+                "tooDark": "Demasiado oscuro para el cielo nocturno. Elige uno más claro.",
+                "tooLong": "Máximo {max} caracteres.",
+                "previewYear": "Año",
+                "previewCountdown": "Probar cuenta atrás",
+                "previewGreeting": "Probar felicitación",
+                "save": "Guardar",
+                "reset": "Restablecer"
+            },
             "title": "Temas de temporada",
-            "body": "Decoración y un pack de sonidos en Halloween, Navidad, Año Nuevo y el Año Nuevo Lunar, en las fechas de abajo. Cada persona puede apagar el pack en curso.",
+            "body": "Decoración y un pack de sonidos en Halloween, Navidad, Año Nuevo y el Año Nuevo Lunar, en las fechas de abajo. Cada persona puede apagar cada pack.",
             "label": "Temas de temporada para todos",
             "on": "Activados. Cada persona puede apagar el pack en sus Preferencias.",
             "off": "Desactivados para todos.",

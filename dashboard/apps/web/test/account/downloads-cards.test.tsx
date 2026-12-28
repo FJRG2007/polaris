@@ -194,7 +194,7 @@ describe("the page", () => {
         expect(layout.slice(tv)).toContain('id="tv"');
     });
 
-    it("offers Android through its own slot, and iOS only as planned", async () => {
+    it("offers Android through its own slot, and the other ways in beside it", async () => {
         const source =
             await // The page and the shared layout it renders, which the public site draws too.
             Promise.all([
@@ -206,8 +206,7 @@ describe("the page", () => {
             ]).then((parts) => parts.join(" "));
         const mobile = source.slice(source.indexOf('id="mobile"'), source.indexOf("{tv ?? ("));
         expect(mobile).toContain("{mobileFiles ?? (");
-        expect(mobile).toContain('t("downloads.mobile.planned")');
-        expect(mobile).not.toContain("href=");
+        expect(mobile).toContain("<MobileMethods repo={repo} />");
         expect(source).toContain("mobileFiles={");
     });
 });

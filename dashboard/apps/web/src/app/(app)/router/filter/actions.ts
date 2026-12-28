@@ -22,8 +22,13 @@ import { getTranslations } from "@/lib/i18n/request";
 import { installApp } from "@/lib/apps/install-service";
 import { DNS_BLOCKER_APP, type DnsSettings } from "@/lib/dns-blocker/settings";
 import { defaultInstallInput } from "@/lib/apps/install-defaults";
-import { readFilterReach } from "@/lib/router/equipment/ros-ip-service";
-import type { FilterReach } from "@/lib/dns-blocker/not-reached";
+import { readFilterNetworks, readFilterReach } from "@/lib/router/equipment/ros-ip-service";
+import {
+    routerOnly,
+    type FilterNetwork,
+    type FilterReach,
+    type RouterOnly
+} from "@/lib/dns-blocker/not-reached";
 import { networkDevices, type NetworkDevice } from "@/lib/dns-blocker/devices";
 import { dnsHistoryInputSchema, type DnsHistory } from "@/lib/dns-blocker/history";
 import * as reputation from "@/lib/dns-blocker/reputation-service";
@@ -173,6 +178,29 @@ export async function dnsFilterRouteAction(): Promise<Result<{ reach: FilterReac
     await requireAdmin();
     try {
         return { reach: await readFilterReach() };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+/** The networks of the managed routers, which a rule can be written for. */
+export async function dnsNetworksAction(): Promise<Result<{ networks: FilterNetwork[] }>> {
+    await requireAdmin();
+    try {
+        return { networks: await readFilterNetworks() };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+/** Whether every lookup of the last day came from a router. */
+export async function dnsRouterOnlyAction(): Promise<Result<{ found: RouterOnly | null }>> {
+    await requireAdmin();
+    try {
+        const { devices } = await insights.seenDevices("24h");
+        // Routers are asked only when there is a single source to explain.
+        if (devices.length !== 1) return { found: null };
+        return { found: routerOnly(devices, await readFilterNetworks()) };
     } catch (error) {
         return failed(error);
     }

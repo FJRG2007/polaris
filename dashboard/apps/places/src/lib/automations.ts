@@ -116,6 +116,31 @@ async function requireAutomation(installedAppId: string, id: string): Promise<Ro
     return row;
 }
 
+/** The names a picker opens with: the first by name, and those asked for by id.
+ *  The rest are searched. */
+export async function listAutomationNames(
+    installedAppId: string,
+    placeId: string,
+    ids: readonly string[]
+): Promise<{ id: string; name: string }[]> {
+    const where = { installedAppId, placeId };
+    const select = { id: true, name: true } as const;
+    const wanted = ids.filter((id) => /^[0-9a-f-]{36}$/i.test(id));
+    const [first, named] = await Promise.all([
+        prisma.placeAutomation.findMany({
+            where,
+            select,
+            orderBy: [{ name: "asc" }, { id: "asc" }],
+            take: 50
+        }),
+        wanted.length
+            ? prisma.placeAutomation.findMany({ where: { ...where, id: { in: wanted } }, select })
+            : []
+    ]);
+    const held = new Set(first.map((row) => row.id));
+    return [...first, ...named.filter((row) => !held.has(row.id))];
+}
+
 /** The automations of one place, or of several, oldest first: the order they
  *  were written in is the order somebody remembers them in. */
 export async function listAutomations(

@@ -24,7 +24,7 @@ vi.mock("@/app/(app)/account/preferences/seasonal-actions", () => ({
 const { SeasonalBadge, SeasonalFrame } = await import("@/components/seasonal/seasonal-frame");
 const { SeasonalCard } = await import("@/components/seasonal/seasonal-card");
 
-function frame(props: { allowed: boolean; mutedPack: string | null }) {
+function frame(props: { allowed: boolean; mutedPacks: string[] }) {
     return render(
         withMessages(
             <SeasonalFrame {...props}>
@@ -66,7 +66,7 @@ afterEach(() => {
 
 describe("the frame", () => {
     it("decorates and plays the season's pack on the reader's date, with nothing to set up", () => {
-        frame({ allowed: true, mutedPack: null });
+        frame({ allowed: true, mutedPacks: [] });
         expect(document.documentElement.dataset.season).toBe("halloween");
         expect(screen.getByTitle("Halloween")).toBeDefined();
         expect(document.querySelectorAll(".season-drift .season-piece").length).toBeGreaterThan(0);
@@ -74,18 +74,18 @@ describe("the frame", () => {
     });
 
     it("keeps the ordinary sounds for somebody who turned this pack off, and still decorates", () => {
-        frame({ allowed: true, mutedPack: "halloween-2026" });
+        frame({ allowed: true, mutedPacks: ["halloween-2026"] });
         expect(soundSeason()).toBeNull();
         expect(document.documentElement.dataset.season).toBe("halloween");
     });
 
     it("plays the next season's pack to somebody who turned off the last one", () => {
-        frame({ allowed: true, mutedPack: "halloween-2025" });
+        frame({ allowed: true, mutedPacks: ["halloween-2025"] });
         expect(soundSeason()).toBe("halloween");
     });
 
     it("is nothing at all when the operator turned seasons off", () => {
-        frame({ allowed: false, mutedPack: null });
+        frame({ allowed: false, mutedPacks: [] });
         expect(document.documentElement.dataset.season).toBeUndefined();
         expect(soundSeason()).toBeNull();
         expect(screen.queryByTitle("Halloween")).toBeNull();
@@ -93,7 +93,7 @@ describe("the frame", () => {
 
     it("is nothing on an ordinary day", () => {
         vi.setSystemTime(new Date(2026, 5, 15, 12));
-        frame({ allowed: true, mutedPack: null });
+        frame({ allowed: true, mutedPacks: [] });
         expect(document.documentElement.dataset.season).toBeUndefined();
         expect(soundSeason()).toBeNull();
     });
@@ -101,7 +101,7 @@ describe("the frame", () => {
     it("drifts once a day, ghosts rising for Halloween, and then stops", () => {
         vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
         vi.setSystemTime(new Date(2026, 9, 25, 12));
-        const first = frame({ allowed: true, mutedPack: null });
+        const first = frame({ allowed: true, mutedPacks: [] });
         expect(document.querySelector(".season-drift[data-rises]")).not.toBeNull();
         act(() => vi.advanceTimersByTime(23_000));
         expect(document.querySelector(".season-drift")).toBeNull();
@@ -109,17 +109,17 @@ describe("the frame", () => {
         expect(screen.getByTitle("Halloween")).toBeDefined();
         first.unmount();
         // The same day, another page load: no second pass.
-        frame({ allowed: true, mutedPack: null });
+        frame({ allowed: true, mutedPacks: [] });
         expect(document.querySelector(".season-drift")).toBeNull();
         cleanup();
         // The next day, once more.
         vi.setSystemTime(new Date(2026, 9, 26, 12));
-        frame({ allowed: true, mutedPack: null });
+        frame({ allowed: true, mutedPacks: [] });
         expect(document.querySelector(".season-drift")).not.toBeNull();
     });
 
     it("takes the decoration and the sounds away when it goes", () => {
-        const view = frame({ allowed: true, mutedPack: null });
+        const view = frame({ allowed: true, mutedPacks: [] });
         view.unmount();
         expect(document.documentElement.dataset.season).toBeUndefined();
         expect(soundSeason()).toBeNull();
@@ -146,7 +146,7 @@ describe("the preferences card", () => {
         render(withMessages(<SeasonalCard allowed initial={SEASONAL_DEFAULTS} />));
         const pack = screen.getByRole("switch", { name: "Halloween sound pack" });
         act(() => fireEvent.click(pack));
-        expect(save).toHaveBeenCalledWith({ mutedPack: "halloween-2026" });
+        expect(save).toHaveBeenCalledWith({ mutedPacks: ["halloween-2026"] });
         await waitFor(() =>
             expect(screen.getByRole("alert").textContent).toContain("could not be saved")
         );
@@ -155,11 +155,11 @@ describe("the preferences card", () => {
 
     it("turns a pack back on", () => {
         save.mockResolvedValue({ choice: SEASONAL_DEFAULTS });
-        render(withMessages(<SeasonalCard allowed initial={{ mutedPack: "halloween-2026" }} />));
+        render(withMessages(<SeasonalCard allowed initial={{ mutedPacks: ["halloween-2026"] }} />));
         const pack = screen.getByRole("switch", { name: "Halloween sound pack" });
         expect(pack.getAttribute("aria-checked")).toBe("false");
         act(() => fireEvent.click(pack));
-        expect(save).toHaveBeenCalledWith({ mutedPack: null });
+        expect(save).toHaveBeenCalledWith({ mutedPacks: [] });
     });
 
     it("is not there while the operator has seasons off", () => {

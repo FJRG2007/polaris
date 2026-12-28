@@ -469,10 +469,10 @@ export function PlaceTargetField<T extends AreaBlock>({
             );
         return t("automations.fields.placeGone");
     };
-    // Rooms are searched on the server; the place, floors and labels are listed
-    // above them.
+    // Rooms and labels are searched on the server; the place and floors are
+    // listed above them.
     const areaFixed = every
-        .filter((option) => !option.value.startsWith("room:"))
+        .filter((option) => !/^(room|label):/.test(option.value))
         .map((option) => ({ value: option.value, label: String(option.label) }));
     const notIn = (taken: readonly { kind: string; id: string }[]) =>
         areaFixed.filter(
@@ -483,26 +483,35 @@ export function PlaceTargetField<T extends AreaBlock>({
         ...(value ? [] : [{ value: EVERY_LIGHT, label: t("automations.fields.everyLight") }]),
         ...notIn(areas.slice(1))
     ];
+    // Rooms first, then labels: the cursor says which it is on.
     const roomOptions = async (
         query: string,
         cursor: string | null,
         taken: readonly { kind: string; id: string }[]
     ) => {
-        const page = await loadOptions(known.placeId, "room", query, cursor);
+        const list = cursor?.startsWith("l:") ? "label" : "room";
+        const from = list === "label" ? cursor!.slice(2) || null : cursor;
+        const page = await loadOptions(known.placeId, list, query, from);
         return {
-            next: page.next,
+            next:
+                list === "label"
+                    ? page.next && `l:${page.next}`
+                    : (page.next ?? "l:"),
             items: page.items
-                .filter((row) => !taken.some((ref) => ref.kind === "room" && ref.id === row.value))
+                .filter((row) => !taken.some((ref) => ref.kind === list && ref.id === row.value))
                 .map((row) => ({
-                    value: `room:${row.value}`,
-                    label: t("automations.fields.wholeRoom", {
-                        room: row.floor
-                            ? t("automations.add.roomOnFloor", {
-                                  floor: row.floor,
-                                  room: row.label
+                    value: `${list}:${row.value}`,
+                    label:
+                        list === "label"
+                            ? t("automations.fields.withLabel", { label: row.label })
+                            : t("automations.fields.wholeRoom", {
+                                  room: row.floor
+                                      ? t("automations.add.roomOnFloor", {
+                                            floor: row.floor,
+                                            room: row.label
+                                        })
+                                      : row.label
                               })
-                            : row.label
-                    })
                 }))
         };
     };
@@ -561,7 +570,7 @@ export function PlaceTargetField<T extends AreaBlock>({
             const page = await roomOptions(query, cursor, exclude);
             return {
                 items: page.items as { value: string; label: string; device?: DeviceView }[],
-                next: page.next ?? "d:"
+                next: page.next || "d:"
             };
         }
         const page = await loadDevices({
@@ -594,7 +603,7 @@ export function PlaceTargetField<T extends AreaBlock>({
                         placeholder={t("automations.fields.whereChosen")}
                         disabled={disabled}
                         fixed={options}
-                        cacheKey={`places-rooms:${known.placeId}:${areas.length}`}
+                        cacheKey={`places-areas:${known.placeId}:${areas.length}`}
                         load={({ query, cursor }) => roomOptions(query, cursor, areas.slice(1))}
                         itemValue={(item) => item.value}
                         itemLabel={(item) => item.label}
@@ -642,7 +651,7 @@ export function PlaceTargetField<T extends AreaBlock>({
                                     disabled={disabled || room < 1}
                                     placeholder={t("automations.fields.addArea")}
                                     fixed={notIn(areas)}
-                                    cacheKey={`places-rooms-more:${known.placeId}:${areas.length}`}
+                                    cacheKey={`places-areas-more:${known.placeId}:${areas.length}`}
                                     load={({ query, cursor }) => roomOptions(query, cursor, areas)}
                                     itemValue={(item) => item.value}
                                     itemLabel={(item) => item.label}
