@@ -27,7 +27,9 @@ import {
     cn,
     Select,
     settingType,
-    Skeleton
+    Skeleton,
+    useOptimisticRemove,
+    removingRow
 } from "@polaris/ui";
 import type { AccessExplanation, ResourceGrantView } from "@/lib/access-explain-service";
 import {
@@ -298,6 +300,8 @@ function ResourcesCard({
     const [error, setError] = useState<string | null>(null);
     const [pending, setPending] = useState(false);
 
+    const removal = useOptimisticRemove(access.resources, (grant) => grant.id);
+
     async function remove(grant: ResourceGrantView): Promise<void> {
         setError(null);
         setPending(true);
@@ -311,16 +315,13 @@ function ResourcesCard({
                 danger: true
             });
             if (!ok) return;
-            const result = await removeUserGrantAction(
-                userId,
+            // Access: the grant stays, dimmed, until the server has taken it away.
+            await removal.remove(
                 grant.id,
-                `${grant.kind}:${grant.resourceId}`
+                () =>
+                    removeUserGrantAction(userId, grant.id, `${grant.kind}:${grant.resourceId}`),
+                { keep: true, onRefused: setError, onRemoved: () => onChanged() }
             );
-            if (result.error) {
-                setError(result.error);
-                return;
-            }
-            onChanged();
         } catch (cause) {
             console.error(cause);
             setError(t("usersDetail.accessView.resources.noAnswer"));
@@ -351,7 +352,11 @@ function ResourcesCard({
                         {access.resources.map((grant) => (
                             <div
                                 key={grant.id}
-                                className="flex items-center justify-between gap-3 py-2"
+                                inert={removal.isRemoving(grant.id) || undefined}
+                                className={cn(
+                                    "flex items-center justify-between gap-3 py-2",
+                                    removal.isRemoving(grant.id) && removingRow
+                                )}
                             >
                                 <div className="flex min-w-0 flex-col gap-0.5">
                                     <div className="flex min-w-0 items-center gap-2">

@@ -19,6 +19,7 @@
  * section in the address changes.
  */
 
+import { channelDepartures } from "./chat-departures";
 import { sealedChatActive } from "@/lib/chat/e2ee/sealed-chat";
 import { PUBLIC_CHANNELS_OPEN } from "@/lib/chat/e2ee/encryption-mode";
 import Link from "next/link";
@@ -64,7 +65,8 @@ import {
     Select,
     Skeleton,
     Switch,
-    Textarea
+    Textarea,
+    useToast
 } from "@polaris/ui";
 import * as polls from "./chat-reads";
 
@@ -128,6 +130,7 @@ function draftOf(channel: ChatChannelView): Draft {
 }
 
 export function ChannelSettings({ channelId }: { channelId: string }) {
+    const toast = useToast();
     const t = useTranslations("chat");
     const router = useRouter();
     const pathname = usePathname();
@@ -470,16 +473,14 @@ export function ChannelSettings({ channelId }: { channelId: string }) {
                 confirmLabel={t("channelSettings.deleteChannel")}
                 onConfirm={async () => {
                     if (!channel) return;
-                    const result = await runAction(
-                        () => actions.deleteChannelAction(channel.id),
-                        setError
-                    );
+                    const { id, name } = channel;
                     setConfirmDelete(false);
-                    if (!result || result.error) {
-                        if (result?.error) setError(result.error);
-                        return;
-                    }
-                    refresh();
+                    void channelDepartures
+                        .leave(id, () => actions.deleteChannelAction(id))
+                        .then((refused) => {
+                            if (refused === null) return refresh();
+                            toast.show({ title: refused || t("channelMenu.deleteFailed", { name }) });
+                        });
                     router.push("/chat");
                 }}
             />

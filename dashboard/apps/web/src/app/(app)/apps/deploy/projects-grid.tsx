@@ -6,6 +6,7 @@
  * shows an "N/M services online" status. Clicking a card opens the project.
  */
 
+import { projectDepartures } from "./project-departures";
 import { searchItems, type SearchField } from "@polaris/core/search-text";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -136,6 +137,7 @@ export function ProjectsGrid({
     // work - the card goes when the reader asks for it to go, and comes back with
     // an explanation if the server refuses.
     const [removing, setRemoving] = useState<string[]>([]);
+    const leaving = projectDepartures.useLeaving();
     const [failure, setFailure] = useState<{ name: string; message: string } | null>(null);
     const [, startTransition] = useTransition();
 
@@ -166,8 +168,11 @@ export function ProjectsGrid({
     }, [settling, router]);
 
     const kept = useMemo(
-        () => projects.filter((project) => !removing.includes(project.id)),
-        [projects, removing]
+        () =>
+            projects.filter(
+                (project) => !removing.includes(project.id) && !leaving.has(project.id)
+            ),
+        [projects, removing, leaving]
     );
     const allTags = useMemo(
         () =>

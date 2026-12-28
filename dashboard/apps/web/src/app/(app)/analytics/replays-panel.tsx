@@ -10,7 +10,7 @@
 import { Video } from "lucide-react";
 import { LoadMore } from "./load-more";
 import { duration } from "./analytics-format";
-import { ReplayPlayer } from "./replay-player";
+import { ReplayPlayer, replayDepartures } from "./replay-player";
 import { useEffect, useMemo, useState } from "react";
 import { useRecordingState } from "./heatmaps-panel";
 import { ClientMark } from "./client-mark";
@@ -100,10 +100,12 @@ export function ReplaysPanel(props: PanelProps) {
     if (error) return <p className="text-sm text-danger-ink">{t("replays.failed")}</p>;
     if (!state) return <Skeleton className="h-48 w-full" />;
 
+    const leaving = replayDepartures.useLeaving();
+    const listed = list.items?.filter((row) => !leaving.has(row.id)) ?? null;
     return (
         <div className="flex min-w-0 flex-col gap-3">
             <CollectingOff scope={scope} siteId={siteId} state={state} onOn={update} />
-            {!state.replay && (list.items?.length ?? 0) === 0 ? (
+            {!state.replay && (listed?.length ?? 0) === 0 ? (
                 <EmptyState
                     bare
                     icon={<Video className="size-5" />}
@@ -152,13 +154,13 @@ export function ReplaysPanel(props: PanelProps) {
                         <Toggle on={rage} onChange={setRage} label={t("replays.rage")} />
                         <Toggle on={dead} onChange={setDead} label={t("replays.dead")} />
                     </div>
-                    {list.items === null ? (
+                    {listed === null ? (
                         <div className="flex flex-col gap-2">
                             {[0, 1, 2, 3, 4].map((row) => (
                                 <Skeleton key={row} className="h-12 w-full" />
                             ))}
                         </div>
-                    ) : list.items.length === 0 ? (
+                    ) : listed.length === 0 ? (
                         <EmptyState
                             bare
                             icon={<Video className="size-5" />}
@@ -170,7 +172,7 @@ export function ReplaysPanel(props: PanelProps) {
                         />
                     ) : (
                         <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
-                            {list.items.map((row) => (
+                            {listed.map((row) => (
                                 <li key={row.id}>
                                     <button
                                         type="button"

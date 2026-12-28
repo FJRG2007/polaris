@@ -264,7 +264,8 @@
         "delete": "Delete project",
         "ownerOnly": "Only {owner}, who owns this project, can delete it.",
         "singleService": "Removing a single service is done from the service itself, and is staged so it can be reviewed before it takes effect.",
-        "confirmDescription": "This is immediate. Unlike removing a service, it is not staged and there is nothing to review afterward."
+        "confirmDescription": "This is immediate. Unlike removing a service, it is not staged and there is nothing to review afterward.",
+        "deleteFailed": "{name} could not be deleted"
     },
     "flags": {
         "title": "Feature flags",

@@ -447,7 +447,8 @@
         "noCategory": "No category",
         "moveFirst": "First in category",
         "moveLast": "Last in category",
-        "moveFailed": "Channel not moved"
+        "moveFailed": "Channel not moved",
+        "deleteFailed": "{name} could not be deleted"
     },
     "moderation": {
         "notice": {

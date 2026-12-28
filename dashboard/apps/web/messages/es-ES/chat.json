@@ -447,7 +447,8 @@
         "noCategory": "Sin categoría",
         "moveFirst": "Subir al inicio",
         "moveLast": "Bajar al final",
-        "moveFailed": "Canal no movido"
+        "moveFailed": "Canal no movido",
+        "deleteFailed": "No se pudo eliminar {name}"
     },
     "moderation": {
         "notice": {

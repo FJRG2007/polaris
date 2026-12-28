@@ -59,7 +59,8 @@ import {
     Input,
     ScrollRow,
     Select,
-    Skeleton
+    Skeleton,
+    useOptimisticRemove
 } from "@polaris/ui";
 import * as polls from "./analytics-polls";
 import {
@@ -703,7 +704,8 @@ function SavedList({
     const t = useTranslations("analytics");
     const [confirm, confirmDialog] = useConfirm();
     const [failure, setFailure] = useState<string | null>(null);
-    const saved = props.data.reports.filter((report) => report.kind === kind);
+    const removal = useOptimisticRemove(props.data.reports, (report) => report.id);
+    const saved = removal.items.filter((report) => report.kind === kind);
     const canEdit = may(props.data.level, "edit");
     if (saved.length === 0) return null;
     return (
@@ -736,13 +738,16 @@ function SavedList({
                                         danger: true
                                     });
                                     if (!ok) return;
-                                    const result = await deleteAnalyticsReportAction({
-                                        scopeType: props.scope,
-                                        scopeId: props.siteId,
-                                        id: report.id
-                                    });
-                                    if (result.error) return setFailure(result.error);
-                                    props.onSaved();
+                                    void removal.remove(
+                                        report.id,
+                                        () =>
+                                            deleteAnalyticsReportAction({
+                                                scopeType: props.scope,
+                                                scopeId: props.siteId,
+                                                id: report.id
+                                            }),
+                                        { onRefused: setFailure, onRemoved: () => props.onSaved() }
+                                    );
                                 }}
                             >
                                 <Trash2 className="size-3" aria-hidden />
@@ -1097,6 +1102,7 @@ function GoalsPanel(props: PanelProps) {
         definition: goal
     }).success;
     const canEdit = may(props.data.level, "edit");
+    const removal = useOptimisticRemove(answer?.results ?? [], (result) => result.id);
     const [confirm, confirmDialog] = useConfirm();
 
     return (
@@ -1109,11 +1115,11 @@ function GoalsPanel(props: PanelProps) {
                 <Failure message={error ?? failure} />
                 {!answer && loading ? (
                     <Rows count={3} />
-                ) : !answer || answer.results.length === 0 ? (
+                ) : !answer || removal.among(answer.results).length === 0 ? (
                     <Empty>{t("goals.none")}</Empty>
                 ) : (
                     <ul className="flex flex-col divide-y divide-border">
-                        {answer.results.map((result) => (
+                        {removal.among(answer.results).map((result) => (
                             <li
                                 key={result.id}
                                 className="flex min-w-0 items-center gap-3 py-2 text-sm"
@@ -1153,13 +1159,16 @@ function GoalsPanel(props: PanelProps) {
                                                 danger: true
                                             });
                                             if (!yes) return;
-                                            const done = await deleteAnalyticsReportAction({
-                                                scopeType: props.scope,
-                                                scopeId: props.siteId,
-                                                id: result.id
-                                            });
-                                            if (done.error) return setFailure(done.error);
-                                            props.onSaved();
+                                            void removal.remove(
+                                                result.id,
+                                                () =>
+                                                    deleteAnalyticsReportAction({
+                                                        scopeType: props.scope,
+                                                        scopeId: props.siteId,
+                                                        id: result.id
+                                                    }),
+                                                { onRefused: setFailure, onRemoved: () => props.onSaved() }
+                                            );
                                         }}
                                     >
                                         <Trash2 aria-hidden />

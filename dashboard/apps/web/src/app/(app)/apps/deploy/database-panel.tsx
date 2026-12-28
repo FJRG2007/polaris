@@ -1604,6 +1604,8 @@ function BucketCard({
         { id: string; name: string; storeName: string }[] | null
     >(null);
 
+    const rules = useOptimisticRemove(bucket.lifecycle, (rule) => rule.prefix);
+
     function run(work: () => Promise<{ error?: string }>, after?: () => void) {
         setError(null);
         startTransition(async () => {
@@ -1730,7 +1732,7 @@ function BucketCard({
                     ) : null
                 }
             >
-                {bucket.lifecycle.map((rule) => (
+                {rules.items.map((rule) => (
                     <div key={rule.prefix} className="flex items-center gap-2 text-xs">
                         <code className="font-mono">
                             {rule.prefix || t("database.buckets.wholeBucket")}
@@ -1746,14 +1748,18 @@ function BucketCard({
                                 aria-label={t("database.buckets.removeRule")}
                                 title={t("database.buckets.removeRule")}
                                 disabled={pending}
-                                onClick={() =>
-                                    run(() =>
-                                        actions.removeLifecycleRuleAction({
-                                            bucketId: bucket.id,
-                                            prefix: rule.prefix
-                                        })
-                                    )
-                                }
+                                onClick={() => {
+                                    setError(null);
+                                    void rules.remove(
+                                        rule.prefix,
+                                        () =>
+                                            actions.removeLifecycleRuleAction({
+                                                bucketId: bucket.id,
+                                                prefix: rule.prefix
+                                            }),
+                                        { onRefused: setError, onRemoved: () => void onChanged() }
+                                    );
+                                }}
                             >
                                 <Trash2 className="size-3.5" />
                             </Button>

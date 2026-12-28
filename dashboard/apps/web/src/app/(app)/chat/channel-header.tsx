@@ -12,6 +12,7 @@
  * place already on screen is furniture.
  */
 
+import { channelDepartures } from "./chat-departures";
 import * as core from "@polaris/core";
 import Link from "next/link";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -87,7 +88,8 @@ import {
     DropdownMenuSubContent,
     DropdownMenuSubTrigger,
     DropdownMenuTrigger,
-    cn
+    cn,
+    useToast
 } from "@polaris/ui";
 
 /** How the shared mute list draws itself inside a dropdown. */
@@ -167,6 +169,7 @@ export function ChannelHeader({
         readonly privacy?: React.ReactNode;
     };
 }) {
+    const toast = useToast();
     const t = useTranslations("chat");
     const router = useRouter();
     const baseUrl = useAppUrl();
@@ -935,9 +938,14 @@ export function ChannelHeader({
                 description={t("channelHeader.everyMessageInItGoes")}
                 confirmLabel={t("channelHeader.deleteChannel")}
                 onConfirm={async () => {
-                    await runAction(() => actions.deleteChannelAction(channel.id), setError);
+                    const { id, name } = channel;
                     setConfirmDelete(false);
-                    onChanged();
+                    void channelDepartures
+                        .leave(id, () => actions.deleteChannelAction(id))
+                        .then((refused) => {
+                            if (refused === null) return onChanged();
+                            toast.show({ title: refused || t("channelMenu.deleteFailed", { name }) });
+                        });
                     router.push("/chat");
                 }}
             />

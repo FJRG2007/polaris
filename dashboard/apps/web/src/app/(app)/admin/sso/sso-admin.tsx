@@ -415,6 +415,7 @@ function ProviderCard({
     const [checks, setChecks] = useState<SamlCheck[] | null>(null);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [removing, setRemoving] = useState(false);
     const [confirming, setConfirming] = useState(false);
 
     async function check() {
@@ -520,10 +521,15 @@ function ProviderCard({
                 name={provider.name}
                 kind={t("sso.card.kind")}
                 description={t("sso.card.removeHint")}
+                pending={removing}
                 onConfirm={async () => {
+                    // A way to sign in: it stays until the server drops it.
+                    setRemoving(true);
                     const outcome = await deleteSamlProviderAction(provider.providerId);
-                    if (outcome.ok) onDeleted();
-                    else setError(t(PROBLEMS[outcome.problem]));
+                    setRemoving(false);
+                    if (outcome.ok) return onDeleted();
+                    setConfirming(false);
+                    setError(t(PROBLEMS[outcome.problem]));
                 }}
             />
         </Card>

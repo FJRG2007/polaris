@@ -16,7 +16,8 @@
         "running": "Sigue en marcha, así que primero se detendrá. Los volúmenes con nombre y las imágenes no se tocan.",
         "stopped": "Los volúmenes con nombre y las imágenes no se tocan.",
         "confirm": "Quitar",
-        "connectionTitle": "¿Quitar esta conexión de Docker?"
+        "connectionTitle": "¿Quitar esta conexión de Docker?",
+        "failed": "No se pudo quitar {name}"
     },
     "live": {
         "paused": "En pausa",

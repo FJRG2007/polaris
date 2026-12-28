@@ -47,8 +47,7 @@ import {
     type KeyboardEvent as ReactKeyboardEvent,
     type MouseEvent as ReactMouseEvent,
     type PointerEvent as ReactPointerEvent,
-    type ReactNode
-} from "react";
+    type ReactNode, cloneElement, isValidElement } from "react";
 import { PersonName } from "@/components/person-name";
 import { usePersonPress } from "@/components/person-press";
 import { setVolumeFor, volumeFor } from "./call-volumes";
@@ -93,7 +92,9 @@ import {
     DropdownMenuSubContent,
     DropdownMenuSubTrigger,
     DropdownMenuTrigger,
-    keepFocusOnClose
+    keepFocusOnClose,
+    removingRow,
+    cn
 } from "@polaris/ui";
 
 /**
@@ -297,11 +298,19 @@ function PeopleMenu({
     const invitable = may.invitable;
     const shut = blocked.has(member.userId);
 
+    const [leaving, setLeaving] = useState(false);
     const run = async (what: () => Promise<{ error?: string } | null>) => {
         setBusy(true);
         const result = await runAction(what, onError);
         setBusy(false);
         if (!result?.error) onChanged();
+    };
+
+    /** Removing or banning is a permission: their row dims until the server answers. */
+    const takeOut = async (what: () => Promise<{ error?: string } | null>) => {
+        setLeaving(true);
+        await run(what);
+        setLeaving(false);
     };
 
     /**
@@ -357,7 +366,11 @@ function PeopleMenu({
                 onPointerDown={(event) => setAnchor(event.currentTarget as HTMLElement)}
                 onKeyDown={(event) => setAnchor(event.currentTarget as HTMLElement)}
             >
-                {children}
+                {leaving && isValidElement<{ className?: string }>(children)
+                    ? cloneElement(children, {
+                          className: cn(children.props.className, removingRow)
+                      })
+                    : children}
             </menu.Trigger>
             {/* Focus is not handed back to whatever was right-clicked. Mention
                 puts the caret in the composer, and the hand-back landed a beat
@@ -649,7 +662,7 @@ function PeopleMenu({
                             disabled={working}
                             variant="danger"
                             onSelect={() =>
-                                void run(() =>
+                                void takeOut(() =>
                                     space
                                         ? actions.removeSpaceMemberAction(space, member.userId)
                                         : actions.removeChannelMemberAction(
@@ -671,7 +684,7 @@ function PeopleMenu({
                                 disabled={working}
                                 variant="danger"
                                 onSelect={() =>
-                                    void run(() => actions.banFromSpaceAction(space, member.userId))
+                                    void takeOut(() => actions.banFromSpaceAction(space, member.userId))
                                 }
                             >
                                 <Ban className="size-3.5" />

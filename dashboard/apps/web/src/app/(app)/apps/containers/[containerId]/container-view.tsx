@@ -18,6 +18,7 @@
  * them as fresh ones land.
  */
 
+import { containerDepartures } from "../container-departures";
 import { saveFile } from "@/components/transfers/move-file";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -246,22 +247,21 @@ export function ContainerView({
         });
         if (!confirmed) return;
         // The page is about a container that is about to stop existing: stop
-        // polling it and go back to the list, which is where the answer to "did
-        // it go" now lives. A refusal comes back here with the reason.
+        // polling it and go back to the list at once, which leaves it out. A
+        // refusal puts it back there and says why.
         setGone(true);
-        startTransition(async () => {
-            const result = await removeContainerAction(connection.id, containerRef, {
-                force: running,
-                volumes: false
+        void containerDepartures
+            .leave(containerRef, () =>
+                removeContainerAction(connection.id, containerRef, {
+                    force: running,
+                    volumes: false
+                })
+            )
+            .then((refused) => {
+                if (refused !== null)
+                    toast.show({ title: refused || t("remove.failed", { name: containerRef }) });
             });
-            if (result.error) {
-                setGone(false);
-                setActionError(result.error);
-                return;
-            }
-            router.push(listHref);
-            router.refresh();
-        });
+        router.push(listHref);
     }
 
     return (
