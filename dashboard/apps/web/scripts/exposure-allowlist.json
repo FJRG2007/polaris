@@ -118,6 +118,7 @@
     "dashboard/apps/web/src/app/oauth/2fa/page.tsx": "sign-in step: holds only the half-signed-in state",
     "dashboard/apps/web/src/app/oauth/accept-invite/page.tsx": "invite page: invite token",
     "dashboard/apps/web/src/app/oauth/devices-in-use/page.tsx": "sign-in step: holds only the half-signed-in state",
+    "dashboard/apps/web/src/app/oauth/guest-network/page.tsx": "guest portal password screen: needs the signed ticket of one device on one network, opens no session",
     "dashboard/apps/web/src/app/oauth/link-elsewhere/page.tsx": "sign-in step: holds only the half-signed-in state",
     "dashboard/apps/web/src/app/oauth/login/page.tsx": "the sign-in page: nobody is signed in yet",
     "dashboard/apps/web/src/app/oauth/recover/page.tsx": "recovery page: recovery ticket",
