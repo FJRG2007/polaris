@@ -200,3 +200,29 @@ describe("the version a TV reports", () => {
         expect(updates.versionFromUserAgent(null)).toBeNull();
     });
 });
+
+describe("a TV's row", () => {
+    const row = (state: string, versionName: string): Row => ({
+        apiKeyId: TV_B,
+        userId: "user-1",
+        requestId: "0190a000-0000-7000-8000-0000000000ff",
+        versionName,
+        state,
+        reason: state === "failed" ? "checksum" : null,
+        updatedAt: new Date()
+    });
+    const updateOf = async () =>
+        (await updates.listTvs("user-1")).find((one) => one.id === TV_B)?.update ?? null;
+
+    it("drops a failed request for a version the TV has since passed", async () => {
+        rows.set(TV_B, row("failed", "3.4"));
+        expect(await updateOf()).toBeNull();
+    });
+
+    it("keeps a failure for a version the TV still does not run, and a finished request", async () => {
+        rows.set(TV_B, row("failed", "3.6"));
+        expect((await updateOf())?.state).toBe("failed");
+        rows.set(TV_B, row("done", "3.5"));
+        expect((await updateOf())?.state).toBe("done");
+    });
+});

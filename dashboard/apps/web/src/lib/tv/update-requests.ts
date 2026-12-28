@@ -152,7 +152,10 @@ export async function listTvs(userId: string, now = new Date()): Promise<TvRow[]
         versionName: key.clientVersion,
         versionCode: key.clientBuild,
         lastSeenAt: key.lastUsedAt?.toISOString() ?? null,
-        update: key.tvUpdate
+        // A request for a version the TV already runs or passed is history, whatever
+        // became of it: "Update to 3.15 failed" beside "Runs 3.18" is not news.
+        update:
+            key.tvUpdate && !overtaken(key.tvUpdate, key.clientVersion)
             ? {
                   versionName: key.tvUpdate.versionName,
                   state: (TV_UPDATE_STATES as readonly string[]).includes(key.tvUpdate.state)
@@ -170,6 +173,12 @@ export async function listTvs(userId: string, now = new Date()): Promise<TvRow[]
         catalog: catalogOf(readDesired(key.tvPreference?.desired)),
         address: key.lastUsedIp ?? null
     }));
+}
+
+/** Whether a TV runs the version a request was for, or newer, and the request did not end in success. */
+function overtaken(update: { versionName: string; state: string }, running: string | null): boolean {
+    if (!running || update.state === "done") return false;
+    return compareTvVersions(running, update.versionName) >= 0;
 }
 
 function isUniqueViolation(error: unknown): boolean {
