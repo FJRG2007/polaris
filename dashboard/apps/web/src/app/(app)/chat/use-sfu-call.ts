@@ -369,7 +369,7 @@ const frameSchema = z.discriminatedUnion("kind", [
         participantId: z.string(),
         admission: z.string()
     }),
-    z.object({ kind: z.literal("roster") }),
+    z.object({ kind: z.literal("roster"), joined: rosterSync.joinedSchema.optional() }),
     z.object({ kind: z.literal("ended") }),
     // Somebody typed something into the room's chat. Carried on the connection
     // the room already holds rather than on one of its own: a second stream per
@@ -2502,6 +2502,9 @@ export function useSfuCall(
                     return;
                 }
                 if (frame.data.kind === "roster") {
+                    const { joined } = frame.data;
+                    // Drawn from the frame itself; the read below says the rest.
+                    if (joined) setMeeting((current) => rosterSync.withJoined(current, joined));
                     refresh();
                     // Somebody may have just been let out of the waiting room,
                     // and it may have been us.

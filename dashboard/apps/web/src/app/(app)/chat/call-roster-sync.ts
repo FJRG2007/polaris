@@ -17,7 +17,26 @@
  * Pure, so the rules can be checked without a call.
  */
 
+import { z } from "zod";
 import { isTvIdentity } from "@/lib/tv/show/room";
+import type { MeetingView } from "@/lib/chat/meetings";
+
+/** Somebody who just took a seat, as a `roster` frame names them. */
+export const joinedSchema = z.object({ id: z.string(), userId: z.string().nullable(), name: z.string() });
+
+/** The roster with whoever just sat down added, until it is read again. */
+export function withJoined(meeting: MeetingView | null, joined: z.infer<typeof joinedSchema>): MeetingView | null {
+    if (!meeting || meeting.participants.some((person) => person.id === joined.id)) return meeting;
+    const person: MeetingView["participants"][number] = {
+        ...joined,
+        admission: "admitted",
+        guest: joined.userId === null,
+        joinedAt: new Date().toISOString(),
+        serverMuted: false,
+        serverDeafened: false
+    };
+    return { ...meeting, participants: [...meeting.participants, person] };
+}
 
 /** Hands out a number per read, and lets answers land only forwards. */
 export interface ReadGate {

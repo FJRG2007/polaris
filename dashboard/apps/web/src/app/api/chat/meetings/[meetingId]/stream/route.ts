@@ -100,6 +100,8 @@ export async function GET(
                     kind: event.kind,
                     ...(event.deviceId ? { deviceId: event.deviceId } : {}),
                     ...(event.action ? { action: event.action } : {}),
+                    // Only to the people in the room, who may read the roster anyway.
+                    ...(event.joined && admitted ? { joined: event.joined } : {}),
                     // Only on its own kind, which the rule above already
                     // narrowed to this seat.
                     ...(event.kind === "remote" && event.remote ? { remote: event.remote } : {})
