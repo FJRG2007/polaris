@@ -2435,7 +2435,8 @@
         "showAllDevices": "Show all devices",
         "settingsItem": "Settings",
         "connectLocallyItem": "Connect locally",
-        "deviceCount": "{count, plural, one {# device} other {# devices}}"
+        "deviceCount": "{count, plural, one {# device} other {# devices}}",
+        "connectionCount": "{count, plural, one {# connection} other {# connections}}"
     },
     "devicePanel": {
         "watchOnly": "Set to be watched rather than operated.",
