@@ -153,14 +153,16 @@ export async function GET(
              * waiting for the roster to be read.
              */
             async function sendPresent(): Promise<void> {
-                const present = await prisma.meetingParticipant
-                    .findMany({
+                try {
+                    const present = await prisma.meetingParticipant.findMany({
                         where: { meetingId, leftAt: null, admission: "admitted" },
                         select: { id: true, userId: true, name: true },
                         take: PRESENT_LIMIT
-                    })
-                    .catch(() => []);
-                if (present.length > 0) send({ kind: "present", present });
+                    });
+                    if (present.length > 0) send({ kind: "present", present });
+                } catch {
+                    // The roster read the browser makes on `seated` says the same.
+                }
             }
 
             // Gets the response on the wire so EventSource fires `open`, and
