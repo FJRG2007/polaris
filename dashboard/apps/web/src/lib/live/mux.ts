@@ -30,7 +30,8 @@ function followersOf(path: string): FeedSource[] {
 function connect(): void {
     scheduled = false;
     const wanted = [...new Set(followers.values())].sort();
-    if (wanted.join("\n") === carried.join("\n") && connection) return;
+    // A connection the browser gave up on (a non-200 answer) is replaced, as a new `EventSource` would be.
+    if (connection && connection.readyState !== 2 && wanted.join("\n") === carried.join("\n")) return;
     connection?.close();
     connection = null;
     carried = wanted;
