@@ -323,7 +323,7 @@
     },
     "groups": {
         "title": "Grupos de equipos",
-        "intro": "Algunos dispositivos pueden bloquear otras categorías que el resto de la red. Un dispositivo sin grupo usa las listas de arriba.",
+        "intro": "Algunos dispositivos pueden bloquear cosas distintas al resto de la red, a sus propias horas. Un dispositivo sin grupo usa las listas de arriba.",
         "empty": "No hay grupos. Todos los dispositivos usan las listas de arriba.",
         "nothing": "Solo bloquea tus propios nombres",
         "remove": "Quitar grupo",
@@ -331,9 +331,13 @@
         "namePlaceholder": "Tablets niños",
         "clients": "Dispositivos: una dirección, un rango o un nombre, uno por línea",
         "add": "Añadir grupo",
-        "addService": "Bloquear un servicio",
-        "removeService": "Dejar de bloquear {name}",
-        "addTitle": "Nuevo grupo"
+        "addTitle": "Nuevo grupo",
+        "editTitle": "Editar grupo",
+        "edit": "Editar {name}",
+        "save": "Guardar grupo",
+        "hours": "Horas para estos dispositivos",
+        "noHours": "Sin horas propias. Se aplican los horarios de la red.",
+        "ownHours": "Horarios propios: {count}"
     },
     "history": {
         "title": "Historial de un año",
@@ -418,10 +422,10 @@
     },
     "schedules": {
         "title": "Horarios",
-        "intro": "Listas que bloquean solo a ciertas horas, en todos los equipos. Fuera de esas horas dejan pasar todo.",
+        "intro": "Horas para las listas, en todos los dispositivos: cuándo bloquean, o las únicas horas en que se permiten. Una lista sin horario bloquea siempre.",
         "empty": "Sin horarios. Cada lista activa bloquea todo el día.",
         "noLists": "Activa una lista arriba para programarla.",
-        "lists": "Bloquear",
+        "lists": "Listas",
         "days": "Estos días",
         "whole": "Día entero",
         "from": "Desde",
@@ -431,7 +435,12 @@
         "allDay": "todo el día",
         "notOn": "{name} (sin lista activa)",
         "add": "Añadir horario",
-        "remove": "Quitar horario"
+        "remove": "Quitar horario",
+        "mode": "Qué indican las horas",
+        "modes": {
+            "block": "Bloquear",
+            "allow": "Solo permitir"
+        }
     },
     "weekdays": {
         "mon": "Lun",
@@ -444,16 +453,29 @@
     },
     "services": {
         "title": "Servicios bloqueados",
-        "intro": "Bloquea una app o web por nombre en todos los equipos, o solo en un grupo. Sus dominios se descargan de la lista pública de AdGuard al guardar.",
+        "intro": "Bloquea una app o web por nombre, o un grupo entero incluidos los servicios que se añadan, en todos los dispositivos o solo en un grupo. Los dominios salen de la lista pública de AdGuard.",
         "search": "Buscar servicio",
         "none": "Ningún servicio coincide.",
         "groups": {
-            "social": "Redes sociales",
-            "messaging": "Mensajería",
-            "video": "Vídeo y música",
-            "games": "Juegos",
+            "social_network": "Redes sociales",
+            "messenger": "Mensajería",
+            "streaming": "Vídeo y música",
+            "gaming": "Juegos",
+            "ai": "IA",
+            "dating": "Citas",
+            "gambling": "Apuestas",
+            "shopping": "Compras",
+            "software": "Software",
+            "hosting": "Alojamiento y archivos",
+            "cdn": "CDN",
+            "privacy": "Privacidad y proxies",
             "other": "Otros"
-        }
+        },
+        "blockAll": "Bloquear",
+        "blockGroup": "Bloquear todo: {name}",
+        "allBlocked": "todo bloqueado",
+        "count": "{picked} de {total}",
+        "allOf": "Todo: {name}"
     },
     "log": {
         "off": "Las consultas salen aquí con el bloqueo.",

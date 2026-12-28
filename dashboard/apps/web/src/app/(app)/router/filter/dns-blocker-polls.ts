@@ -29,6 +29,13 @@ export const dnsTail = (filter: object, signal?: AbortSignal) =>
 export const dnsStatus = (signal?: AbortSignal) =>
     readPoll<Answer<typeof actions.dnsBlockerStatusAction>>("/api/dns-blocker/status", {}, signal);
 
+export const dnsServices = (signal?: AbortSignal) =>
+    readPoll<Answer<typeof actions.dnsServiceCatalogAction>>(
+        "/api/dns-blocker/services",
+        {},
+        signal
+    );
+
 export const dnsLists = (signal?: AbortSignal) =>
     readPoll<Answer<typeof actions.dnsListsAction>>("/api/dns-blocker/lists", {}, signal);
 

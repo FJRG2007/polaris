@@ -52,6 +52,7 @@ export interface DnsForm {
     aliases: dns.DnsSettings["aliases"];
     clientGroups: dns.DnsSettings["clientGroups"];
     services: string[];
+    serviceCategories: string[];
     logDays: string;
     namesFrom: string;
     devices: dns.DnsSettings["devices"];
@@ -80,6 +81,7 @@ export function formFrom(settings: dns.DnsSettings): DnsForm {
         aliases: settings.aliases,
         clientGroups: settings.clientGroups,
         services: settings.services,
+        serviceCategories: settings.serviceCategories,
         logDays: String(settings.logDays),
         namesFrom: settings.namesFrom,
         devices: settings.devices,
@@ -291,10 +293,12 @@ export function DnsBlockerProvider({
             // compares against.
             schedules: form.schedules,
             // The zone is only worth storing with something written in it.
-            timeZone: form.schedules.length > 0 ? form.timeZone : saved.timeZone,
+            timeZone: dns.dnsHasSchedules(form) ? form.timeZone : saved.timeZone,
             services: form.services,
+            serviceCategories: form.serviceCategories,
             // Written by the save path; carried so an unchanged form compares equal.
             serviceDomains: saved.serviceDomains,
+            serviceCategoryDomains: saved.serviceCategoryDomains,
             namesFrom: form.namesFrom.trim(),
             engine: {
                 ...form.engine,
@@ -304,7 +308,7 @@ export function DnsBlockerProvider({
             reputation: form.reputation,
             encryptedDns: form.encryptedDns
         }),
-        [form, saved.serviceDomains, saved.timeZone]
+        [form, saved.serviceDomains, saved.serviceCategoryDomains, saved.timeZone]
     );
     const dirty =
         JSON.stringify(draft) !==

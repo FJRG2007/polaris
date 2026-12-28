@@ -20,7 +20,7 @@
 
 import { encodeBlockyConfig } from "./render";
 import { servedTlsFiles, type EngineTls } from "./dot";
-import type { DnsSettings } from "./settings";
+import { dnsHasSchedules, type DnsSettings } from "./settings";
 import { zoneOffsetMinutes } from "./schedules";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -70,7 +70,7 @@ export function clockChangeDecision(input: ClockChangeInput): ClockChangeDecisio
         return { apply: false, reason: "unrendered" };
     }
     if (input.stored === encoded) return { apply: false, reason: "current" };
-    if (input.stored === null || input.settings.schedules.length === 0)
+    if (input.stored === null || !dnsHasSchedules(input.settings))
         return { apply: false, reason: "notClock" };
     const clockOnly = otherOffsetInstants(input.settings.timeZone, input.now).some(
         (at) => encodeBlockyConfig(input.settings, at, input.tls) === input.stored

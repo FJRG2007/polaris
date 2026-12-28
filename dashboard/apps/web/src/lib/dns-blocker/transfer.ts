@@ -9,7 +9,12 @@
  */
 
 import { z } from "zod";
-import { dnsSettingsSchema, readDnsSettings, type DnsSettings } from "./settings";
+import {
+    dnsHasSchedules,
+    dnsSettingsSchema,
+    readDnsSettings,
+    type DnsSettings
+} from "./settings";
 
 export const DNS_EXPORT_FORMAT = "polaris-dns-blocker";
 const DNS_EXPORT_VERSION = 1;
@@ -91,7 +96,8 @@ export function readImport(text: string, current: DnsSettings): DnsImport {
     const changed = DNS_SETTING_KEYS.filter(
         (key) =>
             key !== "serviceDomains" &&
-            (key !== "timeZone" || settings.schedules.length > 0) &&
+            key !== "serviceCategoryDomains" &&
+            (key !== "timeZone" || dnsHasSchedules(settings)) &&
             JSON.stringify(settings[key]) !== JSON.stringify(current[key])
     );
     return { ok: true, settings, changed };

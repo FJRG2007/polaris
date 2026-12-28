@@ -15,6 +15,7 @@ import { requireAdmin, requireUser } from "@/lib/session";
 import { dnsFilterReach, sharedDnsHistory } from "@/lib/dns-blocker/access";
 import { recordAudit } from "@/lib/audit-service";
 import * as blocker from "@/lib/dns-blocker/service";
+import { serviceCatalog, type CatalogService } from "@/lib/dns-blocker/services-catalog";
 import * as insights from "@/lib/dns-blocker/insights";
 import * as queryLog from "@/lib/dns-blocker/query-log";
 import { getTranslations } from "@/lib/i18n/request";
@@ -197,6 +198,16 @@ export async function dnsListsAction(): Promise<
     await requireAdmin();
     try {
         return { metrics: await insights.engineMetrics() };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+/** Every service that can be blocked, with its group and icon. */
+export async function dnsServiceCatalogAction(): Promise<Result<{ services: CatalogService[] }>> {
+    await requireAdmin();
+    try {
+        return { services: await serviceCatalog() };
     } catch (error) {
         return failed(error);
     }

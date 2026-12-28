@@ -286,6 +286,7 @@ vi.mock("@/app/(app)/router/filter/dns-blocker-polls", () => {
         dnsTail: forward(actions, "dnsTailAction", 1),
         dnsStatus: forward(actions, "dnsBlockerStatusAction", 0),
         dnsLists: forward(actions, "dnsListsAction", 0),
+        dnsServices: forward(actions, "dnsServiceCatalogAction", 0),
         dnsHistory: forward(actions, "dnsHistoryAction", 1),
         dnsDevices: forward(actions, "dnsDevicesAction", 1),
         dnsClients: forward(actions, "dnsClientsAction", 1),

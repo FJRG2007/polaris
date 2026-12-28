@@ -323,7 +323,7 @@
     },
     "groups": {
         "title": "Device groups",
-        "intro": "Some devices can block other categories than the rest of the network. A device in no group uses the lists above.",
+        "intro": "Some devices can block other things than the rest of the network, at their own hours. A device in no group uses the lists above.",
         "empty": "No groups. Every device uses the lists above.",
         "nothing": "Blocks only your own names",
         "remove": "Remove group",
@@ -331,9 +331,13 @@
         "namePlaceholder": "Kids' tablets",
         "clients": "Devices: an address, a range or a name, one per line",
         "add": "Add group",
-        "addService": "Block a service too",
-        "removeService": "Stop blocking {name}",
-        "addTitle": "New device group"
+        "addTitle": "New device group",
+        "editTitle": "Edit device group",
+        "edit": "Edit {name}",
+        "save": "Save group",
+        "hours": "Hours for these devices",
+        "noHours": "No hours of their own. The network's schedules apply.",
+        "ownHours": "Own schedules: {count}"
     },
     "history": {
         "title": "Long-term statistics",
@@ -418,10 +422,10 @@
     },
     "schedules": {
         "title": "Schedules",
-        "intro": "Lists that block only at set hours, for every device. Outside those hours they let everything through.",
+        "intro": "Hours for lists, on every device: when they block, or the only hours they are allowed. A list with no schedule always blocks.",
         "empty": "No schedules. Every list that is on blocks all day.",
         "noLists": "Turn on a list above to schedule it.",
-        "lists": "Block",
+        "lists": "Lists",
         "days": "On these days",
         "whole": "Whole day",
         "from": "From",
@@ -431,7 +435,12 @@
         "allDay": "the whole day",
         "notOn": "{name} (no list on)",
         "add": "Add schedule",
-        "remove": "Remove schedule"
+        "remove": "Remove schedule",
+        "mode": "What the hours mean",
+        "modes": {
+            "block": "Block during",
+            "allow": "Allow only during"
+        }
     },
     "weekdays": {
         "mon": "Mon",
@@ -444,16 +453,29 @@
     },
     "services": {
         "title": "Blocked services",
-        "intro": "Block an app or site by name for every device, or only for a device group. Its domains are downloaded from AdGuard's public list when you save.",
+        "intro": "Block an app or site by name, or a whole group including services added later, for every device or only for a device group. Domains come from AdGuard's public list.",
         "search": "Search services",
         "none": "No service matches.",
         "groups": {
-            "social": "Social networks",
-            "messaging": "Messaging",
-            "video": "Video and music",
-            "games": "Games",
+            "social_network": "Social networks",
+            "messenger": "Messaging",
+            "streaming": "Video and music",
+            "gaming": "Games",
+            "ai": "AI",
+            "dating": "Dating",
+            "gambling": "Gambling",
+            "shopping": "Shopping",
+            "software": "Software",
+            "hosting": "Hosting and storage",
+            "cdn": "CDN",
+            "privacy": "Privacy and proxies",
             "other": "Other"
-        }
+        },
+        "blockAll": "Block all",
+        "blockGroup": "Block all of {name}",
+        "allBlocked": "all blocked",
+        "count": "{picked} of {total}",
+        "allOf": "All: {name}"
     },
     "log": {
         "off": "Lookups show up here once blocking is on.",
