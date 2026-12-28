@@ -181,6 +181,7 @@ interface BundledSection {
     readonly icon?: string;
     readonly group?: string;
     readonly permission?: string;
+    readonly limitFeature?: string;
     readonly requiresApp?: string;
     readonly keywords: readonly Localized[];
     readonly hidden?: boolean;
@@ -394,6 +395,7 @@ export function navSections(sections: NonNullable<BundledApp["sections"]>): AppS
         ...(section.group ? { group: section.group } : {}),
         ...(section.permission ? { needs: section.permission as Permission } : {}),
         ...(section.requiresApp ? { requiresApp: section.requiresApp } : {}),
+        ...(section.limitFeature ? { limitFeature: section.limitFeature } : {}),
         ...(section.hidden ? { hidden: true } : {})
     }));
 }

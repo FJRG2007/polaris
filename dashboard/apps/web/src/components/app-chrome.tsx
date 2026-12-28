@@ -27,7 +27,12 @@ import { getNotificationHolds } from "@/lib/notifications/preferences";
 import { getShortcutOverrides } from "@/lib/shortcuts-service";
 import { appBaseUrl } from "@/lib/domain-service";
 import { getCapabilities } from "@polaris/config";
-import { heldSectionPermissions, installedSectionApps, reachableAppNav } from "@/lib/app-access";
+import {
+    deniedSectionLimits,
+    heldSectionPermissions,
+    installedSectionApps,
+    reachableAppNav
+} from "@/lib/app-access";
 import { AppSidebar } from "@/components/app-sidebar";
 import { RailNavProvider, type RailNavSeed } from "@/components/rail-nav-seed";
 import { installedAppIdForPath, orgSlugForPath } from "@/lib/apps";
@@ -202,6 +207,7 @@ export async function AppChrome({ user, children }: { user: SessionUser; childre
         apps,
         held,
         installed,
+        limited,
         scope,
         organizations,
         presence,
@@ -232,6 +238,7 @@ export async function AppChrome({ user, children }: { user: SessionUser; childre
         nav,
         heldSectionPermissions(accessFor(user)),
         installedSectionApps(accessFor(user)),
+        deniedSectionLimits(accessFor(user)),
         resolveScope(user.id),
         scopeChoices(user.id),
         presenceChoiceOf(user.id),
@@ -396,6 +403,7 @@ export async function AppChrome({ user, children }: { user: SessionUser; childre
                                                                                                 installed={
                                                                                                     installed
                                                                                                 }
+                                                                                                limited={limited}
                                                                                                 canOffer={
                                                                                                     !user.viewingAs
                                                                                                 }
@@ -531,6 +539,7 @@ export async function AppChrome({ user, children }: { user: SessionUser; childre
                                                                                                                 installed={
                                                                                                                     installed
                                                                                                                 }
+                                                                                                                limited={limited}
                                                                                                                 isAdmin={
                                                                                                                     user.isAdmin
                                                                                                                 }
@@ -550,6 +559,7 @@ export async function AppChrome({ user, children }: { user: SessionUser; childre
                                                                                                                 installed={
                                                                                                                     installed
                                                                                                                 }
+                                                                                                                limited={limited}
                                                                                                             />
                                                                                                         }
                                                                                                         bottomBar={
@@ -583,6 +593,7 @@ export async function AppChrome({ user, children }: { user: SessionUser; childre
                                                                                                                 installed={
                                                                                                                     installed
                                                                                                                 }
+                                                                                                                limited={limited}
                                                                                                                 isAdmin={
                                                                                                                     user.isAdmin
                                                                                                                 }
@@ -649,7 +660,8 @@ export async function AppChrome({ user, children }: { user: SessionUser; childre
                                                                                                                             isAdmin:
                                                                                                                                 user.isAdmin,
                                                                                                                             held,
-                                                                                                                            installed
+                                                                                                                            installed,
+                                                                                                                            limited
                                                                                                                         }}
                                                                                                                     />
                                                                                                                 </span>

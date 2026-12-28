@@ -45,7 +45,7 @@ export function ShortcutPicker({
     isAdmin: boolean;
     appIds: readonly string[];
     /** The rail's narrowing, so a screen that is not there cannot be pinned. */
-    gate: { held: readonly string[]; installed: readonly string[] };
+    gate: { held: readonly string[]; installed: readonly string[]; limited: readonly string[] };
     pinned: readonly OverviewShortcut[];
     onPick: (shortcut: OverviewShortcut) => void;
 }) {

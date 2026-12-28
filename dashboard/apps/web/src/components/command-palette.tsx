@@ -313,6 +313,7 @@ export function CommandPalette({
     appIds,
     held = [],
     installed = [],
+    limited = [],
     host
 }: {
     isAdmin?: boolean;
@@ -321,6 +322,7 @@ export function CommandPalette({
      *  never finds a screen the rail leaves out. */
     held?: string[];
     installed?: string[];
+    limited?: string[];
     /** Set where the palette is the whole page (Polaris Desktop's Alt+Space
      *  window, see `/launcher`): no header button, open from the start, the
      *  host's own rows added, and results opened by the host. */
@@ -950,6 +952,7 @@ export function CommandPalette({
     const appKey = appIds.join(",");
     const heldKey = held.join(",");
     const installedKey = installed.join(",");
+    const limitedKey = limited.join(",");
     const desktop = useDesktopAppSettings();
     const phone = usePhoneAppSettings();
     const navigation = useMemo(
@@ -957,10 +960,11 @@ export function CommandPalette({
             navigationEntries(isAdmin, fromKey(appKey), {
                 held: fromKey(heldKey),
                 installed: fromKey(installedKey),
+                limited: fromKey(limitedKey),
                 desktop,
                 phone
             }),
-        [isAdmin, appKey, heldKey, installedKey, desktop, phone]
+        [isAdmin, appKey, heldKey, installedKey, limitedKey, desktop, phone]
     );
 
     // "Take the tour of Chat": found by typing, never listed in the empty map.

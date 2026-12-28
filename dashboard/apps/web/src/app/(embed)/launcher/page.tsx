@@ -9,7 +9,12 @@ import { SessionScopeProvider } from "@/components/session-scope";
 import { resolveDisplayPreferencesFor } from "@/lib/display-prefs-service";
 import { getShortcutOverrides } from "@/lib/shortcuts-service";
 import { NO_SHORTCUT_OVERRIDES } from "@polaris/core";
-import { heldSectionPermissions, installedSectionApps, reachableAppNav } from "@/lib/app-access";
+import {
+    deniedSectionLimits,
+    heldSectionPermissions,
+    installedSectionApps,
+    reachableAppNav
+} from "@/lib/app-access";
 import { LauncherSearch } from "./launcher-search";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -32,10 +37,11 @@ export default async function LauncherPage() {
     const access = accessFor(user);
     const locale = await getLocale();
     const tk = await getTranslations("shortcuts");
-    const [apps, held, installed, display, shortcuts] = await Promise.all([
+    const [apps, held, installed, limited, display, shortcuts] = await Promise.all([
         reachableAppNav(access),
         heldSectionPermissions(access),
         installedSectionApps(access),
+        deniedSectionLimits(access),
         resolveDisplayPreferencesFor(user.id, locale),
         getShortcutOverrides(user.id).catch(() => NO_SHORTCUT_OVERRIDES)
     ]);
@@ -60,6 +66,7 @@ export default async function LauncherPage() {
                                     appIds={apps.ids}
                                     held={held}
                                     installed={installed}
+                                    limited={limited}
                                 />
                             </KeyNamesProvider>
                         </ShortcutsProvider>

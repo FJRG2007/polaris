@@ -461,6 +461,7 @@
                         "es-ES": "Eventos"
                     },
                     "path": "/places/events",
+                    "limitFeature": "places.recordings",
                     "icon": "Bell",
                     "group": "Cameras",
                     "keywords": [
@@ -493,6 +494,7 @@
                         "es-ES": "Alertas"
                     },
                     "path": "/places/alerts",
+                    "limitFeature": "places.recordings",
                     "icon": "Bell",
                     "group": "Cameras",
                     "keywords": [
@@ -522,6 +524,7 @@
                         "es-ES": "Cronología"
                     },
                     "path": "/places/timeline",
+                    "limitFeature": "places.recordings",
                     "icon": "History",
                     "group": "Cameras",
                     "keywords": [
@@ -548,6 +551,7 @@
                         "es-ES": "Clips"
                     },
                     "path": "/places/clips",
+                    "limitFeature": "places.recordings",
                     "icon": "Video",
                     "group": "Cameras",
                     "keywords": [
@@ -574,6 +578,7 @@
                         "es-ES": "Personas"
                     },
                     "path": "/places/people",
+                    "limitFeature": "places.house",
                     "icon": "ScanFace",
                     "group": "Cameras",
                     "keywords": [
@@ -656,6 +661,7 @@
                         "es-ES": "Cuentas"
                     },
                     "path": "/places/devices/accounts",
+                    "limitFeature": "places.house",
                     "icon": "Link2",
                     "group": "Devices",
                     "keywords": [
@@ -903,6 +909,7 @@
                         "es-ES": "Ajustes"
                     },
                     "path": "/places/settings",
+                    "limitFeature": "places.house",
                     "icon": "SlidersHorizontal",
                     "keywords": [
                         {

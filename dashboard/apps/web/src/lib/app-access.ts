@@ -13,7 +13,14 @@
  * administrator's) without knowing anything about sessions.
  */
 
-import { openingPermissions, type GrantSubject, type Permission } from "@polaris/core";
+import {
+    SCOPABLE_APP_IDS,
+    openingPermissions,
+    type GrantSubject,
+    type Permission,
+    type ResolvedScope,
+    type ScopableApp
+} from "@polaris/core";
 import { APP_SECTIONS, APP_SUBAPPS, POLARIS_APPS, type AppEntry } from "@/lib/apps";
 
 /** Where somebody with no app at all belongs. */
@@ -61,6 +68,11 @@ export interface AppAccessInput {
      * role preview - means none: a grant is written to people, not to roles.
      */
     reachesSubject?: (subject: GrantSubject) => Promise<boolean>;
+    /**
+     * The access limit on this person in an app (`scopeFor`), null when they have
+     * none. Absent - a role preview - means nobody is limited.
+     */
+    limitScope?: (app: ScopableApp) => Promise<ResolvedScope | null>;
     /**
      * Whether an app is closed to this person by a policy of its own rather
      * than a permission - Polar's audience, chosen by the administrator.
@@ -212,6 +224,40 @@ export async function installedSectionApps({ isInstalled }: AppAccessInput): Pro
         named.map(async (one) => [one, await isInstalled(one)] as const)
     );
     return verdicts.filter(([, present]) => present).map(([one]) => one);
+}
+
+/**
+ * Of the limit features the rails name (AppSection.limitFeature), the ones this
+ * account's access limit rules out. Listed by what is denied, so a gate built
+ * without it hides nothing. Each app's limit is read once.
+ */
+export async function deniedSectionLimits({
+    isAdmin,
+    limitScope
+}: AppAccessInput): Promise<string[]> {
+    if (isAdmin || !limitScope) return [];
+    const named = [
+        ...new Set(
+            [
+                ...Object.values(APP_SECTIONS).flat(),
+                ...APP_SUBAPPS.flatMap((subapp) => subapp.sections)
+            ].flatMap((section) => (section.limitFeature ? [section.limitFeature] : []))
+        )
+    ];
+    const denied = await Promise.all(
+        SCOPABLE_APP_IDS.map(async (app) => {
+            const own = named.filter((one) => one.startsWith(`${app}.`));
+            if (own.length === 0) return [];
+            const limit = await limitScope(app);
+            if (!limit) return [];
+            const held = [...limit.values()];
+            return own.filter((one) => {
+                const feature = one.slice(app.length + 1);
+                return feature === "house" || !held.some((features) => features.has(feature));
+            });
+        })
+    );
+    return denied.flat();
 }
 
 /** The ids of the apps this person may open, for the client components that only

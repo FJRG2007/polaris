@@ -198,7 +198,7 @@ export function OverviewGrid({
     apps: OverviewApp[];
     /** What narrows the screens offered for pinning, the way the rail is
      *  narrowed (see `SectionGate`). */
-    gate: { held: string[]; installed: string[] };
+    gate: { held: string[]; installed: string[]; limited: string[] };
     /** The cards the installed apps offer (see `app-widgets`). */
     appKinds?: readonly AppWidgetKind[];
     /** The cards found empty on the last visit, so the first paint is already in

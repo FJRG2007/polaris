@@ -577,6 +577,13 @@ export interface AppSection {
      * the server into `SectionGate.held`, beside the permissions.
      */
     reachedBy?: GrantSubject;
+    /**
+     * What an access limit has to leave this viewer for the screen to be of any
+     * use, as `<app>.<feature>` (`SCOPABLE_APPS`): held at one resource at least.
+     * `<app>.house` is a screen over the whole app, which needs no limit at all.
+     * The same rule the page behind it enforces.
+     */
+    limitFeature?: string;
     /** Shown as well to somebody who may end the organization without running it -
      *  the successor its owner named. Deleting is deliberately not a permission,
      *  so it cannot be expressed as one above. */
@@ -610,6 +617,9 @@ export interface SectionGate {
     readonly held: readonly string[];
     /** The marketplace apps installed, of the ones any section requires. */
     readonly installed: readonly string[];
+    /** The `limitFeature`s this viewer's access limit rules out; absent counts
+     *  as none. */
+    readonly limited?: readonly string[];
     /** Whether this page runs inside the desktop app that draws its own settings
      *  here; absent counts as not. */
     readonly desktop?: boolean;
@@ -628,6 +638,8 @@ export interface SectionGate {
 export function sectionOffered(section: AppSection, gate: SectionGate): boolean {
     if (section.desktopOnly && !gate.desktop && !(section.phoneApp && gate.phone)) return false;
     if (section.requiresApp && !gate.installed.includes(section.requiresApp)) return false;
+    // A ceiling, so it is asked before anything that could open the screen.
+    if (section.limitFeature && gate.limited?.includes(section.limitFeature)) return false;
     if (section.reachedBy && gate.held.includes(section.reachedBy)) return true;
     if (section.adminOnly && !gate.isAdmin) return false;
     return !section.needs || gate.isAdmin || gate.held.includes(section.needs);
