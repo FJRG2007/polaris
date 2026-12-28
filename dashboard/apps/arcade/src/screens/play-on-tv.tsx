@@ -8,6 +8,7 @@
  */
 
 import { z } from "zod";
+import { useGuestPolicy } from "./use-guest-policy";
 import Link from "next/link";
 import { useArcadeT } from "./i18n";
 import { Gamepad2, Tv } from "lucide-react";
@@ -106,6 +107,7 @@ function TvPanel({ gameId, party, name }: { gameId: string; party?: PartyKind; n
     const t = useArcadeT();
     const CastPanel = hostUi.castPanel.CastPanel;
     const [guests, setGuests] = useState(party === "quiz");
+    const policy = useGuestPolicy();
     const [quizzes, setQuizzes] = useState<{ id: string; title: string }[] | null>(null);
     const [quizId, setQuizId] = useState("");
     const [match, setMatch] = useState<Stored | null>(() => readStored(gameId));
@@ -160,7 +162,7 @@ function TvPanel({ gameId, party, name }: { gameId: string; party?: PartyKind; n
     const noQuiz = party === "quiz" && quizzes?.length === 0;
     return (
         <>
-            {party && !live && (
+            {party && !live && policy === "host" && (
                 <label className="flex items-center gap-3 text-sm">
                     <Switch checked={guests} onChange={setGuests} aria-label={t("party.guests")} />
                     {t("party.guests")}

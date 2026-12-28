@@ -9,6 +9,8 @@
  */
 
 import * as engine from "./engine";
+import type { Level } from "./ai";
+import { THINK_MS, computerAction } from "./computer";
 import { randomBytes, randomInt } from "node:crypto";
 import { CODE_ALPHABET, CODE_LENGTH, type Action, type PartyKind, type Quiz } from "./schema";
 
@@ -52,6 +54,10 @@ interface Entry {
     readonly listeners: Set<Listener>;
     readonly recent: Map<string, number[]>;
     clock: ReturnType<typeof setTimeout> | null;
+    /** The seats the computer plays, and how well. */
+    readonly computers: Map<string, Level>;
+    /** The computer's next move, while it "thinks". */
+    thinking: ReturnType<typeof setTimeout> | null;
     pending: { timer: ReturnType<typeof setTimeout>; at: number } | null;
     /** Drops the match once nobody has done anything in it for long. */
     idle: ReturnType<typeof setTimeout> | null;
@@ -144,6 +150,37 @@ function update(entry: Entry, match: engine.Match) {
     touch(entry);
     wind(entry);
     broadcast(entry, wait);
+    think(entry);
+}
+
+/** Plays the computer's seat, a moment after it is due, from the match as it
+ *  stands then: a move made meanwhile, or a rematch, is never answered twice. */
+function think(entry: Entry) {
+    if (entry.thinking || entry.computers.size === 0) return;
+    const due = () => {
+        for (const [playerId, level] of entry.computers) {
+            const seat = entry.match.players.findIndex((each) => each.id === playerId);
+            if (seat !== 0 && seat !== 1) continue;
+            const action = computerAction(entry.match, seat, level);
+            if (action) return { playerId, action };
+        }
+        return null;
+    };
+    if (!due()) return;
+    entry.thinking = setTimeout(() => {
+        entry.thinking = null;
+        if (matches.get(entry.code) !== entry) return;
+        const move = due();
+        if (!move) return;
+        const next = engine.act(
+            entry.match,
+            { host: false, playerId: move.playerId },
+            move.action,
+            Date.now()
+        );
+        if (next) update(entry, next);
+    }, THINK_MS);
+    entry.thinking.unref?.();
 }
 
 function drop(code: string) {
@@ -151,6 +188,7 @@ function drop(code: string) {
     if (!entry) return;
     matches.delete(code);
     if (entry.clock) clearTimeout(entry.clock);
+    if (entry.thinking) clearTimeout(entry.thinking);
     if (entry.pending) clearTimeout(entry.pending.timer);
     if (entry.idle) clearTimeout(entry.idle);
     for (const listener of entry.listeners) {
@@ -216,6 +254,8 @@ export function openMatch(options: {
         listeners: new Set(),
         recent: new Map(),
         clock: null,
+        computers: new Map(),
+        thinking: null,
         pending: null,
         idle: null,
         touchedAt: Date.now()
@@ -286,12 +326,14 @@ export function actInMatch(
     const recent = (entry.recent.get(held) ?? []).filter((at) => now - at < 1000);
     if (recent.length >= ACTIONS_PER_SECOND) return "limited";
     entry.recent.set(held, [...recent, now]);
+    if (action.type === "computer") return seatComputer(entry, actor, action) ? "ok" : "refused";
     const next = engine.act(entry.match, actor, action, now);
     if (!next) return "refused";
     update(entry, next);
     const freed =
         action.type === "kick" ? action.playerId : action.type === "leave" ? actor.playerId : null;
     if (freed) {
+        entry.computers.delete(freed);
         for (const [other, playerId] of entry.players) {
             if (playerId !== freed) continue;
             entry.players.delete(other);
@@ -303,6 +345,22 @@ export function actInMatch(
         }
     }
     return "ok";
+}
+
+/** The host puts the computer in the empty seat of a board game waiting for a player. */
+function seatComputer(
+    entry: Entry,
+    actor: engine.Actor,
+    action: Extract<Action, { type: "computer" }>
+): boolean {
+    if (!actor.host || entry.match.kind === "quiz" || entry.match.phase !== "lobby") return false;
+    if (entry.computers.size > 0) return false;
+    const id = token();
+    const next = engine.joinMatch(entry.match, { id, name: action.name, computer: true });
+    if (!next) return false;
+    entry.computers.set(id, action.level);
+    update(entry, next);
+    return true;
 }
 
 /** The host ends the match for everyone. */

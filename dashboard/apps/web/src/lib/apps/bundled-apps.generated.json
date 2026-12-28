@@ -21,6 +21,7 @@
             "arcade",
             "activities"
         ],
+        "settingsAt": "/games/admin",
         "nav": {
             "category": "games",
             "permission": "arcade.open",
