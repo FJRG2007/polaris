@@ -88,7 +88,7 @@ export function EndedSessionsCard({ days }: { days: number }) {
                         {t("sessions.ended.intro", { days })}
                     </p>
                 </div>
-                {stale ? <p className="text-sm text-warning">{stale}</p> : null}
+                {stale ? <p className={cn(settingType.body, "text-warning")}>{stale}</p> : null}
                 {loading ? (
                     <div className="flex flex-col gap-2" aria-busy="true">
                         <Skeleton className="h-14 w-full" />
@@ -137,7 +137,7 @@ function EndedRow({ item }: { item: EndedSessionView }) {
                 className="min-w-0 flex-1 basis-64 text-start"
             >
                 <span className="flex min-w-0 items-center gap-2">
-                    <span className="truncate text-sm font-medium" title={label}>
+                    <span className={cn(settingType.body, "truncate font-medium")} title={label}>
                         {label}
                     </span>
                     <Badge
@@ -148,11 +148,11 @@ function EndedRow({ item }: { item: EndedSessionView }) {
                     </Badge>
                 </span>
                 {facts.length > 0 ? (
-                    <span className="block truncate text-xs text-muted-foreground">
+                    <span className={cn(settingType.small, "block truncate text-muted-foreground")}>
                         {facts.join(" - ")}
                     </span>
                 ) : null}
-                <span className="block text-xs text-muted-foreground">
+                <span className={cn(settingType.small, "block text-muted-foreground")}>
                     {t(item.endedAt ? "sessions.ended.span" : "sessions.ended.openSpan", {
                         start: format.dateTime(item.startedAt),
                         end: format.dateTime(item.endedAt ?? item.lastActiveAt)
