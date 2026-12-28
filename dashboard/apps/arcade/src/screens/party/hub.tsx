@@ -11,6 +11,7 @@ import type { Level } from "../../lib/party/ai";
 import { useGameInput } from "./use-game-input";
 import { hostUi } from "@polaris/app-host/client";
 import { PlayOnTv, useHasTv } from "../play-on-tv";
+import { useGuestPolicy } from "../use-guest-policy";
 import { LocalMatch, type LocalOptions } from "./local-match";
 import type { PartyKind, Quiz } from "../../lib/party/schema";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -41,6 +42,7 @@ export function PartyHub({
     const t = useArcadeT();
     const root = useRef<HTMLDivElement>(null);
     useGameInput(root);
+    const policy = useGuestPolicy();
     const [confirm, confirmNode] = hostUi.confirmDialog.useConfirm();
     const [remote, setRemote] = useState<{ code: string; token: string } | null>(null);
     const [local, setLocal] = useState<LocalOptions | null>(null);
@@ -157,6 +159,7 @@ export function PartyHub({
             {!playing && (
                 <>
                     {together ? (
+                        policy === "host" && (
                         <label className="flex items-center gap-3 text-sm">
                             <Switch
                                 checked={guests}
@@ -165,6 +168,7 @@ export function PartyHub({
                             />
                             {t("party.guests")}
                         </label>
+                        )
                     ) : (
                         <p className="text-sm text-muted-foreground">{t("party.togetherDenied")}</p>
                     )}

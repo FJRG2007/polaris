@@ -314,6 +314,9 @@ export function act(match: Match, actor: Actor, action: Action, now: number): Ma
             return seat === null ? null : place(match, seat, action.ships);
         case "shoot":
             return seat === null ? null : shoot(match, seat, action.cell);
+        case "computer":
+            // A seat for the computer is the server's to give (match-store)
+            return null;
     }
 }
 
