@@ -8,7 +8,8 @@
  */
 
 import { HospitalityRefusal } from "./outcome";
-import { prisma, type Prisma } from "@polaris/db";
+import { type Prisma } from "@polaris/db";
+import { prisma, inVenueCatalog } from "./catalog-owner";
 import { publishHospitalityChange } from "./live";
 import { audit, LIVE, ownVenue, type Actor } from "./audit";
 import {
@@ -95,12 +96,12 @@ export async function ensureStations(venueId: string): Promise<Station[]> {
     const found = await loadStations(prisma, venueId);
     if (found.length > 0) return found;
     const [categories, products] = await Promise.all([
-        prisma.hospitalityCategory.findMany({ distinct: ["station"], select: { station: true } }),
-        prisma.hospitalityProduct.findMany({
+        inVenueCatalog(venueId, () => prisma.hospitalityCategory.findMany({ distinct: ["station"], select: { station: true } })),
+        inVenueCatalog(venueId, () => prisma.hospitalityProduct.findMany({
             where: { station: { not: null } },
             distinct: ["station"],
             select: { station: true }
-        })
+        }))
     ]);
     const start = startingStations([...categories, ...products].map((r) => r.station));
     await prisma.hospitalityStation.createMany({

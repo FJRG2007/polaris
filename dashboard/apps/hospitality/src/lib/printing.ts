@@ -33,7 +33,8 @@ import {
     stepsOf
 } from "../model/stations";
 import { noteFor, readNoteTarget } from "../model/check-note";
-import { prisma, type Prisma } from "@polaris/db";
+import { type Prisma } from "@polaris/db";
+import { prisma, catalogOwner, inVenueCatalog } from "./catalog-owner";
 import { ownVenue, STANDING, type Actor } from "./audit";
 import { hospitalityT, type HospitalityTranslator } from "./i18n";
 import { readDiscount, readModifiers } from "./orders";
@@ -240,17 +241,17 @@ export function stationNames(
 
 export async function readVenuePrinting(venueId: string): Promise<VenuePrinting> {
     const [printers, venue, categories, products, own, t] = await Promise.all([
-        host.receiptPrinters.listPrinters(),
+        inVenueCatalog(venueId, () => shelfPrinters()),
         prisma.hospitalityVenue.findUniqueOrThrow({
             where: { id: venueId },
             select: { printers: true }
         }),
-        prisma.hospitalityCategory.findMany({ distinct: ["station"], select: { station: true } }),
-        prisma.hospitalityProduct.findMany({
+        inVenueCatalog(venueId, () => prisma.hospitalityCategory.findMany({ distinct: ["station"], select: { station: true } })),
+        inVenueCatalog(venueId, () => prisma.hospitalityProduct.findMany({
             where: { station: { not: null } },
             distinct: ["station"],
             select: { station: true }
-        }),
+        })),
         loadStations(prisma, venueId),
         hospitalityT()
     ]);
@@ -321,13 +322,41 @@ export async function tillPrinterReady(venueId: string): Promise<boolean> {
     return printers.some((p) => p.id === till);
 }
 
+/**
+ * The saved printers this shelf may see and change. A printer has no owner of
+ * its own (the printer layer is the dashboard's), so the venues that send to it
+ * decide: one used only by venues of other shelves is theirs. One no venue uses
+ * yet stays visible to everyone, or it could never be assigned.
+ */
+async function shelfPrinters(): Promise<HostPrinter[]> {
+    const printers = await host.receiptPrinters.listPrinters();
+    const owner = catalogOwner();
+    const venues = await prisma.hospitalityVenue.findMany({
+        select: { id: true, orgId: true, printers: true, cashDrawer: true },
+        take: 5000
+    });
+    const own = new Set(venues.filter((v) => (v.orgId ?? null) === owner).map((v) => v.id));
+    if (own.size === venues.length) return printers;
+    const stations = await prisma.hospitalityStation.findMany({
+        where: { printerId: { not: null } },
+        select: { venueId: true, printerId: true },
+        take: 20_000
+    });
+    const uses = venues.map((v) => ({ id: v.id, text: JSON.stringify([v.printers, v.cashDrawer]) }));
+    for (const station of stations) uses.push({ id: station.venueId, text: station.printerId! });
+    return printers.filter((p) => {
+        const users = uses.filter((use) => use.text.includes(p.id));
+        return users.length === 0 || users.some((use) => own.has(use.id));
+    });
+}
+
 export async function addPrinter(input: PrinterFields): Promise<PrinterView> {
     return printerView(await host.receiptPrinters.savePrinter(saveInput(input)));
 }
 
 /** Changes a saved printer: its name, connection, paper or language. Its till, station and backup choices stay. */
 export async function updatePrinter(id: string, input: PrinterFields): Promise<PrinterView> {
-    const known = (await host.receiptPrinters.listPrinters()).some((p) => p.id === id);
+    const known = (await shelfPrinters()).some((p) => p.id === id);
     if (!known) throw new HospitalityRefusal("print.printerGone");
     return printerView(await host.receiptPrinters.savePrinter({ id, ...saveInput(input) }));
 }
@@ -358,13 +387,14 @@ export function settleDeviceJob(
 }
 
 export async function removePrinter(id: string): Promise<void> {
+    if (!(await shelfPrinters()).some((p) => p.id === id)) throw new HospitalityRefusal("print.printerGone");
     await host.receiptPrinters.removePrinter(id);
 }
 
 /** Chooses the till's printer (null: none). Keeps the stations' choices. */
 export async function setTillPrinter(venueId: string, printerId: string | null): Promise<void> {
     if (printerId) {
-        const known = (await host.receiptPrinters.listPrinters()).some((p) => p.id === printerId);
+        const known = (await shelfPrinters()).some((p) => p.id === printerId);
         if (!known) throw new HospitalityRefusal("print.printerGone");
     }
     await prisma.$transaction(async (tx) => {
@@ -386,7 +416,7 @@ export async function setStationPrinter(
     printerId: string | null
 ): Promise<void> {
     const physical = printerId
-        ? (await host.receiptPrinters.listPrinters()).some((p) => p.id === printerId)
+        ? (await shelfPrinters()).some((p) => p.id === printerId)
         : true;
     await prisma.$transaction(async (tx) => {
         const venue = await tx.hospitalityVenue.findUniqueOrThrow({
@@ -414,7 +444,7 @@ export async function setBackupPrinter(
     backupId: string | null
 ): Promise<void> {
     if (backupId === printerId) throw new HospitalityRefusal("print.backupSelf");
-    const known = new Set((await host.receiptPrinters.listPrinters()).map((p) => p.id));
+    const known = new Set((await shelfPrinters()).map((p) => p.id));
     if (!known.has(printerId) || (backupId && !known.has(backupId)))
         throw new HospitalityRefusal("print.printerGone");
     await prisma.$transaction(async (tx) => {
@@ -1458,7 +1488,7 @@ export async function printVoid(
 
 /** A test page on one printer, naming it, so the one on the counter is sure to be the one chosen. */
 export async function printTestPage(printerId: string): Promise<PrintOutcome> {
-    const printer = (await host.receiptPrinters.listPrinters()).find((p) => p.id === printerId);
+    const printer = (await shelfPrinters()).find((p) => p.id === printerId);
     if (!printer) throw new HospitalityRefusal("print.printerGone");
     const t = await hospitalityT();
     const document = await testDocument(printer, t);
@@ -1509,7 +1539,7 @@ export async function printVirtualTestPage(
     virtualId: string
 ): Promise<PrintOutcome> {
     const [printers, venue] = await Promise.all([
-        host.receiptPrinters.listPrinters(),
+        shelfPrinters(),
         prisma.hospitalityVenue.findUniqueOrThrow({
             where: { id: venueId },
             select: { printers: true }
@@ -1533,7 +1563,7 @@ export async function saveVirtualPrinter(
     venueId: string,
     input: { id?: string; name: string; printerId: string; copies: number }
 ): Promise<string> {
-    const physical = new Set((await host.receiptPrinters.listPrinters()).map((p) => p.id));
+    const physical = new Set((await shelfPrinters()).map((p) => p.id));
     if (!physical.has(input.printerId)) throw new HospitalityRefusal("print.printerGone");
     return prisma.$transaction(async (tx) => {
         const venue = await tx.hospitalityVenue.findUniqueOrThrow({
@@ -1570,7 +1600,7 @@ export async function saveVirtualPrinter(
  * printer of the same id goes back to standing for that printer.
  */
 export async function removeVirtualPrinter(venueId: string, id: string): Promise<void> {
-    const physical = (await host.receiptPrinters.listPrinters()).some((p) => p.id === id);
+    const physical = (await shelfPrinters()).some((p) => p.id === id);
     await prisma.$transaction(async (tx) => {
         const venue = await tx.hospitalityVenue.findUniqueOrThrow({
             where: { id: venueId },
@@ -1613,7 +1643,7 @@ export async function reassignPrinter(
     to: string
 ): Promise<{ moved: number }> {
     if (from === to) throw new HospitalityRefusal("print.virtual.reassignSelf");
-    const printers = await host.receiptPrinters.listPrinters();
+    const printers = await shelfPrinters();
     if (!printers.some((p) => p.id === to)) throw new HospitalityRefusal("print.printerGone");
     const fromName = printers.find((p) => p.id === from)?.name ?? null;
     return prisma.$transaction(async (tx) => {

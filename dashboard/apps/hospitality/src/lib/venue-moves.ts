@@ -12,7 +12,8 @@
  * Server-only.
  */
 
-import { Prisma, prisma } from "@polaris/db";
+import { Prisma } from "@polaris/db";
+import { prisma, inVenueCatalog } from "./catalog-owner";
 import { HospitalityRefusal } from "./outcome";
 import { publishHospitalityChange } from "./live";
 import { audit, LIVE, type Actor } from "./audit";
@@ -220,10 +221,10 @@ async function priceChanges(
     if (ids.length === 0) return 0;
     const base = new Map(
         (
-            await db.hospitalityProduct.findMany({
+            await inVenueCatalog(from, () => db.hospitalityProduct.findMany({
                 where: { id: { in: ids } },
                 select: { id: true, price: true }
-            })
+            }))
         ).map((p) => [p.id, p.price])
     );
     return ids.filter(

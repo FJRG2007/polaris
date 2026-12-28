@@ -9,14 +9,16 @@
  * is named by the action. An id that stores nothing is left to the action,
  * which answers that it is gone.
  *
- * The menu, stock items, suppliers and printers are one deployment's, shared
- * by every venue, so they are not held here.
+ * The menu, stock items and suppliers belong to a shelf (lib/catalog-owner):
+ * once the venue the input names is known to be within reach, the rest of the
+ * action works on that venue's catalog.
  *
  * Server-only.
  */
 
 import { prisma } from "@polaris/db";
 import { ownVenue, type Actor } from "./audit";
+import { adoptVenueCatalog } from "./catalog-owner";
 
 type Ids = readonly string[];
 /** The venue of each stored row among `ids`. */
@@ -65,7 +67,7 @@ const ALIASES: Record<string, string> = {
 const EXPLICIT_ONLY = new Set(["moveId"]);
 
 export async function reach(actor: Actor, input: object, named: Record<string, string | Ids | null | undefined> = {}): Promise<void> {
-    if (!actor.device && !actor.barred?.size) return;
+    const restricted = actor.device === true || !!actor.barred?.size;
     const wanted = new Map<string, Set<string>>();
     const want = (key: string, value: unknown) => {
         const kind = ALIASES[key] ?? key;
@@ -76,12 +78,16 @@ export async function reach(actor: Actor, input: object, named: Record<string, s
     };
     for (const [key, value] of Object.entries(input)) if (!EXPLICIT_ONLY.has(key)) want(key, value);
     for (const [key, value] of Object.entries(named)) want(key, value);
-    for (const [kind, ids] of wanted) {
-        if (ids.size === 0) continue;
+    let venue: string | null = null;
+    // The venue named outright first: it decides the catalog, and costs no read.
+    for (const [kind, ids] of [...wanted].sort(([a], [b]) => Number(b === "venueId") - Number(a === "venueId"))) {
+        if (ids.size === 0 || (venue && !restricted)) continue;
         const read = VENUES[kind];
-        if (!read) for (const venueId of ids) ownVenue(actor, venueId);
-        else for (const row of await read([...ids])) if (row) ownVenue(actor, row.venueId);
+        const found = read ? (await read([...ids])).flatMap((row) => (row ? [row.venueId] : [])) : [...ids];
+        if (restricted) for (const venueId of found) ownVenue(actor, venueId);
+        venue ??= found[0] ?? null;
     }
+    if (venue) await adoptVenueCatalog(venue);
 }
 
 /** An action's work, run only once everything its input names is within the caller's reach. */

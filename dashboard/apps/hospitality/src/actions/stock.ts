@@ -50,7 +50,7 @@ export async function readStockItemsAction(raw: unknown): Promise<Outcome<{ view
 export async function saveStockItemAction(raw: unknown): Promise<Outcome<{ id: string }>> {
     const input = itemInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.stock.write", async (user) => ({ id: await stock.saveItem(input.data, user) }));
+    return outcome("hospitality.stock.write", scoped(input.data, async (user) => ({ id: await stock.saveItem(input.data, user) })));
 }
 
 export async function archiveStockItemAction(raw: unknown): Promise<Outcome<object>> {
@@ -98,7 +98,7 @@ export async function setAutoSoldOutAction(raw: unknown): Promise<Outcome<object
 export async function readRecipeAction(raw: unknown): Promise<Outcome<{ recipe: stock.RecipeView }>> {
     const input = productOnly.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.stock.read", async (user) => ({ recipe: await stock.readRecipe(input.data.productId, input.data.venueId, venueShelfWhere(await openVenueShelf(user))) }));
+    return outcome("hospitality.stock.read", scoped(input.data, async (user) => ({ recipe: await stock.readRecipe(input.data.productId, input.data.venueId, venueShelfWhere(await openVenueShelf(user))) })));
 }
 
 export async function saveRecipeAction(raw: unknown): Promise<Outcome<object>> {

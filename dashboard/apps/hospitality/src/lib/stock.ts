@@ -28,7 +28,9 @@
 import { z } from "zod";
 import { sharedGroups } from "./modifier-sets";
 import { setRefsOf, withShared } from "../model/modifiers";
-import { Prisma, prisma } from "@polaris/db";
+import { Prisma } from "@polaris/db";
+import { prisma as unscoped } from "@polaris/db";
+import { adoptVenueCatalog, inVenueCatalog, prisma } from "./catalog-owner";
 import { HospitalityRefusal } from "./outcome";
 import { publishHospitalityChange } from "./live";
 import { tellStockLow } from "./manager-alerts";
@@ -69,6 +71,7 @@ export async function stockVenue(venueId: string | null, shelf: Prisma.Hospitali
     const own = venueId ? await prisma.hospitalityVenue.findFirst({ where: { id: venueId, ...shelf }, select }) : null;
     if (venueId && !own) throw new HospitalityRefusal("orders.gone");
     const row = own ?? (await prisma.hospitalityVenue.findFirst({ where: { archivedAt: null, ...shelf }, select, orderBy: [{ position: "asc" }, { createdAt: "asc" }] }));
+    if (row) await adoptVenueCatalog(row.id);
     return row ? { id: row.id, name: row.name, currency: row.currency, pricesIncludeTax: row.pricesIncludeTax, autoSoldOut: row.stockAutoSoldOut } : null;
 }
 
@@ -210,6 +213,10 @@ export type TakeWhich = { readonly lineIds: readonly string[] } | { readonly ord
  * and what was not taken is taken when the check closes.
  */
 export async function takeStock(venueId: string, which: TakeWhich, actor: Actor, kind: "sale" | "waste" = "sale", reason = ""): Promise<void> {
+    return inVenueCatalog(venueId, () => takeFromStock(venueId, which, actor, kind, reason));
+}
+
+async function takeFromStock(venueId: string, which: TakeWhich, actor: Actor, kind: "sale" | "waste", reason: string): Promise<void> {
     try {
         if ("lineIds" in which && which.lineIds.length === 0) return;
         const effect = await prisma.$transaction(async (tx) => {
@@ -253,6 +260,10 @@ function readNames(raw: unknown): Array<{ id?: string; name: string; count?: num
  * venue turned it on. A dish a person sold out is never put back here.
  */
 export async function reviewHolds(venueId: string, itemIds: readonly string[], actorId: string): Promise<void> {
+    return inVenueCatalog(venueId, () => reviewVenueHolds(venueId, itemIds, actorId));
+}
+
+async function reviewVenueHolds(venueId: string, itemIds: readonly string[], actorId: string): Promise<void> {
     const venue = await prisma.hospitalityVenue.findUnique({ where: { id: venueId }, select: { stockAutoSoldOut: true } });
     if (!venue?.stockAutoSoldOut) return;
     const touching = await prisma.hospitalityRecipe.findMany({ where: { itemId: { in: [...itemIds] }, optionId: "" }, select: { productId: true } });
@@ -416,6 +427,10 @@ export async function readItems(query: ItemQuery, shelf: Prisma.HospitalityVenue
 
 /** Creates or edits an item, and this venue's threshold and par level. */
 export async function saveItem(input: ItemInput, actor: Actor): Promise<string> {
+    if (input.venueId) await venueOrRefuse(input.venueId, actor);
+    // What the item points at must be in the same catalog.
+    if (input.productId && !(await prisma.hospitalityProduct.findUnique({ where: { id: input.productId }, select: { id: true } }))) throw new HospitalityRefusal("orders.gone");
+    if (input.supplierId && !(await prisma.hospitalitySupplier.findUnique({ where: { id: input.supplierId }, select: { id: true } }))) throw new HospitalityRefusal("stock.supplierGone");
     if (input.productId) {
         const owner = await prisma.hospitalityStockItem.findFirst({ where: { productId: input.productId, id: input.id ? { not: input.id } : undefined, archivedAt: null }, select: { name: true } });
         if (owner) throw new HospitalityRefusal("stock.productLinked", { name: owner.name });
@@ -463,6 +478,7 @@ export async function saveItem(input: ItemInput, actor: Actor): Promise<string> 
 
 /** Archives an item; one a recipe still uses is refused by name, so the recipe is changed first. */
 export async function archiveItem(id: string): Promise<void> {
+    if (!(await prisma.hospitalityStockItem.findUnique({ where: { id }, select: { id: true } }))) throw new HospitalityRefusal("stock.itemGone");
     const uses = await prisma.hospitalityRecipe.findMany({ where: { itemId: id }, select: { productId: true }, take: 1 });
     if (uses[0]) {
         const product = await prisma.hospitalityProduct.findUnique({ where: { id: uses[0].productId }, select: { name: true } });
@@ -592,7 +608,7 @@ export async function readMovements(query: MovementQuery, shelf: Prisma.Hospital
         take: query.take + 1
     });
     const page = rows.slice(0, query.take);
-    const items = await prisma.hospitalityStockItem.findMany({ where: { id: { in: [...new Set(page.map((m) => m.itemId))] } }, select: { id: true, name: true, unit: true } });
+    const items = await unscoped.hospitalityStockItem.findMany({ where: { id: { in: [...new Set(page.map((m) => m.itemId))] } }, select: { id: true, name: true, unit: true } });
     const item = new Map(items.map((i) => [i.id, i]));
     return {
         venue,
@@ -632,10 +648,9 @@ export interface RecipeView {
 }
 
 export async function readRecipe(productId: string, venueId: string | null, shelf: Prisma.HospitalityVenueWhereInput = {}): Promise<RecipeView> {
-    const [product, venue] = await Promise.all([
-        prisma.hospitalityProduct.findUnique({ where: { id: productId }, select: { id: true, name: true, price: true, taxRateBp: true, modifiers: true, modifierSets: true, category: { select: { modifierSets: true } } } }),
-        stockVenue(venueId, shelf)
-    ]);
+    // The venue first: it decides whose catalog the product is looked up in.
+    const venue = await stockVenue(venueId, shelf);
+    const product = await prisma.hospitalityProduct.findUnique({ where: { id: productId }, select: { id: true, name: true, price: true, taxRateBp: true, modifiers: true, modifierSets: true, category: { select: { modifierSets: true } } } });
     if (!product) throw new HospitalityRefusal("orders.gone");
     const [recipes, resaleItem, override] = await Promise.all([
         prisma.hospitalityRecipe.findMany({ where: { productId }, orderBy: { id: "asc" } }),

@@ -97,6 +97,8 @@ async function runOrRefuse(runId: string, actor: Actor) {
     const run = await prisma.hospitalityImportRun.findUnique({ where: { id: runId }, select: { ...runSelect, parts: true, menuChangeId: true, created: true } });
     if (!run) throw new HospitalityRefusal("posImport.gone");
     ownVenue(actor, run.venueId);
+    // Also refuses another organization's run, and moves the work to that venue's catalog.
+    await venueOnShelf(actor, run.venueId);
     return release(run);
 }
 

@@ -33,7 +33,8 @@ import { chooseSet, readSetMenu, SET_STATUS, type SetDish } from "../model/set-m
 import { firedLines } from "../model/void-approval";
 import { modifierGroupSchema } from "../model/schemas";
 import { effectiveRate, readRates } from "../model/tax-presets";
-import { Prisma, prisma } from "@polaris/db";
+import { Prisma } from "@polaris/db";
+import { prisma, inVenueCatalog, inOrderCatalog } from "./catalog-owner";
 import { HospitalityRefusal } from "./outcome";
 import type { HospitalityKey } from "../../messages";
 import { audit, LIVE, nextNumber, ownVenue, STANDING, touchOrder, type Actor } from "./audit";
@@ -863,10 +864,10 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
         )
     ];
     const [products, area, stored, venue, route] = await Promise.all([
-        prisma.hospitalityProduct.findMany({
+        inVenueCatalog(order.venueId, () => prisma.hospitalityProduct.findMany({
             where: { id: { in: ids } },
             include: { category: { select: { station: true, schedule: true, modifierSets: true } } }
-        }),
+        })),
         areaOfOrder(prisma, order),
         prisma.hospitalityOrderLine.findMany({
             where: { id: { in: input.lines.map((l) => l.id) } },
@@ -881,7 +882,7 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
     ]);
     const clock = clockAt(Date.now(), venueZone(venue ?? {}));
     // The shared option groups the products use, in one query.
-    const library = await sharedGroups(products.flatMap(setRefsOf));
+    const library = await inVenueCatalog(order.venueId, () => sharedGroups(products.flatMap(setRefsOf)));
     // Catalog (at today's price, model/menu-days) -> venue -> area, in one query per layer (lib/pricing).
     const items = await itemsInArea(
         prisma,
@@ -1170,10 +1171,10 @@ async function buffetOn(
     buffetId: string
 ) {
     const [product, heads] = await Promise.all([
-        db.hospitalityProduct.findUnique({
+        inOrderCatalog(orderId, () => db.hospitalityProduct.findUnique({
             where: { id: buffetId },
             select: { id: true, name: true, buffet: true, taxRateBp: true, taxClass: true }
-        }),
+        })),
         db.hospitalityOrderLine.findMany({
             where: { orderId, productId: buffetId, status: SET_STATUS },
             select: { id: true, quantity: true, createdAt: true },
@@ -1201,10 +1202,10 @@ export async function addBuffetRound(input: BuffetRoundInput, actor: Actor): Pro
     if (stored > 0) return [];
     const ids = [...new Set(input.lines.map((l) => l.productId))];
     const [products, area, venue, route] = await Promise.all([
-        prisma.hospitalityProduct.findMany({
+        inVenueCatalog(order.venueId, () => prisma.hospitalityProduct.findMany({
             where: { id: { in: ids } },
             include: { category: { select: { station: true, schedule: true, modifierSets: true } } }
-        }),
+        })),
         areaOfTable(prisma, order.tableId),
         prisma.hospitalityVenue.findUnique({
             where: { id: order.venueId },
@@ -1213,7 +1214,7 @@ export async function addBuffetRound(input: BuffetRoundInput, actor: Actor): Pro
         routerFor(prisma, order.venueId, order.tableId)
     ]);
     const items = await itemsInArea(prisma, order.venueId, area, products);
-    const library = await sharedGroups(products.flatMap(setRefsOf));
+    const library = await inVenueCatalog(order.venueId, () => sharedGroups(products.flatMap(setRefsOf)));
     const context: ChoiceContext = { soldOut: new Set(venue?.soldOutOptions ?? []), priceKeys: [] };
     const rates = readRates(venue?.taxRates);
     const byId = new Map(products.map((p) => [p.id, p]));
@@ -1400,10 +1401,10 @@ async function staggered(
     const ids = [...new Set(lines.flatMap((l) => (l.productId ? [l.productId] : [])))];
     const rows =
         ids.length > 0
-            ? await tx.hospitalityProduct.findMany({
+            ? await inVenueCatalog(venueId, () => tx.hospitalityProduct.findMany({
                   where: { id: { in: ids } },
                   select: { id: true, prepMinutes: true }
-              })
+              }))
             : [];
     const prep = new Map(rows.map((r) => [r.id, readPrepMinutes(r.prepMinutes)]));
     const own = new Map(

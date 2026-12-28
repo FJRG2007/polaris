@@ -5,6 +5,7 @@
  * Server-only.
  */
 
+import { carryCatalog } from "./catalog-carry";
 import { issuerTaxIdValid, normalizeIssuerTaxId } from "../model/business-data";
 import { seriesClash } from "../model/venue-scenarios";
 import { ensureStations, loadStations } from "./stations";
@@ -12,14 +13,15 @@ import { readPrepMinutes } from "../model/fire-by-prep";
 import { hospitalityT } from "./i18n";
 import { NEW_VENUE_STEPS, defaultRoute, stationLabel, type StationChoice } from "../model/stations";
 import { z } from "zod";
-import { Prisma, prisma } from "@polaris/db";
+import { Prisma } from "@polaris/db";
+import { prisma, catalogOwner, asCatalogOwner, inVenueCatalog, venueCatalogOwner } from "./catalog-owner";
 import { HospitalityRefusal } from "./outcome";
 import { changedPrice } from "../model/pricing";
 import { readLimits, type DiscountLimits } from "../model/discount-limits";
 import { readStaffMode, type StaffMode } from "../model/staff-mode";
 import { readCustomerScreen, type CustomerScreen } from "../model/customer-screen";
 import { audit, ownVenue, type Actor } from "./audit";
-import { mayAssign, openVenueShelf, stampOrg, venueShelfWhere, type VenueShelf } from "./shelf";
+import { stampOrg, mayAssign, openVenueShelf, venueIsOnShelf, venueShelfWhere, type VenueShelf } from "./shelf";
 import {
     effectiveRate,
     presetFor,
@@ -382,6 +384,13 @@ export async function readMenu(
     venueId: string | null,
     shelf: VenueShelf | null = null
 ): Promise<MenuView> {
+    // A venue off the caller's shelf lends neither its catalog nor its prices.
+    const asked = venueId && (await venueIsOnShelf(shelf, venueId)) ? venueId : null;
+    const owner = asked ? await venueCatalogOwner(asked) : shelf ? stampOrg(shelf) : catalogOwner();
+    return asCatalogOwner(owner, () => menuOfOwner(asked, shelf));
+}
+
+async function menuOfOwner(venueId: string | null, shelf: VenueShelf | null): Promise<MenuView> {
     const early = venueId ? venueExtras(venueId) : null;
     // Read only if the venue turns out to exist; never left to reject unobserved.
     early?.catch(() => undefined);
@@ -439,7 +448,12 @@ export async function readMenu(
         soldOutOptions: v.soldOutOptions ?? [],
         customerScreen: readCustomerScreen(v.customerScreen)
     }));
-    const venue = venues.find((v) => v.id === venueId) ?? venues[0] ?? null;
+    // With none asked for, the first venue that sells this catalog.
+    const venue =
+        venues.find((v) => v.id === venueId) ??
+        venues.find((v) => (rows.find((row) => row.id === v.id)?.orgId ?? null) === catalogOwner()) ??
+        venues[0] ??
+        null;
     const [overrides, sales, stations] = !venue
         ? [[], new Map<string, number>(), []]
         : early && venue.id === venueId
@@ -576,6 +590,8 @@ export async function saveVenue(input: VenueInput, actor: Actor): Promise<string
             kept === undefined
                 ? data
                 : { ...data, tenders: kept as unknown as Prisma.InputJsonValue };
+        // Read under the transaction: the menu follows the venue to its new organization (lib/catalog-carry).
+        const owned = id && belongs.orgId !== undefined ? await tx.hospitalityVenue.findUnique({ where: { id }, select: { orgId: true } }) : null;
         const row = id
             ? await tx.hospitalityVenue.update({
                   where: { id },
@@ -588,6 +604,7 @@ export async function saveVenue(input: VenueInput, actor: Actor): Promise<string
                   select: { id: true, ...TAX_FIELDS }
               });
         await keepSeriesApart(tx, row.id, seriesBefore);
+        if (owned && belongs.orgId !== undefined) await carryCatalog(tx, row.id, owned.orgId ?? null, belongs.orgId);
         const after = {
             currency: row.currency,
             country: row.country,
@@ -837,6 +854,11 @@ export async function saveProduct(
             throw new HospitalityRefusal("menu.duplicate");
         }
     }
+    // A product lives in a category, and uses shared groups, of the same catalog.
+    if (!(await prisma.hospitalityCategory.findFirst({ where: { id: rest.categoryId }, select: { id: true } })))
+        throw new HospitalityRefusal("orders.gone");
+    if (modifierSets?.length && (await prisma.hospitalityModifierSet.count({ where: { id: { in: [...modifierSets] } } })) !== new Set(modifierSets).size)
+        throw new HospitalityRefusal("orders.gone");
     const data = {
         ...rest,
         // A set menu's own options are add-ons on the whole menu (a wine pairing).
@@ -930,7 +952,7 @@ export async function orderCategories(ids: readonly string[], actorId: string): 
     await prisma.$executeRaw`
         UPDATE "HospitalityCategory" AS c SET "position" = v.pos
         FROM unnest(${[...ids]}::uuid[]) WITH ORDINALITY AS v(id, pos)
-        WHERE c."id" = v.id`;
+        WHERE c."id" = v.id AND c."orgId" IS NOT DISTINCT FROM ${catalogOwner()}::uuid`;
     publishHospitalityChange({ venueId: null, actorId, topic: "menu" });
 }
 
@@ -949,7 +971,7 @@ export async function orderProducts(
         prisma.$executeRaw`
             UPDATE "HospitalityProduct" AS p SET "position" = v.pos
             FROM unnest(${[...ids]}::uuid[]) WITH ORDINALITY AS v(id, pos)
-            WHERE p."id" = v.id AND p."categoryId" = ${categoryId}::uuid`,
+            WHERE p."id" = v.id AND p."categoryId" = ${categoryId}::uuid AND p."orgId" IS NOT DISTINCT FROM ${catalogOwner()}::uuid`,
         prisma.hospitalityCategory.updateMany({ where: { id: categoryId }, data: { handOrdered } })
     ]);
     publishHospitalityChange({ venueId: null, actorId, topic: "menu" });
@@ -974,6 +996,8 @@ export async function setAvailability(
     actorId: string
 ) {
     if (venueId) {
+        if (!(await inVenueCatalog(venueId, () => prisma.hospitalityProduct.findFirst({ where: { id: productId }, select: { id: true } }))))
+            throw new HospitalityRefusal("menu.productGone");
         await prisma.hospitalityPriceOverride.upsert({
             where: { venueId_productId: { venueId, productId } },
             create: { venueId, productId, available },
@@ -1382,8 +1406,10 @@ export async function seedSample(
         )
     };
     await seedFloor(venue.id, words.room);
-    if (!empty && (await prisma.hospitalityProduct.count()) === 0)
-        await importCatalog(words.sample, actor);
+    if (!empty)
+        await inVenueCatalog(venue.id, async () => {
+            if ((await prisma.hospitalityProduct.count()) === 0) await importCatalog(words.sample, actor);
+        });
     publishHospitalityChange({ venueId: venue.id, actorId: actor.id, topic: "floor" });
 }
 
@@ -1547,7 +1573,13 @@ export async function setOptionSoldOut(
 export async function readOptionAreas(): Promise<
     Array<{ id: string; name: string; venueId: string }>
 > {
+    const venues = await prisma.hospitalityVenue.findMany({
+        where: { orgId: catalogOwner() },
+        select: { id: true },
+        take: 5000
+    });
     return prisma.hospitalityArea.findMany({
+        where: { venueId: { in: venues.map((v) => v.id) } },
         select: { id: true, name: true, venueId: true },
         orderBy: [{ position: "asc" }, { createdAt: "asc" }],
         take: 500

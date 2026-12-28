@@ -13,7 +13,8 @@
 
 import { z } from "zod";
 import type { Actor } from "./audit";
-import { Prisma, prisma } from "@polaris/db";
+import { Prisma } from "@polaris/db";
+import { prisma } from "./catalog-owner";
 import { readBuffet } from "../model/buffet";
 import { HospitalityRefusal } from "./outcome";
 import { publishHospitalityChange } from "./live";

@@ -7,7 +7,9 @@
  * Server-only.
  */
 
-import { prisma, type Prisma } from "@polaris/db";
+import { type Prisma } from "@polaris/db";
+import { prisma as unscoped } from "@polaris/db";
+import { prisma } from "./catalog-owner";
 import { HospitalityRefusal } from "./outcome";
 import { reportVenue } from "./reports";
 import { resolveRange, type ReportInput } from "../model/report-ranges";
@@ -36,7 +38,7 @@ export async function readStockReport(input: ReportInput, now: Date = new Date()
         group("count")
     ]);
     const ids = new Set([...levels, ...sales, ...waste, ...purchases, ...counts].map((r) => r.itemId));
-    const items = await prisma.hospitalityStockItem.findMany({ where: { id: { in: [...ids] } }, select: { id: true, name: true, unit: true, cost: true, archivedAt: true } });
+    const items = await unscoped.hospitalityStockItem.findMany({ where: { id: { in: [...ids] } }, select: { id: true, name: true, unit: true, cost: true, archivedAt: true } });
     const item = new Map(items.map((i) => [i.id, i]));
     const row = (itemId: string, quantity: number, value: number): StockReportRow[] => {
         const it = item.get(itemId);

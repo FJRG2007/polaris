@@ -24,6 +24,8 @@
  * Server-only.
  */
 
+import { asCatalogOwner } from "./catalog-owner";
+import { stampOrg, shelfForUser } from "./shelf";
 import { ZodError, type z } from "zod";
 import { prisma } from "@polaris/db";
 import { host } from "@polaris/app-host";
@@ -143,7 +145,10 @@ export function apiRoute(spec: { readonly scope: ApiScope; readonly weight: ApiW
             need({ scopes: principal.scopes }, spec.scope);
             const url = new URL(request.url);
             const caller: ApiCaller = { keyId: principal.keyId, userId: principal.userId, scopes: principal.scopes, actor: await ownerActor(principal.userId), t };
-            const answer = await handler({ caller, request, url, params: (await segment?.params) ?? {}, query: queryOf(url) });
+            const params = (await segment?.params) ?? {};
+            // A key carries no open workspace: its owner's shelf, until the call names a venue.
+            const owner = host.workspaceScope?.currentShelf ? stampOrg(await shelfForUser(principal.userId)) : null;
+            const answer = await asCatalogOwner(owner, () => handler({ caller, request, url, params, query: queryOf(url) }));
             return Response.json(answer.body, { status: answer.status ?? 200, headers: NO_STORE });
         } catch (caught) {
             if (caught instanceof ApiProblem) return problem(caught.code, t(caught.key, caught.values), caught.headers);

@@ -20,7 +20,8 @@ import { worksAt } from "../model/staff-venues";
 import { leaveTable } from "./rooms";
 import { chargeable } from "./accounts";
 import { settleLoyalty } from "./loyalty";
-import { Prisma, prisma } from "@polaris/db";
+import { Prisma } from "@polaris/db";
+import { prisma, inVenueCatalog } from "./catalog-owner";
 import { readDiscount, readModifiers } from "./orders";
 import { seriesYear } from "../model/invoices";
 import { allergenClash, allergenList, type Allergen } from "../model/allergens";
@@ -168,10 +169,10 @@ export async function readKitchen(
             select: { id: true, name: true }
         }),
         productIds.length > 0
-            ? prisma.hospitalityProduct.findMany({
+            ? inVenueCatalog(venueId, () => prisma.hospitalityProduct.findMany({
                   where: { id: { in: productIds } },
                   select: { id: true, allergens: true }
-              })
+              }))
             : [],
         deliveryIds.length > 0 ? briefsOf(deliveryIds) : new Map<string, DeliveryBrief>(),
         // Which station is the kitchen and which the bar, only when a check has a note to route.

@@ -30,7 +30,8 @@
 import { createHash } from "node:crypto";
 import { repriceOrder } from "./pricing";
 import { readModifiers } from "./orders";
-import { Prisma, prisma } from "@polaris/db";
+import { Prisma } from "@polaris/db";
+import { prisma, inVenueCatalog } from "./catalog-owner";
 import { HospitalityRefusal } from "./outcome";
 import { voucherName } from "./voucher-pricing";
 import { publishHospitalityChange } from "./live";
@@ -238,7 +239,7 @@ async function checkLines(tx: Tx | typeof prisma, orderId: string) {
         }
     });
     if (!order) throw new HospitalityRefusal("orders.gone");
-    const products = await tx.hospitalityProduct.findMany({ where: { id: { in: order.lines.flatMap((l) => (l.productId ? [l.productId] : [])) } }, select: { id: true, categoryId: true } });
+    const products = await inVenueCatalog(order.venueId, () => tx.hospitalityProduct.findMany({ where: { id: { in: order.lines.flatMap((l) => (l.productId ? [l.productId] : [])) } }, select: { id: true, categoryId: true } }));
     const category = new Map(products.map((p) => [p.id, p.categoryId]));
     const lines: PromoLine[] = order.lines.map((l) => ({
         id: l.id, productId: l.productId, categoryId: l.productId ? (category.get(l.productId) ?? null) : null, unitPrice: l.unitPrice,

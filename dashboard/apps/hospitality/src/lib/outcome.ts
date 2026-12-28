@@ -15,6 +15,8 @@ import { host } from "@polaris/app-host";
 import { prisma } from "@polaris/db";
 import { cookies } from "next/headers";
 import type { Actor } from "./audit";
+import { openVenueShelf, stampOrg } from "./shelf";
+import { asCatalogOwner, venueCatalogOwner } from "./catalog-owner";
 import { deviceFromToken } from "./devices";
 import { DEVICE_COOKIE } from "../model/device-link";
 import { roleAllows, type DeviceCapability } from "../model/device-roles";
@@ -59,7 +61,8 @@ export async function outcome<T extends object>(
     capability?: DeviceCapability
 ): Promise<Outcome<T>> {
     try {
-        return { ok: true, ...(await work(await actorFor(permission, capability))) };
+        const user = await actorFor(permission, capability);
+        return { ok: true, ...(await asCatalogOwner(await defaultOwner(user), () => work(user))) };
     } catch (caught) {
         if (caught instanceof HospitalityRefusal) {
             return { ok: false, error: (await hospitalityT())(caught.key, caught.values) };
@@ -68,6 +71,12 @@ export async function outcome<T extends object>(
         console.error("polaris: a hospitality action failed:", caught);
         return { ok: false, error: (await hospitalityT())("errors.generic"), retry: true };
     }
+}
+
+/** The catalog work starts on, until it names a venue: a device's venue's, else the open shelf's. */
+async function defaultOwner(user: Actor) {
+    if (user.device) return user.venueId ? venueCatalogOwner(user.venueId) : null;
+    return host.workspaceScope?.currentShelf ? stampOrg(await openVenueShelf(user)) : null;
 }
 
 /**
