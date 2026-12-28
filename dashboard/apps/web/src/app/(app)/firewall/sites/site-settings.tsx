@@ -31,6 +31,8 @@ export interface SettingsSite {
 }
 
 export function SiteSettings({ site }: { site: SettingsSite }) {
+    const tc = useTranslations("common");
+    const [deletingSite, setDeletingSite] = useState(false);
     const t = useTranslations("firewall");
     const router = useRouter();
     const [confirm, dialog] = useConfirm();
@@ -88,9 +90,12 @@ export function SiteSettings({ site }: { site: SettingsSite }) {
             danger: true
         });
         if (!sure) return;
+        // Protection in front of a host: stay until the server has removed it.
+        setDeletingSite(true);
         const result = await deleteSiteAction(site.id);
-        if (result.ok) router.push("/firewall/sites");
-        else setMessage({ text: result.error, bad: true });
+        if (result.ok) return router.push("/firewall/sites");
+        setDeletingSite(false);
+        setMessage({ text: result.error, bad: true });
     }
 
     return (
@@ -167,8 +172,13 @@ export function SiteSettings({ site }: { site: SettingsSite }) {
                 >
                     {t("sites.settings.save")}
                 </Button>
-                <Button type="button" variant="ghost" onClick={() => void remove()}>
-                    {t("sites.settings.delete")}
+                <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={deletingSite}
+                    onClick={() => void remove()}
+                >
+                    {deletingSite ? tc("deleting") : t("sites.settings.delete")}
                 </Button>
             </div>
             {dialog}

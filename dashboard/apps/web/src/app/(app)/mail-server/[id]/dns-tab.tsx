@@ -51,7 +51,8 @@ import {
     EmptyState,
     Input,
     Skeleton,
-    useResetOnOpen
+    useResetOnOpen,
+    useOptimisticRemove
 } from "@polaris/ui";
 import * as polls from "../mail-server-polls";
 
@@ -73,7 +74,6 @@ export function DnsTab({ serverId }: { serverId: string }) {
     const [scanError, setScanError] = useState<string | null>(null);
     const [adding, setAdding] = useState(false);
     const [removing, setRemoving] = useState<Domain | null>(null);
-    const [removeError, setRemoveError] = useState<string | null>(null);
     const [publishing, setPublishing] = useState<Domain | null>(null);
     const [catchAll, setCatchAll] = useState<Domain | null>(null);
 
@@ -91,19 +91,18 @@ export function DnsTab({ serverId }: { serverId: string }) {
         }
     }
 
-    async function remove(): Promise<void> {
+    const removal = useOptimisticRemove(domains.data?.domains ?? [], (domain) => domain.id);
+
+    function remove(): void {
         if (!removing) return;
-        setRemoveError(null);
-        const answer = await removeDomainAction({ serverId, domainId: removing.id });
-        if (answer.error) {
-            setRemoveError(answer.error);
-            return;
-        }
+        const { id } = removing;
         setRemoving(null);
-        await domains.reload();
+        void removal.remove(id, () => removeDomainAction({ serverId, domainId: id }), {
+            onRemoved: () => void domains.reload()
+        });
     }
 
-    const list = domains.data?.domains ?? [];
+    const list = removal.items;
 
     return (
         <div className="flex flex-col gap-5">
@@ -215,8 +214,7 @@ export function DnsTab({ serverId }: { serverId: string }) {
                 kind={t("dns.kind")}
                 requireTyping={false}
                 description={t("dns.removeBody")}
-                error={removeError}
-                onConfirm={() => void remove()}
+                onConfirm={remove}
             />
         </div>
     );

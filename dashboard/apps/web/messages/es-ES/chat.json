@@ -2987,7 +2987,8 @@
         "dismiss": "Descartar",
         "selectPlaceholder": "Elige una opción",
         "selected": "{count} elegidas",
-        "apply": "Aplicar"
+        "apply": "Aplicar",
+        "notDismissed": "No se pudo descartar el mensaje"
     },
     "mediaEditor": {
         "title": "Editar antes de enviar",

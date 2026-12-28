@@ -20,7 +20,8 @@ import {
     DialogContent,
     DialogDescription,
     DialogHeader,
-    DialogTitle
+    DialogTitle,
+    useOptimisticRemove
 } from "@polaris/ui";
 
 interface TemplateRow {
@@ -100,6 +101,8 @@ export function NewDropPointButton({
         setTarget({ connectionId: "", path: "", name: "" });
     }
 
+    const removal = useOptimisticRemove(templates ?? [], (row) => row.id);
+
     async function openTemplates() {
         setTemplatesOpen(true);
         setTemplates(null);
@@ -107,8 +110,9 @@ export function NewDropPointButton({
     }
 
     async function removeTemplate(id: string) {
-        await deleteDropPointTemplateAction(id);
-        setTemplates((prev) => prev?.filter((row) => row.id !== id) ?? null);
+        await removal.remove(id, () => deleteDropPointTemplateAction(id), {
+            onRemoved: () => setTemplates((prev) => prev?.filter((row) => row.id !== id) ?? null)
+        });
     }
 
     return (
@@ -156,13 +160,13 @@ export function NewDropPointButton({
                     </DialogHeader>
                     {templates === null ? (
                         <p className="p-3 text-sm text-muted-foreground">{t("newButton.loading")}</p>
-                    ) : templates.length === 0 ? (
+                    ) : removal.items.length === 0 ? (
                         <p className="p-3 text-sm text-muted-foreground">
                             {t("newButton.noTemplatesYetOpenA")}
                         </p>
                     ) : (
                         <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
-                            {templates.map((template) => (
+                            {removal.items.map((template) => (
                                 <li
                                     key={template.id}
                                     className="flex items-center justify-between gap-2 px-3 py-2 text-sm"

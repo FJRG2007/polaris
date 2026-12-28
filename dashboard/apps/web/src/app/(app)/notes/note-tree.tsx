@@ -37,7 +37,8 @@ import {
     ContextMenuTrigger,
     Input,
     ShortcutHint,
-    shortcutPressed
+    shortcutPressed,
+    createDepartures
 } from "@polaris/ui";
 import {
     AlertCircle,
@@ -159,6 +160,9 @@ function rowKeys(
     }
 }
 
+/** Folders and notebooks being deleted: the tree leaves them out meanwhile. */
+const treeDepartures = createDepartures();
+
 const shelfKey = (shelf: ShelfData) => shelf.space?.id ?? OWN;
 
 /**
@@ -231,17 +235,22 @@ export function NoteTree({
     // answer brings has them, so they are let go of when it arrives.
     const [folderNames, setFolderNames] = useState<Readonly<Record<string, string>>>({});
     useEffect(() => setFolderNames({}), [given]);
+    const gone = treeDepartures.useLeaving();
     const shelves = useMemo(
         () =>
-            Object.keys(folderNames).length === 0
-                ? given
-                : given.map((shelf) => ({
-                      ...shelf,
-                      folders: shelf.folders.map((folder) =>
-                          folderNames[folder.id] ? { ...folder, name: folderNames[folder.id]! } : folder
-                      )
-                  })),
-        [given, folderNames]
+            given
+                .filter((shelf) => !shelf.space || !gone.has(shelf.space.id))
+                .map((shelf) => ({
+                    ...shelf,
+                    folders: shelf.folders
+                        .filter((folder) => !gone.has(folder.id))
+                        .map((folder) =>
+                            folderNames[folder.id]
+                                ? { ...folder, name: folderNames[folder.id]! }
+                                : folder
+                        )
+                })),
+        [given, folderNames, gone]
     );
     const [renaming, setRenaming] = useState<string | null>(null);
     const [dragged, setDragged] = useState<Dragged | null>(null);
@@ -543,12 +552,14 @@ export function NoteTree({
                 }
                 onConfirm={async () => {
                     if (!removing) return;
-                    await act(() =>
-                        removing.kind === "space"
-                            ? actions.deleteSpaceAction(removing.id)
-                            : actions.deleteFolderAction(removing.id)
-                    );
+                    const { kind, id } = removing;
                     setRemoving(null);
+                    const refused = await treeDepartures.leave(id, () =>
+                        kind === "space"
+                            ? actions.deleteSpaceAction(id)
+                            : actions.deleteFolderAction(id)
+                    );
+                    if (refused !== null) setError(refused || t("tree.deleteFailed"));
                 }}
             />
         </aside>

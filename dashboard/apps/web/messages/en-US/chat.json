@@ -2987,7 +2987,8 @@
         "dismiss": "Dismiss",
         "selectPlaceholder": "Make a selection",
         "selected": "{count} selected",
-        "apply": "Apply"
+        "apply": "Apply",
+        "notDismissed": "The message could not be dismissed"
     },
     "mediaEditor": {
         "title": "Edit before sending",

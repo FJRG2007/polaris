@@ -54,7 +54,8 @@ import {
     DialogTitle,
     Input,
     Select,
-    Textarea
+    Textarea,
+    createDepartures
 } from "@polaris/ui";
 
 const ICONS: Record<ComponentIcon, LucideIcon> = {
@@ -389,10 +390,12 @@ function ComponentSelect({
     );
 }
 
+/** Ephemeral messages put away: the list leaves them out meanwhile. */
+export const ephemeralDepartures = createDepartures();
+
 /** Under an ephemeral message: who sees it, and the way to put it away. */
 export function EphemeralNote({ messageId, onError }: { messageId: string; onError: (message: string) => void }) {
     const t = useTranslations("chat");
-    const [busy, setBusy] = useState(false);
     return (
         <div className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
             <Eye className="size-3.5 shrink-0" aria-hidden />
@@ -400,14 +403,14 @@ export function EphemeralNote({ messageId, onError }: { messageId: string; onErr
             <span aria-hidden>-</span>
             <button
                 type="button"
-                disabled={busy}
-                className="shrink-0 rounded text-primary underline-offset-2 hover:underline disabled:opacity-60"
-                onClick={async () => {
-                    setBusy(true);
-                    const result = await runAction(() => actions.dismissEphemeralAction(messageId), onError);
-                    setBusy(false);
-                    if (result?.error) onError(result.error);
-                }}
+                className="shrink-0 rounded text-primary underline-offset-2 hover:underline"
+                onClick={() =>
+                    void ephemeralDepartures
+                        .leave(messageId, () => actions.dismissEphemeralAction(messageId))
+                        .then((refused) => {
+                            if (refused !== null) onError(refused || t("appCommands.notDismissed"));
+                        })
+                }
             >
                 {t("appCommands.dismiss")}
             </button>
