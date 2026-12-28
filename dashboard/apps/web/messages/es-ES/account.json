@@ -2137,9 +2137,25 @@
         },
         "mobile": {
             "title": "Polaris en el móvil",
-            "description": "Chat, llamadas y todo lo demás en el móvil, con avisos aunque la app esté cerrada.",
+            "description": "Chat, llamadas y todo lo demás en el móvil.",
             "elsewhere": "La app de Android y sus archivos están en la página Descargas de tu Polaris.",
-            "planned": "Previsto"
+            "guide": "Guía de instalación",
+            "obtainiumDetail": "Android: instala el APK desde GitHub Releases. Los pasos están en la guía.",
+            "androidLimits": "APK instalado a mano: permite Instalar apps desconocidas; Play Protect puede avisar la primera vez.",
+            "iosDetail": "IPA sin firmar que firmas con tu Apple ID",
+            "iosOpen": "Cómo instalar",
+            "iosTitle": "Instalar en iPhone",
+            "ipa": "Bajar el IPA",
+            "recommended": "Recomendado",
+            "sidestore": "Apple ID gratuito. Se configura una vez desde un ordenador y luego renueva en el teléfono por Wi-Fi con un archivo de emparejamiento y una VPN local.",
+            "altstore": "Apple ID gratuito. AltServer debe estar en marcha en un ordenador de la misma red para renovar cada 7 días.",
+            "paid": "99 USD al año. Firma de un año, permisos de push y VPN, sin revisión de App Store. La app aún no tiene túnel VPN propio.",
+            "freeTitle": "Límites con un Apple ID gratuito",
+            "freeExpiry": "Caduca cada 7 días si no se renueva",
+            "freeApps": "3 apps instaladas así, 10 identificadores cada 7 días",
+            "freePush": "Sin push: las llamadas solo suenan con Polaris abierto",
+            "freeVpn": "La VPN de Polaris no funciona en el iPhone",
+            "eu": "Tiendas alternativas de la UE (iOS 17.4+): Polaris no está en ninguna."
         },
         "preview": {
             "fill": "Rellenar",
