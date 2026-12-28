@@ -2042,6 +2042,7 @@ export function MailView({
                     question={t("list.blockQuestion", { address: blocking.address })}
                     description={t("list.blockBody")}
                     confirmLabel={t("subscriptions.block")}
+                    pendingLabel={t("subscriptions.block")}
                     pending={busy}
                     onOpenChange={(next) => (next ? undefined : setBlocking(null))}
                     onConfirm={() =>

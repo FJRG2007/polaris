@@ -586,20 +586,25 @@ export function MinecraftPlayers({
     /** Forget somebody's Polaris login password, so they set a new one on their
      *  next join. Nothing restarts: the mod asks on every join. */
     async function resetPassword(player: string): Promise<void> {
-        const agreed = await confirm({
+        await confirm({
             title: t("playersTab.resetTitle", { name: player }),
             description: t("playersTab.resetBody", { name: player }),
             confirmLabel: t("playersTab.resetPassword"),
-            danger: true
-        });
-        if (!agreed) return;
-        setError(null);
-        void removal.remove(player, () => forgetLoginAction({ installedAppId, player }), {
-            keep: true,
-            onRefused: setError,
-            onRemoved: () => {
-                onPasswordsChanged?.();
-                onChanged();
+            danger: true,
+            run: () => {
+                setError(null);
+                return removal.remove(
+                    player,
+                    () => forgetLoginAction({ installedAppId, player }),
+                    {
+                        keep: true,
+                        onRefused: setError,
+                        onRemoved: () => {
+                            onPasswordsChanged?.();
+                            onChanged();
+                        }
+                    }
+                );
             }
         });
     }
@@ -1142,16 +1147,21 @@ export function MinecraftPlayers({
                                 ? t("playersTab.unlinkBodyAddresses", { name: username })
                                 : t("playersTab.unlinkBody", { name: username }),
                             confirmLabel: t("playersTab.unlink"),
-                            danger: true
-                        }).then((agreed) => {
-                            if (!agreed) return;
-                            setActing(null);
-                            setError(null);
-                                    void removal.remove(
-                                        username,
-                                        () => actions.unlinkPlayerAccountAction(installedAppId, username),
-                                        { keep: true, onRefused: setError, onRemoved: () => onChanged() }
-                                    );
+                            danger: true,
+                            run: () => {
+                                setActing(null);
+                                setError(null);
+                                return removal.remove(
+                                    username,
+                                    () =>
+                                        actions.unlinkPlayerAccountAction(installedAppId, username),
+                                    {
+                                        keep: true,
+                                        onRefused: setError,
+                                        onRemoved: () => onChanged()
+                                    }
+                                );
+                            }
                         });
                     }}
                     pending={pending}

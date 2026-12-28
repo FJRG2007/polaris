@@ -229,6 +229,7 @@ export function DeployHooksCard({ applicationId }: { applicationId: string }) {
                     title={t("deployHooks.rotateTitle")}
                     question={t("deployHooks.rotateQuestion", { name: open.hook.name })}
                     confirmLabel={t("deployHooks.rotateConfirm")}
+                    pendingLabel={t("deployHooks.rotateConfirm")}
                     pending={pending}
                     error={error}
                     onConfirm={() =>

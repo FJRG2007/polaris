@@ -1260,18 +1260,24 @@ function PlayersTab({
                             void confirm({
                                 ...playerConfirm.remove(entry.name),
                                 confirmLabel: t("panel.remove"),
-                                danger: true
-                            }).then((agreed) => {
-                                if (agreed)
-                                    void removal.remove(
+                                danger: true,
+                                run: () =>
+                                    removal.remove(
                                         entry.steamId,
-                                        () => actions.removeArkPlayerAction(installedAppId, entry.steamId),
+                                        () =>
+                                            actions.removeArkPlayerAction(
+                                                installedAppId,
+                                                entry.steamId
+                                            ),
                                         {
                                             keep: true,
                                             onRefused: setError,
-                                            onRemoved: (result) => onChanged((result as { access?: ArkAccessView }).access)
+                                            onRemoved: (result) =>
+                                                onChanged(
+                                                    (result as { access?: ArkAccessView }).access
+                                                )
                                         }
-                                    );
+                                    )
                             })
                         }
                         onEdit={() => open("player", entry)}

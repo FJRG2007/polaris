@@ -796,25 +796,31 @@ function PlayersTab({
                             )
                         }
                         onDisallow={async () => {
-                            if (!entry.identifier) return;
+                            const identifier = entry.identifier;
+                            if (!identifier) return;
                             const question = playerConfirm.remove(entry.name);
-                            if (
-                                !(await confirm({
-                                    ...question,
-                                    confirmLabel: t("panel.remove"),
-                                    danger: true
-                                }))
-                            )
-                                return;
-                            void removal.remove(
-                                entry.identifier,
-                                () => actions.removeFivemPlayerAction(installedAppId, entry.identifier!),
-                                {
-                                    keep: true,
-                                    onRefused: setError,
-                                    onRemoved: (result) => onChanged((result as { access?: FivemAccessView }).access)
-                                }
-                            );
+                            await confirm({
+                                ...question,
+                                confirmLabel: t("panel.remove"),
+                                danger: true,
+                                run: () =>
+                                    removal.remove(
+                                        identifier,
+                                        () =>
+                                            actions.removeFivemPlayerAction(
+                                                installedAppId,
+                                                identifier
+                                            ),
+                                        {
+                                            keep: true,
+                                            onRefused: setError,
+                                            onRemoved: (result) =>
+                                                onChanged(
+                                                    (result as { access?: FivemAccessView }).access
+                                                )
+                                        }
+                                    )
+                            });
                         }}
                         onKick={async () => {
                             if (entry.playerId === null) return;

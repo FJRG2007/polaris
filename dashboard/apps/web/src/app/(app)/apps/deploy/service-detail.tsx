@@ -1543,6 +1543,7 @@ function CancelDeployButton({
                 })}
                 requireTyping={false}
                 confirmLabel={t("cancel.confirm")}
+                pendingLabel={t("cancel.confirm")}
                 description={t("cancel.description")}
                 error={error}
                 pending={pending}

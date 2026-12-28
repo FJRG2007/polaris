@@ -8,6 +8,7 @@
  * acknowledge button for an informational message.
  */
 
+import { Loader2 } from "lucide-react";
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
@@ -28,29 +29,58 @@ export interface ConfirmOptions {
     danger?: boolean;
     /** Informational: show only an acknowledge button (replaces alert()). */
     alert?: boolean;
+    /**
+     * For a delete that must not look done before it is: the work itself. The
+     * dialog stays open, its button reading "Deleting...", until this settles,
+     * and only then does the confirmation resolve.
+     */
+    run?: () => Promise<unknown>;
 }
 
 export function useConfirm(): [(options: ConfirmOptions) => Promise<boolean>, ReactNode] {
     const t = useTranslations("components");
     const tc = useTranslations("common");
     const [options, setOptions] = useState<ConfirmOptions | null>(null);
-    const resolver = useRef<((value: boolean) => void) | null>(null);
+    const [running, setRunning] = useState(false);
+    const resolver = useRef<{
+        resolve: (value: boolean) => void;
+        reject: (reason: unknown) => void;
+    } | null>(null);
 
     const confirm = useCallback((next: ConfirmOptions) => {
         setOptions(next);
-        return new Promise<boolean>((resolve) => {
-            resolver.current = resolve;
+        return new Promise<boolean>((resolve, reject) => {
+            resolver.current = { resolve, reject };
         });
     }, []);
 
     const settle = useCallback((value: boolean) => {
-        resolver.current?.(value);
+        resolver.current?.resolve(value);
         resolver.current = null;
         setOptions(null);
     }, []);
 
+    const accept = async () => {
+        const run = options?.run;
+        if (!run) return settle(true);
+        setRunning(true);
+        try {
+            await run();
+            settle(true);
+        } catch (failure) {
+            resolver.current?.reject(failure);
+            resolver.current = null;
+            setOptions(null);
+        } finally {
+            setRunning(false);
+        }
+    };
+
     const element = (
-        <Dialog open={options !== null} onOpenChange={(open) => !open && settle(false)}>
+        <Dialog
+            open={options !== null}
+            onOpenChange={(open) => !open && !running && settle(false)}
+        >
             <DialogContent className="max-w-sm">
                 <DialogHeader>
                     <DialogTitle>{options?.title}</DialogTitle>
@@ -60,16 +90,20 @@ export function useConfirm(): [(options: ConfirmOptions) => Promise<boolean>, Re
                 </DialogHeader>
                 <div className="flex flex-wrap justify-end gap-2">
                     {options?.alert ? null : (
-                        <Button variant="ghost" onClick={() => settle(false)}>
+                        <Button variant="ghost" disabled={running} onClick={() => settle(false)}>
                             {options?.cancelLabel ?? tc("actions.cancel")}
                         </Button>
                     )}
                     <Button
                         variant={options?.danger ? "danger" : "primary"}
-                        onClick={() => settle(true)}
+                        disabled={running}
+                        onClick={() => void accept()}
                     >
-                        {options?.confirmLabel ??
-                            (options?.alert ? t("actions.ok") : t("actions.confirm"))}
+                        {running && <Loader2 className="size-4 animate-spin" />}
+                        {running
+                            ? tc("optimistic.deleting")
+                            : (options?.confirmLabel ??
+                              (options?.alert ? t("actions.ok") : t("actions.confirm")))}
                     </Button>
                 </div>
             </DialogContent>

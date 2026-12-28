@@ -52,6 +52,9 @@ export interface ConfirmDeleteDialogProps {
     children?: ReactNode;
     /** Overrides the button label when the action is not literally a delete. */
     confirmLabel?: ReactNode;
+    /** What the button reads while `pending`, for an action that is not a delete.
+     *  Defaults to "Deleting...". */
+    pendingLabel?: ReactNode;
     /** Overrides the heading for an action that is not a delete - closing a tunnel,
      *  dropping a hostname. Say what it does, not the word the component defaults to. */
     title?: ReactNode;
@@ -83,6 +86,7 @@ export function ConfirmDeleteDialog({
     description,
     children,
     confirmLabel,
+    pendingLabel,
     title,
     question,
     note,
@@ -165,7 +169,9 @@ export function ConfirmDeleteDialog({
                         </Button>
                         <Button variant="danger" onClick={onConfirm} disabled={!ready}>
                             {pending && <Loader2 className="size-4 animate-spin" />}
-                            {confirmLabel ?? words.deleteConfirm(kind)}
+                            {pending
+                                ? (pendingLabel ?? words.deleting)
+                                : (confirmLabel ?? words.deleteConfirm(kind))}
                         </Button>
                     </div>
                 </div>

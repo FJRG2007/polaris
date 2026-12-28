@@ -693,6 +693,7 @@ function DatabaseCard({
                 kind="database"
                 title={t("view.deleteDatabase")}
                 confirmLabel={t("view.stageRemoval")}
+                pendingLabel={t("view.stageRemoval")}
                 description={
                     database.hostedOnInstance
                         ? t("view.removeHosted")

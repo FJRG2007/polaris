@@ -42,7 +42,8 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
     Input,
-    settingType
+    settingType,
+    removingRow
 } from "@polaris/ui";
 import { SectionCard } from "./section-card";
 import { useConfirm } from "@/components/confirm-dialog";
@@ -63,6 +64,7 @@ export function EmailsView({ emails, mailReady }: { emails: UserEmailView[]; mai
     const [confirm, confirmElement] = useConfirm();
     const [adding, setAdding] = useState(false);
     const [busy, setBusy] = useState<string | null>(null);
+    const [leavingId, setLeavingId] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [notice, setNotice] = useState<string | null>(null);
     const [promoting, setPromoting] = useState<UserEmailView | null>(null);
@@ -95,14 +97,19 @@ export function EmailsView({ emails, mailReady }: { emails: UserEmailView[]; mai
     }
 
     async function remove(entry: UserEmailView) {
-        const ok = await confirm({
+        const id = entry.id;
+        if (!id) return;
+        await confirm({
             title: t("emails.removeTitle"),
             description: t("emails.removeDescription", { email: entry.email }),
             confirmLabel: t("emails.remove"),
-            danger: true
+            danger: true,
+            run: async () => {
+                setLeavingId(id);
+                await run(id, () => removeEmailAction(id));
+                setLeavingId(null);
+            }
         });
-        if (!ok || !entry.id) return;
-        await run(entry.id, () => removeEmailAction(entry.id));
     }
 
     return (
@@ -149,6 +156,7 @@ export function EmailsView({ emails, mailReady }: { emails: UserEmailView[]; mai
                                 entry={entry}
                                 mailReady={mailReady}
                                 busy={busy === (entry.id ?? "primary")}
+                                leaving={leavingId !== null && leavingId === entry.id}
                                 onVerify={() => void verify(entry)}
                                 onRecovery={() =>
                                     void run(entry.id ?? "", () =>
@@ -207,6 +215,7 @@ function EmailRow({
     entry,
     mailReady,
     busy,
+    leaving,
     onVerify,
     onRecovery,
     onPromote,
@@ -215,6 +224,8 @@ function EmailRow({
     entry: UserEmailView;
     mailReady: boolean;
     busy: boolean;
+    /** Its removal is waiting for the server. */
+    leaving: boolean;
     onVerify: () => void;
     onRecovery: () => void;
     onPromote: () => void;
@@ -227,7 +238,8 @@ function EmailRow({
         <tr
             id={listedRowId("account-email", entry.email.toLowerCase())}
             tabIndex={-1}
-            className={cn("border-t border-border", LISTED_ROW_FOCUS)}
+            inert={leaving || undefined}
+            className={cn("border-t border-border", LISTED_ROW_FOCUS, leaving && removingRow)}
         >
             <td className="max-w-0 px-3 py-2 align-middle">
                 <span className="flex min-w-0 items-center gap-2">

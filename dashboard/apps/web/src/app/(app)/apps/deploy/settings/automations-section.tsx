@@ -569,6 +569,7 @@ export function AutomationsSection({ projectId }: { projectId: string }) {
                 title={t("automations.rotateTitle")}
                 question={t("automations.rotateQuestion", { name: rotating?.name ?? "" })}
                 confirmLabel={t("automations.rotate")}
+                pendingLabel={t("automations.rotate")}
                 pending={pending}
                 onConfirm={rotate}
             />
