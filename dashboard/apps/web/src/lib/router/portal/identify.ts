@@ -73,7 +73,13 @@ export async function startPortalProof(identifier: string, startLoginRequest: st
     const identity = await opaque.identityFor((await emailFor(typed)) ?? typed);
     void opaque.sweepLogins().catch(() => undefined);
     const started = await opaque.startLogin(identity, "portal", startLoginRequest, bind);
-    return { ...started, userId: identity.userId };
+    // Said only for an account whose password can still be checked the old way. An
+    // unknown address and an account on OPAQUE read the same.
+    const legacy =
+        identity.known &&
+        !(await opaque.adopted(identity.userId)) &&
+        (await opaque.credentialHash(identity.userId)) !== null;
+    return { ...started, userId: identity.userId, legacy };
 }
 
 /** Step two: the account, only when the browser proved it knows the password. */

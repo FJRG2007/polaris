@@ -25,6 +25,10 @@ const state = vi.hoisted(() => ({
 vi.mock("@/lib/session", () => ({ guardedUser: async () => state.user }));
 vi.mock("@/lib/request-context", () => ({ clientIp: async () => "203.0.113.7" }));
 vi.mock("@/lib/router/portal/network-rules", () => ({ portalRules: async () => "allow" }));
+vi.mock("@/lib/request-context", () => ({ clientIp: async () => "203.0.113.7" }));
+vi.mock("@/lib/router/portal/network-rules", () => ({ portalRules: async () => "allow" }));
+vi.mock("@/lib/request-context", () => ({ clientIp: async () => "203.0.113.7" }));
+vi.mock("@/lib/router/portal/network-rules", () => ({ portalRules: async () => "allow" }));
 vi.mock("@/lib/domain-edge", () => ({ dashboardHosts: async () => [HOST] }));
 vi.mock("@/lib/rate-limit-service", () => ({
     rateLimit: async () => ({ ok: true, retryAfterMs: 0 })
@@ -48,6 +52,8 @@ vi.mock("@/lib/router/portal/identify", () => ({
     identifyByPassword: async (_who: string, password: string) =>
         password === "right" ? { ok: true, userId: "u1", second: state.second } : { ok: false },
     needsKeyToApprove: async () => false,
+    identifyProven: async () => ({ ok: false }),
+    identifyProven: async () => ({ ok: false }),
     identifyProven: async () => ({ ok: false }),
     secondFactorMatches: async (_user: string, code: string) => code === "123456"
 }));

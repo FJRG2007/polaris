@@ -121,7 +121,16 @@ vi.mock("@/lib/router/portal/service", () => ({
     openPortalState: async (token: string) => tokens.openState("s".repeat(32), token, Date.now())
 }));
 
+vi.mock("@/lib/chat/e2ee/password-worker-client", async () => {
+    const real = await import("@polaris/chat-crypto/password-lock");
+    return {
+        startPasswordLogin: real.startPasswordLogin,
+        finishPasswordLogin: real.finishPasswordLogin
+    };
+});
+
 const opaque = await import("@/lib/chat/e2ee/opaque-service");
+const screen = await import("@/app/oauth/guest-network/prove");
 const { identifyByPassword } = await import("@/lib/router/portal/identify");
 const proof = await import("@/app/api/router/portal/account/proof/route");
 const form = await import("@/app/api/router/portal/account/route");
@@ -217,6 +226,26 @@ describe("an account on OPAQUE at the portal", () => {
         expect(await answer.text()).toContain("g=grant");
         expect(answer.headers.get("set-cookie")).toBeNull();
         expect(state.granted).toEqual([USER]);
+    }, 60_000);
+
+    it("refuses a wrong password without the password ever leaving the screen", async () => {
+        const sent: string[] = [];
+        vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+            sent.push(String(init.body));
+            return proof.POST(
+                new Request(`https://${HOST}${path}`, {
+                    method: "POST",
+                    headers: headers("application/json"),
+                    body: init.body
+                })
+            );
+        });
+        const wrong = "not the password at all";
+        expect(await screen.prove("good", EMAIL, wrong, false)).toEqual({ problem: "credentials" });
+        expect(sent.length).toBeGreaterThan(0);
+        expect(sent.join("\n")).not.toContain(wrong);
+        expect(state.clear).toHaveLength(0);
+        vi.unstubAllGlobals();
     }, 60_000);
 
     it("is refused by the account's network rules", async () => {
