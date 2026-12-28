@@ -30,6 +30,7 @@
  */
 
 import { isIdle } from "@/lib/idle";
+import { noteSkew } from "@/lib/update-skew";
 import { isCallLive } from "@/lib/keep-call";
 import { safeToReload } from "@/lib/reload-safety";
 import { checkForNewBuild, fetchCurrentBuild } from "@/lib/new-build";
@@ -201,14 +202,6 @@ function keptAnswer(build: string, url: string): Response {
     return answer;
 }
 
-let skewed = false;
-
-/** Whether this tab has drawn a newer build's data with its own code. A render
- *  that fails after that is the update's doing (`use-stale-recovery`). */
-export function runningSkewed(): boolean {
-    return skewed;
-}
-
 /** `response` with its build id rewritten to this tab's, as it streams in. */
 function asOwnBuild(response: Response, theirs: string, own: string, url: string): Response {
     const needle = `"b":"${theirs}"`;
@@ -276,7 +269,7 @@ async function quietly(
     if (!response.ok || !response.body || !type.startsWith(FLIGHT_TYPE)) return response;
     const theirs = await answerBuildId(response);
     if (theirs === null || theirs === build) return response;
-    skewed = true;
+    noteSkew();
     void checkForNewBuild();
     return asOwnBuild(response, theirs, build, url);
 }

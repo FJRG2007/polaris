@@ -18,8 +18,8 @@
  */
 
 import { useEffect, useState } from "react";
-import { runningSkewed } from "@/lib/hard-navigation-guard";
-import { fetchCurrentBuild, newBuildReady, servedBuild } from "@/lib/new-build";
+import { runningSkewed } from "@/lib/update-skew";
+import { fetchCurrentBuild, servedBuild } from "@/lib/new-build";
 import { reloadWhenSafe } from "@/lib/reload-when-safe";
 import { claimStaleReload, decideStaleRecovery, staleBuildKind } from "@/lib/stale-build";
 
@@ -36,7 +36,7 @@ export function useStaleRecovery(
     // like a missing chunk. Never a server render's failure (it has a digest).
     const local = Boolean(error) && !(error as { digest?: string }).digest;
     const kind =
-        staleBuildKind(error) ?? (local && (runningSkewed() || newBuildReady()) ? "chunk" : null);
+        staleBuildKind(error) ?? (local && runningSkewed() ? "chunk" : null);
     const [state, setState] = useState<StaleRecovery>(kind ? "checking" : "none");
 
     useEffect(() => {
