@@ -209,16 +209,20 @@ BEGIN
 
     INSERT INTO "HospitalityModifierSet" SELECT r.* FROM "HospitalityModifierSet" t
         JOIN _map k ON k.kind = 'set' AND k.old = t."id" AND k.new <> k.old
-        CROSS JOIN LATERAL jsonb_populate_record(NULL::"HospitalityModifierSet", to_jsonb(t) || jsonb_build_object('id', k.new, 'orgId', NULLIF(k.s, legacy))) r;
+        CROSS JOIN LATERAL jsonb_populate_record(NULL::"HospitalityModifierSet", to_jsonb(t) || jsonb_build_object('id', k.new, 'orgId', NULLIF(k.s, legacy))) r
+        ON CONFLICT ("id") DO NOTHING;
     INSERT INTO "HospitalityCategory" SELECT r.* FROM "HospitalityCategory" t
         JOIN _map k ON k.kind = 'category' AND k.old = t."id" AND k.new <> k.old
-        CROSS JOIN LATERAL jsonb_populate_record(NULL::"HospitalityCategory", to_jsonb(t) || jsonb_build_object('id', k.new, 'orgId', NULLIF(k.s, legacy))) r;
+        CROSS JOIN LATERAL jsonb_populate_record(NULL::"HospitalityCategory", to_jsonb(t) || jsonb_build_object('id', k.new, 'orgId', NULLIF(k.s, legacy))) r
+        ON CONFLICT ("id") DO NOTHING;
     INSERT INTO "HospitalityProduct" SELECT r.* FROM "HospitalityProduct" t
         JOIN _map k ON k.kind = 'product' AND k.old = t."id" AND k.new <> k.old
-        CROSS JOIN LATERAL jsonb_populate_record(NULL::"HospitalityProduct", to_jsonb(t) || jsonb_build_object('id', k.new, 'orgId', NULLIF(k.s, legacy))) r;
+        CROSS JOIN LATERAL jsonb_populate_record(NULL::"HospitalityProduct", to_jsonb(t) || jsonb_build_object('id', k.new, 'orgId', NULLIF(k.s, legacy))) r
+        ON CONFLICT ("id") DO NOTHING;
     INSERT INTO "HospitalitySupplier" SELECT r.* FROM "HospitalitySupplier" t
         JOIN _map k ON k.kind = 'supplier' AND k.old = t."id" AND k.new <> k.old
-        CROSS JOIN LATERAL jsonb_populate_record(NULL::"HospitalitySupplier", to_jsonb(t) || jsonb_build_object('id', k.new, 'orgId', NULLIF(k.s, legacy))) r;
+        CROSS JOIN LATERAL jsonb_populate_record(NULL::"HospitalitySupplier", to_jsonb(t) || jsonb_build_object('id', k.new, 'orgId', NULLIF(k.s, legacy))) r
+        ON CONFLICT ("id") DO NOTHING;
     -- A product is sold as one item only: the links are set aside while each shelf gets its own, so no two ever meet.
     CREATE TEMP TABLE _sold ON COMMIT DROP AS SELECT "id", "productId" AS product FROM "HospitalityStockItem" WHERE "productId" IS NOT NULL;
     UPDATE "HospitalityStockItem" SET "productId" = NULL WHERE "productId" IS NOT NULL;
@@ -229,7 +233,8 @@ BEGIN
             'orgId', NULLIF(k.s, legacy),
             'productId', (SELECT p.new FROM _sold o JOIN _map p ON p.kind = 'product' AND p.old = o.product AND p.s = k.s WHERE o."id" = t."id"),
             'supplierId', COALESCE((SELECT q.new FROM _map q WHERE q.kind = 'supplier' AND q.old = t."supplierId" AND q.s = k.s), t."supplierId")
-        )) r;
+        )) r
+        ON CONFLICT ("id") DO NOTHING;
 
     -- The originals take their owner.
     UPDATE "HospitalityModifierSet" t SET "orgId" = NULLIF(k.s, legacy) FROM _map k WHERE k.kind = 'set' AND k.old = t."id" AND k.new = t."id";
@@ -289,7 +294,8 @@ BEGIN
         SELECT md5(r."id"::text || ':' || k.s::text)::uuid, k.new, r."optionId",
             COALESCE((SELECT i.new FROM _map i WHERE i.kind = 'item' AND i.old = r."itemId" AND i.s = k.s), r."itemId"),
             r."quantity", r."unit"
-        FROM "HospitalityRecipe" r JOIN _map k ON k.kind = 'product' AND k.old = r."productId" AND k.new <> k.old;
+        FROM "HospitalityRecipe" r JOIN _map k ON k.kind = 'product' AND k.old = r."productId" AND k.new <> k.old
+        ON CONFLICT ("id") DO NOTHING;
     UPDATE "HospitalityRecipe" r SET "itemId" = i.new FROM _map k, _map i
         WHERE k.kind = 'product' AND k.old = r."productId" AND k.new = r."productId"
             AND i.kind = 'item' AND i.old = r."itemId" AND i.s = k.s AND i.new <> i.old;
