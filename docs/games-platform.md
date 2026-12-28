@@ -133,10 +133,14 @@ files and the SDK). Each service is versioned with the SDK level:
 | 3 | Catalog service, per-game signed archives, fetch on first play, per-game updates | Millions of games without growing the app |
 | 4 | Progress (saves, achievements, leaderboards) and third-party publishing | A store, not a folder |
 
-## Open decisions for the owner
+## Decisions (owner, 2026-12-28)
 
-1. Where the catalog service runs: on Polaris Cloud (one index for every
-   instance) or one per instance with a shared feed. Polaris Cloud is the only
-   way to millions of games without each instance downloading the index.
-2. Whether third-party authors publish (needs review and moderation) or only
-   games built here, for now.
+1. **Catalog on GitHub**, like Polaris apps and device plugins. Not one
+   `catalog.json`: a sharded index (a small signed root naming signed shards by
+   category and by id prefix, plus featured and top lists), each game's archive
+   an asset addressed by its hash. An instance reads the root and only the
+   shards it needs, and caches them. This holds well into tens of thousands of
+   games; GitHub's limits (assets per release, API rate, no server-side search)
+   are what would move it to a service later, behind the same signed records.
+2. **Only games built here** for now; third-party publishing later.
+3. Two agents at a time.
