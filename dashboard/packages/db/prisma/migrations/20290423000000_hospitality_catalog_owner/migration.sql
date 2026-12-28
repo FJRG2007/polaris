@@ -27,13 +27,16 @@ DECLARE
     legacy CONSTANT UUID := '00000000-0000-0000-0000-000000000000';
     shelves INTEGER;
     one UUID;
-    m RECORD;
+    added INTEGER;
+    grown INTEGER;
 BEGIN
     SELECT count(*) INTO shelves FROM (SELECT DISTINCT "orgId" FROM "HospitalityVenue") s;
     IF shelves = 0
         OR EXISTS (SELECT 1 FROM "HospitalityProduct" WHERE "orgId" IS NOT NULL)
         OR EXISTS (SELECT 1 FROM "HospitalityCategory" WHERE "orgId" IS NOT NULL)
         OR EXISTS (SELECT 1 FROM "HospitalityStockItem" WHERE "orgId" IS NOT NULL)
+        OR EXISTS (SELECT 1 FROM "HospitalityModifierSet" WHERE "orgId" IS NOT NULL)
+        OR EXISTS (SELECT 1 FROM "HospitalitySupplier" WHERE "orgId" IS NOT NULL)
     THEN
         RETURN;
     END IF;
@@ -85,6 +88,16 @@ BEGIN
     INSERT INTO _use SELECT 'category', c."id", v.s FROM "HospitalityPromotion" x
         JOIN _venue v ON v."id" = x."venueId" JOIN "HospitalityCategory" c ON c."id"::text = ANY (x."categoryIds")
         ON CONFLICT DO NOTHING;
+    -- A combo's slots name dishes and categories inside their JSON.
+    INSERT INTO _use SELECT 'product', p."id", v.s FROM "HospitalityPromotion" x
+        JOIN _venue v ON v."id" = x."venueId" JOIN "HospitalityProduct" p ON position(p."id"::text IN x."slots"::text) > 0 AND p."areaId" IS NULL
+        ON CONFLICT DO NOTHING;
+    INSERT INTO _use SELECT 'category', c."id", v.s FROM "HospitalityPromotion" x
+        JOIN _venue v ON v."id" = x."venueId" JOIN "HospitalityCategory" c ON position(c."id"::text IN x."slots"::text) > 0
+        ON CONFLICT DO NOTHING;
+    INSERT INTO _use SELECT 'category', c."id", v.s FROM "HospitalityLoyaltyProgram" x
+        JOIN _venue v ON v."id" = x."groupId" JOIN "HospitalityCategory" c ON c."id" = ANY (x."stampCategoryIds")
+        ON CONFLICT DO NOTHING;
     INSERT INTO _use SELECT 'category', c."id", v.s FROM "HospitalityRouting" x
         JOIN _venue v ON v."id" = x."venueId" JOIN "HospitalityCategory" c ON c."id" = x."categoryId"
         ON CONFLICT DO NOTHING;
@@ -121,14 +134,28 @@ BEGIN
         CROSS JOIN (SELECT DISTINCT s FROM _venue) s
         WHERE NOT EXISTS (SELECT 1 FROM _use x WHERE x.kind = 'product' AND x.id = p."id")
         ON CONFLICT DO NOTHING;
-    -- A set menu's dishes and a product's "make it a meal" combo go with it (twice: a combo of a combo).
-    FOR i IN 1..2 LOOP
+    -- What a dish needs goes with it: its "make it a meal" combo, a set menu's dishes, and a
+    -- buffet's dishes and whole categories. Until nothing more is added (a combo of a combo).
+    LOOP
         INSERT INTO _use SELECT 'product', c."id", u.s FROM _use u
             JOIN "HospitalityProduct" p ON u.kind = 'product' AND p."id" = u.id
-            JOIN "HospitalityProduct" c ON c."areaId" IS NULL
-                AND (c."id" = p."upsellId" OR (p."setMenu" IS NOT NULL AND position(c."id"::text IN p."setMenu"::text) > 0))
+            JOIN "HospitalityProduct" c ON c."id" = p."upsellId" AND c."areaId" IS NULL
             ON CONFLICT DO NOTHING;
+        GET DIAGNOSTICS added = ROW_COUNT;
+        INSERT INTO _use SELECT 'product', c."id", u.s FROM _use u
+            JOIN "HospitalityProduct" p ON u.kind = 'product' AND p."id" = u.id AND (p."setMenu" IS NOT NULL OR p."buffet" IS NOT NULL)
+            JOIN "HospitalityProduct" c ON c."areaId" IS NULL AND c."id" <> p."id" AND (
+                position(c."id"::text IN COALESCE(p."setMenu"::text, '')) > 0
+                OR position(c."id"::text IN COALESCE(p."buffet"::text, '')) > 0
+                OR position(c."categoryId"::text IN COALESCE((p."buffet" -> 'categoryIds')::text, '')) > 0)
+            ON CONFLICT DO NOTHING;
+        GET DIAGNOSTICS grown = ROW_COUNT;
+        EXIT WHEN added + grown = 0;
     END LOOP;
+    INSERT INTO _use SELECT 'category', c."id", u.s FROM _use u
+        JOIN "HospitalityProduct" p ON u.kind = 'product' AND p."id" = u.id
+        JOIN "HospitalityCategory" c ON position(c."id"::text IN (p."buffet" -> 'categoryIds')::text) > 0
+        ON CONFLICT DO NOTHING;
     INSERT INTO _use SELECT 'category', p."categoryId", u.s FROM _use u
         JOIN "HospitalityProduct" p ON u.kind = 'product' AND p."id" = u.id
         ON CONFLICT DO NOTHING;
@@ -232,10 +259,30 @@ BEGIN
             SELECT COALESCE(g.new::text, x.v) FROM unnest(t."modifierSets") WITH ORDINALITY AS x(v, n)
             LEFT JOIN _map g ON g.kind = 'set' AND g.old::text = x.v AND g.s = k.s ORDER BY x.n)
         FROM _map k WHERE k.kind = 'product' AND k.new = t."id";
-    FOR m IN SELECT old, new, s FROM _map WHERE kind = 'product' AND new <> old LOOP
-        UPDATE "HospitalityProduct" SET "setMenu" = replace("setMenu"::text, m.old::text, m.new::text)::jsonb
-            WHERE "orgId" IS NOT DISTINCT FROM NULLIF(m.s, legacy) AND position(m.old::text IN "setMenu"::text) > 0;
-    END LOOP;
+    -- Ids written inside JSON: each one a shelf has a copy of is swapped for the copy.
+    CREATE FUNCTION pg_temp.hospitality_shelf(doc JSONB, shelf UUID) RETURNS JSONB LANGUAGE plpgsql AS $fn$
+    DECLARE
+        written TEXT := doc::text;
+        k RECORD;
+    BEGIN
+        FOR k IN
+            SELECT DISTINCT x.old, x.new
+            FROM regexp_matches(doc::text, '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', 'g') AS found(id)
+            JOIN _map x ON x.old = found.id[1]::uuid AND x.s = shelf AND x.new <> x.old
+        LOOP
+            written := replace(written, k.old::text, k.new::text);
+        END LOOP;
+        RETURN written::jsonb;
+    END $fn$;
+    UPDATE "HospitalityProduct" t SET
+        "setMenu" = pg_temp.hospitality_shelf(t."setMenu", k.s),
+        "buffet" = pg_temp.hospitality_shelf(t."buffet", k.s)
+        FROM _map k WHERE k.kind = 'product' AND k.new = t."id" AND (t."setMenu" IS NOT NULL OR t."buffet" IS NOT NULL);
+    UPDATE "HospitalityPromotion" x SET "slots" = pg_temp.hospitality_shelf(x."slots", v.s)
+        FROM _venue v WHERE v."id" = x."venueId" AND x."slots" IS NOT NULL;
+    -- A guest's round still waiting for staff.
+    UPDATE "HospitalityGuestRound" x SET "lines" = pg_temp.hospitality_shelf(x."lines", v.s)
+        FROM _venue v WHERE v."id" = x."venueId" AND x."status" = 'pending';
 
     -- Recipes: a copied product gets its own, and every recipe uses its product's shelf's items.
     INSERT INTO "HospitalityRecipe" ("id", "productId", "optionId", "itemId", "quantity", "unit")
@@ -281,11 +328,20 @@ BEGIN
         WHERE o."id" = x."orderId" AND o."status" IN ('open', 'billed') AND v."id" = o."venueId"
             AND k.kind = 'product' AND k.old = x."productId" AND k.s = v.s AND k.new <> k.old;
 
-    -- The menu's change log follows a product it names, so its undo stays with that menu.
+    -- The menu's change log goes to the shelf of the venue it was made for, else of a product it
+    -- names, and names that shelf's copies, so its undo works there and nobody else reads it.
     ALTER TABLE "HospitalityCatalogChange" DISABLE TRIGGER "HospitalityCatalogChange_append_only";
-    UPDATE "HospitalityCatalogChange" x SET "orgId" = (
-        SELECT NULLIF(k.s, legacy) FROM _map k
-        WHERE k.kind = 'product' AND k.new = k.old AND position(k.old::text IN x."payload"::text) > 0
-        ORDER BY k.s LIMIT 1);
+    CREATE TEMP TABLE _change ON COMMIT DROP AS
+        SELECT x."id", COALESCE(
+            (SELECT v.s FROM _venue v WHERE v."id"::text = COALESCE(x."payload" ->> 'venueId', x."payload" ->> 'targetId')),
+            (SELECT k.s FROM regexp_matches(x."payload"::text, '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', 'g') AS found(id)
+                JOIN _map k ON k.kind = 'product' AND k.old = found.id[1]::uuid ORDER BY k.s LIMIT 1),
+            legacy) AS s
+        FROM "HospitalityCatalogChange" x;
+    -- An undo sits with the change it undid.
+    UPDATE _change u SET s = o.s FROM "HospitalityCatalogChange" x, _change o WHERE x."id" = u."id" AND o."id" = x."revertsId";
+    UPDATE "HospitalityCatalogChange" x SET "orgId" = NULLIF(c.s, legacy), "payload" = pg_temp.hospitality_shelf(x."payload", c.s)
+        FROM _change c WHERE c."id" = x."id";
     ALTER TABLE "HospitalityCatalogChange" ENABLE TRIGGER "HospitalityCatalogChange_append_only";
+    DROP FUNCTION pg_temp.hospitality_shelf(JSONB, UUID);
 END $$;
