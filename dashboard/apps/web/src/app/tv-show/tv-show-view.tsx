@@ -15,6 +15,7 @@ import { clearWindowControls } from "@polaris/ui";
 import { callServerUrl } from "@/app/(app)/chat/call-address";
 import { MeetingRoom, type MeetingWords } from "./meeting-view";
 import type { Player } from "./player";
+import { BLANK_POSTER, playAtOnce } from "./tv-video";
 import { TvSlides } from "./tv-slides";
 import type { ShowCommand, ShowKind, ShowMedia } from "@/lib/tv/show/shows";
 
@@ -336,7 +337,8 @@ function Playing({ opened, player }: { opened: Opened; player: PlayerRef }) {
                 src={MEDIA_URL}
                 autoPlay
                 playsInline
-                className="size-full"
+                poster={BLANK_POSTER}
+                className="size-full bg-black"
                 onTimeUpdate={follow}
                 onPlay={follow}
                 onPause={follow}
@@ -497,6 +499,7 @@ function Screen({
                 const target = track.kind === Track.Kind.Video ? video.current : audio.current;
                 if (!target) return;
                 track.attach(target);
+                playAtOnce(track.receiver);
                 if (track.kind === Track.Kind.Video) setSeen(true);
             });
             room.on(RoomEvent.TrackUnsubscribed, (track) => {
@@ -513,7 +516,14 @@ function Screen({
 
     return (
         <>
-            <video ref={video} autoPlay playsInline muted className="size-full object-contain" />
+            <video
+                ref={video}
+                autoPlay
+                playsInline
+                muted
+                poster={BLANK_POSTER}
+                className="size-full bg-black object-contain"
+            />
             <audio ref={audio} autoPlay />
             {seen ? null : <p className="absolute text-2xl">{words.waiting}</p>}
         </>
