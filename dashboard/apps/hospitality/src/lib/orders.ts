@@ -11,6 +11,7 @@
  * Server-only.
  */
 
+import { customRateBp } from "../model/custom-item";
 import { worksAt } from "../model/staff-venues";
 import { z } from "zod";
 import { firesNow } from "../model/courses";
@@ -854,7 +855,7 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
     // The dishes chosen in set menus are read with the products: their names, stations and sold-out marks.
     const ids = [
         ...new Set(
-            input.lines.flatMap((l) => [l.productId, ...(l.set ?? []).map((p) => p.productId)])
+            input.lines.flatMap((l) => [...(l.productId ? [l.productId] : []), ...(l.set ?? []).map((p) => p.productId)])
         )
     ];
     const [products, area, stored, venue, route] = await Promise.all([
@@ -921,8 +922,33 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
               }
             : undefined;
     };
+    // An item typed at the till: its name and price are the waiter's, its tax rate the venue's.
+    const customRow = (line: AddLinesInput["lines"][number]): NewLine => {
+        const custom = line.custom!;
+        const taxRateBp = customRateBp(venue ?? {}, custom.taxClass);
+        if (taxRateBp === null) throw new HospitalityRefusal("orders.customRate");
+        const unitPrice = line.price!;
+        return {
+            id: line.id,
+            orderId: order.id,
+            productId: null,
+            name: custom.name,
+            unitPrice,
+            surcharge: surchargeOf(unitPrice, line.quantity, area),
+            taxRateBp,
+            quantity: line.quantity,
+            modifiers: asJson([]),
+            note: line.note,
+            course: line.course,
+            held: line.held ?? false,
+            seat: line.seat,
+            station: route(custom.route),
+            byName: actor.name
+        };
+    };
     const rows = fresh.flatMap((line): NewLine[] => {
-        const p = product.get(line.productId);
+        if (line.custom) return [customRow(line)];
+        const p = product.get(line.productId!);
         const item = p ? items.get(p.id) : undefined;
         if (!p || !item) throw new HospitalityRefusal("orders.soldOut");
         // Named, so the waiter takes that one off and sends the rest: the round stays on their screen.

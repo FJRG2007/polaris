@@ -117,10 +117,17 @@ import { SoundVolumeSeed } from "@/components/sound-volume-seed";
 import { getSoundVolume } from "@/lib/notifications/sound-volume-service";
 import { DEFAULT_SOUND_VOLUME } from "@/lib/notifications/sound-volume";
 import { buildStamp } from "@/lib/build-stamp";
-import { DEFAULT_SEASON_CALENDAR, SEASONAL_DEFAULTS } from "@polaris/core";
+import { DEFAULT_NEW_YEAR_DESIGN, DEFAULT_SEASON_CALENDAR, SEASONAL_DEFAULTS } from "@polaris/core";
 import { seasonPreviewFor } from "@/lib/seasonal-preview";
-import { getSeasonalChoice, seasonCalendar, seasonsAllowed } from "@/lib/seasonal-service";
+import {
+    getSeasonalChoice,
+    newYearDesign,
+    newYearSeenBy,
+    seasonCalendar,
+    seasonsAllowed
+} from "@/lib/seasonal-service";
 import { SeasonalBadge, SeasonalFrame } from "@/components/seasonal/seasonal-frame";
+import { NewYearMomentLayer } from "@/components/seasonal/new-year-moment";
 import { NewBuildBanner } from "@/components/new-build-banner";
 import { OpenInApp } from "@/components/open-in-app";
 import { SnapshotBuild } from "@/components/snapshot-build";
@@ -224,6 +231,8 @@ export async function AppChrome({ user, children }: { user: SessionUser; childre
         seasonsOn,
         seasonal,
         calendar,
+        newYear,
+        newYearSeen,
         seasonPreview,
         polarAccess,
         rail
@@ -267,6 +276,9 @@ export async function AppChrome({ user, children }: { user: SessionUser; childre
         seasonsAllowed().catch(() => false),
         getSeasonalChoice(user.id).catch(() => SEASONAL_DEFAULTS),
         seasonCalendar().catch(() => DEFAULT_SEASON_CALENDAR),
+        newYearDesign().catch(() => DEFAULT_NEW_YEAR_DESIGN),
+        // Unread, it is as if greeted: better none than one that comes back.
+        newYearSeenBy(user.id).catch(() => Number.MAX_SAFE_INTEGER),
         // An admin trying a season on, on this session only (see the Settings list).
         user.isAdmin ? seasonPreviewFor(user.sessionId).catch(() => null) : null,
         // The same check every Polar route makes, so the header follows it.
@@ -472,8 +484,8 @@ export async function AppChrome({ user, children }: { user: SessionUser; childre
                                                                                                 allowed={
                                                                                                     seasonsOn
                                                                                                 }
-                                                                                                mutedPack={
-                                                                                                    seasonal.mutedPack
+                                                                                                mutedPacks={
+                                                                                                    seasonal.mutedPacks
                                                                                                 }
                                                                                                 calendar={
                                                                                                     calendar
@@ -692,6 +704,9 @@ export async function AppChrome({ user, children }: { user: SessionUser; childre
                                                                                                                 children
                                                                                                             }
                                                                                                         </RouteSkeletonCapture>
+                                                                                                        {seasonsOn && calendar.newYear.enabled && !user.viewingAs ? (
+                                                                                                            <NewYearMomentLayer design={newYear} seenYear={newYearSeen} />
+                                                                                                        ) : null}
                                                                                                         <ViewAsSync viewKey={viewKeyOf(user)} />
                                                                                                         {user.viewingAs ? (
                                                                                                             <ViewAsBanner

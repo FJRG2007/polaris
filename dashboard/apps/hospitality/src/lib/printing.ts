@@ -21,6 +21,7 @@
  * Server-only.
  */
 
+import { missingForReceipt } from "../model/business-data";
 import { channelOf } from "../model/availability";
 import { loadStations } from "./stations";
 import {
@@ -895,6 +896,7 @@ export async function printReceipt(
 ): Promise<PrintOutcome> {
     const { order, venue, print } = await orderForPrint(orderId, actor);
     if (order.status !== "paid") throw new HospitalityRefusal("print.notPaid");
+    if (missingForReceipt(venue).length > 0) throw new HospitalityRefusal("till.businessData");
     const till = printerMap(venue.printers).till;
     if (!till) return "noPrinter";
     const template = readTemplates(venue.ticketTemplates).receipt;

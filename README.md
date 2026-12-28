@@ -299,6 +299,8 @@ add over SSH.
   </tr>
 </table>
 
+Without an app store: [install the Android and iPhone apps](docs/features/mobile-install.md).
+
 ## If you already pay for these
 
 What Polaris replaces, on your own hardware and with one account:

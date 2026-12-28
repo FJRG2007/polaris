@@ -12,7 +12,11 @@ import { revalidatePath } from "next/cache";
 import { getTranslations } from "@/lib/i18n/request";
 import { setSeasonPreview } from "@/lib/seasonal-preview";
 import { requireAdmin } from "@/lib/session";
-import { saveSeasonRule, setSeasonsAllowed } from "@/lib/seasonal-service";
+import {
+    saveNewYearDesign,
+    saveSeasonRule,
+    setSeasonsAllowed
+} from "@/lib/seasonal-service";
 
 export async function setSeasonsAllowedAction(allowed: unknown): Promise<{ error?: string }> {
     await requireAdmin();
@@ -79,6 +83,22 @@ export async function saveSeasonRuleAction(
         console.error("[seasonal] season not saved", caught);
         return { error: t("settings.seasonal.notSaved") };
     }
+}
+
+/** The New Year's lettering, colors and line, saved for everybody. */
+export async function saveNewYearDesignAction(input: unknown): Promise<{ error?: string }> {
+    await requireAdmin();
+    const t = await getTranslations("admin");
+    const parsed = core.newYearDesignSchema.safeParse(input);
+    if (!parsed.success) return { error: t("settings.seasonal.notSaved") };
+    try {
+        await saveNewYearDesign(parsed.data);
+    } catch (caught) {
+        console.error("[seasonal] new year design not saved", caught);
+        return { error: t("settings.seasonal.notSaved") };
+    }
+    revalidatePath("/", "layout");
+    return {};
 }
 
 /** Try a season on, for this session alone, whatever its dates or switch say. */

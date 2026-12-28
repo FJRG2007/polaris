@@ -5,6 +5,7 @@
  */
 
 import { z } from "zod";
+import { host } from "@polaris/app-host";
 import * as http from "../../../../../../lib/party/http";
 import { player } from "../../../../../../lib/party/player";
 import { codeSchema, nicknameSchema } from "../../../../../../lib/party/schema";
@@ -17,6 +18,19 @@ const bodySchema = z.object({ name: nicknameSchema }).strict();
 /** Joins a minute from one address: a classroom shares one. */
 const JOINS = 120;
 const MISSES = 20;
+
+/** Whether joining this match needs an account the reader is not signed in
+ *  with: GET, so the join screen sends them to sign in before they type. */
+export async function GET(
+    _request: Request,
+    { params }: { params: Promise<{ code: string }> }
+): Promise<Response> {
+    const code = codeSchema.safeParse((await params).code);
+    const info = code.success ? matchInfo(code.data) : null;
+    if (!info || info.guests) return http.answer({ signIn: false });
+    const user = await host.session.requireUser().catch(() => null);
+    return http.answer({ signIn: !user });
+}
 
 export async function POST(
     request: Request,

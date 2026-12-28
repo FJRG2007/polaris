@@ -124,65 +124,98 @@ export const DNS_LIST_SOURCES: readonly DnsListSource[] = [
     }
 ];
 
-/** How the blocked services are grouped on the screen. */
-export const DNS_SERVICE_GROUPS = ["social", "messaging", "video", "games", "other"] as const;
-export type DnsServiceGroup = (typeof DNS_SERVICE_GROUPS)[number];
+/** The groups the public services registry files its services under, in the
+ *  order the screen lists them. A group it adds later is listed after these. */
+export const DNS_SERVICE_GROUPS = [
+    "social_network",
+    "messenger",
+    "streaming",
+    "gaming",
+    "ai",
+    "dating",
+    "gambling",
+    "shopping",
+    "software",
+    "hosting",
+    "cdn",
+    "privacy"
+] as const;
 
 /** A service that can be blocked by name, each its own list in the engine. */
 export interface DnsService {
     /** The service's id in the public registry its domains are read from. */
     readonly id: string;
     readonly name: string;
-    readonly group: DnsServiceGroup;
+    /** The registry's group, such as "gaming". */
+    readonly group: string;
 }
 
 /**
- * The services offered as switches. Only names and ids live here: the domains
- * each one uses are downloaded from AdGuard's public services registry when the
- * settings are saved (`services-registry.ts`), and stored with them. Every id
- * was checked to be in that registry before it was written here.
+ * The services offered before the registry's whole catalog has been read
+ * (`services-catalog.ts`), and when it cannot be. Only names and ids live here:
+ * the domains each one uses are downloaded from AdGuard's public services
+ * registry when the settings are saved (`services-registry.ts`), and stored
+ * with them. Every id was checked to be in that registry before it was written.
  */
 export const DNS_SERVICES: readonly DnsService[] = [
-    { id: "facebook", name: "Facebook", group: "social" },
-    { id: "instagram", name: "Instagram", group: "social" },
-    { id: "tiktok", name: "TikTok", group: "social" },
-    { id: "snapchat", name: "Snapchat", group: "social" },
-    { id: "twitter", name: "X (Twitter)", group: "social" },
-    { id: "reddit", name: "Reddit", group: "social" },
-    { id: "pinterest", name: "Pinterest", group: "social" },
-    { id: "linkedin", name: "LinkedIn", group: "social" },
-    { id: "tumblr", name: "Tumblr", group: "social" },
-    { id: "bluesky", name: "Bluesky", group: "social" },
-    { id: "whatsapp", name: "WhatsApp", group: "messaging" },
-    { id: "telegram", name: "Telegram", group: "messaging" },
-    { id: "discord", name: "Discord", group: "messaging" },
-    { id: "signal", name: "Signal", group: "messaging" },
-    { id: "youtube", name: "YouTube", group: "video" },
-    { id: "netflix", name: "Netflix", group: "video" },
-    { id: "twitch", name: "Twitch", group: "video" },
-    { id: "disneyplus", name: "Disney+", group: "video" },
-    { id: "hbomax", name: "HBO Max", group: "video" },
-    { id: "amazon_streaming", name: "Prime Video", group: "video" },
-    { id: "spotify", name: "Spotify", group: "video" },
-    { id: "roblox", name: "Roblox", group: "games" },
-    { id: "epic_games", name: "Epic Games (Fortnite)", group: "games" },
-    { id: "minecraft", name: "Minecraft", group: "games" },
-    { id: "steam", name: "Steam", group: "games" },
-    { id: "playstation", name: "PlayStation", group: "games" },
-    { id: "xboxlive", name: "Xbox Live", group: "games" },
-    { id: "nintendo", name: "Nintendo", group: "games" },
-    { id: "leagueoflegends", name: "League of Legends", group: "games" },
-    { id: "chatgpt", name: "ChatGPT", group: "other" },
-    { id: "tinder", name: "Tinder", group: "other" },
-    { id: "onlyfans", name: "OnlyFans", group: "other" }
+    { id: "facebook", name: "Facebook", group: "social_network" },
+    { id: "instagram", name: "Instagram", group: "social_network" },
+    { id: "tiktok", name: "TikTok", group: "social_network" },
+    { id: "snapchat", name: "Snapchat", group: "social_network" },
+    { id: "twitter", name: "X (Twitter)", group: "social_network" },
+    { id: "reddit", name: "Reddit", group: "social_network" },
+    { id: "pinterest", name: "Pinterest", group: "social_network" },
+    { id: "linkedin", name: "LinkedIn", group: "social_network" },
+    { id: "tumblr", name: "Tumblr", group: "social_network" },
+    { id: "bluesky", name: "Bluesky", group: "social_network" },
+    { id: "whatsapp", name: "WhatsApp", group: "messenger" },
+    { id: "telegram", name: "Telegram", group: "messenger" },
+    { id: "discord", name: "Discord", group: "social_network" },
+    { id: "signal", name: "Signal", group: "messenger" },
+    { id: "youtube", name: "YouTube", group: "streaming" },
+    { id: "netflix", name: "Netflix", group: "streaming" },
+    { id: "twitch", name: "Twitch", group: "streaming" },
+    { id: "disneyplus", name: "Disney+", group: "streaming" },
+    { id: "hbomax", name: "HBO Max", group: "streaming" },
+    { id: "amazon_streaming", name: "Prime Video", group: "streaming" },
+    { id: "spotify", name: "Spotify", group: "streaming" },
+    { id: "roblox", name: "Roblox", group: "gaming" },
+    { id: "epic_games", name: "Epic Games (Fortnite)", group: "gaming" },
+    { id: "minecraft", name: "Minecraft", group: "gaming" },
+    { id: "steam", name: "Steam", group: "gaming" },
+    { id: "playstation", name: "PlayStation", group: "gaming" },
+    { id: "xboxlive", name: "Xbox Live", group: "gaming" },
+    { id: "nintendo", name: "Nintendo", group: "gaming" },
+    { id: "leagueoflegends", name: "League of Legends", group: "gaming" },
+    { id: "chatgpt", name: "ChatGPT", group: "ai" },
+    { id: "tinder", name: "Tinder", group: "dating" },
+    { id: "onlyfans", name: "OnlyFans", group: "social_network" }
 ];
 
-const SERVICE_IDS: ReadonlySet<string> = new Set(DNS_SERVICES.map((service) => service.id));
+/** An id or a group as the registry writes them. */
+export const DNS_SERVICE_ID = /^[a-z0-9_]{1,64}$/;
 
 /** The engine's list group for a service. */
 export function dnsServiceList(id: string): string {
     return `service-${id}`;
 }
+
+/** The engine's list group for every service of a registry group. */
+export function dnsServiceCategoryList(category: string): string {
+    return `services-${category}`;
+}
+
+/** A list name without the mark of a device group's own copy (`adult--2`). */
+export function dnsBaseList(list: string): string {
+    return list.replace(/--\d+$/, "");
+}
+
+/** Ids as stored: well formed, each once. */
+const serviceIdsSchema = (max: number) =>
+    z
+        .array(z.string().max(64))
+        .max(max)
+        .transform((ids) => [...new Set(ids)].filter((id) => DNS_SERVICE_ID.test(id)));
 
 /** A resolver the blocker forwards allowed names to. */
 export interface DnsUpstreamPreset {
@@ -232,6 +265,13 @@ export const DNS_LIMITS = {
     forwards: 50,
     groupClients: 50,
     schedules: 20,
+    /** Hours of its own a device group can have. */
+    groupSchedules: 10,
+    /** Services blocked by name, and registry groups blocked whole. */
+    services: 500,
+    serviceCategories: 40,
+    /** Names one registry group's services may block together. */
+    categoryDomains: 20000,
     /** Names one service may block; the largest in the registry has under 500. */
     serviceDomains: 1000,
     /** Days of lookups the engine keeps, which is as far back as the screen reads. */
@@ -413,7 +453,7 @@ export type DnsWeekday = (typeof DNS_WEEKDAYS)[number];
 const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** A list group a schedule can switch: a category, or a service's own list. */
-const LIST_GROUP = /^[a-z0-9_-]{1,64}$/;
+const LIST_GROUP = /^[a-z0-9_-]{1,80}$/;
 
 /** Whether the runtime knows `zone` as an IANA time zone (`Europe/Madrid`). */
 export function isTimeZone(zone: string): boolean {
@@ -427,9 +467,10 @@ export function isTimeZone(zone: string): boolean {
 }
 
 /**
- * Hours in which some lists block, on some days, in the operator's own time.
- * Outside them those lists let everything through. No start and end is the
- * whole day; an end before the start runs past midnight into the next day.
+ * Hours on some days, in the operator's own time, for some lists: the hours they
+ * block (`block`), letting everything through outside them, or the only hours
+ * they let through (`allow`), blocking the rest of the week. No start and end is
+ * the whole day; an end before the start runs past midnight into the next day.
  */
 export const dnsScheduleSchema = z
     .object({
@@ -448,7 +489,9 @@ export const dnsScheduleSchema = z
             .max(7)
             .transform((days) => DNS_WEEKDAYS.filter((day) => days.includes(day))),
         start: z.string().refine((value) => value === "" || TIME_OF_DAY.test(value), "invalidTime"),
-        end: z.string().refine((value) => value === "" || TIME_OF_DAY.test(value), "invalidTime")
+        end: z.string().refine((value) => value === "" || TIME_OF_DAY.test(value), "invalidTime"),
+        /** Missing on a schedule saved before there was a choice. */
+        mode: z.enum(["block", "allow"]).default("block")
     })
     .superRefine((schedule, ctx) => {
         if ((schedule.start === "") !== (schedule.end === ""))
@@ -473,11 +516,11 @@ export const dnsClientGroupSchema = z.object({
     categories: z.array(z.enum(DNS_CATEGORIES)).max(DNS_CATEGORIES.length),
     /** Services this group blocks besides its categories. Missing on a group
      *  saved before services existed. */
-    services: z
-        .array(z.string().max(64))
-        .max(DNS_SERVICES.length)
-        .default([])
-        .transform((ids) => [...new Set(ids)].filter((id) => SERVICE_IDS.has(id)))
+    services: serviceIdsSchema(DNS_LIMITS.services).default([]),
+    /** Registry groups this group blocks whole. */
+    serviceCategories: serviceIdsSchema(DNS_LIMITS.serviceCategories).default([]),
+    /** This group's own hours, which replace the network's for the lists they name. */
+    schedules: z.array(dnsScheduleSchema).max(DNS_LIMITS.groupSchedules).default([])
 });
 
 export const dnsCustomListSchema = z.object({
@@ -595,14 +638,22 @@ export const dnsSettingsSchema = z.object({
         .string()
         .trim()
         .refine((value) => value === "" || isTimeZone(value), "invalidTimeZone"),
-    /** Services blocked for every device, by id from `DNS_SERVICES`. */
-    services: z.array(z.string().max(64)).max(DNS_SERVICES.length),
+    /** Services blocked for every device, by their registry id. */
+    services: serviceIdsSchema(DNS_LIMITS.services),
+    /** Registry groups blocked for every device, services added later included.
+     *  Missing on settings saved before groups could be blocked. */
+    serviceCategories: serviceIdsSchema(DNS_LIMITS.serviceCategories).default([]),
     /** The names each service blocks, downloaded when the settings were saved.
      *  Written by the save path only, never taken from the screen. */
     serviceDomains: z.record(
         z.string().max(64),
         z.array(z.string().max(256)).max(DNS_LIMITS.serviceDomains)
     ),
+    /** The names every service of a blocked registry group uses together.
+     *  Written by the save path and the daily refresh, never the screen. */
+    serviceCategoryDomains: z
+        .record(z.string().max(64), z.array(z.string().max(256)).max(DNS_LIMITS.categoryDomains))
+        .default({}),
     /** The router asked for device names (reverse lookups), or "" for none. */
     namesFrom: z
         .string()
@@ -669,7 +720,9 @@ export const DEFAULT_DNS_SETTINGS: DnsSettings = {
     schedules: [],
     timeZone: "",
     services: [],
+    serviceCategories: [],
     serviceDomains: {},
+    serviceCategoryDomains: {},
     namesFrom: "",
     engine: DEFAULT_DNS_ENGINE,
     reputation: DEFAULT_DNS_REPUTATION,
@@ -687,21 +740,67 @@ export function dnsListedCategories(
     return DNS_CATEGORIES.filter((category) => on.has(category));
 }
 
-/** Every service some device blocks: for everybody, or in a group. */
+/** Every service some device blocks by name, for everybody or in a group: the
+ *  ones offered from the start in their order, then the rest by id. */
 export function dnsServicesInUse(
     settings: Pick<DnsSettings, "services" | "clientGroups">
 ): string[] {
     const ids = new Set(settings.services);
     for (const group of settings.clientGroups) for (const id of group.services ?? []) ids.add(id);
-    return DNS_SERVICES.map((service) => service.id).filter((id) => ids.has(id));
+    const first = DNS_SERVICES.map((service) => service.id).filter((id) => ids.has(id));
+    for (const id of first) ids.delete(id);
+    return [...first, ...[...ids].sort()];
+}
+
+/** Every registry group some device blocks whole. */
+export function dnsServiceCategoriesInUse(settings: {
+    serviceCategories?: readonly string[];
+    clientGroups: readonly { serviceCategories?: readonly string[] }[];
+}): string[] {
+    const ids = new Set(settings.serviceCategories);
+    for (const group of settings.clientGroups)
+        for (const id of group.serviceCategories ?? []) ids.add(id);
+    return [...ids].sort();
+}
+
+/** Whether any hours are set, for everybody or for a device group. */
+export function dnsHasSchedules(
+    settings: Pick<DnsSettings, "schedules" | "clientGroups">
+): boolean {
+    return (
+        settings.schedules.length > 0 ||
+        settings.clientGroups.some((group) => (group.schedules?.length ?? 0) > 0)
+    );
 }
 
 /** Every list a schedule can switch: the categories with a list on, then the
- *  services in use. */
+ *  services and service groups in use. */
 export function dnsSchedulableLists(
-    settings: Pick<DnsSettings, "sources" | "customLists" | "services" | "clientGroups">
+    settings: Pick<
+        DnsSettings,
+        "sources" | "customLists" | "services" | "serviceCategories" | "clientGroups"
+    >
 ): string[] {
-    return [...dnsListedCategories(settings), ...dnsServicesInUse(settings).map(dnsServiceList)];
+    return [
+        ...dnsListedCategories(settings),
+        ...dnsServicesInUse(settings).map(dnsServiceList),
+        ...dnsServiceCategoriesInUse(settings).map(dnsServiceCategoryList)
+    ];
+}
+
+/** Stored names, read back as the engine's own rules. */
+function storedNames(record: Record<string, string[]>): Record<string, string[]> {
+    return Object.fromEntries(
+        Object.entries(record)
+            .filter(([id]) => DNS_SERVICE_ID.test(id))
+            .map(([id, names]) => [
+                id,
+                names.flatMap((name) => {
+                    const rule = normalizeDnsRule(name);
+                    return rule && !rule.startsWith("/") ? [rule] : [];
+                })
+            ])
+    );
 }
 
 /**
@@ -742,18 +841,10 @@ export function readDnsSettings(raw: unknown): DnsSettings {
         youtube: field("youtube"),
         schedules: field("schedules"),
         timeZone: field("timeZone"),
-        services: field("services").filter((id) => SERVICE_IDS.has(id)),
-        serviceDomains: Object.fromEntries(
-            Object.entries(field("serviceDomains"))
-                .filter(([id]) => SERVICE_IDS.has(id))
-                .map(([id, names]) => [
-                    id,
-                    names.flatMap((name) => {
-                        const rule = normalizeDnsRule(name);
-                        return rule && !rule.startsWith("/") ? [rule] : [];
-                    })
-                ])
-        ),
+        services: field("services"),
+        serviceCategories: field("serviceCategories"),
+        serviceDomains: storedNames(field("serviceDomains")),
+        serviceCategoryDomains: storedNames(field("serviceCategoryDomains")),
         namesFrom: field("namesFrom"),
         engine: field("engine"),
         reputation: field("reputation"),

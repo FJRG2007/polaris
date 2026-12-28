@@ -21,6 +21,7 @@ import {
     Trash2,
     TriangleAlert
 } from "lucide-react";
+import { SystemMark } from "@/components/client-marks";
 import { useConfirm } from "@/components/confirm-dialog";
 import {
     ChoiceThumbnails,
@@ -1649,6 +1650,12 @@ function galleryShot(url: string): AppScreenshot {
 /** The operating systems a plugin ships for, from its packages (or, before it is listed, its manifest's entries), in a fixed order. */
 const PLATFORM_FAMILIES = ["windows", "macos", "linux"] as const;
 type PlatformFamily = (typeof PLATFORM_FAMILIES)[number];
+/** The names `SystemMark` knows each family's official logo by. */
+const FAMILY_SYSTEM: Record<PlatformFamily, string> = {
+    windows: "Windows",
+    macos: "macOS",
+    linux: "Linux"
+};
 
 function familyOf(platform: string): PlatformFamily | null {
     if (platform.startsWith("win32-")) return "windows";
@@ -2155,9 +2162,18 @@ function PluginScreen({
                             {say(t, `category.${manifest.category}`)}
                         </Fact>
                         <Fact label={say(t, "detail.platforms")}>
-                            {platforms.length > 0
-                                ? platforms.map((family) => say(t, `platform.${family}`)).join(", ")
-                                : "-"}
+                            {platforms.length > 0 ? (
+                                <ul className="flex flex-wrap gap-x-4 gap-y-1">
+                                    {platforms.map((family) => (
+                                        <li key={family} className="flex items-center gap-1.5">
+                                            <SystemMark os={FAMILY_SYSTEM[family]} />
+                                            {say(t, `platform.${family}`)}
+                                        </li>
+                                    ))}
+                                </ul>
+                            ) : (
+                                "-"
+                            )}
                         </Fact>
                         {devices.length > 0 ? (
                             <Fact label={say(t, "detail.devices")}>{devices.join(", ")}</Fact>

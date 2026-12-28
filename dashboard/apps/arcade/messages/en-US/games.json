@@ -225,7 +225,8 @@
             "limited": "Too many tries. Wait a minute.",
             "refused": "That cannot be done right now.",
             "failed": "It did not work. Try again."
-        }
+        },
+        "addComputer": "Add the computer"
     },
     "controllers": {
         "title": "Controllers",
@@ -271,6 +272,16 @@
             "down": "Bottom button",
             "left": "Left-side button",
             "right": "Right button"
+        }
+    },
+    "settings": {
+        "guests": {
+            "title": "Players without an account",
+            "hint": "Whether somebody with only a game's link or code may join without signing in.",
+            "host": "The host decides",
+            "always": "Always",
+            "never": "Never",
+            "failed": "Could not save. Try again."
         }
     }
 }

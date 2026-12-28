@@ -1044,52 +1044,64 @@ dialog.pdfSlick-dialog .dialogButton {
    the root while one is in force: `--season-a` marks the logo, both color what
    drifts across the top of the page. Brighter on dark, deeper on light, so the
    mark holds its contrast against the bar either way. */
-:root[data-season="halloween"] {
+:root[data-season="halloween"],
+:root [data-season-scope="halloween"] {
     --season-a: 28 92% 58%;
     --season-b: 270 60% 70%;
 }
-:root[data-season="winter"] {
+:root[data-season="winter"],
+:root [data-season-scope="winter"] {
     --season-a: 200 85% 72%;
     --season-b: 210 30% 92%;
 }
-:root[data-season="newYear"] {
+:root[data-season="newYear"],
+:root [data-season-scope="newYear"] {
     --season-a: 45 92% 60%;
     --season-b: 330 80% 70%;
 }
-:root[data-season="lunarNewYear"] {
+:root[data-season="lunarNewYear"],
+:root [data-season-scope="lunarNewYear"] {
     --season-a: 4 80% 62%;
     --season-b: 42 90% 58%;
 }
-:root.light[data-season="halloween"] {
+:root.light[data-season="halloween"],
+:root.light [data-season-scope="halloween"] {
     --season-a: 24 90% 44%;
     --season-b: 270 50% 50%;
 }
-:root.light[data-season="winter"] {
+:root.light[data-season="winter"],
+:root.light [data-season-scope="winter"] {
     --season-a: 205 80% 42%;
     --season-b: 210 30% 62%;
 }
-:root.light[data-season="newYear"] {
+:root.light[data-season="newYear"],
+:root.light [data-season-scope="newYear"] {
     --season-a: 38 92% 40%;
     --season-b: 330 70% 50%;
 }
-:root.light[data-season="lunarNewYear"] {
+:root.light[data-season="lunarNewYear"],
+:root.light [data-season-scope="lunarNewYear"] {
     --season-a: 2 75% 46%;
     --season-b: 38 90% 42%;
 }
 @media (prefers-color-scheme: light) {
-    :root.system[data-season="halloween"] {
+    :root.system[data-season="halloween"],
+    :root.system [data-season-scope="halloween"] {
         --season-a: 24 90% 44%;
         --season-b: 270 50% 50%;
     }
-    :root.system[data-season="winter"] {
+    :root.system[data-season="winter"],
+    :root.system [data-season-scope="winter"] {
         --season-a: 205 80% 42%;
         --season-b: 210 30% 62%;
     }
-    :root.system[data-season="newYear"] {
+    :root.system[data-season="newYear"],
+    :root.system [data-season-scope="newYear"] {
         --season-a: 38 92% 40%;
         --season-b: 330 70% 50%;
     }
-    :root.system[data-season="lunarNewYear"] {
+    :root.system[data-season="lunarNewYear"],
+    :root.system [data-season-scope="lunarNewYear"] {
         --season-a: 2 75% 46%;
         --season-b: 38 90% 42%;
     }
@@ -1154,6 +1166,72 @@ dialog.pdfSlick-dialog .dialogButton {
 }
 @media (prefers-reduced-motion: reduce) {
     .season-drift {
+        display: none;
+    }
+}
+
+/* The New Year's night (see `components/seasonal/new-year-overlay`): the same
+   dark sky in every theme, so the artwork's colors and the white text hold. */
+.new-year-sky {
+    background: radial-gradient(120% 90% at 50% 0%, #1d2752 0%, #0b1022 70%);
+}
+.new-year-enter {
+    animation: new-year-in 400ms ease-out;
+}
+.new-year-tick {
+    animation: new-year-pop 500ms ease-out;
+}
+.new-year-bulbs {
+    animation: new-year-twinkle 1.2s ease-in-out infinite alternate;
+}
+.new-year-confetti {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    pointer-events: none;
+}
+.new-year-confetti span {
+    position: absolute;
+    width: 0.5rem;
+    height: 0.8rem;
+    border-radius: 1px;
+    animation: new-year-burst 3.2s cubic-bezier(0.15, 0.8, 0.3, 1) both;
+}
+@keyframes new-year-in {
+    from {
+        opacity: 0;
+    }
+}
+@keyframes new-year-pop {
+    from {
+        transform: scale(1.35);
+        opacity: 0;
+    }
+}
+@keyframes new-year-twinkle {
+    to {
+        opacity: 0.45;
+    }
+}
+@keyframes new-year-burst {
+    from {
+        transform: translate(0, 0) rotate(0deg);
+    }
+    75% {
+        opacity: 1;
+    }
+    to {
+        transform: translate(var(--x), calc(var(--y) + 12vmax)) rotate(var(--turn));
+        opacity: 0;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .new-year-enter,
+    .new-year-tick,
+    .new-year-bulbs {
+        animation: none;
+    }
+    .new-year-confetti {
         display: none;
     }
 }

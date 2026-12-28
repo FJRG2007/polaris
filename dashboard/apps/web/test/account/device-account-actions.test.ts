@@ -28,6 +28,8 @@ let audits: Record<string, unknown>[] = [];
 let notedOut: string[] = [];
 let throttled = false;
 let switchCalls: string[] = [];
+// The Cookie header the auth package was handed on the last switch.
+let switchCookie: string | null = null;
 let signOutCalls: string[] = [];
 let revokeFails = false;
 let signOutAllFails = false;
@@ -102,8 +104,9 @@ vi.mock("@polaris/auth", async () => {
         presentedSessionTokens: actual.presentedSessionTokens,
         listDeviceAccounts: async () => accounts,
         enrollDeviceAccount: async () => issued("polaris.session_token_multi-enrolled"),
-        switchDeviceAccount: async (_auth: unknown, _headers: Headers, sessionId: string) => {
+        switchDeviceAccount: async (_auth: unknown, headers: Headers, sessionId: string) => {
             switchCalls.push(sessionId);
+            switchCookie = headers.get("cookie");
             const found = accounts.find((entry) => entry.sessionId === sessionId && !entry.active);
             return found ? { account: found, cookies: issued("polaris.session_token") } : null;
         },
@@ -129,6 +132,7 @@ beforeEach(() => {
     notedOut = [];
     throttled = false;
     switchCalls = [];
+    switchCookie = null;
     signOutCalls = [];
     revokeFails = false;
     signOutAllFails = false;
@@ -218,6 +222,15 @@ describe("switchAccountAction", () => {
                 targetId: BEN
             })
         ]);
+    });
+
+    it("hands the auth package the cookies under their stems, as an API route receives them prefixed", async () => {
+        cookieHeader =
+            "__Host-polaris.session_token=active.sig; __Host-polaris.session_token_multi-token-ben=ben.sig";
+        expect(await actions.switchAccountAction(BEN)).toEqual({});
+        expect(switchCookie).toContain("polaris.session_token=active.sig");
+        expect(switchCookie).toContain("polaris.session_token_multi-token-ben=ben.sig");
+        expect(switchCookie).not.toContain("__Host-");
     });
 
     it("refuses an account the browser does not hold, and writes nothing", async () => {

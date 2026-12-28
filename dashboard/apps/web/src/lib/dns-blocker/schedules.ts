@@ -29,6 +29,13 @@ export interface EngineSchedules {
     listSchedules: Record<string, string[]>;
 }
 
+/** One stretch of the week in local time. */
+interface Window {
+    day: number;
+    start: number;
+    length: number;
+}
+
 /** Minutes `zone` is ahead of UTC at `at` (Madrid in summer: 120). UTC for a
  *  zone this runtime does not know, or none. */
 export function zoneOffsetMinutes(zone: string, at: Date): number {
@@ -70,6 +77,67 @@ function clock(total: number): string {
     return `${String(Math.floor(value / 60)).padStart(2, "0")}:${String(value % 60).padStart(2, "0")}`;
 }
 
+/** The windows a schedule names, one per day. */
+function windowsOf(schedule: DnsSchedule): Window[] {
+    const start = schedule.start ? minutes(schedule.start) : 0;
+    const length = schedule.start ? (minutes(schedule.end) - start + DAY) % DAY || DAY : DAY;
+    return schedule.days.map((name) => ({ day: DNS_WEEKDAYS.indexOf(name), start, length }));
+}
+
+/** The rest of the week outside `allowed`, cut at each midnight. Empty when the
+ *  whole week is allowed. */
+function outside(allowed: readonly Window[]): Window[] {
+    const taken: [number, number][] = [];
+    for (const window of allowed) {
+        const from = window.day * DAY + window.start;
+        const to = from + window.length;
+        taken.push([from, Math.min(to, WEEK)]);
+        // Sunday night runs into Monday.
+        if (to > WEEK) taken.push([0, to - WEEK]);
+    }
+    taken.sort((a, b) => a[0] - b[0]);
+    taken.push([WEEK, WEEK]);
+    const free: Window[] = [];
+    let at = 0;
+    for (const [from, to] of taken) {
+        while (at < from) {
+            const end = Math.min(from, (Math.floor(at / DAY) + 1) * DAY);
+            free.push({ day: Math.floor(at / DAY), start: at % DAY, length: end - at });
+            at = end;
+        }
+        at = Math.max(at, to);
+    }
+    return free;
+}
+
+/** Each list with allowed hours, and every window they give it. */
+function allowedWindows(schedules: readonly DnsSchedule[]): Map<string, Window[]> {
+    const allowed = new Map<string, Window[]>();
+    for (const schedule of schedules) {
+        if (schedule.mode !== "allow") continue;
+        for (const list of schedule.lists)
+            allowed.set(list, [...(allowed.get(list) ?? []), ...windowsOf(schedule)]);
+    }
+    return allowed;
+}
+
+/**
+ * The lists whose allowed hours cover the whole week: they block at no time,
+ * which the engine cannot write as a schedule (a list with none always blocks),
+ * so whoever renders the configuration leaves them out. Blocking hours of the
+ * same list still count.
+ */
+export function neverBlocking(schedules: readonly DnsSchedule[]): Set<string> {
+    const never = new Set<string>();
+    for (const [list, windows] of allowedWindows(schedules)) {
+        const blocked = schedules.some(
+            (item) => item.mode !== "allow" && item.lists.includes(list)
+        );
+        if (!blocked && outside(windows).length === 0) never.add(list);
+    }
+    return never;
+}
+
 /** A stretch of the week in UTC, as the engine can write it: a day, and either
  *  the whole of it or a start and an end (an end before the start runs into the
  *  next day). */
@@ -108,15 +176,21 @@ export function engineSchedules(
 ): EngineSchedules | null {
     const offset = zoneOffsetMinutes(timeZone, now);
     const out: EngineSchedules = { schedules: {}, listSchedules: {} };
-    schedules.forEach((schedule, index) => {
-        const lists = schedule.lists.filter((list) => existing.has(list));
-        if (lists.length === 0) return;
-        const start = schedule.start ? minutes(schedule.start) : 0;
-        const length = schedule.start ? (minutes(schedule.end) - start + DAY) % DAY || DAY : DAY;
+    // Allowed hours block the rest of the week, so they become windows of their
+    // own, after the blocking ones.
+    const entries = schedules.map((schedule) => ({
+        lists: schedule.mode === "allow" ? [] : schedule.lists,
+        windows: windowsOf(schedule)
+    }));
+    for (const [list, windows] of allowedWindows(schedules))
+        entries.push({ lists: [list], windows: outside(windows) });
+    entries.forEach((entry, index) => {
+        const lists = entry.lists.filter((list) => existing.has(list));
+        if (lists.length === 0 || entry.windows.length === 0) return;
         // Pieces with the same hours share one engine schedule, whatever their day.
         const byHours = new Map<string, { piece: Piece; days: Set<number> }>();
-        for (const name of schedule.days) {
-            for (const piece of piecesOf(DNS_WEEKDAYS.indexOf(name), start, length, offset)) {
+        for (const window of entry.windows) {
+            for (const piece of piecesOf(window.day, window.start, window.length, offset)) {
                 const key = piece.whole ? "whole" : `${piece.start}-${piece.end}`;
                 const entry = byHours.get(key) ?? { piece, days: new Set<number>() };
                 entry.days.add(piece.day);
