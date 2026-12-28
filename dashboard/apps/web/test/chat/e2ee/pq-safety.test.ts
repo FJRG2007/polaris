@@ -44,6 +44,7 @@ const LISTED: Record<string, string> = {
     "packages/chat-crypto/src/account-key.ts": "Ed25519 account signing pair (authentication); the HPKE pair is X-Wing",
     "packages/chat-crypto/src/device-handover.ts": "Ed25519 trust statements (authentication); the handover is sealed with X-Wing",
     "packages/chat-crypto/src/drive-keys.ts": "Ed25519 Drive record signatures (authentication); keys are wrapped with X-Wing",
+    "packages/chat-crypto/src/ed25519.ts": "Ed25519 itself (authentication), in software where WebCrypto lacks it",
     "packages/chat-crypto/src/key-log.ts": "Ed25519 key transparency log heads and handovers (authentication)",
     "packages/chat-crypto/src/message-content.ts": "Ed25519 content and history-key signatures (authentication); history keys are sealed with X-Wing",
     "packages/chat-crypto/src/qr-approval.ts": "Ed25519 approval signatures (authentication); the key travels under X-Wing",
