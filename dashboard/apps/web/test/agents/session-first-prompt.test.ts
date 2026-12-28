@@ -1,0 +1,119 @@
+/**
+ * The first prompt of a session whose agent is a full-screen tool typed into
+ * through tmux. It either reaches the screen or the session says it did not:
+ * a paste the tool was not ready for, and a command that never answers, both
+ * used to leave the session on "Starting" with nothing said.
+ */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+    pastes: 0,
+    enters: 0,
+    /** How many pastes the tool reads and drops before it has an input box. */
+    dropped: 0,
+    hang: "" as string,
+    screen: "Ask anything",
+    messages: [] as { role: string; body: string }[]
+}));
+
+vi.mock("@polaris/db", () => ({
+    prisma: { agentSession: { findUnique: vi.fn(async () => null) } }
+}));
+vi.mock("@/lib/agents/session-service", async () => ({
+    ...(await vi.importActual<typeof import("@/lib/agents/session-service")>("@/lib/agents/session-service")),
+    sessionViewById: vi.fn(async () => null),
+    addSessionMessage: vi.fn(async (_id: string, role: string, body: string) => {
+        mocks.messages.push({ role, body });
+    }),
+    sessionPlacement: vi.fn(async (id: string) => ({
+        id,
+        place: "local",
+        hostId: null,
+        containerId: "container-1",
+        workdir: "/work",
+        state: "starting",
+        cli: "opencode",
+        surface: "terminal"
+    }))
+}));
+vi.mock("@/lib/agents/session-ports", async () => ({
+    ...(await vi.importActual<typeof import("@/lib/agents/session-ports")>("@/lib/agents/session-ports")),
+    withContainerPorts: async (_hostId: unknown, work: (ports: unknown) => unknown) =>
+        work({
+            runIn: async (_container: string, argv: string[]) => {
+                const command = argv.join(" ");
+                if (mocks.hang && command.includes(mocks.hang)) return new Promise(() => undefined);
+                // What the live container answered: no runner, so nothing is queued.
+                if (command.includes("/prompts\"")) return { code: 3, output: "" };
+                if (command.includes("capture-pane")) return { code: 0, output: mocks.screen };
+                if (command.includes("paste-buffer")) {
+                    mocks.pastes += 1;
+                    if (mocks.pastes > mocks.dropped) mocks.screen = "Ask anything\n> hola";
+                }
+                if (command.includes("send-keys") && command.includes("Enter")) mocks.enters += 1;
+                return { code: 0, output: "" };
+            }
+        })
+}));
+
+const { deliverFirstPrompt } = await import("@/lib/agents/session-runtime");
+
+async function deliver(): Promise<void> {
+    const done = deliverFirstPrompt("s-1", "Reply with the single word: hola");
+    await vi.advanceTimersByTimeAsync(20 * 60 * 1000);
+    await done;
+}
+
+describe("the first prompt of a typed agent", () => {
+    beforeEach(() => {
+        Object.assign(mocks, { pastes: 0, enters: 0, dropped: 0, hang: "", screen: "Ask anything" });
+        mocks.messages.length = 0;
+        vi.useFakeTimers();
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+    });
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+    });
+
+    it("is pasted once and submitted when the screen takes it", async () => {
+        await deliver();
+        expect(mocks).toMatchObject({ pastes: 1, enters: 1, messages: [] });
+    });
+
+    it("is pasted again when the tool dropped it, then submitted once", async () => {
+        mocks.dropped = 2;
+        await deliver();
+        expect(mocks).toMatchObject({ pastes: 3, enters: 1, messages: [] });
+    });
+
+    it("says so when the screen never shows it", async () => {
+        mocks.dropped = Infinity;
+        await deliver();
+        expect(mocks.enters).toBe(0);
+        expect(mocks.messages).toEqual([
+            { role: "system", body: expect.stringContaining("never showed the pasted text") }
+        ]);
+        expect(console.error).toHaveBeenCalledWith(
+            "[agent-session] s-1: first prompt not delivered:",
+            expect.any(String)
+        );
+    });
+
+    it("says so when the paste never answers", async () => {
+        mocks.hang = "paste-buffer";
+        await deliver();
+        expect(mocks.messages).toEqual([
+            { role: "system", body: expect.stringContaining("did not answer in time") }
+        ]);
+    });
+
+    it("says so when the readiness probe never answers", async () => {
+        mocks.hang = "polaris-agent-started";
+        await deliver();
+        expect(mocks.messages).toEqual([
+            { role: "system", body: expect.stringContaining("never opened a terminal") }
+        ]);
+    });
+});

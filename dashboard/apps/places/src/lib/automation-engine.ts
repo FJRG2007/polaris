@@ -1077,7 +1077,9 @@ export function createEngine(ports: EnginePorts) {
             // A change of reading is the device's one reading, never one of a
             // purifier's figures: those are crossed, with a threshold.
             if (change.measure !== undefined) return false;
-            if (trigger.from && !same(trigger.from, change.from)) return false;
+            // "From X to X" was offered once and saved: it can never happen as
+            // written, so it is read as "from any other value to X".
+            if (trigger.from && !same(trigger.from, trigger.to) && !same(trigger.from, change.from)) return false;
             if (trigger.to && !same(trigger.to, change.to)) return false;
             return true;
         }
@@ -1239,7 +1241,7 @@ export function createEngine(ports: EnginePorts) {
             const before = seen.before?.[trigger.attribute];
             if (before === undefined) return null;
             const value = attributeOf(seen, trigger.attribute);
-            if (trigger.from && !same(trigger.from, before)) return null;
+            if (trigger.from && !same(trigger.from, trigger.to) && !same(trigger.from, before)) return null;
             if (trigger.to && !same(trigger.to, value)) return null;
             const since = sinceOf(seen, trigger.attribute);
             if (since.getTime() < armed) return null;

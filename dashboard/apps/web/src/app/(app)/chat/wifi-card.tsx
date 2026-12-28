@@ -44,7 +44,8 @@ export function WifiCard({ card }: { card: WifiCardData }) {
                         value={wifiQrPayload({
                             ssid: card.ssid,
                             password: card.password,
-                            hidden: card.hidden
+                            hidden: card.hidden,
+                            open
                         })}
                         size={144}
                         level="M"
@@ -77,6 +78,19 @@ export function WifiCard({ card }: { card: WifiCardData }) {
                     <CopyButton value={card.password} label={t("wifiCard.password")} className="shrink-0" />
                 </div>
             )}
+            {card.guest ? (
+                <div className="flex min-w-0 flex-col gap-1 text-xs">
+                    <p>{t("wifiCard.guest")}</p>
+                    <p className="text-muted-foreground">
+                        {card.guest.endsAt === null
+                            ? t("wifiCard.guestFrom", { from: format.dateTime(card.guest.startsAt) })
+                            : t("wifiCard.guestWindow", {
+                                  from: format.dateTime(card.guest.startsAt),
+                                  until: format.dateTime(card.guest.endsAt)
+                              })}
+                    </p>
+                </div>
+            ) : null}
             <p className="text-xs text-muted-foreground">
                 {t("wifiCard.snapshot", { when: format.dateTime(card.sentAt) })}
             </p>

@@ -67,6 +67,24 @@ describe("the page query", () => {
         ]);
     });
 
+    it("finds an app's automations by who made them and by the nodes they use", () => {
+        core.registerAppNodes("home", "Places", {
+            nodes: [{ type: "home.action.device", kind: "action", label: "Device" }],
+            originRefs: {},
+            runErrors: {}
+        } as never);
+        expect(list.filterWhere(query({ app: "home" }))).toEqual([
+            {
+                OR: [
+                    { origin: "home" },
+                    { draft: { path: ["nodes"], array_contains: [{ type: "home.action.device" }] } }
+                ]
+            }
+        ]);
+        core.retainAppNodes([]);
+        expect(core.automationPageQuerySchema.safeParse({ app: "x y" }).success).toBe(false);
+    });
+
     it("reads back only its own cursor", () => {
         const cursor = { value: "2026-01-01T00:00:00.000Z", id: ID };
         expect(list.decodeCursor(list.encodeCursor(cursor), "updated")).toEqual(cursor);

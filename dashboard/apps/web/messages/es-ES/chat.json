@@ -2768,7 +2768,24 @@
         "password": "Contraseña",
         "show": "Ver contraseña",
         "hide": "Ocultar clave",
-        "snapshot": "Enviada {when}. La contraseña puede haber cambiado desde entonces."
+        "snapshot": "Enviada {when}. La contraseña puede haber cambiado desde entonces.",
+        "inviteLabel": "Invitación a la Wi-Fi de invitados: {name}",
+        "guest": "Al conectarte, inicia sesión con esta cuenta de Polaris en la página que se abre.",
+        "guestFrom": "Acceso desde el {from}.",
+        "guestWindow": "Acceso desde el {from} hasta el {until}."
+    },
+    "partyCard": {
+        "title": "Invitación",
+        "label": "Invitación a {game}, código {code}",
+        "host": "Organiza {name}",
+        "join": "Unirse",
+        "ended": "Esta partida ha terminado.",
+        "cannotPlay": "No tiene acceso a Juegos",
+        "errors": {
+            "invalid": "Elige al menos una persona.",
+            "ended": "Esta partida ha terminado.",
+            "limited": "Demasiadas invitaciones seguidas. Espera un minuto."
+        }
     },
     "gameServerCard": {
         "gameServer": "Servidor",

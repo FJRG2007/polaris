@@ -9,7 +9,7 @@
 
 import Link from "next/link";
 import * as ui from "@polaris/ui";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { DoorOpen, Router, Wifi } from "lucide-react";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { providerOf } from "@/lib/router/equipment/providers";
@@ -23,8 +23,7 @@ import type {
 } from "@/lib/router/overview";
 import { ReadFailure } from "./read-failure";
 import { readCardAction } from "./reads";
-import { networkHref } from "./networks/network-links";
-import { PortalDialog } from "./equipment/portal-dialog";
+import { guestsHref, networkHref } from "./networks/network-links";
 
 /** How often a card is read again while the page is in view. */
 const REFRESH_MS = 30_000;
@@ -135,7 +134,6 @@ function Region({
 const LINE_VARIANT = { active: "success", standby: "neutral", down: "danger" } as const;
 
 function RouterBody({ routerId, card, t }: { routerId: string; card: RouterCard; t: Translate }) {
-    const [portal, setPortal] = useState<{ id: string; name: string; mode: "register" | "voucher" | "both" } | null>(null);
     const here = "/router";
     return (
         <>
@@ -227,19 +225,11 @@ function RouterBody({ routerId, card, t }: { routerId: string; card: RouterCard;
                                         </span>
                                     ) : null}
                                     {network.portal ? (
-                                        <ui.Button
-                                            variant="ghost"
-                                            size="sm"
-                                            onClick={() =>
-                                                setPortal({
-                                                    id: network.id,
-                                                    name: network.name,
-                                                    mode: network.portal!
-                                                })
-                                            }
-                                        >
-                                            <DoorOpen aria-hidden />
-                                            {t("portal.manage")}
+                                        <ui.Button asChild variant="ghost" size="sm">
+                                            <Link href={guestsHref(routerId, network.id)}>
+                                                <DoorOpen aria-hidden />
+                                                {t("portal.manage")}
+                                            </Link>
                                         </ui.Button>
                                     ) : null}
                                 </span>
@@ -254,15 +244,6 @@ function RouterBody({ routerId, card, t }: { routerId: string; card: RouterCard;
                     t={t}
                 />
             </Region>
-            {portal ? (
-                <PortalDialog
-                    routerId={routerId}
-                    networkId={portal.id}
-                    networkName={portal.name}
-                    mode={portal.mode}
-                    onClose={() => setPortal(null)}
-                />
-            ) : null}
         </>
     );
 }

@@ -2,6 +2,7 @@
 
 /** Importing automations from a file, pasted text or an address, and saving templates. */
 
+import { useOptimisticRemove } from "@polaris/ui";
 import * as ui from "@polaris/ui";
 import * as core from "@polaris/core";
 import { FileUp } from "lucide-react";
@@ -135,7 +136,10 @@ export function ImportDialog({
                                 onFiles={(files) => void pickFile(files[0])}
                                 className="flex w-full min-w-0 items-center justify-center gap-2 rounded-md border border-dashed border-border p-4"
                             >
-                                <FileUp className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+                                <FileUp
+                                    className="size-5 shrink-0 text-muted-foreground"
+                                    aria-hidden
+                                />
                                 <span className="min-w-0 truncate text-sm text-muted-foreground">
                                     {fileName || t("transfer.dropFile")}
                                 </span>
@@ -351,7 +355,8 @@ export function SavedTemplates({ onUse }: { onUse: (text: string) => void }) {
     const toast = ui.useToast();
     const appUrl = useAppUrl();
     const known = useCachedAction("polaris.automations.templates", listTemplatesAction);
-    const rows = known.data?.templates ?? [];
+    const removal = useOptimisticRemove(known.data?.templates ?? [], (row) => row.id);
+    const rows = removal.items;
     if (rows.length === 0) return null;
 
     const fetchFile = async (id: string): Promise<string | null> => {
@@ -361,14 +366,15 @@ export function SavedTemplates({ onUse }: { onUse: (text: string) => void }) {
         return null;
     };
 
-    const remove = async (id: string) => {
-        const answer = await deleteTemplateAction(id).catch(() => null);
-        if (!answer?.ok) return void toast.show({ title: answer?.error ?? t("errors.generic") });
-        known.replace((current) => ({
-            ...current,
-            templates: current.templates.filter((row) => row.id !== id)
-        }));
-    };
+    const remove = (id: string) =>
+        removal.remove(id, () => deleteTemplateAction(id), {
+            failure: t("errors.generic"),
+            onRemoved: () =>
+                known.replace((current) => ({
+                    ...current,
+                    templates: current.templates.filter((row) => row.id !== id)
+                }))
+        });
 
     return (
         <section className="space-y-2">

@@ -24,6 +24,7 @@ export const READING_MEASURES = [
     "power",
     "energy",
     "co2",
+    "tank",
     "reading"
 ] as const;
 
@@ -72,6 +73,7 @@ export const READING_UNITS: Readonly<Record<ReadingMeasure, string>> = {
     power: "W",
     energy: "kWh",
     co2: "ppm",
+    tank: "%",
     reading: ""
 };
 

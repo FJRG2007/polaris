@@ -13,7 +13,7 @@
  * because a dialog over a selection hides the thing being linked.
  */
 
-import { cn } from "@polaris/ui";
+import { cn, clearOfWindowControls } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { Editor } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
@@ -96,7 +96,7 @@ export function SelectionToolbar({ editor }: { editor: Editor }) {
             // focus and pointer handling - and kept on screen by flipping below
             // the selection or sliding along it.
             appendTo={() => floatingRoot(editor)}
-            options={{ strategy: "fixed", placement: "top", offset: 8, flip: { padding: 8 }, shift: { padding: 8 } }}
+            options={{ strategy: "fixed", placement: "top", offset: 8, flip: { padding: clearOfWindowControls(8) }, shift: { padding: clearOfWindowControls(8) } }}
             className="pointer-events-auto z-[60] flex items-center gap-0.5 rounded-lg border border-border-strong bg-elevated p-1 shadow-popover"
         >
             {linking ? (

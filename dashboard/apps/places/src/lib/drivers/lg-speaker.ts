@@ -26,6 +26,7 @@ import {
     type LgAnswers,
     type LgMessage
 } from "../integrations/lg-speaker";
+import { macsAt } from "../integrations/mac-locate";
 import { DriverError, type Credentials, type DeviceDriver, type DeviceSnapshot } from "./contract";
 
 export const LG_SPEAKER = "lg-speaker";
@@ -225,10 +226,12 @@ export const lgSpeakerDriver: DeviceDriver = {
     act: (credentials, _device, action, command) => act(credentials, action, command),
     async discover() {
         // Absent on a Polaris older than this app.
-        return ((await host.tvControl.speakerFound?.()) ?? []).map((unit) => ({
+        const units = (await host.tvControl.speakerFound?.()) ?? [];
+        const macs = await macsAt(units.map((unit) => unit.address));
+        return units.map((unit) => ({
             name: unit.name,
             model: unit.model,
-            mac: null,
+            mac: macs.get(unit.address) ?? null,
             address: unit.address
         }));
     }

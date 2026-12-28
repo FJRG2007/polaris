@@ -11,9 +11,8 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as ui from "@polaris/ui";
 import * as actions from "./actions";
-import { networkHref } from "../networks/network-links";
+import { guestsHref, networkHref } from "../networks/network-links";
 import { routerPath } from "./sections";
-import { PortalDialog } from "./portal-dialog";
 import { Cable, DoorOpen, Pencil, Plus, Search, Trash2, Wifi } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
@@ -73,7 +72,6 @@ export function NetworksPanel({
         t("errors.generic")
     );
     const [passwords, setPasswords] = useState<Record<string, string>>({});
-    const [portalOf, setPortalOf] = useState<RouterNetwork | null>(null);
     const back = usePathname();
     const [finding, setFinding] = useState(false);
     const [found, setFound] = useState<"none" | "limited" | "update" | null>(null);
@@ -429,24 +427,20 @@ export function NetworksPanel({
                             ) : null}
                             <div className="ms-auto flex shrink-0 flex-wrap gap-1">
                                 {network.portal ? (
-                                    <ui.Button
-                                        variant="ghost"
-                                        size="sm"
-                                        aria-disabled={
-                                            !saved?.networks.some(
-                                                (one) => one.id === network.id && one.portal
-                                            )
-                                        }
-                                        onClick={() => {
-                                            const live = saved?.networks.find(
-                                                (one) => one.id === network.id && one.portal
-                                            );
-                                            if (live) setPortalOf(live);
-                                        }}
-                                    >
-                                        <DoorOpen aria-hidden />
-                                        {t("portal.manage")}
-                                    </ui.Button>
+                                    saved?.networks.some((one) => one.id === network.id && one.portal) ? (
+                                        <ui.Button asChild variant="ghost" size="sm">
+                                            <Link href={guestsHref(routerId, network.id)}>
+                                                <DoorOpen aria-hidden />
+                                                {t("portal.manage")}
+                                            </Link>
+                                        </ui.Button>
+                                    ) : (
+                                        // The router does not have this portal until the change is applied.
+                                        <ui.Button variant="ghost" size="sm" disabled title={t("portal.applyFirstHint")}>
+                                            <DoorOpen aria-hidden />
+                                            {t("portal.manage")}
+                                        </ui.Button>
+                                    )
                                 ) : null}
                                 <ui.Button
                                     variant="ghost"
@@ -650,15 +644,6 @@ export function NetworksPanel({
                         {applying ? t("applying") : t("apply")}
                     </ui.Button>
                 </div>
-            ) : null}
-            {portalOf?.portal ? (
-                <PortalDialog
-                    routerId={routerId}
-                    networkId={portalOf.id}
-                    networkName={portalOf.name}
-                    mode={portalOf.portal.mode}
-                    onClose={() => setPortalOf(null)}
-                />
             ) : null}
             {confirmElement}
         </section>

@@ -17,7 +17,7 @@ import type { ServerNode as AutomationServerNode } from "@/lib/automations/types
 import type { McpTool } from "@/lib/mcp/protocol";
 import type { AppDeckAction } from "@/lib/deck/types";
 import type { McpSearchHit, McpSearchProvider } from "@/lib/mcp/search";
-import type { BusyEvent, Locale, PendingAppLink } from "@polaris/core";
+import type { BusyEvent, Locale, PendingAppLink, Permission } from "@polaris/core";
 import type { OwnTv } from "@polaris/core/tv-compat";
 import type { BackupSource } from "@/lib/backups/sources/types";
 import type { GamePortRow, GamePortsPage, GamePortsReading } from "@/lib/apps/port-advice";
@@ -185,6 +185,20 @@ export interface CallActivityControls {
     /** Stop playing and go back to the call. */
     readonly leaveGame: () => void;
     readonly leaveCall: () => void;
+}
+
+/** One open party match, as its invite card and the invite itself need it. */
+export interface PartyMatchFacts {
+    /** The game's name in the asked-for language. */
+    readonly game: string;
+    /** Whose match it is: only they invite to it from here. */
+    readonly ownerId: string;
+    /** Whether somebody without the permissions below may still sit down. */
+    readonly guests: boolean;
+    /** What a signed-in person needs to sit down otherwise. */
+    readonly permissions: readonly Permission[];
+    /** The address that joins the match. */
+    readonly path: string;
 }
 
 export interface AppExtension {
@@ -1045,6 +1059,8 @@ export interface AppShareResolver {
 }
 
 export interface AppExtension {
+    /** A party match still open to join, for its chat invite card, or null. */
+    readonly partyMatch?: (code: string, locale: Locale) => Promise<PartyMatchFacts | null>;
     /** By subject (`crm.record`), what only its code answers about sharing it.
      *  Each subject must also be declared in the app's `shareSubjects`. */
     readonly shareResolvers?: () => Promise<Readonly<Record<string, AppShareResolver>>>;

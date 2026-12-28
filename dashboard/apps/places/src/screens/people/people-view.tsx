@@ -37,7 +37,8 @@ import {
     ContextMenuSeparator,
     ConfirmDeleteDialog,
     shortcutPressed,
-    ShortcutHint
+    ShortcutHint,
+    useOptimisticRemove
 } from "@polaris/ui";
 import { hostUi } from "@polaris/app-host/client";
 import { usePlacesT } from "../use-places-t";
@@ -49,6 +50,7 @@ const { runAction } = hostUi.runAction;
 export function PeopleView({ canManage }: { canManage: boolean }) {
     const t = usePlacesT();
     const [people, setPeople] = useState<PersonView[] | null>(null);
+    const removal = useOptimisticRemove(people ?? [], (row) => row.id);
     const [ready, setReady] = useState(true);
     const [adding, setAdding] = useState(false);
     const [uploading, setUploading] = useState<string | null>(null);
@@ -113,14 +115,13 @@ export function PeopleView({ canManage }: { canManage: boolean }) {
         );
     };
 
-    const remove = async (person: PersonView) => {
-        const result = await runAction(() => actions.removePersonAction(person.id), setError);
+    const remove = (target: PersonView) => {
         setRemoving(null);
-        if (result?.error) {
-            setError(result.error);
-            return;
-        }
-        setPeople((current) => (current ?? []).filter((item) => item.id !== person.id));
+        void removal.remove(target.id, () => actions.removePersonAction(target.id), {
+            onRefused: setError,
+            onRemoved: () =>
+                setPeople((current) => (current ?? []).filter((item) => item.id !== target.id))
+        });
     };
 
     const startRename = (person: PersonView) => {
@@ -226,7 +227,7 @@ export function PeopleView({ canManage }: { canManage: boolean }) {
                     aria-label={t("pages.people.title")}
                     className="flex flex-col divide-y divide-border rounded-lg border border-border"
                 >
-                    {people.map((person) => (
+                    {removal.items.map((person) => (
                         <ContextMenu key={person.id}>
                             <ContextMenuTrigger asChild>
                                 <li

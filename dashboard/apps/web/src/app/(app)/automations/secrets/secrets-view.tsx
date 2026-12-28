@@ -13,7 +13,8 @@ import {
     EmptyState,
     Input,
     Select,
-    useToast
+    useToast,
+    useOptimisticRemove
 } from "@polaris/ui";
 import * as core from "@polaris/core";
 import type { SecretSummary } from "@/lib/automations/secrets";
@@ -31,23 +32,17 @@ export function SecretsView() {
     );
     const [creating, setCreating] = useState(false);
     const [removing, setRemoving] = useState<SecretSummary | null>(null);
-    const [pending, start] = useTransition();
+    const removal = useOptimisticRemove(data?.rows ?? [], (row) => row.id);
 
-    const remove = (secret: SecretSummary) =>
-        start(async () => {
-            // Optimistic, put back when the server says no.
-            replace((current) => ({
-                ...current,
-                rows: current.rows.filter((row) => row.id !== secret.id)
-            }));
-            setRemoving(null);
-            const answer = await deleteSecretAction(secret.id);
-            if (!answer.ok) {
-                toast.show({ title: answer.error });
-                return void refresh();
+    const remove = (secret: SecretSummary) => {
+        setRemoving(null);
+        void removal.remove(secret.id, () => deleteSecretAction(secret.id), {
+            onRemoved: () => {
+                toast.show({ title: t("secrets.deleted") });
+                void refresh();
             }
-            toast.show({ title: t("secrets.deleted") });
         });
+    };
 
     return (
         <div className="space-y-4">
@@ -68,7 +63,7 @@ export function SecretsView() {
                 />
             ) : !data ? (
                 <RowsSkeleton />
-            ) : data.rows.length === 0 ? (
+            ) : removal.items.length === 0 ? (
                 <EmptyState
                     icon={<KeyRound aria-hidden="true" />}
                     title={t("secrets.empty")}
@@ -84,7 +79,7 @@ export function SecretsView() {
                 />
             ) : (
                 <ul className="divide-y divide-border rounded-lg border border-border">
-                    {data.rows.map((row) => (
+                    {removal.items.map((row) => (
                         <li key={row.id} className="flex items-center gap-3 p-3">
                             <div className="min-w-0 flex-1">
                                 <p className="truncate text-sm font-medium" title={row.name}>
@@ -108,7 +103,6 @@ export function SecretsView() {
                                     size="icon"
                                     aria-label={t("secrets.delete")}
                                     title={t("secrets.delete")}
-                                    disabled={pending}
                                     onClick={() => setRemoving(row)}
                                 >
                                     <Trash2 aria-hidden="true" />
@@ -135,7 +129,6 @@ export function SecretsView() {
                 kind={t("secrets.title")}
                 requireTyping={false}
                 confirmLabel={t("secrets.delete")}
-                pending={pending}
                 onConfirm={() => (removing ? remove(removing) : undefined)}
             />
         </div>

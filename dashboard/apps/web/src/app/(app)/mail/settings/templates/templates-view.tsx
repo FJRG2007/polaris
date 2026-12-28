@@ -15,8 +15,8 @@ import { mailRefusalText } from "@/lib/mailbox/refusal-text";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useRouter } from "next/navigation";
 import { refusalOf } from "@/app/(app)/mail/refusal";
-import { useMemo, useState } from "react";
 import { useBusy } from "@/app/(app)/mail/use-busy";
+import { useMemo, useState } from "react";
 import { FileText, Pencil, Plus, Trash2 } from "lucide-react";
 import type { MailTemplateView } from "@/lib/mailbox/templates";
 import { RichTextEditor } from "@/components/rich-text/rich-text-editor";
@@ -32,7 +32,8 @@ import {
     Input,
     Select,
     settingType,
-    useToast
+    useToast,
+    useOptimisticRemove
 } from "@polaris/ui";
 
 /** Every mailbox, as the menu offers it. */
@@ -57,10 +58,10 @@ export function TemplatesView({
     const router = useRouter();
     const toast = useToast();
     const t = useTranslations("mailSettings");
+    const removal = useOptimisticRemove(templates, (template) => template.id);
     /** The template being written: null closed, "" a new one, an id one being changed. */
     const [editing, setEditing] = useState<string | null>(null);
     const [removing, setRemoving] = useState<MailTemplateView | null>(null);
-    const [busy, startBusy] = useBusy();
 
     const accountLabel = (accountId: string | null): string =>
         accountId
@@ -81,12 +82,17 @@ export function TemplatesView({
             </div>
 
             {templates.length === 0 ? (
-                <p className={cn(settingType.body, "rounded-md border border-dashed border-border px-4 py-6 text-center text-muted-foreground")}>
+                <p
+                    className={cn(
+                        settingType.body,
+                        "rounded-md border border-dashed border-border px-4 py-6 text-center text-muted-foreground"
+                    )}
+                >
                     {t("templates.empty")}
                 </p>
             ) : (
                 <ul className="space-y-1">
-                    {templates.map((template) => (
+                    {removal.items.map((template) => (
                         <li
                             key={template.id}
                             className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2"
@@ -96,7 +102,10 @@ export function TemplatesView({
                                 aria-hidden
                             />
                             <div className="min-w-0 flex-1">
-                                <span className={cn(settingType.body, "block truncate")} title={template.name}>
+                                <span
+                                    className={cn(settingType.body, "block truncate")}
+                                    title={template.name}
+                                >
                                     {template.name}
                                 </span>
                                 <span
@@ -156,21 +165,17 @@ export function TemplatesView({
                     question={t("templates.deleteQuestion", { name: removing.name })}
                     description={t("templates.deleteBody")}
                     confirmLabel={t("templates.delete")}
-                    pending={busy}
                     onOpenChange={(next) => (next ? undefined : setRemoving(null))}
-                    onConfirm={() =>
-                        startBusy(async () => {
-                            const answer = await deleteTemplateAction(removing.id);
-                            const said = refusalOf(answer);
-                            if (said) {
-                                toast.show({ title: said });
-                                return;
+                    onConfirm={() => {
+                        const { id, name } = removing;
+                        setRemoving(null);
+                        void removal.remove(id, () => deleteTemplateAction(id), {
+                            onRemoved: () => {
+                                toast.show({ title: t("templates.deleted", { name }) });
+                                router.refresh();
                             }
-                            toast.show({ title: t("templates.deleted", { name: removing.name }) });
-                            setRemoving(null);
-                            router.refresh();
-                        })
-                    }
+                        });
+                    }}
                 />
             ) : null}
         </div>

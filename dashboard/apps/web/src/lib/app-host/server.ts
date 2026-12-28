@@ -794,6 +794,9 @@ export const serverHost = {
         publishedGraphsForLegacy: later(load.automationsScenes, "publishedGraphsForLegacy"),
         runSceneAutomation: later(load.automationsScenes, "runSceneAutomation"),
         sceneAutomations: later(load.automationsScenes, "sceneAutomations"),
+        // Host API 1.29: what could be a scene, and the steps that make it one.
+        sceneCandidates: later(load.automationsScenes, "sceneCandidates"),
+        changeSceneAutomation: later(load.automationsScenes, "changeSceneAutomation"),
         stopSceneAutomation: later(load.automationsScenes, "stopSceneAutomation"),
         startAppAutomation: later(load.automations, "startAppAutomation"),
         StepError,

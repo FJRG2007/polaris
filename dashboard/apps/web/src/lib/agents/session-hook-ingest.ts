@@ -38,6 +38,7 @@ import { pushPermissionRequest } from "@/lib/agents/agent-notices";
 import * as permissions from "@/lib/agents/session-permissions";
 import * as asks from "@/lib/agents/session-asks";
 import * as hunks from "@/lib/polar/hunks";
+import { storeHookReply } from "@/lib/agents/session-hook-reply";
 import { dispatchSessionHook } from "@/lib/polar/custom-tools/plugins";
 import { TERMINAL_BACK_EVENT } from "@/lib/agents/acp/handoff";
 import { reconcileTerminalBack, snapshotTypedPrompt } from "@/lib/agents/session-runtime";
@@ -73,6 +74,11 @@ export async function ingestHookPayload(session: HookSession, payload: unknown, 
     else if (isTaskTool(payload)) await recordTaskTool(id, payload).catch(() => undefined);
     const mode = reportedPermissionMode(payload);
     if (mode) await recordReportedMode(id, mode).catch(() => undefined);
+
+    // Before the events: the turn's end is what makes a screen read the answer.
+    await storeHookReply(session, payload, seq).catch((error) =>
+        console.error(`[agent-session] ${id}: could not keep the agent's answer`, error)
+    );
 
     const event = normalizeHookEvent(payload);
     if (!event) return;

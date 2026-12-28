@@ -194,6 +194,11 @@ describe("the Midea / Comfee driver", () => {
             readings: { humidity: 63, temperature: 20 },
             tankFull: true
         });
+        // How full the tank is, as the unit reported it: a level a gauge and a
+        // "goes above" trigger can use, not only the full flag.
+        const status = protocol.parseA1(hex(vectors.response.frame))!;
+        expect(unit!.air!.readings.tank).toBe(status.tank);
+        expect(status.tank).toBeGreaterThanOrEqual(status.waterLevelSet);
         expect(received.map((frame) => frame.toString("hex"))).toEqual([
             protocol.a1Query(1).toString("hex")
         ]);

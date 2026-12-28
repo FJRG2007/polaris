@@ -10,7 +10,7 @@
 
 import { z } from "zod";
 import * as plans from "./plan";
-import { anyWifiPasswordBreached } from "./wifi-breach";
+import { wifiPasswordsRefusal } from "./wifi-breach";
 import { isIP } from "node:net";
 import { prisma } from "@polaris/db";
 import { randomUUID } from "node:crypto";
@@ -40,6 +40,9 @@ export type RouterRefusalCode =
     | "notRadio"
     | "noPassword"
     | "wifiBreached"
+    | "badWifiPassword"
+    | "wifiShort"
+    | "wifiIdentity"
     | "rolledBack"
     | "unconfirmed"
     | "invalid";
@@ -281,8 +284,11 @@ export async function applyRouter(hostId: string, ownerId: string, input: unknow
     if (!parsed.success) throw new RouterRefusal("invalid");
     const plan = parsed.data;
     // A password typed now is checked against known leaks; the plan keeps none.
-    const typed = plan.lans.flatMap((lan) => (lan.wifi?.password ? [lan.wifi.password] : []));
-    if (await anyWifiPasswordBreached(typed)) throw new RouterRefusal("wifiBreached");
+    const typed = plan.lans.flatMap((lan) =>
+        lan.wifi?.password ? [{ password: lan.wifi.password, identity: [lan.wifi.ssid] }] : []
+    );
+    const refused = await wifiPasswordsRefusal(typed);
+    if (refused) throw new RouterRefusal(refused);
     await serialized(hostId, async () => {
         const connection = await connectionFor(hostId, ownerId);
         const reading = await probe(connection).catch(() => {

@@ -908,7 +908,11 @@ export function Palette({
                 .map((group) => {
                     // An app's group wears the app's own icon, from its manifest.
                     const Icon = GROUP_ICONS[group.id] ?? findApp(group.id)?.icon ?? Puzzle;
-                    const appName = stepApps.get(group.id);
+                    // The app's name in this viewer's words; what the server sent is
+                    // the shared English one (runtime-apps-registrar).
+                    const appName = stepApps.has(group.id)
+                        ? (findApp(group.id)?.name ?? stepApps.get(group.id))
+                        : undefined;
                     return {
                         id: group.id,
                         label: appName ?? t(`picker.groups.${group.id}` as "picker.groups.basics"),

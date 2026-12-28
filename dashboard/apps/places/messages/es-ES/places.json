@@ -2058,7 +2058,8 @@
                 "allergen": "Índice alérgenos",
                 "gas": "Nivel de gas",
                 "humidity": "Humedad",
-                "temperature": "Temperatura"
+                "temperature": "Temperatura",
+                "tank": "Agua en el depósito"
             },
             "quality": {
                 "good": "Buena",
@@ -2440,9 +2441,12 @@
             "typedRange": "Entre {min} y {max}",
             "typedStep": "En pasos de {step}",
             "optionName": "{option} en {name}",
+            "offline": "No responde en la red. Desenchúfalo un minuto y comprueba que su propia app lo muestra conectado.",
             "unknown": "Aún no ha dicho qué admite. Lo hará en cuanto responda a una comprobación."
         },
         "air": {
+            "tankOnlyFull": "El depósito de agua está lleno. Este equipo solo indica si está lleno, no cuánta agua tiene.",
+            "tankOnlyNotFull": "El depósito de agua no está lleno. Este equipo solo indica si está lleno, no cuánta agua tiene.",
             "unknown": "Aún no ha dicho qué admite. Lo hará en cuanto responda a una comprobación.",
             "mode": "Modo",
             "noMode": "Sin modo",
@@ -2597,12 +2601,10 @@
             "touchpad": "Táctil",
             "touchHint": "Desliza o toca para OK",
             "keyboard": "Teclado",
-            "numbers": "Números",
             "colors": "Colores",
             "apps": "Apps",
             "textLabel": "Texto para escribir en la TV",
             "textHint": "Lo que escribes aparece en la TV mientras escribes. Intro lo envía.",
-            "send": "Enviar",
             "volume": "Volumen",
             "channel": "Canal",
             "shortcuts": "Teclado: flechas, Intro, Retroceso vuelve atrás, Espacio reproduce o pausa, M silencia, + y - cambian el volumen.",
@@ -3043,7 +3045,6 @@
             "noTrigger": "Añade al menos un evento.",
             "noStep": "Añade al menos un paso.",
             "emptyGroup": "Un grupo necesita al menos una condición.",
-            "sameState": "Desde y hasta son lo mismo.",
             "sameTime": "El inicio y el final son la misma hora.",
             "name": "Ponle un nombre.",
             "place": "Ese sitio ya no está.",
@@ -3999,6 +4000,7 @@
             "power": "Potencia",
             "energy": "Energía",
             "co2": "CO2",
+            "tank": "Depósito",
             "reading": "Lectura"
         },
         "stats": {
@@ -4145,6 +4147,13 @@
         }
     },
     "scenes": {
+        "candidates": "Automatizaciones de aquí que aún no son escenas",
+        "draft": "Borrador",
+        "make": "Hacerla escena",
+        "publish": "Publicar",
+        "enable": "Activar",
+        "readOnly": "No puedes editar esta automatización.",
+        "refused": {"forbidden": "No puedes editar {name}.", "notReady": "{name} no está lista. Ábrela para ver qué falta.", "invalid": "No se pudo cambiar {name}. Reinténtalo."},
         "title": "Escenas",
         "on": "Sí",
         "off": "No",
@@ -4158,6 +4167,21 @@
             "unknownState": "No se sabe cómo estaba {name} antes.",
             "leftLocked": "{name} sigue cerrada. Ábrela tú si quieres.",
             "refused": "{name} no aceptó el cambio."
+        },
+        "tv": {
+            "title": "Activar con una tele",
+            "hint": "Al reproducir se activa. Al pausar o parar, todo vuelve.",
+            "device": "Tele",
+            "never": "Nunca",
+            "apps": "Apps que cuentan",
+            "add": "Añadir app",
+            "addButton": "Añadir",
+            "openNow": "Abierta ahora: {app}",
+            "playState": "Esta tele informa de reproducción y pausa.",
+            "foreground": "Esta tele no informa de pausa: abrir una de estas apps cuenta como reproducir y salir como parar.",
+            "none": "No hay ninguna tele legible. Valen Android TV, Google TV y Roku; LG webOS todavía no.",
+            "save": "Guardar",
+            "cancel": "Cancelar"
         }
     },
     "quickActions": {

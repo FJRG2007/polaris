@@ -79,6 +79,12 @@ const QrScanPanel = dynamic(
     { ssr: false }
 );
 
+/** Invite on a party game's waiting screen. Drawn there only, so fetched there. */
+const PartyInviteButton = dynamic(
+    () => import("@/components/party-invite-button").then((module) => module.PartyInviteButton),
+    { ssr: false }
+);
+
 /** The crop dialog every picture upload goes through: framing, resize, WebP. */
 const ImageCropDialog = dynamic(
     () => import("@/components/image-cropper").then((module) => module.ImageCropDialog),
@@ -394,6 +400,7 @@ export const clientHost = {
         discard: discardAppAction
     },
     pagedPicker: { PagedPicker },
+    partyInvite: { PartyInviteButton },
     polar: { usePolarAllowed },
     qrCode: { QRCodeSVG },
     qrScan: { QrScanPanel },

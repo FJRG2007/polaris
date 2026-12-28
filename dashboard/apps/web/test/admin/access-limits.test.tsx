@@ -65,13 +65,18 @@ describe("the limit editor", () => {
         await screen.findByText("shop");
         expect(box("Edit and clear data").checked).toBe(false);
         fireEvent.click(box("Share and remove site"));
-        for (const name of ["Edit and clear data", "Export"]) {
-            expect(box(name).checked).toBe(true);
-            expect(box(name).disabled).toBe(true);
-        }
+        // The ticks follow a render, which a loaded runner may not have drawn yet.
+        await waitFor(() => {
+            for (const name of ["Edit and clear data", "Export"]) {
+                expect(box(name).checked).toBe(true);
+                expect(box(name).disabled).toBe(true);
+            }
+        });
         fireEvent.click(box("Share and remove site"));
-        expect(box("Edit and clear data").checked).toBe(false);
-        expect(box("Edit and clear data").disabled).toBe(false);
+        await waitFor(() => {
+            expect(box("Edit and clear data").checked).toBe(false);
+            expect(box("Edit and clear data").disabled).toBe(false);
+        });
     });
 
     it("says a search failed instead of that nothing matches", async () => {

@@ -21,8 +21,9 @@
         "notPublished": "Publish it first to switch it on",
         "runs": "Run history",
         "runOff": "Switch it on first",
-        "apps": "Made by",
-        "showApp": "Show only automations made by {name}"
+        "apps": "App",
+        "anyApp": "Any app",
+        "showApp": "Show only {name} automations"
     },
     "modes": {
         "single": "One at a time",

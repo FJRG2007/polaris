@@ -49,7 +49,8 @@ import {
     Input,
     isDirty,
     Select,
-    cn
+    cn,
+    useOptimisticRemove
 } from "@polaris/ui";
 import type { CustomFieldView, ListSummary, StatusView, TagView } from "@/lib/tasks/space-service";
 import { statusNameKey } from "@/lib/tasks/status-name";
@@ -267,6 +268,7 @@ function StatusesTab({
     onError: (message: string) => void;
 }) {
     const t = useTranslations("tasks");
+    const removal = useOptimisticRemove(statuses, (status) => status.id);
     const tc = useTranslations("common");
     const [query, setQuery] = useState("");
     const [adding, setAdding] = useState(false);
@@ -383,7 +385,7 @@ function StatusesTab({
                 </p>
             ) : (
                 <ul className="divide-y divide-border rounded-lg border border-border">
-                    {shown.map((status) => {
+                    {removal.among(shown).map((status) => {
                         const index = ordered.indexOf(status);
                         return editing?.id === status.id && draft ? (
                             <li
@@ -591,18 +593,14 @@ function StatusesTab({
                 title={t("space.statuses.deleteTitle")}
                 description={t("space.statuses.removeDescription")}
                 confirmLabel={t("space.statuses.remove")}
-                onConfirm={async () => {
+                onConfirm={() => {
                     if (!removing || !replacement) return;
-                    const result = await runAction(
-                        () =>
-                            actions.deleteStatusAction(spaceId, removing.id, {
-                                kind: "move",
-                                replacementId: replacement
-                            }),
-                        onError
-                    );
-                    if (result?.error) onError(result.error);
+                    const id = removing.id;
+                    const fate = { kind: "move" as const, replacementId: replacement };
                     setRemoving(null);
+                    void removal.remove(id, () => actions.deleteStatusAction(spaceId, id, fate), {
+                        onRefused: onError
+                    });
                 }}
             >
                 <label className="flex flex-col gap-1 text-sm">
@@ -769,6 +767,7 @@ function FieldsTab({
     onError: (message: string) => void;
 }) {
     const t = useTranslations("tasks");
+    const removal = useOptimisticRemove(fields, (field) => field.id);
     const [name, setName] = useState("");
     const [type, setType] = useState<core.CustomFieldType>("text");
 
@@ -782,7 +781,7 @@ function FieldsTab({
                         {t("space.fields.empty")}
                     </li>
                 )}
-                {fields.map((field) => (
+                {removal.items.map((field) => (
                     <li key={field.id} className="flex items-center gap-3 px-3 py-2">
                         <span className="flex-1 truncate text-sm">{field.name}</span>
                         <span className="text-xs text-muted-foreground">
@@ -793,13 +792,13 @@ function FieldsTab({
                                 type="button"
                                 aria-label={t("pickers.remove", { name: field.name })}
                                 title={t("space.fields.remove")}
-                                onClick={async () => {
-                                    const result = await runAction(
+                                onClick={() =>
+                                    void removal.remove(
+                                        field.id,
                                         () => actions.deleteCustomFieldAction(spaceId, field.id),
-                                        onError
-                                    );
-                                    if (result?.error) onError(result.error);
-                                }}
+                                        { onRefused: onError }
+                                    )
+                                }
                                 className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
                             >
                                 <Trash2 className="size-3.5" />
@@ -881,6 +880,7 @@ function TagsTab({
     onError: (message: string) => void;
 }) {
     const t = useTranslations("tasks");
+    const removal = useOptimisticRemove(tags, (tag) => tag.id);
     const tc = useTranslations("common");
     const [name, setName] = useState("");
     const [color, setColor] = useState("#7c5cff");
@@ -919,7 +919,7 @@ function TagsTab({
                         {t("space.tags.empty")}
                     </li>
                 )}
-                {tags.map((tag) =>
+                {removal.items.map((tag) =>
                     editing?.id === tag.id && draft ? (
                         <li key={tag.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
                             <div className="basis-full">
@@ -1047,14 +1047,13 @@ function TagsTab({
                 })}
                 description={t("space.tags.removeDescription")}
                 confirmLabel={t("space.tags.remove")}
-                onConfirm={async () => {
+                onConfirm={() => {
                     if (!removing) return;
-                    const result = await runAction(
-                        () => actions.deleteTagAction(spaceId, removing.id),
-                        onError
-                    );
-                    if (result?.error) onError(result.error);
+                    const id = removing.id;
                     setRemoving(null);
+                    void removal.remove(id, () => actions.deleteTagAction(spaceId, id), {
+                        onRefused: onError
+                    });
                 }}
             />
         </section>

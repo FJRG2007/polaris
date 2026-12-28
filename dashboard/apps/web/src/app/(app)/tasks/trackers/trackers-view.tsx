@@ -40,7 +40,8 @@ import {
     Input,
     isDirty,
     Select,
-    Switch
+    Switch,
+    useOptimisticRemove
 } from "@polaris/ui";
 import * as polls from "../tasks-polls";
 
@@ -52,6 +53,7 @@ interface Space {
 
 export function TrackersView({ trackers }: { trackers: TrackerView[] }) {
     const t = useTranslations("tasks");
+    const removal = useOptimisticRemove(trackers, (tracker) => tracker.id);
     const [editing, setEditing] = useState<TrackerView | "new" | null>(null);
     const [removing, setRemoving] = useState<TrackerView | null>(null);
     const [note, setNote] = useState<string | null>(null);
@@ -108,7 +110,7 @@ export function TrackersView({ trackers }: { trackers: TrackerView[] }) {
                 />
             ) : (
                 <div className="space-y-2">
-                    {trackers.map((tracker) => (
+                    {removal.items.map((tracker) => (
                         <Card key={tracker.id}>
                             <CardBody className="flex flex-wrap items-center gap-3">
                                 <div className="min-w-0 flex-1 basis-64">
@@ -213,9 +215,12 @@ export function TrackersView({ trackers }: { trackers: TrackerView[] }) {
                     question={t("trackers.disconnectQuestion", { name: removing.label })}
                     description={t("trackers.disconnectDescription")}
                     confirmLabel={t("trackers.disconnect")}
-                    onConfirm={async () => {
-                        await runAction(() => deleteTrackerAction(removing.id), setError);
+                    onConfirm={() => {
+                        const id = removing.id;
                         setRemoving(null);
+                        void removal.remove(id, () => deleteTrackerAction(id), {
+                            onRefused: setError
+                        });
                     }}
                 />
             ) : null}

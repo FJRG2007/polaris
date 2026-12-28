@@ -10,6 +10,7 @@
  */
 
 import { passwordIsBreached } from "@/lib/pwned-passwords";
+import { wifiPasswordProblem, type WifiPasswordProblem } from "./wifi-password";
 
 /** True when any of these passwords is in the corpus. Checks each one once. */
 export async function anyWifiPasswordBreached(passwords: readonly string[]): Promise<boolean> {
@@ -17,4 +18,24 @@ export async function anyWifiPasswordBreached(passwords: readonly string[]): Pro
         if (password && (await passwordIsBreached(password))) return true;
     }
     return false;
+}
+
+/** One password being set, and what it protects. */
+export interface TypedWifiPassword {
+    readonly password: string;
+    readonly identity: readonly (string | null | undefined)[];
+}
+
+/**
+ * The first thing wrong with any of these, or null: the account password rules,
+ * then the breach corpus. Every path that saves a Wi-Fi password asks this.
+ */
+export async function wifiPasswordsRefusal(
+    typed: readonly TypedWifiPassword[]
+): Promise<WifiPasswordProblem | "wifiBreached" | null> {
+    for (const one of typed) {
+        const problem = wifiPasswordProblem(one.password, one.identity);
+        if (problem) return problem;
+    }
+    return (await anyWifiPasswordBreached(typed.map((one) => one.password))) ? "wifiBreached" : null;
 }
