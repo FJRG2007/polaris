@@ -31,7 +31,9 @@ import {
     DialogTitle,
     Input,
     Select,
-    Skeleton
+    Skeleton,
+    useUiStrings,
+    removingRow
 } from "@polaris/ui";
 import type {
     NamesApplied,
@@ -781,6 +783,7 @@ function CrossProjectLinks({
     const [error, setError] = useState<string | null>(null);
     const [closing, setClosing] = useState<{ id: string; serviceName: string } | null>(null);
     const [closeError, setCloseError] = useState<string | null>(null);
+    const words = useUiStrings();
     const [pending, start] = useTransition();
 
     function open() {
@@ -852,7 +855,11 @@ function CrossProjectLinks({
                     {view.crossLinks.map((link) => (
                         <li
                             key={link.id}
-                            className="flex items-start justify-between gap-2 text-xs"
+                            inert={pending && closing?.id === link.id || undefined}
+                            className={cn(
+                                "flex items-start justify-between gap-2 text-xs",
+                                pending && closing?.id === link.id && removingRow
+                            )}
                         >
                             <div className="flex min-w-0 flex-col gap-0.5">
                                 <span className="text-muted-foreground">
@@ -948,7 +955,7 @@ function CrossProjectLinks({
                             </Button>
                             <Button variant="danger" disabled={pending} onClick={remove}>
                                 {pending && <Loader2 className="animate-spin" />}{" "}
-                                {t("closeLink.confirm")}
+                                {pending ? words.deleting : t("closeLink.confirm")}
                             </Button>
                         </DialogFooter>
                     </DialogContent>

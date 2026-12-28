@@ -54,6 +54,7 @@ export function ContainerStorage() {
     const [freed, setFreed] = useState<number | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [confirm, confirmElement] = useConfirm();
+    const tc = useTranslations("common");
 
     const load = useCallback(async (): Promise<HostSpace> => {
         const space = await hostSpaceAction();
@@ -226,9 +227,9 @@ export function ContainerStorage() {
                                             }),
                                             description: t("space.superseded.confirmBody"),
                                             confirmLabel: t("space.superseded.confirm"),
-                                            danger: true
-                                        }).then((agreed) => {
-                                            if (agreed) void removeOld();
+                                            danger: true,
+                                            pendingLabel: tc("optimistic.removing"),
+                                            run: removeOld
                                         })
                                     }
                                 >
