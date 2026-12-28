@@ -17,6 +17,9 @@
  *   (Ctrl+wheel, pinch) or the playhead (buttons, + and -). Drag the ruler or
  *   wheel sideways to pan. Only the window on screen is read, by the server,
  *   bounded; the last answer stays drawn while the next arrives.
+ * - A lane with too many recordings to send arrives as spans (`dense`). Spans are
+ *   drawn, selected, deleted and saved like recordings; what plays is always a
+ *   real clip, read around the instant being played.
  * - Recordings are selected and acted on like clips in a video editor: click,
  *   Ctrl or Shift click, Ctrl+A, Escape, Delete, right-click.
  * - Keys on the tracks: arrows step ten seconds (shift: a minute), [ and ] jump to
@@ -70,7 +73,7 @@ import { TimelineLaneRow, type Subject } from "./timeline-lane";
 import { TimelineMenu, type Doomed } from "./timeline-menu";
 import { useTrackGestures } from "./use-track-gestures";
 import { PlayerBox, useCameraShapes } from "./player-shape";
-import { DOWNLOAD_CEILING, saveClips } from "./save-footage";
+import { saveClips } from "./save-footage";
 import { afterClick, afterMove, type SelectionModifiers } from "../../lib/list-selection";
 
 const { runAction } = hostUi.runAction;
@@ -81,6 +84,9 @@ const { useDisplayFormat } = hostUi.displayFormat;
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
+/** The most one delete call removes on the server. */
+const DELETE_PASS = 5_000;
+
 const KINDS = ["", "person", "face", "vehicle", "animal", "package", "motion", "tamper"] as const;
 
 /** Where the pointer is over a track, and the instant under it. */
@@ -89,6 +95,31 @@ interface Hover {
     readonly at: number;
     readonly x: number;
     readonly y: number;
+}
+
+/** How much is left of a cut read when the next one is asked for. */
+const AHEAD_MS = MINUTE;
+/** The reads kept per camera: the one playing, one hovered, one more. */
+const STRETCHES = 3;
+
+/** The real recordings read for each dense camera. */
+type Detail = Readonly<Record<string, readonly model.Stretch[]>>;
+
+/** The lanes as a player sees them at an instant: a dense one holds the real
+ *  clips read around it instead of its spans. */
+function playable(
+    lanes: readonly TimelineLane[],
+    detail: Detail,
+    gone: ReadonlySet<string>,
+    at: number
+): TimelineLane[] {
+    return lanes.map((lane) => {
+        if (!lane.dense) return lane;
+        const stretches = detail[lane.cameraId] ?? [];
+        const stretch = model.covering(stretches, at) ?? stretches[stretches.length - 1];
+        const clips = (stretch?.clips ?? []) as TimelineLane["clips"];
+        return { ...lane, clips: clips.filter((clip) => !gone.has(clip.id)) };
+    });
 }
 
 /** The width of the preview, `w-56`, for keeping it on the screen. */
@@ -157,6 +188,72 @@ export function TimelineView({
     const axis = useRef<HTMLDivElement | null>(null);
     const lanesRef = useRef<TimelineLane[]>([]);
     lanesRef.current = lanes ?? [];
+    const [detail, setDetail] = useState<Detail>({});
+    const detailRef = useRef<Detail>(detail);
+    const goneRef = useRef(gone);
+    goneRef.current = gone;
+    const asked = useRef(new Map<string, Promise<boolean>>());
+    const seekTurn = useRef(0);
+    /** Span deletes the server answered, shown again once the lanes are read anew. */
+    const settled = useRef<string[]>([]);
+    const [reload, setReload] = useState(0);
+    // Rounded, so a resize of a few pixels reads nothing again.
+    const drawn = Math.ceil(width / 200) * 200;
+
+    /** The dense cameras among these whose clips at an instant are not read. */
+    const unread = useCallback(
+        (ids: readonly string[], at: number) =>
+            lanesRef.current
+                .filter(
+                    (item) =>
+                        item.dense &&
+                        ids.includes(item.cameraId) &&
+                        !model.covering(detailRef.current[item.cameraId] ?? [], at)
+                )
+                .map((item) => item.cameraId),
+        []
+    );
+
+    /** Read the real clips around an instant; false when it could not be. */
+    const load = useCallback((ids: readonly string[], at: number): Promise<boolean> => {
+        const key = `${ids.join()}@${Math.round(at)}`;
+        const running = asked.current.get(key);
+        if (running) return running;
+        const request = (async () => {
+            const result = await runAction(
+                () => actions.clipsAroundAction({ at: Math.round(at), cameraIds: ids }),
+                setError
+            );
+            if (!result?.cameras) {
+                if (result?.error) setError(result.error);
+                // Not at once again: a playing picture asks on every tick.
+                setTimeout(() => asked.current.delete(key), 5_000);
+                return false;
+            }
+            const next: Record<string, readonly model.Stretch[]> = { ...detailRef.current };
+            for (const { cameraId, ...stretch } of result.cameras)
+                next[cameraId] = [...(next[cameraId] ?? []), stretch].slice(-STRETCHES);
+            detailRef.current = next;
+            setDetail(next);
+            asked.current.delete(key);
+            return true;
+        })();
+        asked.current.set(key, request);
+        return request;
+    }, []);
+
+    /** Run once the clips at an instant are read; at once when they already are. */
+    const withClips = useCallback(
+        (ids: readonly string[], at: number, run: () => void) => {
+            const turn = ++seekTurn.current;
+            const missing = unread(ids, at);
+            if (missing.length === 0) return run();
+            void load(missing, at).then((read) => {
+                if (read && turn === seekTurn.current) run();
+            });
+        },
+        [load, unread]
+    );
 
     useEffect(() => {
         let cancelled = false;
@@ -178,15 +275,29 @@ export function TimelineView({
                 const result = await actions.timelineAction({
                     from: window_.from,
                     to: window_.to,
-                    cameraIds: cameraId ? [cameraId] : null
+                    cameraIds: cameraId ? [cameraId] : null,
+                    width: drawn
                 });
                 if (cancelled) return;
                 setLoading(false);
                 if (result.error) setError(result.error);
                 else {
                     setError(null);
+                    const done = settled.current.splice(0);
+                    if (done.length)
+                        setGone(
+                            (current) => new Set([...current].filter((id) => !done.includes(id)))
+                        );
+                    const at = playheadRef.current;
                     setLanes((previous) =>
-                        withPlaying(previous, result.lanes ?? [], playheadRef.current, window_)
+                        withPlaying(
+                            previous && at !== null
+                                ? playable(previous, detailRef.current, goneRef.current, at)
+                                : previous,
+                            result.lanes ?? [],
+                            at,
+                            window_
+                        )
                     );
                 }
             })();
@@ -195,7 +306,7 @@ export function TimelineView({
             cancelled = true;
             clearTimeout(timer);
         };
-    }, [cameraId, window_.from, window_.to]);
+    }, [cameraId, window_.from, window_.to, drawn, reload]);
 
     useEffect(() => {
         const element = axis.current;
@@ -219,34 +330,39 @@ export function TimelineView({
      *  comes next on this camera. */
     const seek = useCallback(
         (id: string, at: number, silent = false) => {
-            const lane = lanesRef.current.find((item) => item.cameraId === id);
-            if (!lane) return;
-            const go = (instant: number) => {
-                // A camera that is not on screen takes its place again.
-                if (!slotsRef.current.includes(id)) setPicks([]);
-                setFocus(id);
-                setPlayhead(instant);
-                setSeekSignal((signal) => signal + 1);
-                setPlaying(true);
-            };
-            const elsewhere = lanesRef.current.some(
-                (item) => slotsRef.current.includes(item.cameraId) && model.clipAt(item.clips, at)
-            );
-            if (model.clipAt(lane.clips, at) || elsewhere) {
-                setNote(null);
+            if (!lanesRef.current.some((item) => item.cameraId === id)) return;
+            withClips([id, ...slotsRef.current], at, () => {
+                const read = playable(lanesRef.current, detailRef.current, goneRef.current, at);
+                const lane = read.find((item) => item.cameraId === id);
+                if (!lane) return;
+                const go = (instant: number) => {
+                    // A camera that is not on screen takes its place again.
+                    if (!slotsRef.current.includes(id)) setPicks([]);
+                    setFocus(id);
+                    setPlayhead(instant);
+                    setSeekSignal((signal) => signal + 1);
+                    setPlaying(true);
+                };
+                const elsewhere = read.some(
+                    (item) =>
+                        slotsRef.current.includes(item.cameraId) && model.clipAt(item.clips, at)
+                );
+                if (model.clipAt(lane.clips, at) || elsewhere) {
+                    setNote(null);
+                    go(at);
+                    return;
+                }
+                const next = model.nextRecording(lane.clips, at);
+                if (next) {
+                    if (!silent) setNote(t("timeline.nothingThen"));
+                    go(next.start);
+                    return;
+                }
                 go(at);
-                return;
-            }
-            const next = model.nextRecording(lane.clips, at);
-            if (next) {
-                if (!silent) setNote(t("timeline.nothingThen"));
-                go(next.start);
-                return;
-            }
-            go(at);
-            setNote(t("timeline.nothingAfter"));
+                setNote(t("timeline.nothingAfter"));
+            });
         },
-        [t]
+        [t, withClips]
     );
 
     /** Show an instant: the window moves if it is outside, and it plays. */
@@ -280,13 +396,38 @@ export function TimelineView({
         count
     );
     slotsRef.current = slots;
+    const played = useMemo(
+        () =>
+            lanes && playhead !== null ? playable(lanes, detail, gone, playhead) : (lanes ?? []),
+        [lanes, detail, gone, playhead]
+    );
+    // Ahead of the picture: what it is about to run into.
+    useEffect(() => {
+        if (playhead === null) return;
+        const missing = (lanes ?? [])
+            .filter((item) => item.dense && slotsRef.current.includes(item.cameraId))
+            .filter((item) => {
+                const stretch = model.covering(detailRef.current[item.cameraId] ?? [], playhead);
+                return !stretch || (stretch.partial && stretch.to - playhead < AHEAD_MS);
+            })
+            .map((item) => item.cameraId);
+        if (missing.length) void load(missing, playhead);
+    }, [playhead, lanes, slots.join(), load]);
+    // The preview under the pointer, once it rests.
+    useEffect(() => {
+        if (!hover) return;
+        const missing = unread([hover.cameraId], hover.at);
+        if (!missing.length) return;
+        const timer = setTimeout(() => void load(missing, hover.at), 250);
+        return () => clearTimeout(timer);
+    }, [hover, load, unread]);
     // The tile that plays and says where the playhead is: the focused one while it
     // has footage there, otherwise the first that does.
     const leader =
         playhead === null
             ? undefined
             : [focused, ...slots].find((id) => {
-                  const item = lanes?.find((entry) => entry.cameraId === id);
+                  const item = played.find((entry) => entry.cameraId === id);
                   return slots.includes(id) && item && model.clipAt(item.clips, playhead);
               });
 
@@ -435,10 +576,42 @@ export function TimelineView({
         }
     };
 
-    const download = (ids: readonly string[]) => {
-        if (ids.length > DOWNLOAD_CEILING)
-            setNote(t("timeline.downloadLimit", { count: DOWNLOAD_CEILING }));
-        void saveClips(ids.slice(0, DOWNLOAD_CEILING));
+    const rangesOf = (items: typeof shown): model.ClipRange[] =>
+        items.map((item) => ({
+            cameraId: item.cameraId,
+            from: item.start,
+            to: item.lastStart ?? item.start
+        }));
+
+    const save = (ids: readonly string[], more = false) => {
+        if (more || ids.length > model.SAVE_CEILING)
+            setNote(t("timeline.downloadLimit", { count: model.SAVE_CEILING }));
+        void saveClips(ids.slice(0, model.SAVE_CEILING));
+    };
+
+    const download = async (ids: readonly string[]) => {
+        const items = shown.filter((clip) => ids.includes(clip.id));
+        // Not on the tracks (the footage of an event), or recordings one by one.
+        if (!items.some((item) => item.count !== undefined)) return save(ids);
+        const result = await runAction(
+            () =>
+                actions.clipIdsAction({
+                    ranges: rangesOf(items).slice(0, model.RANGE_CEILING)
+                }),
+            setError
+        );
+        if (result?.error) setError(result.error);
+        else if (result?.ids) save(result.ids, items.length > model.RANGE_CEILING);
+    };
+
+    /** Save the recording that holds an instant of a dense lane. */
+    const downloadAt = async (id: string, at: number) => {
+        // Not through `withClips`: saving must not call off a seek on its way.
+        const missing = unread([id], at);
+        if (missing.length && !(await load(missing, at))) return;
+        const read = playable(lanesRef.current, detailRef.current, goneRef.current, at);
+        const clip = model.clipAt(read.find((item) => item.cameraId === id)?.clips ?? [], at);
+        if (clip) save([clip.id]);
     };
 
     const copyLink = async (cameraId: string, at: number) => {
@@ -449,13 +622,33 @@ export function TimelineView({
 
     /** The recordings of a delete that a delete takes: kept ones stay. */
     const deletable = (ids: readonly string[]) =>
-        shown.filter((clip) => ids.includes(clip.id) && !clip.pinned).map((clip) => clip.id);
+        shown.filter((clip) => ids.includes(clip.id) && !clip.pinned);
+
+    /** Delete recordings and spans, a bounded request at a time. */
+    const deleteItems = async (items: typeof shown): Promise<{ error?: string }> => {
+        const spans = items.filter((item) => item.count !== undefined);
+        const ids = items.filter((item) => item.count === undefined).map((item) => item.id);
+        if (spans.length === 0) return actions.deleteClipsAction({ ids });
+        const ranges = rangesOf(spans);
+        for (let index = 0; index < ranges.length; index += model.RANGE_CEILING) {
+            const chunk = ranges.slice(index, index + model.RANGE_CEILING);
+            const named = index === 0 && ids.length ? { ids } : {};
+            // The server stops at its own ceiling: the same ones again for the rest.
+            for (;;) {
+                const result = await actions.deleteClipsAction({ ...named, ranges: chunk });
+                if (result.error) return result;
+                if ((result.removed ?? 0) < DELETE_PASS) break;
+            }
+        }
+        return {};
+    };
 
     const remove = async () => {
         const doomed = removing;
         setRemoving(null);
         if (!doomed) return;
-        const ids = doomed.kind === "clips" ? deletable(doomed.ids) : [doomed.id];
+        const items = doomed.kind === "clips" ? deletable(doomed.ids) : [];
+        const ids = doomed.kind === "clips" ? items.map((item) => item.id) : [doomed.id];
         if (ids.length === 0) return;
         const before = selected;
         setError(null);
@@ -465,11 +658,19 @@ export function TimelineView({
             () =>
                 doomed.kind === "event"
                     ? actions.deleteEventAction(doomed.id)
-                    : actions.deleteClipsAction({ ids }),
+                    : deleteItems(items),
             setError
         );
-        if (result && !result.error) return;
         if (result?.error) setError(result.error);
+        // Spans change shape once deleted from, part way included: read again.
+        if (items.some((item) => item.count !== undefined)) {
+            detailRef.current = {};
+            setDetail({});
+            settled.current.push(...ids);
+            setReload((turn) => turn + 1);
+            return;
+        }
+        if (result && !result.error) return;
         setGone((current) => new Set([...current].filter((id) => !ids.includes(id))));
         setSelected(before);
     };
@@ -484,24 +685,32 @@ export function TimelineView({
 
     /** The leading recording ran out: on with whatever the grid still has. */
     const onEnded = (_cameraId: string, clip: model.ClipSpan) => {
-        const shown = lanesRef.current.filter((item) => slotsRef.current.includes(item.cameraId));
         const after = clip.end + 1;
-        const next = shown.some((item) => model.clipAt(item.clips, after))
-            ? after
-            : Math.min(
-                  ...shown.map(
-                      (item) =>
-                          model.nextRecording(item.clips, clip.end - 1)?.start ?? Number.POSITIVE_INFINITY
-                  )
-              );
-        if (!Number.isFinite(next)) {
-            setPlaying(false);
-            return;
-        }
-        // The focus stays where it is, so no tile changes place.
-        if (next - clip.end > model.JOIN_GAP_MS) setNote(t("timeline.nothingThen"));
-        setPlayhead(next);
-        setSeekSignal((signal) => signal + 1);
+        withClips(slotsRef.current, after, () => {
+            const shown = playable(
+                lanesRef.current,
+                detailRef.current,
+                goneRef.current,
+                after
+            ).filter((item) => slotsRef.current.includes(item.cameraId));
+            const next = shown.some((item) => model.clipAt(item.clips, after))
+                ? after
+                : Math.min(
+                      ...shown.map(
+                          (item) =>
+                              model.nextRecording(item.clips, clip.end - 1)?.start ??
+                              Number.POSITIVE_INFINITY
+                      )
+                  );
+            if (!Number.isFinite(next)) {
+                setPlaying(false);
+                return;
+            }
+            // The focus stays where it is, so no tile changes place.
+            if (next - clip.end > model.JOIN_GAP_MS) setNote(t("timeline.nothingThen"));
+            setPlayhead(next);
+            setSeekSignal((signal) => signal + 1);
+        });
     };
 
     const onTime = (at: number) => {
@@ -522,8 +731,11 @@ export function TimelineView({
 
     /** What the delete dialog calls what it is about to remove. */
     const deleteName = (doomed: Doomed): string => {
-        const ids = doomed.kind === "clips" ? deletable(doomed.ids) : [doomed.id];
-        if (ids.length !== 1) return t("clips.count", { count: ids.length });
+        const items = doomed.kind === "clips" ? deletable(doomed.ids) : [];
+        const ids = doomed.kind === "clips" ? items.map((item) => item.id) : [doomed.id];
+        const total = items.reduce((sum, item) => sum + (item.count ?? 1) - (item.kept ?? 0), 0);
+        if (ids.length !== 1 || total > 1)
+            return t("clips.count", { count: doomed.kind === "clips" ? total : 1 });
         for (const item of lanes ?? []) {
             const at =
                 item.clips.find((entry) => entry.id === ids[0])?.start ??
@@ -661,7 +873,7 @@ export function TimelineView({
                     )}
                 >
                     {slots.map((id, index) => {
-                        const item = lanes?.find((entry) => entry.cameraId === id);
+                        const item = played.find((entry) => entry.cameraId === id);
                         return item ? (
                             <TimelineTile
                                 key={id}
@@ -753,12 +965,16 @@ export function TimelineView({
                     {chosen.length > 0 ? (
                         <>
                             <span className="shrink-0 text-xs text-foreground-subtle">
-                                {t("clips.selected", { count: chosen.length })}
+                                {t("clips.selected", {
+                                    count: model.recordingsIn(chosen)
+                                })}
                             </span>
                             <Button
                                 variant="ghost"
                                 size="sm"
-                                onClick={() => download(chosen.map((clip) => clip.id))}
+                                onClick={() =>
+                                    void download(chosen.map((clip) => clip.id))
+                                }
                             >
                                 <Download className="size-4 shrink-0" />
                                 {t("clips.download")}
@@ -880,7 +1096,8 @@ export function TimelineView({
                                     canControl={canControl}
                                     canManage={canManage}
                                     onPlay={(at) => seek(menu.cameraId, at)}
-                                    onDownload={download}
+                                    onDownload={(ids) => void download(ids)}
+                                    onDownloadAt={(at) => void downloadAt(menu.cameraId, at)}
                                     onCopyLink={(at) => void copyLink(menu.cameraId, at)}
                                     onSelectAll={() => setSelected(new Set(keys))}
                                     onDelete={setRemoving}
@@ -922,7 +1139,12 @@ export function TimelineView({
                     onConfirm={() => void remove()}
                 />
             ) : null}
-            {hover ? <TrackPreview hover={hover} lanes={lanes ?? []} /> : null}
+            {hover ? (
+                <TrackPreview
+                    hover={hover}
+                    lanes={playable(lanes ?? [], detail, gone, hover.at)}
+                />
+            ) : null}
 
             {finding ? (
                 <FindDialog
@@ -1181,8 +1403,13 @@ function ExportDialog({
         if (result?.error) setMessage(result.error);
         else if (clips.length === 0) setMessage(t("timeline.exportNone"));
         else {
-            await saveClips(clips.map((clip) => clip.id));
-            setMessage(t("timeline.exportDone", { count: clips.length }));
+            const saved = clips.slice(0, model.SAVE_CEILING);
+            await saveClips(saved.map((clip) => clip.id));
+            setMessage(
+                clips.length > saved.length
+                    ? t("timeline.downloadLimit", { count: model.SAVE_CEILING })
+                    : t("timeline.exportDone", { count: saved.length })
+            );
         }
     };
 

@@ -21,6 +21,7 @@
  */
 
 import { prisma } from "@polaris/db";
+import { rangeFilter, type ClipRange } from "./timeline-model";
 import { HomeError } from "./home-error";
 import { randomUUID } from "node:crypto";
 import { getCamera } from "./cameras";
@@ -366,7 +367,13 @@ const CLIP_DELETE_CEILING = 5_000;
  */
 export async function deleteClips(
     installedAppId: string,
-    query: { placeId?: string | null; cameraId?: string | null; ids?: readonly string[] }
+    query: {
+        placeId?: string | null;
+        cameraId?: string | null;
+        ids?: readonly string[];
+        /** Spans of a dense timeline lane, by the clips' start times. */
+        ranges?: readonly ClipRange[];
+    }
 ): Promise<number> {
     const cameras = await prisma.camera.findMany({
         where: {
@@ -381,7 +388,14 @@ export async function deleteClips(
     const where = {
         cameraId: { in: cameras.map((camera) => camera.id) },
         pinned: false,
-        ...(query.ids ? { id: { in: [...query.ids] } } : {})
+        ...(query.ids || query.ranges
+            ? {
+                  OR: [
+                      ...(query.ids?.length ? [{ id: { in: [...query.ids] } }] : []),
+                      ...(query.ranges ?? []).map(rangeFilter)
+                  ]
+              }
+            : {})
     };
 
     let removed = 0;

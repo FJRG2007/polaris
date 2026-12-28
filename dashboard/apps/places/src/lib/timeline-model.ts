@@ -15,7 +15,53 @@ export interface ClipSpan {
     readonly reason: string;
     /** The event that started it, for a recording kept on movement. */
     readonly cause?: ClipCause | null;
+    /** Set on a span standing for several clips of a dense lane. */
+    readonly count?: number;
 }
+
+/** A stretch of time whose real clips have all been read. */
+export interface Stretch {
+    readonly from: number;
+    readonly to: number;
+    /** Cut at the most one read returns, so there is more just past `to`. */
+    readonly partial: boolean;
+    readonly clips: readonly ClipSpan[];
+}
+
+/** The newest stretch that holds this instant. */
+export function covering<S extends Stretch>(stretches: readonly S[], at: number): S | null {
+    for (let index = stretches.length - 1; index >= 0; index -= 1) {
+        const item = stretches[index]!;
+        if (item.from <= at && at <= item.to) return item;
+    }
+    return null;
+}
+
+/** The clips of one camera that started between two instants: how a span names
+ *  what it stands for. */
+export interface ClipRange {
+    readonly cameraId: string;
+    readonly from: number;
+    readonly to: number;
+}
+
+export function rangeFilter(range: ClipRange) {
+    return {
+        cameraId: range.cameraId,
+        startedAt: { gte: new Date(range.from), lte: new Date(range.to) }
+    };
+}
+
+/** How many recordings a list of clips and spans stands for. */
+export function recordingsIn(items: readonly { count?: number }[]): number {
+    return items.reduce((total, item) => total + (item.count ?? 1), 0);
+}
+
+/** The most recordings one press saves: each is a whole file. */
+export const SAVE_CEILING = 50;
+
+/** The most spans one request names. */
+export const RANGE_CEILING = 500;
 
 export interface ClipCause {
     readonly at: number;
