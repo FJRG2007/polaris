@@ -203,16 +203,21 @@ function TvPanel({ gameId, party, name }: { gameId: string; party?: PartyKind; n
 /** A framed game's way in: this phone in one tap, or the code the TV shows. */
 function PadInvite() {
     const t = useArcadeT();
+    // Only a phone or a tablet is a controller: a computer is offered the code to scan
+    const [touch, setTouch] = useState(false);
+    useEffect(() => setTouch(window.matchMedia("(pointer: coarse)").matches), []);
     const QRCodeSVG = hostUi.qrCode?.QRCodeSVG;
     const appUrl = hostUi.appUrl?.useAppUrl() ?? "";
     return (
         <div className="flex min-w-0 flex-col items-center gap-3 text-center">
-            <Button asChild>
-                <Link href="/games/pad">
-                    <Gamepad2 className="h-4 w-4" aria-hidden />
-                    {t("tv.pad")}
-                </Link>
-            </Button>
+            {touch && (
+                <Button asChild>
+                    <Link href="/games/pad">
+                        <Gamepad2 className="h-4 w-4" aria-hidden />
+                        {t("tv.pad")}
+                    </Link>
+                </Button>
+            )}
             {QRCodeSVG && appUrl && (
                 <div className="rounded-md bg-white p-3">
                     <QRCodeSVG value={`${appUrl}/games/pad`} size={160} />
