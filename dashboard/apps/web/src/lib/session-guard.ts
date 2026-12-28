@@ -48,6 +48,7 @@ import {
 import {
     bindingBreach,
     describeClient,
+    describeDevice,
     geoRefusalOutcome,
     newDeviceAction,
     type EffectiveSessionLimits,
@@ -1522,6 +1523,10 @@ async function createSessionState(input: {
         metadata: {
             method: signIn.method,
             secondFactor: signIn.secondFactor,
+            // The session row holds these too, and goes when the session does:
+            // this is what an ended session is still described from.
+            device: describeDevice(userAgent, userAgentBrands, userAgentPlatform),
+            ...(policy.country ? { country: policy.country } : {}),
             // Named in the log as well as on the session: the session ends, this
             // does not, and "which of my devices let that one in" is a question
             // asked long after the answer has been signed out.

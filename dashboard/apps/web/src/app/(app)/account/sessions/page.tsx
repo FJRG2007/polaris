@@ -15,6 +15,9 @@ import { countTrustedDevices, getUserSecurity } from "@polaris/auth";
 import { requireUser } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
 import { SessionsView } from "./sessions-view";
+import { EndedSessionsCard } from "./ended-sessions-card";
+import { RECENT_SESSION_DAYS } from "@/lib/session-history";
+import { SessionDetailProvider } from "@/components/session-detail";
 import { listSignInRequests } from "@/lib/device-approval";
 import { SignInRequestsCard } from "./sign-in-requests-card";
 import { DeviceAccountsCard } from "@/components/device-accounts";
@@ -192,18 +195,21 @@ export default async function SessionsPage() {
                 initial={user.viewingAs ? [] : await listSignInRequests(user.id)}
                 pinLength={pinLength}
             />
-            <SessionsView
-                sessions={sessions}
-                trusted={trusted}
-                trustedTotal={trustedTotal}
-                extensions={extensions}
-                clients={apps}
-                deviceSessions={terminals}
-                pinLength={pinLength}
-                blockedDevices={blockedDevices}
-                devices={devices}
-                countries={countries}
-            />
+            <SessionDetailProvider>
+                <SessionsView
+                    sessions={sessions}
+                    trusted={trusted}
+                    trustedTotal={trustedTotal}
+                    extensions={extensions}
+                    clients={apps}
+                    deviceSessions={terminals}
+                    pinLength={pinLength}
+                    blockedDevices={blockedDevices}
+                    devices={devices}
+                    countries={countries}
+                />
+                <EndedSessionsCard days={RECENT_SESSION_DAYS} />
+            </SessionDetailProvider>
             <CompromisedDeviceCard userId={user.id} candidates={candidates} />
             {sealedDevices.length > 0 ? (
                 <SealedDevicesCard

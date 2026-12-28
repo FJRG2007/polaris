@@ -122,6 +122,9 @@ export function ActivityView() {
         sessions.map((session) => [session.id, sessionLabel(session, format, t)])
     );
 
+    const sessionTitle = (sessionId: string | null) =>
+        names.get(sessionId ?? NO_SESSION) ?? t("activity.signedOutSession");
+
     function filterBy(value: string) {
         const next = new URLSearchParams(params.toString());
         if (value === ALL) next.delete("session");
@@ -139,15 +142,13 @@ export function ActivityView() {
             contextLabel={t("activity.session")}
             emptyLabel={selected === ALL ? t("activity.empty") : t("activity.emptySession")}
             showActor={false}
-            context={(entry) =>
-                names.get(entry.sessionId ?? NO_SESSION) ?? t("activity.signedOutSession")
-            }
-            detail={(entry) =>
-                endedDetail(entry, t) ??
-                (entry.targetType
-                    ? [entry.targetType, entry.targetId].filter(Boolean).join(" ")
-                    : "")
-            }
+            timeline={{
+                sessionTitle,
+                sessionHref: (sessionId) => `${PATH}?session=${sessionId ?? NO_SESSION}`
+            }}
+            context={(entry) => sessionTitle(entry.sessionId)}
+            // The sentence says what happened; a raw target id adds nothing to it.
+            detail={(entry) => endedDetail(entry, t) ?? ""}
             extra={{ key: "session", value: selected === ALL ? null : selected }}
             onPage={onPage}
             ownFilter={

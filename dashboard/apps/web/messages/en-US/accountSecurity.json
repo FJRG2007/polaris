@@ -400,6 +400,35 @@
             "olderAddresses": "{count, plural, one {# older address} other {# older addresses}} not shown",
             "lookalike": "Its hardware looks like {device} ({score}% match). If both are yours, nothing to do; if not, sign this device out.",
             "anotherDevice": "another of your devices"
+        },
+        "ended": {
+            "title": "Recently ended",
+            "intro": "Sessions that ended in the last {days} days.",
+            "empty": "No session has ended recently.",
+            "unknownDevice": "Unknown device",
+            "span": "Started {start}, ended {end}",
+            "openSpan": "Started {start}, last active {end}",
+            "actions": "{count, plural, one {# action} other {# actions}}",
+            "more": "Show more",
+            "loadingMore": "Loading...",
+            "moreFailed": "Could not load more. Try again.",
+            "how": {
+                "signedOut": "Signed out",
+                "revoked": "Signed out remotely",
+                "revokedOthers": "Signed out with others",
+                "revokedDevice": "Device signed out",
+                "expired": "Expired",
+                "compromised": "Looked stolen",
+                "blocked": "Blocked by a rule",
+                "replaced": "Over the limit",
+                "newDevice": "New device refused",
+                "banned": "Account banned",
+                "lockdown": "Lockdown",
+                "denied": "Sign-in denied",
+                "stale": "Outdated cookie",
+                "disconnected": "App disconnected",
+                "unknown": "Reason not recorded"
+            }
         }
     },
     "stepUp": {

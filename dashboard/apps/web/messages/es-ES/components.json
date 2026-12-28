@@ -3219,5 +3219,11 @@
         "sentReadCode": "Enviado. Léele el código: el chat no está cifrado de extremo a extremo.",
         "missed": "No se envió a {names}. Léele el código.",
         "failed": "No se pudo enviar el código. Inténtalo de nuevo."
+    },
+    "sessionDetail": {
+        "title": "Actividad de {device}",
+        "description": "Lo que hizo esta sesión, lo último primero.",
+        "empty": "Esta sesión no registró nada.",
+        "openInActivity": "Abrir en Actividad"
     }
 }
