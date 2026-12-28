@@ -21,6 +21,7 @@ const db = vi.hoisted(() => ({
 
 vi.mock("@polaris/db", () => {
     const tx = {
+        hospitalityPayment: { findMany: vi.fn(async () => []) },
         hospitalityOrderLine: {
             findMany: vi.fn(async () => db.lines.filter((l) => l.status !== "void")),
             updateMany: vi.fn(async ({ where }: { where: { id: { in: string[] } } }) => {
@@ -42,7 +43,7 @@ vi.mock("@polaris/db", () => {
     return {
         Prisma: { DbNull: "DbNull", PrismaClientKnownRequestError: class extends Error {} },
         prisma: {
-            hospitalityOrderLine: { findUnique: vi.fn(async ({ where }: { where: { id: string } }) => db.lines.find((l) => l.id === where.id) ?? null) },
+            hospitalityPayment: { findMany: vi.fn(async () => []) }, hospitalityOrderLine: { findUnique: vi.fn(async ({ where }: { where: { id: string } }) => db.lines.find((l) => l.id === where.id) ?? null) },
             hospitalityOrder: { findUnique: vi.fn(async () => ({ id: ORDER, venueId: "v", status: "open", taxIncluded: true, tableId: null, serviceBp: 0 })) },
             // The venue's preparation mode: the kitchen screen, as every venue had before modes.
             hospitalityVenue: { findUnique: vi.fn(async () => ({ prepStep: true, prepMode: "screen" })) },
