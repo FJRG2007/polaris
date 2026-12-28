@@ -11,6 +11,7 @@
 
 import * as clock from "../lib/clock";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
+import { scoped } from "../lib/reach";
 import type { WorkerMonth } from "../model/clock";
 import {
     amendInput,
@@ -57,26 +58,26 @@ export async function readMyClockAction(raw: unknown): Promise<Outcome<{ month: 
 export async function readClockReportAction(raw: unknown): Promise<Outcome<{ report: clock.ClockReport | null }>> {
     const input = clockReportInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.reports.read", async (user) => {
+    return outcome("hospitality.reports.read", scoped(input.data, async (user) => {
         const venue = await clock.clockVenue(user, input.data.venueId, input.data.zone);
         return { report: venue ? await clock.monthReport(venue, input.data.month) : null };
-    });
+    }));
 }
 
 export async function amendClockAction(raw: unknown): Promise<Outcome<{ id: string }>> {
     const input = amendInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.staff.write", async (user) => clock.amend(input.data, user));
+    return outcome("hospitality.staff.write", scoped(input.data, async (user) => clock.amend(input.data, user)));
 }
 
 export async function setClockHoursAction(raw: unknown): Promise<Outcome<object>> {
     const input = clockHoursInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.staff.write", async (user) => (await clock.setWeeklyHours(input.data, user), {}));
+    return outcome("hospitality.staff.write", scoped(input.data, async (user) => (await clock.setWeeklyHours(input.data, user), {})));
 }
 
 export async function removeClockTagAction(raw: unknown): Promise<Outcome<object>> {
     const input = removeTagInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.staff.write", async (user) => (await clock.removeTags(input.data.venueId, input.data.staffId, user), {}));
+    return outcome("hospitality.staff.write", scoped(input.data, async (user) => (await clock.removeTags(input.data.venueId, input.data.staffId, user), {})));
 }

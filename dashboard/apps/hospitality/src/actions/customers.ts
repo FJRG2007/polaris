@@ -17,6 +17,7 @@ import { resolveVenue } from "../lib/catalog";
 import { orderOnly } from "../model/till-schemas";
 import { venueOnly } from "../model/order-schemas";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
+import { scoped } from "../lib/reach";
 import type { LoyaltyProgram, LoyaltyUnit } from "../model/loyalty";
 import { attachInput, customerInput, customerListInput, customerOnly, customerSearchInput, groupInput, programInput, redeemInput } from "../model/customer-schemas";
 
@@ -69,33 +70,33 @@ export interface CustomersPage {
 export async function readCustomersAction(raw: unknown): Promise<Outcome<{ venue: { id: string; currency: string } | null } & CustomersPage>> {
     const input = customerListInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.customers.manage", async () => {
-        const venue = await resolveVenue(input.data.venueId);
+    return outcome("hospitality.customers.manage", scoped(input.data, async (user) => {
+        const venue = await resolveVenue(input.data.venueId, user);
         if (!venue) return { venue: null, customers: [], more: false, unit: null };
         const { venueId: _venueId, ...page } = input.data;
         return { venue: { id: venue.id, currency: venue.currency }, ...(await customers.readCustomers(venue.id, page)) };
-    });
+    }));
 }
 
 export async function customerHistoryAction(raw: unknown): Promise<Outcome<{ history: customers.CustomerHistory; cardLink: string | null }>> {
     const input = customerOnly.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.customers.manage", async (user) => {
+    return outcome("hospitality.customers.manage", scoped(input.data, async (user) => {
         const history = await customers.customerHistory(input.data, user);
         return { history, cardLink: history.cardToken ? await customers.cardLink(history.cardToken) : null };
-    });
+    }));
 }
 
 export async function eraseCustomerAction(raw: unknown): Promise<Outcome<object>> {
     const input = customerOnly.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.customers.manage", async (user) => (await customers.eraseCustomer(input.data, user), {}));
+    return outcome("hospitality.customers.manage", scoped(input.data, async (user) => (await customers.eraseCustomer(input.data, user), {})));
 }
 
 export async function exportCustomersAction(raw: unknown): Promise<Outcome<{ csv: string; count: number }>> {
     const input = venueOnly.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.customers.manage", async (user) => customers.exportCustomers(input.data.venueId, user));
+    return outcome("hospitality.customers.manage", scoped(input.data, async (user) => customers.exportCustomers(input.data.venueId, user)));
 }
 
 export async function readLoyaltyAction(raw: unknown): Promise<Outcome<{ settings: loyalty.LoyaltySettings }>> {
@@ -107,11 +108,11 @@ export async function readLoyaltyAction(raw: unknown): Promise<Outcome<{ setting
 export async function saveProgramAction(raw: unknown): Promise<Outcome<{ program: LoyaltyProgram }>> {
     const input = programInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.customers.manage", async (user) => ({ program: await loyalty.saveProgram(input.data, user) }));
+    return outcome("hospitality.customers.manage", scoped(input.data, async (user) => ({ program: await loyalty.saveProgram(input.data, user) })));
 }
 
 export async function setLoyaltyGroupAction(raw: unknown): Promise<Outcome<object>> {
     const input = groupInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.customers.manage", async (user) => (await loyalty.setLoyaltyGroup(input.data, user), {}));
+    return outcome("hospitality.customers.manage", scoped(input.data, async (user) => (await loyalty.setLoyaltyGroup(input.data, user), {})));
 }

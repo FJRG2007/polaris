@@ -34,7 +34,7 @@ import {
 } from "../model/stations";
 import { noteFor, readNoteTarget } from "../model/check-note";
 import { prisma, type Prisma } from "@polaris/db";
-import { STANDING, type Actor } from "./audit";
+import { ownVenue, STANDING, type Actor } from "./audit";
 import { hospitalityT, type HospitalityTranslator } from "./i18n";
 import { readDiscount, readModifiers } from "./orders";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -707,6 +707,7 @@ async function orderForPrint(orderId: string, actor: Actor) {
     const found = await printableOrder(orderId);
     if (!found || (actor.device && actor.venueId !== found.order.venueId))
         throw new HospitalityRefusal("orders.gone");
+    ownVenue(actor, found.order.venueId);
     return found;
 }
 
@@ -975,6 +976,7 @@ export async function receiptLinkFor(orderId: string, actor: Actor): Promise<str
     });
     if (!row || (actor.device && actor.venueId !== row.venueId))
         throw new HospitalityRefusal("orders.gone");
+    ownVenue(actor, row.venueId);
     return receiptLink(orderId);
 }
 

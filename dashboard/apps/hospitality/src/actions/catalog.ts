@@ -16,6 +16,7 @@ import { ownVenue } from "../lib/audit";
 import { openVenueShelf, venueOnShelf } from "../lib/shelf";
 import { hospitalityT } from "../lib/i18n";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
+import { scoped } from "../lib/reach";
 import {
     availabilityInput,
     bulkEditInput,
@@ -54,7 +55,7 @@ export async function readMenuAction(raw: unknown): Promise<Outcome<{ menu: cata
 export async function saveVenueAction(raw: unknown): Promise<Outcome<{ id: string }>> {
     const input = venueInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.settings.write", async (user) => ({ id: await catalog.saveVenue(input.data, user) }));
+    return outcome("hospitality.settings.write", scoped(input.data, async (user) => ({ id: await catalog.saveVenue(input.data, user) }), { venueId: input.data.id }));
 }
 
 /** Another venue: a manager names it and picks its country; the rest is that country's preset. */
@@ -123,7 +124,7 @@ export async function setAvailabilityAction(raw: unknown): Promise<Outcome<objec
     if (!input.success) return invalid();
     const { productId, venueId, available } = input.data;
     const work = async (user: { id: string }) => (await catalog.setAvailability(productId, venueId, available, user.id), {});
-    return venueId ? outcome("hospitality.menu.availability", work, "menu") : outcome("hospitality.menu.write", work);
+    return venueId ? outcome("hospitality.menu.availability", scoped(input.data, work), "menu") : outcome("hospitality.menu.write", work);
 }
 
 export async function bulkPriceAction(raw: unknown): Promise<Outcome<{ changed: number }>> {
@@ -143,7 +144,7 @@ export async function applyBulkPriceAction(raw: unknown): Promise<Outcome<{ chan
 export async function bulkEditAction(raw: unknown): Promise<Outcome<{ changed: number; changeId: string }>> {
     const input = bulkEditInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.menu.write", (user) => bulk.applyBulkEdit(input.data, user));
+    return outcome("hospitality.menu.write", scoped(input.data, (user) => bulk.applyBulkEdit(input.data, user)));
 }
 
 export async function undoBulkEditAction(raw: unknown): Promise<Outcome<{ reverted: number }>> {
@@ -234,11 +235,11 @@ export async function setOptionSoldOutAction(raw: unknown): Promise<Outcome<obje
     const input = optionSoldOutInput.safeParse(raw);
     if (!input.success) return invalid();
     const { venueId, optionId, soldOut } = input.data;
-    return outcome("hospitality.menu.availability", async (user) => {
+    return outcome("hospitality.menu.availability", scoped(input.data, async (user) => {
         if (user.device) ownVenue(user, venueId);
         await catalog.setOptionSoldOut(venueId, optionId, soldOut, user.id);
         return {};
-    }, "menu");
+    }), "menu");
 }
 
 const mergeInput = z.object({ keepId: z.string().uuid(), dropId: z.string().uuid() });
@@ -264,13 +265,13 @@ const copyRow = z.object({
 export async function previewVenueCopyAction(raw: unknown): Promise<Outcome<{ rows: tools.VenueCopyRow[] }>> {
     const input = venuePair.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.menu.write", async () => ({ rows: await tools.previewVenueCopy(input.data.sourceId, input.data.targetId) }));
+    return outcome("hospitality.menu.write", scoped(input.data, async () => ({ rows: await tools.previewVenueCopy(input.data.sourceId, input.data.targetId) }), { venueId: [input.data.sourceId, input.data.targetId] }));
 }
 
 export async function applyVenueCopyAction(raw: unknown): Promise<Outcome<{ changed: number; changeId: string | null }>> {
     const input = venuePair.extend({ seen: z.array(copyRow).max(10_000) }).safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.menu.write", (user) => tools.applyVenueCopy(input.data.sourceId, input.data.targetId, input.data.seen, user));
+    return outcome("hospitality.menu.write", scoped(input.data, (user) => tools.applyVenueCopy(input.data.sourceId, input.data.targetId, input.data.seen, user), { venueId: [input.data.sourceId, input.data.targetId] }));
 }
 
 export async function undoVenueCopyAction(raw: unknown): Promise<Outcome<{ reverted: number }>> {

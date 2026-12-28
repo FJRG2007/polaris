@@ -18,7 +18,7 @@ import { changedPrice } from "../model/pricing";
 import { readLimits, type DiscountLimits } from "../model/discount-limits";
 import { readStaffMode, type StaffMode } from "../model/staff-mode";
 import { readCustomerScreen, type CustomerScreen } from "../model/customer-screen";
-import { audit, type Actor } from "./audit";
+import { audit, ownVenue, type Actor } from "./audit";
 import { mayAssign, openVenueShelf, stampOrg, venueShelfWhere, type VenueShelf } from "./shelf";
 import {
     effectiveRate,
@@ -300,7 +300,10 @@ const VENUE_SELECT = {
  * The venue a screen works on: the one asked for when it exists, else the
  * first. One indexed row, for screens that need the venue and not its menu.
  */
-export async function resolveVenue(venueId: string | null): Promise<VenueMoney | null> {
+export async function resolveVenue(venueId: string | null, actor?: Actor): Promise<VenueMoney | null> {
+    // Another organization's venue is neither answered when asked for nor picked by default.
+    if (actor) ownVenue(actor, venueId ?? (actor.device ? actor.venueId : null));
+    const barred = actor?.barred?.size ? { id: { notIn: [...actor.barred] } } : {};
     const select = {
         id: true,
         currency: true,
@@ -321,7 +324,7 @@ export async function resolveVenue(venueId: string | null): Promise<VenueMoney |
     const row =
         own ??
         (await prisma.hospitalityVenue.findFirst({
-            where: { archivedAt: null },
+            where: { archivedAt: null, ...barred },
             select,
             orderBy: [{ position: "asc" }, { createdAt: "asc" }]
         }));

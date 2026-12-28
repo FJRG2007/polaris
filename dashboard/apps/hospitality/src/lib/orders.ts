@@ -11,6 +11,7 @@
  * Server-only.
  */
 
+import { carryOver, subtotalOf } from "./carry-over";
 import { customRateBp } from "../model/custom-item";
 import { worksAt } from "../model/staff-venues";
 import { z } from "zod";
@@ -2158,6 +2159,34 @@ export async function moveOrder(
         await touchOrder(tx, orderId, actor, seen);
         if (target) {
             await touchOrder(tx, target.id, actor);
+            // What the joining check was given goes with it, before its lines do.
+            const given = await tx.hospitalityOrder.findUniqueOrThrow({
+                where: { id: orderId },
+                include: { lines: true }
+            });
+            await carryOver(
+                tx,
+                {
+                    discount: readDiscount(given.discount),
+                    subtotal: subtotalOf(given.lines),
+                    customerId: given.customerId,
+                    rewardKind: given.rewardKind ?? "",
+                    rewardUnits: given.rewardUnits,
+                    rewardLineId: given.rewardLineId,
+                    voucherId: given.voucherId,
+                    promoCode: given.promoCode ?? "",
+                    promoIds: given.promoIds ?? [],
+                    note: given.note ?? ""
+                },
+                target.id
+            );
+            if (given.voucherId) {
+                await tx.hospitalityGiftCardHold.deleteMany({ where: { orderId: target.id, cardId: given.voucherId } });
+                await tx.hospitalityGiftCardHold.updateMany({
+                    where: { orderId, cardId: given.voucherId },
+                    data: { orderId: target.id }
+                });
+            }
             await tx.hospitalityOrderLine.updateMany({
                 where: { orderId },
                 data: { orderId: target.id }
@@ -2180,7 +2209,7 @@ export async function moveOrder(
                 });
             await tx.hospitalityOrder.update({
                 where: { id: orderId },
-                data: { status: "void", closedAt: new Date() }
+                data: { status: "void", closedAt: new Date(), voucherId: null, rewardKind: "", rewardUnits: 0, rewardLineId: null }
             });
         } else {
             await tx.hospitalityOrder.update({
@@ -2253,6 +2282,20 @@ export async function splitOrder(input: SplitInput, actor: Actor): Promise<strin
         const paidLines = new Set(paid.flatMap((p) => p.lineIds));
         if (input.lines.some((l) => paidLines.has(l.lineId)))
             throw new HospitalityRefusal("orders.paidLine");
+        // A reward stays with its check: its free item moved away would cost no stamps,
+        // and points taken off a check left too small would be spent for nothing.
+        const rewarded = await tx.hospitalityOrder.findUniqueOrThrow({
+            where: { id: order.id },
+            include: { lines: true }
+        });
+        if (rewarded.rewardKind === "stamps" && input.lines.some((l) => l.lineId === rewarded.rewardLineId))
+            throw new HospitalityRefusal("orders.splitReward");
+        if (rewarded.rewardKind === "points") {
+            const moving = new Map(input.lines.map((l) => [l.lineId, l.quantity]));
+            const stays = rewarded.lines.map((l) => ({ ...l, quantity: l.quantity - Math.min(l.quantity, moving.get(l.id) ?? 0) }));
+            if (subtotalOf(stays) < (readDiscount(rewarded.discount)?.value ?? 0))
+                throw new HospitalityRefusal("orders.splitReward");
+        }
         if (existing) {
             await touchOrder(tx, existing.id, actor);
         } else {
