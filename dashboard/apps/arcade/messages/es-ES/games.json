@@ -220,6 +220,10 @@
         "addPlayer": "Sumar jugador",
         "playerName": "Nombre",
         "nameTaken": "Cada jugador necesita un nombre distinto.",
+        "mute": "Silenciar",
+        "unmute": "Activar sonido",
+        "volume": "Volumen {percent}%",
+        "matchTitle": "Sala {code}",
         "errors": {
             "invalid": "Eso no es válido.",
             "signin": "Inicia sesión para unirte a esta partida.",

@@ -491,3 +491,40 @@ describe("encrypted DNS", () => {
         expect(dns.readDnsSettings({ encryptedDns: true }).encryptedDns).toBe(true);
     });
 });
+
+describe("network rules", () => {
+    const group = (patch: Partial<dns.DnsClientGroup>) =>
+        dns.dnsClientGroupSchema.parse({ name: "g", clients: [], categories: [], ...patch });
+    const keys = (config: Record<string, unknown>) =>
+        Object.keys(blocking(config).clientGroupsBlock).filter((key) => key !== "default");
+
+    it("writes a network as its range", () => {
+        const config = render.blockyConfig(
+            settings({ clientGroups: [group({ networks: ["192.0.2.0/24"] })] })
+        );
+        expect(keys(config)).toEqual(["192.0.2.0/24"]);
+    });
+
+    it("leaves a device group's devices out of their network's range", () => {
+        const config = render.blockyConfig(
+            settings({
+                devices: [{ name: "kids-tablet", address: "192.0.2.3" }],
+                clientGroups: [
+                    group({ networks: ["192.0.2.0/29"] }),
+                    group({ clients: ["192.0.2.1", "kids-*"] })
+                ]
+            })
+        );
+        expect(keys(config)).toEqual([
+            "192.0.2.1",
+            "kids-*",
+            "192.0.2.0/32",
+            "192.0.2.2/32",
+            "192.0.2.4/30"
+        ]);
+    });
+
+    it("refuses a group for nothing", () => {
+        expect(() => group({})).toThrow();
+    });
+});

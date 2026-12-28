@@ -12,6 +12,7 @@
  * Server-only.
  */
 
+import { filterTarget } from "./ros-dns";
 import { z } from "zod";
 import type { Transport } from "./transport";
 import type { UnifiController } from "./unifi";
@@ -316,7 +317,13 @@ export async function applyToRouter(
               .then((module) => module.signInHost())
               .catch(() => null)
         : null;
+    // What the Filter screen forced stays handed out when a network is applied.
+    const filter =
+        !leaveNetworks && plan.networks.some((one) => one.dhcp)
+            ? filterTarget(await router.list("/ip/firewall/nat"))
+            : null;
     const context = {
+        filter,
         polarisAddress,
         hasLanList,
         controllerAddress,

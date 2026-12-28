@@ -7,6 +7,7 @@
 
 import type { ReactElement } from "react";
 import type { GameDefinition } from "../games/types";
+import { FOUR_COLORS, THREE_COLORS } from "./kit/palette";
 
 type PartyId = NonNullable<GameDefinition["party"]>;
 
@@ -85,7 +86,7 @@ function ThreeInARow() {
         const x = left + col * cell + cell / 2;
         const y = top + row * cell + cell / 2;
         return (
-            <g key={`x${col}${row}`} stroke="#f472b6" strokeWidth="5" strokeLinecap="round">
+            <g key={`x${col}${row}`} stroke={THREE_COLORS.seats[0]} strokeWidth="5" strokeLinecap="round">
                 <line x1={x - 9} y1={y - 9} x2={x + 9} y2={y + 9} />
                 <line x1={x + 9} y1={y - 9} x2={x - 9} y2={y + 9} />
             </g>
@@ -98,7 +99,7 @@ function ThreeInARow() {
             cy={top + row * cell + cell / 2}
             r="10"
             fill="none"
-            stroke="#5eead4"
+            stroke={THREE_COLORS.seats[1]}
             strokeWidth="5"
         />
     );
@@ -107,12 +108,12 @@ function ThreeInARow() {
             <defs>
                 <linearGradient id="three-bg" x1="0" y1="0" x2="1" y2="1">
                     <stop offset="0" stopColor="#0f172a" />
-                    <stop offset="1" stopColor="#134e4a" />
+                    <stop offset="1" stopColor={THREE_COLORS.board[1]} />
                 </linearGradient>
             </defs>
             <rect width="320" height="180" fill="url(#three-bg)" />
             <rect x={left - 10} y={top - 10} width={cell * 3 + 20} height={cell * 3 + 20} rx="14" fill="#ffffff" opacity="0.06" />
-            <g stroke="#e2e8f0" strokeWidth="3" strokeLinecap="round" opacity="0.8">
+            <g stroke={THREE_COLORS.grid} strokeWidth="3" strokeLinecap="round" opacity="0.8">
                 <line x1={left + cell} y1={top + 2} x2={left + cell} y2={top + cell * 3 - 2} />
                 <line x1={left + cell * 2} y1={top + 2} x2={left + cell * 2} y2={top + cell * 3 - 2} />
                 <line x1={left + 2} y1={top + cell} x2={left + cell * 3 - 2} y2={top + cell} />
@@ -129,15 +130,15 @@ function ThreeInARow() {
                 y1={top + 8}
                 x2={left + cell * 3 - 8}
                 y2={top + cell * 3 - 8}
-                stroke="#fde047"
+                stroke={THREE_COLORS.line}
                 strokeWidth="5"
                 strokeLinecap="round"
                 opacity="0.9"
             />
-            <g fill="#f472b6" opacity="0.35">
+            <g fill={THREE_COLORS.seats[0]} opacity="0.35">
                 <circle cx="40" cy="40" r="16" />
             </g>
-            <g fill="none" stroke="#5eead4" strokeWidth="4" opacity="0.35">
+            <g fill="none" stroke={THREE_COLORS.seats[1]} strokeWidth="4" opacity="0.35">
                 <circle cx="282" cy="138" r="16" />
             </g>
         </Frame>
@@ -157,7 +158,7 @@ function FourInARow() {
         "..ryr..",
         ".ryyrr."
     ];
-    const color = (cellChar: string) => (cellChar === "r" ? "#ef4444" : cellChar === "y" ? "#facc15" : "#0b1533");
+    const color = (cellChar: string) => (cellChar === "r" ? FOUR_COLORS.seats[0] : cellChar === "y" ? FOUR_COLORS.seats[1] : FOUR_COLORS.hole);
     return (
         <Frame>
             <defs>
@@ -166,8 +167,8 @@ function FourInARow() {
                     <stop offset="1" stopColor="#0f172a" />
                 </linearGradient>
                 <linearGradient id="four-board" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0" stopColor="#2563eb" />
-                    <stop offset="1" stopColor="#1d4ed8" />
+                    <stop offset="0" stopColor={FOUR_COLORS.board[0]} />
+                    <stop offset="1" stopColor={FOUR_COLORS.board[1]} />
                 </linearGradient>
             </defs>
             <rect width="320" height="180" fill="url(#four-bg)" />
@@ -177,8 +178,8 @@ function FourInARow() {
                     <circle key={`${row}-${col}`} cx={left + col * gap} cy={top + row * gap} r="9.5" fill={color(cellChar)} />
                 ))
             )}
-            <circle cx={left + 4 * gap} cy="15" r="9.5" fill="#ef4444" />
-            <rect x={left - 26} y={top + (rows - 1) * gap + 16} width={(cols - 1) * gap + 52} height="6" rx="3" fill="#1e3a8a" />
+            <circle cx={left + 4 * gap} cy="15" r="9.5" fill={FOUR_COLORS.seats[0]} />
+            <rect x={left - 26} y={top + (rows - 1) * gap + 16} width={(cols - 1) * gap + 52} height="6" rx="3" fill={FOUR_COLORS.foot} />
         </Frame>
     );
 }

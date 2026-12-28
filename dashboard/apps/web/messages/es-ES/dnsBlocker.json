@@ -339,6 +339,24 @@
         "noHours": "Sin horas propias. Se aplican los horarios de la red.",
         "ownHours": "Horarios propios: {count}"
     },
+    "networkRules": {
+        "title": "Reglas por red",
+        "intro": "Qué bloquea una red o Wi-Fi, y cuándo. Un grupo de dispositivos gana a su red.",
+        "add": "Crear regla",
+        "addTitle": "Nueva regla de red",
+        "editTitle": "Editar regla de red",
+        "namePlaceholder": "Invitados",
+        "empty": "Sin reglas. Todas las redes usan las listas de arriba.",
+        "hours": "Horarios de estas redes",
+        "remove": "Quitar regla",
+        "legged": "Polaris está en ella: consultas desde el router",
+        "unsent": "Aún sin usar el filtro: {names}"
+    },
+    "routerOnly": {
+        "body": "Todas las consultas llegan del router ({address}): las reglas por dispositivo o red no se aplican.",
+        "waiting": "Las consultas aún llegan del router ({address}). Los dispositivos cambian al reconectar.",
+        "fix": "Enviar dispositivos al filtro"
+    },
     "history": {
         "title": "Historial de un año",
         "days": "Días de consultas guardados",

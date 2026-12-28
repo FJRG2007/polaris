@@ -10,7 +10,9 @@
 import { z } from "zod";
 import { useArcadeT } from "./i18n";
 import { clearWindowControls } from "@polaris/ui";
+import { GameStage } from "./kit/stage";
 import { GameFrame } from "./game-frame";
+import { ACCENTS } from "./kit/palette";
 import { findGame } from "../games/registry";
 import { RemoteMatch } from "./party/remote-match";
 import { useEffect, useRef, useState } from "react";
@@ -50,14 +52,13 @@ export function TvGameScreen() {
     return (
         <div ref={root} className={clearWindowControls("fixed inset-0 overflow-hidden bg-background")}>
             {game?.party && match ? (
-                <div className="flex size-full flex-col overflow-y-auto overscroll-contain p-6">
-                    <div className="m-auto flex w-full min-w-0 max-w-5xl flex-col gap-4">
-                        <h1 className="truncate text-center text-2xl font-semibold">
-                            {t(`games.${game.id}.name` as never)}
-                        </h1>
-                        <RemoteMatch code={match.code} token={match.token} onTv />
-                    </div>
-                </div>
+                <GameStage
+                    title={t(`games.${game.id}.name` as never)}
+                    accent={ACCENTS[game.party]}
+                    mood="lobby"
+                >
+                    <RemoteMatch code={match.code} token={match.token} onTv />
+                </GameStage>
             ) : game && !game.party ? (
                 <GameFrame
                     game={game}
