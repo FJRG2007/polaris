@@ -9,6 +9,8 @@
  * Also the payment and discount dialogs the order panel opens.
  */
 
+import { missingForReceipt } from "../model/business-data";
+import { BusinessDataNotice } from "./business-data-notice";
 import { HINT, TOUCH, TOUCH_ROW, TOUCH_TALL } from "./touch";
 import { LinesSkeleton } from "./skeleton-shapes";
 import { useMoney } from "./menu-screen";
@@ -116,6 +118,8 @@ export function TillScreen({ manager, device = false }: { manager: boolean; devi
         currency: string;
         cashRoundingCents: number;
         country?: string;
+        businessName?: string;
+        taxId?: string;
         tenders?: Tender[];
         tipsEnabled?: boolean;
         tipPercents?: number[];
@@ -355,6 +359,7 @@ export function TillScreen({ manager, device = false }: { manager: boolean; devi
                         <PrintXButton venueId={venue.id} />
                     </div>
                 ) : null}
+                {missingForReceipt(venue).length > 0 ? <BusinessDataNotice manager={manager} /> : null}
                 <PaidChecks
                     venueId={venue.id}
                     money={money}
@@ -385,6 +390,8 @@ export function TillScreen({ manager, device = false }: { manager: boolean; devi
                     venueId={venue.id}
                     cashRounding={venue.cashRoundingCents}
                     country={venue.country ?? ""}
+                    business={venue}
+                    manager={manager}
                     tenders={venue.tenders ?? []}
                     tipPercents={offeredTips(venue)}
                     customerScreen={venue.customerScreen?.enabled !== false}
@@ -843,7 +850,34 @@ export function TaxRows({ totals, money }: { totals: OrderTotals; money: (c: num
     );
 }
 
-export function PayDialog(props: {
+/**
+ * Charging a check. A venue that may not issue a receipt yet
+ * (model/business-data) is told what is missing instead; an empty check still
+ * opens, since voiding it sells nothing.
+ */
+export function PayDialog(props: Parameters<typeof ChargeDialog>[0] & {
+    /** The venue's legal data, as the screen holds it. */
+    business?: { readonly businessName?: string; readonly taxId?: string } | null;
+}) {
+    const t = useHospitalityT();
+    const { business, ...rest } = props;
+    const blocked =
+        missingForReceipt({ country: props.country, businessName: business?.businessName, taxId: business?.taxId }).length > 0 &&
+        props.order.lines.some((l) => l.status !== "void");
+    if (!blocked) return <ChargeDialog {...rest} />;
+    return (
+        <Dialog open onOpenChange={(open) => !open && props.onClose()}>
+            <DialogContent className="flex flex-col gap-3 sm:max-w-md">
+                <DialogHeader>
+                    <DialogTitle>{t("businessData.dialogTitle")}</DialogTitle>
+                </DialogHeader>
+                <BusinessDataNotice manager={props.manager === true} />
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+function ChargeDialog(props: {
     order: OrderView;
     currency: string;
     venueId: string;

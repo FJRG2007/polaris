@@ -13,6 +13,7 @@
  * Server-only.
  */
 
+import { missingForReceipt } from "../model/business-data";
 import { hospitalityT } from "./i18n";
 import { stationLabels } from "../model/modifiers";
 import { worksAt } from "../model/staff-venues";
@@ -590,7 +591,10 @@ export async function pay(
             ticketPrefix: true,
             cashRoundingCents: true,
             freeAfterPaying: true,
-            tenders: true
+            tenders: true,
+            country: true,
+            businessName: true,
+            taxId: true
         }
     });
     // A venue tender must be this venue's and still offered; only cash and a tender that gives change are handed over for more.
@@ -615,6 +619,8 @@ export async function pay(
             return input.payments.filter((p) => !storedIds.has(p.id));
         };
         if (head.status === "paid" || (await unstored()).length === 0) return null;
+        // No sale closes without the issuer's data a receipt must carry (model/business-data).
+        if (missingForReceipt(venue ?? {}).length > 0) throw new HospitalityRefusal("till.businessData");
         // The lock: a second till paying the same table waits here and then sees this payment.
         try {
             await touchOrder(tx, input.orderId, actor);

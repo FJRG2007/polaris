@@ -590,7 +590,19 @@
         "due": "Amount due",
         "openPriceAsk": "Type the amount",
         "openPriceAmount": "Amount",
-        "openPriceChange": "Change the amount of {name}"
+        "openPriceChange": "Change the amount of {name}",
+        "custom": {
+            "button": "Other item",
+            "name": "Name",
+            "placeholder": "Other",
+            "tax": "Tax rate",
+            "route": "Prepared at",
+            "routes": {
+                "direct": "Not prepared",
+                "kitchen": "Kitchen",
+                "bar": "Bar"
+            }
+        }
     },
     "orders": {
         "tableGone": "That table is no longer on the floor.",
@@ -616,7 +628,8 @@
         "soldOutNamed": "{name} is sold out. Take it off and send again.",
         "unavailableNamed": "{name} is not sold here right now. Take it off and send again.",
         "pricesChange": "Prices differ at that table. Review the change and move again.",
-        "openPriceNeeded": "{name} needs an amount. Take it off and add it again."
+        "openPriceNeeded": "{name} needs an amount. Take it off and add it again.",
+        "customRate": "That tax rate is not one of this venue's. Choose it again."
     },
     "kitchen": {
         "station": "Station",
@@ -757,7 +770,8 @@
         "pastZEmpty": "No closed shifts yet.",
         "pastZOlder": "Show older",
         "pastZBy": "Closed {when} by {name}",
-        "voidedPayments": "{count, plural, one {# payment voided} other {# payments voided}}"
+        "voidedPayments": "{count, plural, one {# payment voided} other {# payments voided}}",
+        "businessData": "Add the venue's legal name and tax ID in Settings, Invoicing, to issue receipts."
     },
     "pay": {
         "title": "Pay {amount}",
@@ -4164,7 +4178,15 @@
             "tables": "Place tables",
             "printer": "Pick a till printer",
             "staff": "Add your staff",
-            "device": "Pair a device"
+            "device": "Pair a device",
+            "business": "Add business data"
         }
+    },
+    "businessData": {
+        "dialogTitle": "Cannot charge yet",
+        "title": "Business details are missing",
+        "body": "Spanish receipts need the legal name and tax ID of the business.",
+        "askManager": "Ask a manager to add the legal name and tax ID of the business.",
+        "open": "Add details"
     }
 }

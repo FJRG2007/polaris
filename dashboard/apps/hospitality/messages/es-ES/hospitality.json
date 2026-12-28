@@ -590,7 +590,19 @@
         "due": "Por cobrar",
         "openPriceAsk": "Escribe el importe",
         "openPriceAmount": "Importe",
-        "openPriceChange": "Cambiar el importe de {name}"
+        "openPriceChange": "Cambiar el importe de {name}",
+        "custom": {
+            "button": "Varios",
+            "name": "Nombre",
+            "placeholder": "Varios",
+            "tax": "Tipo de IVA",
+            "route": "Se prepara en",
+            "routes": {
+                "direct": "Sin preparar",
+                "kitchen": "Cocina",
+                "bar": "Barra"
+            }
+        }
     },
     "orders": {
         "tableGone": "Esa mesa ya no está en la sala.",
@@ -616,7 +628,8 @@
         "soldOutNamed": "{name} está agotado. Quítalo y envía de nuevo.",
         "unavailableNamed": "{name} no se vende aquí ahora. Quítalo y envía de nuevo.",
         "pricesChange": "En esa mesa los precios cambian. Revisa el cambio y vuelve a mover.",
-        "openPriceNeeded": "{name} necesita un importe. Quítalo y añádelo de nuevo."
+        "openPriceNeeded": "{name} necesita un importe. Quítalo y añádelo de nuevo.",
+        "customRate": "Ese tipo de IVA no es de este local. Elígelo otra vez."
     },
     "kitchen": {
         "station": "Partida",
@@ -757,7 +770,8 @@
         "pastZEmpty": "Aún no hay cierres.",
         "pastZOlder": "Ver previos",
         "pastZBy": "Cerrada {when} por {name}",
-        "voidedPayments": "{count, plural, one {# pago anulado} other {# pagos anulados}}"
+        "voidedPayments": "{count, plural, one {# pago anulado} other {# pagos anulados}}",
+        "businessData": "Añade la razón social y el NIF del local en Ajustes, Facturación, para emitir tiques."
     },
     "pay": {
         "title": "Cobrar {amount}",
@@ -4164,7 +4178,15 @@
             "tables": "Coloca mesas",
             "printer": "Elige impresora",
             "staff": "Añade personal",
-            "device": "Vincula un equipo"
+            "device": "Vincula un equipo",
+            "business": "Añade datos fiscales"
         }
+    },
+    "businessData": {
+        "dialogTitle": "Aún no se puede cobrar",
+        "title": "Faltan los datos fiscales",
+        "body": "Los tiques en España necesitan la razón social y el NIF del negocio.",
+        "askManager": "Pide a un encargado que añada la razón social y el NIF del negocio.",
+        "open": "Añadir datos"
     }
 }
