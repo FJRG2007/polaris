@@ -5,6 +5,10 @@
 import { useArcadeT } from "../i18n";
 import { Button, cn } from "@polaris/ui";
 import { useEffect, useState } from "react";
+import { playSound } from "../kit/audio";
+import { CountUp } from "../kit/count-up";
+import { Confetti } from "../kit/celebrate";
+import { Avatar } from "../kit/player-header";
 import type { MatchProps } from "./match-view";
 import { QuestionImage } from "./question-image";
 import { Check, Hexagon, Moon, Star, Zap } from "lucide-react";
@@ -17,8 +21,12 @@ export const ANSWER_STYLES = [
     { letter: "D", icon: Zap, tone: "bg-danger-solid text-danger-foreground" }
 ] as const;
 
-/** The seconds left, counted here from what the last view said was left. */
-function Countdown({ remainingMs }: { remainingMs: number }) {
+/** The last seconds tick. */
+const TICKING_FROM = 5;
+
+/** The seconds left, counted here from what the last view said was left, with a
+ *  bar that drains as they go. */
+function Countdown({ remainingMs, seconds }: { remainingMs: number; seconds: number }) {
     const t = useArcadeT();
     const [left, setLeft] = useState(Math.ceil(remainingMs / 1000));
     useEffect(() => {
@@ -28,39 +36,110 @@ function Countdown({ remainingMs }: { remainingMs: number }) {
         const timer = setInterval(show, 250);
         return () => clearInterval(timer);
     }, [remainingMs]);
+    const hurry = left <= TICKING_FROM;
+    useEffect(() => {
+        if (hurry && left > 0) playSound("tick");
+    }, [hurry, left]);
     return (
-        <p className="text-3xl font-bold tabular-nums" role="timer">
-            <span aria-hidden>{left}</span>
+        <div role="timer" className="flex w-full max-w-2xl shrink-0 items-center gap-3">
+            <div aria-hidden className="h-3 min-w-0 flex-1 overflow-hidden rounded-full bg-muted">
+                <div
+                    className={cn(
+                        "kit-meter h-full rounded-full transition-[width] duration-1000 ease-linear",
+                        hurry ? "bg-danger-solid" : "bg-primary"
+                    )}
+                    style={{ width: `${seconds ? Math.min(100, (left / seconds) * 100) : 0}%` }}
+                />
+            </div>
+            <span
+                key={left}
+                aria-hidden
+                className={cn(
+                    "w-12 text-center text-3xl font-bold tabular-nums",
+                    hurry && "kit-pop text-danger"
+                )}
+            >
+                {left}
+            </span>
             <span className="sr-only">{t("party.secondsLeft", { count: left })}</span>
-        </p>
+        </div>
+    );
+}
+
+/** The top three on their steps, the winner in the middle. */
+function Podium({ players }: { players: MatchProps["view"]["players"] }) {
+    const steps = [
+        { place: 2, height: "h-20", delay: "0.35s" },
+        { place: 1, height: "h-28", delay: "0.7s" },
+        { place: 3, height: "h-14", delay: "0s" }
+    ];
+    return (
+        <div aria-hidden className="flex w-full items-end justify-center gap-2">
+            {steps.map(({ place, height, delay }) => {
+                const player = players[place - 1];
+                if (!player) return null;
+                return (
+                    <div
+                        key={place}
+                        className="kit-rise flex min-w-0 flex-1 flex-col items-center gap-1"
+                        style={{ animationDelay: delay }}
+                    >
+                        <Avatar
+                            name={player.name}
+                            className={place === 1 ? "h-14 w-14 text-2xl" : "h-11 w-11"}
+                        />
+                        <span className="max-w-full truncate text-sm font-medium">
+                            {player.name}
+                        </span>
+                        <span
+                            className={cn(
+                                "flex w-full items-start justify-center rounded-t-lg pt-2 text-2xl font-black",
+                                height,
+                                place === 1 ? "bg-warning-solid text-warning-foreground" : "bg-muted"
+                            )}
+                        >
+                            {place}
+                        </span>
+                    </div>
+                );
+            })}
+        </div>
     );
 }
 
 function Standings({ view, final }: { view: MatchProps["view"]; final: boolean }) {
     const t = useArcadeT();
     const ranked = [...view.players].sort((a, b) => b.score - a.score);
-    const { place, playerId } = view.you;
+    const { place, playerId, gain } = view.you;
     const own = view.players.find((player) => player.id === playerId);
     return (
-        <div className="flex w-full max-w-md flex-col gap-2">
-            <h2 className="text-center text-lg font-semibold">
+        <div className="flex w-full max-w-md shrink-0 flex-col gap-2">
+            <h2 className="kit-slide text-center text-2xl font-bold">
                 {final ? t("party.finalResults") : t("party.leaderboard")}
             </h2>
+            {final && <Podium players={ranked} />}
             <ol className="flex flex-col gap-1">
                 {ranked.slice(0, final ? 10 : 5).map((player, index) => (
                     <li
                         key={player.id}
                         className={cn(
-                            "flex min-w-0 items-center gap-3 rounded-md border border-border px-3 py-2",
+                            "kit-rise flex min-w-0 items-center gap-3 rounded-md border border-border bg-background px-3 py-2",
                             index === 0 && final && "border-primary text-lg font-semibold",
                             player.id === playerId && "bg-muted"
                         )}
+                        style={{ animationDelay: `${index * 60}ms` }}
                     >
                         <span className="w-6 shrink-0 tabular-nums">{index + 1}</span>
+                        <Avatar name={player.name} className="h-7 w-7 text-xs" />
                         <span className="min-w-0 flex-1 truncate" title={player.name}>
                             {player.name}
                         </span>
-                        <span className="shrink-0 tabular-nums">{player.score}</span>
+                        <span className="shrink-0 tabular-nums">
+                            <CountUp
+                                value={player.score}
+                                from={player.id === playerId ? player.score - gain : 0}
+                            />
+                        </span>
                     </li>
                 ))}
             </ol>
@@ -72,7 +151,6 @@ function Standings({ view, final }: { view: MatchProps["view"]; final: boolean }
         </div>
     );
 }
-
 export function QuizView({ view, send }: MatchProps) {
     const t = useArcadeT();
     const { question, you } = view;
@@ -83,10 +161,11 @@ export function QuizView({ view, send }: MatchProps) {
     }, [view.phase]);
     if (view.phase === "over" || !question) {
         return (
-            <div className="flex flex-col items-center gap-4">
+            <div className="m-auto flex w-full flex-col items-center gap-4">
+                <Confetti />
                 <Standings view={view} final />
                 {you.host && (
-                    <Button onClick={() => send({ type: "rematch" })}>{t("party.again")}</Button>
+                    <Button size="lg" data-cursor onClick={() => send({ type: "rematch" })}>{t("party.again")}</Button>
                 )}
             </div>
         );
@@ -102,16 +181,23 @@ export function QuizView({ view, send }: MatchProps) {
         if (sent === false) setPicked((current) => (current === mine ? null : current));
     };
     return (
-        <div className="flex w-full min-w-0 flex-col items-center gap-4">
+        <div className="m-auto flex w-full min-w-0 max-w-5xl flex-col items-center gap-4">
             <p className="text-sm text-muted-foreground">
                 {t("party.questionOf", { number: question.index + 1, total: question.total })}
             </p>
-            <h2 className="max-w-full break-words text-center text-2xl font-semibold">
+            <h2
+                key={question.index}
+                className="kit-pop max-w-full break-words text-center text-2xl font-bold sm:text-4xl"
+            >
                 {question.text}
             </h2>
             {question.image && <QuestionImage key={question.image} src={question.image} />}
             {open && question.remainingMs !== null && (
-                <Countdown key={question.index} remainingMs={question.remainingMs} />
+                <Countdown
+                    key={question.index}
+                    remainingMs={question.remainingMs}
+                    seconds={question.seconds}
+                />
             )}
             <div className="grid w-full gap-3 sm:grid-cols-2">
                 {question.options.map((option, index) => {
@@ -119,17 +205,22 @@ export function QuizView({ view, send }: MatchProps) {
                     const right = question.correct?.includes(index);
                     return (
                         <button
-                            key={index}
+                            key={`${question.index}-${index}`}
                             type="button"
+                            data-quiet={canAnswer ? undefined : true}
+                            data-cursor={index === 0 || undefined}
                             aria-disabled={!canAnswer}
                             aria-pressed={choice === index}
                             onClick={() => canAnswer && void answer(index)}
                             className={cn(
-                                "flex min-h-20 min-w-0 items-center gap-3 rounded-lg border-4 border-transparent p-4 text-left focus-visible:border-foreground focus-visible:outline-none",
+                                "kit-rise flex min-h-24 min-w-0 items-center gap-3 rounded-xl border-4 border-transparent p-4 text-left shadow-md focus-visible:border-foreground focus-visible:outline-none",
                                 style.tone,
                                 choice === index && "border-foreground",
-                                question.correct && !right && "opacity-40"
+                                question.correct && !right && "!opacity-40",
+                                right && "kit-pop",
+                                question.correct && !right && choice === index && "kit-shake"
                             )}
+                            style={question.correct ? undefined : { animationDelay: `${index * 80}ms` }}
                         >
                             <style.icon className="h-7 w-7 shrink-0 fill-current" aria-hidden />
                             <span className="shrink-0 font-bold">{style.letter}</span>
@@ -152,7 +243,7 @@ export function QuizView({ view, send }: MatchProps) {
             <div aria-live="polite" className="text-center">
                 {open && choice !== null && <p>{t("party.answerSent")}</p>}
                 {!open && you.playerId !== null && !view.turns && (
-                    <p className="text-lg font-semibold">
+                    <p className="kit-pop text-2xl font-bold">
                         {choice === null
                             ? t("party.noAnswer")
                             : question.correct?.includes(choice)

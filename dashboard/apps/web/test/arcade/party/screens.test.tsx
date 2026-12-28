@@ -42,9 +42,7 @@ describe("playing on one device", () => {
     it("has the computer answer a move in three and four in a row", () => {
         for (const kind of ["three", "four"] as const) {
             render(<LocalMatch kind={kind} names={["Ana", "Box"]} level="easy" />);
-            const taken = () =>
-                screen.getAllByRole("button").filter((button) => button.querySelector("svg, span"))
-                    .length;
+            const taken = () => document.querySelectorAll("[data-piece]").length;
             fireEvent.click(screen.getAllByRole("button")[0]!);
             expect(taken()).toBe(1);
             wait(1_000);
