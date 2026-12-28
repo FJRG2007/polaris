@@ -43,6 +43,7 @@ public class InputKeyService extends AccessibilityService {
     protected void onServiceConnected() {
         super.onServiceConnected();
         running = this;
+        ShowInbox.ensure(this);
         // From config.xml or a theme's config.json; theme.sh rebinds this service after a push.
         config = Config.load(this);
         // restore_key_services: note that this helper runs, so Home can put it back after a force stop.

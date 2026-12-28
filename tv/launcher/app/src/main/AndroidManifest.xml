@@ -25,6 +25,11 @@
          the system confirm when this app updates itself; see SelfUpdateRun for when it does. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <!-- Show on TV (ShowInbox): wake the screen for what was sent, and where Android will not let the launcher
+         open it, a full-screen notification instead. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <!-- YaOS (Yandex TV OS): HDMI, AV and the tuner all play in com.yandex.tv.live, whose activities require
          this permission (protection level normal, so it is granted at install). Ignored on other TVs. -->
     <uses-permission android:name="yandex.tv.permission.ACCESS_TV_SOURCE" />
@@ -170,6 +175,8 @@
         <activity
             android:name=".ShowActivity"
             android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="app.polaris.tv.show"
             android:excludeFromRecents="true"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|navigation"
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />

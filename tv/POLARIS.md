@@ -42,10 +42,19 @@ that cannot take it.
   works them with the remote, through the same Places tools and permission checks as everything else. It
   locks but never unlocks or opens a door. The top bar's House pill and Quick settings offer it only while
   there is something to show, and never to a kids profile.
-- **Show on TV.** While Home is in front, `ShowInbox` holds one request open at `/api/tv/inbox`. What the linked
+- **Show on TV.** `ShowInbox` holds one request open at `/api/tv/inbox`, whatever is in front and with the screen
+  off: one listener per process, kept up by whatever already runs this launcher (Home, `GuardRevival`,
+  `HomeKeyService`, `InputKeyService`), with no service of its own. Failures back off from 15 s to 5 min, cut short
+  when the screen comes on. What arrives wakes the screen, ends a screensaver and opens by itself where Android
+  allows it (before Android 10, Home in front, this launcher as the TV's Home, or one of its accessibility helpers
+  bound); anywhere else it is a full-screen notification, which most TVs do not draw. A TV that suspends its
+  processor in standby hears nothing until it wakes. What the linked
   account sends (a file, their screen) opens in `ShowActivity`, a WebView of `/tv-show` on the same instance. The
   page holds a two-minute, single-use ticket from the address fragment, exchanged for a cookie that reads that one
   show; the TV's key never reaches it. Back ends the show. Launchers before versionCode 23 are not offered.
+- **LAN address.** The `/api/tv/state` poll carries `lan`, the TV's own private IPv4 addresses (up to four, no
+  VPN or tunnel; `LanAddresses`), so Places can tell which television it is when the TV calls in from the router's
+  public address.
 - **Now playing.** With notification access (the one `GuardRevival` holds), `NowPlayingRun` reads the TV's media
   sessions and tells `/api/tv/playing` what plays, on change only; while something does, one request is held open
   for play, pause, seek and stop. Places shows it on that TV's panel to whoever may operate the TV, matched by the
