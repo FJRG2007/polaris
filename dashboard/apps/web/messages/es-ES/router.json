@@ -2271,6 +2271,7 @@
         "title": "Líneas de internet",
         "description": "Cuándo cayó cada línea de tus routers, aunque otra te mantuviera conectado.",
         "loadFailed": "No se pudo cargar el historial de líneas.",
+        "stale": "No se pudo actualizar. Puede estar desfasado.",
         "emptyTitle": "Sin líneas vigiladas",
         "emptyBody": "Añade un router en Equipos de red. Sus líneas aparecen en unos minutos.",
         "openEquipment": "Equipos de red",

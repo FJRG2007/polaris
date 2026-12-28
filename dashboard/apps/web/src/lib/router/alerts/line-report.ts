@@ -66,8 +66,9 @@ export async function lineHistoryReport(now = Date.now()): Promise<RouterLineHis
                 const starts = outages.map((one) => one.from);
                 if (watch?.first !== undefined) starts.push(watch.first);
                 const watchedFrom = starts.length > 0 ? Math.min(...starts) : null;
+                // A router gone quiet says nothing about its lines: no figure is made up.
                 const share = (days: number) =>
-                    uptimeShare(outages, watchedFrom, days * DAY_MS, now);
+                    answering ? uptimeShare(outages, watchedFrom, days * DAY_MS, now) : null;
                 return {
                     port,
                     name: planned.get(port) ?? port,

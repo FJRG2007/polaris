@@ -60,6 +60,32 @@ describe("line checks", () => {
         expect(status.wans).toEqual([]);
     });
 
+    it("keeps a fixed line whose only default route is Polaris's", () => {
+        const status = readStatus({
+            resource: {},
+            interfaces: [],
+            addresses: [],
+            routes: [
+                {
+                    comment: "polaris:wan:a:probe",
+                    gateway: "192.0.2.1%ether1",
+                    "dst-address": "208.67.222.222/32"
+                },
+                {
+                    comment: "polaris:wan:a:default",
+                    gateway: "208.67.222.222",
+                    "dst-address": "0.0.0.0/0",
+                    active: "true"
+                }
+            ],
+            dhcpClients: [],
+            listMembers: []
+        });
+        expect(status.wans).toMatchObject([
+            { interface: "ether1", status: "static", gateway: "192.0.2.1", active: true }
+        ]);
+    });
+
     it("goes back only once the line has stayed up", () => {
         const script = upScript(PLAN, PLAN.lines[0]!);
         expect(script).toContain(":delay 15s;:if ([:len");

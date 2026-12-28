@@ -2271,6 +2271,7 @@
         "title": "Internet lines",
         "description": "When each line of your routers was down, even while another kept you online.",
         "loadFailed": "The line history could not be loaded.",
+        "stale": "This could not be refreshed. It may be out of date.",
         "emptyTitle": "No lines watched yet",
         "emptyBody": "Add a router under Network equipment. Its lines appear within a few minutes.",
         "openEquipment": "Network equipment",

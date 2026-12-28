@@ -372,6 +372,25 @@ export function readStatus(replies: RosStatusReplies): RosStatus {
                 (yes(route.inactive) || /unreachable/i.test(route["gateway-status"] ?? ""))
         });
     }
+    // A fixed line whose only default route is Polaris's is told by its probe route.
+    for (const probe of replies.routes) {
+        const id = /^polaris:wan:([a-z0-9]+):probe$/.exec(probe.comment ?? "")?.[1];
+        const { address: gateway, port } = lineOf(probe);
+        // A PPPoE session's probe names no port, and a DHCP line is listed already.
+        if (!id || !port || wans.some((one) => one.interface === port)) continue;
+        wans.push({
+            interface: port,
+            status: "static",
+            address: null,
+            gateway: gateway || null,
+            active: defaults.some(
+                (route) => route.comment === `polaris:wan:${id}:default` && yes(route.active)
+            ),
+            unreachable:
+                !yes(probe.disabled) &&
+                (yes(probe.inactive) || /unreachable/i.test(probe["gateway-status"] ?? ""))
+        });
+    }
     return {
         board: resource["board-name"] ?? "",
         version: resource.version ?? "",

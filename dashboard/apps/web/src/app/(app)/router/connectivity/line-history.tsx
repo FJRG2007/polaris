@@ -22,7 +22,7 @@ const TONES = { up: "success", down: "danger", unknown: "neutral" } as const;
 
 export function LineHistorySection() {
     const t = useTranslations("router");
-    const { data, error } = useLiveResource<RouterLineHistory[]>({
+    const { data, error, stale } = useLiveResource<RouterLineHistory[]>({
         url: "/api/router/connectivity/lines",
         cacheKey: "router.connectivity.lines",
         intervalMs: POLL_MS,
@@ -37,6 +37,11 @@ export function LineHistorySection() {
                 </h2>
                 <p className="text-sm text-muted-foreground">{t("lineHistory.description")}</p>
             </div>
+            {data && (stale || error) ? (
+                <p role="status" className="text-sm text-warning">
+                    {t("lineHistory.stale")}
+                </p>
+            ) : null}
             {error && !data ? (
                 <p role="alert" className="text-sm text-danger">
                     {t("lineHistory.loadFailed")}

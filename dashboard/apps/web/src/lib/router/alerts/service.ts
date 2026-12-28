@@ -311,7 +311,10 @@ export async function watchRouters(now = Date.now()): Promise<number> {
     for (const [key, address] of seen.addresses)
         if (next[key]) next[key] = { ...next[key], address };
     await setSetting(WATCH_KEY, JSON.stringify(next));
-    await recordLineOutages(next, [...names.keys()], now);
+    // A history that cannot be written never keeps the alerts from going out.
+    await recordLineOutages(next, [...names.keys()], now).catch((error: unknown) =>
+        console.error("polaris: the line history could not be written:", error)
+    );
     const boots = rules.restarts(await readBoots(), seen.uptimes, now);
     await setSetting(BOOT_KEY, JSON.stringify(boots.next));
     const notices = [

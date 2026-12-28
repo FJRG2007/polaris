@@ -7,7 +7,7 @@
 
 import { prisma } from "@polaris/db";
 import { outageWrites } from "./line-history";
-import { getSettings, setSetting } from "@/lib/setting-store";
+import { forgetSettingReads, getSettings } from "@/lib/setting-store";
 import { outagesKey, parseOutages, type Outage, type Watches } from "./rules";
 
 export const LINE_RETENTION_DAYS = 400;
@@ -30,8 +30,12 @@ async function importKept(routerIds: readonly string[]): Promise<void> {
             startedAt: new Date(one.from),
             endedAt: one.to === null ? null : new Date(one.to)
         }));
-        if (rows.length > 0) await prisma.routerLineOutage.createMany({ data: rows });
-        await setSetting(outagesKey(routerId), null);
+        // Together, so a failed pass never imports the same outages twice.
+        await prisma.$transaction([
+            prisma.routerLineOutage.createMany({ data: rows }),
+            prisma.setting.deleteMany({ where: { key: outagesKey(routerId) } })
+        ]);
+        forgetSettingReads();
     }
 }
 
@@ -101,9 +105,12 @@ export async function historyOutages(
             routerId: { in: [...routerIds] },
             OR: [{ endedAt: null }, { endedAt: { gte: new Date(now - HISTORY_DAYS * DAY_MS) } }]
         },
-        orderBy: { startedAt: "desc" },
+        // Open ones first: the cap never hides a line that is down now.
+        orderBy: [{ endedAt: { sort: "desc", nulls: "first" } }, { startedAt: "desc" }],
         take: MAX_ROWS,
         select: { routerId: true, line: true, startedAt: true, endedAt: true }
     });
-    return rows.map((row) => ({ ...outageOf(row), routerId: row.routerId }));
+    return rows
+        .map((row) => ({ ...outageOf(row), routerId: row.routerId }))
+        .sort((a, b) => b.from - a.from);
 }
