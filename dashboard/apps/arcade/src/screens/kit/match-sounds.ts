@@ -8,15 +8,14 @@ import type { MatchView } from "../../lib/party/engine";
 
 const taken = (view: MatchView) => view.board.filter((cell) => cell !== null).length;
 
-function shot(prev: MatchView, next: MatchView): Sfx | null {
-    for (const [seat, side] of (next.sides ?? []).entries()) {
-        const before = prev.sides?.[seat];
-        if (!before || side.shots.length <= before.shots.length) continue;
-        if (side.sunk.length > before.sunk.length) return "sink";
-        const fired = new Set(before.shots.map((each) => each.cell));
-        return side.shots.some((each) => each.hit && !fired.has(each.cell)) ? "hit" : "miss";
-    }
-    return null;
+/** The weapon, then what it did. */
+function strike(prev: MatchView, next: MatchView): Sfx[] {
+    const made = next.strike;
+    if (!made || made.seq === prev.strike?.seq) return [];
+    if (made.weapon === "sonar") return ["sonar"];
+    const outcome: Sfx = made.sank ? "sink" : made.hit ? "hit" : "miss";
+    if (made.weapon === "shot") return [outcome];
+    return [made.weapon === "torpedo" ? "torpedo" : "bomb", outcome];
 }
 
 /** How a finished game sounds to this viewer. A screen shared by the players,
@@ -31,8 +30,7 @@ export function soundsFor(prev: MatchView, next: MatchView, shared = false): Sfx
     const sounds: Sfx[] = [];
     if (next.playerCount > prev.playerCount) sounds.push("join");
     if (taken(next) > taken(prev)) sounds.push(next.kind === "four" ? "drop" : "place");
-    const fired = shot(prev, next);
-    if (fired) sounds.push(fired);
+    sounds.push(...strike(prev, next));
     if (next.sides?.some((side, seat) => side.ready && !prev.sides?.[seat]?.ready))
         sounds.push("place");
     if (next.phase === "over") {

@@ -8,10 +8,15 @@ import type { Failure } from "./api";
 import { Button, Skeleton } from "@polaris/ui";
 import { MatchBoard } from "./match-view";
 import { followMatch } from "./match-stream";
+import { Bubbles, ChatDock } from "./chat";
+import type { ChatMessage } from "../../lib/party/match-store";
 import { useMatchSounds } from "../kit/match-sounds";
 import { useEffect, useState } from "react";
 import type { Action } from "../../lib/party/schema";
 import type { MatchView } from "../../lib/party/engine";
+
+const CHAT_SHOWN = 30;
+const BUBBLES_SHOWN = 8;
 
 type Link = "live" | "reconnecting" | "closed";
 
@@ -31,6 +36,9 @@ export function RemoteMatch({
     const [view, setView] = useState<MatchView | null>(null);
     const [link, setLink] = useState<Link>("live");
     const [error, setError] = useState<Failure | null>(null);
+    const [lines, setLines] = useState<readonly ChatMessage[]>([]);
+    /** Sent just now, for the bubbles over a TV. */
+    const [fresh, setFresh] = useState<readonly ChatMessage[]>([]);
 
     useEffect(() => {
         return followMatch(
@@ -39,6 +47,12 @@ export function RemoteMatch({
                 view: (next) => {
                     setLink("live");
                     setView(next);
+                },
+                history: (messages) => setLines(messages),
+                chat: (message) => {
+                    if ("text" in message)
+                        setLines((seen) => [...seen, message].slice(-CHAT_SHOWN));
+                    setFresh((seen) => [...seen, message].slice(-BUBBLES_SHOWN));
                 },
                 lost: () => setLink("reconnecting"),
                 closed: () => {
@@ -50,6 +64,11 @@ export function RemoteMatch({
     }, [code, token, onClosed]);
 
     useMatchSounds(view);
+
+    const say = async (action: Extract<Action, { type: "chat" | "react" }>) => {
+        const answer = await call(`party/${code}/act`, "POST", { token, action });
+        return answer.ok ? null : answer.error;
+    };
 
     const send = async (action: Action) => {
         setError(null);
@@ -79,7 +98,20 @@ export function RemoteMatch({
                 {link === "reconnecting" && t("party.reconnecting")}
                 {error && t(`party.errors.${error}`)}
             </div>
-            <MatchBoard view={view} send={send} code={code} onTv={onTv} />
+            <div className="flex w-full min-w-0 flex-1 flex-col gap-3 xl:flex-row">
+                <div className="flex min-w-0 flex-1 flex-col gap-2">
+                    <MatchBoard view={view} send={send} code={code} onTv={onTv} />
+                </div>
+                {!onTv && view.kind !== "quiz" && (
+                    <ChatDock
+                        lines={lines}
+                        fresh={fresh}
+                        playerId={view.you.playerId}
+                        say={view.you.playerId ? say : null}
+                    />
+                )}
+            </div>
+            <Bubbles messages={fresh} texts={onTv} />
         </div>
     );
 }

@@ -12,7 +12,8 @@ import * as engine from "./engine";
 import type { Level } from "./ai";
 import { THINK_MS, computerAction } from "./computer";
 import { randomBytes, randomInt } from "node:crypto";
-import { CODE_ALPHABET, CODE_LENGTH, type Action, type PartyKind, type Quiz } from "./schema";
+import { CODE_ALPHABET, CODE_LENGTH } from "./schema";
+import type { Action, PartyKind, Quiz, Reaction } from "./schema";
 
 /** How long a match nobody does anything in is kept. */
 export const IDLE_MS = 2 * 60 * 60_000;
@@ -26,13 +27,31 @@ export const ABANDONED_MS = 5 * 60_000;
 const ACTIONS_PER_SECOND = 10;
 /** Streams one seat may hold: a duplicated tab shares its token. */
 const STREAMS_PER_SEAT = 4;
+/** Chat lines and reactions one seat may send, and a whole match may pass on,
+ *  in ten seconds. */
+const TALK_WINDOW_MS = 10_000;
+const TEXTS_PER_SEAT = 5;
+const REACTIONS_PER_SEAT = 8;
+const TALK_PER_MATCH = 40;
+/** The lines a screen that opens late is shown. */
+export const CHAT_HISTORY = 30;
 /** Changes closer together than this reach the screens as one. */
 const BROADCAST_MS = 60;
 /** The same while only the count of players or answers moves, which in a full
  *  room is many times a second. */
 const QUIET_BROADCAST_MS = 400;
 
-export type PartyEvent = { type: "view"; view: engine.MatchView } | { type: "closed" };
+export type ChatMessage = {
+    readonly id: number;
+    readonly playerId: string;
+    readonly name: string;
+} & ({ readonly text: string } | { readonly reaction: Reaction });
+
+export type PartyEvent =
+    | { type: "view"; view: engine.MatchView }
+    | { type: "chat"; message: ChatMessage }
+    | { type: "history"; messages: readonly ChatMessage[] }
+    | { type: "closed" };
 
 interface Listener {
     readonly token: string;
@@ -53,6 +72,10 @@ interface Entry {
     readonly players: Map<string, string>;
     readonly listeners: Set<Listener>;
     readonly recent: Map<string, number[]>;
+    /** When each seat last wrote and reacted, and the whole match did. */
+    readonly talk: Map<string, number[]>;
+    readonly messages: ChatMessage[];
+    said: number;
     clock: ReturnType<typeof setTimeout> | null;
     /** The seats the computer plays, and how well. */
     readonly computers: Map<string, Level>;
@@ -114,8 +137,9 @@ function broadcast(entry: Entry, wait = BROADCAST_MS) {
 function wind(entry: Entry) {
     if (entry.clock) clearTimeout(entry.clock);
     entry.clock = null;
-    const { deadline, phase } = entry.match;
-    if (phase !== "question" || deadline === null) return;
+    const { deadline } = entry.match;
+    // A quiz question's time, or a board game's clock
+    if (deadline === null) return;
     entry.clock = setTimeout(
         () => {
             const next = engine.tick(entry.match, Date.now());
@@ -253,6 +277,9 @@ export function openMatch(options: {
         players: new Map(),
         listeners: new Set(),
         recent: new Map(),
+        talk: new Map(),
+        messages: [],
+        said: 0,
         clock: null,
         computers: new Map(),
         thinking: null,
@@ -327,6 +354,7 @@ export function actInMatch(
     if (recent.length >= ACTIONS_PER_SECOND) return "limited";
     entry.recent.set(held, [...recent, now]);
     if (action.type === "computer") return seatComputer(entry, actor, action) ? "ok" : "refused";
+    if (action.type === "chat" || action.type === "react") return talk(entry, actor, action, now);
     const next = engine.act(entry.match, actor, action, now);
     if (!next) return "refused";
     update(entry, next);
@@ -344,6 +372,42 @@ export function actInMatch(
             }
         }
     }
+    return "ok";
+}
+
+/** Passes a player's line or reaction to every screen of the match, under the
+ *  name they are seated by: nothing the sender writes names them. */
+function talk(
+    entry: Entry,
+    actor: engine.Actor,
+    action: Extract<Action, { type: "chat" | "react" }>,
+    now: number
+): "ok" | "refused" | "limited" {
+    const player = entry.match.players.find((each) => each.id === actor.playerId);
+    // None in a quiz, where one line would hand the whole room the answer
+    if (!player || entry.match.kind === "quiz") return "refused";
+    const within = (key: string) =>
+        (entry.talk.get(key) ?? []).filter((at) => now - at < TALK_WINDOW_MS);
+    const mine = `${action.type}:${player.id}`;
+    const sent = within(mine);
+    const all = within("all");
+    const most = action.type === "chat" ? TEXTS_PER_SEAT : REACTIONS_PER_SEAT;
+    if (sent.length >= most || all.length >= TALK_PER_MATCH) return "limited";
+    entry.talk.set(mine, [...sent, now]);
+    entry.talk.set("all", [...all, now]);
+    const message: ChatMessage = {
+        id: ++entry.said,
+        playerId: player.id,
+        name: player.name,
+        ...(action.type === "chat" ? { text: action.text } : { reaction: action.reaction })
+    };
+    // A reaction is of the moment: only written lines are kept
+    if ("text" in message) {
+        entry.messages.push(message);
+        if (entry.messages.length > CHAT_HISTORY) entry.messages.shift();
+    }
+    touch(entry);
+    for (const listener of entry.listeners) deliver(listener, { type: "chat", message });
     return "ok";
 }
 
@@ -388,6 +452,7 @@ export function watchMatch(
     const listener: Listener = { token: held, send, end };
     entry.listeners.add(listener);
     send({ type: "view", view: viewOf(entry, actor, held) });
+    if (entry.messages.length) send({ type: "history", messages: [...entry.messages] });
     return () => void entry.listeners.delete(listener);
 }
 

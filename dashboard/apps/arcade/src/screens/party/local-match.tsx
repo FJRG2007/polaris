@@ -12,19 +12,15 @@ import * as ai from "../../lib/party/ai";
 import { MatchBoard } from "./match-view";
 import { useMatchSounds } from "../kit/match-sounds";
 import * as engine from "../../lib/party/engine";
-import { seaReport } from "../../lib/party/rules/sea";
 import { THINK_MS, computerAction } from "../../lib/party/computer";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Action, PartyKind, Quiz } from "../../lib/party/schema";
 
 /** What the last shot did, told while the device changes hands. */
 function lastShot(match: engine.Match): "hit" | "miss" | "sunk" | null {
-    const fleet = match.fleets[match.turn];
-    if (match.kind !== "sea" || match.phase !== "playing" || match.last === null || !fleet)
-        return null;
-    const report = seaReport(fleet, match.shots[match.turn === 0 ? 1 : 0]);
-    if (report.sunk.some((cells) => cells.includes(match.last!))) return "sunk";
-    return report.shots.find((shot) => shot.cell === match.last)?.hit ? "hit" : "miss";
+    const made = match.strike;
+    if (match.phase !== "playing" || !made || made.weapon === "sonar") return null;
+    return made.sank ? "sunk" : made.hit ? "hit" : "miss";
 }
 
 export interface LocalOptions {
@@ -115,8 +111,7 @@ export function LocalMatch(options: LocalOptions) {
 
     const actor = { host: true, playerId: player?.id ?? null };
     // Once a question closes the screen belongs to the whole room
-    const viewer =
-        match.kind === "quiz" && match.phase !== "question" ? null : actor.playerId;
+    const viewer = match.kind === "quiz" && match.phase !== "question" ? null : actor.playerId;
     const view = useMemo(
         () => engine.viewFor(match, { host: true, playerId: viewer }, Date.now()),
         [match, viewer]
@@ -127,7 +122,10 @@ export function LocalMatch(options: LocalOptions) {
     if (player && (quizTurn || (hidden && holder !== due))) {
         const shot = lastShot(match);
         return (
-            <div key={due} className="kit-rise m-auto flex flex-col items-center gap-4 py-8 text-center">
+            <div
+                key={due}
+                className="kit-rise m-auto flex flex-col items-center gap-4 py-8 text-center"
+            >
                 {shot && <p className="text-3xl font-bold capitalize">{t(`party.${shot}`)}</p>}
                 <p className="max-w-full break-words text-xl font-semibold" aria-live="polite">
                     {t("party.passTo", { name: player.name })}
