@@ -44,6 +44,7 @@ public class GuardRevival extends NotificationListenerService {
     private void ready() {
         GuardKeep.ensureHomeKey(this);
         NowPlayingRun.start(this);
+        ShowInbox.ensure(this);
     }
 
     @Override
