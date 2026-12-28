@@ -23,6 +23,10 @@ const matches = (row: Row, where: Record<string, unknown>) =>
             : row[key] === value
     );
 
+const rules = vi.hoisted(() => ({ verdict: "allow" as "allow" | "block" }));
+vi.mock("@/lib/router/portal/network-rules", () => ({
+    portalRules: async () => rules.verdict
+}));
 vi.mock("@polaris/db", () => ({
     prisma: {
         portalDeviceRequest: {
@@ -98,6 +102,15 @@ describe("letting a guest device on from another device", () => {
         const { code } = await make();
         expect(await approve(code)).toEqual({ ok: false, reason: "account" });
         expect(await approve(code)).toEqual({ ok: false, reason: "gone" });
+    });
+
+    it("refuses a device the account's network rules block, leaving the code unspent", async () => {
+        const { code } = await make();
+        rules.verdict = "block";
+        expect(await approve(code)).toEqual({ ok: false, reason: "rules" });
+        expect(world.admitted).toHaveLength(0);
+        rules.verdict = "allow";
+        expect(await approve(code)).toEqual({ ok: true, outcome: "connected" });
     });
 
     it("asks for the network's terms before granting", async () => {

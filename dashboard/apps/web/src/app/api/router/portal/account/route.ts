@@ -17,12 +17,18 @@ import QRCode from "qrcode";
 import { createHash, randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import { describeDevice } from "@polaris/core";
+import { clientIp } from "@/lib/request-context";
 import { guardedUser } from "@/lib/session";
-import { dashboardHosts } from "@/lib/domain-edge";
-import { rateLimit } from "@/lib/rate-limit-service";
+import {
+    afterIdentified,
+    allowed,
+    portalClient,
+    secureHost
+} from "@/lib/router/portal/request";
 import { askSignedInDevices } from "@/lib/device-approval";
 import { attemptLimits } from "@/lib/router/portal/vouchers";
 import { accountSubmitSchema } from "@/lib/router/portal/schema";
+import { PASSWORD_PAGE } from "@/lib/router/portal/hotspot";
 import { edgeSource } from "@/lib/router/equipment/inform/source";
 import { SIGN_IN_PATH } from "@/lib/router/portal/hotspot";
 import { collectDeviceApproval } from "@/lib/mobile/sign-in-approval";
@@ -53,7 +59,6 @@ import {
     renderConnectedPage,
     renderDevicePage,
     renderExpiredPage,
-    renderPasswordPage,
     renderReturnPage,
     renderSecondStepPage,
     renderSignInPage,
@@ -74,21 +79,12 @@ const HEADERS = {
     "referrer-policy": "same-origin"
 };
 
-/** How long a password stays good while its second step is answered. */
-const STEP_MS = 5 * 60_000;
 const APPROVAL_MS = 2 * 60_000;
 const WINDOW_MS = 10 * 60_000;
 
 const notFound = () =>
     new NextResponse(null, { status: 404, headers: { "cache-control": "no-store" } });
 const html = (body: string, status = 200) => new NextResponse(body, { status, headers: HEADERS });
-
-/** The dashboard's public hostname this arrived on over HTTPS, or null. */
-async function secureHost(headers: Headers): Promise<string | null> {
-    if (headers.get("x-forwarded-proto")?.split(",")[0]?.trim() !== "https") return null;
-    const host = (headers.get("host") ?? "").toLowerCase().replace(/:443$/, "");
-    return (await dashboardHosts()).includes(host) ? host : null;
-}
 
 interface Open {
     readonly ticket: PortalTicket;
@@ -110,13 +106,6 @@ const address = (query: Record<string, string>) => `${SIGN_IN_PATH}?${new URLSea
 const back = async (language: PortalLanguage, to: Promise<string>) =>
     html(renderReturnPage(language, await to));
 
-/** Every address and network this is counted against, over or not. */
-async function allowed(limits: { key: string; limit: number; windowMs: number }[]) {
-    for (const limit of limits)
-        if (!(await rateLimit(limit.key, limit.limit, limit.windowMs)).ok) return false;
-    return true;
-}
-
 const identifierOf = (ticket: PortalTicket, nonce: string) =>
     `portal:${ticket.r}:${ticket.n}:${ticket.mac}:${nonce}`;
 
@@ -133,15 +122,32 @@ async function stateFor<K extends PortalState["kind"]>(
     return state as Extract<PortalState, { kind: K }>;
 }
 
-const passwordPage = (open: Open, problem: PortalProblem, status = 200) =>
+/** The password screen is a page of its own: it runs the OPAQUE proof in the browser. */
+const passwordPage = (open: Open, problem: PortalProblem) =>
+    new NextResponse(null, {
+        status: 303,
+        headers: {
+            "cache-control": "no-store",
+            location: `${PASSWORD_PAGE}?${new URLSearchParams({ t: open.token, ...(problem ? { p: problem } : {}) })}`
+        }
+    });
+
+const secondStepPage = (
+    open: Open,
+    step: string,
+    second: { code: boolean; approval: boolean },
+    problem: PortalProblem = null,
+    status = 200
+) =>
     html(
-        renderPasswordPage({
+        renderSecondStepPage({
             language: open.language,
             name: open.view.name,
-            config: open.view.config,
             ticket: open.token,
-            problem,
-            codeUrl: address({ t: open.token })
+            step,
+            code: second.code,
+            approval: second.approval,
+            problem
         }),
         status
     );
@@ -170,11 +176,12 @@ async function newDeviceCode(open: Open, request: Request): Promise<Response> {
         { key: `portal:device:mac:${ticket.r}:${ticket.n}:${ticket.mac}`, limit: 10, windowMs: WINDOW_MS },
         { key: `portal:device:ip:${source ?? "unknown"}`, limit: 60, windowMs: WINDOW_MS }
     ]);
-    if (!fine) return passwordPage(open, "limited", 429);
+    if (!fine) return passwordPage(open, "limited");
     const agent = request.headers.get("user-agent");
     const made = await createDeviceRequest(ticket, {
         device: agent ? describeDevice(agent) : null,
-        ip: source
+        ip: (await clientIp()) ?? source,
+        userAgent: agent
     });
     const sealed = await sealPortalState(
         { kind: "device", r: ticket.r, n: ticket.n, mac: ticket.mac, ...made },
@@ -199,6 +206,8 @@ async function waitingOn(open: Open, sealed: string): Promise<Response> {
         if (state.state === "granted") return back(language, grantReturn(ticket, state.userId));
         return passwordPage(open, state.state === "denied" ? "denied" : "expired");
     }
+    const step = await stateFor(open, sealed, "step");
+    if (step) return secondStepPage(open, sealed, step);
     const approval = await stateFor(open, sealed, "approval");
     if (!approval) return expired();
     const collected = await collectDeviceApproval(
@@ -257,14 +266,10 @@ export async function GET(request: Request): Promise<Response> {
 function failed(open: Open, error: unknown): Response {
     if (error instanceof PortalRefusal) {
         if (error.code === "gone" || error.code === "mode") return notFound();
-        return passwordPage(
-            open,
-            error.code,
-            error.code === "router" ? 503 : error.code === "limited" ? 429 : 400
-        );
+        return passwordPage(open, error.code);
     }
     console.error("polaris: the portal sign-in page could not answer:", error);
-    return passwordPage(open, "router", 500);
+    return passwordPage(open, "router");
 }
 
 export async function POST(request: Request): Promise<Response> {
@@ -277,7 +282,7 @@ export async function POST(request: Request): Promise<Response> {
     const open = await opened(form.ticket ?? "", host, language);
     if (!open) return html(renderExpiredPage(language), 400);
     const parsed = accountSubmitSchema.safeParse(form);
-    if (!parsed.success) return passwordPage(open, "account", 400);
+    if (!parsed.success) return passwordPage(open, "account");
     try {
         return await submitted(open, request, parsed.data);
     } catch (error) {
@@ -293,7 +298,7 @@ async function submitted(
     const { ticket, view, token, language } = open;
     const source = edgeSource(request.headers) ?? "unknown";
     if (!(await allowed(attemptLimits("account", source, ticket))))
-        return passwordPage(open, "limited", 429);
+        return passwordPage(open, "limited");
     const terms = termsDigest(view.config.terms);
     const refusedTerms = (accept: string | undefined) => view.config.terms !== "" && accept !== "on";
 
@@ -315,57 +320,38 @@ async function submitted(
         return back(language, grantReturn(ticket, user.id));
     }
 
-    const bound = { r: ticket.r, n: ticket.n, mac: ticket.mac };
-
     if (input.action === "password") {
-        if (refusedTerms(input.accept)) return passwordPage(open, "terms", 400);
+        if (refusedTerms(input.accept)) return passwordPage(open, "terms");
         const named = createHash("sha256").update(input.identifier.toLowerCase()).digest("hex");
         if (!(await allowed([{ key: `portal:password:${named}`, limit: 8, windowMs: WINDOW_MS }])))
-            return passwordPage(open, "limited", 429);
-        const who = await identifyByPassword(input.identifier, input.password);
-        if (!who.ok) return passwordPage(open, "credentials", 400);
-        if (!who.second) return back(language, grantReturn(ticket, who.userId));
-        if (!who.second.code && !who.second.approval) return passwordPage(open, "useCode", 400);
-        const step = await sealPortalState(
-            { kind: "step", ...bound, user: who.userId, terms, code: who.second.code },
-            STEP_MS
+            return passwordPage(open, "limited");
+        const who = await identifyByPassword(
+            input.identifier,
+            input.password,
+            await portalClient(request.headers),
+            ticket.r
         );
-        return html(
-            renderSecondStepPage({
-                language,
-                name: view.name,
-                ticket: token,
-                step,
-                ...who.second,
-                problem: null
-            })
-        );
+        const next = await afterIdentified(ticket, terms, who);
+        if (next.kind === "refused") return passwordPage(open, next.problem);
+        if (next.kind === "grant") return back(language, Promise.resolve(next.url));
+        return secondStepPage(open, next.sealed, next.second);
     }
 
     const step = await stateFor(open, input.step, "step");
-    if (!step || step.terms !== terms) return passwordPage(open, "expired", 400);
+    if (!step || step.terms !== terms) return passwordPage(open, "expired");
 
     if (input.action === "code") {
         const again = (problem: PortalProblem, status: number) =>
-            html(
-                renderSecondStepPage({
-                    language,
-                    name: view.name,
-                    ticket: token,
-                    step: input.step,
-                    code: true,
-                    approval: true,
-                    problem
-                }),
-                status
-            );
-        if (!step.code) return passwordPage(open, "expired", 400);
+            secondStepPage(open, input.step, step, problem, status);
+        if (!step.code) return passwordPage(open, "expired");
         if (!(await allowed([{ key: `portal:code:${step.user}`, limit: 5, windowMs: WINDOW_MS }])))
             return again("limited", 429);
         if (!(await secondFactorMatches(step.user, input.code))) return again("badFactor", 400);
         return back(language, grantReturn(ticket, step.user));
     }
 
+    const bound = { r: ticket.r, n: ticket.n, mac: ticket.mac };
+    if (!step.approval) return passwordPage(open, "expired");
     // A key-only account is answered by a device signed in with a key, not the phone app.
     const purpose = (await needsKeyToApprove(step.user)) ? "portal-web" : "portal";
     const nonce = randomBytes(18).toString("base64url");
@@ -376,7 +362,7 @@ async function submitted(
         ip: source === "unknown" ? null : source,
         userAgent: request.headers.get("user-agent")
     });
-    if (!asked.ok) return passwordPage(open, "limited", 429);
+    if (!asked.ok) return passwordPage(open, "limited");
     const sealed = await sealPortalState(
         { kind: "approval", ...bound, id: asked.id, number: asked.matchNumber, nonce, purpose, terms },
         APPROVAL_MS

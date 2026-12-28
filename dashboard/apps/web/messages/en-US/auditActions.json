@@ -822,6 +822,7 @@
     "places.scene.enable": "Switched on an automation to use it as a scene",
     "places.scene.mark": "Made an automation a scene",
     "places.scene.publish": "Published an automation to use it as a scene",
+    "places.scene.tv": "Changed what a scene plays on a TV",
     "places.room.update": "Changed a room",
     "polar.access.update": "Changed who can use Polar",
     "polar.code.update": "Changed Polar's code access",

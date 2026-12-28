@@ -7,10 +7,10 @@
  * service automatically (on the next recreate).
  */
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { HardDrive, Plus, Server, Settings2, Trash2 } from "lucide-react";
-import { ProductMark, Button } from "@polaris/ui";
+import { ProductMark, Button, useOptimisticRemove } from "@polaris/ui";
 import { deleteVolumeAction, listVolumesAction } from "./actions";
 import { VolumeForm, type EditVolume } from "./volume-form";
 import { FileAccessPanel } from "./file-access-panel";
@@ -36,7 +36,6 @@ export function VolumesTab({ app }: { app: ProjectApp }) {
     const [showAdd, setShowAdd] = useState(false);
     const [editVolume, setEditVolume] = useState<EditVolume | null>(null);
     const [error, setError] = useState<string | null>(null);
-    const [pending, startTransition] = useTransition();
 
     function reload() {
         setItems(null);
@@ -44,19 +43,21 @@ export function VolumesTab({ app }: { app: ProjectApp }) {
     }
     useEffect(reload, [app.id]);
 
+    const removal = useOptimisticRemove(items ?? [], (volume) => volume.id);
+
     function remove(volume: Volume) {
-        startTransition(async () => {
-            const result = await deleteVolumeAction({ id: volume.id, applicationId: app.id });
-            if (result.error) setError(result.error);
-            else reload();
-        });
+        void removal.remove(
+            volume.id,
+            () => deleteVolumeAction({ id: volume.id, applicationId: app.id }),
+            { onRemoved: reload, onRefused: setError }
+        );
     }
 
     return (
         <div className="flex flex-col gap-4 py-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-sm font-medium">
-                    {t("volumes.count", { count: items ? items.length : 0 })}
+                    {t("volumes.count", { count: removal.items.length })}
                 </span>
                 {can("volumes.manage") && (
                     <Button
@@ -104,10 +105,10 @@ export function VolumesTab({ app }: { app: ProjectApp }) {
             {error && <p className="text-xs text-danger">{error}</p>}
 
             <div className="overflow-hidden rounded-md border border-border">
-                {items && items.length === 0 && (
+                {items && removal.items.length === 0 && (
                     <p className="p-3 text-xs text-muted-foreground">{t("volumes.empty")}</p>
                 )}
-                {items?.map((volume) => (
+                {removal.items.map((volume) => (
                     <div
                         key={volume.id}
                         className="flex items-center justify-between gap-3 border-b border-border px-3 py-2 last:border-0"
@@ -159,7 +160,6 @@ export function VolumesTab({ app }: { app: ProjectApp }) {
                                     variant="ghost"
                                     size="sm"
                                     onClick={() => remove(volume)}
-                                    disabled={pending}
                                     title={t("volumes.remove")}
                                     aria-label={t("volumes.removeNamed", { name: volume.name })}
                                 >

@@ -202,7 +202,7 @@ type GeoSoftened = Extract<ReturnType<typeof geoRefusalOutcome>, { action: "chal
  * core). Null when the verdict is not a location-only refusal, and for a refusal that
  * stands (a corroborated one on a new sign-in).
  */
-async function softenGeoRefusal(
+export async function softenGeoRefusal(
     decision: Awaited<ReturnType<typeof evaluateAccountRequest>>,
     who: { userId: string; existingSession: boolean; isAdmin: boolean; twoFactorEnabled: boolean }
 ): Promise<GeoSoftened | null> {

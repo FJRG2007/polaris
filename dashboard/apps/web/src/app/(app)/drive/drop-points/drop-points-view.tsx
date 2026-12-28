@@ -18,7 +18,17 @@ import type { NamespaceKey } from "@/lib/i18n/types";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { Badge, Button, Card, CardBody, Checkbox, Input, cn, useRowSelection } from "@polaris/ui";
+import {
+    Badge,
+    Button,
+    Card,
+    CardBody,
+    Checkbox,
+    Input,
+    cn,
+    useRowSelection,
+    useOptimisticRemove
+} from "@polaris/ui";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { Ban, Inbox, Lock, RotateCcw, Search, Trash2, X } from "lucide-react";
 import { DeleteDropPointDialog, type DropPointTarget } from "./delete-drop-point-dialog";
@@ -71,7 +81,9 @@ const targetOf = (row: DropPointRow): DropPointTarget => ({
 export function DropPointsView({ requests }: { requests: DropPointRow[] }) {
     const t = useTranslations("drivePoints");
     const format = useDisplayFormat();
-    const [rows, setRows] = useState(requests);
+    const [held, setRows] = useState(requests);
+    const removal = useOptimisticRemove(held, (row) => row.id);
+    const rows = removal.items;
     const [query, setQuery] = useState("");
     const [pending, startTransition] = useTransition();
     const [busy, setBusy] = useState<string | null>(null);
@@ -136,55 +148,57 @@ export function DropPointsView({ requests }: { requests: DropPointRow[] }) {
     function onDelete(deleteFolder: boolean) {
         const target = deleting;
         if (!target) return;
-        const many = Array.isArray(target) ? (target as readonly DropPointTarget[]) : null;
-        setBusy(many ? "bulk" : (target as DropPointTarget).id);
-        startTransition(async () => {
-            if (many) {
-                const result = await deleteFileRequestsAction(
-                    many.map((one) => one.id),
-                    deleteFolder
-                );
-                setBusy(null);
-                setDeleting(null);
-                setRows((prev) => prev.filter((row) => !result.deleted.includes(row.id)));
-                selection.forget(result.deleted);
-                const failures = result.failed.length;
-                if (result.error || failures > 0) {
-                    // What went is gone and what stayed is still listed and still
-                    // chosen, with the reasons in front of the user.
-                    await confirm({
-                        title: t("list.someNotDeleted", { count: failures || many.length }),
-                        description:
-                            result.error ??
-                            result.failed
-                                .map((one) => {
-                                    const name = many.find((row) => row.id === one.id)?.title ?? "";
-                                    return `${name}: ${one.error}`;
-                                })
-                                .join("\n"),
-                        alert: true
-                    });
+        const many = Array.isArray(target)
+            ? (target as readonly DropPointTarget[])
+            : [target as DropPointTarget];
+        const bulk = Array.isArray(target);
+        const ids = many.map((one) => one.id);
+        // The dialog closes and the rows leave now; whatever stays comes back.
+        setDeleting(null);
+        selection.forget(ids);
+        let kept: readonly string[] = ids;
+        let reason = "";
+        const refused = () =>
+            void confirm({
+                title: bulk
+                    ? t("list.someNotDeleted", { count: kept.length })
+                    : t("list.couldnTDeleteThisDrop"),
+                description: reason,
+                alert: true
+            });
+        void removal
+            .remove(
+                ids,
+                async () => {
+                    if (!bulk) return deleteFileRequestAction(ids[0]!, deleteFolder);
+                    const result = await deleteFileRequestsAction(ids, deleteFolder);
+                    kept = ids.filter((id) => !result.deleted.includes(id));
+                    reason =
+                        result.error ??
+                        result.failed
+                            .map((one) => {
+                                const name = many.find((row) => row.id === one.id)?.title ?? "";
+                                return `${name}: ${one.error}`;
+                            })
+                            .join("\n");
+                    return { kept };
+                },
+                {
+                    kept: (result) => (result as { kept?: readonly string[] }).kept ?? [],
+                    onRefused: (message) => {
+                        reason ||= message;
+                        refused();
+                    }
                 }
-                return;
-            }
-            const single = target as DropPointTarget;
-            const result = await deleteFileRequestAction(single.id, deleteFolder);
-            setBusy(null);
-            if (result.error) {
-                // Nothing was deleted: the drop point and its folder are both still
-                // there, so the row stays and the reason is put in front of the user.
-                setDeleting(null);
-                await confirm({
-                    title: t("list.couldnTDeleteThisDrop"),
-                    description: result.error,
-                    alert: true
-                });
-                return;
-            }
-            setRows((prev) => prev.filter((row) => row.id !== single.id));
-            selection.forget([single.id]);
-            setDeleting(null);
-        });
+            )
+            .then((went) => {
+                if (!went) return;
+                if (!bulk) kept = [];
+                setRows((prev) =>
+                    prev.filter((row) => !ids.includes(row.id) || kept.includes(row.id))
+                );
+                if (kept.length > 0) refused();
+            });
     }
 
     if (rows.length === 0) {

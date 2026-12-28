@@ -19,7 +19,17 @@ import { useDisplayFormat } from "@/components/display-format";
 import { optionLabel } from "./option-label";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { CalendarRange, Plus, Target, Trash2, Users } from "lucide-react";
-import { Button, Card, CardBody, EmptyState, Input, Select, cn, DateInput } from "@polaris/ui";
+import {
+    Button,
+    Card,
+    CardBody,
+    EmptyState,
+    Input,
+    Select,
+    cn,
+    DateInput,
+    useOptimisticRemove
+} from "@polaris/ui";
 import type { GoalView, SprintView } from "@/lib/tasks/planning-service";
 import { AccessDialog, type AccessTarget } from "./access-dialog";
 
@@ -44,6 +54,7 @@ export function SprintsView({
 }) {
     const format = useDisplayFormat();
     const t = useTranslations("tasks");
+    const removal = useOptimisticRemove(sprints, (sprint) => sprint.id);
     const tc = useTranslations("common");
     const [creating, setCreating] = useState(false);
     const [spaceId, setSpaceId] = useState(spaces[0]?.id ?? "");
@@ -160,7 +171,7 @@ export function SprintsView({
             )}
 
             <ul className="flex flex-col gap-3">
-                {sprints.map((sprint) => {
+                {removal.items.map((sprint) => {
                     const points = burndowns[sprint.id] ?? [];
                     const percent =
                         sprint.points > 0
@@ -260,17 +271,19 @@ export function SprintsView({
                                                     name: sprint.name
                                                 })}
                                                 title={t("sprints.delete")}
-                                                onClick={async () => {
-                                                    const result = await runAction(
+                                                onClick={() =>
+                                                    void removal.remove(
+                                                        sprint.id,
                                                         () =>
                                                             actions.deleteSprintAction(
                                                                 sprint.spaceId,
                                                                 sprint.id
                                                             ),
-                                                        setError
-                                                    );
-                                                    if (result?.error) setError(result.error);
-                                                }}
+                                                        {
+                                                            onRefused: setError
+                                                        }
+                                                    )
+                                                }
                                                 className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
                                             >
                                                 <Trash2 className="size-3.5" />
@@ -350,6 +363,11 @@ export function GoalsView({
 }) {
     const format = useDisplayFormat();
     const t = useTranslations("tasks");
+    const removal = useOptimisticRemove(goals, (goal) => goal.id);
+    const targetRemoval = useOptimisticRemove(
+        goals.flatMap((goal) => goal.targets),
+        (target) => target.id
+    );
     const tc = useTranslations("common");
     const [creating, setCreating] = useState(false);
     const [name, setName] = useState("");
@@ -440,7 +458,7 @@ export function GoalsView({
             )}
 
             <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                {goals.map((goal) => (
+                {removal.items.map((goal) => (
                     <li key={goal.id}>
                         <Card>
                             <CardBody className="flex flex-col gap-3 p-4">
@@ -475,13 +493,15 @@ export function GoalsView({
                                                 name: goal.name
                                             })}
                                             title={t("goals.delete")}
-                                            onClick={async () => {
-                                                const result = await runAction(
+                                            onClick={() =>
+                                                void removal.remove(
+                                                    goal.id,
                                                     () => actions.deleteGoalAction(goal.id),
-                                                    setError
-                                                );
-                                                if (result?.error) setError(result.error);
-                                            }}
+                                                    {
+                                                        onRefused: setError
+                                                    }
+                                                )
+                                            }
                                             className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
                                         >
                                             <Trash2 className="size-3.5" />
@@ -492,7 +512,7 @@ export function GoalsView({
                                 <ProgressBar percent={goal.percent} />
 
                                 <ul className="flex flex-col gap-2">
-                                    {goal.targets.map((target) => (
+                                    {targetRemoval.among(goal.targets).map((target) => (
                                         <li
                                             key={target.id}
                                             className="flex items-center gap-2 text-xs"
@@ -541,16 +561,18 @@ export function GoalsView({
                                                         name: target.name
                                                     })}
                                                     title={t("goals.removeTarget")}
-                                                    onClick={async () => {
-                                                        const result = await runAction(
+                                                    onClick={() =>
+                                                        void targetRemoval.remove(
+                                                            target.id,
                                                             () =>
                                                                 actions.deleteGoalTargetAction(
                                                                     target.id
                                                                 ),
-                                                            setError
-                                                        );
-                                                        if (result?.error) setError(result.error);
-                                                    }}
+                                                            {
+                                                                onRefused: setError
+                                                            }
+                                                        )
+                                                    }
                                                     className="tap-target rounded p-0.5 text-muted-foreground transition-colors hover:text-danger"
                                                 >
                                                     <Trash2 className="size-3" />

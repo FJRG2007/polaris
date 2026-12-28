@@ -22,7 +22,8 @@ import {
     CopyButton,
     Input,
     Switch,
-    Textarea
+    Textarea,
+    useOptimisticRemove
 } from "@polaris/ui";
 import {
     createFileAccessAccountAction,
@@ -45,7 +46,7 @@ export function FileAccessPanel({ applicationId }: { applicationId: string }) {
     const [form, setForm] = useState(EMPTY);
     const [error, setError] = useState<string | null>(null);
     const [removing, setRemoving] = useState<Account | null>(null);
-    const [removeError, setRemoveError] = useState<string | null>(null);
+    const removal = useOptimisticRemove(view?.accounts ?? [], (account) => account.id);
     const [pending, startTransition] = useTransition();
 
     function load() {
@@ -87,16 +88,12 @@ export function FileAccessPanel({ applicationId }: { applicationId: string }) {
     function remove() {
         if (!removing) return;
         const target = removing;
-        setRemoveError(null);
-        startTransition(async () => {
-            const result = await deleteFileAccessAccountAction(applicationId, target.id);
-            if (result.error) {
-                setRemoveError(result.error);
-                return;
-            }
-            setRemoving(null);
-            load();
-        });
+        setRemoving(null);
+        void removal.remove(
+            target.id,
+            () => deleteFileAccessAccountAction(applicationId, target.id),
+            { onRemoved: () => load() }
+        );
     }
 
     if (!can("files.read")) return null;
@@ -227,9 +224,9 @@ export function FileAccessPanel({ applicationId }: { applicationId: string }) {
                 </form>
             ) : null}
 
-            {view && view.accounts.length > 0 ? (
+            {view && removal.items.length > 0 ? (
                 <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
-                    {view.accounts.map((account) => (
+                    {removal.items.map((account) => (
                         <li
                             key={account.id}
                             className="flex min-w-0 items-center gap-2 px-3 py-2 text-sm"
@@ -270,7 +267,6 @@ export function FileAccessPanel({ applicationId }: { applicationId: string }) {
                                         name: account.username
                                     })}
                                     onClick={() => {
-                                        setRemoveError(null);
                                         setRemoving(account);
                                     }}
                                 >
@@ -294,7 +290,6 @@ export function FileAccessPanel({ applicationId }: { applicationId: string }) {
                         view && view.accounts.length === 1 ? t("fileAccess.lastStops") : undefined
                     }
                     onConfirm={remove}
-                    error={removeError}
                     pending={pending}
                 />
             ) : null}

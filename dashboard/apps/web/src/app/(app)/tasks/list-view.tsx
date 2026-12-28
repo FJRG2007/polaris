@@ -14,6 +14,7 @@
  * screen showing something that did not happen.
  */
 
+import { taskDepartures } from "./departures";
 import * as actions from "./actions";
 import * as core from "@polaris/core";
 import { FilterBar } from "./filter-bar";
@@ -55,7 +56,12 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import { toFacts, type SpaceContext, type TaskRow } from "@/lib/tasks/facts";
 import { searchItems, type SearchField } from "@polaris/core/search-text";
 import { settleTagIds, useTagCreation, withCreatedTags } from "./tag-creation";
-import { DialogTitle, DialogHeader, DialogDescription, DialogContent, Dialog,
+import {
+    DialogTitle,
+    DialogHeader,
+    DialogDescription,
+    DialogContent,
+    Dialog,
     Button,
     Checkbox,
     ConfirmDeleteDialog,
@@ -64,7 +70,8 @@ import { DialogTitle, DialogHeader, DialogDescription, DialogContent, Dialog,
     Select,
     cn,
     useShortcuts,
-    useToast
+    useToast,
+    useOptimisticRemove
 } from "@polaris/ui";
 import { readViewPreferences, viewScopeKey, writeViewPreferences } from "./view-preferences";
 import {
@@ -164,6 +171,8 @@ export function ListScreen({
     const toast = useToast();
     const format = useDisplayFormat();
     const t = useTranslations("tasksViews");
+    const leaving = taskDepartures.useLeaving();
+    const removal = useOptimisticRemove(tasks, (task) => task.id);
     const tt = useTranslations("tasks");
     const [, startRefresh] = useTransition();
 
@@ -282,11 +291,17 @@ export function ListScreen({
     const taskWrites = useTaskWrites(() => refresh());
     const rows = useMemo(
         () =>
-            withQueuedWrites(tasks, taskWrites.entries, context, lists, listId).map((task) => ({
+            withQueuedWrites(
+                removal.items.filter((task) => !leaving.has(task.id)),
+                taskWrites.entries,
+                context,
+                lists,
+                listId
+            ).map((task) => ({
                 ...task,
                 ...pending[task.id]
             })),
-        [tasks, taskWrites.entries, context, lists, listId, pending]
+        [removal.items, leaving, taskWrites.entries, context, lists, listId, pending]
     );
 
     /**
@@ -1080,127 +1095,119 @@ export function ListScreen({
 
     const viewControls = (
         <>
-                    {/* The design system's own segmented control, which brings the
+            {/* The design system's own segmented control, which brings the
                     arrow keys with it. Icons alone on a phone, each still named
                     by its title for a screen reader and on hover. */}
-                    <SegmentedControl
-                        size="sm"
-                        value={viewType}
-                        onValueChange={setViewType}
-                        aria-label={t("toolbar.view")}
-                        options={core.TASK_VIEW_TYPES.map((type) => {
-                            const Icon = VIEW_ICONS[type];
-                            const label = optionLabel(tt, "view", type);
-                            return {
-                                value: type,
-                                title: label,
-                                label: (
-                                    <span className="inline-flex items-center gap-1.5">
-                                        <Icon className="size-3.5" />
-                                        <span className="hidden sm:inline">{label}</span>
-                                    </span>
-                                )
-                            };
-                        })}
-                    />
+            <SegmentedControl
+                size="sm"
+                value={viewType}
+                onValueChange={setViewType}
+                aria-label={t("toolbar.view")}
+                options={core.TASK_VIEW_TYPES.map((type) => {
+                    const Icon = VIEW_ICONS[type];
+                    const label = optionLabel(tt, "view", type);
+                    return {
+                        value: type,
+                        title: label,
+                        label: (
+                            <span className="inline-flex items-center gap-1.5">
+                                <Icon className="size-3.5" />
+                                <span className="hidden sm:inline">{label}</span>
+                            </span>
+                        )
+                    };
+                })}
+            />
 
-                    {(viewType === "list" || viewType === "board") && (
-                        <Select
-                            value={groupBy}
-                            onValueChange={(value) => setGroupBy(value as core.TaskGroupField)}
-                            options={core.TASK_GROUP_FIELDS.map((field) => ({
-                                value: field,
-                                label: t("toolbar.group", {
-                                    label: optionLabel(tt, "group", field)
-                                })
-                            }))}
-                            aria-label={t("toolbar.groupBy")}
-                            className="h-8 w-44 text-xs"
-                        />
-                    )}
+            {(viewType === "list" || viewType === "board") && (
+                <Select
+                    value={groupBy}
+                    onValueChange={(value) => setGroupBy(value as core.TaskGroupField)}
+                    options={core.TASK_GROUP_FIELDS.map((field) => ({
+                        value: field,
+                        label: t("toolbar.group", {
+                            label: optionLabel(tt, "group", field)
+                        })
+                    }))}
+                    aria-label={t("toolbar.groupBy")}
+                    className="h-8 w-44 text-xs"
+                />
+            )}
 
-                    {(viewType === "list" || viewType === "board") && (
-                        <Select
-                            value={subtaskMode}
-                            onValueChange={(value) => {
-                                setSubtaskMode(value as core.TaskSubtaskMode);
-                                openParents.reset();
-                            }}
-                            options={core.TASK_SUBTASK_MODES.map((mode) => ({
-                                value: mode,
-                                label: t("toolbar.subtasks", { mode })
-                            }))}
-                            aria-label={t("toolbar.subtasksLabel")}
-                            className="h-8 w-48 text-xs"
-                        />
-                    )}
+            {(viewType === "list" || viewType === "board") && (
+                <Select
+                    value={subtaskMode}
+                    onValueChange={(value) => {
+                        setSubtaskMode(value as core.TaskSubtaskMode);
+                        openParents.reset();
+                    }}
+                    options={core.TASK_SUBTASK_MODES.map((mode) => ({
+                        value: mode,
+                        label: t("toolbar.subtasks", { mode })
+                    }))}
+                    aria-label={t("toolbar.subtasksLabel")}
+                    className="h-8 w-48 text-xs"
+                />
+            )}
 
-                    <Select
-                        value={sort.field}
-                        onValueChange={(field) =>
-                            setSort({ ...sort, field: field as core.TaskSortField })
-                        }
-                        options={core.TASK_SORT_FIELDS.map((field) => ({
-                            value: field,
-                            label: t("toolbar.sort", { label: optionLabel(tt, "sort", field) })
-                        }))}
-                        aria-label={t("toolbar.sortBy")}
-                        className="h-8 w-44 text-xs"
-                    />
-                    {/* The direction as the arrow it is, named by what it is now. */}
-                    <button
-                        type="button"
-                        onClick={() =>
-                            setSort({
-                                ...sort,
-                                direction: sort.direction === "asc" ? "desc" : "asc"
-                            })
-                        }
-                        aria-label={
-                            sort.direction === "asc"
-                                ? t("toolbar.ascending")
-                                : t("toolbar.descending")
-                        }
-                        title={
-                            sort.direction === "asc"
-                                ? t("toolbar.ascending")
-                                : t("toolbar.descending")
-                        }
-                        className="inline-flex size-8 items-center justify-center rounded-md border border-border text-muted-foreground transition-colors duration-fast hover:border-border-strong hover:bg-card-hover hover:text-foreground active:bg-muted"
-                    >
-                        {sort.direction === "asc" ? (
-                            <ArrowUpNarrowWide className="size-4" />
-                        ) : (
-                            <ArrowDownWideNarrow className="size-4" />
-                        )}
-                    </button>
+            <Select
+                value={sort.field}
+                onValueChange={(field) => setSort({ ...sort, field: field as core.TaskSortField })}
+                options={core.TASK_SORT_FIELDS.map((field) => ({
+                    value: field,
+                    label: t("toolbar.sort", { label: optionLabel(tt, "sort", field) })
+                }))}
+                aria-label={t("toolbar.sortBy")}
+                className="h-8 w-44 text-xs"
+            />
+            {/* The direction as the arrow it is, named by what it is now. */}
+            <button
+                type="button"
+                onClick={() =>
+                    setSort({
+                        ...sort,
+                        direction: sort.direction === "asc" ? "desc" : "asc"
+                    })
+                }
+                aria-label={
+                    sort.direction === "asc" ? t("toolbar.ascending") : t("toolbar.descending")
+                }
+                title={sort.direction === "asc" ? t("toolbar.ascending") : t("toolbar.descending")}
+                className="inline-flex size-8 items-center justify-center rounded-md border border-border text-muted-foreground transition-colors duration-fast hover:border-border-strong hover:bg-card-hover hover:text-foreground active:bg-muted"
+            >
+                {sort.direction === "asc" ? (
+                    <ArrowUpNarrowWide className="size-4" />
+                ) : (
+                    <ArrowDownWideNarrow className="size-4" />
+                )}
+            </button>
 
-                    {/* Not offered while grouping by status, where closed work is in
+            {/* Not offered while grouping by status, where closed work is in
                     a column of its own and the box would change nothing. A
                     control that does nothing is read as a broken one. */}
-                    {groupBy === "status" ? null : (
-                        <label className="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
-                            <Checkbox
-                                checked={showClosed}
-                                onChange={(event) => setShowClosed(event.target.checked)}
-                            />
-                            {t("toolbar.showClosed")}
-                        </label>
-                    )}
+            {groupBy === "status" ? null : (
+                <label className="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
+                    <Checkbox
+                        checked={showClosed}
+                        onChange={(event) => setShowClosed(event.target.checked)}
+                    />
+                    {t("toolbar.showClosed")}
+                </label>
+            )}
         </>
     );
     const filterControls = (
-                    <FilterBar
-                        filter={filter}
-                        onChange={setFilter}
-                        context={{
-                            statuses: context.statuses,
-                            tags: context.tags,
-                            people: context.people,
-                            fields: context.fields,
-                            lists
-                        }}
-                    />
+        <FilterBar
+            filter={filter}
+            onChange={setFilter}
+            context={{
+                statuses: context.statuses,
+                tags: context.tags,
+                people: context.people,
+                fields: context.fields,
+                lists
+            }}
+        />
     );
 
     return (
@@ -1300,7 +1307,9 @@ export function ListScreen({
                         <DialogContent className="flex max-w-sm flex-col gap-3">
                             <DialogHeader>
                                 <DialogTitle>{tt("phone.view")}</DialogTitle>
-                                <DialogDescription className="sr-only">{tt("phone.view")}</DialogDescription>
+                                <DialogDescription className="sr-only">
+                                    {tt("phone.view")}
+                                </DialogDescription>
                             </DialogHeader>
                             <div className="flex min-w-0 flex-wrap items-center gap-2">
                                 {viewControls}
@@ -1410,7 +1419,11 @@ export function ListScreen({
                     ) : (
                         <>
                             {viewType === "list" && (
-                                <ListView {...viewProps} groups={nested.groups} subtasks={subtaskView} />
+                                <ListView
+                                    {...viewProps}
+                                    groups={nested.groups}
+                                    subtasks={subtaskView}
+                                />
                             )}
                             {viewType === "table" && <TableView {...viewProps} />}
                         </>
@@ -1537,18 +1550,19 @@ export function ListScreen({
                     })}
                     description={t("bulk.deleteDescription")}
                     confirmLabel={t("bulk.deleteConfirm", { count: deleting.length })}
-                    onConfirm={async () => {
+                    onConfirm={() => {
                         const taskIds = deleting.map((task) => task.id);
                         if (taskIds.length === 0) return;
-                        const result = await runAction(
-                            () => actions.deleteTasksAction({ taskIds }),
-                            setError
-                        );
-                        if (result?.error) setError(result.error);
-                        else reportShortfall(result?.count, taskIds.length, "Deleted");
                         setDeleting([]);
                         clearSelection();
-                        refresh();
+                        void removal.remove(taskIds, () => actions.deleteTasksAction({ taskIds }), {
+                            onRefused: setError,
+                            onRemoved: (result) => {
+                                const count = (result as { count?: number }).count;
+                                reportShortfall(count, taskIds.length, "Deleted");
+                                refresh();
+                            }
+                        });
                     }}
                 />
             </div>

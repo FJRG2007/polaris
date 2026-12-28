@@ -38,7 +38,8 @@ import {
     ContextMenuSeparator,
     ConfirmDeleteDialog,
     shortcutPressed,
-    ShortcutHint
+    ShortcutHint,
+    useOptimisticRemove
 } from "@polaris/ui";
 import { hostUi } from "@polaris/app-host/client";
 import { usePlacesT } from "../use-places-t";
@@ -61,6 +62,7 @@ const SAID = new Set([
 export function AlertsView({ canManage }: { canManage: boolean }) {
     const t = usePlacesT();
     const [rules, setRules] = useState<AlertRuleView[] | null>(null);
+    const removal = useOptimisticRemove(rules ?? [], (row) => row.id);
     const [cameras, setCameras] = useState<CameraView[]>([]);
     const [people, setPeople] = useState<{ id: string; name: string }[]>([]);
     const [known, setKnown] = useState<{ id: string; name: string }[]>([]);
@@ -124,14 +126,13 @@ export function AlertsView({ canManage }: { canManage: boolean }) {
         setAdding(false);
     };
 
-    const remove = async (rule: AlertRuleView) => {
-        const result = await runAction(() => actions.deleteAlertAction(rule.id), setError);
+    const remove = (target: AlertRuleView) => {
         setRemoving(null);
-        if (result?.error) {
-            setError(result.error);
-            return;
-        }
-        setRules((current) => (current ?? []).filter((item) => item.id !== rule.id));
+        void removal.remove(target.id, () => actions.deleteAlertAction(target.id), {
+            onRefused: setError,
+            onRemoved: () =>
+                setRules((current) => (current ?? []).filter((item) => item.id !== target.id))
+        });
     };
 
     const toggle = async (rule: AlertRuleView, enabled: boolean) => {
@@ -230,7 +231,7 @@ export function AlertsView({ canManage }: { canManage: boolean }) {
                     aria-label={t("pages.alerts.title")}
                     className="flex flex-col divide-y divide-border rounded-lg border border-border"
                 >
-                    {rules.map((rule) => (
+                    {removal.items.map((rule) => (
                         <ContextMenu key={rule.id}>
                             <ContextMenuTrigger asChild>
                                 <li

@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS "PortalDeviceRequest" (
     "dst" TEXT NOT NULL,
     "device" TEXT,
     "ip" TEXT,
+    "userAgent" TEXT,
     "status" TEXT NOT NULL DEFAULT 'pending',
     "userId" UUID,
     "expiresAt" TIMESTAMP(3) NOT NULL,

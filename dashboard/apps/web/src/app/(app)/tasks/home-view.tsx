@@ -9,6 +9,7 @@
  * order for a screen somebody opens at nine in the morning.
  */
 
+import { taskDepartures } from "./departures";
 import Link from "next/link";
 import * as actions from "./actions";
 import * as core from "@polaris/core";
@@ -111,6 +112,8 @@ export function HomeView({
     const router = useRouter();
     const format = useDisplayFormat();
     const t = useTranslations("tasks");
+    const tCommon = useTranslations("common");
+    const leaving = taskDepartures.useLeaving();
     const [openTaskId, setOpenTaskId] = useState<string | null>(null);
     const [starting, startTransition] = useTransition();
     const [deleting, setDeleting] = useState<TaskRow | null>(null);
@@ -134,8 +137,11 @@ export function HomeView({
     // same change (a completion date, a recurrence) comes back in.
     const [pending, setPending] = useState<Record<string, TaskOverlay>>({});
     const rows = useMemo(
-        () => tasks.map((task) => ({ ...task, ...pending[task.id] })),
-        [tasks, pending]
+        () =>
+            tasks
+                .filter((task) => !leaving.has(task.id))
+                .map((task) => ({ ...task, ...pending[task.id] })),
+        [tasks, pending, leaving]
     );
 
     /** `settled` names the task the write covered, so a second row changed while
@@ -369,13 +375,17 @@ export function HomeView({
                     showLocation
                 />
             )}
-            {phone && lists.length > 0 && <PhoneAddButton label={t("phone.newIn")} onClick={() => setAdding(true)} />}
+            {phone && lists.length > 0 && (
+                <PhoneAddButton label={t("phone.newIn")} onClick={() => setAdding(true)} />
+            )}
             {phone && (
                 <Dialog open={adding} onOpenChange={setAdding}>
                     <DialogContent className="flex max-w-sm flex-col gap-1">
                         <DialogHeader>
                             <DialogTitle>{t("phone.newIn")}</DialogTitle>
-                            <DialogDescription className="sr-only">{t("phone.newIn")}</DialogDescription>
+                            <DialogDescription className="sr-only">
+                                {t("phone.newIn")}
+                            </DialogDescription>
                         </DialogHeader>
                         {lists.map((list) => (
                             <Link
@@ -385,7 +395,9 @@ export function HomeView({
                             >
                                 <span className="truncate">{list.name}</span>
                                 {list.where && (
-                                    <span className="truncate text-xs text-muted-foreground">{list.where}</span>
+                                    <span className="truncate text-xs text-muted-foreground">
+                                        {list.where}
+                                    </span>
                                 )}
                             </Link>
                         ))}
@@ -393,80 +405,83 @@ export function HomeView({
                 </Dialog>
             )}
 
-            {!phone && groups.map((group) => (
-                <section key={group.bucket} className="flex flex-col gap-1 max-sm:hidden">
-                    <h2
-                        className={cn(
-                            "text-sm font-medium",
-                            group.bucket === "overdue" && "text-danger",
-                            group.bucket === "today" && "text-warning"
-                        )}
-                    >
-                        {optionLabel(t, "dueBucket", group.bucket)}
-                        <span className="ms-2 text-xs font-normal text-muted-foreground">
-                            {group.tasks.length}
-                        </span>
-                    </h2>
-                    <ul className="divide-y divide-border rounded-lg border border-border">
-                        {group.tasks.map((task) => {
-                            const commands = commandsFor(task);
-                            const row = (
-                                <li className="flex items-center gap-2 px-3 py-2">
-                                    <StatusMarker
-                                        statuses={contexts[task.spaceId]?.statuses ?? []}
-                                        statusId={task.statusId}
-                                        statusColor={task.statusColor}
-                                        statusType={task.statusType}
-                                        statusName={task.statusName}
-                                        spaceId={task.spaceId}
-                                        onChange={(statusId) => void edit(task, { statusId })}
-                                    />
-                                    {/* Name and where it lives, stacked: this
+            {!phone &&
+                groups.map((group) => (
+                    <section key={group.bucket} className="flex flex-col gap-1 max-sm:hidden">
+                        <h2
+                            className={cn(
+                                "text-sm font-medium",
+                                group.bucket === "overdue" && "text-danger",
+                                group.bucket === "today" && "text-warning"
+                            )}
+                        >
+                            {optionLabel(t, "dueBucket", group.bucket)}
+                            <span className="ms-2 text-xs font-normal text-muted-foreground">
+                                {group.tasks.length}
+                            </span>
+                        </h2>
+                        <ul className="divide-y divide-border rounded-lg border border-border">
+                            {group.tasks.map((task) => {
+                                const commands = commandsFor(task);
+                                const row = (
+                                    <li className="flex items-center gap-2 px-3 py-2">
+                                        <StatusMarker
+                                            statuses={contexts[task.spaceId]?.statuses ?? []}
+                                            statusId={task.statusId}
+                                            statusColor={task.statusColor}
+                                            statusType={task.statusType}
+                                            statusName={task.statusName}
+                                            spaceId={task.spaceId}
+                                            onChange={(statusId) => void edit(task, { statusId })}
+                                        />
+                                        {/* Name and where it lives, stacked: this
                                         screen mixes every space the reader can
                                         reach, and a task name on its own does
                                         not say which piece of work it is part
                                         of. The trail stays on a phone, where
                                         knowing that matters just as much. */}
-                                    <div className="flex min-w-0 flex-1 flex-col">
-                                        <button
-                                            type="button"
-                                            onClick={() => setOpenTaskId(task.id)}
-                                            className="flex min-w-0 items-center gap-2 text-start"
-                                        >
-                                            <span className="hidden font-mono text-[0.6875rem] text-muted-foreground sm:inline">
-                                                {task.reference}
-                                            </span>
-                                            <span className="truncate text-sm">{task.name}</span>
-                                            <PriorityMark priority={task.priority} />
-                                        </button>
-                                        <TaskLocation task={task} />
-                                    </div>
-                                    <span className="hidden items-center gap-1 text-[0.6875rem] text-muted-foreground md:flex">
-                                        <StatusDot color={task.statusColor} />
-                                        {task.statusName}
-                                    </span>
-                                    <DueBadge
-                                        dueDate={task.dueDate}
-                                        statusType={task.statusType}
-                                        timed={task.timed}
-                                        format={format.date}
-                                    />
-                                    <AvatarStack people={task.assignees} size={20} />
-                                </li>
-                            );
-                            // Without its space's vocabulary there is nothing to
-                            // offer on a right-click, so the row stays a row.
-                            return commands ? (
-                                <TaskMenu key={task.id} commands={commands}>
-                                    {row}
-                                </TaskMenu>
-                            ) : (
-                                <Fragment key={task.id}>{row}</Fragment>
-                            );
-                        })}
-                    </ul>
-                </section>
-            ))}
+                                        <div className="flex min-w-0 flex-1 flex-col">
+                                            <button
+                                                type="button"
+                                                onClick={() => setOpenTaskId(task.id)}
+                                                className="flex min-w-0 items-center gap-2 text-start"
+                                            >
+                                                <span className="hidden font-mono text-[0.6875rem] text-muted-foreground sm:inline">
+                                                    {task.reference}
+                                                </span>
+                                                <span className="truncate text-sm">
+                                                    {task.name}
+                                                </span>
+                                                <PriorityMark priority={task.priority} />
+                                            </button>
+                                            <TaskLocation task={task} />
+                                        </div>
+                                        <span className="hidden items-center gap-1 text-[0.6875rem] text-muted-foreground md:flex">
+                                            <StatusDot color={task.statusColor} />
+                                            {task.statusName}
+                                        </span>
+                                        <DueBadge
+                                            dueDate={task.dueDate}
+                                            statusType={task.statusType}
+                                            timed={task.timed}
+                                            format={format.date}
+                                        />
+                                        <AvatarStack people={task.assignees} size={20} />
+                                    </li>
+                                );
+                                // Without its space's vocabulary there is nothing to
+                                // offer on a right-click, so the row stays a row.
+                                return commands ? (
+                                    <TaskMenu key={task.id} commands={commands}>
+                                        {row}
+                                    </TaskMenu>
+                                ) : (
+                                    <Fragment key={task.id}>{row}</Fragment>
+                                );
+                            })}
+                        </ul>
+                    </section>
+                ))}
 
             {openContext && (
                 <TaskPanel
@@ -494,15 +509,16 @@ export function HomeView({
                 })}
                 description={t("deleteTask.description")}
                 confirmLabel={t("deleteTask.title")}
-                onConfirm={async () => {
+                onConfirm={() => {
                     if (!deleting) return;
-                    const result = await runAction(
-                        () => actions.deleteTaskAction(deleting.id),
-                        setError
-                    );
-                    if (result?.error) setError(result.error);
+                    const id = deleting.id;
                     setDeleting(null);
-                    refresh();
+                    void taskDepartures
+                        .leave(id, () => actions.deleteTaskAction(id))
+                        .then((said) => {
+                            if (said === null) return refresh();
+                            setError(said || tCommon("optimistic.failed"));
+                        });
                 }}
             />
         </div>

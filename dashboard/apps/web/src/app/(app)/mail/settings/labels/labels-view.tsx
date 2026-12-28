@@ -28,7 +28,8 @@ import {
     Input,
     settingType,
     useToast,
-    useResetOnOpen
+    useResetOnOpen,
+    useOptimisticRemove
 } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { createLabelAction, deleteLabelAction } from "@/app/(app)/mail/actions";
@@ -40,6 +41,7 @@ export function LabelsView({ labels }: { labels: MailLabelView[] }) {
     const router = useRouter();
     const toast = useToast();
     const t = useTranslations("mailSettings");
+    const removal = useOptimisticRemove(labels, (label) => label.id);
     const [adding, setAdding] = useState(false);
 
     return (
@@ -92,7 +94,7 @@ export function LabelsView({ labels }: { labels: MailLabelView[] }) {
                             </tr>
                         </thead>
                         <tbody>
-                            {labels.map((label) => (
+                            {removal.items.map((label) => (
                                 <tr key={label.id} className="border-t border-border">
                                     <td className="max-w-0 px-3 py-2 align-middle">
                                         <span className="flex min-w-0 items-center gap-2">
@@ -127,15 +129,20 @@ export function LabelsView({ labels }: { labels: MailLabelView[] }) {
                                                 })}
                                                 title={t("labels.deleteHint", { name: label.name })}
                                                 onClick={() =>
-                                                    void (async () => {
-                                                        await deleteLabelAction(label.id);
-                                                        toast.show({
-                                                            title: t("labels.deleted", {
-                                                                name: label.name
-                                                            })
-                                                        });
-                                                        router.refresh();
-                                                    })()
+                                                    void removal.remove(
+                                                        label.id,
+                                                        () => deleteLabelAction(label.id),
+                                                        {
+                                                            onRemoved: () => {
+                                                                toast.show({
+                                                                    title: t("labels.deleted", {
+                                                                        name: label.name
+                                                                    })
+                                                                });
+                                                                router.refresh();
+                                                            }
+                                                        }
+                                                    )
                                                 }
                                             >
                                                 <Trash2 className="size-4 shrink-0" aria-hidden />

@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
     sendBetweenSessions: vi.fn(),
+    findAddressee: vi.fn(),
+    listSessions: vi.fn(),
     listChildSessions: vi.fn(),
     actOnChild: vi.fn(),
     setArchived: vi.fn(),
@@ -13,10 +15,14 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/agents/session-lifecycle", () => ({
     sendBetweenSessions: mocks.sendBetweenSessions,
+    findAddressee: mocks.findAddressee,
     listChildSessions: mocks.listChildSessions,
     actOnChild: mocks.actOnChild,
     setArchived: mocks.setArchived
 }));
+vi.mock("@/lib/agents/session-service", () => ({ listSessions: mocks.listSessions }));
+vi.mock("@/lib/agents/session-runtime", () => ({}));
+vi.mock("@/lib/agents/session-api", () => ({}));
 vi.mock("@/lib/agents/session-tags", () => ({ editSessionTags: mocks.editSessionTags }));
 vi.mock("@/lib/agents/session-schedules", () => ({
     firePersonalScheduleNow: mocks.firePersonalScheduleNow,
@@ -28,6 +34,7 @@ vi.mock("@/lib/agents/session-schedules", () => ({
 
 const { SESSION_LIFECYCLE_TOOLS } = await import("@/lib/mcp/tools/session-lifecycle");
 const { McpRefusal } = await import("@/lib/mcp/protocol");
+const { SESSION_TOOLS } = await import("@/lib/mcp/tools/sessions");
 
 const tool = (name: string) => {
     const found = SESSION_LIFECYCLE_TOOLS.find((entry) => entry.name === name);
@@ -86,5 +93,43 @@ describe("the session lifecycle tools", () => {
         const action = tool("agent_scheduled_task_action");
         expect((await action.run(action.input.parse({ id: ID, action: "run_now" }), KEY_CALLER)).text).toContain("started");
         expect(mocks.firePersonalScheduleNow).toHaveBeenCalledWith("me", ID);
+    });
+});
+
+describe("messaging another agent", () => {
+    it("takes a title, looked up as the calling person and session", async () => {
+        mocks.findAddressee.mockResolvedValue({ id: ID });
+        mocks.sendBetweenSessions.mockResolvedValue({ outcome: "sent" });
+        const send = tool("agent_session_send_message");
+        await send.run(send.input.parse({ sessionId: "Api", text: "x" }), SESSION_CALLER);
+        expect(mocks.findAddressee).toHaveBeenCalledWith("me", "s-calling", "Api");
+        expect(mocks.sendBetweenSessions).toHaveBeenCalledWith("me", "s-calling", ID, "x");
+    });
+
+    it.each(["self", "notFound", "ambiguous"])("sends nothing for a title that is %s", async (refusal) => {
+        mocks.findAddressee.mockResolvedValue({ refusal, ids: [ID] });
+        const send = tool("agent_session_send_message");
+        await expect(
+            send.run(send.input.parse({ sessionId: "Api", text: "x" }), SESSION_CALLER)
+        ).rejects.toBeInstanceOf(McpRefusal);
+        expect(mocks.sendBetweenSessions).not.toHaveBeenCalled();
+    });
+
+    it("bounds the size of a message", () => {
+        const send = tool("agent_session_send_message");
+        expect(() => send.input.parse({ sessionId: ID, text: "x".repeat(20_001) })).toThrow();
+    });
+
+    it("lists only what it may message, without itself", async () => {
+        const session = (id: string) => ({ id, title: id, state: "idle", repoFullName: "o/r" });
+        mocks.listSessions.mockResolvedValue([session("s-calling"), session("s-other")]);
+        const list = SESSION_TOOLS.find((entry) => entry.name === "agent_sessions_list")!;
+        const answer = await list.run(
+            list.input.parse({ addressable: true }) as never,
+            SESSION_CALLER as never
+        );
+        expect(mocks.listSessions).toHaveBeenCalledWith("me", { live: true, mine: true });
+        expect(answer.structured).toMatchObject({ sessions: [{ id: "s-other", self: false }] });
+        expect((answer.structured as { sessions: unknown[] }).sessions).toHaveLength(1);
     });
 });

@@ -101,13 +101,13 @@ describe("putting one in the bin", () => {
     it("does not ask to put one back, which loses nothing", async () => {
         const source = await view;
         const ask = source.slice(source.indexOf("const bin = useCallback"));
-        expect(ask.slice(0, ask.indexOf("await act("))).toContain("if (!row.trashed) {");
+        expect(ask.slice(0, ask.indexOf("leave("))).toContain("if (!row.trashed) {");
     });
 
     it("takes the row off the list on that answer, not the server's", async () => {
         const source = await view;
         expect(source).toContain("onTrash={() => void bin(row)}");
-        expect(source).toContain("drop(row.id),");
+        expect(source).toContain("() => trashDocumentAction(row.id, !row.trashed)");
     });
 });
 

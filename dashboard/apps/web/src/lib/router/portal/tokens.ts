@@ -35,7 +35,8 @@ const stateSchema = z.discriminatedUnion("kind", [
         ...bound,
         user: z.string().min(1),
         terms: z.string(),
-        code: z.boolean()
+        code: z.boolean(),
+        approval: z.boolean()
     }),
     // A signed-in device has been asked.
     z.object({

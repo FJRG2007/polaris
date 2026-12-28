@@ -13286,6 +13286,8 @@ model PortalDeviceRequest {
     // How the browser asking reads and where from, for the approving screen.
     device    String?
     ip        String?
+    // Its user agent, which the account's rules about devices read.
+    userAgent String?
     // pending | approved (being granted) | connected | granted | used
     status    String   @default("pending")
     userId    String?  @db.Uuid
@@ -15358,6 +15360,25 @@ model PlaceSceneActivation {
     snapshot       Json
     activatedById  String   @db.Uuid
     activatedAt    DateTime @default(now())
+
+    @@index([installedAppId])
+}
+
+// A scene turned on and off by what a TV is playing.
+model PlaceSceneTv {
+    id             String   @id @default(uuid(7)) @db.Uuid
+    installedAppId String   @db.Uuid
+    /// The central automation. No FK: it may be removed alone.
+    automationId   String   @unique @db.Uuid
+    deviceId       String   @db.Uuid
+    /// The apps that count, as typed or as the TV names them.
+    apps           String[]
+    /// Who set it: it runs as them, checked every time.
+    userId         String   @db.Uuid
+    /// Whether it was playing when last looked; null before the first look.
+    playing        Boolean?
+    /// Whether the TV turned the scene on, so only then does it turn it off.
+    started        Boolean  @default(false)
 
     @@index([installedAppId])
 }

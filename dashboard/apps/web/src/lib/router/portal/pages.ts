@@ -385,27 +385,6 @@ ${link(input.passwordUrl, words.usePassword)}`;
     return shell(input.language, input.name, null, content, reload(input.refresh, 4));
 }
 
-export function renderPasswordPage(input: {
-    language: PortalLanguage;
-    name: string;
-    config: PortalConfig;
-    ticket: string;
-    problem: PortalProblem;
-    codeUrl: string;
-}): string {
-    const words = WORDS[input.language];
-    const form = `<form method="post" action="${SIGN_IN_PATH}"><input type="hidden" name="action" value="password"><input type="hidden" name="ticket" value="${escapeHtml(input.ticket)}">
-<div class="field"><label for="identifier">${words.identifier}</label>
-<input id="identifier" name="identifier" type="text" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" required></div>
-<div class="field"><label for="password">${words.password}</label>
-<input id="password" name="password" type="password" autocomplete="current-password" maxlength="1024" required></div>
-${termsBlock(words, input.config.terms)}
-<button type="submit">${words.signIn}</button>
-<p class="hint">${words.onlyAccess}</p></form>
-${link(input.codeUrl, words.useScan)}`;
-    return shell(input.language, input.name, input.problem, form);
-}
-
 export function renderSecondStepPage(input: {
     language: PortalLanguage;
     name: string;

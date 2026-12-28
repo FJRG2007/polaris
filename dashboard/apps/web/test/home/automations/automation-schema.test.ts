@@ -730,6 +730,7 @@ describe("an air purifier", () => {
             "gas",
             "humidity",
             "temperature",
+            "tank",
             "filter",
             "quality"
         ]);

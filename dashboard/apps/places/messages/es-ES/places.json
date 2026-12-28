@@ -2057,7 +2057,8 @@
                 "allergen": "Índice alérgenos",
                 "gas": "Nivel de gas",
                 "humidity": "Humedad",
-                "temperature": "Temperatura"
+                "temperature": "Temperatura",
+                "tank": "Agua en el depósito"
             },
             "quality": {
                 "good": "Buena",
@@ -2443,6 +2444,8 @@
             "unknown": "Aún no ha dicho qué admite. Lo hará en cuanto responda a una comprobación."
         },
         "air": {
+            "tankOnlyFull": "El depósito de agua está lleno. Este equipo solo indica si está lleno, no cuánta agua tiene.",
+            "tankOnlyNotFull": "El depósito de agua no está lleno. Este equipo solo indica si está lleno, no cuánta agua tiene.",
             "unknown": "Aún no ha dicho qué admite. Lo hará en cuanto responda a una comprobación.",
             "mode": "Modo",
             "noMode": "Sin modo",
@@ -3996,6 +3999,7 @@
             "power": "Potencia",
             "energy": "Energía",
             "co2": "CO2",
+            "tank": "Depósito",
             "reading": "Lectura"
         },
         "stats": {
@@ -4162,6 +4166,21 @@
             "unknownState": "No se sabe cómo estaba {name} antes.",
             "leftLocked": "{name} sigue cerrada. Ábrela tú si quieres.",
             "refused": "{name} no aceptó el cambio."
+        },
+        "tv": {
+            "title": "Activar con una tele",
+            "hint": "Al reproducir se activa. Al pausar o parar, todo vuelve.",
+            "device": "Tele",
+            "never": "Nunca",
+            "apps": "Apps que cuentan",
+            "add": "Añadir app",
+            "addButton": "Añadir",
+            "openNow": "Abierta ahora: {app}",
+            "playState": "Esta tele informa de reproducción y pausa.",
+            "foreground": "Esta tele no informa de pausa: abrir una de estas apps cuenta como reproducir y salir como parar.",
+            "none": "No hay ninguna tele legible. Valen Android TV, Google TV y Roku; LG webOS todavía no.",
+            "save": "Guardar",
+            "cancel": "Cancelar"
         }
     },
     "quickActions": {

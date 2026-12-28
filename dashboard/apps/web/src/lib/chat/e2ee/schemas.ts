@@ -20,7 +20,7 @@ function base64Url(minBytes: number, maxBytes: number) {
 }
 
 /** OPAQUE messages: the largest (a registration record) is under 200 bytes. */
-const opaqueMessage = base64Url(16, 1024);
+export const opaqueMessage = base64Url(16, 1024);
 /** A lock envelope is exactly 82 bytes (2 + 32 + 32 + 16), 110 characters. */
 const lockEnvelope = z.string().length(110).regex(BASE64URL);
 const akVersion = z.number().int().min(1).max(0x7fffffff);

@@ -23,6 +23,8 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/session", () => ({ guardedUser: async () => state.user }));
+vi.mock("@/lib/request-context", () => ({ clientIp: async () => "203.0.113.7" }));
+vi.mock("@/lib/router/portal/network-rules", () => ({ portalRules: async () => "allow" }));
 vi.mock("@/lib/domain-edge", () => ({ dashboardHosts: async () => [HOST] }));
 vi.mock("@/lib/rate-limit-service", () => ({
     rateLimit: async () => ({ ok: true, retryAfterMs: 0 })
@@ -46,6 +48,7 @@ vi.mock("@/lib/router/portal/identify", () => ({
     identifyByPassword: async (_who: string, password: string) =>
         password === "right" ? { ok: true, userId: "u1", second: state.second } : { ok: false },
     needsKeyToApprove: async () => false,
+    identifyProven: async () => ({ ok: false }),
     secondFactorMatches: async (_user: string, code: string) => code === "123456"
 }));
 vi.mock("@/lib/router/portal/service", () => ({
@@ -152,7 +155,7 @@ describe("the HTTPS account page", () => {
 
     it("grants nothing on a wrong password", async () => {
         const answer = await password("wrong");
-        expect(answer.status).toBe(400);
+        expect(answer.headers.get("location")).toBe("/oauth/guest-network?t=good&p=credentials");
         expect(state.granted).toHaveLength(0);
     });
 
@@ -180,9 +183,10 @@ describe("the HTTPS account page", () => {
             user: "u1",
             terms: "t:",
             code: true,
+            approval: true,
             exp: Date.now() + 60_000
         });
-        expect((await post({ action: "code", step: forged, code: "123456" })).status).toBe(400);
+        expect((await post({ action: "code", step: forged, code: "123456" })).status).toBe(303);
         expect(state.granted).toHaveLength(0);
     });
 
@@ -197,7 +201,7 @@ describe("the HTTPS account page", () => {
 
     it("asks for the terms first", async () => {
         state.terms = "Be kind";
-        expect((await password("right")).status).toBe(400);
+        expect((await password("right")).headers.get("location")).toContain("p=terms");
         state.user = { id: "u1", name: "Ana" };
         expect((await post({ action: "session" })).status).toBe(400);
         expect(state.granted).toHaveLength(0);

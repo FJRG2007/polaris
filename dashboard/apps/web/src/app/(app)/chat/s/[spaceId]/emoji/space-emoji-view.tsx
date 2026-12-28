@@ -31,7 +31,15 @@ import { EmojiPicture } from "@/components/rich-text/custom-emoji";
 import type { SpaceEmojiView as SpaceEmoji } from "@/lib/chat/custom-emoji";
 import { emojiSrc, patchSpaceEmoji, useSpaceEmoji } from "@/app/(app)/chat/space-emoji";
 import { ArrowLeft, Loader2, RotateCcw, Smile, Trash2, Upload, X } from "lucide-react";
-import { Button, cn, ConfirmDeleteDialog, EmptyState, Input, Skeleton } from "@polaris/ui";
+import {
+    Button,
+    cn,
+    ConfirmDeleteDialog,
+    EmptyState,
+    Input,
+    Skeleton,
+    useOptimisticRemove
+} from "@polaris/ui";
 import {
     deleteSpaceEmojiAction,
     renameSpaceEmojiAction,
@@ -66,12 +74,11 @@ export function SpaceEmojiView({ spaceId }: { spaceId: string }) {
     const space = spaces.find((entry) => entry.id === spaceId) ?? null;
     const { list, failed, refresh } = useSpaceEmoji(spaceId);
     const manages = list?.manages ?? false;
-    const emoji = list?.emoji ?? null;
+    const removal = useOptimisticRemove(list?.emoji ?? [], (one) => one.id);
+    const emoji = list ? removal.items : null;
 
     const [staged, setStaged] = useState<readonly Staged[]>([]);
     const [deleting, setDeleting] = useState<SpaceEmoji | null>(null);
-    const [deleteError, setDeleteError] = useState<string | null>(null);
-    const [deletePending, setDeletePending] = useState(false);
     const [dragging, setDragging] = useState(false);
     const [picking, setPicking] = useState(false);
     const [pickError, setPickError] = useState<string | null>(null);
@@ -225,24 +232,15 @@ export function SpaceEmojiView({ spaceId }: { spaceId: string }) {
         }
     };
 
-    const remove = async () => {
+    const remove = () => {
         if (!deleting) return;
         const target = deleting;
-        setDeletePending(true);
-        setDeleteError(null);
-        try {
-            const result = await deleteSpaceEmojiAction({ emojiId: target.id });
-            if (result.error) {
-                setDeleteError(result.error);
-                return;
-            }
-            patchSpaceEmoji(spaceId, (current) => current.filter((one) => one.id !== target.id));
-            setDeleting(null);
-        } catch {
-            setDeleteError(t("spaceEmoji.deleteFailed"));
-        } finally {
-            setDeletePending(false);
-        }
+        setDeleting(null);
+        void removal.remove(target.id, () => deleteSpaceEmojiAction({ emojiId: target.id }), {
+            failure: t("spaceEmoji.deleteFailed"),
+            onRemoved: () =>
+                patchSpaceEmoji(spaceId, (current) => current.filter((one) => one.id !== target.id))
+        });
     };
 
     const ordinary = emoji?.filter((one) => !one.animated) ?? null;
@@ -257,7 +255,8 @@ export function SpaceEmojiView({ spaceId }: { spaceId: string }) {
     return (
         <div className="flex min-h-0 flex-1 flex-col">
             <div className="flex h-header shrink-0 items-center gap-2 border-b border-border px-3">
-                <Link data-swipe-back
+                <Link
+                    data-swipe-back
                     href="/chat"
                     aria-label={t("spaceEmoji.back")}
                     className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:hidden"
@@ -265,7 +264,12 @@ export function SpaceEmojiView({ spaceId }: { spaceId: string }) {
                     <ArrowLeft className="size-4" />
                 </Link>
                 <Smile className="size-4 shrink-0 text-primary" />
-                <span className="min-w-0 max-w-full shrink-0 truncate text-sm font-semibold" title={t("spaceEmoji.title")}>{t("spaceEmoji.title")}</span>
+                <span
+                    className="min-w-0 max-w-full shrink-0 truncate text-sm font-semibold"
+                    title={t("spaceEmoji.title")}
+                >
+                    {t("spaceEmoji.title")}
+                </span>
                 {spaceName && (
                     <span
                         className="min-w-0 truncate text-sm text-muted-foreground"
@@ -467,7 +471,6 @@ export function SpaceEmojiView({ spaceId }: { spaceId: string }) {
                                 nameRefusal={nameRefusal}
                                 onRename={rename}
                                 onDelete={(target) => {
-                                    setDeleteError(null);
                                     setDeleting(target);
                                 }}
                             />
@@ -479,7 +482,6 @@ export function SpaceEmojiView({ spaceId }: { spaceId: string }) {
                                 nameRefusal={nameRefusal}
                                 onRename={rename}
                                 onDelete={(target) => {
-                                    setDeleteError(null);
                                     setDeleting(target);
                                 }}
                             />
@@ -500,8 +502,6 @@ export function SpaceEmojiView({ spaceId }: { spaceId: string }) {
                 })}
                 description={t("spaceEmoji.deleteBody")}
                 confirmLabel={t("spaceEmoji.delete")}
-                error={deleteError}
-                pending={deletePending}
                 onConfirm={() => void remove()}
                 strings={{ cancel: t("spaceEmoji.cancel") }}
             />
@@ -536,10 +536,13 @@ function EmojiSection({
                     {title}
                 </h2>
                 {items !== null && (
-                    <span className="min-w-0 max-w-full shrink-0 truncate text-xs tabular-nums text-muted-foreground" title={t("spaceEmoji.slots", {
+                    <span
+                        className="min-w-0 max-w-full shrink-0 truncate text-xs tabular-nums text-muted-foreground"
+                        title={t("spaceEmoji.slots", {
                             count: items.length,
                             total: core.CUSTOM_EMOJI_SLOTS
-                        })}>
+                        })}
+                    >
                         {t("spaceEmoji.slots", {
                             count: items.length,
                             total: core.CUSTOM_EMOJI_SLOTS

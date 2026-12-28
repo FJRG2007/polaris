@@ -19,7 +19,7 @@
 
 import { z } from "zod";
 import * as core from "@polaris/core";
-import { fromSession } from "./sessions";
+import { messageFromSession } from "@/lib/agents/session-lifecycle-shared";
 import { appBaseUrl } from "@/lib/domain-service";
 import { rateLimit } from "@/lib/rate-limit-service";
 import * as review from "@/lib/agents/session-review";
@@ -174,7 +174,7 @@ const sendTool: McpTool<z.infer<typeof sendInput>> = {
         if (refused) throw new McpRefusal(refused);
         await spend(`coordinator-send:${caller.sessionId}`, SENDS_PER_MINUTE);
         const sender = await sessions.getSession(caller.sessionId!, run.ownerId);
-        const text = sender ? fromSession(sender, input.message) : input.message;
+        const text = sender ? messageFromSession(sender, input.message) : input.message;
         await sessions.addSessionMessage(session.id, "user", text, run.ownerId);
         await runtime.promptSession(session.id, text);
         return { text: "Sent.", structured: sendOutput.parse({ sessionId: session.id, sent: true }) };

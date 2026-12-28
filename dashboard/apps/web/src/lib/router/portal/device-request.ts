@@ -17,6 +17,7 @@ import type { PortalTicket } from "./tokens";
 import { recordAudit } from "@/lib/audit-service";
 import { createHash, randomBytes } from "node:crypto";
 import { admitApproved, portalView } from "./service";
+import { portalRules } from "./network-rules";
 import { newUserCode, readUserCode } from "@/lib/device-code";
 
 export const DEVICE_REQUEST_MS = 5 * 60_000;
@@ -26,7 +27,7 @@ const hashCode = (code: string) => createHash("sha256").update(code).digest("hex
 /** A new code for this device; any it was still showing stops counting. */
 export async function createDeviceRequest(
     ticket: PortalTicket,
-    seen: { device: string | null; ip: string | null }
+    seen: { device: string | null; ip: string | null; userAgent?: string | null }
 ): Promise<{ id: string; code: string }> {
     const now = new Date();
     await prisma.portalDeviceRequest.deleteMany({
@@ -47,6 +48,7 @@ export async function createDeviceRequest(
             dst: ticket.dst.slice(0, 2000),
             device: seen.device?.slice(0, 200) ?? null,
             ip: seen.ip?.slice(0, 64) ?? null,
+            userAgent: seen.userAgent?.slice(0, 500) ?? null,
             expiresAt: new Date(now.getTime() + DEVICE_REQUEST_MS)
         },
         select: { id: true }
@@ -92,7 +94,7 @@ export async function describeDeviceRequest(typed: string): Promise<DeviceReques
 
 export type DeviceRequestDecision =
     | { ok: true; outcome: "connected" | "granted" | "denied" }
-    | { ok: false; reason: "gone" | "terms" | "account" | "invite" | "router" };
+    | { ok: false; reason: "gone" | "terms" | "account" | "invite" | "rules" | "router" };
 
 /** The answer of the account `userId`, whose session the caller has cleared. */
 export async function decideDeviceRequest(
@@ -106,6 +108,13 @@ export async function decideDeviceRequest(
     if (!view) return { ok: false, reason: "gone" };
     if (answer.approve && view.config.terms !== "" && !answer.accept)
         return { ok: false, reason: "terms" };
+    // The account's country and address rules, judged on the device being let on.
+    // A check they ask for is already answered: a signed-in session and its PIN.
+    if (answer.approve) {
+        const client = { ip: found.row.ip, userAgent: found.row.userAgent, brands: null, platform: null };
+        if ((await portalRules(userId, client, found.row.routerId)) === "block")
+            return { ok: false, reason: "rules" };
+    }
     // Claimed before anything is granted: two answers racing spend it once.
     const claim = await prisma.portalDeviceRequest.updateMany({
         where: { id: found.row.id, status: "pending", expiresAt: { gt: new Date() } },

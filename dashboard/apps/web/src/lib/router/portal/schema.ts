@@ -6,6 +6,7 @@
  * Pure, and free of the network model so the model can embed the setting.
  */
 
+import { opaqueMessage } from "@/lib/chat/e2ee/schemas";
 import { z } from "zod";
 
 export const PORTAL_MODES = ["register", "voucher", "both"] as const;
@@ -211,6 +212,23 @@ export const accountSubmitSchema = z.discriminatedUnion("action", [
     z.object({ action: z.literal("approve"), ticket: signInTicket, step: sealedStep })
 ]);
 export type AccountSubmit = z.infer<typeof accountSubmitSchema>;
+
+/** The two OPAQUE steps of the portal's password screen. */
+export const portalProofSchema = z.discriminatedUnion("op", [
+    z.object({
+        op: z.literal("start"),
+        ticket: signInTicket,
+        identifier: z.string().trim().min(1).max(254),
+        startLoginRequest: opaqueMessage
+    }),
+    z.object({
+        op: z.literal("finish"),
+        ticket: signInTicket,
+        loginId: z.string().uuid(),
+        finishLoginRequest: opaqueMessage,
+        accept: z.boolean()
+    })
+]);
 
 /* -------------------------------------------------------------- vouchers */
 

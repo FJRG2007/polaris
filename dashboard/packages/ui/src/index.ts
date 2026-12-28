@@ -297,4 +297,10 @@ export {
     type OptimisticOptions,
     type OptimisticToggleOptions
 } from "./lib/use-optimistic-toggle";
+export {
+    useOptimisticRemove,
+    type OptimisticRemoval,
+    type RemoveOptions
+} from "./lib/use-optimistic-remove";
+export { createDepartures, type Departures } from "./lib/departures";
 export { DIALOG_WIPE_MS, useResetOnOpen } from "./lib/use-reset-on-open";
