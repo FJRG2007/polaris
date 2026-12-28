@@ -1265,7 +1265,11 @@ async function seatFor(
         data: { meetingId, userId, name, admission, ...held },
         select: { id: true }
     });
-    publishMeetingEvent({ meetingId, kind: "roster" });
+    publishMeetingEvent({
+        meetingId,
+        kind: "roster",
+        ...(admission === "admitted" ? { joined: { id: participant.id, userId, name } } : {})
+    });
     return { meetingId, participantId: participant.id, admission };
 }
 

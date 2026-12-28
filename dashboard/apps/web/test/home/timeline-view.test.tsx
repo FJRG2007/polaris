@@ -16,8 +16,9 @@ import { TimelineView } from "@polaris-app/places/src/screens/timeline/timeline-
 const noon = new Date(2026, 11, 21, 12, 0, 0).getTime();
 let lanes: TimelineLane[] = [];
 
-const { deleteClips } = vi.hoisted(() => ({
-    deleteClips: vi.fn(async (_input: { ids: string[] }): Promise<{ error?: string }> => ({}))
+const { deleteClips, around } = vi.hoisted(() => ({
+    deleteClips: vi.fn(async (_input: unknown): Promise<{ error?: string }> => ({})),
+    around: vi.fn()
 }));
 
 vi.mock("@polaris-app/places/src/screens/actions", () => ({
@@ -33,7 +34,8 @@ vi.mock("@polaris-app/places/src/screens/actions", () => ({
     neighborEventAction: async () => ({ event: null }),
     exportRangeAction: async () => ({ clips: [] }),
     timelineAction: async () => ({ lanes }),
-    deleteClipsAction: (input: { ids: string[] }) => deleteClips(input),
+    deleteClipsAction: (input: unknown) => deleteClips(input),
+    clipsAroundAction: (input: unknown) => around(input),
     deleteEventAction: async () => ({})
 }));
 
@@ -225,5 +227,64 @@ describe("recordings as clips", () => {
             });
         });
         expect(badge()).not.toBe(before);
+    });
+});
+
+describe("a lane too dense to send clip by clip", () => {
+    const at = (hour: number, minute = 0) => new Date(2026, 11, 21, hour, minute).getTime();
+
+    beforeEach(() => {
+        const span = {
+            id: "first",
+            start: at(6),
+            end: at(11),
+            reason: "motion",
+            cause: null,
+            pinned: false,
+            count: 900,
+            kept: 0,
+            lastStart: at(10, 59)
+        };
+        lanes = [{ ...lanes[0]!, dense: true, clips: [span] }, lanes[1]!];
+        around.mockResolvedValue({
+            cameras: [
+                {
+                    cameraId: "front",
+                    from: at(8),
+                    to: at(12),
+                    partial: false,
+                    clips: [{ id: "real", start: at(9), end: at(9, 1), reason: "motion" }]
+                }
+            ]
+        });
+    });
+
+    it("plays the real recording of the pressed moment, not the span", async () => {
+        const { container } = render(<TimelineView />);
+        await screen.findByText("Front door");
+        // x = 750 of 1000 over midnight to noon is 09:00.
+        await press(container.querySelectorAll<HTMLElement>("[data-track]")[0]!, 750);
+        await waitFor(() =>
+            expect(container.querySelector("video")?.getAttribute("src")).toBe(
+                "/api/home/clips/real/video"
+            )
+        );
+        expect(around).toHaveBeenCalledWith({ at: at(9), cameraIds: ["front"] });
+    });
+
+    it("deletes everything a span stands for", async () => {
+        deleteClips.mockClear();
+        const { container } = render(<TimelineView canManage />);
+        await screen.findByText("Front door");
+        fireEvent.keyDown(clipButton(container, "first"), { key: "a", ctrlKey: true });
+        expect(screen.getByText("900 selected")).toBeDefined();
+        fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+        const buttons = screen.getAllByRole("button", { name: "Delete", hidden: true });
+        await act(async () => {
+            fireEvent.click(buttons[buttons.length - 1]!);
+        });
+        expect(deleteClips).toHaveBeenCalledWith({
+            ranges: [{ cameraId: "front", from: at(6), to: at(10, 59) }]
+        });
     });
 });

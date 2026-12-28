@@ -1,7 +1,9 @@
 package app.polaris.tv;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
@@ -36,5 +38,30 @@ public class ShowInboxTest {
         assertNull(ShowInbox.parse(answer(ID, "@elsewhere.example/")));
         assertNull(ShowInbox.parse(answer(ID, "/account?lang=en-US#abcdefghijkl")));
         assertNull(ShowInbox.parse(answer("../etc", PATH)));
+    }
+
+    @Test
+    public void backsOffWhileNothingAnswers() {
+        assertEquals(2_000, ShowInbox.pause(200, 0));
+        assertEquals(15_000, ShowInbox.pause(0, 1));
+        assertEquals(30_000, ShowInbox.pause(502, 2));
+        assertEquals(300_000, ShowInbox.pause(0, 40));
+        assertEquals(300_000, ShowInbox.pause(404, 1));
+    }
+
+    @Test
+    public void theSameShowIsOpenedOnce() {
+        assertTrue(ShowInbox.repeated(ID, 1_000, ID, 500));
+        assertFalse(ShowInbox.repeated(ID, 500 + ShowInbox.REPEAT_MS, ID, 500));
+        assertFalse(ShowInbox.repeated(ID, 1_000, null, 0));
+    }
+
+    @Test
+    public void opensByItselfOnlyWhereAndroidAllows() {
+        assertTrue(ShowInbox.mayStart(28, false, false, false));
+        assertTrue(ShowInbox.mayStart(34, true, false, false));
+        assertTrue(ShowInbox.mayStart(34, false, true, false));
+        assertTrue(ShowInbox.mayStart(34, false, false, true));
+        assertFalse(ShowInbox.mayStart(34, false, false, false));
     }
 }

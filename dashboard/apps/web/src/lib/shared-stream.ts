@@ -30,6 +30,8 @@
  */
 
 import { z } from "zod";
+import { feedOf } from "@/lib/live/feeds";
+import { openFeed, type FeedSource } from "@/lib/live/mux";
 import { noteStreamTrouble } from "@/lib/reachability";
 
 /** A frame as it reaches a subscriber. */
@@ -184,7 +186,7 @@ function followStream(
     const abort = new AbortController();
 
     let stopped = false;
-    let source: EventSource | null = null;
+    let source: EventSource | FeedSource | null = null;
     let holder = false;
     let beat: ReturnType<typeof setInterval> | null = null;
     let watchdog: ReturnType<typeof setTimeout> | null = null;
@@ -199,7 +201,8 @@ function followStream(
     function connect(): void {
         if (stopped || source) return;
         clearWatchdog();
-        const opened = new EventSource(path);
+        // The feeds every screen follows share one connection (`lib/live/feeds`).
+        const opened = events.length === 0 && feedOf(path) ? openFeed(path) : new EventSource(path);
         opened.onopen = () => {
             if (stopped) return;
             if (followed) {
@@ -214,9 +217,9 @@ function followStream(
             if (holder) channel?.postMessage({ kind: "frame", data, event } satisfies Relay);
             onFrame(event ? { data, owner: true, event } : { data, owner: true });
         };
-        opened.onmessage = (event) => take(event.data);
+        opened.onmessage = (event: MessageEvent<string>) => take(event.data);
         for (const named of events)
-            opened.addEventListener(named, (event) => take((event as MessageEvent<string>).data, named));
+            (opened as EventSource).addEventListener(named, (event) => take((event as MessageEvent<string>).data, named));
         // A dropped connection is the first sign that Polaris stopped answering.
         // EventSource reconnects by itself; this only asks whether it can.
         opened.onerror = () => {

@@ -170,6 +170,7 @@ import { forgetUnlockProof, unlockProofFor } from "./lock-session";
 import type { SharedKind } from "./conversation-info";
 import { useUnlockKeepAlive } from "./lock-keepalive";
 import { placed } from "./ring-back";
+import { takeSeat } from "./call-answer";
 import { CallRoomFallback } from "./call-room-fallback";
 import { fetchLiveCall } from "./chat-polls";
 import { liveWithoutDeparted, useDepartures } from "./call-departures";
@@ -1422,7 +1423,7 @@ export function ChannelView({
             ? null
             : { meetingId: answering, channelId, title: callTitle, pending: true };
         if (ahead) enter(ahead, false);
-        void runAction(() => callRequests.startCall(channelId), setError).then((result) => {
+        void runAction(() => takeSeat(answering, channelId), setError).then((result) => {
             if (result?.error) setError(result.error);
             if (result?.meetingId) {
                 enter(

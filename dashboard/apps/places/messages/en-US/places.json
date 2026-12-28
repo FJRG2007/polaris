@@ -4169,6 +4169,7 @@
         "views": "Cameras on screen",
         "viewsOf": "{count, plural, one {# camera at a time} other {# cameras at a time}}",
         "downloadLimit": "Only the first {count} are downloaded.",
+        "moreEvents": "{count} more here",
         "linkCopied": "Link copied.",
         "linkFailed": "The link could not be copied.",
         "downloadStill": "Download snapshot",

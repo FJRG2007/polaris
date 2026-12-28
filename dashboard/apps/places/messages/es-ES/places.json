@@ -4169,6 +4169,7 @@
         "views": "Cámaras en pantalla",
         "viewsOf": "{count, plural, one {# cámara a la vez} other {# cámaras a la vez}}",
         "downloadLimit": "Solo bajan los {count} primeros.",
+        "moreEvents": "{count} más aquí",
         "linkCopied": "Enlace copiado.",
         "linkFailed": "No se pudo copiar el enlace.",
         "downloadStill": "Bajar captura",

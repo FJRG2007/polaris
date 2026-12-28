@@ -3,8 +3,10 @@ package app.polaris.tv;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -34,8 +36,18 @@ public final class ShowActivity extends Activity {
     private static final int END_TRIES = 3;
     private static final long END_RETRY_MS = 5_000;
 
+    /** Shows on this TV's screen (from onCreate to onDestroy). */
+    private static int open;
+
+    static boolean showing() {
+        return open > 0;
+    }
+
     private WebView web;
     private String id;
+    private String slot;
+    /** Whether it has had the screen: a stop before that is the screen still waking, not somebody leaving. */
+    private boolean seen;
     private boolean failed;
 
     @Override
@@ -43,12 +55,45 @@ public final class ShowActivity extends Activity {
         super.attachBaseContext(LauncherLocale.wrap(base));
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        open++;
+        wakeForShow();
+        load();
+    }
+
+    /** Sent something else while a show is up: the old one ends and the new one takes its place. */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        String next = intent.getStringExtra(EXTRA_ID);
+        if (next == null || next.equals(id)) return;
+        if (id != null) tellEnded(failed);
+        setIntent(intent);
+        if (web != null) web.destroy();
+        web = null;
+        failed = false;
+        load();
+    }
+
+    /** Over a dark or locked screen as well. */
+    @SuppressWarnings("deprecation")
+    private void wakeForShow() {
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+                | WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                | WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setTurnScreenOn(true);
+            setShowWhenLocked(true);
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private void load() {
         id = getIntent().getStringExtra(EXTRA_ID);
+        slot = getIntent().getStringExtra(EXTRA_SLOT);
         String url = getIntent().getStringExtra(EXTRA_URL);
         if (id == null || url == null) {
             finish();
@@ -113,9 +158,9 @@ public final class ShowActivity extends Activity {
     private void tellEnded(boolean broken) {
         Context app = getApplicationContext();
         String shown = id;
-        String slot = getIntent().getStringExtra(EXTRA_SLOT);
+        String from = slot;
         new Thread(() -> {
-            PolarisLink link = PolarisLink.load(app, slot == null ? TvAccounts.SHARED : slot);
+            PolarisLink link = PolarisLink.load(app, from == null ? TvAccounts.SHARED : from);
             if (link == null) return;
             for (int attempt = 0; attempt < END_TRIES; attempt++) {
                 try {
@@ -160,16 +205,23 @@ public final class ShowActivity extends Activity {
         }
     }
 
+    @Override
+    public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused) seen = true;
+    }
+
     /** Leaving (Home or another app included) ends the show: nothing keeps playing out of sight. */
     @Override
     protected void onStop() {
         super.onStop();
-        if (!isFinishing()) finish();
+        if (seen && !isFinishing()) finish();
     }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        open--;
         if (web != null) web.destroy();
         if (id != null && isFinishing()) tellEnded(failed);
     }

@@ -45,6 +45,7 @@ import { useDoNotDisturb } from "./do-not-disturb";
 import { claimForDevice } from "@/lib/device-once";
 import { noticeAllowed } from "@/lib/notifications/browser-notices";
 import { useHeldCall } from "@/app/(app)/chat/call-hold";
+import { askForSeat } from "@/app/(app)/chat/call-answer";
 import { noteCaller } from "@/app/(app)/chat/call-known-roster";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useChatStream } from "@/app/(app)/chat/use-chat-stream";
@@ -764,7 +765,13 @@ export function IncomingCalls({ viewerId }: { viewerId: string }) {
                             asChild
                             size="sm"
                             className="flex-1"
-                            onClick={() => {
+                            onClick={(event) => {
+                                // The seat at the press, so whoever rang hears of the
+                                // answer without waiting for the conversation to load.
+                                // Not for a press that opens another tab: that tab asks.
+                                if (!(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) {
+                                    askForSeat(entry.meetingId, entry.channelId);
+                                }
                                 // Whoever rang is drawn the moment the room
                                 // opens - see `call-known-roster`.
                                 if (entry.userId) {
