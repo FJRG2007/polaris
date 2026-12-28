@@ -8,6 +8,7 @@
 import Link from "next/link";
 import { useArcadeT } from "./i18n";
 import { GameCover } from "./game-cover";
+import { PlayOnTv, useHasTv } from "./play-on-tv";
 import { useEffect, useState } from "react";
 import { GAMES } from "../games/registry";
 import { Gamepad2, Play, Settings2 } from "lucide-react";
@@ -19,6 +20,7 @@ type Counts = { ok: true; counts: Readonly<Record<string, number>> } | { ok: fal
 export function GamesScreen({ together }: { together: boolean }) {
     const t = useArcadeT();
     const shown = GAMES;
+    const hasTv = useHasTv();
     const withRooms = together && shown.some((game) => game.rooms);
     const [counts, setCounts] = useState<Readonly<Record<string, number>>>({});
 
@@ -93,12 +95,17 @@ export function GamesScreen({ together }: { together: boolean }) {
                                         <p className="text-sm text-muted-foreground">
                                             {t(`games.${game.id}.summary` as never)}
                                         </p>
-                                        <Button asChild size="sm" className="self-start">
-                                            <Link href={`/games/${game.id}`}>
-                                                <Play className="h-4 w-4" aria-hidden />
-                                                {t("play")}
-                                            </Link>
-                                        </Button>
+                                        <div className="flex flex-wrap gap-2">
+                                            <Button asChild size="sm">
+                                                <Link href={`/games/${game.id}`}>
+                                                    <Play className="h-4 w-4" aria-hidden />
+                                                    {t("play")}
+                                                </Link>
+                                            </Button>
+                                            {hasTv && (!game.party || together) && (
+                                                <PlayOnTv gameId={game.id} party={game.party} />
+                                            )}
+                                        </div>
                                     </CardBody>
                                 </Card>
                             </li>

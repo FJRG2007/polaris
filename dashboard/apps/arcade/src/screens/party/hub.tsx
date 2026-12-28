@@ -10,6 +10,7 @@ import { QuizLibrary } from "./quiz-library";
 import type { Level } from "../../lib/party/ai";
 import { useGameInput } from "./use-game-input";
 import { hostUi } from "@polaris/app-host/client";
+import { PlayOnTv, useHasTv } from "../play-on-tv";
 import { LocalMatch, type LocalOptions } from "./local-match";
 import type { PartyKind, Quiz } from "../../lib/party/schema";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -51,6 +52,7 @@ export function PartyHub({
      *  own Cancel, which asks before unsaved work is lost. */
     const [inside, setInside] = useState(false);
     const game = GAME_IDS[kind];
+    const hasTv = useHasTv();
 
     const address = useCallback(
         (code: string | null) =>
@@ -165,6 +167,9 @@ export function PartyHub({
                         </label>
                     ) : (
                         <p className="text-sm text-muted-foreground">{t("party.togetherDenied")}</p>
+                    )}
+                    {together && hasTv && (
+                        <PlayOnTv gameId={game} party={kind} className="self-start" />
                     )}
                     {kind === "quiz" ? (
                         <QuizLibrary

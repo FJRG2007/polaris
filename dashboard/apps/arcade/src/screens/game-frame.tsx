@@ -112,7 +112,8 @@ export function GameFrame({
     onExit,
     rooms = "off",
     onRooms,
-    screen
+    screen,
+    padBase
 }: {
     game: GameDefinition;
     call?: CallActivityHost;
@@ -124,6 +125,8 @@ export function GameFrame({
     onRooms?: () => void;
     /** `tv` for a page opened on a television: the game shows the pairing QR first. */
     screen?: "tv";
+    /** Where the game's phone pads are opened, when not as the signed-in reader. */
+    padBase?: string;
 }) {
     const t = useArcadeT();
     const locale = hostUi.i18nProvider.useLocale();
@@ -298,7 +301,7 @@ export function GameFrame({
                 onLoad={onFrameLoad}
                 className="absolute inset-0 h-full w-full border-0"
             />
-            <PhonePadBridge frame={frame} game={game.id} />
+            <PhonePadBridge frame={frame} game={game.id} base={padBase} />
             {(load.phase === "starting" || load.phase === "failed") && (
                 <div className="absolute inset-0 flex items-center justify-center bg-black px-4 text-white">
                     {load.phase === "starting" ? (

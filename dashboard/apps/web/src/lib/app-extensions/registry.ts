@@ -9,7 +9,7 @@
  * Server-only.
  */
 
-import type { PartyMatchFacts } from "@/lib/app-extensions/types";
+import type { PartyMatchFacts, TvGames } from "@/lib/app-extensions/types";
 import type { GamePlayerJoinFrom } from "@/lib/chat/game-server-card";
 import type { ServerNode as AutomationServerNode } from "@/lib/automations/types";
 import { bundleClientUrl, withBundleSlot } from "@/lib/app-bundles/code";
@@ -439,6 +439,12 @@ export async function gameServerCardFacts(
         if (facts) return facts;
     }
     return null;
+}
+
+/** The games a Polaris TV can be sent, from whichever installed app offers them. */
+export async function tvGames(): Promise<TvGames | null> {
+    const [extension] = await installedWith("tvGames");
+    return extension?.tvGames ?? null;
 }
 
 /** One open party match, from whichever app runs it, or null once it ended. */

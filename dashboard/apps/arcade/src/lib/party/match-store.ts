@@ -248,6 +248,12 @@ export function liveMatch(
     return { kind: entry.match.kind, guests: entry.guests, ownerId: entry.ownerId };
 }
 
+/** The kind of the running match this person opened and holds the host token of, or null. */
+export function hostsMatch(code: string, held: string, ownerId: string): PartyKind | null {
+    const entry = matches.get(code);
+    return entry && entry.hostToken === held && entry.ownerId === ownerId ? entry.match.kind : null;
+}
+
 export function joinByCode(
     code: string,
     name: string

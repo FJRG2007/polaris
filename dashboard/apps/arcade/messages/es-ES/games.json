@@ -81,6 +81,15 @@
     "togetherIntro": "Abre una sala, comparte su código o únete a una en marcha.",
     "togetherDenied": "Un administrador ha desactivado jugar con otros en tu cuenta.",
     "openRooms": "Salas abiertas: {count}",
+    "tv": {
+        "button": "Jugar en una TV",
+        "intro": "Elige una TV y luego entran los móviles.",
+        "quiz": "Quiz",
+        "noQuiz": "Aún no tienes quizzes.",
+        "makeQuiz": "Crea un quiz",
+        "pad": "Usar este móvil de mando",
+        "padScan": "Escanea con un móvil con sesión, o el código de la TV."
+    },
     "phonePad": "Mando con el móvil",
     "phonePadIntro": "Controla un juego abierto en otra pantalla",
     "multiplayerBadge": "Multijugador",
