@@ -23,6 +23,9 @@ export const SEAT_COLORS = {
     sea: ["#7dd3fc", "#fb923c"]
 } as const;
 
+/** One color a ship of the fleet, in the order of `FLEET`. */
+export const SHIP_COLORS = ["#a78bfa", "#34d399", "#fbbf24", "#f472b6", "#cbd5e1"] as const;
+
 /** The glow behind a game's table. */
 export const ACCENTS = {
     quiz: "#7c3aed",
@@ -31,7 +34,16 @@ export const ACCENTS = {
     sea: "#0369a1"
 } as const;
 
-const AVATARS = ["#a78bfa", "#fbbf24", "#34d399", "#f472b6", "#60a5fa", "#fb923c", "#2dd4bf", "#f87171"];
+const AVATARS = [
+    "#a78bfa",
+    "#fbbf24",
+    "#34d399",
+    "#f472b6",
+    "#60a5fa",
+    "#fb923c",
+    "#2dd4bf",
+    "#f87171"
+];
 
 /** A player's color where seats do not give one: the same for the same name. */
 export function avatarColor(name: string): string {
