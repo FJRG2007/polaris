@@ -7,9 +7,11 @@
  */
 
 import { TOUCH, TOUCH_TALL } from "./touch";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useHospitalityT, unwrap } from "./i18n";
 import type { ProductView } from "../lib/catalog";
+import type { TaxClass } from "../model/tax-presets";
+import { CUSTOM_NAME_MAX, CUSTOM_ROUTES, type CustomItem, type CustomRoute } from "../model/custom-item";
 import type { OrderView, RoomView } from "../lib/orders";
 import { ArrowRightLeft, Check, Delete, Minus, Plus } from "lucide-react";
 import { centsOf, digitsOf, pressKey } from "../model/open-price";
@@ -156,7 +158,10 @@ export function LineDialog(props: {
  * Add stays off until there is an amount.
  */
 export function OpenPriceDialog(props: {
-    product: ProductView;
+    /** What is being priced: the dialog's title. */
+    product: { readonly name: string };
+    /** More to say before the amount (an item typed at the till names itself and its tax). */
+    children?: ReactNode;
     /** The amount typed before, when it is being changed. */
     price?: number;
     money: (cents: number) => string;
@@ -171,8 +176,11 @@ export function OpenPriceDialog(props: {
     return (
         <Dialog open onOpenChange={(open) => !open && props.onClose()}>
             <DialogContent
-                className="flex flex-col sm:max-w-sm"
+                className="flex max-h-[90dvh] flex-col overflow-y-auto sm:max-w-sm"
                 onKeyDown={(event) => {
+                    // A name being typed keeps its digits, and a choice its Enter.
+                    const target = event.target as HTMLElement;
+                    if (target.tagName === "INPUT" || (event.key === "Enter" && target.hasAttribute("aria-pressed"))) return;
                     if (/^\d$/.test(event.key)) press(event.key);
                     else if (event.key === "Backspace") press("back");
                     else if (event.key === "Enter") confirm();
@@ -183,6 +191,7 @@ export function OpenPriceDialog(props: {
                 <DialogHeader>
                     <DialogTitle className="truncate" title={props.product.name}>{props.product.name}</DialogTitle>
                 </DialogHeader>
+                {props.children}
                 <p className="text-sm text-muted-foreground">{t("order.openPriceAsk")}</p>
                 <output className="block rounded-md border bg-muted/40 px-3 py-2 text-end text-3xl font-semibold tabular-nums" aria-live="polite" aria-label={t("order.openPriceAmount")}>
                     {props.money(cents)}
@@ -202,6 +211,57 @@ export function OpenPriceDialog(props: {
                 </Button>
             </DialogContent>
         </Dialog>
+    );
+}
+
+/**
+ * "Varios": something that is not on the menu (model/custom-item). A name (left
+ * empty it is called "Other"), the venue's tax rate, where it is made, and the
+ * price on the keypad.
+ */
+export function CustomItemDialog(props: {
+    /** What was typed in the search that found nothing. */
+    name: string;
+    rates: ReadonlyArray<{ readonly taxClass: TaxClass; readonly rateBp: number }>;
+    taxClass: TaxClass | null;
+    money: (cents: number) => string;
+    onClose: () => void;
+    onConfirm: (item: CustomItem, cents: number) => void;
+}) {
+    const t = useHospitalityT();
+    const [name, setName] = useState(() => props.name.slice(0, CUSTOM_NAME_MAX));
+    const [taxClass, setTaxClass] = useState(props.taxClass);
+    const [route, setRoute] = useState<CustomRoute>("direct");
+    return (
+        <OpenPriceDialog
+            product={{ name: t("order.custom.button") }}
+            money={props.money}
+            onClose={props.onClose}
+            onConfirm={(cents) => props.onConfirm({ name: name.trim() || t("order.custom.placeholder"), taxClass, route }, cents)}
+        >
+            <label className="flex min-w-0 flex-col gap-1 text-sm">
+                {t("order.custom.name")}
+                <Input value={name} maxLength={CUSTOM_NAME_MAX} autoComplete="off" placeholder={t("order.custom.placeholder")} onChange={(e) => setName(e.target.value)} />
+            </label>
+            {props.rates.length > 0 ? (
+                <div className="flex min-w-0 flex-wrap items-center gap-2" role="group" aria-label={t("order.custom.tax")}>
+                    <span className="text-sm">{t("order.custom.tax")}</span>
+                    {props.rates.map((rate) => (
+                        <Button key={rate.taxClass} type="button" size="sm" className={TOUCH} variant={taxClass === rate.taxClass ? "secondary" : "outline"} aria-pressed={taxClass === rate.taxClass} onClick={() => setTaxClass(rate.taxClass)}>
+                            {rate.rateBp / 100}%
+                        </Button>
+                    ))}
+                </div>
+            ) : null}
+            <div className="flex min-w-0 flex-wrap items-center gap-2" role="group" aria-label={t("order.custom.route")}>
+                <span className="text-sm">{t("order.custom.route")}</span>
+                {CUSTOM_ROUTES.map((key) => (
+                    <Button key={key} type="button" size="sm" className={TOUCH} variant={route === key ? "secondary" : "outline"} aria-pressed={route === key} onClick={() => setRoute(key)}>
+                        {t(`order.custom.routes.${key}`)}
+                    </Button>
+                ))}
+            </div>
+        </OpenPriceDialog>
     );
 }
 
