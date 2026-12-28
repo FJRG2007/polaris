@@ -26,6 +26,9 @@
  */
 
 import * as actions from "../actions";
+import * as automationActions from "../automations/actions";
+import type { DeviceSummary } from "../../lib/device-page";
+import { DEVICE_SCREEN_PAGE } from "../../lib/device-page-query";
 import type { AccountNetwork } from "../../lib/network-details";
 import { DeviceDialog } from "./device-dialog";
 import { LightGroups } from "./light-groups";
@@ -42,10 +45,13 @@ import type { DeviceAccountView } from "../../lib/device-accounts";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as registry from "../../lib/device-connections";
 import * as cards from "../../lib/device-cards";
+import * as kinds from "../../lib/device-kinds";
+import { useDevicePages, type PageRead } from "./use-device-pages";
+import { VirtualCardGrid } from "./virtual-card-grid";
 import * as order from "../../lib/device-order";
 import { useQuickBatch } from "./quick-batch";
 import { useDeviceOrder } from "./use-device-order";
-import { DeviceCard, DeviceGridSkeleton, GRID_CLASS, HardwareCard } from "./device-cards";
+import { DeviceCard, DeviceGridSkeleton, HardwareCard } from "./device-cards";
 import { DoorOpen, Link2, Plus, RefreshCw, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import * as list from "../../lib/device-list";
@@ -82,13 +88,6 @@ const { runAction } = hostUi.runAction;
 function markRead(devices: readonly DeviceView[]): void {
     markSeen(devices.map((device) => [device.id, device.stateAt] as const));
 }
-
-/**
- * How many cards are drawn before "Show more". A house of thirty devices never
- * sees it; one with hundreds of sockets and sensors does not draw them all on
- * every push.
- */
-const PAGE = 100;
 
 export function DevicesView({
     dismissedBanners,
@@ -164,20 +163,37 @@ export function DevicesView({
         }
     };
     const [error, setError] = useState("");
+    const [summary, setSummary] = useState<DeviceSummary | null>(null);
     // A device that left the house is listed apart, off limits, not among these.
     const here = useMemo(() => (devices ?? []).filter((device) => !device.gone), [devices]);
-    const gone = useMemo(() => (devices ?? []).filter((device) => device.gone), [devices]);
+    /** The departed past the first page, read when asked for. */
+    const [moreGone, setMoreGone] = useState<readonly DeviceView[]>(NO_DEVICES);
+    const [loadingGone, setLoadingGone] = useState(false);
+    const gone = useMemo(() => {
+        const first = summary?.gone ?? NO_DEVICES;
+        const listed = new Set(first.map((device) => device.id));
+        return [...first, ...moreGone.filter((device) => !listed.has(device.id))];
+    }, [summary, moreGone]);
+    const goneTotal = Math.max(summary?.goneTotal ?? gone.length, gone.length);
     const [hardware, setHardware] = useState<HardwareView[] | null>(null);
     const [rooms, setRooms] = usePlaceRooms(placeId);
     const [query, setQuery] = useState("");
     const [kindsShown, setKindsShown] = useState<ReadonlySet<string>>(() => new Set());
-    const [limit, setLimit] = useState(PAGE);
     /** This person's favorites, null until read. */
     const [favorites, setFavorites] = useState<ReadonlySet<string> | null>(null);
     /** The tab picked, or the one it opened on; null before either. */
     const [picked, setPicked] = useState<string | null>(null);
     const entries = useMemo(() => list.listEntries(here, hardware ?? []), [here, hardware]);
-    const present = useMemo(() => list.presentGroups(entries, t), [entries, t]);
+    // The headings there is something under, from the counts: the list holds
+    // only the pages read so far.
+    const present = useMemo(() => {
+        const found = new Set([
+            ...(summary?.kinds ?? []).map((kind) => kinds.groupText(kind, t)),
+            ...(hardware ?? []).map((item) => t(`devicesView.kinds.${item.kind}`))
+        ]);
+        return list.groupOrder(t).filter((label) => found.has(label));
+    }, [summary, hardware, t]);
+    const total = (summary?.total ?? here.length) + (hardware?.length ?? 0);
     const roomNames = useMemo(
         () => new Map((rooms ?? []).map((room) => [room.id, room.name] as const)),
         [rooms]
@@ -203,43 +219,70 @@ export function DevicesView({
     const known =
         picked === cards.FAVORITES_TAB ||
         picked === cards.UNASSIGNED_TAB ||
+        rooms === null ||
         roomIds.has(picked ?? "");
-    const tab = picked && known ? picked : cards.defaultTab(entries, rooms ?? [], starred);
+    const chosenTab = picked && known ? picked : null;
+    const tab = chosenTab ?? cards.UNASSIGNED_TAB;
     const tabbed = !searching;
     // What the tabs and the cards under them are made of. Until all of it is
     // known the grid waits: a card drawn early would move from under the finger.
     const arrangement = useDeviceOrder(placeId, setError);
+    const accountAsked =
+        accountPicked && (accounts.length === 0 || accountShown) ? accountPicked : null;
+    // Which tabs hold a camera, UPS or NAS, for the server to open one.
+    const occupied = useMemo(() => {
+        if (chosenTab || hardware === null || favorites === null) return undefined;
+        const items = list.listEntries([], hardware);
+        const found = new Set(items.flatMap((entry) => list.entryRoom(entry) ?? []));
+        if (items.some((entry) => favorites.has(entry.key))) found.add(cards.FAVORITES_TAB);
+        return [...found];
+    }, [chosenTab, hardware, favorites]);
+    const pages = useDevicePages({
+        ready: chosenTab !== null || occupied !== undefined,
+        cacheKey,
+        ask: {
+            tab: searching ? null : chosenTab,
+            kinds: kinds.DEVICE_KINDS.filter((kind) => kindsShown.has(kinds.groupText(kind, t))),
+            typed: kindsShown.size > 0,
+            query,
+            accountId: accountAsked,
+            occupied
+        }
+    });
     const settled =
         devices !== null &&
         hardware !== null &&
         rooms !== null &&
         favorites !== null &&
-        arrangement.keys !== null;
+        arrangement.keys !== null &&
+        (searching || chosenTab !== null);
     const onScreen = useMemo(
         () => (tabbed ? cards.tabEntries(filtered, tab, starred, roomIds) : filtered),
         [tabbed, filtered, tab, starred, roomIds]
     );
-    const shownCards = useMemo(
-        () =>
-            cards.cardEntries(
-                order
-                    .applyOrder(
-                        list.groupEntries(onScreen, t).flatMap((group) => group.entries),
-                        (entry) => entry.key,
-                        arrangement.keys ?? []
-                    )
-                    .slice(0, limit)
-            ),
-        [onScreen, limit, t, arrangement.keys]
-    );
-    // A new search or tab starts from the top rather than deep in it.
-    useEffect(() => setLimit(PAGE), [query, kindsShown, accountPicked, picked]);
+    const shownCards = useMemo(() => {
+        const arranged = new Set(arrangement.keys ?? []);
+        // Hardware nobody arranged comes after every device, so it waits for the
+        // last page rather than moving down as each one arrives.
+        const drawn = onScreen.filter(
+            (entry) => entry.type === "device" || !pages.more || arranged.has(entry.key)
+        );
+        return cards
+            .cardEntries(
+                order.applyOrder(
+                    list.groupEntries(drawn, t).flatMap((group) => group.entries),
+                    (entry) => entry.key,
+                    arrangement.keys ?? []
+                )
+            )
+            .map((card) => ({ key: card.key, span: cards.cardSpan(card), card }));
+    }, [onScreen, pages.more, t, arrangement.keys]);
 
     // The tab it opened on stays put: a first favorite must not move the screen
     // from under the finger that added it.
     useEffect(() => {
-        if (settled) setPicked((current) => current ?? tab);
-    }, [settled, tab]);
+        if (pages.tab) setPicked((current) => current ?? pages.tab);
+    }, [pages.tab]);
     const pickTab = (next: string) => {
         setPicked(next);
         writeTab(cacheKey, next);
@@ -297,45 +340,65 @@ export function DevicesView({
         resync: () => void sync(true)
     });
 
-    /** When each device was last pushed, so a full read that began before a
-     *  push cannot put the older state back. */
+    /** When each device was last pushed, so a read that began before a push
+     *  cannot put the older state back. */
     const pushedAt = useRef(new Map<string, number>());
-    /** A full list from the server, moving only the devices that differ. */
-    const take = useCallback(
-        (
-            result: { devices?: DeviceView[]; accounts?: DeviceAccountView[] },
-            /** When the read began; a read with none is taken whole. */
-            startedAt = Number.POSITIVE_INFINITY
-        ) => {
-            if (result.devices) {
-                const next = result.devices;
-                const newer = (id: string) =>
-                    holds(id, startedAt) || (pushedAt.current.get(id) ?? -1) >= startedAt;
-                markRead(next.filter((entry) => !newer(entry.id)));
-                setDevices((current) => mergeDevices(current, next, newer));
-                setOpened((current) =>
-                    current && !newer(current.id)
-                        ? (next.find((entry) => entry.id === current.id) ?? current)
-                        : current
-                );
-            }
-            if (result.accounts) {
-                const next = result.accounts;
-                setAccounts((current) => (sameAccounts(current, next) ? current : next));
-            }
+    /** A page from the server, moving only the devices that differ. */
+    const takeDevices = useCallback(
+        (items: DeviceView[], startedAt: number, mode: PageRead["mode"]) => {
+            const newer = (id: string) =>
+                holds(id, startedAt) || (pushedAt.current.get(id) ?? -1) >= startedAt;
+            markRead(items.filter((entry) => !newer(entry.id)));
+            setDevices((current) => {
+                // A further page goes after what is held, in the order it came.
+                if (mode === "append") {
+                    const fresh = new Map(items.map((entry) => [entry.id, entry]));
+                    const held = new Set((current ?? []).map((entry) => entry.id));
+                    return [
+                        ...(current ?? []).map((entry) =>
+                            newer(entry.id) ? entry : (fresh.get(entry.id) ?? entry)
+                        ),
+                        ...items.filter((entry) => !held.has(entry.id))
+                    ];
+                }
+                const next = mergeDevices(current, items, newer);
+                const listed = new Set(next.map((entry) => entry.id));
+                // Past what was read again, what is held stays.
+                const rest = mode === "start" ? (current ?? []).slice(items.length) : [];
+                return [...next, ...rest.filter((entry) => !listed.has(entry.id))];
+            });
+            setOpened((current) =>
+                current && !newer(current.id)
+                    ? (items.find((entry) => entry.id === current.id) ?? current)
+                    : current
+            );
         },
         [holds]
     );
-
-    /** The stored list, read again: no account is called. */
-    const reread = useCallback(async () => {
-        const startedAt = Date.now();
-        take(await actions.listDevicesAction(), startedAt);
-    }, [take]);
+    const takeAccounts = useCallback((next: DeviceAccountView[]) => {
+        setAccounts((current) => (sameAccounts(current, next) ? current : next));
+    }, []);
+    pages.onRead.current = (read) => {
+        takeDevices(read.items, read.startedAt, read.mode);
+        if (read.summary) setSummary(read.summary);
+        if (read.accounts) takeAccounts(read.accounts);
+    };
+    pages.onError.current = setError;
+    /** The pages on screen, read again: no account is called. */
+    const reread = pages.refresh;
+    /** What an action answered: the accounts as they stand, and a fresh read. */
+    const take = useCallback(
+        (result: { accounts?: DeviceAccountView[] }) => {
+            if (result.accounts) takeAccounts(result.accounts);
+            void reread();
+        },
+        [takeAccounts, reread]
+    );
 
     /** Which screen the list on display belongs to, so another place's doors
      *  are never kept under this one's name while a switch is being read. */
     const listedFor = useRef<string | null>(null);
+    if (pages.answeredFor) listedFor.current = pages.answeredFor;
 
     // What this browser last saw, drawn before the first paint so a cached
     // screen never shows a skeleton; then the stored list, which moves only
@@ -347,26 +410,12 @@ export function DevicesView({
         if (cached) markRead(cached.devices);
         setDevices(cached ? cached.devices : null);
         if (cached) setAccounts(cached.accounts);
+        setSummary(cached?.summary ?? null);
         setFavorites(cached?.favorites ? new Set(cached.favorites) : null);
         setRooms(cached?.rooms ?? null);
         setHardware(cached?.hardware ?? null);
-        setPicked(readTab(cacheKey));
+        setPicked(readTab(cacheKey) ?? cached?.tab ?? null);
     }, [cacheKey, setRooms]);
-
-    useEffect(() => {
-        let cancelled = false;
-        void (async () => {
-            const startedAt = Date.now();
-            const result = await actions.listDevicesAction();
-            if (cancelled) return;
-            if (result.error) setError(result.error);
-            listedFor.current = cacheKey;
-            take({ devices: result.devices ?? [], accounts: result.accounts ?? [] }, startedAt);
-        })();
-        return () => {
-            cancelled = true;
-        };
-    }, [cacheKey, take]);
 
     const shownKey = useRef(cacheKey);
     shownKey.current = cacheKey;
@@ -383,16 +432,19 @@ export function DevicesView({
     useEffect(() => void loadHardware(), [loadHardware]);
 
     useEffect(() => {
-        if (devices && listedFor.current === cacheKey) {
+        // A search's answer is not what the screen opens on.
+        if (devices && listedFor.current === cacheKey && !searching) {
             writeCachedDevices(cacheKey, {
-                devices,
+                devices: devices.slice(0, DEVICE_SCREEN_PAGE),
+                summary: summary ?? undefined,
+                tab: picked ?? undefined,
                 accounts,
                 favorites: favorites ? [...favorites] : undefined,
                 rooms: rooms ?? undefined,
                 hardware: hardware ?? undefined
             });
         }
-    }, [cacheKey, devices, accounts, favorites, rooms, hardware]);
+    }, [cacheKey, devices, accounts, favorites, rooms, hardware, summary, searching, picked]);
 
     /**
      * Ask the account what it has now.
@@ -410,10 +462,9 @@ export function DevicesView({
     const sync = useCallback(
         async (quiet = false) => {
             if (!quiet) setRefreshing(true);
-            const startedAt = Date.now();
             const result = await actions.syncDevicesAction({ probe: !quiet });
             if (!quiet) setRefreshing(false);
-            take(result, startedAt);
+            take(result);
             if (!quiet) setError(result.error ?? "");
         },
         [take]
@@ -445,6 +496,9 @@ export function DevicesView({
      * for every device it confirms. An account connected or removed somewhere
      * else changes which devices are here at all, so that is read again whole.
      */
+    const heldDevices = useRef<readonly DeviceView[]>([]);
+    heldDevices.current = devices ?? [];
+    const rereadSoon = pages.refreshSoon;
     const heldAccounts = useRef(accounts);
     heldAccounts.current = accounts;
     // A device being pressed is left alone until its answer: a read that
@@ -454,9 +508,15 @@ export function DevicesView({
         (pushed: DeviceChange) => {
             const seen = pushed.seen;
             if (seen) markSeen(seen.ids.map((id) => [id, seen.at] as const));
+            const listed = new Set(heldDevices.current.map((entry) => entry.id));
+            // One that is new, has left or came back changes the lists and counts.
+            if (pushed.devices.some((entry) => !listed.has(entry.id) || entry.gone))
+                rereadSoon();
             const change = {
                 ...pushed,
-                devices: pushed.devices.filter((entry) => !holds(entry.id))
+                devices: pushed.devices.filter(
+                    (entry) => listed.has(entry.id) && !holds(entry.id)
+                )
             };
             if (change.devices.length || change.removed.length) {
                 const now = Date.now();
@@ -478,7 +538,7 @@ export function DevicesView({
                 if (before.join() !== after.join()) void reread();
             }
         },
-        [reread, holds]
+        [reread, rereadSoon, holds]
     );
 
     // Every open - the first, a tab brought back, a dropped connection -
@@ -507,7 +567,7 @@ export function DevicesView({
     );
     // Stable for the same reason: a card is moved among what is on screen now.
     const onScreenKeys = useRef<{ card: string; entries: string[] }[]>([]);
-    onScreenKeys.current = shownCards.map((card) => ({
+    onScreenKeys.current = shownCards.map(({ card }) => ({
         card: card.key,
         entries: card.type === "devices" ? card.entries.map((entry) => entry.key) : [card.key]
     }));
@@ -526,13 +586,21 @@ export function DevicesView({
         };
     }, [arrange]);
     const openDevice = useCallback((device: DeviceView) => setOpened(device), []);
-    const linked = useRef(initialDevice);
+    // A device a link named is read by id: it need not be on the first page.
     useEffect(() => {
-        const found = devices?.find((device) => device.id === linked.current);
-        if (!found) return;
-        linked.current = null;
-        setOpened(found);
-    }, [devices]);
+        if (!initialDevice) return;
+        let current = true;
+        void automationActions.devicesByIdsAction(placeId, [initialDevice]).then(
+            (result) => {
+                const found = result.devices?.[0];
+                if (current && found) setOpened(found);
+            },
+            () => undefined
+        );
+        return () => {
+            current = false;
+        };
+    }, [initialDevice, placeId]);
 
     /**
      * Put a device, camera, UPS or NAS in a room. Moved on screen at once, and
@@ -583,7 +651,31 @@ export function DevicesView({
             if (result?.error) setError(result.error);
             return;
         }
-        take({ devices: result.devices ?? [], accounts: result.accounts ?? [] });
+        take(result);
+    };
+
+    const loadMoreGone = async () => {
+        const last = gone[gone.length - 1];
+        if (!last) return;
+        setLoadingGone(true);
+        const result = await runAction(
+            () =>
+                actions.devicePageAction({
+                    tab: null,
+                    kinds: [],
+                    typed: false,
+                    query: "",
+                    accountId: null,
+                    cursor: null,
+                    goneAfter: last.id
+                }),
+            setError
+        );
+        setLoadingGone(false);
+        if (!result) return;
+        if (result.error) setError(result.error);
+        const found = result.gone;
+        if (found) setMoreGone((before) => [...before, ...found]);
     };
 
     const settleGone = async (device: DeviceView, choice: "restore" | "forget") => {
@@ -595,7 +687,8 @@ export function DevicesView({
             if (result?.error) setError(result.error);
             return;
         }
-        take({ devices: result.devices ?? [] });
+        setMoreGone((before) => before.filter((entry) => entry.id !== device.id));
+        take({});
     };
     const forget = async () => {
         if (!forgetting) return;
@@ -821,11 +914,11 @@ export function DevicesView({
                     const switchable = canManage && offerInstead;
                     // Refused by the maker's cloud, with every device still
                     // answering another way: said, but not in alarm.
-                    const own = (devices ?? []).filter((each) => each.accountId === account.id);
+                    const own = summary?.accounts[account.id] ?? { devices: 0, online: 0 };
                     const calm =
                         account.status === "lapsed" &&
-                        own.length > 0 &&
-                        own.every((each) => each.online);
+                        own.devices > 0 &&
+                        own.online === own.devices;
                     return (
                         <div
                             key={account.id}
@@ -862,7 +955,7 @@ export function DevicesView({
                                 kind works: a leftover to delete. */}
                             {canManage &&
                                 account.status === "unauthorized" &&
-                                own.length === 0 &&
+                                own.devices === 0 &&
                                 accounts.some(
                                     (other) =>
                                         other.id !== account.id &&
@@ -937,7 +1030,7 @@ export function DevicesView({
 
             {!onAccounts && (
                 <>
-                    {devices.some((device) => device.placeId === null) && (
+                    {summary?.unplaced && (
                         <p className="text-xs text-muted-foreground">
                             {t("devicesView.unplacedNote")}
                         </p>
@@ -946,6 +1039,7 @@ export function DevicesView({
                     <LightGroups
                         placeId={placeId}
                         devices={devices}
+                        hasLights={summary?.kinds.includes("light") ?? false}
                         canControl={canControl}
                         canManage={canManage}
                         onDevices={update}
@@ -954,6 +1048,9 @@ export function DevicesView({
 
                     <GoneDevices
                         devices={gone}
+                        total={goneTotal}
+                        loading={loadingGone}
+                        onMore={loadMoreGone}
                         canManage={canManage}
                         onSettle={async (device, choice) => {
                             if (choice === "forget") setForgetting(device);
@@ -961,7 +1058,7 @@ export function DevicesView({
                         }}
                     />
 
-                    {entries.length > 0 && (present.length > 1 || entries.length > 8) && (
+                    {total > 0 && (present.length > 1 || total > 8) && (
                         <div className="flex flex-wrap items-center gap-2">
                             <SearchField
                                 value={query}
@@ -1013,18 +1110,18 @@ export function DevicesView({
                     {tabbed && !settled && (
                         <Skeleton className="h-[3.25rem] w-64 max-w-full rounded-xl" />
                     )}
-                    {tabbed && settled && entries.length > 0 && (
+                    {tabbed && settled && total > 0 && (
                         <RoomTabs tab={tab} rooms={rooms ?? []} onPick={pickTab} />
                     )}
 
-                    {tabbed && !settled ? (
+                    {(tabbed && !settled) || (pages.loading && filtered.length === 0) ? (
                         <DeviceGridSkeleton />
-                    ) : entries.length === 0 && gone.length > 0 ? null : entries.length === 0 ? (
+                    ) : total === 0 && gone.length > 0 ? null : total === 0 ? (
                         <EmptyState
                             title={t("devicesView.nothingTitle")}
                             description={t("devicesView.nothingBody")}
                         />
-                    ) : filtered.length === 0 ? (
+                    ) : searching && filtered.length === 0 ? (
                         <EmptyState
                             title={t("devicesView.noMatchTitle")}
                             description={t("devicesView.noMatchBody")}
@@ -1045,8 +1142,10 @@ export function DevicesView({
                                     )}
                                 />
                             ) : (
-                                <ul className={GRID_CLASS}>
-                                    {shownCards.map((card) =>
+                                <VirtualCardGrid
+                                    cards={shownCards}
+                                    onEnd={pages.more ? pages.loadMore : undefined}
+                                    render={({ card }) =>
                                         card.type === "devices" ? (
                                             <DeviceCard
                                                 key={card.key}
@@ -1092,20 +1191,8 @@ export function DevicesView({
                                                 reorder={tabbed ? reorder : undefined}
                                             />
                                         )
-                                    )}
-                                </ul>
-                            )}
-                            {onScreen.length > limit && (
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    className="self-center"
-                                    onClick={() => setLimit((current) => current + PAGE)}
-                                >
-                                    {t("devicesView.showMore", {
-                                        count: Math.min(PAGE, onScreen.length - limit)
-                                    })}
-                                </Button>
+                                    }
+                                />
                             )}
                         </div>
                     )}
@@ -1119,6 +1206,10 @@ export function DevicesView({
                 placeId={placeId}
                 networks={networks}
                 devices={here}
+                sharedAccount={
+                    (accounts.find((account) => account.id === opened?.accountId)?.deviceCount ??
+                        0) > 1
+                }
                 onClose={() => setOpened(null)}
                 onAct={act}
                 onEdit={(device) => {
@@ -1130,7 +1221,6 @@ export function DevicesView({
             <DeviceDialog
                 device={editing}
                 places={places}
-                others={devices}
                 onReplaced={() => {
                     setEditing(null);
                     void sync(true);
@@ -1212,6 +1302,7 @@ export function DevicesView({
 }
 
 const NO_FAVORITES: ReadonlySet<string> = new Set();
+const NO_DEVICES: DeviceView[] = [];
 const TAB_KEY = "polaris.places.devices.tab:";
 
 /** The tab last picked on this screen. Storage may be blocked. */

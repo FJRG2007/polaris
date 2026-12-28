@@ -199,7 +199,7 @@ export function DeviceSelect({
 /** One page of the rooms, cameras, automations or privacy targets. */
 export async function loadOptions(
     placeId: string,
-    list: "room" | "camera" | "automation" | "privacy",
+    list: "room" | "label" | "camera" | "automation" | "privacy",
     query: string,
     cursor: string | null
 ): Promise<{ items: actions.AutomationOption[]; next: string | null }> {

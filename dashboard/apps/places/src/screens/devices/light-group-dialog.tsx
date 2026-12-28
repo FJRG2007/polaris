@@ -6,11 +6,13 @@
  * the lights as they are.
  */
 
-import * as actions from "../actions";
+import * as actions from "../automations/actions";
+import * as groupActions from "../actions";
+import { loadDevices } from "../automations/device-select";
 import { useEffect, useState } from "react";
 import {
     Button,
-    Checkbox,
+    AsyncMultiSelect,
     Dialog,
     DialogContent,
     DialogDescription,
@@ -37,15 +39,12 @@ export const lightGroupDepartures = createDepartures();
 export function LightGroupDialog({
     target,
     placeId,
-    lights,
     onClose,
     onChanged
 }: {
     /** A group to change, "new" for a new one, null for closed. */
     target: LightGroupView | "new" | null;
     placeId: string;
-    /** Every light at the place that can be put in a group. */
-    lights: readonly DeviceView[];
     onClose: () => void;
     onChanged: () => void;
 }) {
@@ -79,16 +78,13 @@ export function LightGroupDialog({
         );
     const canSave = typed.length > 0 && !nameIssue && picked.length > 0 && changed && !saving;
 
-    const toggle = (id: string, on: boolean) =>
-        setPicked((list) => (on ? [...new Set([...list, id])] : list.filter((each) => each !== id)));
-
     const save = async () => {
         if (!canSave) return;
         setSaving(true);
         setError("");
         const result = await runAction(
             () =>
-                actions.saveLightGroupAction(group?.id ?? null, {
+                groupActions.saveLightGroupAction(group?.id ?? null, {
                     ...(group ? {} : { placeId }),
                     name: typed,
                     keepInSync: sync,
@@ -109,7 +105,7 @@ export function LightGroupDialog({
         if (!group || saving) return;
         const { id, name } = group;
         void lightGroupDepartures
-            .leave(id, () => actions.deleteLabelAction(id))
+            .leave(id, () => groupActions.deleteLabelAction(id))
             .then((refused) => {
                 if (refused === null) return onChanged();
                 toast.show({ title: refused || t("lightGroups.deleteFailed", { name }) });
@@ -144,27 +140,28 @@ export function LightGroupDialog({
                         <legend className="mb-1 text-xs text-muted-foreground">
                             {t("lightGroups.members")} <span className="text-danger">*</span>
                         </legend>
-                        {lights.length === 0 ? (
-                            <p className="text-sm text-muted-foreground">{t("lightGroups.noLights")}</p>
-                        ) : (
-                            <ul className="flex max-h-56 min-w-0 flex-col gap-1 overflow-y-auto">
-                                {lights.map((light) => (
-                                    <li key={light.id}>
-                                        <label className="flex min-w-0 items-center gap-2 text-sm">
-                                            <Checkbox
-                                                checked={picked.includes(light.id)}
-                                                onChange={(event) =>
-                                                    toggle(light.id, event.target.checked)
-                                                }
-                                            />
-                                            <span className="min-w-0 truncate" title={light.name}>
-                                                {light.name}
-                                            </span>
-                                        </label>
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
+                        <AsyncMultiSelect<DeviceView>
+                            aria-label={t("lightGroups.members")}
+                            values={picked}
+                            onValuesChange={setPicked}
+                            cacheKey={`places-group-lights:${placeId}`}
+                            emptyText={t("lightGroups.noLights")}
+                            load={({ query, cursor }) =>
+                                loadDevices({
+                                    placeId,
+                                    query,
+                                    cursor,
+                                    filter: "any",
+                                    kind: "light"
+                                })
+                            }
+                            resolve={async (id) =>
+                                (await actions.devicesByIdsAction(placeId, [id])).devices?.[0] ??
+                                null
+                            }
+                            itemValue={(light) => light.id}
+                            itemLabel={(light) => light.name}
+                        />
                     </fieldset>
 
                     <label className="flex items-center justify-between gap-3">
