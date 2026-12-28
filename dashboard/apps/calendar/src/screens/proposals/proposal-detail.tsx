@@ -6,6 +6,7 @@
  * everybody invited and the proposal closes.
  */
 
+import { proposalDepartures } from "./departures";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCalendarT } from "../i18n";
@@ -30,7 +31,8 @@ import {
     Select,
     Skeleton,
     cn,
-    useResetOnOpen
+    useResetOnOpen,
+    useToast
 } from "@polaris/ui";
 
 function VoteMark({ vote, label }: { vote: Vote | undefined; label: string }) {
@@ -56,6 +58,7 @@ export function ProposalDetail({ proposalId }: { proposalId: string }) {
     const locale = hostUi.i18nProvider.useLocale();
     const router = useRouter();
     const [confirm, confirmElement] = hostUi.confirmDialog.useConfirm();
+    const toast = useToast();
     const [editing, setEditing] = useState(false);
     const [choosing, setChoosing] = useState<string | null>(null);
     const [calendarId, setCalendarId] = useState("");
@@ -154,16 +157,15 @@ export function ProposalDetail({ proposalId }: { proposalId: string }) {
             danger: true
         });
         if (!ok) return;
-        try {
-            await unwrap(
-                () => proposalActions.deleteProposalAction(proposal.id),
-                t("proposals.failed")
-            );
-            dropCached("proposals");
-            router.push("/calendar/proposals");
-        } catch (caught) {
-            setProblem(caught instanceof Error ? caught.message : String(caught));
-        }
+        const id = proposal.id;
+        void proposalDepartures
+            .leave(id, () => proposalActions.deleteProposalAction(id))
+            .then((refused) => {
+                dropCached("proposals");
+                if (refused === null) return;
+                toast.show({ title: refused || t("proposals.failed") });
+            });
+        router.push("/calendar/proposals");
     };
 
     if (read.error) return <StatusNote tone="danger">{read.error}</StatusNote>;

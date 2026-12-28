@@ -48,7 +48,8 @@ import {
     ConfirmDeleteDialog,
     Select,
     shortcutPressed,
-    ShortcutHint
+    ShortcutHint,
+    useOptimisticRemove
 } from "@polaris/ui";
 import { hostUi } from "@polaris/app-host/client";
 import { usePlacesT } from "../use-places-t";
@@ -148,7 +149,8 @@ export function ClipsView({ canManage }: { canManage: boolean }) {
         };
     }, [cameraId]);
 
-    const rows = clips ?? [];
+    const removal = useOptimisticRemove(clips ?? [], (clip) => clip.id);
+    const rows = removal.items;
     const keys = rows.map((clip) => clip.id);
     const chosen = rows.filter((clip) => selected.has(clip.id));
 
@@ -203,15 +205,17 @@ export function ClipsView({ canManage }: { canManage: boolean }) {
         if (doomed.length === 0) return;
         const ids = new Set(doomed.map((clip) => clip.id));
 
-        const result = await runAction(
-            () => actions.deleteClipsAction({ ids: [...ids], cameraId: cameraId || null }),
-            setError
-        );
-        if (result?.error) return;
-
-        setClips((current) => (current ?? []).filter((item) => !ids.has(item.id)));
         setSelected((current) => new Set([...current].filter((id) => !ids.has(id))));
         if (playing && ids.has(playing)) setPlaying(null);
+        await removal.remove(
+            [...ids],
+            () => actions.deleteClipsAction({ ids: [...ids], cameraId: cameraId || null }),
+            {
+                onRefused: setError,
+                onRemoved: () =>
+                    setClips((current) => (current ?? []).filter((item) => !ids.has(item.id)))
+            }
+        );
     };
 
     const clickRow = (event: React.MouseEvent, index: number) => {

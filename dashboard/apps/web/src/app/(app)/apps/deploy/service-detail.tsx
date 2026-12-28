@@ -76,7 +76,8 @@ import {
     SegmentedControl,
     Select,
     DateInput,
-    pollWhileVisible
+    pollWhileVisible,
+    useOptimisticRemove
 } from "@polaris/ui";
 import {
     Activity,
@@ -1193,12 +1194,13 @@ function NotesTab({ applicationId }: { applicationId: string }) {
         void deployActions.serviceCommentsAction(applicationId).then(setNotes);
     }
     useEffect(reload, [applicationId]);
+    const removal = useOptimisticRemove(notes ?? [], (comment) => comment.id);
 
     return (
         <div className="flex flex-col gap-3 py-2">
             {error ? <p className="text-[0.8125rem] text-danger">{error}</p> : null}
             <Discussion
-                comments={notes}
+                comments={notes && removal.items}
                 canModerate
                 busy={busy}
                 placeholder={t("notes.placeholder")}
@@ -1215,12 +1217,12 @@ function NotesTab({ applicationId }: { applicationId: string }) {
                 }}
                 onDelete={async (commentId) => {
                     setError("");
-                    const result = await deployActions.deleteServiceCommentAction({
-                        applicationId,
-                        commentId
-                    });
-                    if (result.error) setError(result.error);
-                    reload();
+                    await removal.remove(
+                        commentId,
+                        () =>
+                            deployActions.deleteServiceCommentAction({ applicationId, commentId }),
+                        { onRefused: setError, onRemoved: () => reload() }
+                    );
                 }}
             />
         </div>

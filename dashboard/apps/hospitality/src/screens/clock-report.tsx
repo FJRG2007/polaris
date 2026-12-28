@@ -31,7 +31,9 @@ import {
     EmptyState,
     Input,
     Select,
-    useToast
+    useToast,
+    removingRow,
+    cn
 } from "@polaris/ui";
 import { unwrap, useHospitalityLocale, useHospitalityT } from "./i18n";
 import { chosenVenue } from "./venue-choice";
@@ -499,13 +501,17 @@ function HoursSettings(props: { report: ClockReport; onSaved: () => void }) {
             })
             .catch(fail);
     };
-    const removeTag = (staffId: string) =>
-        unwrap(() => removeClockTagAction({ venueId, staffId }), t("errors.saveFailed"))
+    const [untagging, setUntagging] = useState<string | null>(null);
+    const removeTag = (staffId: string) => {
+        setUntagging(staffId);
+        void unwrap(() => removeClockTagAction({ venueId, staffId }), t("errors.saveFailed"))
             .then(() => {
                 toast.show({ title: t("clock.tag.removed") });
                 props.onSaved();
             })
-            .catch(fail);
+            .catch(fail)
+            .finally(() => setUntagging(null));
+    };
     const venueBad = typedWeeklyMinutes(venueHours) === "bad";
     return (
         <section
@@ -553,7 +559,11 @@ function HoursSettings(props: { report: ClockReport; onSaved: () => void }) {
                             className={`flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-border px-3 py-1.5 ${TOUCH_ROW}`}
                         >
                             <span
-                                className="min-w-0 flex-[1_1_16rem] truncate text-sm"
+                                inert={untagging === s.id || undefined}
+                                className={cn(
+                                    "min-w-0 flex-[1_1_16rem] truncate text-sm",
+                                    untagging === s.id && removingRow
+                                )}
                                 title={s.name}
                             >
                                 {s.name}
@@ -578,6 +588,7 @@ function HoursSettings(props: { report: ClockReport; onSaved: () => void }) {
                                     variant="ghost"
                                     className={TOUCH}
                                     aria-label={t("clock.tag.remove", { name: s.name })}
+                                    disabled={untagging === s.id}
                                     onClick={() => removeTag(s.id)}
                                 >
                                     <Nfc aria-hidden /> <Trash2 aria-hidden />

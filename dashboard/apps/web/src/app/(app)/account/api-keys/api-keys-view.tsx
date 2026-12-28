@@ -62,7 +62,8 @@ import {
     cn,
     Checkbox,
     useRowSelection,
-    settingType
+    settingType,
+    removingRow
 } from "@polaris/ui";
 
 /** The one line that says a key is narrower than it looks, or nothing when it is
@@ -126,6 +127,7 @@ export function ApiKeysView({ keys: served }: { keys: ApiKeyView[] }) {
     const t = useTranslations("account");
     const [confirm, confirmElement] = useConfirm();
     const [filters, setFilters] = useState<list.KeyFilters>(list.NO_FILTERS);
+    const [leavingId, setLeavingId] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
 
     const apps = useMemo(() => list.appsInKeys(keys), [keys]);
@@ -176,9 +178,12 @@ export function ApiKeysView({ keys: served }: { keys: ApiKeyView[] }) {
             danger: true
         });
         if (!ok) return;
+        // A credential: its row dims until the server has answered.
+        setLeavingId(key.id);
         const result = await revokeApiKeyAction(key.id);
         if (result.error) setError(result.error);
         else router.refresh();
+        setLeavingId(null);
     }
 
     async function toggle(key: ApiKeyView, enabled: boolean) {
@@ -207,9 +212,12 @@ export function ApiKeysView({ keys: served }: { keys: ApiKeyView[] }) {
             danger: true
         });
         if (!ok) return;
+        // A credential: its row dims until the server has answered.
+        setLeavingId(key.id);
         const result = await deleteApiKeyAction(key.id);
         if (result.error) setError(result.error);
         else router.refresh();
+        setLeavingId(null);
     }
 
     return (
@@ -400,6 +408,7 @@ export function ApiKeysView({ keys: served }: { keys: ApiKeyView[] }) {
                                     key={key.id}
                                     entry={key}
                                     date={(iso) => format.date(iso)}
+                                    leaving={leavingId === key.id}
                                     onRevoke={() => void revoke(key)}
                                     onToggle={(enabled) => void toggle(key, enabled)}
                                     onDelete={() => void remove(key)}
@@ -440,6 +449,7 @@ export function ApiKeysView({ keys: served }: { keys: ApiKeyView[] }) {
 function KeyRow({
     entry,
     date,
+    leaving,
     onRevoke,
     onToggle,
     onDelete,
@@ -448,6 +458,7 @@ function KeyRow({
 }: {
     entry: ApiKeyView;
     date: (iso: string) => string;
+    leaving: boolean;
     onRevoke: () => void;
     onToggle: (enabled: boolean) => void;
     onDelete: () => void;
@@ -461,7 +472,15 @@ function KeyRow({
     const limits = describeLimits(entry, t);
 
     return (
-        <tr aria-selected={chosen} className={`border-t border-border hover:bg-card-hover ${chosen ? "bg-primary/5" : ""}`}>
+        <tr
+            aria-selected={chosen}
+            inert={leaving || undefined}
+            className={cn(
+                "border-t border-border hover:bg-card-hover",
+                chosen && "bg-primary/5",
+                leaving && removingRow
+            )}
+        >
             <td className="px-2 py-2 align-top">
                 <Checkbox
                     aria-label={t("apiKeys.list.selectNamed", { name: entry.name })}
