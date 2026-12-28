@@ -261,6 +261,7 @@ export const DNS_LIMITS = {
     records: 200,
     upstreams: 8,
     clientGroups: 20,
+    groupNetworks: 64,
     devices: 200,
     forwards: 50,
     groupClients: 50,
@@ -510,9 +511,16 @@ const clientSchema = z.string().transform((value, ctx) => {
 });
 
 /** Some devices that block a different set of categories from everybody else. */
-export const dnsClientGroupSchema = z.object({
+export const dnsClientGroupSchema = z
+    .object({
     name: z.string().trim().min(1).max(40),
-    clients: z.array(clientSchema).min(1).max(DNS_LIMITS.groupClients),
+    clients: z.array(clientSchema).max(DNS_LIMITS.groupClients),
+    /** Whole networks (IPv4 ranges) this group is for. A group of devices wins
+     *  over the group of the network they are on. */
+    networks: z
+        .array(z.string().regex(/^(\d{1,3}\.){3}\d{1,3}\/([0-9]|[12]\d|3[0-2])$/))
+        .max(DNS_LIMITS.groupNetworks)
+        .optional(),
     categories: z.array(z.enum(DNS_CATEGORIES)).max(DNS_CATEGORIES.length),
     /** Services this group blocks besides its categories. Missing on a group
      *  saved before services existed. */
@@ -521,7 +529,11 @@ export const dnsClientGroupSchema = z.object({
     serviceCategories: serviceIdsSchema(DNS_LIMITS.serviceCategories).default([]),
     /** This group's own hours, which replace the network's for the lists they name. */
     schedules: z.array(dnsScheduleSchema).max(DNS_LIMITS.groupSchedules).default([])
-});
+    })
+    .refine((group) => group.clients.length + (group.networks?.length ?? 0) > 0, {
+        path: ["clients"],
+        message: "invalidClient" // i18n-ignore a key the screen says
+    });
 
 export const dnsCustomListSchema = z.object({
     url: listUrlSchema,

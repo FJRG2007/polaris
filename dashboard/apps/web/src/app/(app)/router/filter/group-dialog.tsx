@@ -5,6 +5,7 @@
  * of its own.
  */
 
+import type { FilterNetwork } from "@/lib/dns-blocker/not-reached";
 import { useState, type FormEvent } from "react";
 import {
     Button,
@@ -31,6 +32,8 @@ export function GroupDialog({
     group,
     sources,
     customLists,
+    networks,
+    preset,
     onClose,
     onSave
 }: {
@@ -40,6 +43,10 @@ export function GroupDialog({
     /** The network's lists, which say which categories can be given hours. */
     sources: string[];
     customLists: dns.DnsSettings["customLists"];
+    /** Given for a network rule: the group is for whole networks, not devices. */
+    networks?: readonly FilterNetwork[];
+    /** What a new network rule starts with: what everybody blocks. */
+    preset?: Pick<dns.DnsClientGroup, "categories" | "services" | "serviceCategories">;
     onClose: () => void;
     onSave: (group: dns.DnsClientGroup) => void;
 }) {
@@ -50,12 +57,14 @@ export function GroupDialog({
     const [services, setServices] = useState<string[]>([]);
     const [serviceCategories, setServiceCategories] = useState<string[]>([]);
     const [schedules, setSchedules] = useState<dns.DnsSchedule[]>([]);
+    const [picked, setPicked] = useState<string[]>([]);
     useResetOnOpen(open, () => {
+        setPicked(group?.networks ?? []);
         setName(group?.name ?? "");
         setClients(group?.clients.join("\n") ?? "");
-        setCategories(group?.categories ?? []);
-        setServices(group?.services ?? []);
-        setServiceCategories(group?.serviceCategories ?? []);
+        setCategories(group?.categories ?? preset?.categories ?? []);
+        setServices(group?.services ?? preset?.services ?? []);
+        setServiceCategories(group?.serviceCategories ?? preset?.serviceCategories ?? []);
         setSchedules(group?.schedules ?? []);
     });
     const listed = new Set<string>(dns.dnsListedCategories({ sources, customLists }));
@@ -68,6 +77,7 @@ export function GroupDialog({
     const parsed = dns.dnsClientGroupSchema.safeParse({
         name,
         clients: lines(clients),
+        ...(networks ? { networks: picked } : {}),
         categories,
         services,
         serviceCategories,
@@ -91,25 +101,41 @@ export function GroupDialog({
         <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
             <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto overscroll-contain">
                 <DialogHeader>
-                    <DialogTitle>{t(group ? "groups.editTitle" : "groups.addTitle")}</DialogTitle>
-                    <DialogDescription>{t("groups.intro")}</DialogDescription>
+                    <DialogTitle>
+                        {networks
+                            ? t(group ? "networkRules.editTitle" : "networkRules.addTitle")
+                            : t(group ? "groups.editTitle" : "groups.addTitle")}
+                    </DialogTitle>
+                    <DialogDescription>
+                        {t(networks ? "networkRules.intro" : "groups.intro")}
+                    </DialogDescription>
                 </DialogHeader>
                 <form className="flex min-w-0 flex-col gap-4" onSubmit={submit}>
                     <Input
                         autoFocus
                         value={name}
-                        placeholder={t("groups.namePlaceholder")}
+                        placeholder={t(
+                            networks ? "networkRules.namePlaceholder" : "groups.namePlaceholder"
+                        )}
                         aria-label={t("groups.name")}
                         onChange={(event) => setName(event.target.value)}
                     />
-                    <RuleField
-                        label={t("groups.clients")}
-                        value={clients}
-                        onChange={setClients}
-                        bad={rejected(clients, dns.normalizeDnsClient)}
-                        badText={t("validation.invalidClient")}
-                        placeholder={GROUP_CLIENTS_EXAMPLE}
-                    />
+                    {networks ? (
+                        <NetworkChoices
+                            networks={networks}
+                            picked={picked}
+                            onPicked={setPicked}
+                        />
+                    ) : (
+                        <RuleField
+                            label={t("groups.clients")}
+                            value={clients}
+                            onChange={setClients}
+                            bad={rejected(clients, dns.normalizeDnsClient)}
+                            badText={t("validation.invalidClient")}
+                            placeholder={GROUP_CLIENTS_EXAMPLE}
+                        />
+                    )}
                     <div className="flex flex-wrap gap-x-4 gap-y-2">
                         {dns.DNS_CATEGORIES.map((category) => (
                             <label key={category} className="flex items-center gap-2 text-sm">
@@ -137,7 +163,9 @@ export function GroupDialog({
                         />
                     </div>
                     <div className="flex min-w-0 flex-col gap-2">
-                        <h4 className="text-sm font-medium">{t("groups.hours")}</h4>
+                        <h4 className="text-sm font-medium">
+                            {t(networks ? "networkRules.hours" : "groups.hours")}
+                        </h4>
                         <ScheduleEditor
                             schedules={schedules}
                             lists={lists}
@@ -151,11 +179,47 @@ export function GroupDialog({
                             {t("devices.cancel")}
                         </Button>
                         <Button type="submit" disabled={!parsed.success}>
-                            {t(group ? "groups.save" : "groups.add")}
+                            {t(group ? "groups.save" : networks ? "networkRules.add" : "groups.add")}
                         </Button>
                     </div>
                 </form>
             </DialogContent>
         </Dialog>
+    );
+}
+
+/** The networks a rule is for. One the filter cannot tell apart says why. */
+function NetworkChoices({
+    networks,
+    picked,
+    onPicked
+}: {
+    networks: readonly FilterNetwork[];
+    picked: string[];
+    onPicked: (next: string[]) => void;
+}) {
+    const t = useTranslations("dnsBlocker");
+    return (
+        <div className="flex min-w-0 flex-col gap-2">
+            {networks.map((network) => (
+                <label key={network.cidr} className="flex min-w-0 items-center gap-2 text-sm">
+                    <Switch
+                        checked={picked.includes(network.cidr)}
+                        disabled={network.legged}
+                        onChange={(on: boolean) =>
+                            onPicked(
+                                on
+                                    ? [...picked, network.cidr]
+                                    : picked.filter((item) => item !== network.cidr)
+                            )
+                        }
+                    />
+                    <span className="truncate">{network.name}</span>
+                    <span className="min-w-0 truncate text-xs text-muted-foreground">
+                        {network.legged ? t("networkRules.legged") : network.cidr}
+                    </span>
+                </label>
+            ))}
+        </div>
     );
 }

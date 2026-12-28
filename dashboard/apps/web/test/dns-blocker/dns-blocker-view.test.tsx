@@ -7,7 +7,7 @@
 
 import { MessagesWrapper } from "../setup/i18n";
 import * as dns from "@/lib/dns-blocker/settings";
-import type { FilterReach } from "@/lib/dns-blocker/not-reached";
+import type { FilterNetwork, FilterReach, RouterOnly } from "@/lib/dns-blocker/not-reached";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DnsBlockerState, DnsBlockerStatus } from "@/lib/dns-blocker/service";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -17,12 +17,16 @@ const turnOnDnsBlockerAction = vi.fn(async () => ({}));
 const dnsInsightsAction = vi.fn(async (..._args: unknown[]): Promise<unknown> => insights());
 
 const forceDnsAction = vi.fn(async (_input: unknown) => ({}));
+let networks: FilterNetwork[] = [];
+let onlyRouter: RouterOnly | null = null;
 let reach: FilterReach = { forced: false, routers: [], unread: false };
 
 vi.mock("../../src/app/(app)/router/equipment/ip-actions", () => ({ forceDnsAction }));
 
 vi.mock("../../src/app/(app)/router/filter/actions", () => ({
     dnsFilterRouteAction: async () => ({ reach }),
+    dnsNetworksAction: async () => ({ networks }),
+    dnsRouterOnlyAction: async () => ({ found: onlyRouter }),
     dnsBlockerStatusAction: async () => answer,
     saveDnsSettingsAction: async () => ({}),
     turnOffDnsBlockerAction: async () => ({}),
@@ -148,6 +152,9 @@ async function shown(Section: () => React.ReactElement = Overview): Promise<stri
 
 afterEach(() => {
     cleanup();
+    networks = [];
+    onlyRouter = null;
+    forceDnsAction.mockClear();
     window.sessionStorage.clear();
     search = "";
     replace.mockClear();
@@ -534,6 +541,53 @@ describe("Network filter sections", () => {
 });
 
 describe("DnsBlockerView device groups", () => {
+    it("sets the router up when every lookup comes from it", async () => {
+        standing("blocking");
+        onlyRouter = { address: "192.0.2.1", routerIds: ["r1"] };
+        await shown();
+        fireEvent.click(
+            await screen.findByRole("button", { name: "Send devices to the filter" })
+        );
+        fireEvent.click(await screen.findByRole("button", { name: "Force the filter" }));
+        await waitFor(() =>
+            expect(forceDnsAction).toHaveBeenCalledWith({
+                routerId: "r1",
+                target: "filter",
+                enabled: true,
+                networkIds: []
+            })
+        );
+    });
+
+    it("adds a rule for a network, starting from what everybody blocks", async () => {
+        standing("off");
+        networks = [
+            {
+                routerId: "r1",
+                id: "guests",
+                name: "Guests",
+                cidr: "192.0.2.0/24",
+                gateway: "192.0.2.1",
+                filtered: false,
+                legged: false,
+                handedOut: false,
+                supported: true
+            }
+        ];
+        mount(DnsDevicesSection, { ...dns.DEFAULT_DNS_SETTINGS, sources: ["hagezi-social"] });
+        const open = await screen.findByRole("button", { name: "Add rule" });
+        await waitFor(() => expect((open as HTMLButtonElement).disabled).toBe(false));
+        fireEvent.click(open);
+        const dialog = within(screen.getByRole("dialog"));
+        fireEvent.change(dialog.getByLabelText("Group name"), { target: { value: "Guest" } });
+        fireEvent.click(dialog.getByRole("switch", { name: /Guests/ }));
+        expect(
+            dialog.getAllByRole("switch", { name: "Social" })[0]!.getAttribute("aria-checked")
+        ).toBe("true");
+        fireEvent.click(dialog.getAllByRole("button", { name: "Add rule" }).at(-1)!);
+        expect(await screen.findByText("Not using the filter yet: Guests")).toBeTruthy();
+    });
+
     it("adds a group whose devices get hours of their own", async () => {
         standing("off");
         mount(DnsDevicesSection, { ...dns.DEFAULT_DNS_SETTINGS, sources: ["hagezi-social"] });
