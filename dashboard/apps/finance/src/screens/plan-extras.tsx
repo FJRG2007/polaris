@@ -15,7 +15,7 @@ import { listCategoriesAction } from "../actions/books";
 import { useCallback, useState, type ReactNode } from "react";
 import { ExternalLink, Gem, Layers, Rocket } from "lucide-react";
 import { unwrap, useFinanceRead, useFinanceT, useMoney } from "./i18n";
-import { Badge, Button, Checkbox, EmptyState, Input, Select, cn, useToast } from "@polaris/ui";
+import { Badge, Button, Checkbox, EmptyState, Input, Select, cn, useToast, removingRow } from "@polaris/ui";
 import type { CategoryView, GroupBudgetView, PlanView, VentureView, WishView } from "../model/views";
 import { groupBudgetInput, riskEntryInput, ventureInput, wishBoughtInput, wishInput, wishPriceInput } from "../model/schemas";
 import { addRiskEntryAction, addWishPriceAction, markWishBoughtAction, removeExtraAction, saveGroupBudgetAction, saveVentureAction, saveWishAction } from "../actions/extras";
@@ -39,19 +39,25 @@ export function ExtraList({ tab, plan, manager, onDialog, onChanged }: { tab: Ex
     const toast = useToast();
     const format = hostUi.displayFormat.useDisplayFormat();
     const [confirm, confirmNode] = hostUi.confirmDialog.useConfirm();
+    const [leaving, setLeaving] = useState<string | null>(null);
     const day = (iso: string) => format.date(`${iso}T12:00:00Z`);
     const percent = (bps: number) => `${bps > 0 ? "+" : ""}${format.number(bps / 100, { maximumFractionDigits: 1 })}%`;
 
     const remove = async (kind: "group" | "wish" | "venture", id: string, name: string) => {
-        const ok = await confirm({ title: t("plan.removeTitle"), description: name, confirmLabel: t("actions.remove"), danger: true });
-        if (!ok) return;
+        await confirm({ title: t("plan.removeTitle"), description: name, confirmLabel: t("actions.remove"), danger: true, run: () => removeNow(kind, id) });
+    };
+
+    // Money: the line stays, dimmed, until the server has dropped it.
+    const removeNow = async (kind: "group" | "wish" | "venture", id: string) => {
         const key = kind === "group" ? "groups" : kind === "wish" ? "wishes" : "ventures";
-        onChanged({ ...plan, [key]: (plan[key] as readonly { id: string }[]).filter((one) => one.id !== id) } as PlanView);
+        setLeaving(id);
         try {
             await unwrap(() => removeExtraAction({ kind, id }), t("errors.saveFailed"));
+            onChanged({ ...plan, [key]: (plan[key] as readonly { id: string }[]).filter((one) => one.id !== id) } as PlanView);
         } catch (caught) {
-            onChanged(plan);
             toast.show({ title: t("errors.saveFailed"), body: (caught as Error).message });
+        } finally {
+            setLeaving(null);
         }
         onChanged(null);
     };
@@ -71,7 +77,7 @@ export function ExtraList({ tab, plan, manager, onDialog, onChanged }: { tab: Ex
     };
 
     const row = (key: string, main: ReactNode, side: ReactNode, actions?: ReactNode) => (
-        <li key={key} className="flex min-w-0 flex-wrap items-center gap-3 px-3 py-2.5">
+        <li key={key} inert={leaving === key || undefined} className={cn("flex min-w-0 flex-wrap items-center gap-3 px-3 py-2.5", leaving === key && removingRow)}>
             <div className="flex min-w-0 flex-1 flex-col gap-1">{main}</div>
             <div className="flex shrink-0 flex-col items-end text-sm">{side}</div>
             {manager && actions ? <div className="flex shrink-0 flex-wrap gap-1">{actions}</div> : null}

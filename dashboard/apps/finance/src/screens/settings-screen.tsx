@@ -12,7 +12,7 @@ import type { SettingsView } from "../model/views";
 import { Field, ReadFailed, RowsSkeleton } from "./parts";
 import { CalendarFeedSection, HistorySection } from "./settings-extras";
 import { unwrap, useFinanceRead, useFinanceT } from "./i18n";
-import { Button, Input, SegmentedControl, Select, useToast } from "@polaris/ui";
+import { Button, Input, SegmentedControl, Select, useToast, cn, removingRow } from "@polaris/ui";
 import { archiveCostCenterAction, readSettingsAction, saveCostCenterAction, saveSettingsAction } from "../actions/books";
 
 export function SettingsScreen() {
@@ -21,6 +21,7 @@ export function SettingsScreen() {
     const read = useCallback(async () => (await unwrap(() => readSettingsAction(), t("errors.readFailed"))).settings, [t]);
     const settings = useFinanceRead<SettingsView>("settings", read);
     const [center, setCenter] = useState("");
+    const [leaving, setLeaving] = useState<string | null>(null);
 
     if (!settings.data) return settings.error ? <ReadFailed message={settings.error} retry={settings.refresh} /> : <RowsSkeleton rows={3} />;
     const data = settings.data;
@@ -51,12 +52,14 @@ export function SettingsScreen() {
     };
 
     const archive = async (id: string) => {
-        settings.replace({ ...data, costCenters: data.costCenters.filter((one) => one.id !== id) });
+        setLeaving(id);
         try {
             await unwrap(() => archiveCostCenterAction({ id }), t("errors.saveFailed"));
+            settings.replace({ ...data, costCenters: data.costCenters.filter((one) => one.id !== id) });
         } catch (caught) {
-            settings.replace(data);
             toast.show({ title: t("errors.saveFailed"), body: (caught as Error).message });
+        } finally {
+            setLeaving(null);
         }
     };
 
@@ -89,7 +92,7 @@ export function SettingsScreen() {
                     {data.costCenters.length ? (
                         <ul className="flex flex-col divide-y rounded-lg border">
                             {data.costCenters.map((one) => (
-                                <li key={one.id} className="flex min-w-0 items-center gap-3 px-3 py-2">
+                                <li key={one.id} inert={leaving === one.id || undefined} className={cn("flex min-w-0 items-center gap-3 px-3 py-2", leaving === one.id && removingRow)}>
                                     <span className="min-w-0 flex-1 truncate" title={one.name}>{one.name}</span>
                                     <Button variant="ghost" size="sm" onClick={() => void archive(one.id)}>{t("settings.archive")}</Button>
                                 </li>

@@ -44,6 +44,7 @@ export function MovementsScreen({ manager }: { manager: boolean }) {
     const toast = useToast();
     const router = useRouter();
     const [confirm, confirmNode] = hostUi.confirmDialog.useConfirm();
+    const [leaving, setLeaving] = useState<string | null>(null);
     const params = useSearchParams();
     // A search result opens the list already searched for it (`?q=`).
     const [search, setSearch] = useState(() => params.get("q")?.trim().slice(0, 120) ?? "");
@@ -113,14 +114,19 @@ export function MovementsScreen({ manager }: { manager: boolean }) {
     };
 
     const remove = async (movement: MovementView) => {
-        const ok = await confirm({ title: t("movements.removeTitle"), description: movement.concept, confirmLabel: t("actions.remove"), danger: true });
-        if (!ok) return;
-        const undo = patchRows((row) => (row.id === movement.id ? null : row));
+        await confirm({ title: t("movements.removeTitle"), description: movement.concept, confirmLabel: t("actions.remove"), danger: true, run: () => removeNow(movement) });
+    };
+
+    // Money: the line stays, dimmed, until the server has dropped it.
+    const removeNow = async (movement: MovementView) => {
+        setLeaving(movement.id);
         try {
             await unwrap(() => removeMovementAction({ id: movement.id }), t("errors.saveFailed"));
+            patchRows((row) => (row.id === movement.id ? null : row));
         } catch (caught) {
-            undo();
             toast.show({ title: t("errors.saveFailed"), body: (caught as Error).message });
+        } finally {
+            setLeaving(null);
         }
     };
 
@@ -285,6 +291,7 @@ export function MovementsScreen({ manager }: { manager: boolean }) {
                         <MovementRow
                             key={movement.id}
                             movement={movement}
+                            leaving={leaving === movement.id}
                             onOpen={manager ? () => setEditing(movement) : undefined}
                             leading={manager ? <Checkbox checked={selected.has(movement.id)} onChange={() => toggle(movement.id)} aria-label={t("movements.select", { name: movement.concept })} /> : undefined}
                             actions={

@@ -4,7 +4,7 @@
 
 import { Amount } from "./parts";
 import { Flag } from "lucide-react";
-import { Badge } from "@polaris/ui";
+import { Badge, cn, removingRow } from "@polaris/ui";
 import { useFinanceT } from "./i18n";
 import type { ReactNode } from "react";
 import { hostUi } from "@polaris/app-host/client";
@@ -16,13 +16,13 @@ export function movementDirection(movement: Pick<MovementView, "type" | "transfe
     return "neutral";
 }
 
-export function MovementRow({ movement, actions, leading, onOpen }: { movement: MovementView; actions?: ReactNode; leading?: ReactNode; onOpen?: () => void }) {
+export function MovementRow({ movement, actions, leading, onOpen, leaving = false }: { movement: MovementView; actions?: ReactNode; leading?: ReactNode; onOpen?: () => void; leaving?: boolean }) {
     const t = useFinanceT();
     const format = hostUi.displayFormat.useDisplayFormat();
     // Who it was with: the contact, else the merchant the line names when it reads differently from the concept.
     const who = movement.contactName || (movement.merchant && movement.merchant.toLowerCase() !== movement.concept.toLowerCase() ? movement.merchant : movement.counterparty);
     return (
-        <li className="flex min-w-0 items-center gap-3 px-3 py-2.5">
+        <li inert={leaving || undefined} className={cn("flex min-w-0 items-center gap-3 px-3 py-2.5", leaving && removingRow)}>
             {leading}
             <span className="w-20 shrink-0 text-xs tabular-nums text-muted-foreground">{format.date(`${movement.date}T12:00:00Z`)}</span>
             <div className="flex min-w-0 flex-1 flex-col">

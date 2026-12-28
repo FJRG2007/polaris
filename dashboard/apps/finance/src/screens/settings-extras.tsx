@@ -42,8 +42,9 @@ export function CalendarFeedSection() {
         }
     };
     const stop = async () => {
-        const ok = await confirm({ title: t("calendar.stopTitle"), description: t("calendar.stopBody"), confirmLabel: t("calendar.stop"), danger: true });
-        if (!ok) return;
+        await confirm({ title: t("calendar.stopTitle"), description: t("calendar.stopBody"), confirmLabel: t("calendar.stop"), pendingLabel: t("calendar.stop"), danger: true, run: stopNow });
+    };
+    const stopNow = async () => {
         try {
             await unwrap(() => removeCalendarFeedAction(), t("errors.saveFailed"));
             setAddress(null);

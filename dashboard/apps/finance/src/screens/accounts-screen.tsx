@@ -14,7 +14,7 @@ import { useCallback, useMemo, useState } from "react";
 import { CURRENCIES, parseCents } from "../model/money";
 import { ACCOUNT_KINDS, accountInput } from "../model/schemas";
 import { unwrap, useFinanceRead, useFinanceT, useMoney } from "./i18n";
-import { Button, EmptyState, Input, Select, useToast } from "@polaris/ui";
+import { Button, EmptyState, Input, Select, useToast, cn, removingRow } from "@polaris/ui";
 import { Amount, Field, FormDialog, ReadFailed, RowsSkeleton } from "./parts";
 import { archiveAccountAction, listAccountsAction, saveAccountAction } from "../actions/books";
 
@@ -27,17 +27,24 @@ export function AccountsScreen({ manager }: { manager: boolean }) {
     const accounts = useFinanceRead<AccountView[]>("accounts", read);
     const [editing, setEditing] = useState<AccountView | "new" | null>(null);
     const [historyOf, setHistoryOf] = useState<AccountView | null>(null);
+    const [leaving, setLeaving] = useState<string | null>(null);
 
     const archive = async (account: AccountView) => {
-        const ok = await confirm({ title: t("accounts.archiveTitle", { name: account.name }), description: t("accounts.archiveBody"), confirmLabel: t("accounts.archive"), danger: true });
-        if (!ok || !accounts.data) return;
+        await confirm({ title: t("accounts.archiveTitle", { name: account.name }), description: t("accounts.archiveBody"), confirmLabel: t("accounts.archive"), danger: true, pendingLabel: t("accounts.archive"), run: () => archiveNow(account) });
+    };
+
+    // Money: the account stays, dimmed, until the server has archived it.
+    const archiveNow = async (account: AccountView) => {
+        if (!accounts.data) return;
         const before = accounts.data;
-        accounts.replace(before.filter((row) => row.id !== account.id));
+        setLeaving(account.id);
         try {
             await unwrap(() => archiveAccountAction({ id: account.id }), t("errors.saveFailed"));
+            accounts.replace(before.filter((row) => row.id !== account.id));
         } catch (caught) {
-            accounts.replace(before);
             toast.show({ title: t("errors.saveFailed"), body: (caught as Error).message });
+        } finally {
+            setLeaving(null);
         }
     };
 
@@ -59,7 +66,7 @@ export function AccountsScreen({ manager }: { manager: boolean }) {
             ) : (
                 <ul className="flex flex-col divide-y rounded-lg border">
                     {accounts.data.map((account) => (
-                        <li key={account.id} className="flex min-w-0 items-center gap-3 px-3 py-2.5">
+                        <li key={account.id} inert={leaving === account.id || undefined} className={cn("flex min-w-0 items-center gap-3 px-3 py-2.5", leaving === account.id && removingRow)}>
                             <div className="flex min-w-0 flex-1 flex-col">
                                 <button type="button" className="min-w-0 truncate text-start font-medium hover:underline" title={t("balance.open", { name: account.name })} onClick={() => setHistoryOf(account)}>
                                     {account.name}
