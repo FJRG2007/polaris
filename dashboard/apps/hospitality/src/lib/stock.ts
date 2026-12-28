@@ -834,12 +834,40 @@ async function openCount(id: string) {
 }
 
 /** A count sheet: searched and filtered on the server, at most `take` rows; its totals cover all of it. */
+/**
+ * What was in stock when each line was counted: what is on hand now, less
+ * whatever moved since (a sale during a count taken in service). The variance
+ * is against that, or the count would put sold stock back.
+ */
+async function onHandWhenCounted(
+    db: Tx | typeof prisma,
+    venueId: string,
+    lines: ReadonlyArray<{ itemId: string; countedAt?: Date | null }>,
+    onHand: ReadonlyMap<string, number>
+): Promise<Map<string, number>> {
+    const counted = lines.filter((l) => l.countedAt);
+    const found = new Map(onHand);
+    if (counted.length === 0) return found;
+    const first = new Date(Math.min(...counted.map((l) => l.countedAt!.getTime())));
+    const since = await db.hospitalityStockMovement.findMany({
+        where: { venueId, itemId: { in: counted.map((l) => l.itemId) }, at: { gt: first } },
+        select: { itemId: true, quantity: true, at: true, kind: true }
+    });
+    const countedAt = new Map(counted.map((l) => [l.itemId, l.countedAt!]));
+    for (const m of since) {
+        const at = countedAt.get(m.itemId);
+        if (at && m.kind !== "count" && m.at > at)
+            found.set(m.itemId, roundQuantity((found.get(m.itemId) ?? 0) - m.quantity));
+    }
+    return found;
+}
+
 export async function readCount(input: { id: string; q: string; pending: boolean; take: number }): Promise<CountView> {
     const count = await openCount(input.id);
     const venue = await prisma.hospitalityVenue.findUnique({ where: { id: count.venueId }, select: { currency: true } });
-    const all = await prisma.hospitalityStockCountLine.findMany({ where: { countId: count.id }, select: { itemId: true, counted: true, expected: true, value: true } });
+    const all = await prisma.hospitalityStockCountLine.findMany({ where: { countId: count.id }, select: { itemId: true, counted: true, countedAt: true, expected: true, value: true } });
     const levels = await prisma.hospitalityStockLevel.findMany({ where: { venueId: count.venueId, itemId: { in: all.map((l) => l.itemId) } }, select: { itemId: true, onHand: true } });
-    const onHand = new Map(levels.map((l) => [l.itemId, l.onHand]));
+    const onHand = await onHandWhenCounted(prisma, count.venueId, all, new Map(levels.map((l) => [l.itemId, l.onHand])));
     const items = await prisma.hospitalityStockItem.findMany({
         where: { id: { in: all.filter((l) => !input.pending || l.counted === null).map((l) => l.itemId) }, ...itemSearch(input.q) },
         orderBy: { name: "asc" },
@@ -926,7 +954,8 @@ export async function applyCount(id: string, actor: Actor): Promise<{ value: num
             tx.hospitalityStockLevel.findMany({ where: { venueId: count.venueId, itemId: { in: lines.map((l) => l.itemId) } }, select: { itemId: true, onHand: true } })
         ]);
         const item = new Map(items.map((i) => [i.id, i]));
-        const onHand = new Map(levels.map((l) => [l.itemId, l.onHand]));
+        const now = new Map(levels.map((l) => [l.itemId, l.onHand]));
+        const onHand = await onHandWhenCounted(tx, count.venueId, lines, now);
         const found = countVariance(lines.flatMap((l) => {
             const it = item.get(l.itemId);
             return it ? [{ itemId: l.itemId, counted: l.counted, expected: onHand.get(l.itemId) ?? 0, unit: readUnit(it.unit), cost: it.cost }] : [];

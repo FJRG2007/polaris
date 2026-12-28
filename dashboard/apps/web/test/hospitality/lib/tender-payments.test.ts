@@ -24,6 +24,7 @@ vi.mock("@polaris/db", () => {
             createMany: vi.fn(async ({ data }: { data: Array<Record<string, unknown>> }) => (db.created.push(...data), { count: data.length }))
         },
         hospitalityOrder: { findUniqueOrThrow: vi.fn(async () => db.order), update: db.closed },
+        hospitalityShift: { updateMany: vi.fn(async () => ({ count: 1 })) },
         hospitalityCounter: { upsert: vi.fn(async () => ({ value: 7 })) },
         hospitalityTable: { updateMany: db.dirty }
     };
