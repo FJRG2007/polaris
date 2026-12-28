@@ -29,7 +29,8 @@ import {
     DialogHeader,
     DialogTitle,
     Skeleton,
-    cn
+    cn,
+    removingRow
 } from "@polaris/ui";
 import type { DeviceAccounts, DeviceAccountView } from "@/app/device-account-actions";
 import {
@@ -68,6 +69,8 @@ function useDeviceAccounts(enabled: boolean) {
         if (enabled) void load();
     }, [enabled, load]);
 
+    const [leaving, setLeaving] = useState<string | null>(null);
+
     async function run(key: string, action: () => Promise<void>) {
         setBusy(key);
         setError(null);
@@ -103,11 +106,17 @@ function useDeviceAccounts(enabled: boolean) {
                 }
                 return;
             }
-            const result = await signOutDeviceAccount(account.id);
-            if (result.error) setError(result.error);
-            else forgetPlaces(account.userId);
-            setBusy(null);
-            await load();
+            // A session: its row dims until the server has ended it.
+            setLeaving(account.id);
+            try {
+                const result = await signOutDeviceAccount(account.id);
+                if (result.error) setError(result.error);
+                else forgetPlaces(account.userId);
+                setBusy(null);
+                await load();
+            } finally {
+                setLeaving(null);
+            }
         });
     }
 
@@ -150,6 +159,7 @@ function useDeviceAccounts(enabled: boolean) {
         failed,
         error,
         busy,
+        leaving,
         load,
         switchTo,
         signOutOf,
@@ -162,19 +172,24 @@ function useDeviceAccounts(enabled: boolean) {
 function AccountRow({
     account,
     busy,
+    leaving,
     disabled,
     onSwitch,
     onSignOut
 }: {
     account: DeviceAccountView;
     busy: boolean;
+    leaving: boolean;
     disabled: boolean;
     onSwitch: () => void;
     onSignOut: () => void;
 }) {
     const t = useTranslations("nav");
     return (
-        <li className="flex items-center gap-2">
+        <li
+            inert={leaving || undefined}
+            className={cn("flex items-center gap-2", leaving && removingRow)}
+        >
             <button
                 type="button"
                 onClick={onSwitch}
@@ -266,6 +281,7 @@ function DeviceAccountsBody({ state }: { state: ReturnType<typeof useDeviceAccou
                             key={account.id}
                             account={account}
                             busy={busy === account.id}
+                            leaving={state.leaving === account.id}
                             disabled={busy !== null}
                             onSwitch={() => state.switchTo(account)}
                             onSignOut={() => state.signOutOf(account)}

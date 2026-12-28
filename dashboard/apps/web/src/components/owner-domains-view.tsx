@@ -39,7 +39,9 @@ import {
     DnsRecordTable,
     EmptyState,
     Input,
-    useResetOnOpen
+    useResetOnOpen,
+    removingRow,
+    cn
 } from "@polaris/ui";
 import {
     AlertTriangle,
@@ -290,6 +292,7 @@ function DomainSection({
     const t = useTranslations("components");
     const format = useDisplayFormat();
     const [busy, setBusy] = useState(false);
+    const [leaving, setLeaving] = useState(false);
     const [removing, setRemoving] = useState(false);
 
     const ready = domain.verified && domain.wildcardOk;
@@ -297,8 +300,10 @@ function DomainSection({
     async function remove() {
         setRemoving(false);
         setBusy(true);
+        setLeaving(true);
         const result = await runAction(() => removeOwnerDomainAction(owner, domain.id), onError);
         setBusy(false);
+        setLeaving(false);
         if (result && !result.error) onRemoved(domain.id);
         else if (result?.error) onError(result.error);
     }
@@ -319,6 +324,7 @@ function DomainSection({
 
     return (
         <PageSection
+            className={cn(leaving && removingRow)}
             wide
             title={
                 <>
