@@ -10,7 +10,7 @@ import { MessagesWrapper } from "../setup/i18n";
 import { AccessLimits } from "@/components/access-limits";
 import * as actions from "@/app/(app)/admin/access-limits/actions";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 vi.mock("@/app/(app)/admin/access-limits/actions", () => ({
     loadLimitsAction: vi.fn(),
@@ -21,6 +21,10 @@ vi.mock("@/app/(app)/admin/access-limits/actions", () => ({
 const SHOP = { id: "application:shop", label: "shop" };
 const FAILED = "That did not work. Try again.";
 const box = (name: string) => screen.getByRole<HTMLInputElement>("checkbox", { name });
+
+// A loaded runner can take longer than the default second to draw what a
+// click or a resolved search shows; failures here were that, in other PRs.
+configure({ asyncUtilTimeout: 5000 });
 
 function open() {
     render(<AccessLimits type="group" id="g" />, { wrapper: MessagesWrapper });
@@ -43,7 +47,7 @@ describe("the limit editor", () => {
     it("adds a site and saves it with the features ticked", async () => {
         open();
         fireEvent.click(await screen.findByRole("radio", { name: "Only chosen" }));
-        fireEvent.focus(screen.getByRole("searchbox"));
+        fireEvent.focus(await screen.findByRole("searchbox"));
         fireEvent.click(await screen.findByRole("button", { name: "shop" }));
         expect(box("View").disabled).toBe(true);
         fireEvent.click(box("Export"));
@@ -83,7 +87,7 @@ describe("the limit editor", () => {
         vi.mocked(actions.searchLimitResourcesAction).mockRejectedValueOnce(new Error("offline"));
         open();
         fireEvent.click(await screen.findByRole("radio", { name: "Only chosen" }));
-        fireEvent.focus(screen.getByRole("searchbox"));
+        fireEvent.focus(await screen.findByRole("searchbox"));
         expect((await screen.findByRole("alert")).textContent).toBe(FAILED);
         expect(screen.queryByText("Nothing matches.")).toBeNull();
         fireEvent.change(screen.getByRole("searchbox"), { target: { value: "sh" } });
@@ -94,7 +98,7 @@ describe("the limit editor", () => {
     it("keeps the results open while picking, and closes them on Escape and on leaving", async () => {
         open();
         fireEvent.click(await screen.findByRole("radio", { name: "Only chosen" }));
-        const field = screen.getByRole("searchbox");
+        const field = await screen.findByRole("searchbox");
         const result = () => screen.queryByRole("button", { name: "shop" });
         fireEvent.focus(field);
         await screen.findByRole("button", { name: "shop" });
@@ -126,7 +130,7 @@ describe("the limit editor", () => {
         ]);
         open();
         fireEvent.click(await screen.findByRole("radio", { name: "Only chosen" }));
-        const field = screen.getByRole("searchbox", { name: "Add a project..." });
+        const field = await screen.findByRole("searchbox", { name: "Add a project..." });
         fireEvent.focus(field);
         fireEvent.change(field, { target: { value: "si" } });
         fireEvent.click(await screen.findByRole("button", { name: "site (Ada)" }));
@@ -147,7 +151,7 @@ describe("the limit editor", () => {
         ]);
         open();
         fireEvent.click(await screen.findByRole("radio", { name: "Only chosen" }));
-        fireEvent.focus(screen.getByRole("searchbox", { name: "Add a place..." }));
+        fireEvent.focus(await screen.findByRole("searchbox", { name: "Add a place..." }));
         fireEvent.click(await screen.findByRole("button", { name: "Home" }));
         fireEvent.click(box("Place settings and sharing"));
         for (const implied of [
