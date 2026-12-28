@@ -53,6 +53,7 @@ export function RemoteHelpCard({ help }: { help: RemoteHelpRef }) {
     if (view === null) return null;
     if (view === undefined) return <Skeleton className="mt-1 h-24 w-full max-w-sm" />;
     const offer = view.issuer === "viewer";
+    const path = remoteHelpPath(view, help);
     return (
         <div
             aria-label={t("remoteHelpCard.title")}
@@ -68,7 +69,7 @@ export function RemoteHelpCard({ help }: { help: RemoteHelpRef }) {
             <p className="text-sm text-muted-foreground" role="status">
                 {t(`remoteHelpCard.state.${view.state}`)}
             </p>
-            {view.state === "waiting" && !view.mine ? (
+            {view.state === "waiting" && !view.mine && path ? (
                 <>
                     {help.digits ? null : (
                         <p className="text-sm text-muted-foreground">
@@ -77,7 +78,7 @@ export function RemoteHelpCard({ help }: { help: RemoteHelpRef }) {
                     )}
                     <Button asChild size="sm" className="self-start">
                         {/* A full load: nothing after `#` is ever part of a request. */}
-                        <a href={remoteHelpPath(view.issuer, help)}>
+                        <a href={path}>
                             {t(offer ? "remoteHelpCard.getHelp" : "remoteHelpCard.help")}
                         </a>
                     </Button>

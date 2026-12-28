@@ -49,8 +49,14 @@ describe("the state", () => {
 describe("the button", () => {
     it("stays on the reader's own address", () => {
         const ref = { handle: HANDLE, digits: "123456789" };
-        expect(remoteHelpPath("viewer", ref)).toBe(`/h?i=${HANDLE}#123456789`);
-        expect(remoteHelpPath("host", ref)).toBe("/remote-desktops/help#123456789");
-        expect(remoteHelpPath("host", { ...ref, digits: null })).toBe("/remote-desktops/help");
+        const helpPage = "/help-screen";
+        expect(remoteHelpPath({ issuer: "viewer", helpPage }, ref)).toBe(
+            `/h?i=${HANDLE}#123456789`
+        );
+        expect(remoteHelpPath({ issuer: "host", helpPage }, ref)).toBe("/help-screen#123456789");
+        expect(remoteHelpPath({ issuer: "host", helpPage }, { ...ref, digits: null })).toBe(
+            "/help-screen"
+        );
+        expect(remoteHelpPath({ issuer: "host", helpPage: null }, ref)).toBeNull();
     });
 });

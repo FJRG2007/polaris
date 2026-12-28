@@ -69,12 +69,15 @@ export function remoteHelpState(session: RemoteHelpSession, now: Date): RemoteHe
  * Where the card's button goes, on the address the reader is already on. A
  * helper's code opens the page that hands it to the desktop app; a code shown by
  * the computer needing help opens the helper's screen, which connects at once.
+ * `helpPage` is that screen as its app names it; null while none is installed.
  */
-export function remoteHelpPath(issuer: "host" | "viewer", ref: RemoteHelpRef): string {
+export function remoteHelpPath(
+    view: { readonly issuer: "host" | "viewer"; readonly helpPage: string | null },
+    ref: RemoteHelpRef
+): string | null {
     const hash = ref.digits ? `#${ref.digits}` : "";
-    return issuer === "viewer"
-        ? `/h?i=${encodeURIComponent(ref.handle)}${hash}`
-        : `/remote-desktops/help${hash}`;
+    if (view.issuer === "viewer") return `/h?i=${encodeURIComponent(ref.handle)}${hash}`;
+    return view.helpPage ? `${view.helpPage}${hash}` : null;
 }
 
 export interface RemoteHelpCardView {
@@ -84,4 +87,5 @@ export interface RemoteHelpCardView {
     readonly name: string;
     /** The reader made the code. */
     readonly mine: boolean;
+    readonly helpPage: string | null;
 }

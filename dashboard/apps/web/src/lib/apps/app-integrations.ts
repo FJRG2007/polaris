@@ -144,8 +144,9 @@ export const appIntegrationsSchema = z.object({
     notificationKinds: z.array(notificationKindSchema).max(32).default([]),
     /** The route a call asks when somebody wants control of a screen shared in it (`GET` what the reader may do, `POST` the session). */
     callControl: z.object({ route: API_ROUTE }).optional(),
-    /** The public route the page behind a remote support link (`/h`) asks who sent it. */
-    supportInvite: z.object({ route: API_ROUTE }).optional(),
+    /** The public route the page behind a remote support link (`/h`) asks who sent it,
+     *  and the screen a support code sent in a chat opens for the helper. */
+    supportInvite: z.object({ route: API_ROUTE, page: z.string().max(200).optional() }).optional(),
 
     /* ---------------------------------------------------------------------- */
     /* Shortcuts, badges and automations (refactor/apps-automations-shortcuts-badges) */
@@ -254,6 +255,8 @@ export interface AppIntegrationsView {
     readonly callControl?: string;
     /** Where the page behind a remote support link asks who sent it, one of its own API routes. */
     readonly supportInvite?: string;
+    /** The screen where a helper types a support code, one of its own routes. */
+    readonly supportHelpPage?: string;
     /** The top segments of its own routes: what its notification kinds' ids and groups may start with.
      *  These three are absent from a view that carries no notifications. */
     readonly namespaces?: readonly string[];
@@ -337,6 +340,9 @@ export function integrationsView(
             : {}),
         ...(block.supportInvite && own(block.supportInvite.route)
             ? { supportInvite: block.supportInvite.route }
+            : {}),
+        ...(block.supportInvite?.page && own(block.supportInvite.page)
+            ? { supportHelpPage: block.supportInvite.page }
             : {}),
         notificationGroups: block.notificationGroups,
         notificationKinds: block.notificationKinds.flatMap((kind) => {
@@ -487,6 +493,11 @@ export function callControlRoute(): string | null {
 /** The route of the installed app that says who sent a remote support link; null when none does. */
 export function supportInviteRoute(): string | null {
     return state.views.find((view) => view.supportInvite)?.supportInvite ?? null;
+}
+
+/** The installed app's screen where a helper types a support code; null when none has one. */
+export function supportHelpPage(): string | null {
+    return state.views.find((view) => view.supportHelpPage)?.supportHelpPage ?? null;
 }
 
 /** Every app's integrations registered now. */

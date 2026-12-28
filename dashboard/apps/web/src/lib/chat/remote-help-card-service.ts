@@ -5,6 +5,7 @@
 
 import { prisma } from "@polaris/db";
 import { timingSafeEqual } from "node:crypto";
+import { supportHelpPage } from "@/lib/apps/app-integrations";
 import { hashSupportRendezvous } from "@/lib/remote-support/ticket";
 import { remoteHelpState, type RemoteHelpCardView } from "./remote-help-card";
 
@@ -67,6 +68,7 @@ export async function readRemoteHelp(
         state: remoteHelpState(session, now),
         issuer,
         name: person?.name ?? "",
-        mine: issuerId === userId
+        mine: issuerId === userId,
+        helpPage: supportHelpPage()
     };
 }
