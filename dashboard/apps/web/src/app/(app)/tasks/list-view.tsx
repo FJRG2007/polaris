@@ -1082,7 +1082,7 @@ export function ListScreen({
                   );
                   if (refused !== null) setError(refused || t("list.statusNotDeleted"));
                   refresh();
-                  return removed !== null && !removed.error;
+                  return refused === null;
               }
             : undefined,
         onReorderStatuses: canManageColumns

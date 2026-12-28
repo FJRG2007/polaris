@@ -300,7 +300,7 @@ function ResourcesCard({
     const [error, setError] = useState<string | null>(null);
     const [pending, setPending] = useState(false);
 
-    const removal = useOptimisticRemove(access.resources, (grant) => grant.id);
+    const removal = useOptimisticRemove(access?.resources ?? [], (grant) => grant.id);
 
     async function remove(grant: ResourceGrantView): Promise<void> {
         setError(null);

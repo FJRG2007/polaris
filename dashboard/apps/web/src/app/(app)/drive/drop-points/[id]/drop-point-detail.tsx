@@ -64,7 +64,8 @@ import {
     Checkbox,
     DateInput,
     ScrollRow,
-    useResetOnOpen
+    useResetOnOpen,
+    useToast
 } from "@polaris/ui";
 import {
     deleteFileRequestAction,
@@ -183,6 +184,7 @@ export function DropPointDetail({
 }) {
     const router = useRouter();
     const t = useTranslations("drivePoints");
+    const toast = useToast();
     const [pending, startTransition] = useTransition();
     const [editing, setEditing] = useState(false);
     const [cloning, setCloning] = useState(false);

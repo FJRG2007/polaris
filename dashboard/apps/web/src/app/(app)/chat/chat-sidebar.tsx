@@ -396,7 +396,6 @@ function ChatSidebarList({ onListView }: { onListView?: (view: ChatListView) => 
         order: move.ChannelOrder;
         stored: boolean;
     } | null>(null);
-    const toast = useToast();
 
     const space = useMemo(
         () => spaces.find((entry) => entry.id === activeSpaceId) ?? null,

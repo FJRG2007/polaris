@@ -36,7 +36,6 @@ export function UsageLimitsCard({ limits }: { limits: UsageLimitView[] }) {
     const [rows, setRows] = useState(limits);
     const [adding, setAdding] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const [pending, startTransition] = useTransition();
 
     // A limit is what keeps spending in check: the row dims until it is gone.
     const removal = useOptimisticRemove(rows, (row) => row.id);
@@ -91,7 +90,6 @@ export function UsageLimitsCard({ limits }: { limits: UsageLimitView[] }) {
                         <Button
                             variant="ghost"
                             size="icon"
-                            disabled={pending}
                             onClick={() => remove(row.id)}
                             aria-label={t("agents.limits.removeLabel")}
                             title={t("agents.limits.remove")}

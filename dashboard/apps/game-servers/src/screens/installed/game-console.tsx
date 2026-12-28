@@ -690,7 +690,8 @@ export function GameConsole({
             id,
             () => consoleActions.removeConsoleScheduleAction(installedAppId, id),
             {
-                onRemoved: (result) => {
+                onRemoved: (answer) => {
+                    const result = answer as { schedules?: ConsoleSchedule[] };
                     if (result.schedules) setSchedules(result.schedules);
                 },
                 onRefused: (message) =>
@@ -734,7 +735,8 @@ export function GameConsole({
             id,
             () => consoleActions.deleteConsoleCommandAction(installedAppId, id),
             {
-                onRemoved: (result) => {
+                onRemoved: (answer) => {
+                    const result = answer as { commands?: SavedCommand[] };
                     if (!result.commands) return;
                     setSaved(result.commands);
                     setHeard(true);

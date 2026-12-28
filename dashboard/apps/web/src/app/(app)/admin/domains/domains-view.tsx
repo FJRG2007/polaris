@@ -853,7 +853,7 @@ export function DuckDns({
                         "self-start text-muted-foreground underline-offset-2 hover:underline"
                     )}
                 >
-                    {clearingToken ? tc("deleting") : t("domains.duckdns.removeToken")}
+                    {clearingToken ? tc("optimistic.deleting") : t("domains.duckdns.removeToken")}
                 </button>
             ) : null}
             {syncResult ? (

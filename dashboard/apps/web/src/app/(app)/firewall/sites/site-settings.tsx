@@ -178,7 +178,7 @@ export function SiteSettings({ site }: { site: SettingsSite }) {
                     disabled={deletingSite}
                     onClick={() => void remove()}
                 >
-                    {deletingSite ? tc("deleting") : t("sites.settings.delete")}
+                    {deletingSite ? tc("optimistic.deleting") : t("sites.settings.delete")}
                 </Button>
             </div>
             {dialog}
