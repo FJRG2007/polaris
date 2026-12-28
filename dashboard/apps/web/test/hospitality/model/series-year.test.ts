@@ -10,6 +10,6 @@ describe("the year a series counts in", () => {
     });
 
     it("follows the country when the venue set no zone", () => {
-        expect(seriesYear({ timeZone: "", country: "JP" }, newYearsEve)).toBe(2027);
+        expect(seriesYear({ timeZone: "", country: "ES" }, newYearsEve)).toBe(2027);
     });
 });
