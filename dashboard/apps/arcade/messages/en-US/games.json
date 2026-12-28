@@ -74,7 +74,12 @@
         "stayHint": "To leave, tap Disconnect.",
         "sprint": "Run",
         "weapon": "Weapon",
-        "look": "Look"
+        "look": "Look",
+        "taken": "This game is now controlled from another page or phone.",
+        "reconnecting": "Reconnecting...",
+        "waitingGame": "Waiting for the game",
+        "stopTv": "Stop on TV",
+        "stopFailed": "The game could not be stopped."
     },
     "loadingInCall": "Loading...",
     "together": "Play with others",

@@ -3,7 +3,8 @@
 // is one more gamepad in the W3C standard layout, so gamepad-controls.js drives the game, the start screen and the
 // menu with it exactly as with a Bluetooth or USB pad, and a rumble on it buzzes the phone.
 //
-// Out: polaris-game:pad-open                                   (the reader opened the phone page: offer a code)
+// Out: polaris-game:pad-ready                                  (listening: say again whether a phone holds the pad)
+//      polaris-game:pad-open                                   (the reader opened the phone page: offer a code)
 //      polaris-game:pad-rumble { strong, weak, duration }      (an impact, for the phone to vibrate)
 // In:  polaris-game:pad { code, link, qr }                     (the code to type and a QR image (data: URL) of the link)
 //      polaris-game:pad { connected, name }                    (a phone took the pad, or let go of it)
@@ -73,6 +74,8 @@ class PhonePad {
       if (win.parent === win || event.source !== win.parent || event.origin !== win.location.origin) return;
       this.receive(event.data);
     });
+    // A phone that took the pad while the city was still being built was announced to nobody
+    if (win.parent !== win) tellHost({ type: 'polaris-game:pad-ready' });
   }
 
   /** Whether a phone holds the pad. */

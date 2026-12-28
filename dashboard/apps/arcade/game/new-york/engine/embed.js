@@ -39,7 +39,8 @@ const progressListeners = new Set();
 const exitListeners = new Set();
 const ROOM_STATES = new Set(['on', 'denied', 'off']);
 let rooms = 'off';
-let tv = false;
+// In the page's address too, so the first choices (graphics, renderer) are made for a TV before the host answers
+let tv = new URLSearchParams(window.location.search).get('screen') === 'tv';
 let controllers = DEFAULT_SETTINGS;
 const roomListeners = new Set();
 let call = null;
@@ -185,7 +186,7 @@ window.addEventListener('message', (event) => {
     if (catalog && typeof data.locale === 'string' && /^[a-z]{2}(-[A-Z]{2})?$/.test(data.locale)) applyCatalog(data.locale, catalog);
     else keepFallback();
     canExit = data.exit === true;
-    tv = data.screen === 'tv';
+    tv = tv || data.screen === 'tv';
     controllers = sanitizeSettings(data.controllers);
     for (const listener of exitListeners) listener(canExit);
     rooms = ROOM_STATES.has(data.rooms) ? data.rooms : 'off';

@@ -28,6 +28,9 @@ const heldSchema = z.object({
         .optional()
 });
 
+/** The menu's Exit game, on a TV: the TV app closes the show and tells the sender (ShowActivity). */
+const leaveShow = () => (window.top ?? window).location.assign("polaris-tv://close");
+
 export function TvGameScreen() {
     const t = useArcadeT();
     const root = useRef<HTMLDivElement>(null);
@@ -56,7 +59,12 @@ export function TvGameScreen() {
                     </div>
                 </div>
             ) : game && !game.party ? (
-                <GameFrame game={game} screen="tv" padBase="/api/tv/show/pad" />
+                <GameFrame
+                    game={game}
+                    screen="tv"
+                    padBase="/api/tv/show/pad"
+                    onExit={leaveShow}
+                />
             ) : null}
         </div>
     );

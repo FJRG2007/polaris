@@ -288,7 +288,8 @@
         "together": "Play with others",
         "togetherHint": "Open a room or join one with a code",
         "togetherDenied": "An admin turned this off for your account",
-        "phoneName": "Phone"
+        "phoneName": "Phone",
+        "tvRemote": "TV remote"
     },
     "shooter": {
         "hint": "Right mouse to aim, left mouse to fire, R to reload, wheel or G to switch weapon",
