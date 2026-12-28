@@ -9,7 +9,7 @@
 
 import { z } from "zod";
 import * as kinds from "./device-kinds";
-import { normalizeSearchText } from "@polaris/core/search-text";
+import { normalizeSearchText } from "@polaris/core";
 import { FAVORITES_TAB, UNASSIGNED_TAB } from "./device-cards";
 
 export const DEVICE_SCREEN_PAGE = 60;
