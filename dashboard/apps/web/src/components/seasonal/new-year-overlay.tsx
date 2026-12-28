@@ -96,7 +96,11 @@ export function NewYearOverlay({
             onClick={onDismiss}
             aria-label={t("newYear.dismiss")}
             title={t("newYear.dismiss")}
-            className="absolute end-3 top-3 rounded-full p-2 text-white/80 hover:bg-white/10 hover:text-white"
+            style={{
+                top: compact ? "0.75rem" : "calc(var(--window-controls-height, 0px) + 0.75rem)"
+            }}
+            // Below the desktop app's window buttons where it fills the window.
+            className="absolute end-3 rounded-full p-2 text-white/80 hover:bg-white/10 hover:text-white"
         >
             <X aria-hidden="true" className="size-4" />
         </button>
@@ -127,7 +131,7 @@ export function NewYearOverlay({
         <div
             data-new-year={moment.phase}
             onClick={onDismiss}
-            className="new-year-sky new-year-enter fixed inset-0 z-40 flex flex-col items-center justify-center gap-6 overflow-hidden px-6 text-center text-white"
+            className="new-year-sky new-year-enter fixed inset-0 z-40 flex flex-col items-center justify-center gap-6 overflow-hidden px-6 pt-[var(--window-controls-height,0px)] text-center text-white"
         >
             {close}
             {greeting && !reduced ? <Confetti design={design} /> : null}
