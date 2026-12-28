@@ -29,6 +29,7 @@
 import * as keyLog from "./key-log";
 import { prisma } from "@polaris/db";
 import { rotationStatement } from "@polaris/chat-crypto/generations";
+import { verifyEd25519 } from "@polaris/chat-crypto/ed25519";
 
 /** Archived generations handed out in one read: far more than an account rotates. */
 export const MAX_GENERATIONS = 256;
@@ -55,12 +56,7 @@ export type CommitResult = "committed" | "no-rotation" | "stale" | "bad-signatur
 
 /** Whether `signature` is `publicKey`'s Ed25519 signature over `message`. */
 export async function verifiesAs(publicKey: Uint8Array, message: Uint8Array, signature: Uint8Array): Promise<boolean> {
-    try {
-        const key = await crypto.subtle.importKey("raw", new Uint8Array(publicKey), { name: "Ed25519" }, false, ["verify"]);
-        return await crypto.subtle.verify({ name: "Ed25519" }, key, new Uint8Array(signature), new Uint8Array(message));
-    } catch {
-        return false;
-    }
+    return verifyEd25519(new Uint8Array(publicKey), new Uint8Array(signature), new Uint8Array(message));
 }
 
 const statementOf = (userId: string, proposal: { fromVersion: number; toVersion: number; signPublicKey: Uint8Array; hpkePublicKey: Uint8Array }) =>

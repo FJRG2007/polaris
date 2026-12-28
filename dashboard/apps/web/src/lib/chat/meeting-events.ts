@@ -28,6 +28,9 @@ export interface MeetingEvent {
      *  that seat asked for one of their own controls from somewhere else, a deck
      *  key, and only that seat is told (`call-remote`). */
     readonly kind: "roster" | "ended" | "claimed" | "said" | "moderated" | "remote";
+    /** Who just took an admitted seat, for a `roster` that is somebody joining,
+     *  so their tile is drawn before the roster has been read again. */
+    readonly joined?: { readonly id: string; readonly userId: string | null; readonly name: string };
     /** What to do, for `remote`. */
     readonly remote?: CallRemoteCommand;
     /** What was done, for `moderated`. */
