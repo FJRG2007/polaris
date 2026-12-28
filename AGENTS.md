@@ -231,6 +231,12 @@ LAN alone: no public STUN/TURN, CDN, font, map tile, license or update check in
 its path, and no step that waits on one before falling back. Anything that truly
 needs the internet says so on screen and the rest of the page keeps working.
 
+The reader never chooses between "local" and "internet". Polaris picks the path
+itself, for the most stable and fastest one available, and switches without a
+visible step. It does so with one bounded decision, not with loops that retry,
+reconnect or flip between paths: that is how calls ended up dropping and
+reconnecting in a cycle.
+
 ## Lists grow
 
 Anything drawn from data - servers, repositories, accounts, members - can be
