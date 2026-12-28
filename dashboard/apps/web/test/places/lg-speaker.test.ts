@@ -21,7 +21,12 @@ import {
     readLgFrames,
     type LgMessage
 } from "../../../places/src/lib/integrations/lg-speaker";
-import { lgChange, lgSnapshot, lgSpeakerDriver } from "../../../places/src/lib/drivers/lg-speaker";
+import {
+    lgChange,
+    lgSnapshot,
+    lgSpeakerDriver,
+    powerTook
+} from "../../../places/src/lib/drivers/lg-speaker";
 
 /** A frame as python-temescal's `encrypt_packet` builds one: its key and IV,
  *  PKCS#7 padding by hand, `0x10 00 00 00 <length>`. */
@@ -134,6 +139,15 @@ describe("the LG speaker driver", () => {
         expect(lgChange("sound_mode", "MODE_31")?.data).toEqual({ i_curr_eq: 31 });
         expect(lgChange("power", "POWER_OFF")?.data).toEqual({ b_powerkey: false });
         expect(lgChange("volume", "loud")).toBeNull();
+    });
+
+    it("takes a power change as done only once the speaker reports it", () => {
+        const said = (power: unknown) => new Map([["SPK_LIST_VIEW_INFO", { b_powerstatus: power }]]);
+        expect(powerTook(said(false), false)).toBe(true);
+        expect(powerTook(said(true), false)).toBe(false);
+        expect(powerTook(said(true), true)).toBe(true);
+        expect(powerTook(said(undefined), false)).toBe(true);
+        expect(powerTook(new Map(), false)).toBe(true);
     });
 
     it("offers no power where the speaker reports none", () => {
