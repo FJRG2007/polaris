@@ -120,6 +120,7 @@ const ACTION_ICONS: Record<DeviceAction, typeof Lock> = {
     "set-temperature": AirVent,
     "set-fan": AirVent,
     "set-option": AirVent,
+    "set-swing": AirVent,
     "set-humidity": Droplets,
     "set-brightness": Sun,
     "set-color-temp": Thermometer,

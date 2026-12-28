@@ -899,7 +899,8 @@
         "speakerAddress": "Escribe la dirección del altavoz.",
         "speakerQuiet": "El altavoz no ha respondido en la red.",
         "speakerCannot": "A un altavoz no se le puede pedir eso.",
-        "speakerPower": "Este altavoz no se puede encender ni apagar por la red."
+        "speakerPower": "Este altavoz no se puede encender ni apagar por la red.",
+        "climateSwing": "Este dispositivo no tiene esa dirección del aire"
     },
     "connections": {
         "nuki-web": {
@@ -1882,7 +1883,8 @@
             "dump": "Vaciar arena",
             "reset-deodorizer": "Ambientador nuevo",
             "press": "Pulsar tecla",
-            "launch": "Abrir app"
+            "launch": "Abrir app",
+            "set-swing": "Dirección del aire"
         },
         "via": {
             "polaris": "desde Polaris",
@@ -1977,7 +1979,33 @@
                 "swing": "Oscilar",
                 "turbo": "Turbo",
                 "quiet": "Silencio",
-                "eco": "Eco"
+                "eco": "Ahorro de energía",
+                "light": "Luz de pantalla",
+                "xfan": "X-Fan",
+                "health": "Salud",
+                "sleep": "Noche",
+                "frost": "Calor a 8 °C",
+                "air": "Aire fresco",
+                "fahrenheit": "Fahrenheit"
+            },
+            "positions": {
+                "off": "Parada",
+                "swing": "Vaivén total",
+                "top": "Arriba",
+                "upper": "Alto",
+                "middle": "Centro",
+                "lower": "Bajo",
+                "bottom": "Abajo",
+                "swing-bottom": "Vaivén abajo",
+                "swing-lower": "Vaivén bajo",
+                "swing-middle": "Vaivén centro",
+                "swing-upper": "Vaivén alto",
+                "swing-top": "Vaivén sup.",
+                "left": "Izq.",
+                "center-left": "Centro izq.",
+                "center": "Centro",
+                "center-right": "Centro dcha.",
+                "right": "Dcha."
             }
         },
         "air": {
@@ -2441,7 +2469,11 @@
             "typedStep": "En pasos de {step}",
             "optionName": "{option} en {name}",
             "offline": "No responde en la red. Desenchúfalo un minuto y comprueba que su propia app lo muestra conectado.",
-            "unknown": "Aún no ha dicho qué admite. Lo hará en cuanto responda a una comprobación."
+            "unknown": "Aún no ha dicho qué admite. Lo hará en cuanto responda a una comprobación.",
+            "vertical": "Arriba y abajo",
+            "horizontal": "A los lados",
+            "units": "Unidad de grados",
+            "directionName": "{axis}, {name}"
         },
         "air": {
             "tankOnlyFull": "El depósito de agua está lleno. Este equipo solo indica si está lleno, no cuánta agua tiene.",
@@ -3613,7 +3645,8 @@
                     "no": "Cuando se resuelva la avería de {device}{hasFor, select, yes { durante {span}} other {}}"
                 }
             }
-        }
+        },
+        "swingTo": "{axis}: {position}"
     },
     "overview": {
         "upsTitle": "Equipos SAI",

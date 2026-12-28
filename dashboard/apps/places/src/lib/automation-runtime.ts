@@ -104,6 +104,7 @@ function readout(row: ObservedRow): DeviceReadout {
     // The reading decides a smoke or leak sensor's line, so it goes in too.
     const battery = batteryWord({ ...row, reading: row.value ? { value: row.value } : null });
     const states = reportedStates({
+        climate: climateSettings(row.climate),
         air,
         litter: litterView(row.litter),
         appliance: applianceView(row.appliance),

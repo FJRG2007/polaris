@@ -526,6 +526,8 @@ export function tuyaClimateCommands(
                 throw new HomeError("That temperature is not one this device accepts");
             return [{ code: target.code, value }];
         }
+        case "set-swing":
+            throw new HomeError("That wind direction is not one this device has");
         case "set-option": {
             const code = KT_OPTIONS[command.option];
             if (!code || !fn(code)) throw new HomeError("That setting is not one this device has");

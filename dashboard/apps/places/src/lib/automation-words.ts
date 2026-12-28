@@ -82,8 +82,21 @@ function propertyName(attribute: reported.PropertyAttribute, t: PlacesTranslator
         .join(" - ");
 }
 
+function climateName(attribute: reported.ClimateAttribute, t: PlacesTranslator): string {
+    const name = attribute.slice(reported.CLIMATE_PREFIX.length);
+    const option = kinds.CLIMATE_OPTIONS.find((entry) => entry === name);
+    if (option) return kinds.climateOptionText(option, t);
+    if (name === "fan") return t("devicePanel.climate.fan");
+    return t(
+        name === "swingVertical"
+            ? "devicePanel.climate.vertical"
+            : "devicePanel.climate.horizontal"
+    );
+}
+
 export function attributeText(attribute: auto.AutomationAttribute, t: PlacesTranslator): string {
     if (reported.isProperty(attribute)) return propertyName(attribute, t);
+    if (reported.isClimate(attribute)) return climateName(attribute, t);
     return t(`automations.attributes.${attribute}`);
 }
 
@@ -118,6 +131,21 @@ export function valueText(
     if (reported.isFlag(attribute)) {
         const word = reported.FLAG_WORDS.find((entry) => entry === value);
         return word ? t(`automations.flags.${attribute}.${word}`) : value;
+    }
+    if (reported.isClimate(attribute)) {
+        const fan = kinds.CLIMATE_FANS.find((entry) => entry === value);
+        const position = kinds.CLIMATE_POSITIONS.find((entry) => entry === value);
+        const word =
+            value === "yes"
+                ? kinds.stateLabel("switch", "on", t)
+                : value === "no"
+                  ? kinds.stateLabel("switch", "off", t)
+                  : attribute === "climate:fan" && fan
+                    ? kinds.climateFanText(fan, t)
+                    : position
+                      ? kinds.climatePositionText(position, t)
+                      : value;
+        return t("automations.propertyValue", { name: climateName(attribute, t), value: word });
     }
     if (attribute === "status") {
         const litter = LITTER_STATUSES.find((entry) => entry === value);
@@ -231,6 +259,13 @@ export function settingText(setting: auto.StepSetting, t: PlacesTranslator): str
             return Number.isFinite(setting.target) ? `${setting.target}\u00b0` : "?";
         case "set-fan":
             return "fan" in setting ? kinds.climateFanText(setting.fan, t) : "?";
+        case "set-swing":
+            return "position" in setting
+                ? t("automations.swingTo", {
+                      axis: t(`devicePanel.climate.${setting.axis}`),
+                      position: kinds.climatePositionText(setting.position, t)
+                  })
+                : "?";
         case "set-option": {
             const option = kinds.CLIMATE_OPTIONS.find((entry) => entry === setting.option);
             return option ? switched(kinds.climateOptionText(option, t), setting.on) : "?";

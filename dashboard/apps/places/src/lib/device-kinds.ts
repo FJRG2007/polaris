@@ -341,6 +341,7 @@ export const DEVICE_ACTIONS = [
     "set-temperature",
     "set-fan",
     "set-option",
+    "set-swing",
     "set-humidity",
     "set-brightness",
     "set-color-temp",
@@ -386,6 +387,7 @@ export const DEVICE_ACTION_LABELS: Readonly<Record<DeviceAction, string>> = {
     "set-temperature": en("devices.actions.set-temperature"),
     "set-fan": en("devices.actions.set-fan"),
     "set-option": en("devices.actions.set-option"),
+    "set-swing": en("devices.actions.set-swing"),
     "set-humidity": en("devices.actions.set-humidity"),
     "set-brightness": en("devices.actions.set-brightness"),
     "set-color-temp": en("devices.actions.set-color-temp"),
@@ -413,6 +415,7 @@ export const DEVICE_ACTION_VERBS: Readonly<Record<DeviceAction, string>> = {
     "set-temperature": "change temperature",
     "set-fan": "change fan speed",
     "set-option": "change a setting",
+    "set-swing": "change wind direction",
     "set-humidity": "change humidity",
     "set-brightness": "change brightness",
     "set-color-temp": "change color temperature",
@@ -442,7 +445,15 @@ const KIND_ACTIONS: Readonly<Record<DeviceKind, readonly DeviceAction[]>> = {
     // An air conditioner is switched like a socket and then told how: a mode,
     // a temperature, a fan speed and whichever extras it has. The extras are
     // per unit, and `climateCommandIssue` is what refuses one it lacks.
-    climate: ["turn-on", "turn-off", "set-mode", "set-temperature", "set-fan", "set-option"],
+    climate: [
+        "turn-on",
+        "turn-off",
+        "set-mode",
+        "set-temperature",
+        "set-fan",
+        "set-option",
+        "set-swing"
+    ],
     // A purifier is switched, then put on a preset or a fan speed; a humidifier
     // also aims at a humidity. What a unit lacks, `airCommandIssue` refuses.
     air: ["turn-on", "turn-off", "set-mode", "set-fan", "set-option", "set-humidity"],
@@ -542,9 +553,71 @@ export type ClimateMode = (typeof CLIMATE_MODES)[number];
 export const CLIMATE_FANS = ["auto", "low", "medium-low", "medium", "medium-high", "high"] as const;
 export type ClimateFan = (typeof CLIMATE_FANS)[number];
 
-/** The extras some units have and some do not, each simply on or off. */
-export const CLIMATE_OPTIONS = ["swing", "turbo", "quiet", "eco"] as const;
+/** The extras some units have and some do not, each simply on or off.
+ *  `fahrenheit` is the unit the unit itself shows: off is Celsius. */
+export const CLIMATE_OPTIONS = [
+    "swing",
+    "turbo",
+    "quiet",
+    "eco",
+    "light",
+    "xfan",
+    "health",
+    "sleep",
+    "frost",
+    "air",
+    "fahrenheit"
+] as const;
 export type ClimateOption = (typeof CLIMATE_OPTIONS)[number];
+
+/** Where the louvres that blow up and down are: stopped, sweeping all the way,
+ *  held in one of five places, or sweeping around one of them. */
+export const CLIMATE_VERTICAL = [
+    "off",
+    "swing",
+    "top",
+    "upper",
+    "middle",
+    "lower",
+    "bottom",
+    "swing-bottom",
+    "swing-lower",
+    "swing-middle",
+    "swing-upper",
+    "swing-top"
+] as const;
+/** The same for the louvres that blow left and right. */
+export const CLIMATE_HORIZONTAL = [
+    "off",
+    "swing",
+    "left",
+    "center-left",
+    "center",
+    "center-right",
+    "right"
+] as const;
+export const CLIMATE_AXES = ["vertical", "horizontal"] as const;
+export type ClimateAxis = (typeof CLIMATE_AXES)[number];
+export type ClimatePosition =
+    | (typeof CLIMATE_VERTICAL)[number]
+    | (typeof CLIMATE_HORIZONTAL)[number];
+export const CLIMATE_POSITIONS = [...new Set([...CLIMATE_VERTICAL, ...CLIMATE_HORIZONTAL])] as [
+    ClimatePosition,
+    ...ClimatePosition[]
+];
+
+/** The positions one axis can be put in. */
+export function climatePositions(axis: ClimateAxis): readonly ClimatePosition[] {
+    return axis === "vertical" ? CLIMATE_VERTICAL : CLIMATE_HORIZONTAL;
+}
+
+/** Whether a vertical position is one that keeps moving. */
+export function sweeping(position: ClimatePosition): boolean {
+    return position.startsWith("swing");
+}
+
+/** The range in each temperature unit, for a unit that can be switched. */
+export const CLIMATE_RANGES = { C: { min: 8, max: 30 }, F: { min: 46, max: 86 } } as const;
 
 export const CLIMATE_UNITS = ["C", "F"] as const;
 export type ClimateUnit = (typeof CLIMATE_UNITS)[number];
@@ -576,12 +649,22 @@ export const climateSettingsSchema = z
         unit: z.enum(CLIMATE_UNITS),
         fan: z.enum(CLIMATE_FANS).nullable(),
         fans: z.array(z.enum(CLIMATE_FANS)).max(CLIMATE_FANS.length),
-        options: z.object({
-            swing: z.boolean().optional(),
-            turbo: z.boolean().optional(),
-            quiet: z.boolean().optional(),
-            eco: z.boolean().optional()
-        })
+        options: z.object(
+            Object.fromEntries(
+                CLIMATE_OPTIONS.map((option) => [option, z.boolean().optional()])
+            ) as Record<ClimateOption, z.ZodOptional<z.ZodBoolean>>
+        ),
+        /** The louvre positions, for each axis the unit reports. Null is a
+         *  position this build has no word for. */
+        swings: z
+            .object({
+                vertical: z.enum(CLIMATE_VERTICAL).nullable().optional(),
+                horizontal: z.enum(CLIMATE_HORIZONTAL).nullable().optional()
+            })
+            .optional(),
+        /** The unit takes several settings in one request, and picking a fan
+         *  speed, quiet or turbo clears the other two, as its own remote does. */
+        batch: z.boolean().optional()
     })
     .refine((settings) => settings.min < settings.max);
 
@@ -615,13 +698,24 @@ export function readingNumber(value: string | null | undefined): number | null {
  * a perfectly good number is still not one a unit that stops at 30 accepts.
  */
 export const climateCommandSchema = z.discriminatedUnion("action", [
-    z.object({ action: z.literal("set-mode"), mode: z.enum(CLIMATE_MODES) }),
+    z.object({
+        action: z.literal("set-mode"),
+        mode: z.enum(CLIMATE_MODES),
+        // Sent along in the same request, where the unit takes it (`batch`).
+        target: temperature.optional(),
+        fan: z.enum(CLIMATE_FANS).optional()
+    }),
     z.object({ action: z.literal("set-temperature"), target: temperature }),
     z.object({ action: z.literal("set-fan"), fan: z.enum(CLIMATE_FANS) }),
     z.object({
         action: z.literal("set-option"),
         option: z.enum(CLIMATE_OPTIONS),
         on: z.boolean()
+    }),
+    z.object({
+        action: z.literal("set-swing"),
+        axis: z.enum(CLIMATE_AXES),
+        position: z.enum(CLIMATE_POSITIONS)
     })
 ]);
 
@@ -634,6 +728,7 @@ export function needsCommand(action: DeviceAction): boolean {
         action === "set-temperature" ||
         action === "set-fan" ||
         action === "set-option" ||
+        action === "set-swing" ||
         action === "set-humidity" ||
         action === "set-brightness" ||
         action === "set-color-temp" ||
@@ -713,10 +808,23 @@ export function climateCommandIssue(
 ): string | null {
     if (!settings) return "That device has not said what it can be set to yet";
     switch (command.action) {
-        case "set-mode":
-            return settings.modes.includes(command.mode)
-                ? null
-                : "That mode is not one this device has";
+        case "set-mode": {
+            if (!settings.modes.includes(command.mode))
+                return "That mode is not one this device has";
+            const extras = command.target !== undefined || command.fan !== undefined;
+            if (extras && !settings.batch) return "That device cannot be told to do that";
+            return (
+                (command.target === undefined
+                    ? null
+                    : climateCommandIssue(settings, {
+                          action: "set-temperature",
+                          target: command.target
+                      })) ??
+                (command.fan === undefined
+                    ? null
+                    : climateCommandIssue(settings, { action: "set-fan", fan: command.fan }))
+            );
+        }
         case "set-temperature":
             return command.target >= settings.min &&
                 command.target <= settings.max &&
@@ -731,6 +839,11 @@ export function climateCommandIssue(
             return settings.options[command.option] === undefined
                 ? "That setting is not one this device has"
                 : null;
+        case "set-swing":
+            return settings.swings?.[command.axis] !== undefined &&
+                climatePositions(command.axis).includes(command.position)
+                ? null
+                : "That wind direction is not one this device has";
     }
 }
 
@@ -738,15 +851,65 @@ export function climateCommandIssue(
  *  pressed, and what the service stores once the unit has accepted it. */
 export function applyClimate(settings: ClimateSettings, command: ClimateCommand): ClimateSettings {
     switch (command.action) {
-        case "set-mode":
-            return { ...settings, mode: command.mode };
+        case "set-mode": {
+            const next = { ...settings, mode: command.mode };
+            if (command.target !== undefined) next.target = command.target;
+            return command.fan === undefined
+                ? next
+                : applyClimate(next, { action: "set-fan", fan: command.fan });
+        }
         case "set-temperature":
             return { ...settings, target: command.target };
-        case "set-fan":
-            return { ...settings, fan: command.fan };
-        case "set-option":
-            return { ...settings, options: { ...settings.options, [command.option]: command.on } };
+        case "set-fan": {
+            if (!settings.batch) return { ...settings, fan: command.fan };
+            const options = { ...settings.options };
+            if (options.turbo !== undefined) options.turbo = false;
+            if (options.quiet !== undefined) options.quiet = false;
+            return { ...settings, fan: command.fan, options };
+        }
+        case "set-option": {
+            const options = { ...settings.options, [command.option]: command.on };
+            if (settings.batch && command.on) {
+                if (command.option === "turbo" && options.quiet !== undefined)
+                    options.quiet = false;
+                if (command.option === "quiet" && options.turbo !== undefined)
+                    options.turbo = false;
+            }
+            if (command.option === "fahrenheit") return inUnit(settings, command.on, options);
+            if (command.option === "swing" && settings.swings?.vertical !== undefined) {
+                const vertical = command.on ? ("swing" as const) : ("off" as const);
+                return { ...settings, options, swings: { ...settings.swings, vertical } };
+            }
+            return { ...settings, options };
+        }
+        case "set-swing": {
+            const options = { ...settings.options };
+            if (command.axis === "vertical" && options.swing !== undefined)
+                options.swing = sweeping(command.position);
+            return {
+                ...settings,
+                options,
+                swings: { ...settings.swings, [command.axis]: command.position }
+            };
+        }
     }
+}
+
+/** The settings shown in the other temperature unit. */
+function inUnit(
+    settings: ClimateSettings,
+    fahrenheit: boolean,
+    options: ClimateSettings["options"]
+): ClimateSettings {
+    const unit = fahrenheit ? "F" : "C";
+    if (unit === settings.unit) return { ...settings, options };
+    const target =
+        settings.target === null
+            ? null
+            : Math.round(
+                  fahrenheit ? (settings.target * 9) / 5 + 32 : ((settings.target - 32) * 5) / 9
+              );
+    return { ...settings, ...CLIMATE_RANGES[unit], unit, target, options };
 }
 
 // --- any setting, whichever kind it is for ------------------------------------
@@ -918,6 +1081,13 @@ export function climateModeText(mode: ClimateMode, t: PlacesTranslator = en): st
 
 export function climateFanText(fan: ClimateFan, t: PlacesTranslator = en): string {
     return t(`devices.climate.fans.${fan}`);
+}
+
+export function climatePositionText(
+    position: ClimatePosition,
+    t: PlacesTranslator = en
+): string {
+    return t(`devices.climate.positions.${position}`);
 }
 
 export function climateOptionText(option: ClimateOption, t: PlacesTranslator = en): string {

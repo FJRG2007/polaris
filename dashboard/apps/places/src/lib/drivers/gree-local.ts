@@ -32,10 +32,14 @@ import { forbiddenAddress } from "../integrations/lan-address";
 import { subnetTargets, unitAddressOf } from "../integrations/lan-unit";
 import {
     CLIMATE_FANS,
+    CLIMATE_HORIZONTAL,
+    CLIMATE_RANGES,
+    CLIMATE_VERTICAL,
     type ClimateCommand,
     type ClimateFan,
     type ClimateMode,
     climateCommandOf,
+    type ClimateOption,
     type ClimateSettings,
     type DeviceAction
 } from "../device-kinds";
@@ -50,8 +54,13 @@ const MODES: readonly ClimateMode[] = ["auto", "cool", "dry", "fan", "heat"];
 /** `FanSpeed`: Auto 0 to High 5, in our order already. */
 const FANS: readonly ClimateFan[] = CLIMATE_FANS;
 
-/** `TEMP_MIN`/`TEMP_MAX` and their Fahrenheit twins. */
-const RANGE = { C: { min: 8, max: 30 }, F: { min: 46, max: 86 } } as const;
+/** `TEMP_MIN`/`TEMP_MAX` and their Fahrenheit twins.
+ *
+ *  Louvre positions are numbered as gree-remote documents them and as Home
+ *  Assistant's GreeClimate component names them: `SwUpDn` 7 sweeps the lowest
+ *  part and 11 the highest (greeclimate's enum names run the other way). A
+ *  word's index in its list is the number, on both axes. */
+const RANGE = CLIMATE_RANGES;
 /** What `TemSen` is offset by on firmware before 4. */
 const SENSOR_OFFSET = 40;
 
@@ -76,6 +85,21 @@ export function fahrenheitOf(temSet: number, temRec: number): number | null {
     }
     return candidates[0] ?? null;
 }
+
+/** The extras that are one column read as on or off. `Quiet` is on at 2, and
+ *  sleep is written to `SlpMod` as well, both as greeclimate does. */
+const OPTION_COLUMNS: Readonly<Record<Exclude<ClimateOption, "swing">, string>> = {
+    turbo: "Tur",
+    quiet: "Quiet",
+    eco: "SvSt",
+    light: "Lig",
+    xfan: "Blo",
+    health: "Health",
+    sleep: "SwhSlp",
+    frost: "StHt",
+    air: "Air",
+    fahrenheit: "TemUn"
+};
 
 function numberOf(value: unknown): number | null {
     return typeof value === "number" && Number.isFinite(value) ? value : null;
@@ -119,15 +143,19 @@ export function greeSettings(status: gree.GreeStatus): ClimateSettings {
         set === null ? null : unit === "F" ? fahrenheitOf(set, numberOf(status.TemRec) ?? 0) : set;
     const mode = numberOf(status.Mod);
     const fan = numberOf(status.WdSpd);
+    // Only what the unit answered with a number: a column it does not have
+    // comes back empty or not at all, and is not offered.
     const options: ClimateSettings["options"] = {};
-    const swing = numberOf(status.SwUpDn);
-    if (swing !== null) options.swing = swinging(swing);
-    const turbo = numberOf(status.Tur);
-    if (turbo !== null) options.turbo = turbo !== 0;
-    const quiet = numberOf(status.Quiet);
-    if (quiet !== null) options.quiet = quiet !== 0;
-    const eco = numberOf(status.SvSt);
-    if (eco !== null) options.eco = eco !== 0;
+    const vertical = numberOf(status.SwUpDn);
+    if (vertical !== null) options.swing = swinging(vertical);
+    for (const [option, column] of Object.entries(OPTION_COLUMNS)) {
+        const value = numberOf(status[column]);
+        if (value !== null) options[option as ClimateOption] = value !== 0;
+    }
+    const horizontal = numberOf(status.SwingLfRig);
+    const swings: NonNullable<ClimateSettings["swings"]> = {};
+    if (vertical !== null) swings.vertical = CLIMATE_VERTICAL[vertical] ?? null;
+    if (horizontal !== null) swings.horizontal = CLIMATE_HORIZONTAL[horizontal] ?? null;
     return {
         mode: mode === null ? null : (MODES[mode] ?? null),
         modes: ["cool", "heat", "dry", "fan", "auto"],
@@ -138,8 +166,26 @@ export function greeSettings(status: gree.GreeStatus): ClimateSettings {
         unit,
         fan: fan === null ? null : (FANS[fan] ?? null),
         fans: [...FANS],
-        options
+        options,
+        swings,
+        batch: true
     };
+}
+
+/** A speed, with turbo and quiet dropped: either would override it. */
+function fanValues(fan: ClimateFan): Record<string, number> {
+    return { WdSpd: FANS.indexOf(fan), Tur: 0, Quiet: 0 };
+}
+
+/** A target with its unit and record bit. */
+function targetValues(value: number, unit: "C" | "F"): Record<string, number> {
+    const range = RANGE[unit];
+    const target = Math.round(value);
+    if (target < range.min || target > range.max)
+        throw new HomeError("That temperature is not one this device accepts");
+    if (unit === "C") return { SetTem: target, TemUn: 0, TemRec: 0 };
+    const record = fahrenheitRecord(target);
+    return { SetTem: record.temSet, TemUn: 1, TemRec: record.temRec };
 }
 
 /**
@@ -159,30 +205,41 @@ export function greeValues(
     if (!command || command.action !== action) throw new HomeError("Say what to set it to");
     switch (command.action) {
         case "set-mode":
-            return { Mod: MODES.indexOf(command.mode) };
+            return {
+                Mod: MODES.indexOf(command.mode),
+                ...(command.target === undefined ? {} : targetValues(command.target, unit)),
+                ...(command.fan === undefined ? {} : fanValues(command.fan))
+            };
         case "set-fan":
-            return { WdSpd: FANS.indexOf(command.fan) };
-        case "set-temperature": {
-            const range = RANGE[unit];
-            const target = Math.round(command.target);
-            if (target < range.min || target > range.max)
-                throw new HomeError("That temperature is not one this device accepts");
-            if (unit === "C") return { SetTem: target, TemUn: 0, TemRec: 0 };
-            const record = fahrenheitRecord(target);
-            return { SetTem: record.temSet, TemUn: 1, TemRec: record.temRec };
+            return fanValues(command.fan);
+        case "set-temperature":
+            return targetValues(command.target, unit);
+        case "set-swing": {
+            const words: readonly string[] =
+                command.axis === "vertical" ? CLIMATE_VERTICAL : CLIMATE_HORIZONTAL;
+            const value = words.indexOf(command.position);
+            if (value < 0)
+                throw new HomeError("That wind direction is not one this device has");
+            return { [command.axis === "vertical" ? "SwUpDn" : "SwingLfRig"]: value };
         }
-        case "set-option":
+        case "set-option": {
+            const on = command.on ? 1 : 0;
             switch (command.option) {
                 case "swing":
-                    return { SwUpDn: command.on ? 1 : 0 };
+                    return { SwUpDn: on };
+                // Turbo and quiet are each a fan speed of their own: one
+                // replaces the other.
                 case "turbo":
-                    return { Tur: command.on ? 1 : 0 };
+                    return command.on ? { Tur: 1, Quiet: 0 } : { Tur: 0 };
                 // `quiet.setter`: 2 is on.
                 case "quiet":
-                    return { Quiet: command.on ? 2 : 0 };
-                case "eco":
-                    return { SvSt: command.on ? 1 : 0 };
+                    return command.on ? { Quiet: 2, Tur: 0 } : { Quiet: 0 };
+                case "sleep":
+                    return { SwhSlp: on, SlpMod: on };
+                default:
+                    return { [OPTION_COLUMNS[command.option]]: on };
             }
+        }
     }
     throw new HomeError("That device cannot be told to do that");
 }
@@ -518,8 +575,10 @@ export const greeLocalDriver: DeviceDriver = {
         const unit = await unitOf(credentials, device.externalId);
         // The unit the target is in is the unit's own, read now: a remote
         // switched to Fahrenheit since the last sync changes what 24 means.
+        const asked = climateCommandOf(command);
         const unitOfMeasure =
-            action === "set-temperature"
+            action === "set-temperature" ||
+            (asked?.action === "set-mode" && asked.target !== undefined)
                 ? await withFallback(
                       credentials,
                       unit,
@@ -532,7 +591,7 @@ export const greeLocalDriver: DeviceDriver = {
                 : 0;
         const values = greeValues(
             action,
-            climateCommandOf(command),
+            asked,
             numberOf(unitOfMeasure) === 1 ? "F" : "C"
         );
         await withFallback(

@@ -501,6 +501,7 @@ const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
     ["That mode is not one this device has", "refusals.climateMode"],
     ["That temperature is not one this device accepts", "refusals.climateTemperature"],
     ["That fan speed is not one this device has", "refusals.climateFan"],
+    ["That wind direction is not one this device has", "refusals.climateSwing"],
     ["That setting is not one this device has", "refusals.climateOption"],
     ["This device takes a range rather than one temperature", "refusals.climateRange"],
     ["That device does not humidify", "refusals.airNoHumidity"],
