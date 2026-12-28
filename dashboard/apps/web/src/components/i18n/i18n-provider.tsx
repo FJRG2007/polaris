@@ -75,6 +75,7 @@ export function I18nProvider({
  *  name - from the `components` catalog every page is handed. */
 function UiWords({ children }: { children: ReactNode }) {
     const t = useTranslations("components");
+    const tc = useTranslations("common");
     const actionFailed = t("actions.requestFailed");
     const actionFailedAfterUpdate = t("actions.requestFailedAfterUpdate");
     useEffect(
@@ -88,7 +89,7 @@ function UiWords({ children }: { children: ReactNode }) {
             cancel: t("ui.cancel"),
             deleteTitle: (kind) => t("ui.deleteTitle", { kind }),
             deleteConfirm: (kind) => t("ui.deleteConfirm", { kind }),
-            deleting: t("optimistic.deleting"),
+            deleting: tc("optimistic.deleting"),
             deleteQuestion: (name) => parts(t.rich("ui.deleteQuestion", { name })),
             typeToConfirm: (name) => parts(t.rich("ui.typeToConfirm", { name })),
             copy: t("ui.copy"),
@@ -130,7 +131,7 @@ function UiWords({ children }: { children: ReactNode }) {
                 valueOf: (value) => t("ui.dns.valueOf", { value })
             }
         };
-    }, [t]);
+    }, [t, tc]);
     return <UiStringsProvider strings={strings}>{children}</UiStringsProvider>;
 }
 
