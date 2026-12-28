@@ -18,6 +18,8 @@ import type { OwnedRecord } from "../equipment/reconcile";
 export const PORTAL_PATH = "/guest-portal";
 /** Where an account signs in: on Polaris's public HTTPS address, never the guest's plain HTTP. */
 export const SIGN_IN_PATH = "/api/router/portal/account";
+/** The password screen of the same flow, on the same host. */
+export const PASSWORD_PAGE = "/oauth/guest-network";
 /** Prefix of every file Polaris writes, and so the only ones it removes. */
 export const PORTAL_DIR_PREFIX = "polaris-portal-";
 /** Comment on a Hotspot user Polaris made: `polaris-portal:v:<voucherId>` or `:g:<guestId>`. */

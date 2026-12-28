@@ -25,6 +25,8 @@ import { requireUser } from "@/lib/session";
 import { ScanHistory } from "./scan-history";
 import { getUserSecurity } from "@polaris/auth";
 import { qrUserCodeField } from "@polaris/core";
+import { rateLimit } from "@/lib/rate-limit-service";
+import { describeDeviceRequest } from "@/lib/router/portal/device-request";
 import { sealedChatServed } from "@/lib/chat/e2ee/flag";
 import { describeSignInCode, listQrSignInAnswers } from "@/lib/qr-sign-in-service";
 
@@ -49,6 +51,9 @@ export default async function ScanPage({
         const tvCode = readUserCode(raw);
         if (tvCode && (await describeCliSignIn(tvCode, new Date(), "tv")))
             redirect(tvApprovePath(tvCode));
+        const guest = await rateLimit(`portal:device:read:${user.id}`, 20, 10 * 60_000);
+        if (guest.ok && (await describeDeviceRequest(raw)))
+            redirect(`/account/join-network?code=${encodeURIComponent(raw)}`);
     }
 
     return (

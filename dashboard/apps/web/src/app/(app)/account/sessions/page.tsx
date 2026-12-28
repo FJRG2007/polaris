@@ -15,6 +15,8 @@ import { countTrustedDevices, getUserSecurity } from "@polaris/auth";
 import { requireUser } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
 import { SessionsView } from "./sessions-view";
+import { listSignInRequests } from "@/lib/device-approval";
+import { SignInRequestsCard } from "./sign-in-requests-card";
 import { DeviceAccountsCard } from "@/components/device-accounts";
 import { listVaultClients } from "@/lib/vault/devices";
 import { listDeviceSessions } from "@/lib/device-sessions/sessions";
@@ -186,6 +188,10 @@ export default async function SessionsPage() {
             {/* First, because it answers the question somebody with two accounts
                 comes here with: which of them is this browser signed in to. */}
             <DeviceAccountsCard />
+            <SignInRequestsCard
+                initial={user.viewingAs ? [] : await listSignInRequests(user.id)}
+                pinLength={pinLength}
+            />
             <SessionsView
                 sessions={sessions}
                 trusted={trusted}

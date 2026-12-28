@@ -3509,5 +3509,32 @@
             "connect": "Connect",
             "manage": "Settings"
         }
+    },
+    "joinNetwork": {
+        "title": "Guest network access",
+        "question": "Give {device} access to the network {network}?",
+        "unknownDevice": "this device",
+        "warning": "Approve only a device in front of you: what it does on the network is recorded under your account.",
+        "accept": "I accept the network's terms of use",
+        "pin": "Your PIN",
+        "setPin": "Set a PIN",
+        "approve": "Give access",
+        "deny": "Deny",
+        "done": {
+            "connected": "Done. The device is online.",
+            "granted": "Approved. If the device is not online yet, open its Wi-Fi sign-in again.",
+            "denied": "Refused. The device was not given access."
+        },
+        "errors": {
+            "gone": "That code is no longer valid. Ask for a new one on the device.",
+            "tooMany": "Too many tries. Wait a few minutes.",
+            "noPin": "Approving needs your PIN.",
+            "wrongPin": "That PIN is not right.",
+            "terms": "Accept the terms first.",
+            "account": "Your account cannot use this network.",
+            "router": "The network could not be reached. Ask for a new code and try again.",
+            "invite": "Your account has no invitation to this network that is open now. Ask whoever runs it.",
+            "rules": "Your account's network rules do not allow signing in from this network."
+        }
     }
 }

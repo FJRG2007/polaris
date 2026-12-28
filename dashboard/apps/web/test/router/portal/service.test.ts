@@ -87,6 +87,9 @@ function table(rows: () => Row[], set: (next: Row[]) => void) {
     };
 }
 
+/** The accounts told they joined a network. */
+const announced: string[] = [];
+
 vi.mock("@polaris/db", () => ({
     prisma: {
         routerPortalVoucher: table(
@@ -522,6 +525,7 @@ describe("accounts only", () => {
         byId: async () => ({ ...account, bannedAt: null }),
         closed: async () => false,
         allow: async () => true,
+        announce: async (userId: string) => void announced.push(userId),
         secret: () => "test-secret",
         now: () => NOW.getTime(),
         ...extra
@@ -560,6 +564,7 @@ describe("accounts only", () => {
         expect(entry.kind).toBe("redirect");
         expect(db.guests[0]).toMatchObject({ userId: "u1", name: "Ana Lopez", contactKind: "account" });
         expect(hotspot.users[0]).toMatchObject({ "limit-uptime": "1h" });
+        expect(announced).toContain(account.id);
     });
 
     it("turns the registration form away: only accounts get in here", async () => {
@@ -721,6 +726,28 @@ describe("accounts only", () => {
             expect(
                 await service.rememberedEntry(ref, { mac, address, dst: "" }, deps(), NOW)
             ).toBeNull();
+        });
+
+        it.each([
+            ["not invited", []],
+            ["not started", [invite({ startsAt: new Date(NOW.getTime() + hour) })]],
+            ["over", [invite({ endsAt: new Date(NOW.getTime() - 1000) })]],
+            ["revoked", [invite({ revokedAt: NOW })]]
+        ])("refuses a device approval when the invitation is %s", async (_, invites) => {
+            db.invites = invites;
+            const device = { ...ref, mac, dst: "" };
+            await expect(
+                service.admitApproved(device, account.id, deps(), NOW)
+            ).rejects.toMatchObject({ code: "invite" });
+            expect(db.guests).toHaveLength(0);
+            expect(hotspot.users).toHaveLength(0);
+        });
+
+        it("cuts a device approval at the window's end and audits it", async () => {
+            db.invites = [invite()];
+            await service.admitApproved({ ...ref, mac, dst: "" }, account.id, deps(), NOW);
+            expect(hotspot.users[0]).toMatchObject({ "limit-uptime": "30m" });
+            expect(db.audited).toEqual(["router.portal.invite-granted"]);
         });
     });
 

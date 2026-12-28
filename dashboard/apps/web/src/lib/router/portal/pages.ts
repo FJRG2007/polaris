@@ -30,6 +30,10 @@ export type PortalProblem =
     | "refused"
     | "account"
     | "expired"
+    | "credentials"
+    | "useCode"
+    | "badFactor"
+    | "denied"
     | null;
 
 const WORDS = {
@@ -64,7 +68,27 @@ const WORDS = {
         router: "We could not connect you right now. Try again in a moment.",
         limited: "Too many tries. Wait a few minutes and try again.",
         refused: "This access could not be used. It may have reached its time, data or device limit.",
-        privacy: "Your details are kept for {days} days and then deleted."
+        privacy: "Your details are kept for {days} days and then deleted.",
+        scanTitle: "Use a phone or computer that is signed in",
+        scanLead: "Scan this code, or open {address} there and type it. Approve, and this device goes online. You can close this page.",
+        codeLabel: "Code",
+        scanWaiting: "Waiting for your approval...",
+        usePassword: "Use your password on this device",
+        useScan: "Use a signed-in device instead",
+        identifier: "Email or username",
+        password: "Password",
+        signIn: "Sign in",
+        onlyAccess: "This only gets this device online. It does not sign you in to anything here.",
+        factor: "Authenticator or backup code",
+        confirm: "Confirm",
+        askDevice: "Approve on a signed-in device",
+        matchLead: "On your signed-in device, open Account > Sessions and pick this number.",
+        connected: "You are online. You can close this page.",
+        go: "Continue",
+        credentials: "That email and password could not be used. Check them, or use a signed-in device instead.",
+        useCodeOnly: "Your account cannot finish with a password here. Use a signed-in device instead.",
+        badFactor: "That code is not valid. Try the next one.",
+        denied: "The request was refused. Try again."
     },
     "es-ES": {
         title: "Bienvenido",
@@ -97,7 +121,27 @@ const WORDS = {
         router: "No hemos podido conectarte ahora. Prueba de nuevo en un momento.",
         limited: "Demasiados intentos. Espera unos minutos e inténtalo de nuevo.",
         refused: "Este acceso no se pudo usar. Puede que haya llegado a su límite de tiempo, datos o equipos.",
-        privacy: "Tus datos se guardan {days} días y después se borran."
+        privacy: "Tus datos se guardan {days} días y después se borran.",
+        scanTitle: "Usa un móvil u ordenador con la sesión iniciada",
+        scanLead: "Escanea este código, o abre {address} allí y escríbelo. Aprueba y este equipo se conecta. Puedes cerrar esta página.",
+        codeLabel: "Código",
+        scanWaiting: "Esperando tu aprobación...",
+        usePassword: "Usar tu contraseña en este equipo",
+        useScan: "Usar un equipo con la sesión iniciada",
+        identifier: "Correo o usuario",
+        password: "Contraseña",
+        signIn: "Entrar",
+        onlyAccess: "Esto solo conecta este equipo. No inicia sesión en nada aquí.",
+        factor: "Código del autenticador o de respaldo",
+        confirm: "Confirmar",
+        askDevice: "Aprobar en un equipo con sesión",
+        matchLead: "En tu equipo con sesión, abre Cuenta > Sesiones y elige este número.",
+        connected: "Ya tienes conexión. Puedes cerrar esta página.",
+        go: "Continuar",
+        credentials: "Ese correo y contraseña no sirven aquí. Revísalos o usa un equipo con sesión.",
+        useCodeOnly: "Tu cuenta no puede terminar con contraseña aquí. Usa un equipo con sesión.",
+        badFactor: "Ese código no es válido. Prueba con el siguiente.",
+        denied: "La solicitud fue rechazada. Inténtalo de nuevo."
     }
 } as const;
 
@@ -140,6 +184,11 @@ input:focus-visible{outline:2px solid var(--ring);outline-offset:1px}
 button{height:2.25rem;font:inherit;font-weight:500;border-radius:.375rem;border:0;background:var(--primary);color:#fff;cursor:pointer}
 button:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
 .hint{font-size:12px;color:var(--muted)}
+.qr{align-self:center;width:12rem;max-width:100%;border-radius:.375rem;overflow:hidden}
+.qr svg{display:block;width:100%;height:auto}
+.big{align-self:center;font:600 2rem/1.2 ui-monospace,monospace;letter-spacing:.1em}
+.center{text-align:center}
+.link{color:var(--muted);font-size:13px;text-align:center}
 .terms{max-height:8rem;overflow:auto;white-space:pre-wrap;font-size:12px;color:var(--muted);border:1px solid var(--border);border-radius:.375rem;padding:.5rem}
 .error{background:var(--danger-soft);border:1px solid var(--danger-edge);color:var(--danger-ink);border-radius:.375rem;padding:.5rem .75rem;font-size:13px}
 .or{display:flex;align-items:center;gap:.75rem;font-size:12px;color:var(--muted)}
@@ -180,7 +229,11 @@ function problemText(words: Words, problem: Exclude<PortalProblem, null>): strin
         refused: words.refused,
         account: words.account,
         invite: words.invite,
-        expired: words.expired
+        expired: words.expired,
+        credentials: words.credentials,
+        useCode: words.useCodeOnly,
+        badFactor: words.badFactor,
+        denied: words.denied
     };
     return texts[problem];
 }
@@ -304,4 +357,78 @@ export function renderReturnPage(language: PortalLanguage, to: string): string {
 /** A sign-in link that is forged or old. */
 export function renderExpiredPage(language: PortalLanguage): string {
     return shell(language, "", "expired", "");
+}
+
+const reload = (to: string, seconds: number) =>
+    `<meta http-equiv="refresh" content="${seconds}; url=${escapeHtml(to)}">`;
+
+const link = (to: string, text: string) => `<a class="link" href="${escapeHtml(to)}">${text}</a>`;
+
+/** The QR and code a signed-in device answers. Reloads until it has. */
+export function renderDevicePage(input: {
+    language: PortalLanguage;
+    name: string;
+    /** The QR as inline SVG, made by the server. */
+    qr: string;
+    code: string;
+    address: string;
+    refresh: string;
+    passwordUrl: string;
+}): string {
+    const words = WORDS[input.language];
+    const content = `<h2 class="center">${words.scanTitle}</h2>
+<div class="qr">${input.qr}</div>
+<p class="big" aria-label="${words.codeLabel}">${escapeHtml(input.code)}</p>
+<p class="hint center">${words.scanLead.replace("{address}", escapeHtml(input.address))}</p>
+<p class="hint center" role="status">${words.scanWaiting}</p>
+${link(input.passwordUrl, words.usePassword)}`;
+    return shell(input.language, input.name, null, content, reload(input.refresh, 4));
+}
+
+export function renderSecondStepPage(input: {
+    language: PortalLanguage;
+    name: string;
+    ticket: string;
+    step: string;
+    code: boolean;
+    approval: boolean;
+    problem: PortalProblem;
+}): string {
+    const words = WORDS[input.language];
+    const open = (action: string) =>
+        `<form method="post" action="${SIGN_IN_PATH}"><input type="hidden" name="action" value="${action}"><input type="hidden" name="ticket" value="${escapeHtml(input.ticket)}"><input type="hidden" name="step" value="${escapeHtml(input.step)}">`;
+    const approval = input.approval
+        ? `${open("approve")}<button type="submit">${words.askDevice}</button></form>`
+        : "";
+    const code = input.code
+        ? `${open("code")}<div class="field"><label for="code">${words.factor}</label>
+<input id="code" name="code" type="text" inputmode="text" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="24" required></div>
+<button type="submit">${words.confirm}</button></form>`
+        : "";
+    const content = [approval, code].filter(Boolean).join(`<p class="or">${words.or}</p>`);
+    return shell(input.language, input.name, input.problem, content);
+}
+
+/** The number to pick on the signed-in device. Reloads until it is answered. */
+export function renderApprovalPage(input: {
+    language: PortalLanguage;
+    name: string;
+    number: number;
+    refresh: string;
+    passwordUrl: string;
+}): string {
+    const words = WORDS[input.language];
+    const content = `<p class="center">${words.matchLead}</p>
+<p class="big" role="status">${input.number}</p>
+${link(input.passwordUrl, words.useScan)}`;
+    return shell(input.language, input.name, null, content, reload(input.refresh, 3));
+}
+
+/** The device was let on. `dst` is where it was going, only ever plain web. */
+export function renderConnectedPage(language: PortalLanguage, dst: string): string {
+    const words = WORDS[language];
+    const next = /^https?:\/\//i.test(dst)
+        ? `<a class="button" href="${escapeHtml(dst)}">${words.go}</a>`
+        : "";
+    return shell(language, "", null, `<p class="center">${words.connected}</p>${next}`);
 }

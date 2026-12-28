@@ -40,7 +40,7 @@ const UNKNOWN_ID_SCOPE = "chat-e2ee/opaque-unknown-account";
 /** `proof` proves the signed-in account's current password to a server action
  *  (step-up, change password) without the password; `set` verifies a record for
  *  a NEW password before it replaces the current one (`startSetLogin`). */
-export type LoginPurpose = "sign-in" | "verify" | "unlock" | "proof" | "set";
+export type LoginPurpose = "sign-in" | "verify" | "unlock" | "proof" | "set" | "portal";
 
 /** Why an OPAQUE step was refused. One shape for every cause, so a reply never
  *  tells a wrong password from an unknown address or a stale login. */

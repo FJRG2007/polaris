@@ -152,6 +152,13 @@ async function liveSessionRows(userId: string, only?: readonly string[]) {
         where: {
             userId,
             expiresAt: { gt: new Date() },
+            // A sign-in that still owes a factor is not a signed-in device. One
+            // waiting for approval stays, since it is answered from this list.
+            OR: [
+                { state: { is: null } },
+                { state: { is: { signInIncomplete: false } } },
+                { state: { is: { approval: "pending" } } }
+            ],
             ...(only ? { id: { in: [...only] } } : {})
         },
         orderBy: { createdAt: "desc" },
@@ -669,7 +676,8 @@ export async function decideLoginApproval(
             country: true,
             userAgent: true,
             userAgentBrands: true,
-            userAgentPlatform: true
+            userAgentPlatform: true,
+            signInIncomplete: true
         }
     });
     if (!state) return { error: (await readerWords("accountSecurity"))("known.signInNotWaiting") };
@@ -692,7 +700,8 @@ export async function decideLoginApproval(
         });
         // The session only starts holding the account here, so this is where it
         // is announced - the alert raised when it was created said it was waiting.
-        await notifySessionOpened({
+        // One that still owes a factor is announced by the guard once it is through.
+        if (!state.signInIncomplete) await notifySessionOpened({
             userId,
             sessionId,
             origin: describeOrigin(

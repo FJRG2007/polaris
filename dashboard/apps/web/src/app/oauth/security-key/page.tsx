@@ -20,6 +20,7 @@ import { resolveSession } from "@/lib/session";
 import { returnTarget, withReturn } from "@/lib/safe-redirect";
 import { passkeyHostReader } from "@/lib/passkey-directory";
 import { SecurityKeyView } from "./security-key-view";
+import { approvalMeetsKeyStep } from "@/lib/key-step-approval";
 import { Messages } from "@/components/i18n/messages";
 import { instanceAddresses } from "@/lib/instance-identity";
 import { owesPhishingResistantSignIn } from "@/lib/instance-security";
@@ -70,6 +71,7 @@ export default async function SecurityKeyPage({
                 published={published}
                 backupCodes={backupCodes}
                 recovering={recovering}
+                deviceApproval={await approvalMeetsKeyStep(session.id, session.sessionId)}
             />
         </Messages>
     );
