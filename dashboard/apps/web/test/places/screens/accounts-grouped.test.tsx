@@ -89,7 +89,9 @@ describe("grouping the accounts", () => {
         expect(screen.queryByText("Sound Suite1")).toBeNull();
         const toggle = screen
             .getAllByRole("button")
-            .find((button) => button.getAttribute("aria-expanded") === "false")!;
+            // The filters are buttons with aria-expanded too: the group's names its count.
+            .find((button) => button.getAttribute("title")?.endsWith("3 connections"))!;
+        expect(toggle.getAttribute("aria-expanded")).toBe("false");
         fireEvent.click(toggle);
         expect(screen.getByText("Sound Suite1")).toBeTruthy();
         expect(toggle.getAttribute("aria-expanded")).toBe("true");
