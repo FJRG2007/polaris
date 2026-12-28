@@ -835,6 +835,8 @@
         "matterBridgeGone": "The Matter bridge is not running. Remove this device and add it again.",
         "matterBridgeNoDevice": "The Matter bridge did not answer for this device",
         "matterBridgeNoAnswer": "The Matter bridge did not answer",
+        "writeNoAnswer": "The device did not answer",
+        "writeQueueFull": "Too many commands are waiting for that device",
         "matterDeviceNoTake": "The device did not take that",
         "matterRemoteNoAct": "A Matter remote cannot be told to do that",
         "matterDeviceNoAct": "A Matter device cannot be told to do that",

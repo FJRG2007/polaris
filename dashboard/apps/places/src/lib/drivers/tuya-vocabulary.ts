@@ -21,6 +21,8 @@
  * Server-only, like the drivers that use it.
  */
 
+import type { DeviceWrite } from "./contract";
+import { asOne, byGroup, positionsBy } from "./write-batch";
 import { z } from "zod";
 import { HomeError } from "../home-error";
 import type {
@@ -732,4 +734,45 @@ export async function tuyaSpeaking<T>(run: () => Promise<T>): Promise<T> {
         }
         throw caught;
     }
+}
+
+/** The unit behind a row: a gang is `<unit>#<part>`. */
+export const tuyaUnit = (externalId: string) => externalId.split("#")[0]!;
+
+/** Writes to the gangs and functions of one unit as one list of data points,
+ *  the last value of each winning. A write that cannot be put into words fails
+ *  alone; the send failing fails the ones it carried. */
+export function tuyaBatch(
+    writes: readonly DeviceWrite[],
+    actionFor: (write: DeviceWrite) => ReturnType<typeof tuyaActionFor>,
+    send: (deviceId: string, commands: { code: string; value: unknown }[]) => Promise<void>
+): Promise<PromiseSettledResult<void>[]> {
+    return byGroup(
+        writes,
+        positionsBy(writes, (write) => tuyaUnit(write.device.externalId)),
+        async (members) => {
+            const results = new Array<PromiseSettledResult<void>>(members.length);
+            const merged = new Map<string, unknown>();
+            const carried: number[] = [];
+            let deviceId = "";
+            // One after the other: a setting's spelling may have to be asked for.
+            for (const [index, write] of members.entries()) {
+                try {
+                    const made = await tuyaSpeaking(() => actionFor(write));
+                    deviceId = made.deviceId;
+                    for (const { code, value } of made.commands) merged.set(code, value);
+                    carried.push(index);
+                } catch (reason) {
+                    results[index] = { status: "rejected", reason };
+                }
+            }
+            if (carried.length === 0) return results;
+            const commands = [...merged].map(([code, value]) => ({ code, value }));
+            const answered = await asOne(carried.length, () =>
+                tuyaSpeaking(() => send(deviceId, commands))
+            );
+            carried.forEach((index, at) => (results[index] = answered[at]!));
+            return results;
+        }
+    );
 }

@@ -26,7 +26,14 @@ import { z } from "zod";
 import { HomeError } from "../home-error";
 import * as broker from "../integrations/mqtt-broker";
 import { BINARY_WORDS, type DeviceKind } from "../device-kinds";
-import { DriverError, type Credentials, type DeviceDriver, type DeviceSnapshot } from "./contract";
+import {
+    DriverError,
+    type Credentials,
+    type DeviceDriver,
+    type DeviceSnapshot,
+    type DeviceWrite
+} from "./contract";
+import { asOne, byGroup, positionsBy } from "./write-batch";
 
 export const MQTT_DISCOVERY = "mqtt-discovery";
 
@@ -367,6 +374,38 @@ function toSnapshot(entry: Announced, held: Map<string, string>): DeviceSnapshot
     };
 }
 
+async function publishTo(
+    address: ReturnType<typeof brokerOf>,
+    found: Awaited<ReturnType<typeof readAll>>["found"],
+    { device, action }: DeviceWrite
+): Promise<void> {
+    const entry = found.find((candidate) => candidate.id === device.externalId);
+    if (!entry) {
+        throw new DriverError(
+            "That device is no longer announcing itself on the broker",
+            "refused"
+        );
+    }
+    const command = pick(entry.config, "command_topic", "cmd_t");
+    if (!command) throw new DriverError("That device published no way to work it", "refused");
+
+    const say =
+        entry.kind === "lock"
+            ? action === "lock"
+                ? (entry.config.payload_lock ?? "LOCK")
+                : action === "unlock" || action === "unlatch"
+                  ? (entry.config.payload_unlock ?? "UNLOCK")
+                  : null
+            : action === "turn-on"
+              ? payload(entry.config.payload_on ?? entry.config.pl_on, "ON")
+              : action === "turn-off"
+                ? payload(entry.config.payload_off ?? entry.config.pl_off, "OFF")
+                : null;
+    if (say === null) throw new HomeError("That device cannot be told to do that");
+
+    await speaking(() => broker.publish(address, command, say, { qos: 1, expirySeconds: 10 }));
+}
+
 export const mqttDiscoveryDriver: DeviceDriver = {
     connection: MQTT_DISCOVERY,
 
@@ -431,33 +470,28 @@ export const mqttDiscoveryDriver: DeviceDriver = {
      * replayed at whatever is listening the next time it connects, which for a
      * lock is a door opening because something was restarted.
      */
+    // One reading of what is announced serves every write made together.
+    batching: {
+        hub: true,
+        async send(credentials, writes) {
+            const address = brokerOf(credentials);
+            const { found } = await readAll(address);
+            return byGroup(
+                writes,
+                positionsBy(writes, (write) => write.device.externalId),
+                async (members) => {
+                    const results: PromiseSettledResult<void>[] = [];
+                    for (const write of members)
+                        results.push((await asOne(1, () => publishTo(address, found, write)))[0]!);
+                    return results;
+                }
+            );
+        }
+    },
+
     async act(credentials, device, action) {
         const address = brokerOf(credentials);
         const { found } = await readAll(address);
-        const entry = found.find((candidate) => candidate.id === device.externalId);
-        if (!entry) {
-            throw new DriverError(
-                "That device is no longer announcing itself on the broker",
-                "refused"
-            );
-        }
-        const command = pick(entry.config, "command_topic", "cmd_t");
-        if (!command) throw new DriverError("That device published no way to work it", "refused");
-
-        const say =
-            entry.kind === "lock"
-                ? action === "lock"
-                    ? (entry.config.payload_lock ?? "LOCK")
-                    : action === "unlock" || action === "unlatch"
-                      ? (entry.config.payload_unlock ?? "UNLOCK")
-                      : null
-                : action === "turn-on"
-                  ? payload(entry.config.payload_on ?? entry.config.pl_on, "ON")
-                  : action === "turn-off"
-                    ? payload(entry.config.payload_off ?? entry.config.pl_off, "OFF")
-                    : null;
-        if (say === null) throw new HomeError("That device cannot be told to do that");
-
-        await speaking(() => broker.publish(address, command, say, { qos: 1, expirySeconds: 10 }));
+        await publishTo(address, found, { device, action });
     }
 };

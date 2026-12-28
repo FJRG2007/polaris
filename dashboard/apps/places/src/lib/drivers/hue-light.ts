@@ -4,6 +4,8 @@
  * `color_temperature.mirek` within `mirek_schema`, and `color.xy` in CIE xy.
  */
 
+import type { DeviceWrite } from "./contract";
+import { lightCommandOf } from "../device-kinds";
 import type * as hue from "../integrations/hue-api";
 import {
     hsToXy,
@@ -50,4 +52,22 @@ export function hueLightUpdate(command: LightCommand): hue.HueLightUpdate {
             return { on, color: { xy: { x, y } } };
         }
     }
+}
+
+/** Several writes to one light as one body: the last value of each wins, and a
+ *  white and a color replace each other. */
+export function hueBatchUpdate(writes: readonly DeviceWrite[]): hue.HueLightUpdate {
+    let body: hue.HueLightUpdate = { on: { on: true } };
+    for (const write of writes) {
+        const light = lightCommandOf(write.command);
+        const update: hue.HueLightUpdate = light ? hueLightUpdate(light) : { on: { on: true } };
+        const { color, color_temperature, ...rest } = body;
+        body = {
+            ...rest,
+            ...(color && !update.color_temperature ? { color } : {}),
+            ...(color_temperature && !update.color ? { color_temperature } : {}),
+            ...update
+        };
+    }
+    return body;
 }

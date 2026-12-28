@@ -20,7 +20,7 @@
  */
 
 import { HomeError } from "../home-error";
-import { lightCommandOf } from "../device-kinds";
+import { lightCommandOf, type LightCommand } from "../device-kinds";
 import type { BridgeEndpoint } from "../matter-bridge";
 import * as node from "../matter-devices";
 import {
@@ -30,6 +30,7 @@ import {
     type DeviceHistoryEntry,
     type DeviceSnapshot
 } from "./contract";
+import { byGroup, positionsBy, sendSegments } from "./write-batch";
 
 export const MATTER = "matter";
 
@@ -65,6 +66,22 @@ async function bridgeOf(
         );
     }
     return { bridge, api };
+}
+
+/** A way of sending cluster commands to one endpoint. */
+async function senderTo(credentials: Credentials, externalId: string) {
+    const { bridge, api } = await bridgeOf(credentials);
+    const target = node.parseExternalId(externalId);
+    if (!target || target.endpointId === null) {
+        throw new HomeError("A Matter remote cannot be told to do that");
+    }
+    const { nodeId, endpointId } = target;
+    const send = async (matter: node.MatterCommand) => {
+        if (!(await api.sendMatterCommand(bridge, nodeId, endpointId, matter))) {
+            throw new DriverError("The device did not take that", "unreachable");
+        }
+    };
+    return send;
 }
 
 export const matterDriver: DeviceDriver = {
@@ -173,18 +190,41 @@ export const matterDriver: DeviceDriver = {
         });
     },
 
-    async act(credentials, device, action, command) {
-        const { bridge, api } = await bridgeOf(credentials);
-        const target = node.parseExternalId(device.externalId);
-        if (!target || target.endpointId === null) {
-            throw new HomeError("A Matter remote cannot be told to do that");
+    // A command is one cluster each, so writes made together are only spared
+    // the repeats: one "on", and the last of each kind of setting.
+    batching: {
+        async send(credentials, writes) {
+            return byGroup(
+                writes,
+                positionsBy(writes, (write) => write.device.externalId),
+                (members) =>
+                    sendSegments(members, async (segment) => {
+                        const { device } = segment.writes[0]!;
+                        const lights = new Map<string, LightCommand>();
+                        for (const write of segment.writes) {
+                            const light = lightCommandOf(write.command);
+                            if (!light) continue;
+                            // A white and a color replace each other.
+                            const key = light.action === "set-brightness" ? "level" : "tone";
+                            lights.delete(key);
+                            lights.set(key, light);
+                        }
+                        if (segment.off || lights.size === 0) {
+                            const last = segment.writes.at(-1)!;
+                            return matterDriver.act(credentials, device, last.action);
+                        }
+                        const send = await senderTo(credentials, device.externalId);
+                        // A level switches the light on itself; a tone is
+                        // ignored by a light that is off.
+                        if (lights.has("tone")) await send(node.onOffCommand(true));
+                        for (const light of lights.values()) await send(node.lightCommand(light));
+                    })
+            );
         }
-        const { nodeId, endpointId } = target;
-        const send = async (matter: node.MatterCommand) => {
-            if (!(await api.sendMatterCommand(bridge, nodeId, endpointId, matter))) {
-                throw new DriverError("The device did not take that", "unreachable");
-            }
-        };
+    },
+
+    async act(credentials, device, action, command) {
+        const send = await senderTo(credentials, device.externalId);
         const light = lightCommandOf(command);
         if (light) {
             // A white or a color is ignored by a light that is off.

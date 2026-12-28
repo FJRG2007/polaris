@@ -15,7 +15,8 @@
  */
 
 import { lightCommandOf, type LightSettings } from "../device-kinds";
-import { shellyLightCall, shellyLightSettings } from "./shelly-light";
+import { byGroup, positionsBy, sendSegments } from "./write-batch";
+import { shellyLightBatch, shellyLightCall, shellyLightSettings } from "./shelly-light";
 import { HomeError } from "../home-error";
 import type { DeviceKind } from "../device-kinds";
 import * as shelly from "../integrations/shelly-api";
@@ -266,6 +267,32 @@ export const shellyLocalDriver: DeviceDriver = {
 
     async list(credentials) {
         return read(credentials);
+    },
+
+    batching: {
+        async send(credentials, writes) {
+            const address = addressOf(credentials);
+            return byGroup(
+                writes,
+                positionsBy(writes, (write) => write.device.externalId),
+                (members) =>
+                    sendSegments(members, async (segment) => {
+                        const { device } = segment.writes[0]!;
+                        const lights = segment.writes.flatMap(
+                            (write) => lightCommandOf(write.command) ?? []
+                        );
+                        if (segment.off || lights.length === 0) {
+                            const last = segment.writes.at(-1)!;
+                            return shellyLocalDriver.act(credentials, device, last.action);
+                        }
+                        const call = shellyLightBatch(channelOf(device.externalId), lights);
+                        if (!call)
+                            throw new HomeError("That Shelly light cannot be told to do that");
+                        if (call.rpc) await shelly.shellyRpc(address, "Light.Set", call.rpc);
+                        else await shelly.shellyGet(address, call.path);
+                    })
+            );
+        }
     },
 
     async act(credentials, device, action, command) {

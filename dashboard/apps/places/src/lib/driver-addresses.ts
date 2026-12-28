@@ -36,6 +36,7 @@ import {
     DriverError,
     type Credentials,
     type DeviceDriver,
+    type DeviceBatching,
     type DevicePairing
 } from "./drivers/contract";
 import type { WakeTarget } from "./drivers/contract";
@@ -255,6 +256,30 @@ export function withAddresses(driver: DeviceDriver): DeviceDriver {
               ...(driver.pair.file ? { file: driver.pair.file.bind(driver.pair) } : {})
           }
         : undefined;
+    function addressedBatching(batching: DeviceBatching): DeviceBatching {
+        const { send } = batching;
+        if (!send) return batching;
+        return {
+            ...batching,
+            send: async (credentials, writes) =>
+                (
+                    await run(id, credentials, own, async (resolved) => {
+                        const results = await send(resolved, writes);
+                        // Nothing got through: thrown, so a unit that moved is
+                        // looked for as for one command.
+                        const [first] = results;
+                        if (
+                            first?.status === "rejected" &&
+                            first.reason instanceof DriverError &&
+                            first.reason.kind === "unreachable" &&
+                            results.every((each) => each.status === "rejected")
+                        )
+                            throw first.reason;
+                        return results;
+                    })
+                ).value
+        };
+    }
     return {
         connection: id,
         ...(driver.silentWhenOff ? { silentWhenOff: true } : {}),
@@ -281,6 +306,7 @@ export function withAddresses(driver: DeviceDriver): DeviceDriver {
                 await driver.wake(wakeTargets(id, credentials), async () => void (await send()));
             }
         },
+        ...(driver.batching ? { batching: addressedBatching(driver.batching) } : {}),
         ...(driver.history
             ? {
                   history: async (credentials: Credentials, limit: number) =>

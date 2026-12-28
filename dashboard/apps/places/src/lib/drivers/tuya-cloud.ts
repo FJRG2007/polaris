@@ -16,7 +16,14 @@ import { HomeError } from "../home-error";
 import * as tuya from "../integrations/tuya-api";
 import * as local from "./tuya-local";
 import { DriverError, type Credentials, type DeviceDriver } from "./contract";
-import { tuyaActionFor, tuyaSnapshots, tuyaSpecsFor, tuyaSpeaking } from "./tuya-vocabulary";
+import {
+    tuyaActionFor,
+    tuyaBatch,
+    tuyaSnapshots,
+    tuyaSpecsFor,
+    tuyaSpeaking,
+    tuyaUnit
+} from "./tuya-vocabulary";
 
 export const TUYA_CLOUD = "tuya-cloud";
 
@@ -77,6 +84,29 @@ export const tuyaCloudDriver: DeviceDriver = {
         if (offline && offline.kind !== "unreachable")
             throw new DriverError(offline.message, offline.kind, snapshots);
         return snapshots;
+    },
+
+    batching: {
+        unit: tuyaUnit,
+        async send(credentials, writes) {
+            const keys = credentialsOf(credentials);
+            const account = accountOf(credentials);
+            return tuyaBatch(
+                writes,
+                (write) =>
+                    tuyaActionFor(
+                        write.device,
+                        write.action,
+                        write.command,
+                        (id) => tuya.tuyaSpecification(keys, id),
+                        (id) => local.tuyaLocalStatus(account, credentials, id)
+                    ),
+                async (deviceId, commands) => {
+                    if (await local.tuyaLocalAct(account, credentials, deviceId, commands)) return;
+                    await tuya.tuyaCommand(keys, deviceId, commands);
+                }
+            );
+        }
     },
 
     async act(credentials, device, action, command) {

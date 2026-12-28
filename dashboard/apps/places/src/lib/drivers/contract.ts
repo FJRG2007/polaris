@@ -240,6 +240,30 @@ export interface WakeTarget {
     readonly address: string;
 }
 
+/** One write to one device, as `act` is told it. */
+export interface DeviceWrite {
+    readonly device: { readonly externalId: string; readonly kind: string };
+    readonly action: DeviceAction;
+    readonly command?: DeviceCommand;
+}
+
+/** How writes made at the same moment are sent (`write-batch.ts`). */
+export interface DeviceBatching {
+    /** The physical unit behind a device, where several rows share one. */
+    readonly unit?: (externalId: string) => string;
+    /** Devices of one account share requests, not only one device's writes. */
+    readonly hub?: boolean;
+    /**
+     * Send two or more writes in as few requests as the protocol allows, in
+     * order, answering one outcome per write. A throw fails them all. Absent,
+     * they are sent one at a time through `act`.
+     */
+    send?(
+        credentials: Credentials,
+        writes: readonly DeviceWrite[]
+    ): Promise<PromiseSettledResult<void>[]>;
+}
+
 /**
  * One way of reaching one make's devices.
  *
@@ -297,6 +321,7 @@ export interface DeviceDriver {
      * off.
      */
     wake?(targets: readonly WakeTarget[], retry: () => Promise<void>): Promise<void>;
+    readonly batching?: DeviceBatching;
     act(
         credentials: Credentials,
         device: { readonly externalId: string; readonly kind: string },

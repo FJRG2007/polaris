@@ -749,31 +749,48 @@ export async function actOnDevice(
 
     // A setting lands where it was told, like a switch; the power stays as it
     // was. A lock is turning, and where it gets to is the account's to report.
-    const applied =
-        command && kinds.needsCommand(action) ? kinds.applyCommand(target, command) : null;
-    const settled = applied
-        ? "climate" in applied
-            ? { climate: climateColumn(applied.climate) }
-            : "light" in applied
-              ? { light: lightColumn(applied.light) }
-              : "litter" in applied
-                ? { litter: litterColumn(applied.litter) }
-                : "switchSettings" in applied
-                  ? { switchSettings: switchSettingsColumn(applied.switchSettings) }
-                  : "profile" in applied
-                    ? { profile: profileColumn(applied.profile) }
-                    : { air: airColumn(applied.air) }
-        : kinds.needsCommand(action) ||
-            action === "stop" ||
-            kinds.deviceKind(device.kind) === "litter"
-          ? // A stopped appliance, or a litter box told to run a cycle, says
-            // where it ended up at the next read.
-            {}
-          : { state: kinds.settledState(action) ?? "moving" };
-    const row = await prisma.placeDevice.update({
-        where: { id: device.id },
-        data: { ...settled, stateAt: new Date() },
-        select: DEVICE_FIELDS
+    // One device at a time, over what it holds now: writes sent together must
+    // not each put back the settings the others changed.
+    const { row, applied } = await settling(device.id, async () => {
+        const fresh = command ? await requireDevice(installedAppId, id) : null;
+        const held: kinds.CommandTarget = fresh
+            ? {
+                  ...target,
+                  climate: kinds.climateSettings(fresh.climate),
+                  air: airOf(fresh),
+                  light: lightOf(fresh),
+                  litter: litterOf(fresh),
+                  switchSettings: switchSettingsOf(fresh),
+                  profile: profileOf(fresh)
+              }
+            : target;
+        const applied =
+            command && kinds.needsCommand(action) ? kinds.applyCommand(held, command) : null;
+        const settled = applied
+            ? "climate" in applied
+                ? { climate: climateColumn(applied.climate) }
+                : "light" in applied
+                  ? { light: lightColumn(applied.light) }
+                  : "litter" in applied
+                    ? { litter: litterColumn(applied.litter) }
+                    : "switchSettings" in applied
+                      ? { switchSettings: switchSettingsColumn(applied.switchSettings) }
+                      : "profile" in applied
+                        ? { profile: profileColumn(applied.profile) }
+                        : { air: airColumn(applied.air) }
+            : kinds.needsCommand(action) ||
+                action === "stop" ||
+                kinds.deviceKind(device.kind) === "litter"
+              ? // A stopped appliance, or a litter box told to run a cycle, says
+                // where it ended up at the next read.
+                {}
+              : { state: kinds.settledState(action) ?? "moving" };
+        const row = await prisma.placeDevice.update({
+            where: { id: device.id },
+            data: { ...settled, stateAt: new Date() },
+            select: DEVICE_FIELDS
+        });
+        return { row, applied };
     });
     const unit =
         applied && "switchSettings" in applied && command
@@ -792,6 +809,19 @@ export async function actOnDevice(
     );
     if (options.mirror !== false) await mirrorLight(installedAppId, toView(device), acted);
     return acted;
+}
+
+const settlingByDevice = new Map<string, Promise<unknown>>();
+
+/** Run `work` after whatever is already settling this device. */
+async function settling<T>(deviceId: string, work: () => Promise<T>): Promise<T> {
+    const running = (settlingByDevice.get(deviceId) ?? Promise.resolve()).then(work, work);
+    settlingByDevice.set(deviceId, running);
+    try {
+        return await running;
+    } finally {
+        if (settlingByDevice.get(deviceId) === running) settlingByDevice.delete(deviceId);
+    }
 }
 
 /** The most gangs one unit is read as having. */
