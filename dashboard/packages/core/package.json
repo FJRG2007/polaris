@@ -93,6 +93,10 @@
             "types": "./dist/geo.d.ts",
             "import": "./dist/geo.js"
         },
+        "./abort-signals": {
+            "types": "./dist/abort-signals.d.ts",
+            "import": "./dist/abort-signals.js"
+        },
         "./instance-fallback": {
             "types": "./dist/instance-fallback.d.ts",
             "import": "./dist/instance-fallback.js"
