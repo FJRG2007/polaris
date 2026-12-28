@@ -211,7 +211,34 @@ async function act(
     if (!message) throw new DriverError(CANNOT, "refused");
     // The state is asked for after, so the connection stays open until the
     // speaker has taken the change.
-    await lgExchange(address, [message, { cmd: "get", msg: SPEAKER_INFO }], SPEAKER_INFO);
+    const answers = await lgExchange(
+        address,
+        [message, { cmd: "get", msg: SPEAKER_INFO }],
+        SPEAKER_INFO
+    );
+    if (change.property !== "power") return;
+    // A speaker can take the message and stay as it was (one playing in a group
+    // follows the group's main unit), so a power change is done only once the
+    // speaker says so: it is read once more after a moment before saying not.
+    const wanted = change.value === POWER_ON;
+    if (powerTook(answers, wanted)) return;
+    await new Promise((resolve) => setTimeout(resolve, POWER_SETTLE_MS));
+    const again = await lgExchange(address, [{ cmd: "get", msg: SPEAKER_INFO }], SPEAKER_INFO);
+    if (powerTook(again, wanted)) return;
+    throw new DriverError(wanted ? STAYED_OFF : STAYED_ON, "refused");
+}
+
+const POWER_SETTLE_MS = 1_500;
+const STAYED_ON =
+    "The speaker stayed on. If it plays as part of a group, switch off the group's main speaker.";
+const STAYED_OFF =
+    "The speaker stayed off. If it plays as part of a group, switch on the group's main speaker.";
+
+/** Whether the speaker's answer has it in the power state asked for. One that
+ *  does not report its power is taken at its word. */
+export function powerTook(answers: LgAnswers, wanted: boolean): boolean {
+    const power = flag(answers.get(SPEAKER_INFO)?.b_powerstatus);
+    return power === null || power === wanted;
 }
 
 export const lgSpeakerDriver: DeviceDriver = {
