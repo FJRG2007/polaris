@@ -12,6 +12,7 @@
  */
 
 import { z } from "zod";
+import { findLevel, levelChoices, pushChoices, readTarget, type LevelControl } from "./deck-levels";
 import { TV_PRESS_MAX } from "./tv-kinds";
 import { wordsFor, type Locale, type LocaleWords } from "@polaris/core";
 import type { AppHostTypes } from "@polaris/app-host";
@@ -440,6 +441,119 @@ function levelDials(): AppDeckAction[] {
                         : { group: options.group, action: "set-brightness", level: Math.round(Number(options.level)) }
             },
             read: { tool: "places_light_groups", input: () => ({}), pick: groupLevelState }
+        }
+    ];
+}
+
+/** What a level's key or knob draws. */
+function levelState(structured: unknown, locale: Locale, options?: Record<string, unknown>): DeckState {
+    const { device, level } = findLevel(structured, options?.target, locale);
+    if (!device) return { tone: "idle" };
+    const away = unavailable(device, locale);
+    if (away) return away;
+    if (!level) return { tone: "idle" };
+    const { value, min, max, step, unit, on } = level;
+    return {
+        tone: on ? "ok" : "idle",
+        ...(on === undefined ? {} : { on }),
+        ...(value === null ? {} : { value: `${value}${unit}` }),
+        level: { name: device.name, value, min, max, step, unit, off: on === false }
+    };
+}
+
+/** What `places_device_control` is sent for one level, or null for nothing. */
+function levelCommand(
+    options: Record<string, unknown>,
+    read: unknown,
+    send: (level: LevelControl) => Record<string, unknown> | null
+) {
+    const { device, level } = findLevel(read, options.target, "en-US");
+    const command = level ? send(level) : null;
+    return command ? { deviceId: device!.id, ...command } : null;
+}
+
+const targetPattern = z.string().max(100).refine((target) => readTarget(target) !== null);
+
+const targetField = (pick: typeof levelChoices, label: LocaleWords) => ({
+    name: "target",
+    type: "choice" as const,
+    label,
+    required: true,
+    choices: { tool: "places_devices", input: {}, pick }
+});
+
+const readTargetDevice = {
+    tool: "places_devices",
+    input: (options: Record<string, unknown>) => ({ deviceId: readTarget(options.target)?.deviceId, stored: true })
+};
+
+const DEVICE_SETTING: LocaleWords = { "en-US": "Device and setting", "es-ES": "Aparato y ajuste" };
+
+/** Any level of any device (`deck-levels`): on a knob, on a +/- key, and its
+ *  push on a key. */
+function anyLevel(): AppDeckAction[] {
+    return [
+        {
+            id: "places.level",
+            kind: "dial",
+            area: "places",
+            icon: "gauge",
+            label: { "en-US": "Any device level", "es-ES": "Cualquier nivel de un aparato" },
+            scope: "home.control",
+            dial: { min: 0, max: 100, step: 1 },
+            options: z.object({ target: targetPattern, level: z.number().min(-1_000_000).max(1_000_000).default(0) }),
+            fields: [targetField(levelChoices, DEVICE_SETTING)],
+            run: {
+                tool: "places_device_control",
+                input: (options, press) =>
+                    levelCommand(options, press.read, (level) =>
+                        press.push ? level.push() : level.set(Number(options.level))
+                    )
+            },
+            read: { ...readTargetDevice, pick: levelState }
+        },
+        {
+            id: "places.level-step",
+            kind: "run",
+            area: "places",
+            icon: "gauge",
+            label: { "en-US": "Step a device level up or down", "es-ES": "Subir o bajar un nivel de un aparato" },
+            scope: "home.control",
+            options: z.object({ target: targetPattern, change: z.number().int().min(-50).max(50).default(1) }),
+            fields: [
+                targetField(levelChoices, DEVICE_SETTING),
+                {
+                    name: "change",
+                    type: "number",
+                    label: { "en-US": "Steps (+/-)", "es-ES": "Pasos (+/-)" },
+                    required: true,
+                    min: -50,
+                    max: 50
+                }
+            ],
+            run: {
+                tool: "places_device_control",
+                input: (options, press) =>
+                    levelCommand(options, press.read, (level) =>
+                        level.value === null ? null : level.set(level.value + Number(options.change) * level.step)
+                    )
+            },
+            read: { ...readTargetDevice, pick: levelState }
+        },
+        {
+            id: "places.level-push",
+            kind: "toggle",
+            area: "places",
+            icon: "power",
+            label: { "en-US": "Mute or switch a device", "es-ES": "Silenciar o encender un aparato" },
+            scope: "home.control",
+            options: z.object({ target: targetPattern }),
+            fields: [targetField(pushChoices, { "en-US": "Device", "es-ES": "Dispositivo" })],
+            run: {
+                tool: "places_device_control",
+                input: (options, press) => levelCommand(options, press.read, (level) => level.push(press.on))
+            },
+            read: { ...readTargetDevice, pick: levelState }
         }
     ];
 }
@@ -1322,6 +1436,7 @@ function everyPlacesAction(): AppDeckAction[] {
             }
         },
         ...levelDials(),
+        ...anyLevel(),
         {
             id: "places.light-white",
             kind: "run",

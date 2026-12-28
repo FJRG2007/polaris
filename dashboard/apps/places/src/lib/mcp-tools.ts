@@ -130,11 +130,33 @@ function deviceRow(
         air: device.air ?? null,
         light: device.light ?? null,
         volume: tvVolume(device.profile),
+        levels: device.controllable && !device.gone ? profileLevels(device) : [],
         stateAt: device.stateAt,
         ageSeconds: device.stateAt
             ? Math.max(0, Math.round((now - Date.parse(device.stateAt)) / 1000))
             : null
     };
+}
+
+/** The numbers its profile says can be set, between two ends. A TV's are its
+ *  remote's keys instead (`volume`). */
+function profileLevels(device: DeviceView) {
+    const profile = device.kind === "tv" ? null : device.profile;
+    return (profile?.properties ?? []).flatMap((entry) =>
+        entry.writable && entry.type === "range" && entry.range && entry.id !== profile!.power
+            ? [
+                  {
+                      property: entry.id,
+                      key: entry.key,
+                      sub: entry.sub,
+                      location: entry.location,
+                      unit: entry.unit,
+                      value: typeof entry.value === "number" ? entry.value : null,
+                      ...entry.range
+                  }
+              ]
+            : []
+    );
 }
 
 /** A TV's volume and whether it is muted, or null for anything else. */

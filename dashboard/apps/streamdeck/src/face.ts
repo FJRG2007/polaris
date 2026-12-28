@@ -165,6 +165,6 @@ export function turnLevel(level: unknown, ticks: number, range: DialRange = LEVE
     const middle = range === LEVEL ? 50 : (range.min + range.max) / 2;
     const from = typeof level === "number" && Number.isFinite(level) ? level : middle;
     const moved = Math.min(range.max, Math.max(range.min, from + ticks * range.step));
-    // Whole numbers stay whole; a half-degree step keeps one decimal.
-    return Number.isInteger(range.step) ? Math.round(moved) : Number(moved.toFixed(1));
+    // As many decimals as the step has: whole numbers stay whole.
+    return Number(moved.toFixed(String(range.step).split(".")[1]?.length ?? 0));
 }

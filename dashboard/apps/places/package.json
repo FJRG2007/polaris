@@ -1161,7 +1161,18 @@
                     "places.device-setting",
                     "places.reading",
                     "places.camera-privacy",
-                    "places.routine-run"
+                    "places.routine-run",
+                    "places.volume",
+                    "places.speaker-volume",
+                    "places.humidity",
+                    "places.light-warmth",
+                    "places.group-brightness",
+                    "places.light-group",
+                    "places.devices-switch",
+                    "places.level",
+                    "places.level-step",
+                    "places.level-push",
+                    "places.scene"
                 ],
                 "automationNodes": [
                     "home.trigger.time",

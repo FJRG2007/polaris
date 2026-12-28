@@ -111,6 +111,16 @@ export interface DeckField {
 
 export interface DeckState {
     readonly tone: "ok" | "warn" | "bad" | "idle";
+    /** For a dial: the device's name, value and range, as Polaris read them. */
+    readonly level?: {
+        readonly name: string;
+        readonly value: number | null;
+        readonly min: number;
+        readonly max: number;
+        readonly step: number;
+        readonly unit: string;
+        readonly off: boolean;
+    };
     readonly value?: string;
     readonly on?: boolean;
     readonly detail?: string;
@@ -377,6 +387,27 @@ export class PolarisClient {
             latest: readReleases(body.latest),
             locked: readLocked(body.locked)
         };
+    }
+
+    /** One field's choices narrowed by a search. Null when Polaris cannot say,
+     *  such as one from before this: the picker then narrows what it has. */
+    async choices(
+        credentials: Credentials,
+        action: string,
+        field: string,
+        query: string
+    ): Promise<{ value: string; label: string }[] | null> {
+        const ask = new URLSearchParams({ action, field, q: query });
+        try {
+            const response = await this.#send(credentials, `/api/deck/choices?${ask}`, {
+                headers: this.#headers(credentials.token)
+            });
+            if (!response.ok) return null;
+            const body = (await response.json()) as { choices?: unknown };
+            return Array.isArray(body.choices) ? (body.choices as { value: string; label: string }[]) : null;
+        } catch {
+            return null;
+        }
     }
 
     /**

@@ -20,7 +20,13 @@ const messageSchema = z.discriminatedUnion("type", [
     z.object({ type: z.literal("cancel") }),
     z.object({ type: z.literal("disconnect") }),
     z.object({ type: z.literal("refresh") }),
-    z.object({ type: z.literal("updateNow") })
+    z.object({ type: z.literal("updateNow") }),
+    z.object({
+        type: z.literal("choices"),
+        action: z.string().max(80),
+        field: z.string().max(40),
+        query: z.string().max(100)
+    })
 ]);
 
 /** The "Update now" this plugin started: the job closes the app when it swaps
@@ -50,6 +56,16 @@ export async function fromInspector(payload: unknown, surface: Surface): Promise
     const parsed = messageSchema.safeParse(payload);
     if (!parsed.success) return;
     const message = parsed.data;
+    // Answered on its own: a redraw would take the search box's cursor away.
+    if (message.type === "choices") {
+        const { action, field, query } = message;
+        const found = hub.credentials
+            ? await hub.client.choices(hub.credentials, action, field, query)
+            : null;
+        if (found)
+            await streamDeck.ui.sendToPropertyInspector({ type: "choices", action, field, query, choices: found });
+        return;
+    }
     if (message.type === "connect") void hub.connect(message.address);
     else if (message.type === "cancel") hub.cancelConnect();
     else if (message.type === "disconnect") await hub.disconnect();

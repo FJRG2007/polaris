@@ -95,6 +95,11 @@ describe("runOptions and turnLevel", () => {
         expect(runOptions({})).toEqual({});
     });
 
+    it("keeps as many decimals as the device's own step", () => {
+        expect(turnLevel(21, 1, { min: 16, max: 30, step: 0.5 })).toBe(21.5);
+        expect(turnLevel(1, 3, { min: 0, max: 5, step: 0.25 })).toBe(1.75);
+    });
+
     it("turns five points a tick and holds between 1 and 100", () => {
         expect(turnLevel(50, 2)).toBe(60);
         expect(turnLevel(98, 3)).toBe(100);
