@@ -80,6 +80,22 @@ export function stepNodeConfig(kind: StepNodeKind) {
         .extend({ placeId });
 }
 
+/**
+ * A device step node's config, refused when it sets something without saying
+ * what (`auto.settingMissing`). An option and its value written beside the
+ * step instead of inside `setting` are dropped by the schema, so without this
+ * the step would save, publish and run as a success while changing nothing.
+ */
+export const deviceNodeConfig = stepNodeConfig("device").superRefine((config, context) => {
+    const step = config as { do: string; setting?: { action: string } };
+    if (!auto.settingMissing(step)) return;
+    context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["setting"],
+        message: `automations.errors.setting: "${step.do}" needs setting, as {"action": "${step.do}", ...} with that action's own fields inside it`
+    });
+});
+
 /** The Places trigger a node's config stands for, its id the node's. */
 export function triggerOfNode(nodeId: string, config: unknown): auto.Trigger | null {
     const parsed = auto.triggerSchema.safeParse({ ...(config as object), id: nodeId });

@@ -280,7 +280,7 @@ type MoveConfig = Omit<Extract<auto.Step, { kind: "move" }>, "id"> & { placeId: 
 const deviceNode: ServerNode<DeviceConfig> = {
     type: nodes.stepNodeType("device"),
     meta: { role: "action", ports: [], idempotent: false } as never,
-    config: nodes.stepNodeConfig("device") as never,
+    config: nodes.deviceNodeConfig as never,
     run: async (config, context, io) => {
         await requireRight(io.actor.id, "control", config.placeId);
         const record = await recordFor(config.placeId, io, context.automation.name);

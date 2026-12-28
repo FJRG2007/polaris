@@ -105,14 +105,15 @@ export function listTreeOf(output: unknown): UiTree | null {
 }
 
 /** A call that writes or operates something: the lists read on the way to it
- *  were lookups, not the answer. */
+ *  were lookups, not the answer. Named by the verb a tool ends in, so a tool
+ *  added later that writes is held by the same rule. */
 const ACTS =
-    /^tool-(?:automations_(?!list$|get$)|places_(?:device_control|devices_switch|light_group_control|routine_run)$)/;
+    /^tool-(?:automations_(?!list$|get$|types$)|places_(?:device_control|devices_switch|light_group_control|routine_run)$|\w+_(?:create|update|delete|remove|set|set_\w+|run|publish|send|control|switch|start|stop|restart|add|rollback|comment|remind|archive|prompt|action)$)/;
 
 /**
  * Which of a message's results are drawn as a list, by part: the same list read
- * twice is drawn once, and the devices read to build or operate something are
- * not drawn at all.
+ * twice is drawn once, and nothing read on the way to building or operating
+ * something is drawn at all.
  */
 export function drawnLists<T extends { type?: unknown; output?: unknown }>(
     parts: readonly T[]
@@ -121,7 +122,9 @@ export function drawnLists<T extends { type?: unknown; output?: unknown }>(
     const drawn = new Map<T, UiTree>();
     const seen = new Set<string>();
     for (const part of parts) {
-        if (acted && part.type === "tool-places_devices") continue;
+        // Whatever was listed on the way to a change was a lookup: the answer
+        // is the change, not the records read to find what to change.
+        if (acted) continue;
         const list = listTreeOf(part.output);
         if (!list) continue;
         const key = JSON.stringify(list);
