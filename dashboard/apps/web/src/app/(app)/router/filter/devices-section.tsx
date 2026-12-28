@@ -31,6 +31,7 @@ import {
 import * as dns from "@/lib/dns-blocker/settings";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { GroupDialog } from "./group-dialog";
+import { NetworkRulesCard } from "./network-rules-card";
 import { useListLabel } from "./dns-insights";
 import { useDnsBlocker, useField } from "./dns-blocker-context";
 import { DnsNetworkCard } from "./network-card";
@@ -54,6 +55,7 @@ export function DnsDevicesSection() {
             {status?.state === "blocking" ? (
                 <DnsNetworkCard onName={(address) => setNaming(address)} />
             ) : null}
+            <NetworkRulesCard />
             <Card>
                 <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
@@ -164,10 +166,11 @@ export function DnsDevicesSection() {
                     </Button>
                 </CardHeader>
                 <CardBody className="flex flex-col gap-3">
-                    {clientGroups.length === 0 ? (
+                    {clientGroups.every((group) => group.networks?.length) ? (
                         <p className="text-sm text-muted-foreground">{t("groups.empty")}</p>
                     ) : null}
-                    {clientGroups.map((group, index) => (
+                    {clientGroups.map((group, index) =>
+                        group.networks?.length ? null : (
                         <div
                             key={`${group.name}-${index}`}
                             className="flex min-w-0 items-start gap-2 rounded-md bg-muted p-2 text-sm"
@@ -220,7 +223,8 @@ export function DnsDevicesSection() {
                                 <Trash2 />
                             </Button>
                         </div>
-                    ))}
+                        )
+                    )}
                 </CardBody>
             </Card>
             <DeviceDialog

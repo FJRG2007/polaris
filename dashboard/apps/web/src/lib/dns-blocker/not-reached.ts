@@ -43,3 +43,38 @@ export function notReached(reach: FilterReach): NotReached | null {
         };
     return reach.unread ? null : { kind: "address" };
 }
+
+/** A network of a managed router, as the Filter screen offers it. */
+export interface FilterNetwork {
+    readonly routerId: string;
+    readonly id: string;
+    readonly name: string;
+    readonly cidr: string;
+    readonly gateway: string;
+    /** Its DNS is already sent to the filter. */
+    readonly filtered: boolean;
+    /** Polaris sits on it, so its lookups arrive under the router's address. */
+    readonly legged: boolean;
+    /** DHCP already gives its devices the filter's address. */
+    readonly handedOut: boolean;
+    /** RouterOS can watch the filter, so it can be sent there. */
+    readonly supported: boolean;
+}
+
+/** Every lookup comes from the router, so no rule can tell devices apart. */
+export interface RouterOnly {
+    readonly address: string;
+    /** The routers the button sets up. Empty once devices were given the filter:
+     *  they pick it up as they reconnect. */
+    readonly routerIds: readonly string[];
+}
+
+export function routerOnly(
+    seen: readonly { readonly address: string }[],
+    networks: readonly FilterNetwork[]
+): RouterOnly | null {
+    const address = seen.length === 1 ? seen[0]!.address : null;
+    if (!address || !networks.some((one) => one.gateway === address && one.supported)) return null;
+    const pending = networks.filter((one) => one.supported && !(one.filtered && one.handedOut));
+    return { address, routerIds: [...new Set(pending.map((one) => one.routerId))] };
+}
