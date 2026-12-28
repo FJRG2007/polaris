@@ -10,6 +10,7 @@
 import * as devices from "../lib/devices";
 import { approver } from "../lib/approval";
 import { HospitalityRefusal, invalid, outcome, type Outcome } from "../lib/outcome";
+import { scoped } from "../lib/reach";
 import { venueOnly } from "../model/order-schemas";
 import {
     approveDeviceInput,
@@ -26,9 +27,9 @@ export async function listDevicesAction(
 ): Promise<Outcome<{ devices: devices.DeviceView[] }>> {
     const input = venueOnly.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.settings.read", async () => ({
+    return outcome("hospitality.settings.read", scoped(input.data, async () => ({
         devices: await devices.listDevices(input.data.venueId)
-    }));
+    })));
 }
 
 export async function approveDeviceAction(raw: unknown): Promise<Outcome<object>> {
@@ -36,7 +37,7 @@ export async function approveDeviceAction(raw: unknown): Promise<Outcome<object>
     if (!input.success) return invalid();
     return outcome(
         "hospitality.settings.write",
-        async (user) => (await devices.approveLink(input.data, user.id), {})
+        scoped(input.data, async (user) => (await devices.approveLink(input.data, user.id), {}))
     );
 }
 
@@ -45,7 +46,7 @@ export async function renameDeviceAction(raw: unknown): Promise<Outcome<object>>
     if (!input.success) return invalid();
     return outcome(
         "hospitality.settings.write",
-        async (user) => (await devices.renameDevice(input.data.id, input.data.name, user.id), {})
+        scoped(input.data, async (user) => (await devices.renameDevice(input.data.id, input.data.name, user.id), {}), { deviceId: input.data.id })
     );
 }
 
@@ -54,7 +55,7 @@ export async function revokeDeviceAction(raw: unknown): Promise<Outcome<object>>
     if (!input.success) return invalid();
     return outcome(
         "hospitality.settings.write",
-        async (user) => (await devices.revokeDevice(input.data.id, user.id), {})
+        scoped(input.data, async (user) => (await devices.revokeDevice(input.data.id, user.id), {}), { deviceId: input.data.id })
     );
 }
 
@@ -63,7 +64,7 @@ export async function setDeviceRoleAction(raw: unknown): Promise<Outcome<object>
     if (!input.success) return invalid();
     return outcome(
         "hospitality.settings.write",
-        async (user) => (await devices.setDeviceRole(input.data.id, input.data.role, user.id), {})
+        scoped(input.data, async (user) => (await devices.setDeviceRole(input.data.id, input.data.role, user.id), {}), { deviceId: input.data.id })
     );
 }
 
@@ -72,10 +73,10 @@ export async function setDeviceStationAction(raw: unknown): Promise<Outcome<obje
     if (!input.success) return invalid();
     return outcome(
         "hospitality.settings.write",
-        async (user) => (
+        scoped(input.data, async (user) => (
             await devices.setDeviceStation(input.data.id, input.data.stationId, user.id),
             {}
-        )
+        ), { deviceId: input.data.id, stationId: input.data.stationId })
     );
 }
 
@@ -85,7 +86,7 @@ export async function setDeviceLimitsAction(raw: unknown): Promise<Outcome<objec
     const { id, ...limits } = input.data;
     return outcome(
         "hospitality.settings.write",
-        async (user) => (await devices.setDeviceLimits(id, limits, user.id), {})
+        scoped(input.data, async (user) => (await devices.setDeviceLimits(id, limits, user.id), {}), { deviceId: input.data.id })
     );
 }
 

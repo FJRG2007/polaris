@@ -21,6 +21,7 @@
  * without a browser.
  */
 
+import { cashSettlement } from "./pricing";
 import type { CustomItem } from "./custom-item";
 import type { SetPick } from "./set-menus";
 
@@ -154,4 +155,32 @@ export function queuedForCheck(ops: readonly QueuedOp[], tableId: string | null,
         return op.kind === "add" && payload.orderId === id && Array.isArray(payload.lines) ? (payload.lines as QueuedLine[]) : [];
     });
     return { orderId: orderId === null ? id : null, lines };
+}
+
+/**
+ * What a check's payments still waiting on this device will cover: the money
+ * was taken, so the screen counts it as paid, or it would be asked for twice.
+ * A cash payment of the rounded rest covers that rest, as the server rounds it.
+ */
+export function queuedPayments(
+    ops: readonly QueuedOp[],
+    orderId: string,
+    check: { readonly total: number; readonly paid: number; readonly stored: ReadonlySet<string>; readonly cashRounding: number }
+): { covered: number; lineIds: string[] } {
+    let rest = check.total - check.paid;
+    let covered = 0;
+    const lineIds: string[] = [];
+    for (const op of ops) {
+        const payload = op.payload as { orderId?: unknown; payments?: unknown };
+        if (op.kind !== "pay" || payload.orderId !== orderId || !Array.isArray(payload.payments)) continue;
+        for (const p of payload.payments as { id: string; method: string; amount: number; lineIds?: string[] }[]) {
+            if (check.stored.has(p.id)) continue;
+            const settle = cashSettlement(rest, check.cashRounding);
+            const cents = p.method === "cash" && p.amount === settle.amount ? rest : p.amount;
+            rest -= cents;
+            covered += cents;
+            lineIds.push(...(p.lineIds ?? []));
+        }
+    }
+    return { covered, lineIds };
 }
