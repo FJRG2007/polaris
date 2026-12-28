@@ -147,3 +147,26 @@ describe("DnsPanel", () => {
         view.force = held;
     });
 });
+
+describe("removing a static name", () => {
+    async function askToRemove() {
+        show();
+        await screen.findByText("printer.example.test");
+        fireEvent.click(screen.getByRole("button", { name: /remove.*printer/i }));
+        const dialog = await screen.findByRole("alertdialog").catch(() => screen.getByRole("dialog"));
+        fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+    }
+
+    it("leaves the table before the router answers", async () => {
+        vi.mocked(actions.removeStaticEntryAction).mockReturnValueOnce(new Promise(() => {}));
+        await askToRemove();
+        await waitFor(() => expect(screen.queryByText("printer.example.test")).toBeNull());
+    });
+
+    it("comes back when the router refuses", async () => {
+        vi.mocked(actions.removeStaticEntryAction).mockResolvedValueOnce({ error: "Refused" });
+        await askToRemove();
+        await waitFor(() => expect(actions.removeStaticEntryAction).toHaveBeenCalled());
+        expect(await screen.findByText("printer.example.test")).toBeTruthy();
+    });
+});

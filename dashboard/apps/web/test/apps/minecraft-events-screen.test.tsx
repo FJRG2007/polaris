@@ -258,6 +258,27 @@ describe("the Events tab", () => {
         expect(screen.queryByText("Blocks left behind by events")).toBeNull();
     });
 
+    it("drops a dismissed arena from the list", async () => {
+        render(<MinecraftEvents installedAppId="00000000-0000-4000-8000-000000000001" canManage />);
+        answerRead({
+            view: {
+                ...view,
+                arenaRemains: [
+                    {
+                        id: "run-8",
+                        kind: "hide-and-seek",
+                        box: { x1: 0, y1: 96, z1: 0, x2: 10, y2: 100, z2: 10 },
+                        count: 2
+                    }
+                ]
+            }
+        });
+        fireEvent.click(await screen.findByLabelText("Dismiss"));
+        await waitFor(() =>
+            expect(screen.queryByText("Blocks left behind by events")).toBeNull()
+        );
+    });
+
     it("does not offer to run an event with fewer on the server than it needs, and says why", async () => {
         const build = catalog.newPreset("build-battle", "build");
         render(<MinecraftEvents installedAppId="00000000-0000-4000-8000-000000000001" canManage />);
