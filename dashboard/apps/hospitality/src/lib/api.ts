@@ -147,7 +147,7 @@ export function apiRoute(spec: { readonly scope: ApiScope; readonly weight: ApiW
             const caller: ApiCaller = { keyId: principal.keyId, userId: principal.userId, scopes: principal.scopes, actor: await ownerActor(principal.userId), t };
             const params = (await segment?.params) ?? {};
             // A key carries no open workspace: its owner's shelf, until the call names a venue.
-            const owner = host.workspaceScope?.currentShelf ? stampOrg(await shelfForUser(principal.userId)) : null;
+            const owner = host.workspaceScope?.currentShelf !== undefined ? stampOrg(await shelfForUser(principal.userId)) : null;
             const answer = await asCatalogOwner(owner, () => handler({ caller, request, url, params, query: queryOf(url) }));
             return Response.json(answer.body, { status: answer.status ?? 200, headers: NO_STORE });
         } catch (caught) {

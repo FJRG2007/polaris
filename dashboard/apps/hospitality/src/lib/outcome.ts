@@ -76,7 +76,7 @@ export async function outcome<T extends object>(
 /** The catalog work starts on, until it names a venue: a device's venue's, else the open shelf's. */
 async function defaultOwner(user: Actor) {
     if (user.device) return user.venueId ? venueCatalogOwner(user.venueId) : null;
-    return host.workspaceScope?.currentShelf ? stampOrg(await openVenueShelf(user)) : null;
+    return host.workspaceScope?.currentShelf !== undefined ? stampOrg(await openVenueShelf(user)) : null;
 }
 
 /**
