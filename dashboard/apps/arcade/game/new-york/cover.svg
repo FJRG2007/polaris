@@ -1,87 +1,212 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
   <defs>
     <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#12172b"/>
-      <stop offset="0.55" stop-color="#3a2f55"/>
-      <stop offset="1" stop-color="#e2875a"/>
+      <stop offset="0" stop-color="#0b1026"/>
+      <stop offset="0.45" stop-color="#2d2a5c"/>
+      <stop offset="0.75" stop-color="#8a4b7a"/>
+      <stop offset="1" stop-color="#f29a5c"/>
     </linearGradient>
+    <radialGradient id="sun" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffd9a0"/>
+      <stop offset="0.35" stop-color="#ffb070" stop-opacity="0.85"/>
+      <stop offset="1" stop-color="#ff8a5c" stop-opacity="0"/>
+    </radialGradient>
     <linearGradient id="far" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#2b2a44"/>
-      <stop offset="1" stop-color="#3d3550"/>
+      <stop offset="0" stop-color="#3a3466"/>
+      <stop offset="1" stop-color="#5a4770"/>
+    </linearGradient>
+    <linearGradient id="mid" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1f1d3a"/>
+      <stop offset="1" stop-color="#2a2444"/>
     </linearGradient>
     <linearGradient id="near" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#16171d"/>
-      <stop offset="1" stop-color="#0d0e12"/>
+      <stop offset="0" stop-color="#101020"/>
+      <stop offset="1" stop-color="#08080f"/>
     </linearGradient>
-    <pattern id="windows" width="12" height="14" patternUnits="userSpaceOnUse">
-      <rect x="3" y="4" width="4" height="5" fill="#ffc21a" opacity="0.55"/>
+    <linearGradient id="river" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4a3a66"/>
+      <stop offset="1" stop-color="#151a33"/>
+    </linearGradient>
+    <linearGradient id="beam" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff6c8" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#fff6c8" stop-opacity="0"/>
+    </linearGradient>
+    <pattern id="lit" width="10" height="12" patternUnits="userSpaceOnUse">
+      <rect x="2" y="3" width="3" height="4" fill="#ffcf5a" opacity="0.8"/>
+      <rect x="6" y="3" width="3" height="4" fill="#ffcf5a" opacity="0.25"/>
     </pattern>
-    <pattern id="windows-sparse" width="18" height="16" patternUnits="userSpaceOnUse">
-      <rect x="5" y="5" width="4" height="5" fill="#ffd77a" opacity="0.4"/>
+    <pattern id="lit-far" width="8" height="10" patternUnits="userSpaceOnUse">
+      <rect x="2" y="3" width="2" height="3" fill="#ffe3a0" opacity="0.45"/>
     </pattern>
   </defs>
+
   <rect width="640" height="360" fill="url(#sky)"/>
-  <circle cx="500" cy="210" r="46" fill="#f4b27a" opacity="0.55"/>
+  <g fill="#ffffff">
+    <circle cx="48" cy="30" r="1.2" opacity="0.8"/>
+    <circle cx="120" cy="58" r="1" opacity="0.6"/>
+    <circle cx="210" cy="22" r="1.3" opacity="0.9"/>
+    <circle cx="330" cy="44" r="1" opacity="0.5"/>
+    <circle cx="420" cy="18" r="1.2" opacity="0.8"/>
+    <circle cx="560" cy="40" r="1.4" opacity="0.9"/>
+    <circle cx="610" cy="76" r="1" opacity="0.5"/>
+  </g>
+  <circle cx="470" cy="214" r="90" fill="url(#sun)"/>
+  <circle cx="470" cy="214" r="34" fill="#ffd29a"/>
+
+  <!-- Far skyline -->
   <g fill="url(#far)">
-    <rect x="0" y="200" width="60" height="160"/>
-    <rect x="52" y="170" width="44" height="190"/>
-    <rect x="90" y="215" width="70" height="145"/>
-    <rect x="150" y="150" width="38" height="210"/>
-    <rect x="182" y="190" width="60" height="170"/>
-    <rect x="236" y="120" width="34" height="240"/>
-    <rect x="300" y="175" width="54" height="185"/>
-    <rect x="350" y="205" width="66" height="155"/>
-    <rect x="410" y="160" width="40" height="200"/>
-    <rect x="446" y="195" width="70" height="165"/>
-    <rect x="512" y="140" width="46" height="220"/>
-    <rect x="552" y="185" width="88" height="175"/>
+    <rect x="0" y="182" width="40" height="80"/>
+    <rect x="36" y="160" width="30" height="102"/>
+    <rect x="70" y="190" width="46" height="72"/>
+    <rect x="300" y="172" width="34" height="90"/>
+    <rect x="338" y="150" width="24" height="112"/>
+    <rect x="368" y="186" width="40" height="76"/>
+    <rect x="540" y="168" width="36" height="94"/>
+    <rect x="580" y="186" width="60" height="76"/>
   </g>
-  <g fill="url(#windows-sparse)">
-    <rect x="52" y="176" width="44" height="184"/>
-    <rect x="236" y="126" width="34" height="234"/>
-    <rect x="410" y="166" width="40" height="194"/>
-    <rect x="512" y="146" width="46" height="214"/>
+
+  <!-- Mid skyline with towers -->
+  <g fill="url(#mid)">
+    <rect x="110" y="140" width="40" height="122"/>
+    <rect x="150" y="168" width="36" height="94"/>
+    <!-- stepped tower with mast -->
+    <rect x="196" y="120" width="44" height="142"/>
+    <rect x="204" y="96" width="28" height="24"/>
+    <rect x="211" y="78" width="14" height="18"/>
+    <rect x="216" y="44" width="4" height="34"/>
+    <rect x="248" y="150" width="40" height="112"/>
+    <!-- crowned tower -->
+    <rect x="404" y="130" width="38" height="132"/>
+    <path d="M404 130 L423 92 L442 130 Z"/>
+    <rect x="421" y="70" width="4" height="24"/>
+    <rect x="452" y="160" width="44" height="102"/>
+    <rect x="500" y="142" width="34" height="120"/>
   </g>
+  <g fill="url(#lit-far)">
+    <rect x="110" y="146" width="40" height="114"/>
+    <rect x="196" y="126" width="44" height="134"/>
+    <rect x="248" y="156" width="40" height="104"/>
+    <rect x="404" y="136" width="38" height="124"/>
+    <rect x="500" y="148" width="34" height="112"/>
+  </g>
+  <circle cx="218" cy="44" r="2.5" fill="#ff5a5a"/>
+  <circle cx="423" cy="70" r="2.5" fill="#ff5a5a"/>
+
+  <!-- Searchlight from the helicopter -->
+  <path d="M520 92 L470 262 L560 262 Z" fill="url(#beam)"/>
+
+  <!-- River -->
+  <rect x="0" y="262" width="640" height="30" fill="url(#river)"/>
+  <g stroke="#ffcf7a" stroke-width="2" stroke-linecap="round" opacity="0.5">
+    <line x1="440" y1="270" x2="500" y2="270"/>
+    <line x1="452" y1="278" x2="488" y2="278"/>
+    <line x1="200" y1="272" x2="232" y2="272"/>
+    <line x1="410" y1="284" x2="430" y2="284"/>
+  </g>
+
+  <!-- Suspension bridge -->
+  <g stroke="#1a1630" fill="none">
+    <path d="M0 244 Q90 196 170 244" stroke-width="2"/>
+    <path d="M170 244 Q250 196 330 244" stroke-width="2"/>
+  </g>
+  <g fill="#1a1630">
+    <rect x="80" y="206" width="12" height="60"/>
+    <rect x="240" y="206" width="12" height="60"/>
+    <rect x="0" y="244" width="330" height="6"/>
+  </g>
+  <g stroke="#1a1630" stroke-width="1">
+    <line x1="30" y1="230" x2="30" y2="244"/>
+    <line x1="56" y1="214" x2="56" y2="244"/>
+    <line x1="120" y1="216" x2="120" y2="244"/>
+    <line x1="146" y1="234" x2="146" y2="244"/>
+    <line x1="196" y1="230" x2="196" y2="244"/>
+    <line x1="218" y1="214" x2="218" y2="244"/>
+    <line x1="280" y1="216" x2="280" y2="244"/>
+    <line x1="306" y1="234" x2="306" y2="244"/>
+  </g>
+  <g fill="#ffd36b">
+    <circle cx="40" cy="242" r="1.5"/>
+    <circle cx="100" cy="242" r="1.5"/>
+    <circle cx="160" cy="242" r="1.5"/>
+    <circle cx="220" cy="242" r="1.5"/>
+    <circle cx="280" cy="242" r="1.5"/>
+  </g>
+
+  <!-- Near buildings -->
   <g fill="url(#near)">
-    <rect x="0" y="250" width="74" height="110"/>
-    <rect x="66" y="215" width="52" height="145"/>
-    <path d="M128 360V118l14-18h8l14 18v242z"/>
-    <rect x="139" y="62" width="14" height="40"/>
-    <rect x="145" y="30" width="2" height="34"/>
-    <rect x="172" y="232" width="82" height="128"/>
-    <rect x="262" y="195" width="58" height="165"/>
-    <path d="M326 360V150l22-30 22 30v210z"/>
-    <rect x="346" y="96" width="4" height="26"/>
-    <rect x="378" y="240" width="64" height="120"/>
-    <rect x="450" y="205" width="48" height="155"/>
-    <rect x="506" y="255" width="74" height="105"/>
-    <rect x="586" y="225" width="54" height="135"/>
+    <rect x="0" y="232" width="70" height="96"/>
+    <rect x="560" y="212" width="80" height="116"/>
+    <rect x="500" y="246" width="64" height="82"/>
   </g>
-  <g fill="url(#windows)">
-    <rect x="66" y="222" width="52" height="138"/>
-    <rect x="132" y="124" width="28" height="236"/>
-    <rect x="262" y="202" width="58" height="158"/>
-    <rect x="332" y="156" width="32" height="204"/>
-    <rect x="450" y="212" width="48" height="148"/>
-    <rect x="586" y="232" width="54" height="128"/>
+  <g fill="url(#lit)">
+    <rect x="6" y="240" width="58" height="80"/>
+    <rect x="566" y="220" width="68" height="100"/>
+    <rect x="506" y="254" width="52" height="66"/>
   </g>
-  <rect y="322" width="640" height="38" fill="#0a0b0e"/>
-  <g fill="#ffc21a">
-    <rect x="20" y="339" width="40" height="3"/>
-    <rect x="110" y="339" width="40" height="3"/>
-    <rect x="200" y="339" width="40" height="3"/>
-    <rect x="290" y="339" width="40" height="3"/>
-    <rect x="380" y="339" width="40" height="3"/>
-    <rect x="470" y="339" width="40" height="3"/>
-    <rect x="560" y="339" width="40" height="3"/>
+
+  <!-- Street -->
+  <rect x="0" y="292" width="640" height="68" fill="#0b0b12"/>
+  <rect x="0" y="292" width="640" height="3" fill="#2a2440"/>
+  <g fill="#f5c542">
+    <rect x="20" y="324" width="34" height="4" rx="2"/>
+    <rect x="90" y="324" width="34" height="4" rx="2"/>
+    <rect x="160" y="324" width="34" height="4" rx="2"/>
+    <rect x="230" y="324" width="34" height="4" rx="2"/>
+    <rect x="300" y="324" width="34" height="4" rx="2"/>
+    <rect x="370" y="324" width="34" height="4" rx="2"/>
+    <rect x="440" y="324" width="34" height="4" rx="2"/>
+    <rect x="510" y="324" width="34" height="4" rx="2"/>
+    <rect x="580" y="324" width="34" height="4" rx="2"/>
   </g>
+
+  <!-- Taxi, headlights on -->
+  <path d="M396 306 L476 300 L476 316 L396 316 Z" fill="#fff6c8" opacity="0.18"/>
   <g>
-    <rect x="232" y="318" width="54" height="14" rx="3" fill="#ffc21a"/>
-    <rect x="244" y="311" width="30" height="9" rx="2" fill="#ffc21a"/>
-    <rect x="248" y="313" width="10" height="6" fill="#2a2b33"/>
-    <rect x="261" y="313" width="10" height="6" fill="#2a2b33"/>
-    <circle cx="244" cy="332" r="5" fill="#111"/>
-    <circle cx="275" cy="332" r="5" fill="#111"/>
-    <rect x="283" y="321" width="4" height="3" fill="#fff4c2"/>
+    <rect x="300" y="300" width="96" height="20" rx="6" fill="#f6b80f"/>
+    <path d="M318 300 L330 284 L370 284 L384 300 Z" fill="#f6b80f"/>
+    <path d="M324 299 L333 288 L348 288 L348 299 Z" fill="#9fc3e8"/>
+    <path d="M352 299 L352 288 L367 288 L377 299 Z" fill="#9fc3e8"/>
+    <rect x="338" y="278" width="20" height="6" rx="1.5" fill="#fff3c4"/>
+    <g fill="#111">
+      <rect x="300" y="308" width="96" height="3"/>
+    </g>
+    <rect x="390" y="304" width="6" height="5" rx="1" fill="#fff6c8"/>
+    <rect x="300" y="304" width="5" height="5" rx="1" fill="#ff5a4a"/>
+    <circle cx="322" cy="320" r="8" fill="#111"/>
+    <circle cx="322" cy="320" r="3" fill="#555"/>
+    <circle cx="374" cy="320" r="8" fill="#111"/>
+    <circle cx="374" cy="320" r="3" fill="#555"/>
+  </g>
+
+  <!-- Cyclist -->
+  <g stroke="#d8d4ee" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="150" cy="318" r="10"/>
+    <circle cx="186" cy="318" r="10"/>
+    <path d="M150 318 L164 302 L180 302 L186 318 M164 302 L172 318 L180 302"/>
+    <path d="M168 300 L172 288 L182 284"/>
+  </g>
+  <circle cx="176" cy="278" r="5" fill="#d8d4ee"/>
+
+  <!-- Pedestrian -->
+  <g stroke="#bfb8de" stroke-width="3" stroke-linecap="round" fill="none">
+    <line x1="92" y1="296" x2="92" y2="312"/>
+    <line x1="92" y1="312" x2="86" y2="324"/>
+    <line x1="92" y1="312" x2="98" y2="324"/>
+    <line x1="92" y1="300" x2="85" y2="308"/>
+    <line x1="92" y1="300" x2="99" y2="306"/>
+  </g>
+  <circle cx="92" cy="290" r="5" fill="#bfb8de"/>
+
+  <!-- Helicopter -->
+  <g transform="translate(506 74)">
+    <rect x="-34" y="-12" width="68" height="3" rx="1.5" fill="#d0cce8"/>
+    <rect x="-1.5" y="-10" width="3" height="6" fill="#d0cce8"/>
+    <path d="M-16 -4 Q-16 -10 -4 -10 L12 -10 Q22 -10 22 2 L22 6 L-12 6 Q-16 6 -16 2 Z" fill="#2a2850"/>
+    <path d="M10 -8 Q19 -8 20 0 L10 0 Z" fill="#9fc3e8"/>
+    <path d="M-16 -2 L-44 -4 L-44 0 L-16 2 Z" fill="#2a2850"/>
+    <rect x="-48" y="-9" width="3" height="12" rx="1" fill="#d0cce8"/>
+    <line x1="-10" y1="10" x2="18" y2="10" stroke="#d0cce8" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="14" cy="18" r="2.5" fill="#fff6c8"/>
+    <circle cx="-44" cy="-2" r="2" fill="#ff5a5a"/>
   </g>
 </svg>
