@@ -19,6 +19,7 @@
 
 import { prisma } from "@polaris/db";
 import * as devices from "./devices";
+import { actInOrder } from "./step-batch";
 import { acceptsAction, type DeviceView } from "./device-kinds";
 import {
     EchoLedger,
@@ -93,19 +94,19 @@ export async function mirrorChange(
         const steps = mirrorSteps(change, { state: other.state, light: other.light ?? null }).filter(
             (step) => acceptsAction(other.kind, step.action)
         );
-        for (const step of steps) {
-            echoes.expect(other.id, expected(step), now);
-            try {
-                // Not mirrored again: the copy is the end of the chain, not the
-                // start of the next one.
+        if (steps.length === 0) continue;
+        for (const step of steps) echoes.expect(other.id, expected(step), now);
+        try {
+            // Not mirrored again: the copy is the end of the chain, not the
+            // start of the next one.
+            await actInOrder(steps, async (step) => {
                 await devices.actOnDevice(installedAppId, other.id, step.action, ACTOR, step.command, {
                     mirror: false
                 });
-            } catch (error) {
-                console.error(`places: a light kept in sync did not follow ${after.name}:`, error);
-                break;
-            }
-            if (!sent.includes(other.id)) sent.push(other.id);
+                if (!sent.includes(other.id)) sent.push(other.id);
+            });
+        } catch (error) {
+            console.error(`places: a light kept in sync did not follow ${after.name}:`, error);
         }
     }
     return sent;

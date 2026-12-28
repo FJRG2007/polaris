@@ -17,7 +17,8 @@
 import { HomeError } from "../home-error";
 import * as hue from "../integrations/hue-api";
 import { lightCommandOf, type DeviceKind } from "../device-kinds";
-import { hueLightSettings, hueLightUpdate } from "./hue-light";
+import { byGroup, positionsBy, sendSegments } from "./write-batch";
+import { hueBatchUpdate, hueLightSettings, hueLightUpdate } from "./hue-light";
 import { deviceHost } from "../integrations/lan-http";
 import { subnetTargets } from "../integrations/lan-unit";
 import { forbiddenAddress } from "../integrations/lan-address";
@@ -159,6 +160,23 @@ export const hueBridgeDriver: DeviceDriver = {
                 light: online ? hueLightSettings(light) : null
             };
         });
+    },
+
+    // One body per light; the bridge has no request that names several.
+    batching: {
+        async send(credentials, writes) {
+            const bridge = bridgeOf(credentials);
+            return byGroup(
+                writes,
+                positionsBy(writes, (write) => write.device.externalId),
+                (members) =>
+                    sendSegments(members, async (segment) => {
+                        const id = segment.writes[0]!.device.externalId;
+                        if (segment.off) return hue.switchLight(bridge, id, false);
+                        await hue.updateLight(bridge, id, hueBatchUpdate(segment.writes));
+                    })
+            );
+        }
     },
 
     async act(credentials, device, action, command) {

@@ -68,7 +68,14 @@ import {
     type Value
 } from "../integrations/philips-models";
 import * as kinds from "../device-kinds";
-import { DriverError, type Credentials, type DeviceDriver, type DeviceSnapshot } from "./contract";
+import {
+    DriverError,
+    type Credentials,
+    type DeviceDriver,
+    type DeviceSnapshot,
+    type DeviceWrite
+} from "./contract";
+import { byGroup, positionsBy } from "./write-batch";
 
 export const PHILIPS_COAP = "philips-coap";
 
@@ -660,6 +667,52 @@ async function firstRead(
     };
 }
 
+/** One unit's writes as one control message, the last value of each winning. */
+async function philipsCoapSend(
+    credentials: Credentials,
+    externalId: string,
+    writes: readonly DeviceWrite[]
+): Promise<PromiseSettledResult<void>[]> {
+    const unit = unitsOf(credentials).find((entry) => entry.deviceId === externalId);
+    if (!unit) throw new HomeError("That device is not here");
+    const here = located(unit);
+    const model = modelOfUnit(here);
+    const watch = watches.get(here.address);
+    try {
+        const generation = model
+            ? model.generation
+            : watch?.status
+              ? generationOf(watch.status, null)
+              : (generations.get(here.deviceId) ??
+                generationOf(await philips.readPhilips(here.address), null));
+        let values: ReturnType<typeof philipsValues> = {};
+        const results = writes.map((write): PromiseSettledResult<void> => {
+            try {
+                const made = philipsValues(model, generation, write.action, write.command);
+                values = { ...values, ...made };
+                return { status: "fulfilled", value: undefined };
+            } catch (reason) {
+                return { status: "rejected", reason };
+            }
+        });
+        if (results.every((each) => each.status === "rejected")) return results;
+        // A push-only unit serves one client: its command goes on the link
+        // already open to it, and the push that follows is its new state.
+        if (model?.nudge && watch?.session) {
+            for (let attempt = 0; attempt < 2; attempt += 1) {
+                await watch.session.sync().catch(() => undefined);
+                if (await watch.session.control(values)) return results;
+            }
+            throw new DriverError(philips.PHILIPS_REFUSED, "refused");
+        }
+        await philips.controlPhilips(here.address, values);
+        return results;
+    } catch (error) {
+        if (error instanceof DriverError) throw await silentAt(here.address, error);
+        throw error;
+    }
+}
+
 export const philipsCoapDriver: DeviceDriver = {
     connection: PHILIPS_COAP,
 
@@ -752,34 +805,21 @@ export const philipsCoapDriver: DeviceDriver = {
         return units.map((unit, index) => philipsSnapshot(located(unit), statuses[index] ?? null));
     },
 
-    async act(credentials, device, action, command) {
-        const unit = unitsOf(credentials).find((entry) => entry.deviceId === device.externalId);
-        if (!unit) throw new HomeError("That device is not here");
-        const here = located(unit);
-        const model = modelOfUnit(here);
-        const watch = watches.get(here.address);
-        try {
-            const generation = model
-                ? model.generation
-                : watch?.status
-                  ? generationOf(watch.status, null)
-                  : (generations.get(here.deviceId) ??
-                    generationOf(await philips.readPhilips(here.address), null));
-            const values = philipsValues(model, generation, action, command);
-            // A push-only unit serves one client: its command goes on the link
-            // already open to it, and the push that follows is its new state.
-            if (model?.nudge && watch?.session) {
-                for (let attempt = 0; attempt < 2; attempt += 1) {
-                    await watch.session.sync().catch(() => undefined);
-                    if (await watch.session.control(values)) return;
-                }
-                throw new DriverError(philips.PHILIPS_REFUSED, "refused");
-            }
-            await philips.controlPhilips(here.address, values);
-        } catch (error) {
-            if (error instanceof DriverError) throw await silentAt(here.address, error);
-            throw error;
+    batching: {
+        async send(credentials, writes) {
+            return byGroup(
+                writes,
+                positionsBy(writes, (write) => write.device.externalId),
+                (members) => philipsCoapSend(credentials, members[0]!.device.externalId, members)
+            );
         }
+    },
+
+    async act(credentials, device, action, command) {
+        const [result] = await philipsCoapSend(credentials, device.externalId, [
+            { device, action, command }
+        ]);
+        if (result!.status === "rejected") throw result!.reason;
     },
 
     /** Keep a unit's new address once it has been found there. */

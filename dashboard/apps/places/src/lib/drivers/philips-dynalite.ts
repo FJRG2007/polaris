@@ -21,7 +21,14 @@ import { deviceHost } from "../integrations/lan-http";
 import { dynetExchange } from "../integrations/dynet-link";
 import { presetOf, requestPreset, selectPreset } from "../integrations/dynet";
 import { DEFAULT_DYNALITE_PORT, dynaliteAreas, portOf } from "../device-connections";
-import { DriverError, type Credentials, type DeviceDriver, type DeviceSnapshot } from "./contract";
+import {
+    DriverError,
+    type Credentials,
+    type DeviceDriver,
+    type DeviceSnapshot,
+    type DeviceWrite
+} from "./contract";
+import { asOne } from "./write-batch";
 
 export const PHILIPS_DYNALITE = "philips-dynalite";
 
@@ -112,20 +119,50 @@ export const philipsDynaliteDriver: DeviceDriver = {
         });
     },
 
+    batching: {
+        hub: true,
+        send: (credentials, writes) => selectAreas(credentials, writes)
+    },
+
     async act(credentials, device, action) {
-        if (action !== "turn-on" && action !== "turn-off") {
-            throw new HomeError("A Dynalite area cannot be told to do that");
-        }
-        const gateway = gatewayOf(credentials);
-        const area = areaOf(device.externalId);
-        if (!gateway.areas.includes(area)) {
-            throw new DriverError("That area is no longer on this connection.", "refused");
-        }
-        await dynetExchange(
-            gateway.host,
-            gateway.port,
-            [selectPreset(area, action === "turn-on" ? AREA_ON : AREA_OFF)],
-            COMMAND_MS
-        );
+        const [result] = await selectAreas(credentials, [{ device, action }]);
+        if (result!.status === "rejected") throw result!.reason;
     }
 };
+
+/** Every area's preset in one exchange with the gateway, the last word per area
+ *  winning; a write an area cannot take fails alone. */
+async function selectAreas(
+    credentials: Credentials,
+    writes: readonly DeviceWrite[]
+): Promise<PromiseSettledResult<void>[]> {
+    const gateway = gatewayOf(credentials);
+    const presets = new Map<number, number>();
+    const results = writes.map((write): PromiseSettledResult<void> => {
+        const { action } = write;
+        try {
+            if (action !== "turn-on" && action !== "turn-off") {
+                throw new HomeError("A Dynalite area cannot be told to do that");
+            }
+            const area = areaOf(write.device.externalId);
+            if (!gateway.areas.includes(area)) {
+                throw new DriverError("That area is no longer on this connection.", "refused");
+            }
+            presets.delete(area);
+            presets.set(area, action === "turn-on" ? AREA_ON : AREA_OFF);
+            return { status: "fulfilled", value: undefined };
+        } catch (reason) {
+            return { status: "rejected", reason };
+        }
+    });
+    if (presets.size === 0) return results;
+    const [sent] = await asOne(1, () =>
+        dynetExchange(
+            gateway.host,
+            gateway.port,
+            [...presets].map(([area, preset]) => selectPreset(area, preset)),
+            COMMAND_MS
+        )
+    );
+    return results.map((result) => (result.status === "fulfilled" ? sent! : result));
+}

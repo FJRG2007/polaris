@@ -181,7 +181,8 @@ export async function callService(
     home: HomeAssistant,
     domain: string,
     service: string,
-    entityId: string,
+    /** One entity, or several told the same thing. */
+    entityId: string | readonly string[],
     /** What the service is told besides the entity: a mode, a temperature. */
     data: Readonly<Record<string, unknown>> = {}
 ): Promise<void> {

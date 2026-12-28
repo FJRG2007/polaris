@@ -2878,3 +2878,39 @@ describe("a switch's backlight", () => {
         ]);
     });
 });
+
+describe("steps in a row for one device", () => {
+    beforeEach(() => {
+        devices.set("lamp", readout("lamp", "light", "off"));
+        automation("evening", {
+            triggers: [{ id: "trigtime", kind: "time", at: "07:00", days: [1, 2, 3, 4, 5] }],
+            actions: [
+                { id: "stepon", kind: "device", deviceId: "lamp", do: "turn-on" },
+                { id: "stepoff", kind: "device", deviceId: "lamp", do: "turn-off" }
+            ]
+        });
+    });
+
+    it("are told in order, each with its own line in the log", async () => {
+        at("2026-09-30T07:00:20.000Z");
+        await engine.evaluateSchedules(INSTALL);
+        await engine.drain();
+        expect(acted.map((each) => each.action)).toEqual(["turn-on", "turn-off"]);
+        const [run] = store.runsOf("evening");
+        expect(run?.status).toBe("succeeded");
+        expect(run?.steps.map((step) => [step.stepId, step.outcome])).toEqual([
+            ["stepon", "ok"],
+            ["stepoff", "ok"]
+        ]);
+    });
+
+    it("fail the run with what the device said", async () => {
+        refuse.set("lamp", new StepRefusal("No"));
+        at("2026-09-30T07:00:20.000Z");
+        await engine.evaluateSchedules(INSTALL);
+        await engine.drain();
+        const [run] = store.runsOf("evening");
+        expect(run?.status).toBe("failed");
+        expect(run?.steps.map((step) => step.outcome)).toEqual(["failed", "failed"]);
+    });
+});

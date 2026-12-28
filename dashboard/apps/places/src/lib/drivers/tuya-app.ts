@@ -21,7 +21,14 @@ import * as tuya from "../integrations/tuya-sharing";
 import { TuyaError } from "../integrations/tuya-api";
 import * as local from "./tuya-local";
 import { DriverError, type Credentials, type DeviceDriver } from "./contract";
-import { tuyaActionFor, tuyaSnapshots, tuyaSpecsFor, tuyaSpeaking } from "./tuya-vocabulary";
+import {
+    tuyaActionFor,
+    tuyaBatch,
+    tuyaSnapshots,
+    tuyaSpecsFor,
+    tuyaSpeaking,
+    tuyaUnit
+} from "./tuya-vocabulary";
 
 export const TUYA_APP = "tuya-app";
 
@@ -158,6 +165,29 @@ export const tuyaAppDriver: DeviceDriver = {
         if (offline && offline.kind !== "unreachable")
             throw new DriverError(offline.message, offline.kind, snapshots);
         return snapshots;
+    },
+
+    batching: {
+        unit: tuyaUnit,
+        async send(credentials, writes) {
+            const session = sessionOf(credentials);
+            const account = accountOf(credentials);
+            return tuyaBatch(
+                writes,
+                (write) =>
+                    tuyaActionFor(
+                        write.device,
+                        write.action,
+                        write.command,
+                        (id) => tuya.tuyaSharedSpecification(session, id),
+                        (id) => local.tuyaLocalStatus(account, credentials, id)
+                    ),
+                async (deviceId, commands) => {
+                    if (await local.tuyaLocalAct(account, credentials, deviceId, commands)) return;
+                    await tuya.sendTuyaCommands(session, deviceId, commands);
+                }
+            );
+        }
     },
 
     async act(credentials, device, action, command) {

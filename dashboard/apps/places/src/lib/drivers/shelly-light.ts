@@ -62,3 +62,26 @@ export function shellyLightCall(
     }
     return null;
 }
+
+/** Several light writes to one channel as one call, each value's last winning;
+ *  null when there is one the channel cannot take. */
+export function shellyLightBatch(
+    channel: string,
+    commands: readonly LightCommand[]
+): ReturnType<typeof shellyLightCall> {
+    let rpc: Record<string, unknown> | null = null;
+    let path = "";
+    const query = new URLSearchParams();
+    for (const command of commands) {
+        const call = shellyLightCall(channel, command);
+        if (!call) return null;
+        if (call.rpc) rpc = Object.assign(rpc ?? {}, call.rpc);
+        else {
+            const [base, params] = call.path.split("?");
+            path = base!;
+            for (const [key, value] of new URLSearchParams(params)) query.set(key, value);
+        }
+    }
+    if (rpc) return { rpc };
+    return path ? { path: `${path}?${query}` } : null;
+}

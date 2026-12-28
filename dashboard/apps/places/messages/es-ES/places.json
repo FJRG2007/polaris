@@ -834,6 +834,8 @@
         "matterBridgeGone": "El puente Matter no está en marcha. Quita este dispositivo y añádelo de nuevo.",
         "matterBridgeNoDevice": "El puente Matter no respondió por este dispositivo",
         "matterBridgeNoAnswer": "El puente Matter no respondió",
+        "writeNoAnswer": "El dispositivo no ha respondido",
+        "writeQueueFull": "Hay demasiadas órdenes esperando a ese dispositivo",
         "matterDeviceNoTake": "El dispositivo no aceptó eso",
         "matterRemoteNoAct": "A un mando Matter no se le puede pedir eso",
         "matterDeviceNoAct": "A un dispositivo Matter no se le puede pedir eso",

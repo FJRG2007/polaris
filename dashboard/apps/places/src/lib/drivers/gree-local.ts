@@ -43,7 +43,14 @@ import {
     type ClimateSettings,
     type DeviceAction
 } from "../device-kinds";
-import { DriverError, type Credentials, type DeviceDriver, type DeviceSnapshot } from "./contract";
+import {
+    DriverError,
+    type Credentials,
+    type DeviceDriver,
+    type DeviceSnapshot,
+    type DeviceWrite
+} from "./contract";
+import { asOne, byGroup, positionsBy } from "./write-batch";
 
 export const GREE_LOCAL = "gree-local";
 
@@ -444,6 +451,67 @@ async function scanned(): Promise<gree.GreeFound[]> {
     );
 }
 
+/** One unit's writes as one status write: columns merged, the last value of
+ *  each winning. A write that says nothing the unit takes fails alone. */
+async function greeSend(
+    credentials: Credentials,
+    mac: string,
+    writes: readonly DeviceWrite[]
+): Promise<PromiseSettledResult<void>[]> {
+    const unit = await unitOf(credentials, mac);
+    // The unit the target is in is the unit's own, read now: a remote switched
+    // to Fahrenheit since the last sync changes what 24 means.
+    const needsUnit = writes.some((write) => {
+        const asked = climateCommandOf(write.command);
+        return (
+            write.action === "set-temperature" ||
+            (asked?.action === "set-mode" && asked.target !== undefined)
+        );
+    });
+    const unitOfMeasure = needsUnit
+        ? await withFallback(
+              credentials,
+              unit,
+              async () => (await gree.readGree(unit, ["TemUn"])).TemUn,
+              async (request) =>
+                  gree.greeStatusOf(await request({ t: "status", cols: ["TemUn"] }, "dat"))?.TemUn
+          )
+        : 0;
+    const results = new Array<PromiseSettledResult<void>>(writes.length);
+    const carried: number[] = [];
+    let values: Record<string, number> = {};
+    writes.forEach((write, index) => {
+        try {
+            const made = greeValues(
+                write.action,
+                climateCommandOf(write.command),
+                numberOf(unitOfMeasure) === 1 ? "F" : "C"
+            );
+            values = { ...values, ...made };
+            carried.push(index);
+        } catch (reason) {
+            results[index] = { status: "rejected", reason };
+        }
+    });
+    if (carried.length === 0) return results;
+    const answered = await asOne(carried.length, () =>
+        withFallback(
+            credentials,
+            unit,
+            () => gree.commandGree(unit, values),
+            async (request) => {
+                const opt = Object.keys(values);
+                const p = opt.map((column) => values[column]);
+                const answer = await request({ t: "cmd", opt, p }, "res");
+                if (answer.r !== undefined && answer.r !== 200)
+                    throw new DriverError("The air conditioner refused that.", "refused");
+            }
+        )
+    );
+    carried.forEach((index, at) => (results[index] = answered[at]!));
+    return results;
+}
+
 export const greeLocalDriver: DeviceDriver = {
     connection: GREE_LOCAL,
 
@@ -571,41 +639,21 @@ export const greeLocalDriver: DeviceDriver = {
         return units.map((unit, index) => greeSnapshot(unit, statuses[index] ?? null));
     },
 
+    batching: {
+        async send(credentials, writes) {
+            return byGroup(
+                writes,
+                positionsBy(writes, (write) => write.device.externalId),
+                (members) => greeSend(credentials, members[0]!.device.externalId, members)
+            );
+        }
+    },
+
     async act(credentials, device, action, command) {
-        const unit = await unitOf(credentials, device.externalId);
-        // The unit the target is in is the unit's own, read now: a remote
-        // switched to Fahrenheit since the last sync changes what 24 means.
-        const asked = climateCommandOf(command);
-        const unitOfMeasure =
-            action === "set-temperature" ||
-            (asked?.action === "set-mode" && asked.target !== undefined)
-                ? await withFallback(
-                      credentials,
-                      unit,
-                      async () => (await gree.readGree(unit, ["TemUn"])).TemUn,
-                      async (request) =>
-                          gree.greeStatusOf(
-                              await request({ t: "status", cols: ["TemUn"] }, "dat")
-                          )?.TemUn
-                  )
-                : 0;
-        const values = greeValues(
-            action,
-            asked,
-            numberOf(unitOfMeasure) === 1 ? "F" : "C"
-        );
-        await withFallback(
-            credentials,
-            unit,
-            () => gree.commandGree(unit, values),
-            async (request) => {
-                const opt = Object.keys(values);
-                const p = opt.map((column) => values[column]);
-                const answer = await request({ t: "cmd", opt, p }, "res");
-                if (answer.r !== undefined && answer.r !== 200)
-                    throw new DriverError("The air conditioner refused that.", "refused");
-            }
-        );
+        const [result] = await greeSend(credentials, device.externalId, [
+            { device, action, command }
+        ]);
+        if (result!.status === "rejected") throw result!.reason;
     },
 
     /** Keep a unit's new address once it has been found there. */
