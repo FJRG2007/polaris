@@ -28,11 +28,11 @@ export function outageWrites(
     watches: Watches,
     now: number
 ): OutageWrites {
-    const lines = new Map(
+    const lines = new Map<string, { scope: string; name: string; watch: Watches[string] }>(
         Object.entries(watches).flatMap(([key, watch]) => {
             const parts = keyOf(key);
             return parts?.subject === "line"
-                ? [[`${parts.scope}:${parts.name}`, { ...parts, watch }] as const]
+                ? [[`${parts.scope}:${parts.name}`, { ...parts, watch }]]
                 : [];
         })
     );

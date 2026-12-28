@@ -141,7 +141,7 @@ function LineCard({ line }: { line: LineHistory }) {
                 {line.outages.length === 0 ? (
                     <p className="text-xs text-muted-foreground">{t("lineHistory.noOutages")}</p>
                 ) : (
-                    <ul className="flex max-h-48 min-w-0 flex-col gap-1 overflow-y-auto text-xs">
+                    <ul className="flex max-h-48 min-w-0 flex-col gap-1 overflow-y-auto overscroll-contain text-xs">
                         {line.outages.map((one) => (
                             <li key={one.from} className="flex min-w-0 justify-between gap-3">
                                 <span className="min-w-0 break-words text-muted-foreground">
