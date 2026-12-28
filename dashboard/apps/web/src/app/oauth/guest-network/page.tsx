@@ -8,7 +8,7 @@ import { GuestNetworkForm } from "./guest-network-form";
 import { portalView, readTicket } from "@/lib/router/portal/service";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { robots: { index: false }, referrer: "same-origin" };
+export const metadata: Metadata = { robots: { index: false } };
 
 export default async function GuestNetworkPage({
     searchParams
