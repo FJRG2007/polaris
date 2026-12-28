@@ -20,6 +20,7 @@ import { getSetting, setSetting, swapSetting } from "@/lib/setting-store";
 
 const SETTING_KEY = "seasonal.enabled";
 const CALENDAR_KEY = "seasonal.calendar";
+const NEW_YEAR_KEY = "seasonal.newYear";
 
 /** Whether the operator lets seasons show at all on this deployment. */
 export const seasonsAllowed = cache(
@@ -96,13 +97,49 @@ export const getSeasonalChoice = cache(async (userId: string): Promise<core.Seas
     return core.parseSeasonalPrefs(row?.seasonal);
 });
 
-/** Store a choice the caller has already validated. It replaces what was kept:
- *  an account only ever has one pack turned off, the one in force. */
+/** Store a choice the caller has already validated. It replaces the packs
+ *  turned off, and keeps the New Year this account was last greeted for. */
 export async function saveSeasonalChoice(
     userId: string,
     choice: core.SeasonalPrefs
 ): Promise<core.SeasonalChoice> {
-    const next: core.SeasonalChoice = { mutedPack: choice.mutedPack };
-    await prisma.user.update({ where: { id: userId }, data: { seasonal: JSON.stringify(next) } });
+    const next: core.SeasonalChoice = { mutedPacks: choice.mutedPacks };
+    const newYearSeen = await newYearSeenBy(userId);
+    await prisma.user.update({
+        where: { id: userId },
+        data: { seasonal: JSON.stringify({ ...next, ...(newYearSeen ? { newYearSeen } : {}) }) }
+    });
     return next;
+}
+
+/** The last year this account was greeted for, 0 for never. */
+export const newYearSeenBy = cache(async (userId: string): Promise<number> => {
+    const row = await prisma.user.findUnique({ where: { id: userId }, select: { seasonal: true } });
+    try {
+        const seen = (JSON.parse(row?.seasonal ?? "{}") as { newYearSeen?: unknown }).newYearSeen;
+        return typeof seen === "number" && Number.isInteger(seen) ? seen : 0;
+    } catch {
+        return 0;
+    }
+});
+
+export async function saveNewYearSeen(userId: string, year: number): Promise<void> {
+    const choice = await getSeasonalChoice(userId);
+    await prisma.user.update({
+        where: { id: userId },
+        data: { seasonal: JSON.stringify({ ...choice, newYearSeen: year }) }
+    });
+}
+
+/** The operator's New Year artwork and words, over the shipped ones. */
+export const newYearDesign = cache(async (): Promise<core.NewYearDesign> =>
+    core.parseNewYearDesign(await getSetting(NEW_YEAR_KEY))
+);
+
+export async function saveNewYearDesign(design: core.NewYearDesign): Promise<void> {
+    const override = core.newYearOverride(design);
+    await setSetting(
+        NEW_YEAR_KEY,
+        Object.keys(override).length ? JSON.stringify(override) : null
+    );
 }

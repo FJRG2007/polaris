@@ -1,9 +1,9 @@
 "use client";
 
 /**
- * The season's sound pack, on Preferences: one switch, named after the pack in
- * force, that turns it off for this account until the season ends - the way
- * Discord offers its Halloween sound pack. Saved the moment it moves and put
+ * The season's sound packs, on Preferences: one switch for each season in force,
+ * named after it, that turns that pack off for this account until it ends - the
+ * way Discord offers its Halloween sound pack. Saved the moment it moves and put
  * back if the save is refused.
  *
  * There is nothing else to choose: Polaris runs the packs on their dates, and
@@ -42,22 +42,25 @@ export function SeasonalCard({
     const [now, setNow] = useState<Date | null>(null);
     useEffect(() => setNow(new Date()), []);
 
-    const season = now ? core.seasonOn(now, calendar) : null;
-    const pack = now ? core.packOn(now, calendar) : null;
-    const lastDay = now ? core.packLastDay(now, calendar) : null;
-    if (!allowed || !season || !pack || !lastDay) return null;
+    const packs = now
+        ? core.seasonsOn(now, calendar).map((season) => ({
+              season,
+              key: core.packKey(season, now, calendar),
+              lastDay: core.packLastDay(now, calendar, season)!
+          }))
+        : [];
+    if (!allowed || !packs.length) return null;
 
-    const name = t(`seasonal.names.${core.packOf(season)}`);
-    const Icon = SEASON_ICONS[season];
-    const on = choice.mutedPack !== pack;
-
-    function change(next: boolean) {
+    function change(pack: string, next: boolean) {
         const before = choice;
-        const mutedPack = next ? null : pack;
-        setChoice({ mutedPack });
+        // Only the packs in force are kept: a run that ended says nothing now.
+        const mutedPacks = packs
+            .map((each) => each.key)
+            .filter((key) => (key === pack ? !next : before.mutedPacks.includes(key)));
+        setChoice({ mutedPacks });
         setError("");
         startSaving(async () => {
-            const result = await saveSeasonalAction({ mutedPack }).catch(() => ({
+            const result = await saveSeasonalAction({ mutedPacks }).catch(() => ({
                 error: t("seasonal.notSaved"),
                 choice: undefined
             }));
@@ -68,8 +71,7 @@ export function SeasonalCard({
         });
     }
 
-    function preview() {
-        if (!season) return;
+    function preview(season: core.Season) {
         playChimeOf(season);
         // The ring after the chime has finished, as it would arrive.
         window.setTimeout(() => playCallSound("ring", season), 600);
@@ -81,38 +83,44 @@ export function SeasonalCard({
                 <CardTitle>{t("seasonal.title")}</CardTitle>
             </CardHeader>
             <CardBody className="flex flex-col gap-4">
-                <div className="flex items-center justify-between gap-3">
-                    <div className="flex min-w-0 items-start gap-2">
-                        <Icon
-                            aria-hidden="true"
-                            className="mt-0.5 size-4 shrink-0 text-muted-foreground"
-                        />
-                        <div className="min-w-0">
-                            <p className="text-sm font-medium">
-                                {t("seasonal.pack", { season: name })}
-                            </p>
-                            <p className="text-xs text-muted-foreground">
-                                {t("seasonal.packHint", { date: format.date(lastDay) })}
-                            </p>
+                {packs.map(({ season, key, lastDay }) => {
+                    const name = t(`seasonal.names.${season}`);
+                    const Icon = SEASON_ICONS[season];
+                    return (
+                        <div key={season} className="flex items-center justify-between gap-3">
+                            <div className="flex min-w-0 items-start gap-2">
+                                <Icon
+                                    aria-hidden="true"
+                                    className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+                                />
+                                <div className="min-w-0">
+                                    <p className="text-sm font-medium">
+                                        {t("seasonal.pack", { season: name })}
+                                    </p>
+                                    <p className="text-xs text-muted-foreground">
+                                        {t("seasonal.packHint", { date: format.date(lastDay) })}
+                                    </p>
+                                </div>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-2">
+                                <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() => preview(season)}
+                                    aria-label={t("seasonal.preview", { season: name })}
+                                    title={t("seasonal.preview", { season: name })}
+                                >
+                                    <Play aria-hidden="true" className="size-3.5" />
+                                </Button>
+                                <Switch
+                                    checked={!choice.mutedPacks.includes(key)}
+                                    onChange={(next) => change(key, next)}
+                                    aria-label={t("seasonal.pack", { season: name })}
+                                />
+                            </div>
                         </div>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                        <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={preview}
-                            aria-label={t("seasonal.preview", { season: name })}
-                            title={t("seasonal.preview", { season: name })}
-                        >
-                            <Play aria-hidden="true" className="size-3.5" />
-                        </Button>
-                        <Switch
-                            checked={on}
-                            onChange={change}
-                            aria-label={t("seasonal.pack", { season: name })}
-                        />
-                    </div>
-                </div>
+                    );
+                })}
                 {error ? (
                     <p role="alert" className="text-xs text-danger">
                         {error}

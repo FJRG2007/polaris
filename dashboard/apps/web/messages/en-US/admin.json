@@ -4479,8 +4479,30 @@
             "notSaved": "The change could not be saved. Try again in a moment."
         },
         "seasonal": {
+            "newYear": {
+                "title": "New Year countdown and greeting",
+                "body": "A countdown from 23:50 on 31 December and a greeting at midnight, on each person's own clock. Runs while the New Year season is on.",
+                "style": "Year lettering",
+                "styles": {
+                    "marquee": "Marquee lights",
+                    "neon": "Neon",
+                    "ribbon": "Ribbon"
+                },
+                "primary": "Top color",
+                "secondary": "Bottom color",
+                "message": "Your message",
+                "messageHint": "Optional. {example} becomes the new year.",
+                "notAColor": "Use a color like #ffd166.",
+                "tooDark": "Too dark for the night sky. Pick a lighter color.",
+                "tooLong": "Keep it under {max} characters.",
+                "previewYear": "Preview year",
+                "previewCountdown": "Preview countdown",
+                "previewGreeting": "Preview greeting",
+                "save": "Save",
+                "reset": "Reset to default"
+            },
             "title": "Seasonal themes",
-            "body": "Decorations and a sound pack around Halloween, Christmas, New Year and the Lunar New Year, on the dates below. Each person can turn off the sound pack in force.",
+            "body": "Decorations and a sound pack around Halloween, Christmas, New Year and the Lunar New Year, on the dates below. Each person can turn off each sound pack.",
             "label": "Seasonal themes for everyone",
             "on": "On. The sound pack can be turned off in each person's Preferences.",
             "off": "Off for everyone.",

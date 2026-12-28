@@ -45,24 +45,28 @@ const RECHECK_MS = 30 * 60_000;
 
 export { useDecorationSeason, usePreviewSeason };
 
-/** The season on the reader's calendar today, and the run of the sound pack it
- *  plays (see `packOn`), followed across midnight. Both null until the page is
- *  in the browser. */
-export function useSeasonToday(calendar: core.SeasonCalendar): {
-    season: core.Season | null;
-    pack: string | null;
-} {
-    const [today, setToday] = useState<{ season: core.Season | null; pack: string | null }>({
-        season: null,
-        pack: null
-    });
+/** The seasons in force on the reader's calendar today, the leading one first,
+ *  and whose sounds play for somebody who turned these packs off, followed
+ *  across midnight. Empty until the page is in the browser. */
+function useSeasonsToday(
+    calendar: core.SeasonCalendar,
+    mutedPacks: readonly string[]
+): { seasons: readonly core.Season[]; sound: core.Season | null } {
+    const [today, setToday] = useState<{
+        seasons: readonly core.Season[];
+        sound: core.Season | null;
+    }>({ seasons: [], sound: null });
+    // By value: a new array with the same packs is the same choice.
+    const muted = mutedPacks.join();
     useEffect(() => {
         const look = () => {
             const now = new Date();
-            const season = core.seasonOn(now, calendar);
-            const pack = core.packOn(now, calendar);
+            const seasons = core.seasonsOn(now, calendar);
+            const sound = core.soundSeasonOn(now, { mutedPacks: muted.split(",") }, calendar);
             setToday((was) =>
-                was.season === season && was.pack === pack ? was : { season, pack }
+                was.seasons.join() === seasons.join() && was.sound === sound
+                    ? was
+                    : { seasons, sound }
             );
         };
         look();
@@ -72,30 +76,32 @@ export function useSeasonToday(calendar: core.SeasonCalendar): {
             window.clearInterval(timer);
             document.removeEventListener("visibilitychange", look);
         };
-    }, [calendar]);
+    }, [calendar, muted]);
     return today;
 }
 
 export function SeasonalFrame({
     allowed,
-    mutedPack,
+    mutedPacks,
     calendar = core.DEFAULT_SEASON_CALENDAR,
     preview = null,
     children
 }: {
     /** The deployment's switch. Off is off for everybody. */
     allowed: boolean;
-    /** The run of a sound pack this account turned off. */
-    mutedPack: string | null;
+    /** The runs of sound packs this account turned off. */
+    mutedPacks: readonly string[];
     /** The deployment's calendar: each season's window and whether it runs. */
     calendar?: core.SeasonCalendar;
     /** The season an admin is previewing on this session, over everything else. */
     preview?: core.Season | null;
     children: ReactNode;
 }) {
-    const { season: today, pack } = useSeasonToday(calendar);
-    const decoration = preview ?? (allowed ? today : null);
-    const soundsOf = preview ?? (allowed && pack !== mutedPack ? today : null);
+    const today = useSeasonsToday(calendar, mutedPacks);
+    // Every season in force decorates; the leading one colors the frame.
+    const decorations = preview ? [preview] : allowed ? today.seasons : [];
+    const decoration = decorations[0] ?? null;
+    const soundsOf = preview ?? (allowed ? today.sound : null);
 
     useEffect(() => {
         setSoundSeason(soundsOf);
@@ -116,8 +122,9 @@ export function SeasonalFrame({
             <HostCalendarContext.Provider value={allowed ? calendar : null}>
                 <SeasonContext.Provider value={decoration}>
                     {children}
-                    {preview ? <DriftOnce key={preview} season={preview} always /> : null}
-                    {!preview && decoration ? <DriftOnce key={decoration} season={decoration} /> : null}
+                    {decorations.map((season) => (
+                        <DriftOnce key={season} season={season} always={!!preview} />
+                    ))}
                     {preview ? <PreviewBar season={preview} /> : null}
                 </SeasonContext.Provider>
             </HostCalendarContext.Provider>
@@ -184,7 +191,12 @@ function DriftOnce({ season, always = false }: { season: core.Season; always?: b
 function Drift({ season }: { season: core.Season }) {
     const { icon: Icon, rises } = DRIFT[season];
     return (
-        <div aria-hidden="true" className="season-drift" data-rises={rises ? "" : undefined}>
+        <div
+            aria-hidden="true"
+            className="season-drift"
+            data-season-scope={season}
+            data-rises={rises ? "" : undefined}
+        >
             {Array.from({ length: PIECES }, (_, index) => {
                 const size = 9 + ((index * 5) % 8);
                 const style = {

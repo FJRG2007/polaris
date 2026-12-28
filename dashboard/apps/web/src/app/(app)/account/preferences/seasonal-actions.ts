@@ -5,12 +5,13 @@
  * account, so it holds on every device it signs in on.
  */
 
+import { z } from "zod";
 import * as core from "@polaris/core";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
 import { setSeasonPreview } from "@/lib/seasonal-preview";
-import { saveSeasonalChoice } from "@/lib/seasonal-service";
+import { saveNewYearSeen, saveSeasonalChoice } from "@/lib/seasonal-service";
 
 export async function saveSeasonalAction(
     input: unknown
@@ -28,6 +29,24 @@ export async function saveSeasonalAction(
         console.error("[seasonal] save failed", caught);
         return { error: t("seasonal.notSaved") };
     }
+}
+
+/** Remember that this account has been greeted for a year, on every device. */
+export async function seenNewYearAction(year: unknown): Promise<{ error?: string }> {
+    const user = await requireUser();
+    // A reader's clock can be a day either side of the server's.
+    const now = new Date().getUTCFullYear();
+    const parsed = z
+        .number()
+        .int()
+        .min(now - 1)
+        .max(now + 1)
+        .safeParse(year);
+    const t = await getTranslations("account");
+    if (!parsed.success) return { error: t("seasonal.notSaved") };
+    // Somebody looking through another account is not that account being greeted.
+    if (!user.viewingAs) await saveNewYearSeen(user.id, parsed.data);
+    return {};
 }
 
 /** Stop previewing a season (see `lib/seasonal-preview`). Only an admin can

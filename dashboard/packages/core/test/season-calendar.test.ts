@@ -118,8 +118,8 @@ describe("deciding the season by a calendar", () => {
         expect(seasons.seasonOn(on(2027, 1, 21), calendar)).toBeNull();
         expect(seasons.packOn(on(2026, 11, 25), calendar)).toBe("winter-2026");
         expect(seasons.packOn(on(2027, 1, 15), calendar)).toBe("winter-2026");
-        // New Year's days inside it belong to the same run.
-        expect(seasons.packOn(on(2027, 1, 1), calendar)).toBe("winter-2026");
+        // Winter keeps its own run while New Year's is on.
+        expect(seasons.packKey("winter", on(2027, 1, 1), calendar)).toBe("winter-2026");
         const last = seasons.packLastDay(on(2026, 12, 1), calendar);
         expect([last?.getFullYear(), last?.getMonth(), last?.getDate()]).toEqual([2027, 0, 20]);
     });
@@ -167,7 +167,7 @@ describe("the rule an admin sends", () => {
 });
 
 describe("overlaps", () => {
-    it("has none in the shipped calendar: New Year sits inside winter by design", () => {
+    it("has none in the shipped calendar: New Year runs alongside winter by design", () => {
         for (const season of seasons.SEASONS)
             expect(seasons.seasonOverlaps(seasons.DEFAULT_SEASON_CALENDAR, season)).toEqual([]);
     });
@@ -176,7 +176,7 @@ describe("overlaps", () => {
         const into = withRule("halloween", { window: { from: md(10, 7), to: md(12, 3) } });
         expect(seasons.seasonOverlaps(into, "halloween")).toEqual(["winter"]);
         const newYear = withRule("newYear", { window: { from: md(11, 1), to: md(11, 2) } });
-        expect(seasons.seasonOverlaps(newYear, "newYear")).toEqual(["halloween"]);
+        expect(seasons.seasonOverlaps(newYear, "newYear")).toEqual([]);
     });
 
     it("ignores a season that is switched off", () => {
