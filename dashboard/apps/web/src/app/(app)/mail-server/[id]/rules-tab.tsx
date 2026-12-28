@@ -27,7 +27,8 @@ import {
     EmptyState,
     Input,
     Skeleton,
-    Switch
+    Switch,
+    useOptimisticRemove
 } from "@polaris/ui";
 
 type Rule = Extract<
@@ -51,16 +52,16 @@ export function RulesTab({ serverId }: { serverId: string }) {
 
     async function remove(): Promise<void> {
         if (!deleting) return;
-        const answer = await deleteRuleAction({ serverId, ruleId: deleting.id });
-        if (answer.error) {
-            setError(answer.error);
-            return;
-        }
+        const ruleId = deleting.id;
         setDeleting(null);
-        await panel.reload();
+        void removal.remove(ruleId, () => deleteRuleAction({ serverId, ruleId }), {
+            onRefused: setError,
+            onRemoved: () => void panel.reload()
+        });
     }
 
     const rules = panel.data?.rules ?? [];
+    const removal = useOptimisticRemove(rules, (rule) => rule.id);
 
     return (
         <div className="flex flex-col gap-4">
@@ -77,7 +78,7 @@ export function RulesTab({ serverId }: { serverId: string }) {
                 ) : (
                     <Skeleton className="h-40 w-full" />
                 )
-            ) : rules.length === 0 ? (
+            ) : removal.items.length === 0 ? (
                 <EmptyState
                     icon={<BellRing />}
                     title={t("rules.none")}
@@ -85,7 +86,7 @@ export function RulesTab({ serverId }: { serverId: string }) {
                 />
             ) : (
                 <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
-                    {rules.map((rule) => (
+                    {removal.items.map((rule) => (
                         <li key={rule.id} className="flex items-center gap-3 px-3 py-2">
                             <Switch
                                 checked={rule.enabled}

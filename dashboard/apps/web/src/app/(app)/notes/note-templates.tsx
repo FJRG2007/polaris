@@ -24,7 +24,8 @@ import {
     DialogFooter,
     DialogHeader,
     DialogTitle,
-    Input
+    Input,
+    useOptimisticRemove
 } from "@polaris/ui";
 
 /** Blank, as the picker keys it. */
@@ -206,6 +207,7 @@ export function ManageTemplatesDialog({
     templates: readonly NoteTemplateSummary[];
     notebookName: string;
 }) {
+    const removal = useOptimisticRemove(templates, (template) => template.id);
     const t = useTranslations("notes");
     const router = useRouter();
     const [error, setError] = useState("");
@@ -230,11 +232,11 @@ export function ManageTemplatesDialog({
                     <DialogTitle>{t("templates.manageTitle", { name: notebookName })}</DialogTitle>
                     <DialogDescription>{t("templates.manageDescription")}</DialogDescription>
                 </DialogHeader>
-                {templates.length === 0 ? (
+                {removal.items.length === 0 ? (
                     <p className="text-sm text-muted-foreground">{t("templates.empty")}</p>
                 ) : (
                     <ul className="flex flex-col gap-1">
-                        {templates.map((template) => (
+                        {removal.items.map((template) => (
                             <li key={template.id} className="flex min-w-0 items-center gap-2">
                                 <Input
                                     defaultValue={template.name}
@@ -278,7 +280,9 @@ export function ManageTemplatesDialog({
                                         className="shrink-0"
                                         onClick={() => {
                                             setRemoving(null);
-                                            void act(() => actions.deleteTemplateAction(template.id));
+                                            void removal.remove(template.id, () =>
+                                                actions.deleteTemplateAction(template.id)
+                                            );
                                         }}
                                     >
                                         {t("templates.confirmDelete")}

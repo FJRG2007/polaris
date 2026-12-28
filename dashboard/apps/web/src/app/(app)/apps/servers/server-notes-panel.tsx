@@ -15,7 +15,7 @@
  */
 
 import * as actions from "./actions";
-import { Button, cn } from "@polaris/ui";
+import { Button, cn, useOptimisticRemove } from "@polaris/ui";
 import { useEffect, useState } from "react";
 import { Bell, BellOff } from "lucide-react";
 import { Discussion } from "@/components/discussion";
@@ -31,6 +31,7 @@ export function ServerNotesPanel({ hostId }: { hostId: string }) {
     const [notes, setNotes] = useState<CommentView[] | null>(null);
     const [history, setHistory] = useState<ActivityLine[] | null>(null);
     const [error, setError] = useState("");
+    const removal = useOptimisticRemove(notes ?? [], (note) => note.id);
     const [busy, setBusy] = useState(false);
 
     function reload() {
@@ -48,7 +49,7 @@ export function ServerNotesPanel({ hostId }: { hostId: string }) {
                 </div>
                 {error ? <p className="text-[0.8125rem] text-danger">{error}</p> : null}
                 <Discussion
-                    comments={notes}
+                    comments={removal.items}
                     canModerate
                     busy={busy}
                     placeholder={t("notes.placeholder")}
@@ -62,10 +63,12 @@ export function ServerNotesPanel({ hostId }: { hostId: string }) {
                     }}
                     onDelete={async (commentId) => {
                         setError("");
-                        const result = await actions.deleteServerNoteAction({ hostId, commentId });
-                        if (result.error) setError(result.error);
-                        reload();
-                    }}
+                        void removal.remove(
+                            commentId,
+                            () => actions.deleteServerNoteAction({ hostId, commentId }),
+                            { onRefused: setError, onRemoved: () => reload() }
+                        );
+                        }}
                 />
             </section>
 

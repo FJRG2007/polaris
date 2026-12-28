@@ -35,7 +35,8 @@ import {
     Input,
     settingType,
     Textarea,
-    useResetOnOpen
+    useResetOnOpen,
+    useOptimisticRemove
 } from "@polaris/ui";
 
 export function TeamsView({
@@ -60,6 +61,7 @@ export function TeamsView({
     const [creating, setCreating] = useState(false);
     const [error, setError] = useState("");
 
+    const removal = useOptimisticRemove(teams, (team) => team.id);
     const full = teamLimit > 0 && teams.length >= teamLimit;
 
     return (
@@ -105,7 +107,7 @@ export function TeamsView({
                                 </tr>
                             </thead>
                             <tbody>
-                                {teams.length === 0 ? (
+                                {removal.items.length === 0 ? (
                                     <tr>
                                         <td
                                             colSpan={4}
@@ -115,7 +117,7 @@ export function TeamsView({
                                         </td>
                                     </tr>
                                 ) : (
-                        teams.map((team) => (
+                        removal.items.map((team) => (
                             <tr
                                 key={team.id}
                                 className="border-border hover:bg-muted border-t"
@@ -159,11 +161,10 @@ export function TeamsView({
                                                     danger: true
                                                 });
                                                 if (!ok) return;
-                                                const result = await runAction(
-                                                    () => deleteTeamAction(team.id),
-                                                    setError
-                                                );
-                                                if (result && !result.error) router.refresh();
+                                                void removal.remove(team.id, () => deleteTeamAction(team.id), {
+                                                    onRefused: setError,
+                                                    onRemoved: () => router.refresh()
+                                                });
                                             }}
                                         >
                                             <Trash2 className="size-4 shrink-0" />

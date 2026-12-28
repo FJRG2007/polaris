@@ -56,7 +56,8 @@ import {
     Input,
     Select,
     Skeleton,
-    cn
+    cn,
+    useOptimisticRemove
 } from "@polaris/ui";
 
 /** How often a service that is mid-build is asked again. A build is minutes
@@ -187,19 +188,23 @@ export function ElsewhereView({
         else if (result?.service) settle(result.service);
     };
 
+    const removal = useOptimisticRemove(services, (service) => service.id);
+
     const remove = async () => {
         if (!removing) return;
-        const result = await runAction(
-            () => actions.removeExternalServiceAction(projectId, removing.id),
-            setError
-        );
+        const serviceId = removing.id;
         setRemoving(null);
-        if (!result || result.error) {
-            if (result?.error) setError(result.error);
-            return;
-        }
-        setServices((current) => current.filter((entry) => entry.id !== removing.id));
-        router.refresh();
+        void removal.remove(
+            serviceId,
+            () => actions.removeExternalServiceAction(projectId, serviceId),
+            {
+                onRefused: setError,
+                onRemoved: () => {
+                    setServices((current) => current.filter((entry) => entry.id !== serviceId));
+                    router.refresh();
+                }
+            }
+        );
     };
 
     return (
@@ -228,7 +233,7 @@ export function ElsewhereView({
                 </p>
             )}
 
-            {accounts.length === 0 && services.length === 0 ? (
+            {accounts.length === 0 && removal.items.length === 0 ? (
                 <EmptyState
                     title={t("elsewhere.noAccount")}
                     description={t("elsewhere.noAccountHint")}
@@ -238,7 +243,7 @@ export function ElsewhereView({
                         </Button>
                     }
                 />
-            ) : services.length === 0 ? (
+            ) : removal.items.length === 0 ? (
                 <EmptyState
                     title={t("elsewhere.empty")}
                     description={t("elsewhere.emptyHint")}
@@ -253,7 +258,7 @@ export function ElsewhereView({
                 />
             ) : (
                 <ul className="flex flex-col gap-2">
-                    {services.map((service) => (
+                    {removal.items.map((service) => (
                         <li
                             key={service.id}
                             className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border bg-card px-4 py-3"

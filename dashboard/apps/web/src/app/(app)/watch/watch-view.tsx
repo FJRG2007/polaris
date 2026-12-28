@@ -49,7 +49,8 @@ import {
     PageHeader,
     Select,
     Switch,
-    cn
+    cn,
+    useOptimisticRemove
 } from "@polaris/ui";
 
 function stateTone(state: string): string | undefined {
@@ -69,6 +70,7 @@ export function WatchView({
     routes: string[];
 }) {
     const router = useRouter();
+    const removal = useOptimisticRemove(initialAlarms, (alarm) => alarm.id);
     const format = useDisplayFormat();
     const t = useTranslations("watch");
     // An alarm's notice opens this list on that alarm.
@@ -125,11 +127,11 @@ export function WatchView({
                 <h2 className="text-sm font-medium text-muted-foreground">
                     {t("overview.alarms")}
                 </h2>
-                {initialAlarms.length === 0 ? (
+                {removal.items.length === 0 ? (
                     <p className="text-sm text-muted-foreground">{t("alarms.none")}</p>
                 ) : (
                     <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
-                        {initialAlarms.map((alarm) => (
+                        {removal.items.map((alarm) => (
                             <Card
                                 key={alarm.id}
                                 id={`alarm-${alarm.id}`}
@@ -207,8 +209,10 @@ export function WatchView({
                                                 aria-label={t("alarms.delete")}
                                                 className="text-muted-foreground hover:text-danger"
                                                 onClick={() =>
-                                                    void deleteAlarmAction(alarm.id).then(() =>
-                                                        router.refresh()
+                                                    void removal.remove(
+                                                        alarm.id,
+                                                        () => deleteAlarmAction(alarm.id),
+                                                        { onRemoved: () => router.refresh() }
                                                     )
                                                 }
                                             >

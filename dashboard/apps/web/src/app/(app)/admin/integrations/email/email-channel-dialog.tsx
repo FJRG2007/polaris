@@ -41,7 +41,6 @@ import { PolarisMailPanel } from "./polaris-mail-panel";
 import { POLARIS_MAIL, providerOptions, providerSummary } from "./email-providers";
 import {
     createEmailChannelAction,
-    deleteEmailChannelAction,
     sendTestEmailAction,
     updateEmailChannelAction
 } from "./sender-actions";
@@ -70,7 +69,7 @@ export function EmailChannelDialog({
     initialProvider,
     onClose,
     onSaved,
-    onRemoved,
+    onRemove,
     onPolarisMailSending
 }: {
     /** The channel being edited, or null when adding one. */
@@ -81,7 +80,8 @@ export function EmailChannelDialog({
     initialProvider?: MailProvider;
     onClose: () => void;
     onSaved: (channel: EmailChannelView) => void;
-    onRemoved: (id: string) => void;
+    /** Confirmed here; the list that shows the channel does the removing. */
+    onRemove: (id: string) => void;
     /** Polaris's own mail server finished creating its sender while this was open. */
     onPolarisMailSending?: () => void;
 }) {
@@ -103,7 +103,6 @@ export function EmailChannelDialog({
     const [notice, setNotice] = useState<string | null>(null);
     const [saving, startSave] = useTransition();
     const [testing, startTest] = useTransition();
-    const [removing, startRemove] = useTransition();
 
     const info = MAIL_PROVIDER_INFO[provider];
     const { reveal, onCloseAutoFocus } = useRevealListed();
@@ -121,7 +120,7 @@ export function EmailChannelDialog({
                       emailEntryKey(other.from) === from
               ) ?? null);
     const options = useMemo(() => providerOptions(t, { withPolarisMail: !editing }), [editing, t]);
-    const busy = saving || testing || removing;
+    const busy = saving || testing;
 
     /** Switching provider keeps the values the two providers share (the From
      *  address, mostly) and drops the ones that do not apply. */
@@ -196,14 +195,7 @@ export function EmailChannelDialog({
             danger: true
         });
         if (!ok) return;
-        startRemove(async () => {
-            const result = await deleteEmailChannelAction(channel.id);
-            if (result.error) {
-                setError(result.error);
-                return;
-            }
-            onRemoved(channel.id);
-        });
+        onRemove(channel.id);
     }
 
     return (

@@ -17,7 +17,7 @@ import {
     useRevealListed,
     useServerListed
 } from "@/components/already-listed";
-import { cn, settingType, useOptimisticToggle } from "@polaris/ui";
+import { cn, settingType, useOptimisticToggle, useOptimisticRemove } from "@polaris/ui";
 import { RelativeTime } from "@/components/relative-time";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Plus, Send, Smartphone, Trash2, Webhook } from "lucide-react";
@@ -67,6 +67,7 @@ export function DestinationsCard({
     const [adding, setAdding] = useState(false);
     const [testResult, setTestResult] = useState<{ id: string; error: string | null } | null>(null);
     const [pending, startTransition] = useTransition();
+    const removal = useOptimisticRemove(destinations, (destination) => destination.id);
     // The floor each row shows, changed here first and put back if the save fails.
     const [floors, setFloors] = useState<Record<string, AlertMinLevel>>({});
     const [floorError, setFloorError] = useState<{ id: string; error: string } | null>(null);
@@ -112,7 +113,7 @@ export function DestinationsCard({
                 </Button>
             </CardHeader>
             <CardBody className="p-0">
-                {destinations.length === 0 ? (
+                {removal.items.length === 0 ? (
                     <p
                         className={cn(
                             settingType.body,
@@ -123,7 +124,7 @@ export function DestinationsCard({
                     </p>
                 ) : (
                     <ul className="divide-y divide-border">
-                        {destinations.map((destination) => (
+                        {removal.items.map((destination) => (
                             <li
                                 key={destination.id}
                                 id={listedRowId("destination", destination.id)}
@@ -196,10 +197,11 @@ export function DestinationsCard({
                                             aria-label={t("destinations.remove")}
                                             title={t("destinations.remove")}
                                             onClick={() =>
-                                                startTransition(async () => {
-                                                    await deleteDestinationAction(destination.id);
-                                                    router.refresh();
-                                                })
+                                                void removal.remove(
+                                                    destination.id,
+                                                    () => deleteDestinationAction(destination.id),
+                                                    { onRemoved: () => router.refresh() }
+                                                )
                                             }
                                             className="rounded p-1 text-muted-foreground transition-colors hover:text-danger"
                                         >

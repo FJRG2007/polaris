@@ -37,7 +37,6 @@ import {
 } from "./messaging-providers";
 import {
     connectMessagingChannelAction,
-    deleteMessagingChannelAction,
     messagingChannelStateAction,
     reconnectMessagingChannelAction,
     updateMessagingChannelAction
@@ -57,13 +56,14 @@ export function MessagingChannelDialog({
     channel,
     onClose,
     onSaved,
-    onRemoved
+    onRemove
 }: {
     /** The channel being managed, or null when adding one. */
     channel: MessagingChannelView | null;
     onClose: () => void;
     onSaved: () => void;
-    onRemoved: (id: string) => void;
+    /** Confirmed here; the list that shows the channel does the removing. */
+    onRemove: (id: string) => void;
 }) {
     const t = useTranslations("admin");
     const tc = useTranslations("common");
@@ -184,12 +184,8 @@ export function MessagingChannelDialog({
             danger: true
         });
         if (!ok) return;
-        startBusy(async () => {
-            const result = await deleteMessagingChannelAction(channel.id);
-            if (result.error) return setError(result.error);
-            onRemoved(channel.id);
-            onClose();
-        });
+        onRemove(channel.id);
+        onClose();
     }
 
     return (

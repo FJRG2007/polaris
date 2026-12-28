@@ -48,7 +48,9 @@ import {
     DialogHeader,
     DialogTitle,
     Input,
-    settingType
+    settingType,
+    useOptimisticRemove,
+    removingRow
 } from "@polaris/ui";
 
 /** The permissions of each area, in the order the areas were declared, an
@@ -94,6 +96,8 @@ export function RolesAdmin({
 }) {
     const t = useTranslations("admin");
     const [creating, setCreating] = useState(false);
+    const router = useRouter();
+    const removal = useOptimisticRemove(roles, (role) => role.id);
 
     const shown = useMemo(() => new Set(listed), [listed]);
 
@@ -107,7 +111,18 @@ export function RolesAdmin({
                     </Button>
                 </div>
                 {roles.map((role) => (
-                    <RoleCard key={role.id} role={role} />
+                    <RoleCard
+                        key={role.id}
+                        role={role}
+                        deleting={removal.isRemoving(role.id)}
+                        onDelete={(onRefused) =>
+                            void removal.remove(role.id, () => deleteRoleAction(role.id), {
+                                keep: true,
+                                onRefused,
+                                onRemoved: () => router.refresh()
+                            })
+                        }
+                    />
                 ))}
                 {creating ? <NewRoleDialog onOpenChange={setCreating} /> : null}
             </div>
@@ -115,7 +130,15 @@ export function RolesAdmin({
     );
 }
 
-function RoleCard({ role }: { role: RoleView }) {
+function RoleCard({
+    role,
+    deleting,
+    onDelete: deleteRole
+}: {
+    role: RoleView;
+    deleting: boolean;
+    onDelete: (onRefused: (message: string) => void) => void;
+}) {
     const t = useTranslations("admin");
     const tc = useTranslations("common");
     const router = useRouter();
@@ -152,7 +175,7 @@ function RoleCard({ role }: { role: RoleView }) {
             cancelLabel: tc("actions.cancel"),
             danger: true
         });
-        if (ok) await run(() => deleteRoleAction(role.id));
+        if (ok) deleteRole(setError);
     }
 
     async function onViewAs() {
@@ -160,7 +183,7 @@ function RoleCard({ role }: { role: RoleView }) {
     }
 
     return (
-        <Card>
+        <Card inert={deleting} className={cn(deleting && removingRow)}>
             <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <CardTitle>{role.name}</CardTitle>

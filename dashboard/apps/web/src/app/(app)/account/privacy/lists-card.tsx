@@ -43,7 +43,8 @@ import {
     DialogTitle,
     Input,
     isDirty,
-    settingType
+    settingType,
+    useOptimisticRemove
 } from "@polaris/ui";
 
 /** The list being edited, or the empty one being made. */
@@ -66,7 +67,8 @@ export function ListsCard({ lists }: { lists: readonly PrivacyListView[] }) {
     const [editing, setEditing] = useState<Editing | null>(null);
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
-    const listsFilter = useListFilter(lists, LIST_FIELDS);
+    const removal = useOptimisticRemove(lists, (list) => list.id);
+    const listsFilter = useListFilter(removal.items, LIST_FIELDS);
 
     const act = async (run: () => Promise<{ error?: string }>): Promise<boolean> => {
         setBusy(true);
@@ -96,7 +98,7 @@ export function ListsCard({ lists }: { lists: readonly PrivacyListView[] }) {
                 {listsFilter.offered && (
                     <ListFilter value={listsFilter.query} onChange={listsFilter.setQuery} />
                 )}
-                {lists.length === 0 ? (
+                {removal.items.length === 0 ? (
                     <p className={settingType.hint}>{t("lists.empty")}</p>
                 ) : listsFilter.shown.length === 0 ? (
                     <ListFilterEmpty query={listsFilter.term} className={settingType.hint} />
@@ -165,7 +167,11 @@ export function ListsCard({ lists }: { lists: readonly PrivacyListView[] }) {
                                             confirmLabel: t("lists.delete"),
                                             danger: true
                                         });
-                                        if (ok) await act(() => deletePrivacyListAction(list.id));
+                                        if (ok)
+                                            void removal.remove(list.id, () => deletePrivacyListAction(list.id), {
+                                                onRefused: setError,
+                                                onRemoved: () => router.refresh()
+                                            });
                                     }}
                                     className="rounded p-1 text-muted-foreground transition-colors hover:bg-danger-soft hover:text-danger disabled:opacity-40"
                                 >

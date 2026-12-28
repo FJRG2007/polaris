@@ -36,7 +36,8 @@ import {
     Skeleton,
     Switch,
     isDirty,
-    Checkbox
+    Checkbox,
+    useOptimisticRemove
 } from "@polaris/ui";
 
 export function PlansPanel({
@@ -56,6 +57,7 @@ export function PlansPanel({
     const [removing, setRemoving] = useState<PlanSummary | null>(null);
     const [sharing, setSharing] = useState<PlanSummary | null>(null);
     const [error, setError] = useState<string | null>(null);
+    const removal = useOptimisticRemove(plans, (plan) => plan.id);
 
     // Catches its own failure: an error thrown out of a Server Action is rethrown
     // in the React tree, where the boundary replaces the console with "This page
@@ -64,13 +66,14 @@ export function PlansPanel({
         if (!removing) return;
         const target = removing;
         setRemoving(null);
-        try {
-            const result = await deletePlanAction(target.id);
-            if (result.error) setError(result.error);
-        } catch (caught) {
-            setError(readReasonText(tc, reasonFor(caught)));
-        }
-        await onChanged();
+        void removal.remove(
+            target.id,
+            () =>
+                deletePlanAction(target.id).catch((caught) => ({
+                    error: readReasonText(tc, reasonFor(caught))
+                })),
+            { onRefused: setError, onRemoved: () => void onChanged() }
+        );
     }
 
     return (
@@ -95,7 +98,7 @@ export function PlansPanel({
                         <Skeleton key={index} className="h-20 w-full" />
                     ))}
                 </div>
-            ) : plans.length === 0 ? (
+            ) : removal.items.length === 0 ? (
                 <Card>
                     <CardBody className="py-8 text-center text-sm text-muted-foreground">
                         {t("plans.none")}
@@ -103,7 +106,7 @@ export function PlansPanel({
                 </Card>
             ) : (
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                    {plans.map((plan) => (
+                    {removal.items.map((plan) => (
                         <Card key={plan.id}>
                             <CardBody className="flex flex-col gap-2">
                                 <div className="flex items-start justify-between gap-2">

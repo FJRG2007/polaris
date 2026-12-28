@@ -9,7 +9,7 @@ import Link from "next/link";
 import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { setCodeSenderAction } from "./actions";
+import { deleteMessagingChannelAction, setCodeSenderAction } from "./actions";
 import { ChannelCard } from "../email/channel-card";
 import { IntegrationLogo } from "@/components/logos";
 import { providerRowFor } from "./messaging-providers";
@@ -22,7 +22,8 @@ import {
     cn,
     Select,
     settingType,
-    Switch
+    Switch,
+    useOptimisticRemove
 } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { MessagingChannelView } from "@/lib/messaging/channel-admin";
@@ -51,6 +52,7 @@ export function MessagingAdmin({
     const t = useTranslations("admin");
     const router = useRouter();
     const [channels, setChannels] = useState(initialChannels);
+    const removal = useOptimisticRemove(channels, (channel) => channel.id);
     // undefined: closed; null: adding; a channel: managing it.
     const [open, setOpen] = useState<MessagingChannelView | null | undefined>(undefined);
 
@@ -63,14 +65,14 @@ export function MessagingAdmin({
                         <Plus className="size-4" /> {t("messaging.channels.add")}
                     </Button>
                 </div>
-                {channels.length === 0 ? (
+                {removal.items.length === 0 ? (
                     <Card>
                         <CardBody>
                             <p className={cn(settingType.body, "text-muted-foreground")}>{t("messaging.channels.empty")}</p>
                         </CardBody>
                     </Card>
                 ) : (
-                    channels.map((channel) => {
+                    removal.items.map((channel) => {
                         const row = providerRowFor(channel.platform, channel.provider);
                         const statusKey =
                             STATUS_KEYS[channel.status as keyof typeof STATUS_KEYS] ?? STATUS_KEYS.disconnected;
@@ -98,7 +100,11 @@ export function MessagingAdmin({
                     channel={open}
                     onClose={() => setOpen(undefined)}
                     onSaved={() => router.refresh()}
-                    onRemoved={(id) => setChannels((prev) => prev.filter((entry) => entry.id !== id))}
+                    onRemove={(id) =>
+                        void removal.remove(id, () => deleteMessagingChannelAction(id), {
+                            onRemoved: () => setChannels((prev) => prev.filter((entry) => entry.id !== id))
+                        })
+                    }
                 />
             ) : null}
         </>
