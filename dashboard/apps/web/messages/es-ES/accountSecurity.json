@@ -253,7 +253,7 @@
                 "named": "{label} - {machine}",
                 "session": "Sesión {name}",
                 "sessionIn": "Sesión {name} - {country}",
-                "sessionEnded": "Cerrada"
+                "sessionEnded": "Sesión cerrada"
             }
         },
         "app": {
