@@ -2393,6 +2393,8 @@
         "goneBack": "It is back on one of your connections. Restore its settings and history, or start afresh.",
         "goneRestore": "Restore",
         "goneFresh": "Start afresh",
+        "goneShowing": "Showing {shown} of {total}",
+        "goneLoadMore": "Load more",
         "goneRemove": "Remove",
         "goneRemoveTitle": "Remove the device",
         "goneRemoveQuestion": "Remove <em>{name}</em> for good?",

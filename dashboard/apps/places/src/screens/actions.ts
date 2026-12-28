@@ -1992,6 +1992,8 @@ export async function devicePageAction(input: unknown): Promise<{
     page?: devicePage.DevicePage;
     summary?: devicePage.DeviceSummary;
     accounts?: deviceAccounts.DeviceAccountView[];
+    /** The next departed devices, when those were asked for. */
+    gone?: DeviceView[];
     error?: string;
 }> {
     const { user, install, reach } = await requireHomeShared();
@@ -2020,6 +2022,8 @@ export async function devicePageAction(input: unknown): Promise<{
             visible: seenBy(reach, "devices"),
             headings: kindHeadings((kind) => groupText(kind, translate))
         };
+        if (ask.goneAfter)
+            return { gone: await devicePage.readGoneDevices(reader, ask.goneAfter) };
         const [page, summary] = await Promise.all([
             devicePage.readDevicePage(reader, ask),
             first ? devicePage.readDeviceSummary(reader) : undefined
@@ -2036,7 +2040,8 @@ export async function devicePageAction(input: unknown): Promise<{
     return {
         page: result.value?.page,
         summary: result.value?.summary,
-        accounts: result.value?.connected
+        accounts: result.value?.connected,
+        gone: result.value?.gone
     };
 }
 

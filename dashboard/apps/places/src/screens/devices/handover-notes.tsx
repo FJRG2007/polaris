@@ -71,10 +71,17 @@ export function HandoverNotes({
 
 export function GoneDevices({
     devices,
+    total,
+    loading,
+    onMore,
     canManage,
     onSettle
 }: {
     devices: readonly DeviceView[];
+    /** How many have left, of which `devices` are those read so far. */
+    total: number;
+    loading: boolean;
+    onMore: () => Promise<void>;
     canManage: boolean;
     onSettle: (device: DeviceView, choice: "restore" | "forget") => Promise<void>;
 }) {
@@ -135,6 +142,21 @@ export function GoneDevices({
                     </li>
                 ))}
             </ul>
+            {total > devices.length && (
+                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                    <span aria-live="polite">
+                        {t("devicesView.goneShowing", { shown: devices.length, total })}
+                    </span>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={loading}
+                        onClick={() => void onMore()}
+                    >
+                        {t("devicesView.goneLoadMore")}
+                    </Button>
+                </div>
+            )}
         </section>
     );
 }

@@ -12,8 +12,8 @@ import { prisma, type Prisma } from "@polaris/db";
 import { DEVICE_FIELDS, toView } from "./devices";
 import { FAVORITES_TAB, UNASSIGNED_TAB } from "./device-cards";
 
-/** The most departed devices listed above the screen at once. */
-const GONE_MAX = 200;
+/** Departed devices are listed this many at a time. */
+export const GONE_PAGE = 50;
 
 export interface DeviceSummary {
     /** Devices here now. */
@@ -21,7 +21,9 @@ export interface DeviceSummary {
     readonly kinds: kinds.DeviceKind[];
     /** Whether some device here has not been put at a place. */
     readonly unplaced: boolean;
+    /** The first of the departed, and how many there are in all. */
     readonly gone: kinds.DeviceView[];
+    readonly goneTotal: number;
     /** By account: how many of its devices are here and how many answer. */
     readonly accounts: Record<string, { devices: number; online: number }>;
 }
@@ -145,10 +147,30 @@ export async function readDevicePage(
     return done(null);
 }
 
+function goneWhere(reader: Reader): Prisma.PlaceDeviceWhereInput {
+    const all = page.scopeWhere({ placeId: reader.placeId, visibleIds: visibleIds(reader) });
+    return where(reader, [...all, { goneAt: { not: null } }]);
+}
+
+/** One page of the departed, by name. */
+export async function readGoneDevices(
+    reader: Reader,
+    after: string | null
+): Promise<kinds.DeviceView[]> {
+    const rows = await prisma.placeDevice.findMany({
+        where: goneWhere(reader),
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+        select: DEVICE_FIELDS,
+        take: GONE_PAGE,
+        ...(after ? { cursor: { id: after }, skip: 1 } : {})
+    });
+    return rows.map(toView);
+}
+
 export async function readDeviceSummary(reader: Reader): Promise<DeviceSummary> {
     const all = page.scopeWhere({ placeId: reader.placeId, visibleIds: visibleIds(reader) });
     const here = [...all, { goneAt: null }];
-    const [grouped, unplaced, gone] = await Promise.all([
+    const [grouped, unplaced, gone, goneTotal] = await Promise.all([
         prisma.placeDevice.groupBy({
             by: ["kind", "accountId", "online"],
             where: where(reader, here),
@@ -158,12 +180,8 @@ export async function readDeviceSummary(reader: Reader): Promise<DeviceSummary> 
             where: where(reader, [...here, { placeId: null }]),
             select: { id: true }
         }),
-        prisma.placeDevice.findMany({
-            where: where(reader, [...all, { goneAt: { not: null } }]),
-            orderBy: [{ name: "asc" }, { id: "asc" }],
-            select: DEVICE_FIELDS,
-            take: GONE_MAX
-        })
+        readGoneDevices(reader, null),
+        prisma.placeDevice.count({ where: goneWhere(reader) })
     ]);
     const accounts: DeviceSummary["accounts"] = {};
     let total = 0;
@@ -179,7 +197,8 @@ export async function readDeviceSummary(reader: Reader): Promise<DeviceSummary> 
         total,
         kinds: [...new Set(grouped.map((row) => kinds.deviceKind(row.kind)))],
         unplaced: unplaced !== null,
-        gone: gone.map(toView),
+        gone,
+        goneTotal,
         accounts
     };
 }

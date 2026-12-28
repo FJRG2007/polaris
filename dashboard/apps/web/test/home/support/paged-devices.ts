@@ -35,6 +35,7 @@ export function pagedDevices(
             kinds: [...new Set(here.map((device) => deviceKind(device.kind)))],
             unplaced: here.some((device) => device.placeId === null),
             gone: devices.filter((device) => device.gone),
+            goneTotal: devices.filter((device) => device.gone).length,
             accounts: counts
         },
         accounts: [...accounts]

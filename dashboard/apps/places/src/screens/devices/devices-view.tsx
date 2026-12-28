@@ -166,7 +166,15 @@ export function DevicesView({
     const [summary, setSummary] = useState<DeviceSummary | null>(null);
     // A device that left the house is listed apart, off limits, not among these.
     const here = useMemo(() => (devices ?? []).filter((device) => !device.gone), [devices]);
-    const gone = summary?.gone ?? NO_DEVICES;
+    /** The departed past the first page, read when asked for. */
+    const [moreGone, setMoreGone] = useState<readonly DeviceView[]>(NO_DEVICES);
+    const [loadingGone, setLoadingGone] = useState(false);
+    const gone = useMemo(() => {
+        const first = summary?.gone ?? NO_DEVICES;
+        const listed = new Set(first.map((device) => device.id));
+        return [...first, ...moreGone.filter((device) => !listed.has(device.id))];
+    }, [summary, moreGone]);
+    const goneTotal = Math.max(summary?.goneTotal ?? gone.length, gone.length);
     const [hardware, setHardware] = useState<HardwareView[] | null>(null);
     const [rooms, setRooms] = usePlaceRooms(placeId);
     const [query, setQuery] = useState("");
@@ -646,6 +654,30 @@ export function DevicesView({
         take(result);
     };
 
+    const loadMoreGone = async () => {
+        const last = gone[gone.length - 1];
+        if (!last) return;
+        setLoadingGone(true);
+        const result = await runAction(
+            () =>
+                actions.devicePageAction({
+                    tab: null,
+                    kinds: [],
+                    typed: false,
+                    query: "",
+                    accountId: null,
+                    cursor: null,
+                    goneAfter: last.id
+                }),
+            setError
+        );
+        setLoadingGone(false);
+        if (!result) return;
+        if (result.error) setError(result.error);
+        const found = result.gone;
+        if (found) setMoreGone((before) => [...before, ...found]);
+    };
+
     const settleGone = async (device: DeviceView, choice: "restore" | "forget") => {
         const result = await runAction(
             () => actions.settleGoneDeviceAction(device.id, choice),
@@ -655,6 +687,7 @@ export function DevicesView({
             if (result?.error) setError(result.error);
             return;
         }
+        setMoreGone((before) => before.filter((entry) => entry.id !== device.id));
         take({});
     };
     const forget = async () => {
@@ -1015,6 +1048,9 @@ export function DevicesView({
 
                     <GoneDevices
                         devices={gone}
+                        total={goneTotal}
+                        loading={loadingGone}
+                        onMore={loadMoreGone}
                         canManage={canManage}
                         onSettle={async (device, choice) => {
                             if (choice === "forget") setForgetting(device);

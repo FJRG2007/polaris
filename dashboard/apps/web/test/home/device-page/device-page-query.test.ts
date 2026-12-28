@@ -28,17 +28,16 @@ describe("the devices screen's page query", () => {
         expect(page.pageWhere(ask, scope)).toEqual([place, { goneAt: null }, { roomId: ROOM }]);
     });
 
-    it("searches every tab, by name, model, zone and room name without accents", () => {
-        const where = page.pageWhere({ ...ask, query: "salon" }, scope);
+    it("searches every tab, without accents, by the kept text and the room name", () => {
+        const where = page.pageWhere({ ...ask, query: "SALÓN" }, scope);
         expect(where).not.toContainEqual({ roomId: ROOM });
         expect(where.at(-1)).toEqual({
-            OR: [
-                { name: { contains: "salon", mode: "insensitive" } },
-                { model: { contains: "salon", mode: "insensitive" } },
-                { zone: { contains: "salon", mode: "insensitive" } },
-                { roomId: { in: [ROOM] } }
-            ]
+            OR: [{ searchText: { contains: "salon" } }, { roomId: { in: [ROOM] } }]
         });
+        expect(page.pageWhere({ ...ask, query: "lámpara cocina" }, scope).slice(-2)).toEqual([
+            { OR: [{ searchText: { contains: "lampara" } }] },
+            { OR: [{ searchText: { contains: "cocina" } }] }
+        ]);
     });
 
     it("keeps a lent reader to what was lent, and narrows to kinds and an account", () => {

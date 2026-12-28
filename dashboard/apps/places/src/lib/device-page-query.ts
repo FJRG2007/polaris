@@ -9,6 +9,7 @@
 
 import { z } from "zod";
 import * as kinds from "./device-kinds";
+import { normalizeSearchText } from "@polaris/core/search-text";
 import { FAVORITES_TAB, UNASSIGNED_TAB } from "./device-cards";
 
 export const DEVICE_SCREEN_PAGE = 60;
@@ -30,6 +31,8 @@ export const devicePageSchema = z.object({
     accountId: z.string().uuid().nullable(),
     cursor: z.string().regex(CURSOR).nullable(),
     limit: z.number().int().min(1).max(DEVICE_SCREEN_REFRESH_MAX).optional(),
+    /** Asks for the departed devices after this one, and nothing else. */
+    goneAfter: z.string().uuid().optional(),
     /** Tabs the cameras, UPSes and NASes put something in, for which opens. */
     occupied: z.array(z.string().max(40)).max(600).optional()
 });
@@ -85,10 +88,6 @@ export interface PageScope {
     readonly visibleIds: readonly string[] | null;
 }
 
-function folded(text: string): string {
-    return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-}
-
 /** Every device of this place the reader may see, gone or not. */
 export function scopeWhere(
     scope: Pick<PageScope, "placeId" | "visibleIds">
@@ -109,16 +108,13 @@ export function pageWhere(ask: DevicePageAsk, scope: PageScope): Record<string, 
     const and = [...scopeWhere(scope), { goneAt: null }] as Record<string, unknown>[];
     if (ask.typed) and.push(kindsWhere(ask.kinds));
     if (ask.accountId) and.push({ accountId: ask.accountId });
-    for (const word of ask.query.split(/\s+/).filter(Boolean)) {
-        const contains = { contains: word, mode: "insensitive" as const };
+    for (const word of normalizeSearchText(ask.query).split(" ").filter(Boolean)) {
         const named = scope.rooms
-            .filter((room) => folded(room.name).includes(folded(word)))
+            .filter((room) => normalizeSearchText(room.name).includes(word))
             .map((room) => room.id);
         and.push({
             OR: [
-                { name: contains },
-                { model: contains },
-                { zone: contains },
+                { searchText: { contains: word } },
                 ...(named.length ? [{ roomId: { in: named } }] : [])
             ]
         });
