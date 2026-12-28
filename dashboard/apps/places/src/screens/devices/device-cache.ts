@@ -18,6 +18,7 @@ import type { DeviceView } from "../../lib/device-kinds";
 import type { DeviceAccountView } from "../../lib/device-accounts";
 import type { HardwareView } from "../../lib/device-list";
 import type { RoomView } from "../../lib/room-kinds";
+import type { DeviceSummary } from "../../lib/device-page";
 
 const PREFIX = "polaris.places.devices.v1:";
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -30,6 +31,10 @@ export interface CachedDevices {
     /** Absent from a copy kept before the tabs. */
     readonly rooms?: RoomView[];
     readonly hardware?: HardwareView[];
+    /** The counts the screen is drawn from. */
+    readonly summary?: DeviceSummary;
+    /** The tab it was of. */
+    readonly tab?: string;
 }
 
 function hasIds(value: unknown): value is { id: string }[] {
@@ -56,6 +61,8 @@ export function readCachedDevices(key: string): CachedDevices | null {
             favorites?: unknown;
             rooms?: unknown;
             hardware?: unknown;
+            summary?: Partial<DeviceSummary>;
+            tab?: unknown;
         };
         if (typeof parsed.at !== "number" || Date.now() - parsed.at > MAX_AGE_MS) return null;
         if (!hasIds(parsed.devices) || !hasIds(parsed.accounts)) return null;
@@ -65,6 +72,11 @@ export function readCachedDevices(key: string): CachedDevices | null {
             favorites: Array.isArray(parsed.favorites)
                 ? parsed.favorites.filter((key): key is string => typeof key === "string")
                 : undefined,
+            summary:
+                parsed.summary && Array.isArray(parsed.summary.kinds) && hasIds(parsed.summary.gone)
+                    ? (parsed.summary as DeviceSummary)
+                    : undefined,
+            tab: typeof parsed.tab === "string" ? parsed.tab : undefined,
             rooms: hasIds(parsed.rooms) ? (parsed.rooms as unknown as RoomView[]) : undefined,
             hardware: hasIds(parsed.hardware)
                 ? (parsed.hardware as unknown as HardwareView[])

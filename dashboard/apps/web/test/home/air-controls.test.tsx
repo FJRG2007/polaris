@@ -74,6 +74,8 @@ let listed: DeviceView[] = [];
 let answer: (value: { device?: DeviceView; error?: string }) => void = () => undefined;
 const pressed: [string, string, unknown][] = [];
 
+import { pagedDevices } from "./support/paged-devices";
+
 vi.mock("next/navigation", async (original) => ({
     ...(await original<typeof import("next/navigation")>()),
     useRouter: () => ({ push: () => undefined, replace: () => undefined, refresh: () => undefined })
@@ -86,7 +88,7 @@ vi.mock("@polaris-app/places/src/screens/actions", () => ({
     readingHistoryAction: async (input: { measure: string; range: string }) => ({
         history: { ...input, from: 0, to: 0, points: [], stats: null }
     }),
-    listDevicesAction: async () => ({ devices: listed, accounts: [ACCOUNT] }),
+    devicePageAction: async (ask: unknown) => pagedDevices(ask, listed, [ACCOUNT]),
     listLightGroupsAction: async () => ({ groups: [] }),
     syncDevicesAction: async () => ({}),
     deviceHistoryAction: async () => ({ events: [] }),

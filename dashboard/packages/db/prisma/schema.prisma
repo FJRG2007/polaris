@@ -15137,6 +15137,8 @@ model PlaceDevice {
     // moved onto it, row and id kept (`device-handover`), rather than listed twice.
     @@unique([accountId, externalId])
     @@index([installedAppId, name, id])
+    @@index([installedAppId, kind, zone, name, id])
+    @@index([installedAppId, roomId, kind, zone, name, id])
     @@index([installedAppId])
     @@index([placeId])
     @@index([accountId])

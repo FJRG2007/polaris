@@ -31,7 +31,7 @@ const SOURCE = readFileSync(
 const ON_LOAD = [
     "listCamerasAction",
     "liveCamerasAction",
-    "listDevicesAction",
+    "devicePageAction",
     "listPlacesAction",
     "choosePlaceAction",
     "deviceHistoryAction",
@@ -70,8 +70,8 @@ describe("what a visitor is told about", () => {
         // different hat: every camera in the house, or every property's address.
         for (const action of ON_LOAD) {
             const at = SOURCE.indexOf(`export async function ${action}(`);
-            const body = SOURCE.slice(at, at + 1600);
-            expect(body).toMatch(/onlyReachable|reachesDevice|reachablePlaces|reach\.devices/);
+            const body = SOURCE.slice(at, at + 2400);
+            expect(body).toMatch(/onlyReachable|reachesDevice|reachablePlaces|reach\.devices|seenBy\(reach, /);
         }
     });
 });
