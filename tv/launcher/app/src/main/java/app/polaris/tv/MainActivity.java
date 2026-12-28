@@ -370,7 +370,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      */
     private boolean resumed;
     /** What the linked account sends this TV to show, listened for while Home is in front. */
-    private final ShowInbox showInbox = new ShowInbox();
     /** Some Home between onResume and onPause, for HomeKeyService's second look after a stock_home_redirect. */
     static volatile boolean inFront;
 
@@ -1356,7 +1355,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         AutoUpdate.tick(this, null);
         showUpdateNotice();
         sayIfUpdated();
-        showInbox.start(this);
+        ShowInbox.ensure(this);
         watchPrivateDns();
         // A festival that started or ended while Home was in the background: rebuild with or without it.
         if (festive != festival.active(LocalDate.now()) || !festival.name.equals(Config.load(this).festival.name)) {
@@ -1597,7 +1596,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         inFront = false;
         resumed = false;
         AutoUpdate.homeInFront(false);
-        showInbox.stop();
         // No UP reaches a paused Home, so a vendor-key hold it saw go down would still open its app later.
         // Only Home's own share is dropped: a key service that saw the same DOWN keeps its hold.
         RemoteKeys.release(this);
@@ -3110,7 +3108,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             public void onPicked(Profiles.Profile profile) {
                 profilePicker = null;
                 ProfileSession.choose(MainActivity.this, profile.id);
-                showInbox.stop();   // whatever the previous profile's account was sent is no longer for this screen
+                // Whatever the previous profile's account was sent is no longer for this screen.
+                ShowInbox.restart(MainActivity.this);
                 // Into or out of a kids profile, another list, or an account in another language: built again.
                 if (kidsChanged() || !accountLocaleShown.equals(PolarisLink.accountLocale(MainActivity.this))) {
                     recreate();
@@ -3120,7 +3119,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 refreshProfileAvatar();
                 // The pills and what may be sent to the screen follow the account of whoever was picked.
                 refreshPolaris();
-                showInbox.start(MainActivity.this);
             }
 
             @Override

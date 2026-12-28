@@ -368,6 +368,7 @@ final class PolarisLink {
             } else {
                 TvAccounts.setMode(context, slot, TvAccounts.Mode.OWN);
             }
+            ShowInbox.restart(context);
             return status;
         } catch (JSONException notPolaris) {
             throw new IOException("Not a Polaris", notPolaris);
@@ -403,7 +404,9 @@ final class PolarisLink {
      */
     State state() throws IOException {
         String path = RemoteCatalogRun.withReport(context, slot, RemoteBlockingRun.withReport(context, slot,
-                "/api/tv/state" + SelfUpdate.versionQuery(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)));
+                LanAddresses.with(
+                        "/api/tv/state" + SelfUpdate.versionQuery(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
+                        LanAddresses.current())));
         PolarisFailover.Reply reply = failover.request("GET", path, null, token);
         if (reply.status == 401) return null;
         if (!reply.ok()) throw new IOException("Refused: " + reply.status);
@@ -537,6 +540,7 @@ final class PolarisLink {
 
     static void forget(Context context, String slot) {
         prefs(context, slot).edit().clear().commit();
+        ShowInbox.restart(context);
         // The calendar and weather stay while another link still brings them.
         if (anyConnected(context)) return;
         SharedPreferences.Editor edit = context.getSharedPreferences(Config.SETTINGS_NAME, Context.MODE_PRIVATE).edit();

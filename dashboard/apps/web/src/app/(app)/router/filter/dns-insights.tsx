@@ -16,7 +16,7 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import * as polls from "./dns-blocker-polls";
 import { keepInsights, lastInsights, readInsights } from "./dns-blocker-cache";
-import { serviceName } from "./fields";
+import { useGroupName, useServiceCatalog } from "./service-catalog";
 import { useUnmountSignal } from "@/lib/poll-fetch";
 import { FilterNotReachedNotice } from "./not-reached-notice";
 import { noLookups } from "@/lib/dns-blocker/not-reached";
@@ -49,6 +49,7 @@ import {
 import type { NamespaceKey } from "@/lib/i18n/types";
 import type { DnsInsights } from "@/lib/dns-blocker/insights";
 import type { DnsSettings } from "@/lib/dns-blocker/settings";
+import { dnsBaseList } from "@/lib/dns-blocker/settings";
 import { reputationCategoryOf } from "@/lib/dns-blocker/reputation";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
@@ -134,13 +135,23 @@ function viaLabel(t: Translate, via: string): string {
     return via;
 }
 
-export function listLabel(t: Translate, list: string): string {
-    if (list === "polaris") return t("insights.ownList");
-    if (list.startsWith("service-")) return serviceName(list.slice("service-".length));
-    const flagged = reputationCategoryOf(list);
-    if (flagged) return t("reputation.logLabel", { category: t(`reputation.category.${flagged}`) });
-    const key = `categories.${list}` as NamespaceKey<"dnsBlocker">;
-    return t.has(key) ? t(key) : list;
+/** How a list group of the engine is named on screen. */
+export function useListLabel(): (list: string) => string {
+    const t = useTranslations("dnsBlocker");
+    const catalog = useServiceCatalog();
+    const groupName = useGroupName();
+    return (given) => {
+        const list = dnsBaseList(given);
+        if (list === "polaris") return t("insights.ownList");
+        if (list.startsWith("service-")) return catalog.name(list.slice("service-".length));
+        if (list.startsWith("services-"))
+            return t("services.allOf", { name: groupName(list.slice("services-".length)) });
+        const flagged = reputationCategoryOf(list);
+        if (flagged)
+            return t("reputation.logLabel", { category: t(`reputation.category.${flagged}`) });
+        const key = `categories.${list}` as NamespaceKey<"dnsBlocker">;
+        return t.has(key) ? t(key) : list;
+    };
 }
 
 export function points(counts: readonly number[], timeline: QueryTimeline) {
@@ -165,6 +176,7 @@ export function DnsInsightsCard({
     logDays: number;
     refreshHours: number;
 }) {
+    const listLabel = useListLabel();
     const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("dnsBlocker");
     const router = useRouter();
@@ -523,7 +535,7 @@ export function DnsInsightsCard({
                             items={stats?.blockedBy}
                             total={stats?.blocked ?? 0}
                             empty={t("insights.none")}
-                            label={(name) => listLabel(t, name)}
+                            label={(name) => listLabel(name)}
                             danger
                         />
                     </div>
@@ -708,6 +720,7 @@ function ListsSection({
     refreshing: boolean;
     onRefresh: () => void;
 }) {
+    const listLabel = useListLabel();
     const numberLocale = useDisplayFormat().numberLocale;
     return (
         <div className="flex flex-col gap-3 border-t border-border pt-4">
@@ -740,7 +753,7 @@ function ListsSection({
                         {metrics.lists.map((list) => (
                             <li key={list.name} className="flex min-w-0 items-center gap-2 text-sm">
                                 <span className="min-w-0 flex-1 truncate">
-                                    {listLabel(t, list.name)}
+                                    {listLabel(list.name)}
                                 </span>
                                 <span className="min-w-0 max-w-full shrink-0 truncate tabular-nums text-muted-foreground" title={t("insights.domains", { count: list.count.toLocaleString(numberLocale) })}>
                                     {t("insights.domains", { count: list.count.toLocaleString(numberLocale) })}
@@ -993,6 +1006,7 @@ function QueryRows({
     onClient: (client: string) => void;
     onDomain: (domain: string) => void;
 }) {
+    const listLabel = useListLabel();
     if (!rows) return <Skeleton className="h-40 w-full" />;
     if (rows.length === 0)
         return <p className="text-sm text-muted-foreground">{t("insights.noMatches")}</p>;
@@ -1076,7 +1090,7 @@ function QueryRows({
                                     title={row.reason}
                                 >
                                     {blocked && row.list
-                                        ? listLabel(t, row.list)
+                                        ? listLabel(row.list)
                                         : row.via === "blocked"
                                           ? row.reason
                                           : row.via === "cache" ||

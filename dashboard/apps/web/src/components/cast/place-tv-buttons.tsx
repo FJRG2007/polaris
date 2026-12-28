@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { Skeleton, settingType } from "@polaris/ui";
 import { readSnapshot, writeSnapshot } from "@/lib/snapshot-cache";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { TvShowButtons } from "@/app/(app)/account/tv/tv-show-buttons";
+import { TvShowButtons } from "./tv-show-buttons";
 import type { PlaceTv } from "@/lib/tv/show/place-tv";
 import { placeTvAction } from "./place-tv-actions";
 

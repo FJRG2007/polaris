@@ -22,7 +22,15 @@ export interface TvShare {
 }
 
 const POLL_MS = 3_000;
-const SCREEN = { frameRate: { max: 30 }, width: { max: 1920 }, height: { max: 1080 } };
+// Sixty frames where the source has them: a browser captures at thirty unless
+// asked for more. 1080p, which is what the television is.
+const SCREEN = {
+    frameRate: { ideal: 60, max: 60 },
+    width: { max: 1920 },
+    height: { max: 1080 }
+};
+/** A ceiling: the browser's bandwidth estimate keeps it under what the line has. */
+const SCREEN_ENCODING = { maxBitrate: 10_000_000, maxFramerate: 60 };
 
 let share: TvShare | null = null;
 let end: (() => void) | null = null;
@@ -130,13 +138,27 @@ export async function startTvShare(
         await joined.connect(callServerUrl(answer.call.url), answer.call.token);
         if (over) return void joined.disconnect();
         for (const track of stream.getTracks()) {
+            if (track.kind !== "video") {
+                await joined.localParticipant.publishTrack(track, {
+                    source: Track.Source.ScreenShareAudio,
+                    // A video's sound rather than a voice: no gaps cut into the
+                    // quiet parts, and the bits music needs.
+                    dtx: false,
+                    audioPreset: { maxBitrate: 96_000 }
+                });
+                continue;
+            }
+            // Moving pictures: under pressure give up size, never frames.
+            track.contentHint = "motion";
             await joined.localParticipant.publishTrack(track, {
-                source:
-                    track.kind === "video"
-                        ? Track.Source.ScreenShare
-                        : Track.Source.ScreenShareAudio,
-                // The codec every television decodes, and one size: it has one viewer.
-                videoCodec: "vp8",
+                source: Track.Source.ScreenShare,
+                // H.264 is what a television decodes in hardware, and usually
+                // what the sender encodes in hardware too. A viewer without it is
+                // sent the client's VP8 backup.
+                videoCodec: "h264",
+                screenShareEncoding: SCREEN_ENCODING,
+                degradationPreference: "maintain-framerate",
+                // One size: it has one viewer.
                 simulcast: false
             });
         }

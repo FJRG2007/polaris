@@ -30,17 +30,20 @@ export function TimelineMenu({
     canManage,
     onPlay,
     onDownload,
+    onDownloadAt,
     onCopyLink,
     onSelectAll,
     onDelete
 }: {
     subject: Subject;
     lane: TimelineLane | undefined;
-    selected: readonly { id: string; pinned?: boolean }[];
+    selected: readonly { id: string; pinned?: boolean; count?: number }[];
     canControl: boolean;
     canManage: boolean;
     onPlay: (at: number) => void;
     onDownload: (ids: readonly string[]) => void;
+    /** The recording of an instant whose lane holds only spans. */
+    onDownloadAt: (at: number) => void;
     onCopyLink: (at: number) => void;
     onSelectAll: () => void;
     onDelete: (doomed: Doomed) => void;
@@ -56,7 +59,7 @@ export function TimelineMenu({
     // On a selected recording the menu is for the whole selection.
     const targets =
         clip && selected.some((item) => item.id === clip.id) ? selected : clip ? [clip] : [];
-    const several = targets.length > 1;
+    const several = model.recordingsIn(targets) > 1;
     const footage = event ? model.clipAt(lane.clips, event.at) : null;
     const allKept = targets.length > 0 && targets.every((item) => item.pinned);
 
@@ -64,7 +67,7 @@ export function TimelineMenu({
         <>
             <ContextMenuLabel>
                 {several
-                    ? t("clips.clipsSelected", { count: targets.length })
+                    ? t("clips.clipsSelected", { count: model.recordingsIn(targets) })
                     : `${event ? (event.label ?? kindLabel(event.kind, t)) : lane.name} - ${format.time(at, { seconds: true })}`}
             </ContextMenuLabel>
             <ContextMenuItem onSelect={() => onPlay(at)}>
@@ -73,9 +76,11 @@ export function TimelineMenu({
             </ContextMenuItem>
             {clip || footage ? (
                 <ContextMenuItem
-                    onSelect={() =>
-                        onDownload(clip ? targets.map((item) => item.id) : [footage!.id])
-                    }
+                    onSelect={() => {
+                        if (clip) onDownload(targets.map((item) => item.id));
+                        else if (lane.dense) onDownloadAt(at);
+                        else onDownload([footage!.id]);
+                    }}
                 >
                     <Download className="size-4 shrink-0" />
                     {t("clips.download")}
@@ -103,7 +108,7 @@ export function TimelineMenu({
                     <ShortcutHint id="places.clips.selectAll" />
                 </ContextMenuItem>
             ) : null}
-            {(clip && canManage) || (event && canControl) ? (
+            {(clip && canManage) || (event && !event.more && canControl) ? (
                 <>
                     <ContextMenuSeparator />
                     <ContextMenuItem

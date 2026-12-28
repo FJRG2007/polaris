@@ -16,7 +16,20 @@ vi.mock("@/lib/safe-fetch", () => ({
     readCapped: async (response: { text: string }) => new TextEncoder().encode(response.text)
 }));
 
+let kept: string | null = null;
+vi.mock("@polaris/db", () => ({
+    prisma: {
+        setting: {
+            findUnique: async () => (kept === null ? null : { value: kept }),
+            upsert: async ({ update }: { update: { value: string } }) => {
+                kept = update.value;
+            }
+        }
+    }
+}));
+
 const registry = await import("@/lib/dns-blocker/services-registry");
+const catalog = await import("@/lib/dns-blocker/services-catalog");
 
 const REGISTRY = {
     blocked_services: [
@@ -71,33 +84,72 @@ describe("namesFromRules", () => {
     });
 
     it("reads only the wanted services, and nothing from an answer that is not the registry", () => {
-        expect(registry.namesFromRegistry(REGISTRY, ["tiktok", "steam"])).toEqual({
+        expect(registry.namesFromRegistry(REGISTRY, ["tiktok", "steam"]).services).toEqual({
             tiktok: ["*.tiktok.com"]
         });
-        expect(registry.namesFromRegistry({ services: [] }, ["tiktok"])).toEqual({});
+        expect(registry.namesFromRegistry({ services: [] }, ["tiktok"]).services).toEqual({});
     });
 });
 
-describe("fetchServiceNames", () => {
+describe("fetchRegistry", () => {
     it("reads the registry through the guarded fetch", async () => {
         follow.mockResolvedValue({ ok: true, text: JSON.stringify(REGISTRY) });
-        await expect(registry.fetchServiceNames(["tiktok"])).resolves.toEqual({
-            tiktok: ["*.tiktok.com"]
-        });
+        await expect(registry.fetchRegistry()).resolves.toEqual(REGISTRY);
         expect(String(follow.mock.calls[0]?.[0])).toBe(registry.SERVICES_REGISTRY_URL);
     });
 
-    it("is null offline or on an error answer, and asks nothing for no services", async () => {
+    it("is null offline, on an error answer, or when the answer is not the registry", async () => {
         follow.mockResolvedValue(null);
-        await expect(registry.fetchServiceNames(["tiktok"])).resolves.toBeNull();
+        await expect(registry.fetchRegistry()).resolves.toBeNull();
         follow.mockResolvedValue({ ok: false, text: "" });
-        await expect(registry.fetchServiceNames(["tiktok"])).resolves.toBeNull();
+        await expect(registry.fetchRegistry()).resolves.toBeNull();
+        follow.mockResolvedValue({ ok: true, text: JSON.stringify({ services: [] }) });
+        await expect(registry.fetchRegistry()).resolves.toBeNull();
         follow.mockRejectedValue(new Error("getaddrinfo ENOTFOUND"));
         vi.spyOn(console, "error").mockImplementation(() => undefined);
-        await expect(registry.fetchServiceNames(["tiktok"])).resolves.toBeNull();
-        follow.mockReset();
-        await expect(registry.fetchServiceNames([])).resolves.toEqual({});
-        expect(follow).not.toHaveBeenCalled();
+        await expect(registry.fetchRegistry()).resolves.toBeNull();
+    });
+});
+
+describe("registry catalog", () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2"><path d="M0 0h2v2z"/></svg>';
+
+    it("keeps a plain drawing and refuses anything that runs or loads", () => {
+        expect(registry.safeIcon(svg)).toBe(svg);
+        for (const bad of [
+            '<svg onload="x()"></svg>',
+            "<svg><script>x()</script></svg>",
+            '<svg><image href="https://example.test/a.png"/></svg>',
+            "<svg><foreignObject></foreignObject></svg>",
+            "<img src=x>",
+            ""
+        ])
+            expect(registry.safeIcon(bad)).toBe("");
+    });
+
+    it("skips a malformed entry and keeps the rest", () => {
+        const services = registry.registryServices({
+            blocked_services: [
+                { id: "Bad Id", rules: [] },
+                { id: "steam", group: "gaming", rules: ["||steam.test^"], icon_svg: svg }
+            ]
+        });
+        expect(services?.map((service) => service.id)).toEqual(["steam"]);
+    });
+
+    it("gathers every service of a wanted group", () => {
+        const found = registry.namesFromRegistry(
+            {
+                blocked_services: [
+                    { id: "a", group: "gaming", rules: ["||a.test^"] },
+                    { id: "b", group: "gaming", rules: ["||b.test^"] },
+                    { id: "c", group: "ai", rules: ["||c.test^"] }
+                ]
+            },
+            [],
+            ["gaming"]
+        );
+        expect(found.categories).toEqual({ gaming: ["*.a.test", "*.b.test"] });
     });
 });
 
@@ -118,7 +170,12 @@ describe("rendered services", () => {
         const config = blocking(
             settings({
                 clientGroups: [
-                    { name: "Kids", clients: ["kids-*"], categories: [], services: ["tiktok"] }
+                    dns.dnsClientGroupSchema.parse({
+                        name: "Kids",
+                        clients: ["kids-*"],
+                        categories: [],
+                        services: ["tiktok"]
+                    })
                 ]
             })
         );
@@ -137,7 +194,15 @@ describe("rendered services", () => {
         const config = blocking(
             settings({
                 services: ["youtube"],
-                schedules: [{ lists: ["service-youtube"], days: ["mon"], start: "", end: "" }],
+                schedules: [
+                    {
+                        lists: ["service-youtube"],
+                        days: ["mon"],
+                        start: "",
+                        end: "",
+                        mode: "block"
+                    }
+                ],
                 timeZone: "UTC"
             })
         );
@@ -160,10 +225,13 @@ describe("rendered services", () => {
 });
 
 describe("service settings", () => {
-    it("drops unknown services and names that are not names when read back", () => {
+    it("drops malformed services and names that are not names when read back", () => {
         const read = dns.readDnsSettings({
-            services: ["youtube", "myspace"],
-            serviceDomains: { youtube: ["*.youtube.com", "/re/", "not a name"], myspace: ["x.com"] }
+            services: ["youtube", "My Space"],
+            serviceDomains: {
+                youtube: ["*.youtube.com", "/re/", "not a name"],
+                "My Space": ["x.com"]
+            }
         });
         expect(read.services).toEqual(["youtube"]);
         expect(read.serviceDomains).toEqual({ youtube: ["*.youtube.com"] });
@@ -174,7 +242,14 @@ describe("service settings", () => {
             clientGroups: [{ name: "Kids", clients: ["10.0.0.9"], categories: ["social"] }]
         });
         expect(read.clientGroups).toEqual([
-            { name: "Kids", clients: ["10.0.0.9"], categories: ["social"], services: [] }
+            {
+                name: "Kids",
+                clients: ["10.0.0.9"],
+                categories: ["social"],
+                services: [],
+                serviceCategories: [],
+                schedules: []
+            }
         ]);
     });
 
@@ -184,12 +259,18 @@ describe("service settings", () => {
                 sources: ["hagezi-social"],
                 customLists: [],
                 services: ["youtube"],
-                clientGroups: [{ name: "K", clients: ["k"], categories: [], services: ["tiktok"] }]
+                serviceCategories: ["gaming"],
+                clientGroups: [
+                    dns.dnsClientGroupSchema.parse({
+                        name: "K",
+                        clients: ["k"],
+                        categories: [],
+                        services: ["tiktok"]
+                    })
+                ]
             })
         ).toEqual(
-            ["social", "tiktok", "youtube"].map((id) =>
-                id === "social" ? id : dns.dnsServiceList(id)
-            )
+            ["social", "service-tiktok", "service-youtube", "services-gaming"]
         );
     });
 
@@ -202,43 +283,59 @@ describe("service settings", () => {
 });
 
 describe("resolveServiceNames", () => {
-    const using = { services: ["youtube"], clientGroups: [] };
+    const using = { services: ["youtube"], serviceCategories: [], clientGroups: [] };
     const fresh = { youtube: ["*.youtube.com", "*.youtu.be"] };
+    const kept = (names: Record<string, string[]>) => ({ names, categoryNames: {} });
+    const online = () => vi.fn(async () => REGISTRY as unknown);
+    const offline = () => vi.fn(async () => null as unknown);
 
     it("downloads the names again on every save", async () => {
-        const fetchNames = vi.fn(async () => fresh);
         await expect(
-            registry.resolveServiceNames(using, { youtube: ["old.example"] }, fetchNames)
-        ).resolves.toEqual({ names: fresh });
-        expect(fetchNames).toHaveBeenCalledWith(["youtube"]);
+            registry.resolveServiceNames(using, kept({ youtube: ["old.example"] }), online())
+        ).resolves.toEqual({
+            names: { youtube: ["*.youtube.com", "*.youtu.be", "exact.ytimg.com"] },
+            categoryNames: {}
+        });
     });
 
     it("keeps the last names offline, and refuses a service it never had names for", async () => {
-        const offline = vi.fn(async () => null);
         await expect(
-            registry.resolveServiceNames(using, { youtube: ["*.youtube.com"] }, offline)
-        ).resolves.toEqual({ names: { youtube: ["*.youtube.com"] } });
-        await expect(registry.resolveServiceNames(using, {}, offline)).resolves.toEqual({
+            registry.resolveServiceNames(using, kept(fresh), offline())
+        ).resolves.toEqual({ names: fresh, categoryNames: {} });
+        await expect(registry.resolveServiceNames(using, kept({}), offline())).resolves.toEqual({
             refusal: "servicesOffline"
         });
     });
 
     it("refuses a service the registry no longer has", async () => {
-        const fetchNames = vi.fn(async () => ({ tiktok: ["*.tiktok.com"] }));
         await expect(
             registry.resolveServiceNames(
-                { services: ["youtube", "tiktok"], clientGroups: [] },
-                {},
-                fetchNames
+                { ...using, services: ["myspace", "tiktok"] },
+                kept({}),
+                online()
             )
         ).resolves.toEqual({ refusal: "servicesMissing" });
     });
 
-    it("asks nothing when no service is in use", async () => {
-        const fetchNames = vi.fn(async () => fresh);
+    it("asks nothing when nothing is in use", async () => {
+        const fetch = online();
         await expect(
-            registry.resolveServiceNames({ services: [], clientGroups: [] }, fresh, fetchNames)
-        ).resolves.toEqual({ names: {} });
-        expect(fetchNames).not.toHaveBeenCalled();
+            registry.resolveServiceNames({ ...using, services: [] }, kept(fresh), fetch)
+        ).resolves.toEqual({ names: {}, categoryNames: {} });
+        expect(fetch).not.toHaveBeenCalled();
+    });
+});
+
+describe("serviceCatalog", () => {
+    it("is read once, kept, and answered from the kept copy offline", async () => {
+        const fetch = vi.fn(async () => REGISTRY as unknown);
+        catalog.forgetServiceCatalog();
+        const first = await catalog.serviceCatalog(fetch);
+        expect(first.map((service) => service.id)).toEqual(["youtube", "netflix", "tiktok"]);
+        expect(first[0]).toEqual({ id: "youtube", name: "YouTube", group: "", icon: "" });
+        await catalog.serviceCatalog(fetch);
+        expect(fetch).toHaveBeenCalledTimes(1);
+        catalog.forgetServiceCatalog();
+        await expect(catalog.serviceCatalog(async () => null)).resolves.toEqual(first);
     });
 });

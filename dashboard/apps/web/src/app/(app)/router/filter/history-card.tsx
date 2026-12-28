@@ -24,7 +24,7 @@ import {
     Figure,
     ShareList,
     TopList,
-    listLabel,
+    useListLabel,
     logHref,
     points
 } from "./dns-insights";
@@ -34,6 +34,7 @@ import {
 export function DnsHistoryCard({ shared = false }: { shared?: boolean }) {
     const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("dnsBlocker");
+    const listLabel = useListLabel();
     const router = useRouter();
     const [range, setRange] = useState<DnsHistoryRange>("30d");
     const [history, setHistory] = useState<DnsHistory | null>(null);
@@ -165,7 +166,7 @@ export function DnsHistoryCard({ shared = false }: { shared?: boolean }) {
                                 items={shown?.blockedBy}
                                 total={shown?.blocked ?? 0}
                                 empty={t("insights.none")}
-                                label={(name) => listLabel(t, name)}
+                                label={(name) => listLabel(name)}
                                 danger
                             />
                         </div>

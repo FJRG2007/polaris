@@ -8,7 +8,6 @@
  * Network filter (`tv-preferences.tsx`).
  */
 
-import { TvShowActions } from "./tv-show-actions";
 import { Tv } from "lucide-react";
 import { useEffect, useState } from "react";
 import { runAction } from "@/lib/run-action";
@@ -405,11 +404,7 @@ function TvUpdateRow({
                     onAddons={onAddons}
                 />
             </div>
-            {shows ? (
-                <TvShowActions keyId={row.id} name={row.name} />
-            ) : (
-                <p className={settingType.hint}>{t("tv.updates.updateToShow")}</p>
-            )}
+            {shows ? null : <p className={settingType.hint}>{t("tv.updates.updateToShow")}</p>}
         </div>
     );
 }

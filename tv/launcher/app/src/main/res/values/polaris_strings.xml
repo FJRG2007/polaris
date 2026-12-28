@@ -154,6 +154,7 @@
     <string name="picture_removed">Image removed</string>
     <string name="picture_remove_failed">The image could not be removed. Try again.</string>
     <string name="polaris_show_failed">Polaris could not open this. Press Back.</string>
+    <string name="polaris_show_waiting">Something was sent to this TV. Open to see it.</string>
     <!-- The house (HouseActivity). -->
     <string name="house">House</string>
     <string name="house_loading">Loading your house...</string>

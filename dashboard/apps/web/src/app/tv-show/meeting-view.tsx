@@ -12,6 +12,7 @@
 
 import { cn } from "@polaris/ui";
 import { MicOff } from "lucide-react";
+import { BLANK_POSTER } from "./tv-video";
 import * as room from "@/lib/tv/show/room";
 import type { Participant } from "livekit-client";
 import { useEffect, useRef, useState } from "react";
@@ -323,7 +324,8 @@ function Video({ track, className }: { track: MediaStreamTrack; className: strin
             autoPlay
             playsInline
             muted
-            className={cn("absolute inset-0 size-full", className)}
+            poster={BLANK_POSTER}
+            className={cn("absolute inset-0 size-full bg-black", className)}
         />
     );
 }

@@ -110,5 +110,9 @@
             "install": "Get Polaris TV",
             "open": "Open Polaris TV"
         }
+    },
+    "header": {
+        "label": "Share to a TV",
+        "heading": "Share to a TV"
     }
 }

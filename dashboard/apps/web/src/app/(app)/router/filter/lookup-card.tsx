@@ -8,7 +8,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { listLabel, logHref } from "./dns-insights";
+import { logHref, useListLabel } from "./dns-insights";
 import { Loader2, Search } from "lucide-react";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { useDnsBlocker } from "./dns-blocker-context";
@@ -19,6 +19,7 @@ import { Badge, Button, Card, CardBody, CardHeader, CardTitle, Input } from "@po
 
 export function DnsLookupCard() {
     const t = useTranslations("dnsBlocker");
+    const listLabel = useListLabel();
     const { recheck, adoptRules } = useDnsBlocker();
     const [domain, setDomain] = useState("");
     const [lookup, setLookup] = useState<DnsLookup | null>(null);
@@ -71,7 +72,7 @@ export function DnsLookupCard() {
     const answeredBy = !lookup
         ? ""
         : blocked
-          ? listLabel(t, lookup.list)
+          ? listLabel(lookup.list)
           : ["cache", "local", "other"].includes(lookup.via)
             ? t(`insights.via.${lookup.via}` as NamespaceKey<"dnsBlocker">)
             : lookup.via;

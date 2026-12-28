@@ -10,7 +10,7 @@
  */
 
 import { z } from "zod";
-import { DNS_CHECK_NAME, normalizeDnsRule } from "./settings";
+import { DNS_CHECK_NAME, normalizeDnsRule, dnsBaseList } from "./settings";
 import { FILTER_WATCH_NAME } from "@/lib/router/equipment/ros-dns";
 
 /** Where the engine writes its query log inside the container. */
@@ -229,7 +229,7 @@ export function parseQueryLine(line: string): QueryRow | null {
         reason: why,
         durationMs: Number.parseInt(duration ?? "", 10) || 0,
         via: viaOf(response, why),
-        list: /^BLOCKED \((.+)\)$/.exec(why)?.[1] ?? ""
+        list: dnsBaseList(/^BLOCKED \((.+)\)$/.exec(why)?.[1] ?? "")
     };
 }
 
@@ -561,7 +561,8 @@ export function parseEngineMetrics(text: string): EngineMetrics {
         if (!Number.isFinite(value)) continue;
         if (name === "blocky_denylist_cache_entries") {
             const group = /group="([^"]*)"/.exec(labels)?.[1];
-            if (group) lists.push({ name: group, count: value });
+            // A device group's own copy of a list holds the same names: counted once.
+            if (group && group === dnsBaseList(group)) lists.push({ name: group, count: value });
         } else if (name === "blocky_last_list_group_refresh_timestamp_seconds" && value > 0) {
             lastRefresh = value * 1000;
         } else if (name === "blocky_failed_downloads_total") {
@@ -659,7 +660,7 @@ export function parseLookup(domain: string, output: string): DnsLookup | null {
         domain,
         outcome: blocked ? "blocked" : "allowed",
         via: viaOf(responseType, reason),
-        list: /^BLOCKED \((.+)\)$/.exec(reason)?.[1] ?? "",
+        list: dnsBaseList(/^BLOCKED \((.+)\)$/.exec(reason)?.[1] ?? ""),
         response,
         returnCode,
         reason

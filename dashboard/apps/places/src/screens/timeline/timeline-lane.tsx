@@ -201,7 +201,10 @@ export function TimelineLaneRow({
                         aria-label={[
                             lane.name,
                             format.time(clip.start, { seconds: true }),
-                            t(`timeline.why.${model.causeOf(clip)}`)
+                            t(`timeline.why.${model.causeOf(clip)}`),
+                            ...(clip.count && clip.count > 1
+                                ? [t("clips.count", { count: clip.count })]
+                                : [])
                         ].join(" - ")}
                         className={cn(
                             "absolute rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-foreground",
@@ -233,7 +236,8 @@ export function TimelineLaneRow({
                     const words = [
                         event.label ?? kindLabel(event.kind, t),
                         format.time(event.at, { seconds: true }),
-                        event.zones.join(", ")
+                        event.zones.join(", "),
+                        event.more ? t("timeline.moreEvents", { count: event.more }) : ""
                     ]
                         .filter(Boolean)
                         .join(" - ");

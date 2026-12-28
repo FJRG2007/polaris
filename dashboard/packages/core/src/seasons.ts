@@ -11,11 +11,15 @@
  * Year (the first fifteen days of the first lunar month, up to the Lantern
  * Festival).
  *
+ * The seasons are independent: on a day two windows share, both are in force
+ * (`seasonsOn`), each with its own decoration and sound pack. Where only one
+ * can be shown - the app icon, the tab, the sounds - `SEASON_PRIORITY` picks.
+ *
  * Decided in the reader's own calendar, on their device: a holiday is a date on
  * the wall where somebody is sitting, not one on the server's clock.
  *
  * Like Discord, the sounds come on with the season and an account can turn off
- * the pack in force - only that one: the next season's comes on again when it
+ * a pack in force - only that one: the next season's comes on again when it
  * starts. The decoration is not a choice; the operator's switch is the only one.
  */
 
@@ -37,8 +41,8 @@ export const SEASON_KINDS: Readonly<Record<Season, "solar" | "lunar">> = {
     lunarNewYear: "lunar"
 };
 
-/** Which season wins a day two windows share: New Year's Eve and Day are carved
- *  out of winter, and the lunar window is only asked once no other matched. */
+/** Which season leads a day two windows share, where only one fits: New Year's
+ *  Eve and Day over winter, the lunar window after every other. */
 export const SEASON_PRIORITY: readonly Season[] = [
     "newYear",
     "winter",
@@ -126,10 +130,10 @@ function daysOf(window: SeasonWindow): Set<number> {
     return days;
 }
 
-/** Two seasons whose windows may share days: New Year is meant to sit inside
- *  winter, whose pack it plays. */
+/** Two seasons whose windows may share days: New Year is an event of its own
+ *  that runs alongside whatever else is on. */
 function mayShare(a: Season, b: Season): boolean {
-    return (a === "newYear" && b === "winter") || (a === "winter" && b === "newYear");
+    return a === "newYear" || b === "newYear";
 }
 
 /**
@@ -244,57 +248,58 @@ function inWindow(month: number, day: number, window: SeasonWindow): boolean {
     return from <= to ? at >= from && at <= to : at >= from || at <= to;
 }
 
-/** The sound pack a season plays. New Year's Eve and Day sit inside the winter
- *  event, so they belong to its pack: one switch turns the whole stretch off. */
-export function packOf(season: Season): Season {
-    return season === "newYear" ? "winter" : season;
+/**
+ * One run of a season's sound pack on a date it is in force, as a key that
+ * names it - `halloween-2026`, `winter-2026` (through to 9 January 2027). A
+ * pack turned off is stored by this key, so turning one off says nothing about
+ * the next, or about another season's.
+ */
+export function packKey(
+    season: Season,
+    date: Date,
+    calendar: SeasonCalendar = DEFAULT_SEASON_CALENDAR
+): string {
+    const window = calendar[season].window;
+    const at = (date.getMonth() + 1) * 100 + date.getDate();
+    // A run that crosses the year end is named after the year it began in:
+    // winter's January days belong to December's run.
+    const startedLastYear =
+        SEASON_KINDS[season] === "solar" &&
+        crossesYearEnd(window) &&
+        at <= window.to.month * 100 + window.to.day;
+    return `${season}-${startedLastYear ? date.getFullYear() - 1 : date.getFullYear()}`;
 }
 
-/**
- * Which pack is playing on a date, as a key that names that one run of it -
- * `halloween-2026`, `winter-2026` (through to 9 January 2027) - or null when
- * none is. A pack turned off is stored by this key, so turning one off says
- * nothing about the next.
- */
+/** The key of the leading season's pack on a date, or null when none is on. */
 export function packOn(
     date: Date,
     calendar: SeasonCalendar = DEFAULT_SEASON_CALENDAR
 ): string | null {
     const season = seasonOn(date, calendar);
-    if (!season) return null;
-    const pack = packOf(season);
-    const month = date.getMonth() + 1;
-    const day = date.getDate();
-    // A run that crosses the year end is named after the year it began in:
-    // winter's January days belong to December's run. The pack's own window
-    // decides, so New Year's days follow the winter run they sit in.
-    const window =
-        SEASON_KINDS[pack] === "solar" && inWindow(month, day, calendar[pack].window)
-            ? calendar[pack].window
-            : calendar[season].window;
-    const wraps = SEASON_KINDS[season] === "solar" && crossesYearEnd(window);
-    const startedLastYear = wraps && month * 100 + day <= window.to.month * 100 + window.to.day;
-    return `${pack}-${startedLastYear ? date.getFullYear() - 1 : date.getFullYear()}`;
+    return season ? packKey(season, date, calendar) : null;
 }
 
-/** What an account sends: the pack it turned off, or null to turn it back on. */
+const PACK_KEY = /^(halloween|winter|newYear|lunarNewYear)-\d{4}$/;
+
+/** What an account sends: every pack it has turned off. */
 export const seasonalPrefsSchema = z
-    .object({
-        mutedPack: z
-            .string()
-            .regex(/^(halloween|winter|lunarNewYear)-\d{4}$/)
-            .nullable()
-    })
+    .object({ mutedPacks: z.array(z.string().regex(PACK_KEY)).max(SEASONS.length) })
     .strict();
 
 export type SeasonalPrefs = z.infer<typeof seasonalPrefsSchema>;
 
 export interface SeasonalChoice {
-    /** The run of a pack this account turned off, by `packOn`'s key. */
-    readonly mutedPack: string | null;
+    /** The runs of packs this account turned off, by `packKey`. */
+    readonly mutedPacks: readonly string[];
 }
 
-export const SEASONAL_DEFAULTS: SeasonalChoice = { mutedPack: null };
+export const SEASONAL_DEFAULTS: SeasonalChoice = { mutedPacks: [] };
+
+/** `mutedPack` is what rows saved while one pack played at a time hold. */
+const storedChoiceSchema = z.object({
+    mutedPacks: z.array(z.string()).optional(),
+    mutedPack: z.string().nullable().optional()
+});
 
 /**
  * A stored choice read back. Anything that does not parse is the defaults.
@@ -305,23 +310,28 @@ export const SEASONAL_DEFAULTS: SeasonalChoice = { mutedPack: null };
 export function parseSeasonalPrefs(raw: string | null | undefined): SeasonalChoice {
     if (!raw) return SEASONAL_DEFAULTS;
     try {
-        const parsed = z
-            .object({ mutedPack: seasonalPrefsSchema.shape.mutedPack.optional() })
-            .safeParse(JSON.parse(raw));
-        return parsed.success ? { mutedPack: parsed.data.mutedPack ?? null } : SEASONAL_DEFAULTS;
+        const parsed = storedChoiceSchema.safeParse(JSON.parse(raw));
+        if (!parsed.success) return SEASONAL_DEFAULTS;
+        const { mutedPacks, mutedPack } = parsed.data;
+        const kept = mutedPacks ?? (mutedPack ? [mutedPack] : []);
+        return { mutedPacks: kept.filter((key) => PACK_KEY.test(key)).slice(0, SEASONS.length) };
     } catch {
         return SEASONAL_DEFAULTS;
     }
 }
 
-/** Whether a pack's sounds play on a date for an account with this choice. */
-export function packPlays(
+/** The season whose sounds play on a date for an account with this choice: the
+ *  leading one in force whose pack it did not turn off, or null. */
+export function soundSeasonOn(
     date: Date,
     choice: SeasonalChoice,
     calendar: SeasonCalendar = DEFAULT_SEASON_CALENDAR
-): boolean {
-    const pack = packOn(date, calendar);
-    return pack !== null && pack !== choice.mutedPack;
+): Season | null {
+    return (
+        seasonsOn(date, calendar).find(
+            (season) => !choice.mutedPacks.includes(packKey(season, date, calendar))
+        ) ?? null
+    );
 }
 
 let lunar: Intl.DateTimeFormat | null | undefined;
@@ -353,25 +363,29 @@ function lunarDate(date: Date): { month: number; day: number } | null {
     return Number.isNaN(month) ? null : { month, day };
 }
 
-/** The season in force on a date, in that date's local calendar, or null. A
- *  season switched off on the calendar never is. */
+/** Every season in force on a date, in that date's local calendar, the leading
+ *  one first. A season switched off on the calendar never is. */
+export function seasonsOn(
+    date: Date,
+    calendar: SeasonCalendar = DEFAULT_SEASON_CALENDAR
+): Season[] {
+    const month = date.getMonth() + 1;
+    const day = date.getDate();
+    return SEASON_PRIORITY.filter((season) => {
+        const rule = calendar[season];
+        if (!rule.enabled) return false;
+        if (SEASON_KINDS[season] === "solar") return inWindow(month, day, rule.window);
+        const lunarDay = lunarDate(date);
+        return !!lunarDay && inWindow(lunarDay.month, lunarDay.day, rule.window);
+    });
+}
+
+/** The leading season on a date, or null when none is in force. */
 export function seasonOn(
     date: Date,
     calendar: SeasonCalendar = DEFAULT_SEASON_CALENDAR
 ): Season | null {
-    const month = date.getMonth() + 1;
-    const day = date.getDate();
-    for (const season of SEASON_PRIORITY) {
-        const rule = calendar[season];
-        if (!rule.enabled) continue;
-        if (SEASON_KINDS[season] === "solar") {
-            if (inWindow(month, day, rule.window)) return season;
-            continue;
-        }
-        const lunarDay = lunarDate(date);
-        if (lunarDay && inWindow(lunarDay.month, lunarDay.day, rule.window)) return season;
-    }
-    return null;
+    return seasonsOn(date, calendar)[0] ?? null;
 }
 
 /** The next season to begin after `date`, and the day it does - within a year. */
@@ -409,18 +423,18 @@ export function seasonLastDay(
     return day;
 }
 
-/** The last day of the sound pack playing on `date` - winter's runs through New
- *  Year - or null when none is. */
+/** The last day of the run of a season's sound pack that is on at `date`, or
+ *  null when that season is not. */
 export function packLastDay(
     date: Date,
-    calendar: SeasonCalendar = DEFAULT_SEASON_CALENDAR
+    calendar: SeasonCalendar = DEFAULT_SEASON_CALENDAR,
+    season: Season | null = seasonOn(date, calendar)
 ): Date | null {
-    const pack = packOn(date, calendar);
-    if (!pack) return null;
+    if (!season || !seasonsOn(date, calendar).includes(season)) return null;
     const day = new Date(date.getFullYear(), date.getMonth(), date.getDate());
     for (let step = 0; step < LONGEST_RUN_DAYS; step += 1) {
         const next = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
-        if (packOn(next, calendar) !== pack) return day;
+        if (!seasonsOn(next, calendar).includes(season)) return day;
         day.setDate(day.getDate() + 1);
     }
     return day;
