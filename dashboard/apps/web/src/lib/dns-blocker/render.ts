@@ -10,6 +10,7 @@
  * break the file whatever characters it holds.
  */
 
+import { networkKeys } from "./devices";
 import { engineRule } from "./rules";
 import { DOT_PORT, type EngineTls } from "./dot";
 import { QUERY_LOG_DIR } from "./query-log";
@@ -171,6 +172,7 @@ export function blockyConfig(
     // A device in a group blocks that group's categories (of the ones that
     // have a list) and the operator's own names, which hold the check name.
     // A device named by two groups takes the first.
+    const networkRules: [readonly string[], string[]][] = [];
     settings.clientGroups.forEach((group, index) => {
         const own = new Set((group.schedules ?? []).flatMap((item) => item.lists));
         const open = neverBlocking(group.schedules ?? []);
@@ -194,7 +196,12 @@ export function blockyConfig(
         for (const item of group.schedules ?? [])
             hours.push({ ...item, lists: item.lists.map(copy) });
         for (const client of group.clients) clientGroupsBlock[client] ??= blocks;
+        if (group.networks) networkRules.push([group.networks, blocks]);
     });
+    // After every device entry, so a range typed into a device group is kept.
+    for (const [networks, blocks] of networkRules)
+        for (const network of networks)
+            for (const key of networkKeys(network, settings)) clientGroupsBlock[key] ??= blocks;
     // The engine checks a name against the allow lists of every group a client
     // blocks with before any deny list, so one copy, in the group that always
     // has a deny list, covers them all.

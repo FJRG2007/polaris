@@ -2,11 +2,13 @@
 
 /** A phone joining by code: a nickname, then the game. */
 
-import Link from "next/link";
 import { useArcadeT } from "../i18n";
 import { call, type Failure } from "./api";
 import { Button, Input } from "@polaris/ui";
-import { LogOut } from "lucide-react";
+import { Gamepad2, LogOut } from "lucide-react";
+import { GameStage } from "../kit/stage";
+import { KitStyles } from "../kit/styles";
+import { ACCENTS } from "../kit/palette";
 import { RemoteMatch } from "./remote-match";
 import { useGameInput } from "./use-game-input";
 import { hostUi } from "@polaris/app-host/client";
@@ -14,6 +16,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { codeSchema, nicknameSchema } from "../../lib/party/schema";
 
 const seatKey = (code: string) => `polaris.arcade.seat.${code}`;
+
+/** Off to sign in, coming back to this game. */
+function signIn(back: string): void {
+    window.location.replace(`/oauth/login?redirect=${encodeURIComponent(back)}`);
+}
 
 export function JoinScreen({ code: given }: { code: string }) {
     const t = useArcadeT();
@@ -33,12 +40,20 @@ export function JoinScreen({ code: given }: { code: string }) {
     const back = `/play/${code.success ? code.data : ""}`;
     const ready = code.success && nickname.success && !busy;
 
-    // A reloaded page takes its seat back
+    // A reloaded page takes its seat back; a match that needs an account goes
+    // straight to signing in, before anything is typed
     useEffect(() => {
         const parsed = codeSchema.safeParse(given);
         if (!parsed.success) return;
         const token = sessionStorage.getItem(seatKey(parsed.data));
-        if (token) setSeat({ code: parsed.data, token });
+        if (token) return setSeat({ code: parsed.data, token });
+        let live = true;
+        void call<{ signIn: boolean }>(`party/${parsed.data}/join`, "GET").then((answer) => {
+            if (live && answer.ok && answer.data.signIn) signIn(`/play/${parsed.data}`);
+        });
+        return () => {
+            live = false;
+        };
     }, [given]);
 
     const forget = useCallback(() => {
@@ -58,6 +73,7 @@ export function JoinScreen({ code: given }: { code: string }) {
             name: nickname.data
         });
         setBusy(false);
+        if (!answer.ok && answer.error === "signin") return signIn(back);
         if (!answer.ok) return setError(answer.error);
         sessionStorage.setItem(seatKey(code.data), answer.data.token);
         // A reload looks for the seat under the code in the address
@@ -90,29 +106,37 @@ export function JoinScreen({ code: given }: { code: string }) {
     };
 
     return (
-        <main ref={root} className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col gap-4 p-4">
+        <main ref={root} className="kit-root mx-auto flex min-h-dvh w-full max-w-3xl flex-col gap-4 p-4">
             {confirmNode}
+            <KitStyles />
             {seat ? (
-                <>
-                    {!ended && (
-                        <Button
-                            variant="ghost"
-                            className="self-start"
-                            data-back
-                            disabled={busy}
-                            onClick={() => void leave()}
-                        >
-                            <LogOut className="h-4 w-4" aria-hidden />
-                            {t("party.leave")}
-                        </Button>
-                    )}
+                <GameStage
+                    title={t("party.matchTitle", { code: seat.code })}
+                    accent={ACCENTS.quiz}
+                    mood="lobby"
+                    exit={
+                        !ended && (
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                data-back
+                                disabled={busy}
+                                onClick={() => void leave()}
+                            >
+                                <LogOut className="h-4 w-4" aria-hidden />
+                                {t("party.leave")}
+                            </Button>
+                        )
+                    }
+                >
                     <p role="alert" className="text-center text-sm text-danger">
                         {error && t(`party.errors.${error}`)}
                     </p>
                     <RemoteMatch code={seat.code} token={seat.token} onClosed={forget} />
-                </>
+                </GameStage>
             ) : (
-                <form onSubmit={join} className="mx-auto mt-12 flex w-full max-w-sm flex-col gap-4">
+                <form onSubmit={join} className="kit-rise m-auto flex w-full max-w-sm flex-col gap-4">
+                    <Gamepad2 className="kit-bob mx-auto h-16 w-16 text-primary" aria-hidden />
                     <h1 className="text-center text-2xl font-semibold">{t("party.joinTitle")}</h1>
                     <label className="flex flex-col gap-1 text-sm">
                         {t("party.joinCode")}
@@ -140,13 +164,6 @@ export function JoinScreen({ code: given }: { code: string }) {
                     <p role="alert" className="text-sm text-danger">
                         {error && t(`party.errors.${error}`)}
                     </p>
-                    {error === "signin" && (
-                        <Button asChild variant="outline">
-                            <Link href={`/oauth/login?redirect=${encodeURIComponent(back)}`}>
-                                {t("party.signIn")}
-                            </Link>
-                        </Button>
-                    )}
                     <Button type="submit" size="lg" disabled={!ready}>
                         {t("party.join")}
                     </Button>

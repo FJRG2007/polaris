@@ -12,6 +12,8 @@
  */
 
 import * as actions from "../actions";
+import * as automationActions from "../automations/actions";
+import { DEVICE_LOOKUP_MAX } from "../../lib/automation-device-filters";
 import { useEffect, useMemo, useState } from "react";
 import { Lightbulb, Pencil, Plus, SlidersHorizontal } from "lucide-react";
 import {
@@ -29,7 +31,6 @@ import { LightControls } from "./light-controls";
 import { hostUi } from "@polaris/app-host/client";
 import { LightGroupDialog, lightGroupDepartures } from "./light-group-dialog";
 import {
-    isLight,
     readGroup,
     type GroupAction,
     type LightGroupView
@@ -40,14 +41,18 @@ const { runAction } = hostUi.runAction;
 
 export function LightGroups({
     placeId,
-    devices,
+    devices: held,
+    hasLights,
     canControl,
     canManage,
     onDevices,
     setError
 }: {
     placeId: string;
+    /** The devices the screen holds; members it does not are read by id. */
     devices: readonly DeviceView[];
+    /** Whether the place has any light to group. */
+    hasLights: boolean;
     canControl: boolean;
     canManage: boolean;
     /** Apply a change to every copy of a device the screen holds. */
@@ -59,11 +64,36 @@ export function LightGroups({
     const [editing, setEditing] = useState<LightGroupView | "new" | null>(null);
     const [opened, setOpened] = useState<string | null>(null);
     const [busy, setBusy] = useState<string | null>(null);
-    const lights = useMemo(
-        () => devices.filter((device) => isLight(device) && !device.gone),
-        [devices]
+    const [fetched, setFetched] = useState<readonly DeviceView[]>([]);
+    const byId = useMemo(
+        () => new Map([...fetched, ...held].map((device) => [device.id, device])),
+        [fetched, held]
     );
-    const byId = useMemo(() => new Map(devices.map((device) => [device.id, device])), [devices]);
+    const unread = (groups ?? [])
+        .flatMap((group) => group.memberIds)
+        .filter((id) => !byId.has(id))
+        .slice(0, DEVICE_LOOKUP_MAX)
+        .join(",");
+    useEffect(() => {
+        if (!unread) return;
+        let current = true;
+        void automationActions.devicesByIdsAction(placeId, unread.split(",")).then(
+            (result) => {
+                if (current && result.devices)
+                    setFetched((before) => [...before, ...result.devices!]);
+            },
+            () => undefined
+        );
+        return () => {
+            current = false;
+        };
+    }, [placeId, unread]);
+
+    /** A change to every copy of a member, the ones read here among them. */
+    const apply = (change: (entry: DeviceView) => DeviceView) => {
+        onDevices(change);
+        setFetched((before) => before.map(change));
+    };
 
     const read = async () => {
         const result = await actions.listLightGroupsAction(placeId);
@@ -86,6 +116,25 @@ export function LightGroups({
         };
     }, [placeId]);
 
+    const openMembers = (groups ?? [])
+        .find((group) => group.id === opened)
+        ?.memberIds.join(",");
+    useEffect(() => {
+        if (!openMembers) return;
+        let current = true;
+        void automationActions
+            .devicesByIdsAction(placeId, openMembers.split(",").slice(0, DEVICE_LOOKUP_MAX))
+            .then(
+                (result) => {
+                    if (current && result.devices) setFetched(result.devices);
+                },
+                () => undefined
+            );
+        return () => {
+            current = false;
+        };
+    }, [placeId, openMembers]);
+
     const run = async (group: LightGroupView, action: GroupAction, command?: DeviceCommand) => {
         setBusy(group.id);
         setError("");
@@ -95,7 +144,7 @@ export function LightGroups({
         const power = action === "turn-on" || action === "turn-off";
         if (power) {
             const state = action === "turn-on" ? "on" : "off";
-            onDevices((entry) =>
+            apply((entry) =>
                 before.has(entry.id) && entry.online && entry.controllable
                     ? { ...entry, state }
                     : entry
@@ -108,12 +157,12 @@ export function LightGroups({
         setBusy(null);
         const revert = (entry: DeviceView) => (power ? (before.get(entry.id) ?? entry) : entry);
         if (!result || result.error || !result.devices) {
-            onDevices(revert);
+            apply(revert);
             if (result?.error) setError(result.error);
             return;
         }
         const done = new Map(result.devices.map((device) => [device.id, device]));
-        onDevices((entry) => done.get(entry.id) ?? revert(entry));
+        apply((entry) => done.get(entry.id) ?? revert(entry));
         if (result.notDone && result.notDone.length > 0)
             setError(t("lightGroups.notDone", { names: result.notDone.join(", ") }));
     };
@@ -121,7 +170,7 @@ export function LightGroups({
     const leaving = lightGroupDepartures.useLeaving();
     if (groups === null) return null;
     const shownGroups = groups.filter((group) => !leaving.has(group.id));
-    if (shownGroups.length === 0 && !(canManage && lights.length > 0)) return null;
+    if (shownGroups.length === 0 && !(canManage && hasLights)) return null;
     const open = groups.find((group) => group.id === opened) ?? null;
     return (
         <section aria-label={t("lightGroups.title")} className="flex min-w-0 flex-col gap-2">
@@ -129,7 +178,7 @@ export function LightGroups({
                 <h2 className="min-w-0 flex-[1_1_8rem] truncate text-sm font-medium">
                     {t("lightGroups.title")}
                 </h2>
-                {canManage && lights.length > 0 && (
+                {canManage && hasLights && (
                     <Button size="sm" variant="outline" onClick={() => setEditing("new")}>
                         <Plus className="size-4 shrink-0" />
                         {t("lightGroups.new")}
@@ -233,7 +282,6 @@ export function LightGroups({
             <LightGroupDialog
                 target={editing}
                 placeId={placeId}
-                lights={lights}
                 onClose={() => setEditing(null)}
                 onChanged={() => {
                     setEditing(null);

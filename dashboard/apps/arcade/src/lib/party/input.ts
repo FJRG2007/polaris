@@ -21,7 +21,18 @@ export const DEFAULT_MAPPING: InputMapping = {
         ArrowDown: "down",
         ArrowLeft: "left",
         ArrowRight: "right",
-        Escape: "back"
+        w: "up",
+        s: "down",
+        a: "left",
+        d: "right",
+        W: "up",
+        S: "down",
+        A: "left",
+        D: "right",
+        Escape: "back",
+        // What some television remotes send for their Back button
+        GoBack: "back",
+        BrowserBack: "back"
     }
 };
 

@@ -8,10 +8,12 @@
 import { useArcadeT } from "../i18n";
 import { useState } from "react";
 import { SeaView } from "./sea-view";
-import { Button } from "@polaris/ui";
+import { Button, SegmentedControl } from "@polaris/ui";
 import { GridView } from "./grid-view";
+import { Avatar } from "../kit/player-header";
 import { QuizView } from "./quiz-view";
-import { UserMinus, Users } from "lucide-react";
+import { Bot, UserMinus, Users } from "lucide-react";
+import type { Level } from "../../lib/party/ai";
 import { hostUi } from "@polaris/app-host/client";
 import type { Action } from "../../lib/party/schema";
 import type { MatchView } from "../../lib/party/engine";
@@ -35,7 +37,7 @@ function Invite({ code }: { code: string }) {
     const link = `${appUrl}/play/${code}`;
     return (
         <div className="flex min-w-0 flex-col items-center gap-3 text-center">
-            <p className="text-5xl font-bold tracking-widest">{code}</p>
+            <p className="kit-pop text-6xl font-black tracking-widest sm:text-7xl">{code}</p>
             {QRCodeSVG && (
                 <div className="rounded-md bg-white p-3">
                     <QRCodeSVG value={link} size={200} />
@@ -57,8 +59,9 @@ function Roster({ view, send }: MatchProps) {
             {view.players.map((player) => (
                 <li
                     key={player.id}
-                    className="flex min-w-0 max-w-full items-center gap-1 rounded-md border border-border bg-muted px-3 py-1"
+                    className="kit-pop flex min-w-0 max-w-full items-center gap-2 rounded-full border border-border bg-muted py-1 pl-1 pr-3"
                 >
+                    <Avatar name={player.name} className="h-8 w-8 text-sm" />
                     <span className="truncate" title={player.name}>
                         {player.name}
                     </span>
@@ -84,7 +87,7 @@ function Seats({ view, send }: MatchProps) {
     const t = useArcadeT();
     const [open, setOpen] = useState(false);
     return (
-        <div className="mt-4 flex min-w-0 flex-col items-center gap-3">
+        <div className="flex min-w-0 shrink-0 flex-col items-center gap-3">
             <Button
                 variant="ghost"
                 size="sm"
@@ -99,19 +102,55 @@ function Seats({ view, send }: MatchProps) {
     );
 }
 
+/** The host fills the second seat of a board game with the computer. */
+function AddComputer({ send }: Pick<MatchProps, "send">) {
+    const t = useArcadeT();
+    const [level, setLevel] = useState<Level>("easy");
+    const [busy, setBusy] = useState(false);
+    return (
+        <div className="flex min-w-0 flex-wrap items-center justify-center gap-2">
+            <SegmentedControl
+                value={level}
+                onValueChange={(value) => setLevel(value as Level)}
+                options={[
+                    { value: "easy", label: t("party.easy") },
+                    { value: "hard", label: t("party.hard") }
+                ]}
+            />
+            <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() => {
+                    setBusy(true);
+                    void Promise.resolve(
+                        send({ type: "computer", level, name: t("party.computer") })
+                    ).finally(() => setBusy(false));
+                }}
+            >
+                <Bot className="h-4 w-4" aria-hidden />
+                {t("party.addComputer")}
+            </Button>
+        </div>
+    );
+}
+
 function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
     const t = useArcadeT();
     const PartyInviteButton = hostUi.partyInvite?.PartyInviteButton;
     const { host } = view.you;
     return (
-        <div className="flex min-w-0 flex-col items-center gap-6">
+        <div className="m-auto flex min-w-0 flex-col items-center gap-6">
             {code && host && <Invite code={code} />}
             {code && host && !onTv && PartyInviteButton && <PartyInviteButton code={code} />}
-            <p className="text-sm text-muted-foreground" aria-live="polite">
+            <p className="kit-bob text-lg text-muted-foreground" aria-live="polite">
                 {!host && view.kind === "quiz" ? t("party.waitingHost") : t("party.waitingPlayers")}
             </p>
             <p className="font-medium">{t("party.players", { count: view.playerCount })}</p>
             <Roster view={view} send={send} />
+            {host &&
+                view.kind !== "quiz" &&
+                view.playerCount < 2 &&
+                !view.players.some((player) => player.computer) && <AddComputer send={send} />}
             {host && view.kind === "quiz" && (
                 <Button
                     size="lg"

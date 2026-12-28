@@ -289,6 +289,8 @@ La guía completa (qué incluye cada app, requisitos, uso y desarrollo) está en
   </tr>
 </table>
 
+Sin tienda de apps: [instala las apps de Android y iPhone](features/mobile-install.md).
+
 ## Si ya pagas por estas
 
 Lo que Polaris sustituye, en tu propio hardware y con una sola cuenta:

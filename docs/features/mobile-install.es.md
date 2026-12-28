@@ -1,0 +1,62 @@
+# Instalar las apps móviles
+
+Polaris para Android y iPhone se instala sin tienda de apps. Las dos piden la dirección con la que abres Polaris.
+
+## Android
+
+### APK desde GitHub
+
+1. En el teléfono, abre la release `android-v*` más reciente en [GitHub Releases](https://github.com/FJRG2007/polaris/releases?q=android-v&expanded=true) y descarga `polaris-android.apk`. Cuenta > Descargas en tu Polaris ofrece el mismo archivo.
+2. Ábrelo. Android pide una vez permitir **Instalar apps desconocidas** al navegador o gestor de archivos que usaste.
+3. Escribe la dirección de tu Polaris.
+
+Actualizaciones: la app busca releases nuevas, las descarga y las comprueba contra el `SHA256SUMS` de la release. Permite que Polaris instale apps cuando lo pida y, en Android 12 o posterior, las instala al salir de la app. En versiones anteriores pide un toque. Sin ese permiso, ofrece la descarga.
+
+Límites: Play Protect puede avisar en la primera instalación.
+
+### Obtainium
+
+[Obtainium](https://github.com/ImranR98/Obtainium) instala apps directamente desde sus releases de GitHub.
+
+1. Añade la app con la dirección `https://github.com/FJRG2007/polaris`.
+2. Este repositorio publica varios productos, así que filtra los títulos de release por `Polaris for Android`.
+
+Obtainium sigue archivos de releases de GitHub en general; estos pasos no se han probado con Polaris. El APK ya se actualiza solo, así que no hacen falta los dos.
+
+## iPhone
+
+La app de iPhone es un archivo sin firmar, `polaris-ios.ipa`, en las releases `ios-v*` de [GitHub Releases](https://github.com/FJRG2007/polaris/releases?q=ios-v&expanded=true). iOS solo ejecuta apps firmadas, así que una herramienta la firma con tu Apple ID al instalarla. Para actualizar, descarga el archivo nuevo e instálalo igual.
+
+### SideStore (recomendado)
+
+[SideStore](https://sidestore.io) firma con un Apple ID gratuito.
+
+- La primera configuración necesita un ordenador.
+- Después renueva la firma de 7 días desde el propio teléfono, por Wi-Fi. Necesita el archivo de emparejamiento creado al configurarlo y su app VPN de bucle local activa.
+
+### AltStore
+
+[AltStore](https://altstore.io) (clásico) firma con un Apple ID gratuito.
+
+- AltServer tiene que estar en marcha en un ordenador de la misma red para renovar la app cada 7 días.
+
+### Límites con un Apple ID gratuito
+
+Valen para los dos:
+
+- La firma caduca a los 7 días si no se renueva.
+- Como máximo 3 apps instaladas así activas a la vez.
+- Como máximo 10 identificadores de app cada 7 días.
+- Sin notificaciones push: las llamadas solo suenan con Polaris abierto.
+- Sin Network Extension: la VPN de Polaris no funciona en el iPhone.
+
+### Apple Developer Program de pago
+
+Con la suscripción (99 USD al año) firmas tú el archivo, directamente o con SideStore o AltStore usando esa cuenta. La firma dura un año, los permisos de push y VPN están disponibles y no hay revisión de App Store.
+
+- Para que las llamadas suenen con la app cerrada hace falta además una clave push de Apple en **Administración > Integraciones > Apple push**. El push en una copia re-firmada de este archivo no se ha probado.
+- La app publicada todavía no tiene túnel VPN propio. **Conectar** pasa la configuración a la app de WireGuard.
+
+### Tiendas alternativas (UE)
+
+iOS 17.4 y posteriores permiten otras tiendas de apps en la UE. Polaris no está en ninguna.
