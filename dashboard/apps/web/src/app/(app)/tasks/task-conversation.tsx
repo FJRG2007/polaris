@@ -165,9 +165,10 @@ export function ActivityStream({
     const [busy, setBusy] = useState(false);
     const [filter, setFilter] = useState<ConversationFilter>("all");
     const [replyTo, setReplyTo] = useState<string | null>(null);
+    const removal = useOptimisticRemove(comments, (comment) => comment.id);
     const stream = useMemo(
-        () => mergeConversation(comments, activity, filter),
-        [comments, activity, filter]
+        () => mergeConversation(removal.items, activity, filter),
+        [removal.items, activity, filter]
     );
 
     // The newest line is the one worth reading, and it is at the bottom - so this
@@ -228,7 +229,7 @@ export function ActivityStream({
         onChanged();
     };
 
-    const repliesOf = (id: string) => comments.filter((comment) => comment.parentId === id);
+    const repliesOf = (id: string) => removal.items.filter((comment) => comment.parentId === id);
 
     const bubble = (comment: CommentView, nested: boolean) => (
         <div key={comment.id} className={cn("flex gap-2", nested && "ms-8")}>
@@ -349,11 +350,10 @@ export function ActivityStream({
                         <button
                             type="button"
                             onClick={async () => {
-                                await runAction(
-                                    () => actions.deleteCommentAction(taskId, comment.id),
-                                    onError
-                                );
-                                onChanged();
+                                void removal.remove(comment.id, () => actions.deleteCommentAction(taskId, comment.id), {
+                                onRefused: onError,
+                                onRemoved: () => onChanged()
+                            });
                             }}
                             className="tap-target hover:text-danger"
                         >

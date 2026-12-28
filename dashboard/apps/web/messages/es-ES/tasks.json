@@ -875,5 +875,8 @@
         "comments": "Comentarios",
         "panes": "Secciones",
         "close": "Volver a la lista"
+    },
+    "list": {
+        "statusNotDeleted": "No se pudo eliminar la columna"
     }
 }

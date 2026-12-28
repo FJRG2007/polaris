@@ -29,7 +29,8 @@ import {
     DialogTitle,
     Input,
     isDirty,
-    useResetOnOpen
+    useResetOnOpen,
+    useOptimisticRemove
 } from "@polaris/ui";
 
 export function FolderDialog({
@@ -84,6 +85,8 @@ export function FolderDialog({
         await onChanged();
     }
 
+    const removal = useOptimisticRemove(folders, (folder) => folder.id);
+
     async function remove(folder: VaultFolder): Promise<void> {
         const confirmed = await confirm({
             title: t("sends.deleteTitle", { name: folder.name || t("sends.untitled") }),
@@ -92,15 +95,11 @@ export function FolderDialog({
             danger: true
         });
         if (!confirmed) return;
-        setPending(true);
         setError(null);
-        const result = await deleteFolderAction(folder.id);
-        setPending(false);
-        if (result.error) {
-            setError(result.error);
-            return;
-        }
-        await onChanged();
+        await removal.remove(folder.id, () => deleteFolderAction(folder.id), {
+            onRefused: setError,
+            onRemoved: () => void onChanged()
+        });
     }
 
     return (
@@ -136,13 +135,13 @@ export function FolderDialog({
                             </Button>
                         </form>
 
-                        {folders.length === 0 ? (
+                        {removal.items.length === 0 ? (
                             <p className="py-4 text-center text-sm text-muted-foreground">
                                 {t("folders.none")}
                             </p>
                         ) : (
                             <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
-                                {folders.map((folder) => (
+                                {removal.items.map((folder) => (
                                     <li key={folder.id} className="flex items-center gap-2 p-2">
                                         {editingId === folder.id ? (
                                             <>

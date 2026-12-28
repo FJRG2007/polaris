@@ -105,7 +105,8 @@
         "resolvedIn": "Resolved after {release}",
         "latestTab": "Latest event",
         "eventsTab": "{count, plural, one {One event} other {# events}}",
-        "users": "Users affected"
+        "users": "Users affected",
+        "deleteFailed": "The issue could not be deleted"
     },
     "errors": {
         "readProjects": "Those projects could not be read",

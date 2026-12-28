@@ -9,6 +9,7 @@
  * `is:unresolved`) leaves the list the same way, and returns on a refusal.
  */
 
+import { issueDepartures } from "./issue-departures";
 import Link from "next/link";
 import * as actions from "./actions";
 import * as polls from "./telemetry-polls";
@@ -118,7 +119,8 @@ export function IssueStream({
         (page) => setEditable((known) => new Set([...known, ...page.editable])),
         "telemetry.issues"
     );
-    const rows = list.items;
+    const leaving = issueDepartures.useLeaving();
+    const rows = list.items?.filter((row) => !leaving.has(row.id)) ?? null;
     const wantedStatus = useMemo(() => parseIssueQuery(query).status, [query]);
 
     useEffect(() => setSelected(new Set()), [query, sort, projectId]);

@@ -58,7 +58,9 @@ import {
     Select,
     ShortcutHint,
     shellScroller,
-    shortcutPressed
+    shortcutPressed,
+    removingRow,
+    cn
 } from "@polaris/ui";
 import {
     decryptFolders,
@@ -420,6 +422,7 @@ export function VaultApp() {
         return id;
     }
 
+    const [removingId, setRemovingId] = useState<string | null>(null);
     async function onDelete(item: VaultItem): Promise<void> {
         const permanent = item.deleted;
         const confirmed = await confirm({
@@ -438,7 +441,10 @@ export function VaultApp() {
         // A refusal here is real - an organization item in a read-only collection
         // is one - and dropping it made the item come back on the next load with
         // nothing said about why.
+        // A stored credential: it stays, dimmed, until the server has taken it.
+        setRemovingId(item.id);
         const result = await deleteItemAction(item.id, !permanent);
+        if (result.error) setRemovingId(null);
         if (result.error) {
             await confirm({
                 title: permanent ? t("app.deleteFailed") : t("app.trashFailed"),
@@ -449,6 +455,7 @@ export function VaultApp() {
         }
         closeItem();
         await load(key);
+        setRemovingId(null);
     }
 
     /**
@@ -1333,7 +1340,7 @@ export function VaultApp() {
                                         // for, and reaching it used to mean
                                         // opening the item and finding the button
                                         // - three actions for the one action.
-                                        <li key={item.id}>
+                                        <li key={item.id} inert={removingId === item.id || undefined} className={cn(removingId === item.id && removingRow)}>
                                             <ContextMenu>
                                                 <ContextMenuTrigger asChild>
                                                     <button

@@ -14,6 +14,7 @@
  * screen showing something that did not happen.
  */
 
+import { statusDepartures } from "./departures";
 import { taskDepartures } from "./departures";
 import * as actions from "./actions";
 import * as core from "@polaris/core";
@@ -221,9 +222,14 @@ export function ListScreen({
     // see `useTagCreation`. Everything below reads the space through `context`,
     // which is the one the server sent with those tags folded in.
     const tagBook = useTagCreation(space.spaceId, space.tags);
+    const goneStatuses = statusDepartures.useLeaving();
     const context = useMemo<SpaceContext>(
-        () => ({ ...space, tags: tagBook.tags }),
-        [space, tagBook.tags]
+        () => ({
+            ...space,
+            tags: tagBook.tags,
+            statuses: space.statuses.filter((status) => !goneStatuses.has(status.id))
+        }),
+        [space, tagBook.tags, goneStatuses]
     );
     // Read at the moment an edit is applied rather than when the menu that applies
     // it was drawn, so a tag created from that menu resolves - see `useLatest`.
@@ -1071,11 +1077,10 @@ export function ListScreen({
             : undefined,
         onDeleteStatus: canManageColumns
             ? async (statusId, fate) => {
-                  const removed = await runAction(
-                      () => actions.deleteStatusAction(context.spaceId, statusId, fate),
-                      setError
+                  const refused = await statusDepartures.leave(statusId, () =>
+                      actions.deleteStatusAction(context.spaceId, statusId, fate)
                   );
-                  if (removed?.error) setError(removed.error);
+                  if (refused !== null) setError(refused || t("list.statusNotDeleted"));
                   refresh();
                   return removed !== null && !removed.error;
               }

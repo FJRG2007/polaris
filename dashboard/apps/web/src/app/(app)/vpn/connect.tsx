@@ -11,6 +11,7 @@
  * view on the map.
  */
 
+import { removingRow, cn } from "@polaris/ui";
 import Link from "next/link";
 import * as ui from "@polaris/ui";
 import { OwnVpns } from "./own-vpns";
@@ -128,8 +129,12 @@ export function ConnectSection({ isAdmin }: { isAdmin: boolean }) {
         return t(`connect.tunnel.${TUNNEL_CODES.has(code) ? (code as TunnelCode) : "failed"}`);
     }
 
+    /** A device holds a way in: its line dims until the server drops it. */
+    const [removingId, setRemovingId] = useState<string | null>(null);
+
     function remove(id: string): void {
         setError(null);
+        setRemovingId(id);
         startTransition(async () => {
             const result = await actions.removeVpnDeviceAction(id);
             if (result.error !== undefined) setError(result.error);
@@ -414,7 +419,11 @@ export function ConnectSection({ isAdmin }: { isAdmin: boolean }) {
                                     return (
                                         <li
                                             key={device.id}
-                                            className="flex min-w-0 flex-nowrap items-center gap-2 text-sm"
+                                            inert={(pending && removingId === device.id) || undefined}
+                                            className={cn(
+                                                "flex min-w-0 flex-nowrap items-center gap-2 text-sm",
+                                                (pending && removingId === device.id) && removingRow
+                                            )}
                                         >
                                             <span className="flex min-w-0 flex-1 flex-col">
                                                 <span
