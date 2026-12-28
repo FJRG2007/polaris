@@ -105,7 +105,15 @@ function AppLimitBlock({
     const name = t(`accessLimits.apps.${app}`);
     const dirty = JSON.stringify(entries) !== JSON.stringify(limit.entries);
 
-    useEffect(() => setEntries(limit.entries), [limit.entries]);
+    // What was saved replaces the draft when a reload brings new entries. Done
+    // while rendering rather than in an effect: an effect also ran right after
+    // the first draw, and a choice made in that moment ("Only chosen") was put
+    // back to what was saved.
+    const [shown, setShown] = useState(limit.entries);
+    if (shown !== limit.entries) {
+        setShown(limit.entries);
+        setEntries(limit.entries);
+    }
 
     async function save() {
         setBusy(true);
