@@ -44,6 +44,7 @@ import type { CameraView } from "../lib/cameras";
 import {
     Camera,
     Loader2,
+    Lock,
     Maximize2,
     Minimize2,
     Pause,
@@ -667,7 +668,15 @@ export function CameraViewer({
                         ))}
                     </div>
 
-                    {waking === "waking" ? (
+                    {camera.liveRefused ? (
+                        <span
+                            role="status"
+                            className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black text-white/70"
+                        >
+                            <Lock className="size-6 shrink-0" />
+                            <span className="text-[0.75rem]">{t("camera.liveRefused")}</span>
+                        </span>
+                    ) : waking === "waking" ? (
                         <span
                             role="status"
                             className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 text-white/70"
