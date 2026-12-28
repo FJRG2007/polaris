@@ -26,7 +26,8 @@ vi.mock("@polaris/db", () => {
         hospitalityOrder: { findUniqueOrThrow: vi.fn(async () => db.order), update: db.closed },
         hospitalityShift: { updateMany: vi.fn(async () => ({ count: 1 })) },
         hospitalityCounter: { upsert: vi.fn(async () => ({ value: 7 })) },
-        hospitalityTable: { updateMany: db.dirty }
+        hospitalityTable: { updateMany: db.dirty },
+        hospitalityShift: { updateMany: vi.fn(async () => ({ count: 1 })) }
     };
     return {
         Prisma: { DbNull: "DbNull", PrismaClientKnownRequestError: class extends Error {} },

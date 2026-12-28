@@ -10,8 +10,8 @@
 import { Badge } from "../../index";
 import { Suspense, use, type ReactNode } from "react";
 import { CliSection } from "./cli-section";
+import { MobileMethods } from "./mobile-methods";
 import { AntivirusHelpLink } from "./antivirus-help";
-import { SystemMark } from "./client-marks";
 import { useTranslations } from "../../i18n";
 import { ExtensionCard } from "./extension-card";
 import { AssistantsCard } from "./assistants-card";
@@ -19,10 +19,6 @@ import { TerminalCard } from "./terminal-card";
 import { Globe, Monitor, Smartphone, Tv } from "lucide-react";
 import { DownloadCard, DownloadRow, DownloadRows } from "../download-card";
 import { DesktopPreview, PhonePreview, TvPreview } from "./download-previews";
-
-/** The phone system with no app yet; a product name, the same in every language. */
-// i18n-ignore system's name
-const IOS = "iOS";
 
 export function DownloadsPage({
     repo,
@@ -135,8 +131,8 @@ export function DownloadsPage({
                 </DownloadCard>
 
                 {/* Second, right after the computer: the phone is where most
-                    people carry Polaris. Android first, the best way to install
-                    it at the top; iOS says plainly it is not out yet. */}
+                    people carry Polaris. Android's files first, then the other
+                    ways in, iPhone among them. */}
                 <DownloadCard
                     id="mobile"
                     tint="rose"
@@ -150,15 +146,7 @@ export function DownloadsPage({
                             {t("downloads.mobile.elsewhere")}
                         </p>
                     )}
-                    <DownloadRows>
-                        <DownloadRow
-                            mark={<SystemMark os={IOS} />}
-                            name={IOS}
-                            action={
-                                <Badge variant="neutral">{t("downloads.mobile.planned")}</Badge>
-                            }
-                        />
-                    </DownloadRows>
+                    <MobileMethods repo={repo} />
                 </DownloadCard>
 
                 {/* Beside the desktop app, since installing on a set goes through
