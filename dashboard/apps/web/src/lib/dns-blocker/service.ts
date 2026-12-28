@@ -27,7 +27,7 @@ import { setEnvVar } from "@/lib/env-var-service";
 import { deployApplication } from "@/lib/deploy-service";
 import { createVolume } from "@/lib/deploy-volume-service";
 import { QUERY_LOG_DIR } from "./query-log";
-import { encodeBlockyConfig, ruleFiles } from "./render";
+import { encodeBlockyConfig, ruleFiles, serviceFiles } from "./render";
 import { edgeHostnameTaken } from "@/lib/app-edge";
 import { wildcardCertificate } from "@/lib/wildcard-cert-service";
 import {
@@ -42,7 +42,12 @@ import {
 import { forgetEngineFiles, pruneEngineCertificates, writeEngineFiles } from "./engine-files";
 import { DNS_CHECK_NAME } from "./settings";
 import { certificateRenewalDecision, clockChangeDecision } from "./clock-change";
-import { resolveServiceNames } from "./services-registry";
+import {
+    fetchRegistry,
+    namesFromRegistry,
+    resolveServiceNames,
+    type ServiceNames
+} from "./services-registry";
 import { installApp, uninstallApp } from "@/lib/apps/install-service";
 import { answerBlocks, probeDns, tcpListening, type DnsProbeAnswer } from "./probe";
 import { patchInstallConfig, readInstallConfig } from "@/lib/apps/install-config";
@@ -50,6 +55,7 @@ import {
     addsRepeatedDevice,
     DNS_BLOCKER_APP,
     DNS_ENGINE_APP,
+    dnsServiceCategoriesInUse,
     dnsSettingsSchema,
     readDnsSettings,
     type DnsSettings
@@ -355,7 +361,7 @@ async function ensureLogVolume(engine: EngineRow): Promise<void> {
  *  Polaris, so a volume that lost it gets it back. Never the reason a save fails:
  *  the next save or pass writes them again. */
 async function syncRules(settings: DnsSettings): Promise<void> {
-    const files = ruleFiles(settings);
+    const files = new Map([...ruleFiles(settings), ...serviceFiles(settings)]);
     const certificate = settings.encryptedDns ? await servableCertificate() : null;
     const keep = new Set<string>();
     if (certificate)
@@ -448,11 +454,11 @@ async function deploy(
 /** The services' names for the settings, or the refusal that says why not. */
 async function serviceNamesOrRefuse(
     settings: DnsSettings,
-    kept: Record<string, string[]>
-): Promise<Record<string, string[]>> {
+    kept: ServiceNames
+): Promise<ServiceNames> {
     const resolved = await resolveServiceNames(settings, kept);
     if ("refusal" in resolved) throw new DnsBlockerRefusal(resolved.refusal);
-    return resolved.names;
+    return resolved;
 }
 
 /** The settings' writes, one after another: an edit reads what the previous
@@ -488,14 +494,24 @@ async function storeSettings(input: unknown, actorId: string): Promise<DnsSettin
     const row = await requireApp();
     // The services' names are this path's to write, never the screen's.
     const parsed = readDnsSettings({
-        ...dnsSettingsSchema.omit({ serviceDomains: true }).parse(input),
-        serviceDomains: {}
+        ...dnsSettingsSchema
+            .omit({ serviceDomains: true, serviceCategoryDomains: true })
+            .parse(input),
+        serviceDomains: {},
+        serviceCategoryDomains: {}
     });
     const stored = readDnsSettings(readInstallConfig(row.config)[CONFIG_KEY]);
     if (addsRepeatedDevice(parsed.devices, stored.devices))
         throw new DnsBlockerRefusal("deviceTaken");
-    const kept = stored.serviceDomains;
-    const settings = { ...parsed, serviceDomains: await serviceNamesOrRefuse(parsed, kept) };
+    const resolved = await serviceNamesOrRefuse(parsed, {
+        names: stored.serviceDomains,
+        categoryNames: stored.serviceCategoryDomains
+    });
+    const settings = {
+        ...parsed,
+        serviceDomains: resolved.names,
+        serviceCategoryDomains: resolved.categoryNames
+    };
     // Refused before anything is stored when it would not fit its one value.
     encodedConfig(settings);
     await patchInstallConfig(row.id, { [CONFIG_KEY]: settings });
@@ -699,4 +715,38 @@ export async function reapplyAfterClockChange(
     );
     await apply(engine, engine.ownerId, address, settings);
     return { applied: true };
+}
+
+/**
+ * Read the registry again for the groups blocked whole, so a service added to
+ * one since the last save is blocked too. Only the groups' files are written:
+ * nothing is deployed again. Run daily (`dns-blocker-services`); nothing at all
+ * when no group is blocked.
+ */
+export async function refreshServiceCategories(
+    fetch: typeof fetchRegistry = fetchRegistry
+): Promise<{ updated: boolean }> {
+    const row = await appRow();
+    if (!row) return { updated: false };
+    const before = readDnsSettings(readInstallConfig(row.config)[CONFIG_KEY]);
+    if (dnsServiceCategoriesInUse(before).length === 0) return { updated: false };
+    const registry = await fetch();
+    if (!registry) return { updated: false };
+    return serialized(async () => {
+        const latest = await appRow();
+        if (!latest) return { updated: false };
+        const settings = readDnsSettings(readInstallConfig(latest.config)[CONFIG_KEY]);
+        const categories = dnsServiceCategoriesInUse(settings);
+        const found = namesFromRegistry(registry, [], categories).categories;
+        const names = { ...settings.serviceCategoryDomains, ...found };
+        const changed =
+            JSON.stringify(names) !== JSON.stringify(settings.serviceCategoryDomains);
+        const next = { ...settings, serviceCategoryDomains: names };
+        if (changed) await patchInstallConfig(latest.id, { [CONFIG_KEY]: next });
+        // Written on every pass: a file that did not change is not written again.
+        const engine = await engineRow();
+        if (engine?.status === "running" && (await engineConfigCurrent(engine, next)))
+            await syncRules(next);
+        return { updated: changed };
+    });
 }

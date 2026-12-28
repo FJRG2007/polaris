@@ -6,8 +6,7 @@
  * a dialog, the way every list screen does.
  */
 
-import { DnsServiceMark } from "@/components/dns-service-mark";
-import { Plus, Trash2, X } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { findListed } from "@/lib/list-entry";
 import { useState, type FormEvent } from "react";
 import {
@@ -27,29 +26,26 @@ import {
     DialogDescription,
     DialogHeader,
     DialogTitle,
-    Input,
-    SearchableSelect,
-    Switch,
-    useResetOnOpen
+    Input
 } from "@polaris/ui";
 import * as dns from "@/lib/dns-blocker/settings";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { RuleField, serviceName, lines, rejected } from "./fields";
+import { GroupDialog } from "./group-dialog";
+import { useListLabel } from "./dns-insights";
 import { useDnsBlocker, useField } from "./dns-blocker-context";
 import { DnsNetworkCard } from "./network-card";
 import { DnsSaveBar } from "./save-bar";
-
-/** Addresses, a range and a name pattern, as typed into a group. */
-const GROUP_CLIENTS_EXAMPLE = "192.168.1.20\n192.168.1.64/26\nkids-*"; // i18n-ignore example values
 
 export function DnsDevicesSection() {
     const t = useTranslations("dnsBlocker");
     const [devices, setDevices] = useField("devices");
     const [clientGroups, setClientGroups] = useField("clientGroups");
-    const { status } = useDnsBlocker();
+    const { status, form } = useDnsBlocker();
+    const listLabel = useListLabel();
     /** The address the device dialog opens with, or null while it is closed. */
     const [naming, setNaming] = useState<string | null>(null);
-    const [grouping, setGrouping] = useState(false);
+    /** The group dialog: the index being changed, "new", or closed. */
+    const [grouping, setGrouping] = useState<number | "new" | null>(null);
     const devicesFull = devices.length >= dns.DNS_LIMITS.devices;
     const groupsFull = clientGroups.length >= dns.DNS_LIMITS.clientGroups;
 
@@ -161,7 +157,7 @@ export function DnsDevicesSection() {
                         size="sm"
                         disabled={groupsFull}
                         title={groupsFull ? t("devices.full") : undefined}
-                        onClick={() => setGrouping(true)}
+                        onClick={() => setGrouping("new")}
                     >
                         <Plus className="size-4" />
                         {t("groups.add")}
@@ -187,16 +183,29 @@ export function DnsDevicesSection() {
                                     {group.clients.join(", ")}
                                 </span>
                                 <span className="truncate text-xs">
-                                    {group.categories.length + group.services.length === 0
-                                        ? t("groups.nothing")
-                                        : [
-                                              ...group.categories.map((category) =>
-                                                  t(`categories.${category}`)
-                                              ),
-                                              ...group.services.map(serviceName)
-                                          ].join(", ")}
+                                    {[
+                                        ...group.categories,
+                                        ...group.services.map(dns.dnsServiceList),
+                                        ...group.serviceCategories.map(dns.dnsServiceCategoryList)
+                                    ]
+                                        .map(listLabel)
+                                        .join(", ") || t("groups.nothing")}
                                 </span>
+                                {group.schedules.length > 0 ? (
+                                    <span className="text-xs text-muted-foreground">
+                                        {t("groups.ownHours", { count: group.schedules.length })}
+                                    </span>
+                                ) : null}
                             </div>
+                            <Button
+                                size="sm"
+                                variant="ghost"
+                                aria-label={t("groups.edit", { name: group.name })}
+                                title={t("groups.edit", { name: group.name })}
+                                onClick={() => setGrouping(index)}
+                            >
+                                <Pencil />
+                            </Button>
                             <Button
                                 size="sm"
                                 variant="ghost"
@@ -221,9 +230,18 @@ export function DnsDevicesSection() {
                 onAdd={(device) => setDevices((current) => [...current, device])}
             />
             <GroupDialog
-                open={grouping}
-                onClose={() => setGrouping(false)}
-                onAdd={(group) => setClientGroups((current) => [...current, group])}
+                open={grouping !== null}
+                group={typeof grouping === "number" ? (clientGroups[grouping] ?? null) : null}
+                sources={form.sources}
+                customLists={form.customLists}
+                onClose={() => setGrouping(null)}
+                onSave={(group) =>
+                    setClientGroups((current) =>
+                        typeof grouping === "number"
+                            ? current.map((item, at) => (at === grouping ? group : item))
+                            : [...current, group]
+                    )
+                }
             />
             <DnsSaveBar />
         </div>
@@ -315,142 +333,6 @@ function DeviceDialog({
                         </Button>
                         <Button type="submit" disabled={!newDevice.success || listed !== null}>
                             {t("devices.add")}
-                        </Button>
-                    </div>
-                </form>
-            </DialogContent>
-        </Dialog>
-    );
-}
-
-/** A new device group: its name, its devices, and what it blocks. */
-function GroupDialog({
-    open,
-    onClose,
-    onAdd
-}: {
-    open: boolean;
-    onClose: () => void;
-    onAdd: (group: dns.DnsClientGroup) => void;
-}) {
-    const t = useTranslations("dnsBlocker");
-    const [groupName, setGroupName] = useState("");
-    const [groupClients, setGroupClients] = useState("");
-    const [groupCategories, setGroupCategories] = useState<dns.DnsCategory[]>([]);
-    const [groupServices, setGroupServices] = useState<string[]>([]);
-    useResetOnOpen(open, () => {
-        setGroupName("");
-        setGroupClients("");
-        setGroupCategories([]);
-        setGroupServices([]);
-    });
-    const badGroupClients = rejected(groupClients, dns.normalizeDnsClient);
-    const newGroup = dns.dnsClientGroupSchema.safeParse({
-        name: groupName,
-        clients: lines(groupClients),
-        categories: groupCategories,
-        services: groupServices
-    });
-
-    const submit = (event: FormEvent) => {
-        event.preventDefault();
-        if (!newGroup.success) return;
-        onAdd(newGroup.data);
-        setGroupName("");
-        setGroupClients("");
-        setGroupCategories([]);
-        setGroupServices([]);
-        onClose();
-    };
-
-    return (
-        <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-            <DialogContent className="max-w-lg">
-                <DialogHeader>
-                    <DialogTitle>{t("groups.addTitle")}</DialogTitle>
-                    <DialogDescription>{t("groups.intro")}</DialogDescription>
-                </DialogHeader>
-                <form className="flex flex-col gap-3" onSubmit={submit}>
-                    <Input
-                        autoFocus
-                        value={groupName}
-                        placeholder={t("groups.namePlaceholder")}
-                        aria-label={t("groups.name")}
-                        onChange={(event) => setGroupName(event.target.value)}
-                    />
-                    <RuleField
-                        label={t("groups.clients")}
-                        value={groupClients}
-                        onChange={setGroupClients}
-                        bad={badGroupClients}
-                        badText={t("validation.invalidClient")}
-                        placeholder={GROUP_CLIENTS_EXAMPLE}
-                    />
-                    <div className="flex flex-wrap gap-x-4 gap-y-2">
-                        {dns.DNS_CATEGORIES.map((category) => (
-                            <label key={category} className="flex items-center gap-2 text-sm">
-                                <Switch
-                                    checked={groupCategories.includes(category)}
-                                    onChange={(on: boolean) =>
-                                        setGroupCategories((current) =>
-                                            on
-                                                ? [...current, category]
-                                                : current.filter((item) => item !== category)
-                                        )
-                                    }
-                                />
-                                <span>{t(`categories.${category}`)}</span>
-                            </label>
-                        ))}
-                    </div>
-                    <div className="flex min-w-0 flex-wrap items-center gap-2">
-                        <SearchableSelect
-                            className="w-full sm:w-64"
-                            value=""
-                            placeholder={t("groups.addService")}
-                            aria-label={t("groups.addService")}
-                            searchPlaceholder={t("services.search")}
-                            emptyText={t("services.none")}
-                            onValueChange={(id) =>
-                                setGroupServices((current) =>
-                                    current.includes(id) ? current : [...current, id]
-                                )
-                            }
-                            options={dns.DNS_SERVICES.filter(
-                                (service) => !groupServices.includes(service.id)
-                            ).map((service) => ({
-                                value: service.id,
-                                label: service.name,
-                                icon: <DnsServiceMark id={service.id} />
-                            }))}
-                        />
-                        {groupServices.map((id) => (
-                            <Button
-                                key={id}
-                                type="button"
-                                size="xs"
-                                variant="secondary"
-                                aria-label={t("groups.removeService", {
-                                    name: serviceName(id)
-                                })}
-                                title={t("groups.removeService", { name: serviceName(id) })}
-                                onClick={() =>
-                                    setGroupServices((current) =>
-                                        current.filter((item) => item !== id)
-                                    )
-                                }
-                            >
-                                {serviceName(id)}
-                                <X />
-                            </Button>
-                        ))}
-                    </div>
-                    <div className="flex flex-wrap justify-end gap-2">
-                        <Button type="button" variant="ghost" onClick={onClose}>
-                            {t("devices.cancel")}
-                        </Button>
-                        <Button type="submit" disabled={!newGroup.success}>
-                            {t("groups.add")}
                         </Button>
                     </div>
                 </form>

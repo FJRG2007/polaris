@@ -183,6 +183,7 @@ export const networkFilter = defineScene({
                 }
             }),
         "GET /api/dns-blocker/history": () => wire(history(ctx)),
+        "GET /api/dns-blocker/services": () => wire({ services: [] }),
         "GET /api/dns-blocker/clients": () => wire({ clients: CLIENTS, logOff: false }),
         "GET /api/dns-blocker/reputation": () => wire({ off: "integrationOff", flagged: [] })
     }),
