@@ -3,11 +3,16 @@
 /** Confetti over the whole screen. Placed by arithmetic, so it renders the same
  *  everywhere, and it never takes a press. */
 
+import { clearWindowControls } from "@polaris/ui";
+
 const COLORS = ["#ef4444", "#facc15", "#22c55e", "#3b82f6", "#f472b6", "#a78bfa"];
 
 export function Confetti({ pieces = 80 }: { pieces?: number }) {
     return (
-        <div aria-hidden className="pointer-events-none fixed inset-0 z-[60] overflow-hidden">
+        <div
+            aria-hidden
+            className={clearWindowControls("pointer-events-none fixed inset-0 z-[60] overflow-hidden")}
+        >
             {Array.from({ length: pieces }, (_, index) => (
                 <span
                     key={index}
