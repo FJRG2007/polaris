@@ -201,7 +201,23 @@ export interface PartyMatchFacts {
     readonly path: string;
 }
 
+export interface TvGames {
+    /** A game by its id, and whether it is a party game played in a match. */
+    readonly find: (gameId: string) => Promise<{ readonly party: boolean } | null>;
+    /** Whether this token is the host's of a running match of this game, opened by this person. */
+    readonly hosts: (
+        gameId: string,
+        code: string,
+        token: string,
+        userId: string
+    ) => Promise<boolean>;
+    /** Ends a match on the word of its host's token. */
+    readonly end: (code: string, token: string) => Promise<void>;
+}
+
 export interface AppExtension {
+    /** Its games as a Polaris TV shows them (lib/tv/show). */
+    readonly tvGames?: TvGames;
     /** The catalog id of the app, the one its install row carries. */
     readonly id: string;
 

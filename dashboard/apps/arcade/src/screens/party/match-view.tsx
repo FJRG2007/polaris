@@ -22,6 +22,8 @@ export interface MatchProps {
     readonly send: (action: Action) => void | Promise<boolean>;
     /** Two people on one device: the board names players instead of saying "you". */
     readonly shared?: boolean;
+    /** On a TV, which has no account: nothing that needs one is offered. */
+    readonly onTv?: boolean;
 }
 
 /** Where to join, for a match other devices can enter. */
@@ -97,14 +99,14 @@ function Seats({ view, send }: MatchProps) {
     );
 }
 
-function Lobby({ view, send, code }: MatchProps & { code?: string }) {
+function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
     const t = useArcadeT();
     const PartyInviteButton = hostUi.partyInvite?.PartyInviteButton;
     const { host } = view.you;
     return (
         <div className="flex min-w-0 flex-col items-center gap-6">
             {code && host && <Invite code={code} />}
-            {code && host && PartyInviteButton && <PartyInviteButton code={code} />}
+            {code && host && !onTv && PartyInviteButton && <PartyInviteButton code={code} />}
             <p className="text-sm text-muted-foreground" aria-live="polite">
                 {!host && view.kind === "quiz" ? t("party.waitingHost") : t("party.waitingPlayers")}
             </p>
@@ -123,8 +125,8 @@ function Lobby({ view, send, code }: MatchProps & { code?: string }) {
     );
 }
 
-export function MatchBoard({ view, send, shared, code }: MatchProps & { code?: string }) {
-    if (view.phase === "lobby") return <Lobby view={view} send={send} code={code} />;
+export function MatchBoard({ view, send, shared, code, onTv }: MatchProps & { code?: string }) {
+    if (view.phase === "lobby") return <Lobby view={view} send={send} code={code} onTv={onTv} />;
     const Game = view.kind === "quiz" ? QuizView : view.kind === "sea" ? SeaView : GridView;
     return (
         <>

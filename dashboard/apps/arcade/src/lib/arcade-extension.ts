@@ -12,6 +12,25 @@ export const arcadeExtension: AppExtension = {
     id: "arcade",
     // The number behind its progress badge, counted when somebody's badges are.
     badgeValues: async (userId) => (await import("./badge-values")).arcadeBadgeValues(userId),
+    // A game put on a Polaris TV: what it is, and the match the TV hosts.
+    tvGames: {
+        async find(gameId) {
+            const { findGame } = await import("../games/registry");
+            const game = findGame(gameId);
+            return game && { party: Boolean(game.party) };
+        },
+        async hosts(gameId, code, token, userId) {
+            const [{ hostsMatch }, { findGame }] = await Promise.all([
+                import("./party/match-store"),
+                import("../games/registry")
+            ]);
+            const kind = findGame(gameId)?.party;
+            return Boolean(kind) && hostsMatch(code, token, userId) === kind;
+        },
+        async end(code, token) {
+            (await import("./party/match-store")).closeMatch(code, token);
+        }
+    },
     // Read by the invite card in a chat, so it says when the match has ended.
     async partyMatch(code, locale) {
         const [{ liveMatch }, { PARTY_GAMES }, { arcadeCatalogs }] = await Promise.all([

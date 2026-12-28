@@ -32,6 +32,12 @@ interface Opened {
     readonly title: string;
     readonly call: { url: string; token: string } | null;
     readonly room: { url: string; token: string; room: string; encrypted: boolean } | null;
+    readonly game?: Sent | null;
+}
+
+interface Sent {
+    readonly id: string;
+    readonly match: { code: string; token: string } | null;
 }
 
 const MEDIA_URL = "/api/tv/show/media";
@@ -133,6 +139,8 @@ export function TvShowView({ words }: { words: Words }) {
                     words={words.meeting}
                     onFail={setFailed}
                 />
+            ) : opened.kind === "game" && opened.game ? (
+                <Game game={opened.game} title={opened.title} player={player} onFail={setFailed} />
             ) : opened.kind === "screen" ? (
                 <Screen call={opened.call} player={player} words={words} onFail={setFailed} />
             ) : opened.media === "image" ? (
@@ -159,6 +167,49 @@ function useKeys(onKey: (key: string) => void): void {
         window.addEventListener("keydown", listen);
         return () => window.removeEventListener("keydown", listen);
     }, []);
+}
+
+/**
+ * A game: the Games app's own TV page in a frame, which takes the whole screen
+ * and the remote's keys. What it may use travels in the fragment, which no
+ * server or log ever sees.
+ */
+export function gameAddress(game: Sent): string {
+    const held = new URLSearchParams({ game: game.id, ...(game.match ?? {}) });
+    return `/play/tv#${held.toString()}`;
+}
+
+function Game({
+    game,
+    title,
+    player,
+    onFail
+}: {
+    game: Sent;
+    title: string;
+    player: PlayerRef;
+    onFail: (failed: boolean) => void;
+}) {
+    const loaded = useRef(false);
+    useEffect(() => {
+        player.current = {
+            report: () => ({ phase: loaded.current ? "playing" : "loading" }),
+            run: () => true
+        };
+    }, [player]);
+    return (
+        <iframe
+            src={gameAddress(game)}
+            title={title}
+            allow="fullscreen; gamepad; autoplay"
+            className="size-full border-0"
+            onLoad={(event) => {
+                loaded.current = true;
+                event.currentTarget.focus();
+            }}
+            onError={() => onFail(true)}
+        />
+    );
 }
 
 function Picture({

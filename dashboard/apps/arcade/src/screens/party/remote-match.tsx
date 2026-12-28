@@ -17,12 +17,14 @@ type Link = "live" | "reconnecting" | "closed";
 export function RemoteMatch({
     code,
     token,
-    onClosed
+    onClosed,
+    onTv
 }: {
     code: string;
     token: string;
     /** The seat is gone: the match ended, or this player was removed. */
     onClosed?: () => void;
+    onTv?: boolean;
 }) {
     const t = useArcadeT();
     const [view, setView] = useState<MatchView | null>(null);
@@ -74,7 +76,7 @@ export function RemoteMatch({
                 {link === "reconnecting" && t("party.reconnecting")}
                 {error && t(`party.errors.${error}`)}
             </div>
-            <MatchBoard view={view} send={send} code={code} />
+            <MatchBoard view={view} send={send} code={code} onTv={onTv} />
         </div>
     );
 }

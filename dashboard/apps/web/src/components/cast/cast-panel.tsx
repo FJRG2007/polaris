@@ -10,6 +10,9 @@
  * (`/api/cast/devices`), starts a session (`/api/cast/sessions`) and sends
  * controls to it; the server reaches the device and hands it what to play
  * (`lib/cast/cast-service`, `lib/tv/show/service`).
+ *
+ * The Games app draws it too, to put a game on a TV (`castPanel` in the host's
+ * pieces).
  */
 
 import type { RoomLayout } from "@/lib/tv/show/room";
@@ -60,10 +63,21 @@ export interface CastSession {
     meetingId?: string | null;
     layout?: RoomLayout | null;
     media?: ShowMedia | null;
+    /** Set while a game is on the TV. */
+    gameId?: string | null;
     step?: number | null;
     pending?: number;
     elapsedMs?: number;
 }
+
+/** What a pick can send: a file, a presentation, or a game of the Games app. */
+export type PanelSource =
+    | ShowableSource
+    | {
+          readonly kind: "game";
+          readonly gameId: string;
+          readonly match?: { readonly code: string; readonly token: string };
+      };
 
 /** A position as it reads on a player: m:ss, or h:mm:ss past the hour. */
 function clock(seconds: number): string {
@@ -94,9 +108,16 @@ export function CastPanel({
     title,
     initial = null,
     resume = true,
-    onPresent
+    onPresent,
+    prepare,
+    onSession
 }: {
-    source: ShowableSource | null;
+    source: PanelSource | null;
+    /** Run once a TV is picked, for what has to exist before it can be sent;
+     *  null (the caller has said why) sends nothing. */
+    prepare?: () => Promise<PanelSource | null>;
+    /** Told what is on the TV, and again as it changes. */
+    onSession?: (session: CastSession | null) => void;
     /** Opens the presenter view, where the caller has room for one. */
     onPresent?: (session: CastSession) => void;
     /** A PDF or a presentation: only a Polaris TV can show one, so nothing else is listed. */
@@ -112,7 +133,12 @@ export function CastPanel({
     const [starting, setStarting] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [choosing, setChoosing] = useState(false);
-    const ownOnly = media === "pdf" || media === "slides";
+    const gameId = source?.kind === "game" ? source.gameId : null;
+    const ownOnly = media === "pdf" || media === "slides" || gameId !== null;
+
+    useEffect(() => {
+        onSession?.(session);
+    }, [session, onSession]);
 
     const scan = useCallback(async (fresh: boolean) => {
         setScanning(true);
@@ -136,7 +162,11 @@ export function CastPanel({
             void send<{ sessions: CastSession[] }>("/api/cast/sessions").then((result) => {
                 if (!live || !result.ok) return;
                 const running = result.data.sessions.find(
-                    (one) => one.state.phase !== "ended" && one.state.phase !== "failed"
+                    (one) =>
+                        one.state.phase !== "ended" &&
+                        one.state.phase !== "failed" &&
+                        // A game's panel is a remote of that game only.
+                        (gameId === null || one.gameId === gameId)
                 );
                 setSession(running ?? null);
             });
@@ -145,7 +175,7 @@ export function CastPanel({
         return () => {
             live = false;
         };
-    }, [playable, resume, scan]);
+    }, [playable, resume, scan, gameId]);
 
     // While there is a cast, ask how it is doing.
     const sessionId = session?.id;
@@ -164,9 +194,11 @@ export function CastPanel({
         if (!source) return;
         setStarting(device.id);
         setError(null);
+        const sent = prepare ? await prepare() : source;
+        if (!sent) return setStarting(null);
         const result = await send<{ session: CastSession }>("/api/cast/sessions", {
             deviceId: device.id,
-            source,
+            source: sent,
             // As long as the server takes.
             title: title.slice(0, 200)
         });

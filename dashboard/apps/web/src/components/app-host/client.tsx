@@ -251,6 +251,28 @@ const CastButton = dynamic(
     { ssr: false }
 );
 
+/** "Play on a TV" of an app's own screen: the TV list and the remote of what is on it. */
+const CastPanel = dynamic(
+    () =>
+        Promise.all([
+            import("@/components/cast/cast-panel"),
+            import("@/components/i18n/client-namespaces")
+        ]).then(([module, i18n]) => {
+            const Panel = module.CastPanel;
+            return function CastPanelWithWords(props: ComponentProps<typeof Panel>) {
+                return (
+                    <i18n.ClientMessages
+                        namespaces={["cast"]}
+                        fallback={<Skeleton className="h-24 w-full" />}
+                    >
+                        <Panel {...props} />
+                    </i18n.ClientMessages>
+                );
+            };
+        }),
+    { ssr: false, loading: () => <Skeleton className="h-24 w-full" /> }
+);
+
 const MediaPlayer = dynamic(
     () => import("@/components/media-player").then((module) => module.MediaPlayer),
     { ssr: false }
@@ -399,6 +421,7 @@ export const clientHost = {
     logos: { IntegrationLogo },
     mediaPlayer: { FramePreview, MediaPlayer },
     castButton: { CastButton },
+    castPanel: { CastPanel },
     notificationSound: { soundGain },
     soundingClient: { anotherClientSounds, thisClientRings },
     offline: {
