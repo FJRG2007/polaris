@@ -39,7 +39,7 @@ import { draftGraph } from "../../lib/automation-convert";
 import { autoOffName, issueText, temperatureOffName } from "../../lib/automation-words";
 import type { DeviceView } from "../../lib/device-kinds";
 import { HomeError } from "../../lib/home-error";
-import { searchOptions } from "../../lib/automation-options";
+import { firstAndNamed, searchOptions } from "../../lib/automation-options";
 import { targetScope } from "../../lib/automation-scope";
 import * as purposes from "../../lib/automation-purposes";
 import {
@@ -148,7 +148,12 @@ export interface EditorContext {
     readonly privacyTargets?: { readonly target: string; readonly label: string }[];
 }
 
-async function editorContext(installedAppId: string, placeId: string): Promise<EditorContext> {
+async function editorContext(
+    installedAppId: string,
+    placeId: string,
+    /** The automation, camera or privacy target the block on screen names. */
+    named: readonly string[] = []
+): Promise<EditorContext> {
     const count = (filter: DeviceFilter, enough = 1) =>
         devices.countDevices(installedAppId, placeId, filter, enough);
     const [has, list, roomList, floorList, labelList, place, cameraList, setList] =
@@ -164,7 +169,7 @@ async function editorContext(installedAppId: string, placeId: string): Promise<E
                 operable: operated > 0,
                 mirrorable: mirrored > 1
             })),
-            automations.listAutomations(installedAppId, placeId),
+            automations.listAutomationNames(installedAppId, placeId, named),
             rooms.listRooms(installedAppId, placeId),
             rooms.listFloors(installedAppId, placeId),
             labels.listLabels(installedAppId, placeId),
@@ -172,15 +177,19 @@ async function editorContext(installedAppId: string, placeId: string): Promise<E
             cameras.listCameras(installedAppId, placeId),
             cameraSets.listCameraSets(installedAppId, placeId)
         ]);
-    const privacyTargets = privacyGroups(cameraList, {
-        places: new Map(place ? [[place.id, place.name]] : []),
-        rooms: new Map(roomList.map((room) => [room.id, room.name])),
-        sets: setList
-    }).map((group) => ({ target: group.target, label: group.label }));
+    const privacyTargets = firstAndNamed(
+        privacyGroups(cameraList, {
+            places: new Map(place ? [[place.id, place.name]] : []),
+            rooms: new Map(roomList.map((room) => [room.id, room.name])),
+            sets: setList
+        }),
+        (group) => group.target,
+        named
+    ).map((group) => ({ target: group.target, label: group.label }));
     return {
         placeId,
         has,
-        siblings: list.map((automation) => ({ id: automation.id, name: automation.name })),
+        siblings: list,
         rooms: roomList,
         floors: floorList,
         labels: labelList,
@@ -192,14 +201,20 @@ async function editorContext(installedAppId: string, placeId: string): Promise<E
 /** What a Places node in the central editor picks from: the place its config
  *  names, or the one being looked at for a node that names none yet. */
 export async function nodeContextAction(
-    placeId: string | null
+    placeId: string | null,
+    /** What the node names, so it is drawn however long the lists are. */
+    named?: unknown
 ): Promise<{ context?: EditorContext; error?: string }> {
     const { user, install } = await requireHome("home.read");
     const given = z.string().uuid().nullable().catch(null).parse(placeId);
     const over = await overLimit(user.id, "view", { place: given ?? (await openPlaceId(install.id)) });
     if (over) return { error: over };
     const result = await guard(async () =>
-        editorContext(install.id, given ?? (await currentPlace(install.id)).current.id)
+        editorContext(
+            install.id,
+            given ?? (await currentPlace(install.id)).current.id,
+            z.array(z.string().max(80)).max(10).catch([]).parse(named)
+        )
     );
     if (result.error) return { error: result.error };
     return { context: result.value };
@@ -622,7 +637,7 @@ export async function countAutomationTargetsAction(
 
 const optionSearchSchema = z.object({
     placeId: uuid,
-    list: z.enum(["room", "camera", "automation", "privacy"]),
+    list: z.enum(["room", "label", "camera", "automation", "privacy"]),
     query,
     cursor: z.string().max(200).nullable()
 });

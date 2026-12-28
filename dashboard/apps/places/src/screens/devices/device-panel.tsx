@@ -394,6 +394,7 @@ export function DevicePanel({
     placeId,
     networks = [],
     devices = [],
+    sharedAccount = false,
     onClose,
     onAct,
     onEdit
@@ -408,6 +409,8 @@ export function DevicePanel({
     networks?: readonly AccountNetwork[];
     /** The other devices, to tell an account's own address from a hub's. */
     devices?: readonly DeviceView[];
+    /** The device's account reaches others too, more than the screen holds. */
+    sharedAccount?: boolean;
     onClose: () => void;
     onAct: (device: DeviceView, action: DeviceAction, command?: DeviceCommand) => Promise<void>;
     onEdit: (device: DeviceView) => void;
@@ -422,7 +425,11 @@ export function DevicePanel({
     const [sharing, setSharing] = useState(false);
     const [error, setError] = useState("");
     const deviceId = device?.id ?? null;
-    const lan = device ? networksFor(device, networks, devices) : null;
+    const reached = device ? networksFor(device, networks, devices) : null;
+    const lan = reached && {
+        ...reached,
+        shared: reached.shared || (sharedAccount && reached.networks.length > 0)
+    };
     const automationPlace = device?.placeId ?? placeId;
     const automation =
         device && canManage && automationPlace

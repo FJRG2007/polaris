@@ -18,7 +18,7 @@ import { X509Certificate } from "node:crypto";
 import { storedPlan } from "./network-service";
 import { readClients } from "./clients/service";
 import { findRouter, listEquipment, routerOf } from "./service";
-import type { FilterReach } from "@/lib/dns-blocker/not-reached";
+import type { FilterNetwork, FilterReach } from "@/lib/dns-blocker/not-reached";
 import { RouterOsError, type RouterOs, type RosRecord } from "./routeros";
 
 export type IpRefusalCode =
@@ -120,8 +120,13 @@ async function lanOf(router: RouterOs, routerId: string): Promise<dns.LanNetwork
         gateway: one.gateway,
         legged: one.polarisReach
     }));
-    if (planned.length > 0) return planned;
-    return dns.lanNetworks([], await optional(router.list("/ip/dhcp-server/network"), []));
+    const served = dns.lanNetworks(
+        [],
+        await optional(router.list("/ip/dhcp-server/network"), [])
+    );
+    // The router's own networks count too: the one it came with is rarely planned.
+    const taken = new Set(planned.map((one) => one.cidr));
+    return [...planned, ...served.filter((one) => !taken.has(one.cidr))];
 }
 
 const NAT_FIELDS = [
@@ -210,6 +215,45 @@ export async function readFilterReach(transport?: Transport): Promise<FilterReac
             .map(({ id, supported }) => ({ id, supported })),
         unread: answered.length < kept.length
     };
+}
+
+/** The networks of every managed router, for the Filter screen's network rules.
+ *  A router that does not answer offers none. */
+export async function readFilterNetworks(transport?: Transport): Promise<FilterNetwork[]> {
+    const kept = (await listEquipment()).filter((one) => one.kind === "routeros");
+    const read = await Promise.all(
+        kept.map(async ({ id: routerId }) => {
+            try {
+                const router = await open(routerId, transport);
+                const [networks, nat, served, supported] = await Promise.all([
+                    lanOf(router, routerId),
+                    router.list("/ip/firewall/nat", NAT_FIELDS, { chain: "dstnat" }),
+                    optional(router.list("/ip/dhcp-server/network"), []),
+                    watchesFilter(router)
+                ]);
+                const target = dns.filterTarget(nat);
+                return networks.map((one) => ({
+                    routerId,
+                    id: one.id,
+                    name: one.name,
+                    cidr: one.cidr,
+                    gateway: one.gateway,
+                    legged: one.legged ?? false,
+                    filtered: target?.ids.has(one.id) ?? false,
+                    handedOut: served.some(
+                        (entry) =>
+                            entry.address === one.cidr &&
+                            entry["dns-server"]?.split(",")[0] === target?.address
+                    ),
+                    supported
+                }));
+            } catch (error) {
+                console.error("polaris: a router's networks could not be read:", error);
+                return [];
+            }
+        })
+    );
+    return read.flat();
 }
 
 export async function saveDnsSettings(input: unknown, transport?: Transport): Promise<void> {
@@ -433,6 +477,8 @@ async function setForceFilter(
     let wanted: dns.FilterForce = { nat: [], filter: [], watch: [] };
     // The filter did not answer: what is written waits, off, for the watch.
     let waiting = false;
+    let chosen: dns.LanNetwork[] = [];
+    let handOut: string | null = null;
     if (input.enabled && !(await watchesFilter(router))) {
         await setForceFilter(router, { ...input, enabled: false }, filter);
         throw new IpRefusal("filterNeedsUpdate");
@@ -447,6 +493,8 @@ async function setForceFilter(
         }
         if (!address) throw new IpRefusal("filterOff");
         wanted = dns.filterRules(networks, address);
+        chosen = networks;
+        handOut = address;
         await answerDevices(router);
     }
     const [nat, rules, watches] = await Promise.all([
@@ -455,6 +503,18 @@ async function setForceFilter(
         router.list("/tool/netwatch")
     ]);
     const watch = dns.planFilter(watches, wanted.watch);
+    const before = dns.filterTarget(nat);
+    const lan = await lanOf(router, input.routerId);
+    const hand = () =>
+        handOutFilter(router, {
+            address: handOut,
+            stale: before?.address ?? null,
+            on: new Set(chosen.map((one) => one.cidr)),
+            was: new Set(lan.filter((one) => before?.ids.has(one.id)).map((one) => one.cidr)),
+            waiting
+        });
+    // Turning off: devices are given their DNS back before the rules go.
+    if (!input.enabled) await hand();
     // A filter that moved: its old rules go first, so no step on the way leaves
     // DNS sent to the old address with a watch on the new one.
     const moved =
@@ -480,6 +540,38 @@ async function setForceFilter(
         await writeFilterRules(router, menu, records, { add, remove: plan.remove });
     }
     if (!input.enabled) await replaceWatch(router, watch);
+    else await hand();
+}
+
+/**
+ * Makes each network's DHCP hand out the filter, or take it back. A change here
+ * reaches a device when it renews its lease, so nothing is cut.
+ */
+async function handOutFilter(
+    router: RouterOs,
+    plan: {
+        address: string | null;
+        stale: string | null;
+        on: ReadonlySet<string>;
+        was: ReadonlySet<string>;
+        waiting: boolean;
+    }
+): Promise<void> {
+    const served = await optional(router.list("/ip/dhcp-server/network"), []);
+    for (const one of served) {
+        const cidr = one.address ?? "";
+        const on = plan.on.has(cidr);
+        if (!one[".id"] || (!on && !plan.was.has(cidr)) || (on && plan.waiting)) continue;
+        const current = one["dns-server"] ?? "";
+        const next = dns.handedOutDns(
+            current,
+            one.gateway ?? "",
+            on ? plan.address : null,
+            plan.stale
+        );
+        if (next !== current)
+            await router.set("/ip/dhcp-server/network", one[".id"], { "dns-server": next });
+    }
 }
 
 /* ------------------------------------------------------- IP Cloud and UPnP */

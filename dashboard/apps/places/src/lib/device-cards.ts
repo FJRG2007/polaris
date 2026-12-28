@@ -133,3 +133,12 @@ export function hasBacklight(device: DeviceView): boolean {
     const modes = device.switchSettings?.indicators ?? [];
     return modes.includes("off") && modes.includes("on");
 }
+
+/** The grid columns a card takes: two where it holds several switches or its
+ *  own controls. */
+export function cardSpan(card: CardEntry): 1 | 2 {
+    if (card.type === "hardware") return 1;
+    const device = card.entries[0]!.device;
+    const multi = card.entries.length > 1 || hasBacklight(device);
+    return multi || hasCardControls(device) ? 2 : 1;
+}

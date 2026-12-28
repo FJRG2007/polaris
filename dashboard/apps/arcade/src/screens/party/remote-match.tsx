@@ -8,6 +8,7 @@ import type { Failure } from "./api";
 import { Button, Skeleton } from "@polaris/ui";
 import { MatchBoard } from "./match-view";
 import { followMatch } from "./match-stream";
+import { useMatchSounds } from "../kit/match-sounds";
 import { useEffect, useState } from "react";
 import type { Action } from "../../lib/party/schema";
 import type { MatchView } from "../../lib/party/engine";
@@ -48,6 +49,8 @@ export function RemoteMatch({
         );
     }, [code, token, onClosed]);
 
+    useMatchSounds(view);
+
     const send = async (action: Action) => {
         setError(null);
         const answer = await call(`party/${code}/act`, "POST", { token, action });
@@ -71,7 +74,7 @@ export function RemoteMatch({
         );
     if (!view) return <Skeleton aria-busy="true" className="mx-auto h-64 w-full max-w-md" />;
     return (
-        <div className="flex w-full min-w-0 flex-col gap-3">
+        <div className="flex w-full min-w-0 flex-1 flex-col gap-2">
             <div role="status" className="text-center text-sm text-muted-foreground">
                 {link === "reconnecting" && t("party.reconnecting")}
                 {error && t(`party.errors.${error}`)}

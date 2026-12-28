@@ -457,3 +457,46 @@ describe("connections", () => {
         expect(reads(transport.sent)).toBe(3);
     });
 });
+
+describe("handing the filter out", () => {
+    const served = (dnsServer?: string) => ({
+        ".id": "*1",
+        address: "192.0.2.0/24",
+        gateway: "192.0.2.1",
+        ...(dnsServer ? { "dns-server": dnsServer } : {})
+    });
+    function router(dnsServer: string | undefined, nat: unknown[] = []) {
+        return fx.replay(
+            fx.on("GET", "/rest/ip/dhcp-server/network", { body: [served(dnsServer)] }),
+            fx.on("GET", "/rest/system/resource", { body: { version: "7.16.2 (stable)" } }),
+            fx.on("GET", "/rest/ip/dns", { body: { "allow-remote-requests": "true" } }),
+            fx.on("GET", "/rest/ip/firewall/nat", { body: nat }),
+            fx.on("GET", "/rest/ip/firewall/filter", { body: [] }),
+            fx.on("GET", "/rest/tool/netwatch", { body: [] }),
+            (request) => (request.method === "GET" ? undefined : { body: {} })
+        );
+    }
+    const handed = (sent: TransportRequest[]) =>
+        sent
+            .filter((one) => isWrite(one) && path(one).startsWith("/ip/dhcp-server/network"))
+            .map((one) => JSON.parse(one.body!)["dns-server"]);
+    const input = { routerId: ROUTER_ID, target: "filter", networkIds: [] };
+
+    it("gives the network the filter first, keeping the router behind it", async () => {
+        const transport = router(undefined);
+        await ip.setForceDns({ ...input, enabled: true }, transport, async () => "192.0.2.9");
+        expect(handed(transport.sent)).toEqual(["192.0.2.9,192.0.2.1"]);
+    });
+
+    it("takes it back when the filter is turned off", async () => {
+        const nat = dns
+            .filterRules(
+                dns.lanNetworks([], [served()]),
+                "192.0.2.9"
+            )
+            .nat.map((rule, at) => ({ ".id": `*${at + 1}`, ...rule }));
+        const transport = router("192.0.2.9,192.0.2.1", nat);
+        await ip.setForceDns({ ...input, enabled: false }, transport, async () => null);
+        expect(handed(transport.sent)).toEqual(["192.0.2.1"]);
+    });
+});

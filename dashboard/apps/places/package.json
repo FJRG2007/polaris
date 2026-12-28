@@ -1192,6 +1192,7 @@
         "@polaris/ssh": "0.1.0",
         "@polaris/storage": "0.1.0",
         "@polaris/ui": "0.1.0",
+        "@tanstack/react-virtual": "3.14.21",
         "lucide-react": "0.469.0",
         "mqtt": "5.16.1",
         "ws": "8.23.0",

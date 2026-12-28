@@ -33,6 +33,8 @@ const single: string[] = [];
 const batches: { deviceId: string; action: string }[][] = [];
 const saved: string[][] = [];
 
+import { pagedDevices } from "../support/paged-devices";
+
 vi.mock("next/navigation", async (original) => ({
     ...(await original<typeof import("next/navigation")>()),
     useRouter: () => ({ push: () => undefined, replace: () => undefined, refresh: () => undefined })
@@ -42,9 +44,11 @@ vi.mock("@polaris-app/places/src/screens/actions", () => ({
     listRoomsAction: async () => ({ rooms: [] }),
     listFavoritesAction: async () => ({ keys: [] }),
     listPlaceHardwareAction: async () => ({ hardware: [] }),
-    listDevicesAction: async () => ({
-        devices: [device("a", "Alpha"), device("b", "Bravo")],
-        accounts: [
+    devicePageAction: async (ask: unknown) =>
+        pagedDevices(
+            ask,
+            [device("a", "Alpha"), device("b", "Bravo")],
+            [
             {
                 id: "account-1",
                 brand: "Tuya",
@@ -58,7 +62,7 @@ vi.mock("@polaris-app/places/src/screens/actions", () => ({
                 deviceCount: 2
             }
         ]
-    }),
+        ),
     listLightGroupsAction: async () => ({ groups: [] }),
     syncDevicesAction: async () => ({}),
     deviceHistoryAction: async () => ({ events: [] }),
