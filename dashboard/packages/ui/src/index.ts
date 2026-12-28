@@ -301,6 +301,7 @@ export {
     useOptimisticRemove,
     type OptimisticRemoval,
     type RemoveOptions
+    , removingRow
 } from "./lib/use-optimistic-remove";
 export { createDepartures, type Departures } from "./lib/departures";
 export { DIALOG_WIPE_MS, useResetOnOpen } from "./lib/use-reset-on-open";
