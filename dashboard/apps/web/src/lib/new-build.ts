@@ -16,6 +16,7 @@
  * of the flaws this deployment has not been updated past yet.
  */
 
+import { noteSkew } from "@/lib/update-skew";
 import { staleBuildKind } from "@/lib/stale-build";
 import { noteServerUpdating } from "@/lib/update-in-progress";
 
@@ -192,6 +193,7 @@ export async function checkForNewBuild(options: { failed?: boolean } = {}): Prom
                 if ((await fetchCurrentBuild()) !== current) return false;
             }
             moved = true;
+            noteSkew();
             for (const listener of listeners) listener();
             return true;
         } finally {

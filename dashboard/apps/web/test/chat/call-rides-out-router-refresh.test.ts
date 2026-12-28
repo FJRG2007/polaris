@@ -25,6 +25,10 @@ vi.mock("@/lib/new-build", () => ({
     fetchCurrentBuild: async (signal?: AbortSignal | null) => (probe ? probe(signal) : version)
 }));
 
+/** Whether the tab is out of sight. */
+let away = false;
+vi.mock("@/lib/idle", () => ({ isIdle: () => away }));
+
 const OWN = "build-own";
 const NEW = "build-new";
 const ROOM = "/chat/c/room-one";
@@ -103,6 +107,7 @@ afterAll(() => {
 });
 
 beforeEach(() => {
+    away = false;
     window.history.replaceState(null, "", ROOM);
     seen.length = 0;
     checkForNewBuild.mockClear();
@@ -161,9 +166,25 @@ describe("a refresh during a call, across an update", () => {
         expect(checkForNewBuild).not.toHaveBeenCalled();
     });
 
-    it("lets a full load happen once nothing holds the page", async () => {
+    it("lets a full load happen out of sight once nothing holds the page", async () => {
+        away = true;
         answer = async () => flight(NEW);
         expect(loadsPage(await refresh())).toBe(true);
+    });
+
+    it("never loads a page somebody is looking at for a refresh", async () => {
+        answer = async () => flight(NEW);
+        const result = await refresh();
+        expect(loadsPage(result)).toBe(false);
+        // Drawn by the loaded code, and nothing asks the reader for anything.
+        expect(checkForNewBuild).toHaveBeenCalledWith();
+    });
+
+    it("keeps a looked-at screen while nothing answers", async () => {
+        answer = async () => {
+            throw new TypeError("Failed to fetch");
+        };
+        expect(loadsPage(await refresh())).toBe(false);
     });
 
     it("leaves going to another screen to the router", async () => {

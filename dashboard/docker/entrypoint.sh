@@ -194,5 +194,16 @@ fi
 
 # --- Start the server -------------------------------------------------------
 # exec so the Node process becomes PID 1 and receives container signals.
+# Keeps a tab opened before an update working: the same server action ids (the
+# image's build key is public, so this deployment's own replaces it here) and the
+# earlier builds' scripts still served.
+if [ -f apps/web/boot/action-key.mjs ]; then
+    NEXT_SERVER_ACTIONS_ENCRYPTION_KEY=$(node apps/web/boot/action-key.mjs)
+    export NEXT_SERVER_ACTIONS_ENCRYPTION_KEY
+fi
+if [ -f apps/web/boot/retain-static.mjs ]; then
+    node apps/web/boot/retain-static.mjs || true
+fi
+
 echo "polaris: starting dashboard on ${HOSTNAME:-0.0.0.0}:${PORT:-3000}"
 exec node apps/web/server.js

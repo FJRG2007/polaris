@@ -31,7 +31,6 @@ eval "$(extract container_ref)"
 eval "$(extract image_id)"
 eval "$(extract container_ready)"
 eval "$(extract wait_ready)"
-eval "$(extract edge_labels)"
 eval "$(extract retire)"
 eval "$(extract roll_over)"
 eval "$(extract roll_dashboard)"
@@ -45,7 +44,7 @@ eval "$(extract roll_service)"
 eval "$(extract room_to_update)"
 MIN_FREE_KB=$((5 * 1024 * 1024))
 
-for fn in compose_hash container_hash container_image container_ref image_id container_ready wait_ready edge_labels retire roll_over roll_dashboard container_networks connect_networks recreate_in_place in_list replace_service roll_service room_to_update; do
+for fn in compose_hash container_hash container_image container_ref image_id container_ready wait_ready retire roll_over roll_dashboard container_networks connect_networks recreate_in_place in_list replace_service roll_service room_to_update; do
     if ! command -v "$fn" >/dev/null 2>&1; then
         printf 'setup failed: %s was not extracted from %s\n' "$fn" "$update_sh" >&2
         exit 2
@@ -175,6 +174,20 @@ case "$started" in
     *--scale*) ok "roll_dashboard: an unreadable compose-hash does not short-circuit the rollover" ;;
     *) bad "roll_dashboard: an unreadable compose-hash started:$started" ;;
 esac
+
+# --- roll_dashboard: nothing is retired before the new one is healthy -------
+# A release that changed the edge labels used to stop the previous dashboard
+# first, which was downtime for the whole boot of the new one.
+reset_fakes
+HASH_WANT=hash-b
+events=""
+(
+    wait_ready() { events="$events ready"; return 0; }
+    retire() { events="$events retire:$1"; }
+    roll_dashboard "repo/web:tag" >/dev/null
+    [ "$events" = " ready retire:old1" ]
+) && ok "roll_dashboard: the previous container goes only after the new one is ready" \
+    || bad "roll_dashboard: the previous container was retired out of order"
 
 # --- absent-service retry ---------------------------------------------------
 # The retry block lives inline in main() rather than in its own function, so
