@@ -119,6 +119,20 @@ export async function requireAt(
     if (!(await mayAt(userId, feature, thing))) throw new HomeError(LIMIT_REFUSAL);
 }
 
+/**
+ * These cameras with the ones whose place this account's limit keeps out of
+ * live view marked, so a tile says why there is no picture instead of trying a
+ * stream the server refuses and showing it as broken.
+ */
+export async function markLiveRefused<T extends { readonly placeId: string }>(
+    userId: string,
+    list: readonly T[]
+): Promise<(T & { readonly liveRefused?: true })[]> {
+    const limit = await placesLimit(userId);
+    if (!limit) return [...list];
+    return list.map((camera) => (holds(limit, camera.placeId, "live") ? camera : { ...camera, liveRefused: true as const }));
+}
+
 /** For what belongs to the whole house rather than to one place. */
 export async function requireUnlimited(userId: string): Promise<void> {
     if (await placesLimit(userId)) throw new HomeError(LIMIT_REFUSAL);

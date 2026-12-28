@@ -6,7 +6,7 @@
 
 import { notFound } from "next/navigation";
 import { addressesFor } from "../../../lib/cameras";
-import { mayAt } from "../../../lib/limit";
+import { markLiveRefused, mayAt } from "../../../lib/limit";
 import { markPanelOpened, panelContents } from "../../../lib/panels";
 import { requireHomeUser } from "../../../lib/access";
 import { PanelWall } from "../../../screens/panels/panel-wall";
@@ -37,7 +37,7 @@ export default async function WallPanelPage({
             cards={contents.panel.cards}
             devices={contents.devices}
             rooms={contents.rooms}
-            cameras={addressesFor(contents.cameras, canManage)}
+            cameras={await markLiveRefused(user.id, addressesFor(contents.cameras, canManage))}
             automations={contents.automations}
             access={{ kind: "session", canControl, canRun: canManage }}
         />

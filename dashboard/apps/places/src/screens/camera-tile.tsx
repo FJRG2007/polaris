@@ -38,7 +38,7 @@
 import { Badge, Button, Switch, cn } from "@polaris/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CameraView } from "../lib/cameras";
-import { Camera, Eye, EyeOff, Maximize2, VideoOff } from "lucide-react";
+import { Camera, Eye, EyeOff, Lock, Maximize2, VideoOff } from "lucide-react";
 import type { LiveBox } from "@polaris/core";
 import { DetectionBox } from "./detection-box";
 import { boxLabel } from "./detection-label";
@@ -219,7 +219,7 @@ export function CameraTile({
      */
     const battery = drawsFromBattery(camera.power);
 
-    const showing = camera.enabled && !camera.privacy && live;
+    const showing = camera.enabled && !camera.privacy && !camera.liveRefused && live;
     // `drawn` is null only until the first frame settles, so a battery camera
     // asks once - whether that frame arrived or not - and then leaves the camera
     // alone rather than retrying on a timer nobody asked for.
@@ -607,7 +607,7 @@ export function CameraTile({
                     ) : null}
                 </div>
             ) : null}
-            {since && drawn !== true && !playing && camera.enabled && !camera.privacy ? (
+            {since && drawn !== true && !playing && camera.enabled && !camera.privacy && !camera.liveRefused ? (
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-background px-3 py-2">
                     <p
                         className="min-w-0 flex-[1_1_10rem] truncate text-[0.6875rem] text-foreground-subtle"
@@ -657,6 +657,8 @@ function Unavailable({
     since: string | null;
 }) {
     const t = usePlacesT();
+    if (camera.liveRefused)
+        return <Placeholder icon={<Lock className="size-5 shrink-0" />} label={t("camera.liveRefused")} />;
     if (camera.privacy)
         return (
             <Placeholder

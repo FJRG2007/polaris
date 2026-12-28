@@ -18,6 +18,7 @@
     "camera": {
         "batteryAsleep": "Asleep or out of reach - open it to wake it",
         "batteryOpenToWatch": "On battery - open it to watch",
+        "liveRefused": "Your access does not include live view",
         "notAnswering": "Not answering",
         "notAnsweringSince": "Not answering since {since}",
         "open": "Open {name}",
