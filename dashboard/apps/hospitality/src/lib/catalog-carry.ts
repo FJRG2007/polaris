@@ -97,7 +97,7 @@ export async function carryCatalog(tx: Tx, venueId: string, from: CatalogOwner, 
     const products: Ids = new Map();
     const productKey = (p: { categoryId: string; name: string; price: number; areaId: string | null }) => JSON.stringify([p.categoryId, p.name, p.price, p.areaId]);
     const productTwin = twins(await next(() => tx.hospitalityProduct.findMany({ take: CAP })), productKey);
-    const made: Array<{ id: string; upsellId: string | null; setMenu: unknown }> = [];
+    const made: Array<{ id: string; upsellId: string | null; setMenu: unknown; buffet: unknown }> = [];
     for (const product of await old(() => tx.hospitalityProduct.findMany({ take: CAP }))) {
         // Another venue's area menu is not this venue's to take.
         if (product.areaId && !ownArea.has(product.areaId)) continue;
@@ -106,7 +106,7 @@ export async function carryCatalog(tx: Tx, venueId: string, from: CatalogOwner, 
         const own = { categoryId, modifierSets: (modifierSets ?? []).map((s) => mapped(sets, s)) };
         if (product.areaId) {
             await old(() => tx.hospitalityProduct.updateMany({ where: { id }, data: { ...own, orgId: to } }));
-            made.push({ id, upsellId: product.upsellId, setMenu });
+            made.push({ id, upsellId: product.upsellId, setMenu, buffet });
             continue;
         }
         const twin = productTwin({ ...product, categoryId });
@@ -130,12 +130,13 @@ export async function carryCatalog(tx: Tx, venueId: string, from: CatalogOwner, 
             })
         );
         products.set(id, copy.id);
-        made.push({ id: copy.id, upsellId: product.upsellId, setMenu });
+        made.push({ id: copy.id, upsellId: product.upsellId, setMenu, buffet });
     }
-    // Set menus and "make it a meal" point at other products: only now are all of them known.
+    // Set menus, buffets and "make it a meal" point at other rows: only now are all of them known.
+    const named: Ids = new Map([...products, ...categories]);
     for (const row of made) {
         const upsellId = row.upsellId ? mapped(products, row.upsellId) : null;
-        await next(() => tx.hospitalityProduct.updateMany({ where: { id: row.id }, data: { upsellId, ...(row.setMenu ? { setMenu: json(swap(row.setMenu, products)) } : {}) } }));
+        await next(() => tx.hospitalityProduct.updateMany({ where: { id: row.id }, data: { upsellId, ...(row.setMenu ? { setMenu: json(swap(row.setMenu, products)) } : {}), ...(row.buffet ? { buffet: json(swap(row.buffet, named)) } : {}) } }));
     }
 
     const suppliers: Ids = new Map();
@@ -194,10 +195,14 @@ export async function carryCatalog(tx: Tx, venueId: string, from: CatalogOwner, 
     for (const [source, target] of [...products, ...categories, ...items]) {
         await tx.hospitalityImportKey.updateMany({ where: { ...venue, targetId: source }, data: { targetId: target } });
     }
-    for (const promo of await tx.hospitalityPromotion.findMany({ where: venue, select: { id: true, productIds: true, categoryIds: true }, take: CAP })) {
+    for (const promo of await tx.hospitalityPromotion.findMany({ where: venue, select: { id: true, productIds: true, categoryIds: true, slots: true }, take: CAP })) {
         await tx.hospitalityPromotion.update({
             where: { id: promo.id },
-            data: { productIds: (promo.productIds ?? []).map((p) => mapped(products, p)), categoryIds: (promo.categoryIds ?? []).map((c) => mapped(categories, c)) }
+            data: {
+                productIds: (promo.productIds ?? []).map((p) => mapped(products, p)),
+                categoryIds: (promo.categoryIds ?? []).map((c) => mapped(categories, c)),
+                ...(promo.slots ? { slots: json(swap(promo.slots, new Map([...products, ...categories]))) } : {})
+            }
         });
     }
     const program = await tx.hospitalityLoyaltyProgram.findUnique({ where: { groupId: venueId }, select: { stampCategoryIds: true } });
