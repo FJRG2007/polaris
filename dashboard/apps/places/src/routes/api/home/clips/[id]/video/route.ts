@@ -7,6 +7,7 @@
  * can only play from the start - it cannot scrub.
  */
 
+import { mayAt } from "../../../../../../lib/limit";
 import { homeInstall } from "../../../../../../lib/access";
 import { getClip, openClip } from "../../../../../../lib/recording";
 import { attachment, footageFileName } from "../../../../../../lib/footage-name";
@@ -31,6 +32,7 @@ export async function GET(
     if (!install) return new Response("Not found", { status: 404 });
 
     const { id } = await context.params;
+    if (!(await mayAt(user.id, "recordings", { clip: id }))) return new Response("Forbidden", { status: 403 });
     const match = RANGE.exec(request.headers.get("range") ?? "");
     const start = match ? Number.parseInt(match[1] ?? "0", 10) : 0;
     const end = match?.[2] ? Number.parseInt(match[2], 10) : undefined;

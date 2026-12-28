@@ -28,6 +28,11 @@ export const SCOPABLE_APPS = {
     deploy: {
         features: ["view", "export", "edit", "manage"],
         implies: { manage: ["export", "edit"] }
+    },
+    // Places, one by one, each with its devices and cameras.
+    places: {
+        features: ["view", "live", "recordings", "control", "edit", "manage"],
+        implies: { manage: ["live", "recordings", "control", "edit"] }
     }
 } as const satisfies Record<
     string,

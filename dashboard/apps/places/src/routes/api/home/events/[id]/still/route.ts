@@ -6,6 +6,7 @@
  * somebody's doorstep either way.
  */
 
+import { mayAt } from "../../../../../../lib/limit";
 import { prisma } from "@polaris/db";
 import { readStill } from "../../../../../../lib/stills";
 import { homeInstall } from "../../../../../../lib/access";
@@ -29,6 +30,7 @@ export async function GET(
     if (!install) return new Response("Not found", { status: 404 });
 
     const { id } = await context.params;
+    if (!(await mayAt(user.id, "recordings", { event: id }))) return new Response("Forbidden", { status: 403 });
     // Scoped through this house's cameras, so an event id from anywhere else
     // resolves to nothing.
     const event = await prisma.cameraEvent.findFirst({

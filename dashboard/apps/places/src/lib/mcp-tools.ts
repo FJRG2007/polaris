@@ -23,6 +23,7 @@
  * Server-only.
  */
 
+import { listed, placesLimit, requireAt, requireCameras } from "./limit";
 import { pickScene, scenes, type SceneView } from "./scenes";
 import { z } from "zod";
 import * as places from "./places";
@@ -39,6 +40,7 @@ import * as lightGroups from "./light-groups";
 import { GROUP_ACTIONS, readGroup, type GroupAction } from "./light-group-kinds";
 import type { AppHostTypes } from "@polaris/app-host";
 import { onlyReachable, placesReach, requireCameraView, requireDeviceControl } from "./sharing";
+import { seenBy } from "./reach-view";
 import { matchForModel, type SearchField } from "@polaris/core";
 import {
     DEVICE_ACTIONS,
@@ -292,8 +294,8 @@ const devicesTool = () =>
                 input.deviceId
                     ? attempt(async () => [await devices.getDevice(install.id, input.deviceId!)])
                     : devices.listDevices(install.id);
-            const [first, placeList] = await Promise.all([read(), places.listPlaces(install.id)]);
-            let list = onlyReachable(first, reach.everything || reach.devices);
+            const [first, placeList] = await Promise.all([read(), listedPlaces(user.id, install.id)]);
+            let list = onlyReachable(first, seenBy(reach, "devices"));
             // Only for somebody who reaches the house, as the devices screen
             // only reads the accounts for them: a visitor is told what is known.
             let fresh = true;
@@ -567,7 +569,7 @@ const lightGroupsTool = () =>
                 lightGroups.listLightGroups(install.id),
                 devices.listDevices(install.id)
             ]);
-            const visible = onlyReachable(all, reach.everything || reach.devices);
+            const visible = onlyReachable(all, seenBy(reach, "devices"));
             const byId = new Map(visible.map((device) => [device.id, device]));
             const rows = groups.flatMap((group) => {
                 const members = group.memberIds.flatMap((id) => byId.get(id) ?? []);
@@ -764,6 +766,12 @@ const devicesSwitchTool = () =>
 // ---------------------------------------------------------------------------
 
 /** Routines are the house's managers' to start, on the screen and here. */
+/** The places this account's limit lets it see. */
+async function listedPlaces(userId: string, installedAppId: string) {
+    const only = listed(await placesLimit(userId), "view");
+    return places.listPlaces(installedAppId, undefined, only);
+}
+
 async function managerContext(caller: McpCaller) {
     const context = await contextFor(caller);
     if (!(await host.session.sessionCan(context.user, "home.manage")))
@@ -784,8 +792,8 @@ const routinesTool = () =>
         scope: "places.routines",
         readOnly: true,
         async run(_input, caller) {
-            const { install } = await managerContext(caller);
-            const placeList = await places.listPlaces(install.id);
+            const { user, install } = await managerContext(caller);
+            const placeList = await listedPlaces(user.id, install.id);
             const lists = await Promise.all(
                 placeList.map(async (place) =>
                     (await automations.listAutomations(install.id, place.id)).map((routine) => ({
@@ -906,6 +914,11 @@ const runTool = () =>
         destructive: false,
         async run(input, caller) {
             const { user, install } = await managerContext(caller);
+            const automation = { automation: input.routineId };
+            await attempt(async () => {
+                await requireAt(user.id, "edit", automation);
+                await requireAt(user.id, "control", automation);
+            });
             await attempt(() =>
                 automations.runAutomationNow(install.id, input.routineId, user.name, randomUUID())
             );
@@ -978,12 +991,12 @@ const snapshotTool = () =>
                 const reach = await placesReach(user);
                 const [list, placeList] = await Promise.all([
                     cameras.listCameras(install.id),
-                    places.listPlaces(install.id)
+                    listedPlaces(user.id, install.id)
                 ]);
                 const names = new Map(placeList.map((place) => [place.id, place.name]));
                 // Named, placed and whether it answers - never its address or
                 // the login it is reached with.
-                const rows = onlyReachable(list, reach.everything || reach.cameras).map(
+                const rows = onlyReachable(list, seenBy(reach, "cameras")).map(
                     (camera) => ({
                         id: camera.id,
                         name: camera.name,
@@ -1087,7 +1100,7 @@ async function privacyTargets(caller: McpCaller) {
     const reach = await placesReach(user);
     const [list, placeList, setList] = await Promise.all([
         cameras.listCameras(install.id),
-        places.listPlaces(install.id),
+        listedPlaces(user.id, install.id),
         cameraSets.listCameraSets(install.id)
     ]);
     const roomList = placeList.length
@@ -1096,7 +1109,7 @@ async function privacyTargets(caller: McpCaller) {
               placeList.map((place) => place.id)
           )
         : [];
-    const seen = onlyReachable(list, reach.everything || reach.cameras);
+    const seen = onlyReachable(list, seenBy(reach, "cameras"));
     const names = new Map(placeList.map((place) => [place.id, place.name]));
     const groups = privacyGroups(seen, {
         places: names,
@@ -1182,6 +1195,9 @@ const privacySetTool = () =>
                 );
             const parsed = parseTarget(input.target);
             if (!parsed) refuse("That is not a camera, room, set, zone or place.");
+            await attempt(() =>
+                requireCameras(user.id, "control", () => privacyLib.camerasFor(install.id, parsed))
+            );
             const results = await privacyLib.switchPrivacy(install.id, parsed, input.private);
             if (results.length === 0) refuse("There are no cameras in that target.");
             const failed = results.filter((row) => row.failure);

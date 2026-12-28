@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 
 export default async function ClipsPage() {
     const t = await placesT();
-    const { install, canManage } = await requireHomeUser("home.read");
+    const { install, canManage } = await requireHomeUser("home.read", "recordings");
     const place = await currentPlace(install.id);
 
     return (

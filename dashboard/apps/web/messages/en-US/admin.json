@@ -4869,6 +4869,7 @@
         "some": "Only chosen",
         "none": "Nothing chosen: they reach nothing here.",
         "search": {
+                "places": "Add a place...",
             "deploy": "Add a project...",
             "analytics": "Add a site...",
             "notes": "Add a notebook..."
@@ -4881,11 +4882,13 @@
         "failed": "That did not work. Try again.",
         "modeLabel": "{app} limit",
         "apps": {
+                "places": "Places",
             "deploy": "Deploy",
             "analytics": "Analytics",
             "notes": "Notes"
         },
         "features": {
+                "places": { "view": "View", "live": "Live cameras", "recordings": "Events and recordings", "control": "Operate devices", "edit": "Devices, rooms and automations", "manage": "Place settings and sharing" },
             "deploy": { "view": "View", "export": "Logs and downloads", "edit": "Deploy and configure", "manage": "Settings, members, delete" },
             "analytics": {
                 "view": "View",

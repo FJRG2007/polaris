@@ -28,7 +28,7 @@ export default async function TimelinePage({
 }) {
     const link = LINK.safeParse((await searchParams) ?? {});
     const t = await placesT();
-    const { install, canControl, canManage } = await requireHomeUser("home.read");
+    const { install, canControl, canManage } = await requireHomeUser("home.read", "recordings");
     const place = await currentPlace(install.id);
 
     return (

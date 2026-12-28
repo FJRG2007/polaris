@@ -23,6 +23,15 @@ import {
     type AppLimit
 } from "@/app/(app)/admin/access-limits/actions";
 
+/** The label of one feature of one app: only the pairs SCOPABLE_APPS defines. */
+type FeatureKey = {
+    [A in ScopableApp]: `accessLimits.features.${A}.${(typeof SCOPABLE_APPS)[A]["features"][number]}`;
+}[ScopableApp];
+
+function featureKey(app: ScopableApp, feature: string): FeatureKey {
+    return `accessLimits.features.${app}.${feature}` as FeatureKey;
+}
+
 interface Principal {
     readonly type: ScopePrincipalType;
     readonly id: string;
@@ -207,7 +216,7 @@ function AppLimitBlock({
                                                                 );
                                                             }}
                                                         />
-                                                        {t(`accessLimits.features.${app}.${feature}`)}
+                                                        {t(featureKey(app, feature))}
                                                     </label>
                                                 );
                                             })}

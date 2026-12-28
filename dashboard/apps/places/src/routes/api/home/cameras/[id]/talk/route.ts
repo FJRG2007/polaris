@@ -10,6 +10,7 @@
  * faster than anybody speaks (the piece is dropped).
  */
 
+import { mayAt } from "../../../../../../lib/limit";
 import { z } from "zod";
 import { host } from "@polaris/app-host";
 import { feedTalk } from "../../../../../../lib/talk";
@@ -64,6 +65,8 @@ export async function POST(
     const camera = idSchema.safeParse(id);
     const talk = idSchema.safeParse(new URL(request.url).searchParams.get("talk"));
     if (!camera.success || !talk.success) return new Response("Bad request", { status: 400 });
+    if (!(await mayAt(user.id, "control", { camera: camera.data })))
+        return new Response("Forbidden", { status: 403 });
 
     const pcm = await readCapped(request);
     if (!pcm) return new Response("Too large", { status: 413 });

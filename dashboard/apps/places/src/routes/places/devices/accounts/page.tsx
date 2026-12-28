@@ -19,7 +19,7 @@ export const dynamic = "force-dynamic";
 export default async function DeviceAccountsPage() {
     const t = await placesT();
     // A visitor lent one door has no business with the house's accounts.
-    const { user, install, canControl, canManage } = await requireHomeUser("home.read");
+    const { user, install, canControl, canManage } = await requireHomeUser("home.read", "house");
     const [place, dismissed] = await Promise.all([
         currentPlace(install.id),
         bannerDismissals(user.id)

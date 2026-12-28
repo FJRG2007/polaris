@@ -19,6 +19,7 @@ const ROUTE_TREE = "host plumbing: a mirror of the image's route tree (firewall 
 // --- Not the app: the same word for something core owns ---------------------
 
 const HOME = "not told apart yet: `home` is the Places app's id and also the Overview's own id, `/home`, a rail category and the phone's Home tab";
+const LIMIT_CLOSES = "the app is closed to an account whose access limit on it names nothing, as Analytics is; until limits come from the manifest";
 const PLACES_CORE = "not the app: core's own UPS, NAS and machine pages under `/places`, which outlive the Places app";
 const TRANSLATE_WORD = "not the app: the editors' and Chat's own Translate command, and Polar's `translate` usage surface";
 const CALENDAR_WORD = "not the app: a connection flow, a provider API id, a mail invite, a task view, a rail category or a search word named `calendar`";
@@ -167,6 +168,7 @@ export const CORE_MENTIONS: Readonly<Record<string, Readonly<Record<string, read
     "apps/web/src/lib/polaris-parts.ts": { "id:home": [2, HOME] },
     "apps/web/src/lib/presence-activity/recent.ts": { "id:arcade": [1, ARCADE_CALLS] },
     "apps/web/src/lib/presence-activity/service.ts": { "id:arcade": [1, ARCADE_CALLS], "perm:arcade.calls": [1, PERMISSION] },
+    "apps/web/src/lib/session.ts": { "id:home": [1, LIMIT_CLOSES] },
     "apps/web/src/lib/setup/setup-wizard.ts": { "id:calendar": [2, PRESETS], "id:crm": [2, PRESETS], "id:game-servers": [2, PRESETS], "id:home": [2, HOME], "id:status-pages": [2, PRESETS] },
     "apps/web/src/lib/setup/sidebar-presets.ts": { "id:calendar": [1, PRESETS], "id:home": [3, HOME], "id:status-pages": [1, PRESETS] },
     "apps/web/src/lib/transfer/adapters/computer.ts": { "perm:remote-desktops.manage": [1, TRANSFER] },

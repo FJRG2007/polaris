@@ -22,6 +22,7 @@ import type * as core from "@polaris/core";
 import { Prisma, prisma } from "@polaris/db";
 import { operateDevice } from "./device-operation";
 import { onlyReachable, placesReach } from "./sharing";
+import { seenBy } from "./reach-view";
 import type { AppHostTypes } from "@polaris/app-host";
 import type { DeviceCommand, DeviceView } from "./device-kinds";
 import {
@@ -211,7 +212,7 @@ export async function controlLightGroup(
     const reach = await placesReach(user);
     const members = onlyReachable(
         await groupMembers(installedAppId, group),
-        reach.everything || reach.devices
+        seenBy(reach, "devices")
     );
     if (members.length === 0) throw new HomeError("This group has no lights yet");
     const plan = planGroupCommand(members, action, command);

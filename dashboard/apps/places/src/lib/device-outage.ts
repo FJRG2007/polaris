@@ -12,6 +12,7 @@
  * Server-only. Run from the scheduler, and safe to re-run.
  */
 
+import { mayAt } from "./limit";
 import { placesTFor } from "./i18n";
 import { prisma } from "@polaris/db";
 import { isMuted } from "@polaris/core";
@@ -155,6 +156,7 @@ export async function checkDevices(installedAppId: string, now = new Date()): Pr
         ).map((place) => [place.id, place.name])
     );
     for (const [placeId, group] of byPlace(due)) {
+        if (!(await mayAt(install.ownerId, "view", { place: placeId }))) continue;
         const total = await prisma.placeDevice.count({
             where: { installedAppId, goneAt: null, placeId, accountId: { notIn: silent } }
         });
@@ -166,6 +168,7 @@ export async function checkDevices(installedAppId: string, now = new Date()): Pr
         await tell(install.ownerId, "quiet", said, places.get(placeId ?? "") ?? "", every);
     }
     for (const [placeId, group] of byPlace(back)) {
+        if (!(await mayAt(install.ownerId, "view", { place: placeId }))) continue;
         const returned: Watched[] = [];
         for (const row of group) {
             const cleared = await prisma.placeDevice.updateMany({

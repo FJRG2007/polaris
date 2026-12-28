@@ -41,6 +41,8 @@ vi.mock("@polaris/db", () => ({
 }));
 vi.mock("@polaris/app-host", () => ({
     host: {
+        // Nobody here is under an access limit.
+        resourceScopes: { scopeFor: async () => null },
         auditService: { recordAudit: async () => undefined },
         accessGrants: {}
     }

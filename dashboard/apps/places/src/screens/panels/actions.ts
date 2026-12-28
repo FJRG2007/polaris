@@ -9,7 +9,7 @@
 import { revalidatePath } from "next/cache";
 import { host } from "@polaris/app-host";
 import * as panels from "../../lib/panels";
-import { guard } from "../../lib/action-guard";
+import { guard, openPlaceId, overLimit } from "../../lib/action-guard";
 import { requireHome } from "../../lib/access";
 import { currentPlace } from "../../lib/current-place";
 import { placesT } from "../../lib/i18n";
@@ -38,6 +38,8 @@ export async function createPanelAction(
     const { user, install } = await requireHome("home.manage");
     const parsed = panelNameSchema.safeParse(normalizePanelName(name));
     if (!parsed.success) return { error: await schemaSay(parsed.error.issues[0]?.message) };
+    const over = await overLimit(user.id, "edit", { place: await openPlaceId(install.id) });
+    if (over) return { error: over };
     const result = await guard(async () =>
         panels.createPanel(install.id, (await currentPlace(install.id)).current.id, parsed.data)
     );
@@ -60,6 +62,8 @@ export async function duplicatePanelAction(
 ): Promise<{ panel?: PanelView; error?: string }> {
     const { user, install } = await requireHome("home.manage");
     const t = await placesT();
+    const over = await overLimit(user.id, "edit", { panel: String(id) });
+    if (over) return { error: over };
     const result = await guard(async () => {
         const source = await panels.requirePanel(install.id, String(id));
         const name = normalizePanelName(
@@ -83,9 +87,11 @@ export async function renamePanelAction(
     id: string,
     name: unknown
 ): Promise<{ panel?: PanelView; error?: string }> {
-    const { install } = await requireHome("home.manage");
+    const { user, install } = await requireHome("home.manage");
     const parsed = panelNameSchema.safeParse(normalizePanelName(name));
     if (!parsed.success) return { error: await schemaSay(parsed.error.issues[0]?.message) };
+    const over = await overLimit(user.id, "edit", { panel: String(id) });
+    if (over) return { error: over };
     const result = await guard(() => panels.renamePanel(install.id, String(id), parsed.data));
     if (result.error) return { error: result.error };
     revalidatePath(PATH);
@@ -100,6 +106,8 @@ export async function savePanelCardsAction(
     const { user, install } = await requireHome("home.manage");
     const parsed = panelCardsSchema.safeParse(cards);
     if (!parsed.success) return { error: await schemaSay(parsed.error.issues[0]?.message) };
+    const over = await overLimit(user.id, "edit", { panel: String(id) });
+    if (over) return { error: over };
     const result = await guard(() => panels.savePanelCards(install.id, String(id), parsed.data));
     if (result.error) return { error: result.error };
     await host.auditService.recordAudit({
@@ -121,6 +129,8 @@ export async function savePanelStyleAction(
     const { user, install } = await requireHome("home.manage");
     const parsed = panelStyleSchema.safeParse(style);
     if (!parsed.success) return { error: await schemaSay(undefined) };
+    const over = await overLimit(user.id, "edit", { panel: String(id) });
+    if (over) return { error: over };
     const result = await guard(() => panels.savePanelStyle(install.id, String(id), parsed.data));
     if (result.error) return { error: result.error };
     await host.auditService.recordAudit({
@@ -135,6 +145,8 @@ export async function savePanelStyleAction(
 
 export async function deletePanelAction(id: string): Promise<{ error?: string }> {
     const { user, install } = await requireHome("home.manage");
+    const over = await overLimit(user.id, "edit", { panel: String(id) });
+    if (over) return { error: over };
     const result = await guard(() => panels.deletePanel(install.id, String(id)));
     if (result.error) return { error: result.error };
     await host.auditService.recordAudit({

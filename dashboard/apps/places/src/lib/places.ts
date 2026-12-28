@@ -47,10 +47,19 @@ const FIRST_PLACE = "Home";
  * every place of the install, for callers that name places rather than show a
  * workspace (the MCP tools).
  */
-export async function listPlaces(installedAppId: string, shelf?: PlaceShelf): Promise<PlaceView[]> {
+export async function listPlaces(
+    installedAppId: string,
+    shelf?: PlaceShelf,
+    /** The places a limit allows; null or absent for no limit. */
+    only?: readonly string[] | null
+): Promise<PlaceView[]> {
     if (shelf && !shelf.member) return [];
     const rows = await prisma.place.findMany({
-        where: { installedAppId, ...(shelf ? placeShelfWhere(shelf) : {}) },
+        where: {
+            installedAppId,
+            ...(shelf ? placeShelfWhere(shelf) : {}),
+            ...(only ? { id: { in: [...only] } } : {})
+        },
         orderBy: { createdAt: "asc" },
         select: {
             id: true,
@@ -64,11 +73,15 @@ export async function listPlaces(installedAppId: string, shelf?: PlaceShelf): Pr
         }
     });
 
-    const places = rows.length > 0 ? rows : [await createFirstPlace(installedAppId, shelf?.orgId ?? null)];
+    // A limit that leaves nothing is an empty list, never a reason to make a place.
+    const places =
+        rows.length > 0 || only
+            ? rows
+            : [await createFirstPlace(installedAppId, shelf?.orgId ?? null)];
     // Only a personal place adopts: cameras from before places existed were the
     // install's, never an organization's.
     const first = places.find((row) => !row.orgId);
-    if (first && !shelf?.orgId) {
+    if (first && !shelf?.orgId && !only) {
         // A camera set up before this existed keeps working and turns up where
         // somebody would look for it, rather than vanishing from a list that now
         // filters by something it does not have.

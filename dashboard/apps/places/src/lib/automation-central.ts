@@ -16,6 +16,7 @@
  * Server-only.
  */
 
+import { requireCameras } from "./limit";
 import { placesTFor } from "./i18n";
 import { prisma } from "@polaris/db";
 import type { ZodType, ZodTypeDef } from "zod";
@@ -194,8 +195,12 @@ function causeOf(trigger: Record<string, unknown>): auto.RunCause {
     return { at: new Date().toISOString(), ...trigger } as unknown as auto.RunCause;
 }
 
-async function requireRight(actorId: string, right: "run" | "control"): Promise<void> {
-    if (!(await mayOperate(actorId, right))) throw new StepRefusal("placesOwner");
+async function requireRight(
+    actorId: string,
+    right: "run" | "control",
+    placeId: string
+): Promise<void> {
+    if (!(await mayOperate(actorId, right, placeId))) throw new StepRefusal("placesOwner");
 }
 
 const TRIGGER_META = { role: "trigger", ports: [], idempotent: true } as const;
@@ -248,7 +253,7 @@ const conditionNode: ServerNode<nodes.ConditionNodeConfig> = {
     meta: { role: "condition", ports: ["then", "else"], idempotent: true } as never,
     config: nodes.conditionNodeConfig,
     run: async (config, context, io) => {
-        await requireRight(io.actor.id, "run");
+        await requireRight(io.actor.id, "run", config.placeId);
         const record = await recordFor(config.placeId, io, context.automation.name, {
             match: config.match,
             groups: config.groups
@@ -277,7 +282,7 @@ const deviceNode: ServerNode<DeviceConfig> = {
     meta: { role: "action", ports: [], idempotent: false } as never,
     config: nodes.stepNodeConfig("device") as never,
     run: async (config, context, io) => {
-        await requireRight(io.actor.id, "control");
+        await requireRight(io.actor.id, "control", config.placeId);
         const record = await recordFor(config.placeId, io, context.automation.name);
         const step = auto.resolveTargets(
             { ...config, id: "device" } as Extract<auto.Step, { kind: "device" }>,
@@ -309,7 +314,7 @@ const waitNode: ServerNode<WaitConfig> = {
     meta: { role: "action", ports: [], idempotent: true } as never,
     config: nodes.stepNodeConfig("wait") as never,
     run: async (config, context, io) => {
-        await requireRight(io.actor.id, "run");
+        await requireRight(io.actor.id, "run", config.placeId);
         const record = await recordFor(config.placeId, io, context.automation.name);
         const step = auto.resolveTargets(
             { ...config, id: "wait" } as Extract<auto.Step, { kind: "wait" }>,
@@ -340,7 +345,7 @@ const notifyNode: ServerNode<NotifyConfig> = {
     meta: { role: "action", ports: [], idempotent: false } as never,
     config: nodes.stepNodeConfig("notify") as never,
     run: async (config, context, io) => {
-        await requireRight(io.actor.id, "run");
+        await requireRight(io.actor.id, "run", config.placeId);
         const t = await placesTFor(io.actor.id);
         const output = await deliverAutomationNotice({
             userId: io.actor.id,
@@ -360,7 +365,7 @@ const runNode: ServerNode<RunConfig> = {
     meta: { role: "action", ports: [], idempotent: true } as never,
     config: nodes.stepNodeConfig("run") as never,
     run: async (config, context, io) => {
-        await requireRight(io.actor.id, "run");
+        await requireRight(io.actor.id, "run", config.placeId);
         if (io.depth + 1 > MAX_DEPTH) throw new StepRefusal("loop");
         // A moved step still names the Places automation it ran; that one's
         // central twin is the one meant.
@@ -396,12 +401,15 @@ const privacyNode: ServerNode<PrivacyConfig> = {
     config: nodes.stepNodeConfig("privacy") as never,
     run: async (config, context, io) => {
         // Switching a camera's privacy is controlling it, asked again on every run.
-        await requireRight(io.actor.id, "control");
+        await requireRight(io.actor.id, "control", config.placeId);
         const record = await recordFor(config.placeId, io, context.automation.name);
         const target = parseTarget(config.target);
         if (!target) throw new StepError("camerasGone");
         io.recordInput({ target: config.target, on: config.on });
         const privacy = await import("./privacy");
+        await requireCameras(io.actor.id, "control", () =>
+            privacy.camerasFor(record.installedAppId, target)
+        );
         const results = await privacy.switchPrivacy(record.installedAppId, target, config.on);
         if (results.length === 0) throw new StepError("camerasGone");
         const cameras = results.map((row) => ({
@@ -420,7 +428,7 @@ const moveNode: ServerNode<MoveConfig> = {
     meta: { role: "action", ports: [], idempotent: true } as never,
     config: nodes.stepNodeConfig("move") as never,
     run: async (config, context, io) => {
-        await requireRight(io.actor.id, "control");
+        await requireRight(io.actor.id, "control", config.placeId);
         const record = await recordFor(config.placeId, io, context.automation.name);
         io.recordInput({ camera: config.cameraId, position: config.preset });
         const ptz = await import("./ptz");

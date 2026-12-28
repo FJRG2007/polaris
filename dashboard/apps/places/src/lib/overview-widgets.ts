@@ -18,6 +18,7 @@
  * Server-only.
  */
 
+import { holds, placesLimit } from "./limit";
 import { placesT } from "./i18n";
 import { homeInstall } from "./access";
 import * as kinds from "./device-kinds";
@@ -399,15 +400,16 @@ export async function readDevices(
     const user = await host.session.requireUser();
     const resident =
         found.reach.everything && (await host.session.sessionCanAny(user, "home.control"));
+    const limit = await placesLimit(user.id);
     return {
         items: targets.flatMap((id) => {
             const device = byId.get(id);
             if (!device) return [];
             // Somebody who lives here operates with the house's own right; a visitor
             // only what was lent to them to operate, not only to look at.
-            const mayOperate = found.reach.everything
-                ? resident
-                : reachesDevice(found.reach, id, "control");
+            const mayOperate =
+                holds(limit, device.placeId, "control") &&
+                (found.reach.everything ? resident : reachesDevice(found.reach, id, "control"));
             return [deviceItem(device, mode, { t, mayOperate })];
         })
     };

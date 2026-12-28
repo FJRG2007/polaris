@@ -21,6 +21,7 @@
  * Server-only.
  */
 
+import { thoseWhoMayHear } from "./limit";
 import { prisma } from "@polaris/db";
 import { HomeError } from "./home-error";
 import { withinHours } from "./detection";
@@ -335,7 +336,15 @@ export async function raiseAlerts(
         // The line the batch remembers, in one language whoever reads it.
         const said = sentence(englishPlaces).said;
 
-        for (const rule of rules) {
+        for (const found of rules) {
+            // Nobody hears of a place their limit keeps them out of, however long
+            // ago the rule was written; its conversation loses them too.
+            const recipients = await thoseWhoMayHear(found.recipients, { camera: camera.id });
+            if (recipients.length === 0) continue;
+            const rule = { ...found, recipients };
+            if (rule.channelId && recipients.length < found.recipients.length) {
+                await syncMembers(rule.channelId, recipients);
+            }
             // Per rule rather than per batch: a rule that names one camera and a
             // rule that covers the place are two different people asking, and
             // both are still told. It is the second copy of the sentence inside

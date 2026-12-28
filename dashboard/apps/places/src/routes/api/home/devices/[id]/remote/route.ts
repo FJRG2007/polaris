@@ -38,7 +38,7 @@ export async function GET(
     if (user instanceof Response) return user;
     const { id } = await params;
     const [install, reach] = await Promise.all([homeInstall(), placesReach(user)]);
-    if (!install || (!reach.everything && !reach.devices.has(id)))
+    if (!install || (!(reach.everything ? reach.within?.devices.has(id) ?? true : reach.devices.has(id))))
         return new Response(null, { status: 404 });
     const device = await getDevice(install.id, id).catch(() => null);
     if (!device || device.kind !== "tv") return new Response(null, { status: 404 });

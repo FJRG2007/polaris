@@ -14,6 +14,7 @@
  * only from Polaris' own pages, as with an action.
  */
 
+import { placesLimit } from "../../../../../lib/limit";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { host } from "@polaris/app-host";
@@ -46,6 +47,7 @@ export async function POST(request: Request): Promise<Response> {
     const user = await apiUser();
     if (user instanceof Response) return user;
     if (!(await sessionCan(user, "home.manage"))) return refuse(403, t("refusals.noAccess"));
+    if (await placesLimit(user.id)) return refuse(403, t("refusals.limited"));
     if (!(await homeInstall())) return refuse(404, t("refusals.notSetUp"));
 
     const connection = registry.deviceConnection(

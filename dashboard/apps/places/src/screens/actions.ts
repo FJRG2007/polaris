@@ -15,6 +15,7 @@
  * password or the relay's address.
  */
 
+import { listed, placesLimit, requireCameras } from "../lib/limit";
 import type { z } from "zod";
 import { z as zod } from "zod";
 import { dismissBanner } from "../lib/account-dismissals";
@@ -91,6 +92,7 @@ import { deviceCommandSchema } from "../lib/device-kinds";
 import { currentPlace, PLACE_COOKIE, PLACE_COOKIE_MAX_AGE } from "../lib/current-place";
 import { openPlaceShelf } from "../lib/shelf";
 import { onlyReachable, reachesDevice, type PlacesReach } from "../lib/sharing";
+import { seenBy } from "../lib/reach-view";
 import {
     faceEndpoint,
     faceRecognitionSettings,
@@ -110,7 +112,7 @@ import type {
     PairingNext
 } from "../lib/drivers/contract";
 import { placesRefusalText } from "../lib/refusal-text";
-import { guard } from "../lib/action-guard";
+import { guard, openPlaceId, overHouse, overLimit } from "../lib/action-guard";
 import * as favorites from "../lib/favorites";
 import { ORDER_LIMIT } from "../lib/device-order";
 import * as deviceOrder from "../lib/device-order-store";
@@ -165,9 +167,11 @@ export async function cameraNetworkAction(id: unknown): Promise<{
     details?: LanDetails | null;
     error?: string;
 }> {
-    const { install } = await requireHome("home.manage");
+    const { user, install } = await requireHome("home.manage");
     const parsed = zod.string().uuid().safeParse(id);
     if (!parsed.success) return { details: null };
+    const over = await overLimit(user.id, "edit", { camera: parsed.data });
+    if (over) return { error: over };
     const result = await guard(async () => {
         const camera = await cameras.getCamera(install.id, parsed.data);
         return camera ? addressDetails(camera.address) : null;
@@ -186,6 +190,8 @@ export async function cameraAddressHintAction(id: unknown): Promise<{
     if (!parsed.success) return { error: await say("actions.someWrong") };
     if (!(await withinControlLimit("hint", user.id, parsed.data)))
         return { error: await say("refusals.linkTooMany") };
+    const over = await overLimit(user.id, "edit", { camera: parsed.data });
+    if (over) return { error: over };
     const result = await guard(async () => {
         const camera = await cameras.getCamera(install.id, parsed.data);
         return camera ? cameraFind.addressHint(camera) : null;
@@ -204,6 +210,8 @@ export async function findCameraAction(id: unknown): Promise<{
     if (!parsed.success) return { error: await say("actions.someWrong") };
     if (!(await withinControlLimit("find", user.id, parsed.data)))
         return { error: await say("refusals.linkTooMany") };
+    const over = await overLimit(user.id, "edit", { camera: parsed.data });
+    if (over) return { error: over };
     const result = await guard(async () => {
         const camera = await cameras.getCamera(install.id, parsed.data);
         return camera ? cameraFind.findByPort(camera.rtspPort, camera.address) : [];
@@ -236,7 +244,7 @@ export async function listCamerasAction(): Promise<{
         const { current } = await currentPlace(install.id);
         const list = await cameras.listCameras(install.id, current.id);
         return cameras.addressesFor(
-            onlyReachable(list, reach.everything || reach.cameras),
+            onlyReachable(list, seenBy(reach, "cameras")),
             await managesHome(user, reach)
         );
     });
@@ -275,6 +283,8 @@ export async function assignRoomAction(input: unknown): Promise<{ error?: string
     const parsed = roomAssignmentSchema.safeParse(input);
     if (!parsed.success) return { error: await schemaSay(undefined, "actions.checkDetails") };
     const { kind, id, roomId } = parsed.data;
+    const over = await overLimit(user.id, "edit", { camera: kind === "camera" ? id : null, device: kind === "device" ? id : null, room: roomId });
+    if (over) return { error: over };
     const result = await guard(() => assignRoom(install.id, user, kind, id, roomId));
     if (result.error) return { error: result.error };
     await recordAudit({
@@ -290,6 +300,8 @@ export async function assignRoomAction(input: unknown): Promise<{ error?: string
  *  what is listed, and every screen still resolves what they may do. */
 export async function choosePlaceAction(placeId: string): Promise<{ error?: string }> {
     const { user, install, reach } = await requireHomeShared();
+    const over = await overLimit(user.id, "view", { place: String(placeId) });
+    if (over) return { error: over };
     const result = await guard(async () => {
         // Somebody who lives here chooses among the open workspace's places; a
         // visitor among whatever holds what they were lent.
@@ -315,7 +327,8 @@ export async function listPlacesAction(): Promise<{ places?: places.PlaceView[];
     const { user, install, reach } = await requireHomeShared();
     const result = await guard(async () => {
         const shelf = reach.everything ? await openPlaceShelf(user) : undefined;
-        return reachablePlaces(install.id, reach, await places.listPlaces(install.id, shelf));
+        const only = listed(await placesLimit(user.id), "view");
+        return reachablePlaces(install.id, reach, await places.listPlaces(install.id, shelf, only));
     });
     return result.error ? { error: result.error } : { places: result.value };
 }
@@ -355,6 +368,10 @@ export async function savePlaceAction(
         address: String(input?.address ?? ""),
         ...(location !== undefined ? { location } : {})
     };
+    const over = id
+        ? await overLimit(user.id, "manage", { place: String(id) })
+        : await overHouse(user.id);
+    if (over) return { error: over };
     const result = await guard(async () => {
         const shelf = await openPlaceShelf(user);
         return id
@@ -376,6 +393,8 @@ export async function savePlaceLocationAction(
     const { user, install } = await requireHome("home.manage");
     const parsed = placeLocationSchema.safeParse(normalizePlaceLocation(location));
     if (!parsed.success) return { error: await say("actions.placeLocation") };
+    const over = await overLimit(user.id, "manage", { place: String(id) });
+    if (over) return { error: over };
     const result = await guard(async () =>
         places.setPlaceLocation(install.id, String(id), parsed.data, await openPlaceShelf(user))
     );
@@ -387,6 +406,8 @@ export async function savePlaceLocationAction(
 
 export async function deletePlaceAction(id: string): Promise<{ error?: string }> {
     const { user, install } = await requireHome("home.manage");
+    const over = await overLimit(user.id, "manage", { place: id });
+    if (over) return { error: over };
     const result = await guard(async () =>
         places.deletePlace(install.id, id, await openPlaceShelf(user))
     );
@@ -401,7 +422,9 @@ export async function listRecipientsAction(): Promise<{
     people?: { id: string; name: string }[];
     error?: string;
 }> {
-    await requireHome("home.manage");
+    const { user, install } = await requireHome("home.manage");
+    const over = await overLimit(user.id, "edit", { place: await openPlaceId(install.id) });
+    if (over) return { error: over };
     const result = await guard(async () => {
         const { prisma } = await import("@polaris/db");
         return prisma.user.findMany({
@@ -417,7 +440,9 @@ export async function listAlertsAction(): Promise<{
     rules?: alerts.AlertRuleView[];
     error?: string;
 }> {
-    const { install } = await requireHome("home.read");
+    const { user, install } = await requireHome("home.read");
+    const over = await overLimit(user.id, "recordings", { place: await openPlaceId(install.id) });
+    if (over) return { error: over };
     const result = await guard(async () =>
         alerts.listAlertRules(install.id, (await currentPlace(install.id)).current.id)
     );
@@ -440,6 +465,8 @@ export async function saveAlertAction(
     if (!parsed.success) {
         return { error: await schemaSay(parsed.error.issues[0]?.message, "actions.someWrong") };
     }
+    const over = await overLimit(user.id, "edit", { alert: id, camera: parsed.data.cameraId, place: parsed.data.placeId ?? (id ? null : await openPlaceId(install.id)) });
+    if (over) return { error: over };
     const result = await guard(async () => {
         // A rule with no place is one that watches everywhere, which is a
         // deliberate choice rather than a side effect of the switcher.
@@ -453,7 +480,9 @@ export async function saveAlertAction(
 }
 
 export async function deleteAlertAction(id: string): Promise<{ error?: string }> {
-    const { install } = await requireHome("home.manage");
+    const { user, install } = await requireHome("home.manage");
+    const over = await overLimit(user.id, "edit", { alert: id });
+    if (over) return { error: over };
     const result = await guard(() => alerts.deleteAlertRule(install.id, id));
     if (result.error) return { error: result.error };
     revalidatePath(`${PATH}/alerts`);
@@ -475,7 +504,9 @@ export async function setDetectionDefaultsAction(input: {
     settleSeconds: number;
     minGapSeconds: number;
 }): Promise<{ error?: string }> {
-    await requireHome("home.manage");
+    const { user } = await requireHome("home.manage");
+    const over = await overHouse(user.id);
+    if (over) return { error: over };
     const result = await guard(() => defaults.setDetectionDefaults(input));
     return result.error ? { error: result.error } : {};
 }
@@ -595,7 +626,7 @@ export async function probeCameraAction(input: unknown): Promise<{
     };
     error?: string;
 }> {
-    await requireHome("home.manage");
+    const { user, install } = await requireHome("home.manage");
     const parsed = schemas.cameraProbeInputSchema.safeParse(
         schemas.normalizeCameraInput((input ?? {}) as Record<string, unknown>)
     );
@@ -659,6 +690,8 @@ export async function probeCameraAction(input: unknown): Promise<{
     }
 
     const port = parsed.data.onvifPort ?? vendor.onvifPort ?? 80;
+    const over = await overLimit(user.id, "edit", { place: await openPlaceId(install.id) });
+    if (over) return { error: over };
     const result = await guard(() =>
         probeCamera({
             address: parsed.data.address,
@@ -703,6 +736,8 @@ export async function testCameraStreamAction(
     id: string
 ): Promise<{ ok?: true; streams?: "both" | "main-only"; error?: string }> {
     const { user, install } = await requireHome("home.manage");
+    const over = await overLimit(user.id, "edit", { camera: id });
+    if (over) return { error: over };
     const result = await guard(async () => {
         const camera = await cameras.getCamera(install.id, id);
         if (!camera) throw new Error("Camera not found");
@@ -752,7 +787,7 @@ export async function discoverCamerasAction(input: unknown): Promise<{
     found?: Awaited<ReturnType<typeof discoverCameras>>;
     error?: string;
 }> {
-    const { install } = await requireHome("home.manage");
+    const { user, install } = await requireHome("home.manage");
     const parsed = schemas.discoveryInputSchema.safeParse(input ?? {});
     if (!parsed.success) return { error: await say("actions.subnet") };
     // Looking from another server is only meaningful with a range to look at:
@@ -760,6 +795,8 @@ export async function discoverCamerasAction(input: unknown): Promise<{
     if (parsed.data.fromServerId && !parsed.data.subnet) {
         return { error: await say("actions.subnetRemote") };
     }
+    const over = await overLimit(user.id, "edit", { place: await openPlaceId(install.id) });
+    if (over) return { error: over };
     const result = await guard(() =>
         discoverCameras(
             parsed.data.subnet,
@@ -782,6 +819,8 @@ export async function saveCameraAction(
     if (!parsed.success) {
         return { error: await schemaSay(parsed.error.issues[0]?.message, "actions.someWrong") };
     }
+    const over = await overLimit(user.id, "edit", { camera: id, place: parsed.data.placeId || (id ? null : await openPlaceId(install.id)) });
+    if (over) return { error: over };
     const result = await guard(async () => {
         const { current } = await currentPlace(install.id);
         const placeId = parsed.data.placeId || current.id;
@@ -824,6 +863,8 @@ export async function saveCameraAction(
  */
 export async function startCameraAction(id: string): Promise<{ error?: string }> {
     const { user, install } = await requireHome("home.manage");
+    const over = await overLimit(user.id, "edit", { camera: id });
+    if (over) return { error: over };
     const result = await guard(async () => {
         const camera = await cameras.getCamera(install.id, id);
         if (!camera) throw new Error("Camera not found");
@@ -863,7 +904,9 @@ export async function startCameraAction(id: string): Promise<{ error?: string }>
 }
 
 export async function deleteCameraAction(id: string): Promise<{ error?: string }> {
-    const { install } = await requireHome("home.manage");
+    const { user, install } = await requireHome("home.manage");
+    const over = await overLimit(user.id, "edit", { camera: id });
+    if (over) return { error: over };
     const result = await guard(async () => {
         const camera = await cameras.getCamera(install.id, id);
         if (!camera) throw new Error("Camera not found");
@@ -898,7 +941,9 @@ export async function listCameraZonesAction(cameraId: string): Promise<{
     zones?: cameraZones.CameraZoneView[];
     error?: string;
 }> {
-    const { install } = await requireHome("home.read");
+    const { user, install } = await requireHome("home.read");
+    const over = await overLimit(user.id, "view", { camera: cameraId });
+    if (over) return { error: over };
     const result = await guard(() => cameraZones.listCameraZones(install.id, cameraId));
     if (result.error || !result.value)
         return { error: result.error ?? (await say("actions.areasUnread")) };
@@ -910,10 +955,12 @@ export async function saveCameraZoneAction(
     id: string | null,
     input: unknown
 ): Promise<{ zone?: cameraZones.CameraZoneView; error?: string }> {
-    const { install } = await requireHome("home.manage");
+    const { user, install } = await requireHome("home.manage");
     const parsed = schemas.cameraZoneInputSchema.safeParse(schemas.normalizeZoneInput(input));
     if (!parsed.success)
         return { error: await schemaSay(parsed.error.issues[0]?.message, "actions.someWrong") };
+    const over = await overLimit(user.id, "edit", { camera: cameraId });
+    if (over) return { error: over };
     const result = await guard(() =>
         id
             ? cameraZones.updateCameraZone(install.id, cameraId, id, parsed.data)
@@ -929,7 +976,9 @@ export async function deleteCameraZoneAction(
     cameraId: string,
     id: string
 ): Promise<{ error?: string }> {
-    const { install } = await requireHome("home.manage");
+    const { user, install } = await requireHome("home.manage");
+    const over = await overLimit(user.id, "edit", { camera: cameraId });
+    if (over) return { error: over };
     const result = await guard(() => cameraZones.deleteCameraZone(install.id, cameraId, id));
     if (result.error) return { error: result.error };
     revalidatePath(PATH);
@@ -940,7 +989,9 @@ export async function deleteCameraZoneAction(
  *  filter can offer them. Names rather than ids: an event records the name it
  *  was given, and names are what the filter has to match. */
 export async function listPlaceZoneNamesAction(): Promise<{ zones?: string[]; error?: string }> {
-    const { install } = await requireHome("home.read");
+    const { user, install } = await requireHome("home.read");
+    const over = await overLimit(user.id, "view", { place: await openPlaceId(install.id) });
+    if (over) return { error: over };
     const result = await guard(async () => {
         const { current } = await currentPlace(install.id);
         const here = new Set(
@@ -975,7 +1026,7 @@ export async function listEventsAction(input: {
     /** Only the ones marked as worth keeping. */
     favorite?: boolean;
 }): Promise<{ events?: events.EventView[]; error?: string }> {
-    const { install } = await requireHome("home.read");
+    const { user, install } = await requireHome("home.read");
     /** A date that a browser may have sent as an empty string or as nonsense. */
     const when = (value: string | null | undefined): Date | null => {
         if (!value) return null;
@@ -983,6 +1034,8 @@ export async function listEventsAction(input: {
         return Number.isNaN(parsed.getTime()) ? null : parsed;
     };
     const before = when(input.before);
+    const over = await overLimit(user.id, "recordings", { place: await openPlaceId(install.id), camera: input.cameraId });
+    if (over) return { error: over };
     const result = await guard(async () =>
         events.listEvents(install.id, {
             placeId: (await currentPlace(install.id)).current.id,
@@ -1009,7 +1062,9 @@ export async function listEventsAction(input: {
 export async function getEventAction(
     id: string
 ): Promise<{ event?: events.EventView | null; error?: string }> {
-    const { install } = await requireHome("home.read");
+    const { user, install } = await requireHome("home.read");
+    const over = await overLimit(user.id, "recordings", { event: id });
+    if (over) return { error: over };
     const result = await guard(() => events.getEvent(install.id, id));
     return result.error ? { error: result.error } : { event: result.value ?? null };
 }
@@ -1026,7 +1081,9 @@ export async function getEventAction(
 export async function clipDetectionsAction(
     clipId: string
 ): Promise<{ marks?: ClipMark[]; error?: string }> {
-    const { install } = await requireHome("home.read");
+    const { user, install } = await requireHome("home.read");
+    const over = await overLimit(user.id, "recordings", { clip: clipId });
+    if (over) return { error: over };
     const result = await guard(async () => {
         const clip = await recording.getClip(install.id, clipId);
         if (!clip) return [];
@@ -1049,7 +1106,9 @@ export async function clipDetectionsAction(
  * saw, never footage - a clip is removed from Clips, deliberately separately.
  */
 export async function deleteEventAction(id: string): Promise<{ error?: string }> {
-    const { install } = await requireHome("home.control");
+    const { user, install } = await requireHome("home.control");
+    const over = await overLimit(user.id, "manage", { event: id });
+    if (over) return { error: over };
     const result = await guard(() => events.deleteEvent(install.id, id));
     if (result.error) return { error: result.error };
     revalidatePath(`${PATH}/events`);
@@ -1068,12 +1127,14 @@ export async function clearEventsAction(input: {
     to?: string | null;
     favorite?: boolean;
 }): Promise<{ removed?: number; error?: string }> {
-    const { install } = await requireHome("home.control");
+    const { user, install } = await requireHome("home.control");
     const when = (value: string | null | undefined): Date | null => {
         if (!value) return null;
         const parsed = new Date(value);
         return Number.isNaN(parsed.getTime()) ? null : parsed;
     };
+    const over = await overLimit(user.id, "manage", { place: await openPlaceId(install.id), camera: input.cameraId });
+    if (over) return { error: over };
     const result = await guard(async () =>
         events.deleteEvents(install.id, {
             placeId: (await currentPlace(install.id)).current.id,
@@ -1096,7 +1157,9 @@ export async function clearEventsAction(input: {
 export async function momentAction(
     eventId: string
 ): Promise<{ footage?: recording.Footage | null; error?: string }> {
-    const { install } = await requireHome("home.read");
+    const { user, install } = await requireHome("home.read");
+    const over = await overLimit(user.id, "recordings", { event: eventId });
+    if (over) return { error: over };
     const result = await guard(() => recording.footageOf(install.id, eventId));
     return result.error ? { error: result.error } : { footage: result.value ?? null };
 }
@@ -1107,7 +1170,9 @@ export async function setEventFavoriteAction(
     id: string,
     favorite: boolean
 ): Promise<{ error?: string }> {
-    const { install } = await requireHome("home.control");
+    const { user, install } = await requireHome("home.control");
+    const over = await overLimit(user.id, "recordings", { event: id });
+    if (over) return { error: over };
     const result = await guard(() => events.setEventFavorite(install.id, id, favorite === true));
     return result.error ? { error: result.error } : {};
 }
@@ -1125,10 +1190,12 @@ export async function timelineAction(input: {
     to: number;
     cameraIds?: readonly string[] | null;
 }): Promise<{ lanes?: timeline.TimelineLane[]; error?: string }> {
-    const { install } = await requireHome("home.read");
+    const { user, install } = await requireHome("home.read");
     const from = instant(input.from);
     const to = instant(input.to);
     if (!from || !to) return { error: await say("actions.someWrong") };
+    const over = await overLimit(user.id, "recordings", { place: await openPlaceId(install.id) });
+    if (over) return { error: over };
     const result = await guard(async () =>
         timeline.readTimeline(install.id, {
             placeId: (await currentPlace(install.id)).current.id,
@@ -1146,10 +1213,12 @@ export async function neighborEventAction(input: {
     direction: "previous" | "next";
     cameraIds?: readonly string[] | null;
 }): Promise<{ event?: { id: string; cameraId: string; at: number } | null; error?: string }> {
-    const { install } = await requireHome("home.read");
+    const { user, install } = await requireHome("home.read");
     const at = instant(input.at);
     if (!at || (input.direction !== "previous" && input.direction !== "next"))
         return { error: await say("actions.someWrong") };
+    const over = await overLimit(user.id, "recordings", { place: await openPlaceId(install.id) });
+    if (over) return { error: over };
     const result = await guard(async () =>
         timeline.neighborEvent(install.id, {
             placeId: (await currentPlace(install.id)).current.id,
@@ -1167,10 +1236,12 @@ export async function exportRangeAction(input: {
     from: number;
     to: number;
 }): Promise<{ clips?: { id: string; startedAt: number; fileName: string }[]; error?: string }> {
-    const { install } = await requireHome("home.read");
+    const { user, install } = await requireHome("home.read");
     const from = instant(input.from);
     const to = instant(input.to);
     if (!from || !to) return { error: await say("actions.someWrong") };
+    const over = await overLimit(user.id, "recordings", { camera: String(input.cameraId) });
+    if (over) return { error: over };
     const result = await guard(() =>
         timeline.exportRange(install.id, String(input.cameraId), from, to)
     );
@@ -1181,6 +1252,8 @@ export async function exportRangeAction(input: {
  *  what everybody else in the house sees waiting for them. */
 export async function acknowledgeEventAction(id: string): Promise<{ error?: string }> {
     const { user, install } = await requireHome("home.control");
+    const over = await overLimit(user.id, "recordings", { event: id });
+    if (over) return { error: over };
     const result = await guard(() => events.acknowledgeEvent(install.id, id, user.id));
     return result.error ? { error: result.error } : {};
 }
@@ -1192,7 +1265,9 @@ export async function listPeopleAction(): Promise<{
     recognizerReady?: boolean;
     error?: string;
 }> {
-    const { install } = await requireHome("home.read");
+    const { user, install } = await requireHome("home.read");
+    const over = await overHouse(user.id);
+    if (over) return { error: over };
     const result = await guard(async () => ({
         people: await people.listPeople(install.id),
         recognizerReady: (await faceEndpoint()) !== null
@@ -1203,7 +1278,9 @@ export async function listPeopleAction(): Promise<{
 export async function addPersonAction(
     name: string
 ): Promise<{ person?: people.PersonView; error?: string }> {
-    const { install } = await requireHome("home.manage");
+    const { user, install } = await requireHome("home.manage");
+    const over = await overHouse(user.id);
+    if (over) return { error: over };
     const result = await guard(() => people.addPerson(install.id, String(name)));
     if (result.error || !result.value)
         return { error: result.error ?? (await say("actions.personNotAdded")) };
@@ -1226,8 +1303,10 @@ export async function addFaceAction(
      *  as a JPEG - which is what every photograph came in as before this. */
     contentType?: string
 ): Promise<{ error?: string }> {
-    const { install } = await requireHome("home.manage");
+    const { user, install } = await requireHome("home.manage");
     if (image.byteLength > 8_000_000) return { error: await say("actions.photoTooLarge") };
+    const over = await overHouse(user.id);
+    if (over) return { error: over };
     const result = await guard(() =>
         people.addFace(install.id, id, image, faceImageType(contentType))
     );
@@ -1240,7 +1319,9 @@ export async function renamePersonAction(
     id: string,
     name: string
 ): Promise<{ person?: people.PersonView; error?: string }> {
-    const { install } = await requireHome("home.manage");
+    const { user, install } = await requireHome("home.manage");
+    const over = await overHouse(user.id);
+    if (over) return { error: over };
     const result = await guard(() => people.renamePerson(install.id, id, String(name)));
     if (result.error || !result.value)
         return { error: result.error ?? (await say("actions.nameNotSaved")) };
@@ -1252,13 +1333,17 @@ export async function setPersonNotifyAction(
     id: string,
     notify: boolean
 ): Promise<{ error?: string }> {
-    const { install } = await requireHome("home.control");
+    const { user, install } = await requireHome("home.control");
+    const over = await overHouse(user.id);
+    if (over) return { error: over };
     const result = await guard(() => people.setNotify(install.id, id, Boolean(notify)));
     return result.error ? { error: result.error } : {};
 }
 
 export async function removePersonAction(id: string): Promise<{ error?: string }> {
-    const { install } = await requireHome("home.manage");
+    const { user, install } = await requireHome("home.manage");
+    const over = await overHouse(user.id);
+    if (over) return { error: over };
     const result = await guard(() => people.removePerson(install.id, id));
     if (result.error) return { error: result.error };
     revalidatePath(`${PATH}/people`);
@@ -1279,7 +1364,9 @@ export async function homeSettingsAction(): Promise<{
     };
     error?: string;
 }> {
-    const { install } = await requireHome("home.manage");
+    const { user, install } = await requireHome("home.manage");
+    const over = await overHouse(user.id);
+    if (over) return { error: over };
     const result = await guard(async () => {
         const face = await faceRecognitionSettings(install.id);
         return {
@@ -1310,7 +1397,9 @@ export async function homeSettingsAction(): Promise<{
 export async function cameraActivityAction(
     cameraId: string
 ): Promise<{ activity?: CameraActivity | null; error?: string }> {
-    const { install } = await requireHome("home.read");
+    const { user, install } = await requireHome("home.read");
+    const over = await overLimit(user.id, "recordings", { camera: String(cameraId) });
+    if (over) return { error: over };
     const result = await guard(async () => {
         const camera = await cameras.getCamera(install.id, String(cameraId));
         return camera ? cameraActivity(camera.id) : null;
@@ -1326,7 +1415,9 @@ export async function cameraActivityAction(
  * as long as it is up, whether or not a camera ever asks it anything.
  */
 export async function setFaceEnabledAction(enabled: boolean): Promise<{ error?: string }> {
-    const { install } = await requireHome("home.manage");
+    const { user, install } = await requireHome("home.manage");
+    const over = await overHouse(user.id);
+    if (over) return { error: over };
     const result = await guard(() => setFaceEnabled(install.id, Boolean(enabled)));
     if (result.error) return { error: result.error };
     revalidatePath(`${PATH}/settings`);
@@ -1345,6 +1436,8 @@ export async function setFaceEnabledAction(enabled: boolean): Promise<{ error?: 
  */
 export async function installRecognizerAction(serverId: string): Promise<{ error?: string }> {
     const { user, install } = await requireHome("home.manage");
+    const over = await overHouse(user.id);
+    if (over) return { error: over };
     const result = await guard(() => installRecognizer(install.ownerId, user.id, String(serverId)));
     if (result.error) return { error: result.error };
     revalidatePath(`${PATH}/settings`);
@@ -1362,7 +1455,9 @@ export async function setFaceRecognitionAction(
     baseUrl: string,
     apiKey: string
 ): Promise<{ error?: string }> {
-    const { install } = await requireHome("home.manage");
+    const { user, install } = await requireHome("home.manage");
+    const over = await overHouse(user.id);
+    if (over) return { error: over };
     const result = await guard(() =>
         setFaceRecognition(install.id, String(baseUrl), String(apiKey))
     );
@@ -1373,7 +1468,9 @@ export async function ptzPresetsAction(cameraId: string): Promise<{
     presets?: { token: string; name: string }[];
     error?: string;
 }> {
-    const { install } = await requireHome("home.read");
+    const { user, install } = await requireHome("home.read");
+    const over = await overLimit(user.id, "live", { camera: cameraId });
+    if (over) return { error: over };
     const result = await guard(() => ptz.presets(install.id, cameraId));
     return result.error ? { error: result.error } : { presets: result.value };
 }
@@ -1384,6 +1481,8 @@ export async function ptzGoToAction(cameraId: string, preset: string): Promise<{
     if (!parsed.success) return { error: await say("actions.someWrong") };
     if (!(await withinControlLimit("ptz", user.id, parsed.data.cameraId)))
         return { error: await say("refusals.linkTooMany") };
+    const over = await overLimit(user.id, "control", { camera: parsed.data.cameraId });
+    if (over) return { error: over };
     const result = await guard(() =>
         ptz.goTo(install.id, parsed.data.cameraId, parsed.data.preset)
     );
@@ -1409,9 +1508,11 @@ export async function ptzGoToAction(cameraId: string, preset: string): Promise<{
 export async function tapoControlsAction(
     cameraId: string
 ): Promise<{ controls?: TapoControls; error?: string }> {
-    const { install } = await requireHome("home.control");
+    const { user, install } = await requireHome("home.control");
     const id = cameraIdSchema.safeParse(cameraId);
     if (!id.success) return { error: await say("actions.someWrong") };
+    const over = await overLimit(user.id, "control", { camera: id.data });
+    if (over) return { error: over };
     const result = await guard(() => tapoControls.tapoControls(install.id, id.data));
     return result.error ? { error: result.error } : { controls: result.value };
 }
@@ -1432,6 +1533,8 @@ export async function tapoCommandAction(
               : "setting";
     if (!(await withinControlLimit(limit, user.id, id.data)))
         return { error: await say("refusals.linkTooMany") };
+    const over = await overLimit(user.id, "control", { camera: id.data });
+    if (over) return { error: over };
     const result = await guard(() => tapoControls.tapoCommand(install.id, id.data, command.data));
     if (result.error) return { error: result.error };
     await recordAudit({
@@ -1460,6 +1563,8 @@ export async function startTalkAction(
     if (!id.success) return { error: await say("actions.someWrong") };
     if (!(await withinControlLimit("talk", user.id, id.data)))
         return { error: await say("refusals.linkTooMany") };
+    const over = await overLimit(user.id, "control", { camera: id.data });
+    if (over) return { error: over };
     const result = await guard(() => talk.startTalk(install.id, id.data, user.id));
     if (result.error || !result.value) return { error: result.error };
     await recordAudit({
@@ -1505,7 +1610,9 @@ export async function stopTalkAction(
 export async function savePrivacyPositionAction(
     cameraId: string
 ): Promise<{ privacyPreset?: string; error?: string }> {
-    const { install } = await requireHome("home.control");
+    const { user, install } = await requireHome("home.control");
+    const over = await overLimit(user.id, "control", { camera: String(cameraId) });
+    if (over) return { error: over };
     const result = await guard(() => ptz.savePrivacyPosition(install.id, String(cameraId)));
     if (result.error) return { error: result.error };
     revalidatePath(PATH);
@@ -1522,6 +1629,8 @@ export async function setPrivacyPositionsAction(input: {
     const parsed = schemas.privacyPositionsSchema.safeParse(input);
     if (!parsed.success) return { error: await say("actions.someWrong") };
     const { cameraId, on, off } = parsed.data;
+    const over = await overLimit(user.id, "control", { camera: cameraId });
+    if (over) return { error: over };
     const result = await guard(() => ptz.setPrivacyPositions(install.id, cameraId, on, off));
     if (result.error) return { error: result.error };
     await recordAudit({
@@ -1535,7 +1644,9 @@ export async function setPrivacyPositionsAction(input: {
 }
 
 export async function clearPrivacyPositionAction(cameraId: string): Promise<{ error?: string }> {
-    const { install } = await requireHome("home.control");
+    const { user, install } = await requireHome("home.control");
+    const over = await overLimit(user.id, "control", { camera: String(cameraId) });
+    if (over) return { error: over };
     const result = await guard(() => ptz.clearPrivacyPosition(install.id, String(cameraId)));
     if (result.error) return { error: result.error };
     revalidatePath(PATH);
@@ -1552,9 +1663,11 @@ export async function switchCameraAction(
     id: string,
     input: unknown
 ): Promise<{ camera?: cameras.CameraView; error?: string }> {
-    const { install } = await requireHome("home.manage");
+    const { user, install } = await requireHome("home.manage");
     const parsed = schemas.cameraSwitchSchema.safeParse(input);
     if (!parsed.success) return { error: await say("actions.someWrong") };
+    const over = await overLimit(user.id, "edit", { camera: String(id) });
+    if (over) return { error: over };
     const result = await guard(async () => {
         const camera = await cameras.switchCamera(install.id, String(id), parsed.data);
         if (parsed.data.enabled === false) {
@@ -1586,10 +1699,13 @@ export async function cameraPrivacyAction(
     target: string,
     wanted: boolean
 ): Promise<{ results?: CameraPrivacy[]; error?: string }> {
-    const { install } = await requireHome("home.control");
+    const { user, install } = await requireHome("home.control");
     const parsed = parseTarget(target);
     if (!parsed) return { error: await say("privacy.badTarget") };
-    const result = await guard(() => privacy.switchPrivacy(install.id, parsed, wanted));
+    const result = await guard(async () => {
+        await requireCameras(user.id, "control", () => privacy.camerasFor(install.id, parsed));
+        return privacy.switchPrivacy(install.id, parsed, wanted);
+    });
     if (result.error) return { error: result.error };
     revalidatePath(PATH);
     return { results: result.value };
@@ -1605,11 +1721,13 @@ export async function trustCamerasAgainAction(
     target: string,
     wanted: boolean
 ): Promise<{ results?: CameraPrivacy[]; error?: string }> {
-    const { install } = await requireHome("home.manage");
+    const { user, install } = await requireHome("home.manage");
     const parsed = parseTarget(target);
     const ids = cameraIdsSchema.safeParse(cameraIds);
     if (!parsed || !ids.success) return { error: await say("privacy.badTarget") };
     const result = await guard(async () => {
+        await requireCameras(user.id, "edit", () => privacy.camerasFor(install.id, parsed));
+        await requireCameras(user.id, "edit", async () => ids.data);
         await privacy.trustCamerasAgain(install.id, ids.data);
         return privacy.switchPrivacy(install.id, parsed, wanted);
     });
@@ -1622,7 +1740,9 @@ export async function trustCamerasAgainAction(
 export async function listCameraSetsAction(
     placeId?: string | null
 ): Promise<{ sets?: CameraSetView[]; error?: string }> {
-    const { install } = await requireHome("home.read");
+    const { user, install } = await requireHome("home.read");
+    const over = await overLimit(user.id, "view", { place: placeId ? String(placeId) : await openPlaceId(install.id) });
+    if (over) return { error: over };
     const result = await guard(async () => {
         const id = placeId ? String(placeId) : (await currentPlace(install.id)).current.id;
         return cameraSets.listCameraSets(install.id, id);
@@ -1636,13 +1756,15 @@ export async function saveCameraSetAction(
     id: string | null,
     input: unknown
 ): Promise<{ set?: CameraSetView; error?: string }> {
-    const { install } = await requireHome("home.manage");
+    const { user, install } = await requireHome("home.manage");
     const parsed = cameraSetInputSchema.safeParse(
         normalizeCameraSetInput((input ?? {}) as Record<string, unknown>)
     );
     if (!parsed.success) {
         return { error: await schemaSay(parsed.error.issues[0]?.message, "actions.someWrong") };
     }
+    const over = await overLimit(user.id, "edit", { cameraSet: id ? String(id) : null, place: parsed.data.placeId });
+    if (over) return { error: over };
     const result = await guard(() =>
         cameraSets.saveCameraSet(install.id, id ? String(id) : null, parsed.data)
     );
@@ -1652,7 +1774,9 @@ export async function saveCameraSetAction(
 }
 
 export async function deleteCameraSetAction(id: string): Promise<{ error?: string }> {
-    const { install } = await requireHome("home.manage");
+    const { user, install } = await requireHome("home.manage");
+    const over = await overLimit(user.id, "edit", { cameraSet: String(id) });
+    if (over) return { error: over };
     const result = await guard(() => cameraSets.deleteCameraSet(install.id, String(id)));
     if (result.error) return { error: result.error };
     revalidatePath(PATH);
@@ -1663,8 +1787,10 @@ export async function listClipsAction(input: {
     cameraId?: string | null;
     before?: string | null;
 }): Promise<{ clips?: recording.ClipView[]; error?: string }> {
-    const { install } = await requireHome("home.read");
+    const { user, install } = await requireHome("home.read");
     const before = input.before ? new Date(input.before) : null;
+    const over = await overLimit(user.id, "recordings", { place: await openPlaceId(install.id), camera: input.cameraId });
+    if (over) return { error: over };
     const result = await guard(async () =>
         recording.listClips(install.id, {
             placeId: (await currentPlace(install.id)).current.id,
@@ -1679,13 +1805,17 @@ export async function listClipsAction(input: {
  *  it keeps something rather than removing it, and everybody who watches the
  *  house should be able to say "not that one". */
 export async function pinClipAction(id: string, pinned: boolean): Promise<{ error?: string }> {
-    const { install } = await requireHome("home.control");
+    const { user, install } = await requireHome("home.control");
+    const over = await overLimit(user.id, "recordings", { clip: id });
+    if (over) return { error: over };
     const result = await guard(() => recording.pinClip(install.id, id, pinned));
     return result.error ? { error: result.error } : {};
 }
 
 export async function deleteClipAction(id: string): Promise<{ error?: string }> {
-    const { install } = await requireHome("home.manage");
+    const { user, install } = await requireHome("home.manage");
+    const over = await overLimit(user.id, "manage", { clip: id });
+    if (over) return { error: over };
     const result = await guard(() => recording.deleteClip(install.id, id));
     return result.error ? { error: result.error } : {};
 }
@@ -1703,7 +1833,9 @@ export async function deleteClipsAction(input: {
     ids?: readonly string[];
     cameraId?: string | null;
 }): Promise<{ removed?: number; error?: string }> {
-    const { install } = await requireHome("home.manage");
+    const { user, install } = await requireHome("home.manage");
+    const over = await overLimit(user.id, "manage", { place: await openPlaceId(install.id), camera: input.cameraId });
+    if (over) return { error: over };
     const result = await guard(async () =>
         recording.deleteClips(install.id, {
             placeId: (await currentPlace(install.id)).current.id,
@@ -1725,7 +1857,7 @@ export async function liveCamerasAction(): Promise<{ live?: string[]; error?: st
     const { install, reach } = await requireHomeShared();
     const result = await guard(async () =>
         live.servedCameraIds(
-            onlyReachable(await cameras.listCameras(install.id), reach.everything || reach.cameras)
+            onlyReachable(await cameras.listCameras(install.id), seenBy(reach, "cameras"))
         )
     );
     return result.error ? { error: result.error } : { live: result.value };
@@ -1862,7 +1994,7 @@ export async function listDevicesAction(): Promise<{
         const connected = await deviceAccounts.listAccounts(install.id);
         const list = await devices.listDevices(install.id, current.id);
         return {
-            list: onlyReachable(list, reach.everything || reach.devices),
+            list: onlyReachable(list, seenBy(reach, "devices")),
             // What Polaris is connected to is the house's business, not a
             // visitor's: somebody lent one door is told about that door.
             connected: reach.everything ? connected : []
@@ -1883,7 +2015,9 @@ export async function syncDevicesAction(options: { probe?: boolean } = {}): Prom
     accounts?: deviceAccounts.DeviceAccountView[];
     error?: string;
 }> {
-    const { install } = await requireHome("home.read");
+    const { user, install } = await requireHome("home.read");
+    const over = await overLimit(user.id, "view", { place: await openPlaceId(install.id) });
+    if (over) return { error: over };
     const result = await guard(async () => {
         const outcome = await devices.syncDevices(install.id, { probe: options.probe === true });
         const { current } = await currentPlace(install.id);
@@ -1942,6 +2076,8 @@ export async function saveDeviceAction(
     );
     if (!parsed.success)
         return { error: await schemaSay(parsed.error.issues[0]?.message, "actions.checkDetails") };
+    const over = await overLimit(user.id, "edit", { device: String(deviceId) });
+    if (over) return { error: over };
     const result = await guard(() =>
         devices.updateDevice(install.id, String(deviceId), parsed.data)
     );
@@ -2033,6 +2169,8 @@ export async function setReadingTrackingAction(
     const parsed = readingTrackingInput.safeParse(input);
     if (!parsed.success) return { error: await schemaSay(undefined, "actions.checkDetails") };
     const { deviceId, measure, on } = parsed.data;
+    const over = await overLimit(user.id, "edit", { device: parsed.data.deviceId });
+    if (over) return { error: over };
     const result = await guard(() =>
         readings.setReadingTracking(install.id, deviceId, measure, on)
     );
@@ -2102,6 +2240,8 @@ export async function connectDeviceAccountAction(input: unknown): Promise<{
     if ("error" in request) return { error: request.error };
     const { data: parsed, connection, fields } = request;
 
+    const over = await overHouse(user.id);
+    if (over) return { error: over };
     const result = await guard(async () => {
         // A Matter device joins through the bridge, which is brought up on first use.
         if (connection.id === MATTER) {
@@ -2149,6 +2289,8 @@ export async function reconnectDeviceAccountAction(
     if ("error" in request) return { error: request.error };
     const { data: parsed, connection, fields } = request;
 
+    const over = await overHouse(user.id);
+    if (over) return { error: over };
     const result = await guard(async () => {
         await deviceAccounts.reconnectAccount(install.id, String(accountId), {
             connection: connection.id,
@@ -2183,9 +2325,11 @@ export async function startDevicePairingAction(input: unknown): Promise<{
     qr?: string;
     error?: string;
 }> {
-    await requireHome("home.manage");
+    const { user } = await requireHome("home.manage");
     const request = await connectionRequest(schemas.devicePairingSchema, input);
     if ("error" in request) return { error: request.error };
+    const over = await overHouse(user.id);
+    if (over) return { error: over };
     const result = await guard(() =>
         deviceAccounts.startPairing(request.connection.id, request.fields)
     );
@@ -2202,10 +2346,12 @@ export async function discoverDeviceUnitsAction(input: unknown): Promise<{
     units?: DiscoveredUnit[];
     error?: string;
 }> {
-    await requireHome("home.manage");
+    const { user } = await requireHome("home.manage");
     const parsed = schemas.discoverUnitsSchema.safeParse(input ?? {});
     if (!parsed.success)
         return { error: await schemaSay(parsed.error.issues[0]?.message, "actions.checkDetails") };
+    const over = await overHouse(user.id);
+    if (over) return { error: over };
     const result = await guard(() =>
         deviceAccounts.discoverUnits(parsed.data.connection, parsed.data.fresh)
     );
@@ -2249,6 +2395,8 @@ export async function pollDevicePairingAction(input: unknown): Promise<{
     if ("error" in request) return { error: request.error };
     const { data: parsed, connection, fields } = request;
 
+    const over = await overHouse(user.id);
+    if (over) return { error: over };
     const result = await guard(async () => {
         const answer = await deviceAccounts.pollPairing(connection.id, fields, parsed.state);
         if (!answer.done) {
@@ -2344,7 +2492,9 @@ export async function finishDevicePairingAction(): Promise<{
     accounts?: deviceAccounts.DeviceAccountView[];
     error?: string;
 }> {
-    const { install } = await requireHome("home.manage");
+    const { user, install } = await requireHome("home.manage");
+    const over = await overHouse(user.id);
+    if (over) return { error: over };
     const result = await guard(async () => {
         await devices.syncDevices(install.id);
         const { current } = await currentPlace(install.id);
@@ -2371,6 +2521,8 @@ export async function settleGoneDeviceAction(
     choice: "restore" | "forget"
 ): Promise<{ devices?: DeviceView[]; error?: string }> {
     const { user, install } = await requireHome("home.manage");
+    const over = await overLimit(user.id, "edit", { device: String(deviceId) });
+    if (over) return { error: over };
     const result = await guard(async () => {
         await devices.settleGoneDevice(install.id, String(deviceId), String(choice));
         const { current } = await currentPlace(install.id);
@@ -2392,6 +2544,8 @@ export async function disconnectDeviceAccountAction(accountId: string): Promise<
     error?: string;
 }> {
     const { user, install } = await requireHome("home.manage");
+    const over = await overHouse(user.id);
+    if (over) return { error: over };
     const result = await guard(async () => {
         await deviceAccounts.disconnectAccount(install.id, String(accountId));
         const { current } = await currentPlace(install.id);
@@ -2421,6 +2575,8 @@ export async function setDeviceAccountOptionAction(input: unknown): Promise<{
         return { error: await schemaSay(parsed.error.issues[0]?.message, "actions.someWrong") };
     }
     const { accountId, key, on } = parsed.data;
+    const over = await overHouse(user.id);
+    if (over) return { error: over };
     const result = await guard(() =>
         deviceAccounts.setAccountOption(install.id, accountId, key, on)
     );
@@ -2444,6 +2600,8 @@ export async function linkNukiLocallyAction(accountId: string): Promise<{
     error?: string;
 }> {
     const { user, install } = await requireHome("home.manage");
+    const over = await overHouse(user.id);
+    if (over) return { error: over };
     const result = await guard(async () => {
         const broker = await localBroker.ensureLocalBroker(install.ownerId, user.id);
         await localBroker.linkNukiAccount(install.id, String(accountId), broker);
@@ -2464,7 +2622,9 @@ export async function nukiLocalStateAction(accountId: string): Promise<{
     state?: localBroker.LocalLinkState;
     error?: string;
 }> {
-    const { install } = await requireHome("home.manage");
+    const { user, install } = await requireHome("home.manage");
+    const over = await overHouse(user.id);
+    if (over) return { error: over };
     const result = await guard(() => localBroker.localLinkState(install.id, String(accountId)));
     if (result.error) return { error: result.error };
     return { state: result.value };
@@ -2474,7 +2634,9 @@ export async function nukiLocalStateAction(accountId: string): Promise<{
 export async function listRoomsAction(
     placeId: string
 ): Promise<{ rooms?: rooms.RoomView[]; error?: string }> {
-    const { install } = await requireHome("home.read");
+    const { user, install } = await requireHome("home.read");
+    const over = await overLimit(user.id, "view", { place: String(placeId) });
+    if (over) return { error: over };
     const result = await guard(() => rooms.listRooms(install.id, String(placeId)));
     if (result.error) return { error: result.error };
     return { rooms: result.value };
@@ -2493,6 +2655,8 @@ export async function saveRoomAction(
     if (!parsed.success)
         return { error: await schemaSay(parsed.error.issues[0]?.message, "actions.checkDetails") };
     const data = parsed.data;
+    const over = await overLimit(user.id, "edit", { room: roomId ? String(roomId) : null, place: "placeId" in data ? String(data.placeId) : null });
+    if (over) return { error: over };
     const result = await guard(() =>
         roomId
             ? rooms.updateRoom(install.id, String(roomId), data)
@@ -2512,7 +2676,9 @@ export async function saveRoomAction(
 export async function listFloorsAction(
     placeId: string
 ): Promise<{ floors?: rooms.FloorView[]; error?: string }> {
-    const { install } = await requireHome("home.read");
+    const { user, install } = await requireHome("home.read");
+    const over = await overLimit(user.id, "view", { place: String(placeId) });
+    if (over) return { error: over };
     const result = await guard(() => rooms.listFloors(install.id, String(placeId)));
     if (result.error) return { error: result.error };
     return { floors: result.value };
@@ -2531,6 +2697,8 @@ export async function saveFloorAction(
     if (!parsed.success)
         return { error: await schemaSay(parsed.error.issues[0]?.message, "actions.checkDetails") };
     const data = parsed.data;
+    const over = await overLimit(user.id, "edit", { floor: floorId ? String(floorId) : null, place: "placeId" in data ? String(data.placeId) : null });
+    if (over) return { error: over };
     const result = await guard(() =>
         floorId
             ? rooms.renameFloor(install.id, String(floorId), data.name)
@@ -2550,7 +2718,9 @@ export async function saveFloorAction(
 export async function listLabelsAction(
     placeId: string
 ): Promise<{ labels?: labels.LabelView[]; error?: string }> {
-    const { install } = await requireHome("home.read");
+    const { user, install } = await requireHome("home.read");
+    const over = await overLimit(user.id, "view", { place: String(placeId) });
+    if (over) return { error: over };
     const result = await guard(() => labels.listLabels(install.id, String(placeId)));
     if (result.error) return { error: result.error };
     return { labels: result.value };
@@ -2569,6 +2739,8 @@ export async function saveLabelAction(
     if (!parsed.success)
         return { error: await schemaSay(parsed.error.issues[0]?.message, "actions.checkDetails") };
     const data = parsed.data;
+    const over = await overLimit(user.id, "edit", { label: labelId ? String(labelId) : null, place: "placeId" in data ? String(data.placeId) : null });
+    if (over) return { error: over };
     const result = await guard(() =>
         labelId
             ? labels.renameLabel(install.id, String(labelId), data.name)
@@ -2587,6 +2759,8 @@ export async function saveLabelAction(
 /** Remove a label. Its devices stay as they are, without it. */
 export async function deleteLabelAction(labelId: string): Promise<{ error?: string }> {
     const { user, install } = await requireHome("home.manage");
+    const over = await overLimit(user.id, "edit", { label: String(labelId) });
+    if (over) return { error: over };
     const result = await guard(() => labels.deleteLabel(install.id, String(labelId)));
     if (result.error) return { error: result.error };
     await recordAudit({
@@ -2602,7 +2776,9 @@ export async function deleteLabelAction(labelId: string): Promise<{ error?: stri
 export async function listLightGroupsAction(
     placeId: string
 ): Promise<{ groups?: lightGroupKinds.LightGroupView[]; error?: string }> {
-    const { install } = await requireHome("home.read");
+    const { user, install } = await requireHome("home.read");
+    const over = await overLimit(user.id, "view", { place: String(placeId) });
+    if (over) return { error: over };
     const result = await guard(() => lightGroups.listLightGroups(install.id, String(placeId)));
     if (result.error) return { error: result.error };
     return { groups: result.value };
@@ -2620,6 +2796,8 @@ export async function saveLightGroupAction(
         : lightGroupKinds.lightGroupCreateSchema.safeParse(normalized);
     if (!parsed.success)
         return { error: await schemaSay(parsed.error.issues[0]?.message, "actions.checkDetails") };
+    const over = await overLimit(user.id, "edit", { lightGroup: groupId ? String(groupId) : null, place: "placeId" in parsed.data ? String(parsed.data.placeId) : null });
+    if (over) return { error: over };
     const result = await guard(() =>
         lightGroups.saveLightGroup(install.id, groupId ? String(groupId) : null, parsed.data)
     );
@@ -2684,6 +2862,10 @@ export async function replaceDeviceAction(
     replacesId: string
 ): Promise<{ device?: DeviceView; error?: string }> {
     const { user, install } = await requireHome("home.manage");
+    const over = await overLimit(user.id, "edit", { device: String(deviceId) });
+    if (over) return { error: over };
+    const over2 = await overLimit(user.id, "edit", { device: String(replacesId) });
+    if (over2) return { error: over2 };
     const result = await guard(() =>
         replaceDevice(install.id, String(deviceId), String(replacesId))
     );
@@ -2703,7 +2885,9 @@ export async function replaceDeviceAction(
 export async function placeUsesAction(
     placeId: string
 ): Promise<{ uses?: Record<string, number>; error?: string }> {
-    const { install } = await requireHome("home.read");
+    const { user, install } = await requireHome("home.read");
+    const over = await overLimit(user.id, "view", { place: String(placeId) });
+    if (over) return { error: over };
     const result = await guard(() => automations.placeUses(install.id, String(placeId)));
     if (result.error) return { error: result.error };
     return { uses: result.value };
@@ -2712,6 +2896,8 @@ export async function placeUsesAction(
 /** Remove a floor. Its rooms stay at the place, on none. */
 export async function deleteFloorAction(floorId: string): Promise<{ error?: string }> {
     const { user, install } = await requireHome("home.manage");
+    const over = await overLimit(user.id, "edit", { floor: String(floorId) });
+    if (over) return { error: over };
     const result = await guard(() => rooms.deleteFloor(install.id, String(floorId)));
     if (result.error) return { error: result.error };
     await recordAudit({
@@ -2726,6 +2912,8 @@ export async function deleteFloorAction(floorId: string): Promise<{ error?: stri
 /** Remove a room. Its devices stay at the place, in no room. */
 export async function deleteRoomAction(roomId: string): Promise<{ error?: string }> {
     const { user, install } = await requireHome("home.manage");
+    const over = await overLimit(user.id, "edit", { room: String(roomId) });
+    if (over) return { error: over };
     const result = await guard(() => rooms.deleteRoom(install.id, String(roomId)));
     if (result.error) return { error: result.error };
     await recordAudit({

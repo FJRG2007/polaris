@@ -7,7 +7,7 @@
 
 import { z } from "zod";
 import { host } from "@polaris/app-host";
-import { guard } from "../../lib/action-guard";
+import { guard, overLimit } from "../../lib/action-guard";
 import * as tv from "../../lib/scene-tv";
 import { HomeError } from "../../lib/home-error";
 import { currentPlace } from "../../lib/current-place";
@@ -57,6 +57,8 @@ export async function setSceneActiveAction(
     if (!parsed.success) return {};
     const [sceneId, active] = parsed.data;
     const actor = { id: user.id, name: user.name };
+    const over = await overLimit(user.id, "control", { automation: sceneId });
+    if (over) return { error: over };
     const result = await guard(async () => {
         if (!active) return scenes.deactivate(install.id, actor, sceneId);
         await scenes.activate(install.id, actor, sceneId);
@@ -78,6 +80,8 @@ export async function sceneTvAction(
     const { user, install } = await requireHome("home.manage");
     const sceneId = z.string().uuid().safeParse(id);
     if (!sceneId.success) return {};
+    const over = await overLimit(user.id, "edit", { automation: sceneId.data });
+    if (over) return { error: over };
     const result = await guard(() => tv.sceneTvSetup(install.id, user.id, sceneId.data));
     return result.value ? { data: result.value } : { error: result.error };
 }
@@ -97,6 +101,8 @@ export async function saveSceneTvAction(
     const parsed = z.tuple([z.string().uuid(), link.nullable()]).safeParse([id, value]);
     if (!parsed.success) return {};
     const [sceneId, chosen] = parsed.data;
+    const over = await overLimit(user.id, "edit", { automation: sceneId });
+    if (over) return { error: over };
     const result = await guard(async () => {
         if (!(await host.session.sessionCan(user, "home.control")))
             throw new HomeError("That automation is not here");
@@ -130,6 +136,8 @@ export async function changeSceneCandidateAction(
         .safeParse([id, change]);
     if (!parsed.success) return { refused: "invalid" };
     const [automationId, asked] = parsed.data;
+    const over = await overLimit(user.id, "edit", { automation: automationId });
+    if (over) return { error: over };
     const result = await guard(() => scenes.change(user.id, automationId, asked));
     if (result.error) return { error: result.error };
     if (result.value) return { refused: result.value };

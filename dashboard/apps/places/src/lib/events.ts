@@ -10,6 +10,7 @@
  * Server-only.
  */
 
+import { mayAt } from "./limit";
 import { prisma } from "@polaris/db";
 import { HomeError } from "./home-error";
 import { isMuted } from "@polaris/core";
@@ -400,6 +401,7 @@ async function announce(
     // by default, so that history would become one row per person walking past a
     // camera, which is not a history.
     if (isMuted(await ruleFor(install.ownerId, event))) return;
+    if (!(await mayAt(install.ownerId, "recordings", { event: eventId }))) return;
 
     // In the language of whoever the house belongs to.
     const t = await placesTFor(install.ownerId);

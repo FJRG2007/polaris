@@ -17,6 +17,8 @@ let installed = true;
 vi.mock("@polaris/db", () => ({ prisma: { place: { findMany: places } } }));
 vi.mock("@polaris/app-host", () => ({
     host: {
+        // Nobody here is under an access limit.
+        resourceScopes: { scopeFor: async () => null },
         session: { sessionCan: async () => lives },
         networkService: { networkPublicIp },
         geoip: { locate }
