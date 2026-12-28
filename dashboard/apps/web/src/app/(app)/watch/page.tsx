@@ -32,7 +32,7 @@ export default async function WatchPage() {
     // refusal.
     const viewer = await requireUser();
     if (!(await sessionCan(viewer, "deploy.read"))) {
-        if (await connectivityReach(viewer)) redirect("/watch/connectivity");
+        if (await connectivityReach(viewer)) redirect("/router/connectivity");
         if (await reachesAnySubject(viewer.id, ["place.server"])) redirect("/watch/servers");
     }
     const user = await requirePermission("deploy.read");

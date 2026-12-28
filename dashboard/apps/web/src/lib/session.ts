@@ -283,10 +283,11 @@ export async function sessionCanAny(user: SessionUser, permission: Permission): 
 }
 
 /** The grant subjects that open an app to somebody who holds none of its
- *  permissions: Watch's connectivity record or a server, one Analytics site, one
- *  Telemetry project. Every other app that lends single things is an extension. */
+ *  permissions: a server in Watch, the connectivity record in Router, one
+ *  Analytics site, one Telemetry project. Every other app that lends single things is an extension. */
 const LENT_SUBJECTS: Record<string, GrantSubject[]> = {
-    watch: ["watch.connectivity", "place.server"],
+    watch: ["place.server"],
+    router: ["watch.connectivity"],
     analytics: ["analytics.site"],
     telemetry: ["telemetry.project"]
 };

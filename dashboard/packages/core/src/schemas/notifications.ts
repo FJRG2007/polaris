@@ -1002,7 +1002,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "The internet goes down",
         description: "Polaris lost its connection, or the DNS server stopped answering.",
         level: "warning",
-        target: "/watch/connectivity",
+        target: "/router/connectivity",
         defaults: { inapp: true, email: false }
     },
     {
@@ -1011,7 +1011,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "The internet comes back",
         description: "The connection works again, with how long it was gone.",
         level: "success",
-        target: "/watch/connectivity",
+        target: "/router/connectivity",
         defaults: { inapp: true, email: false }
     },
     {
@@ -1020,7 +1020,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "Your public IP changes",
         description: "The address your connection has on the internet changed.",
         level: "warning",
-        target: "/watch/connectivity",
+        target: "/router/connectivity",
         defaults: { inapp: true, email: false }
     },
     {
@@ -1065,7 +1065,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "The connection gets slow",
         description: "Speed tests keep coming out well below what the line usually gives.",
         level: "warning",
-        target: "/watch/connectivity",
+        target: "/router/connectivity",
         defaults: { inapp: true, email: false }
     },
     {
@@ -1074,7 +1074,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "The connection's speed recovers",
         description: "Speed tests are back to what the line usually gives.",
         level: "success",
-        target: "/watch/connectivity",
+        target: "/router/connectivity",
         defaults: { inapp: true, email: false }
     },
     {
@@ -1083,7 +1083,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "A router's internet line goes down",
         description: "A line stayed down for several checks in a row.",
         level: "warning",
-        target: "/router/equipment",
+        target: "/router/connectivity",
         defaults: { inapp: true, email: false }
     },
     {
@@ -1092,7 +1092,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "A router's internet line comes back",
         description: "The line works again, with how long it was down.",
         level: "success",
-        target: "/router/equipment",
+        target: "/router/connectivity",
         defaults: { inapp: true, email: false }
     },
     {

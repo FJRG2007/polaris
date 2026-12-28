@@ -7534,6 +7534,20 @@ model ConnectivityHour {
     lossSum        Float    @default(0)
 }
 
+// One stretch one internet line of a router was down, from the router alerts
+// pass. Open while endedAt is null; how long it lasted is never stored. `line`
+// is the router's port, the same key the pass watches. Kept 400 days.
+model RouterLineOutage {
+    id        String    @id @default(uuid(7)) @db.Uuid
+    routerId  String
+    line      String
+    startedAt DateTime
+    endedAt   DateTime?
+
+    @@index([routerId, startedAt])
+    @@index([endedAt])
+}
+
 // Every time the public address changed, as the sampler saw it.
 model PublicIpChange {
     id       String   @id @default(uuid(7)) @db.Uuid

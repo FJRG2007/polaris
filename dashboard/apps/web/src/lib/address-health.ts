@@ -73,7 +73,7 @@ const KEY_PREFIX = "address.health.";
 const SINCE_PREFIX = "address.since.";
 
 /** Where the history of outages is read. */
-const CONNECTIVITY_HREF = "/watch/connectivity";
+const CONNECTIVITY_HREF = "/router/connectivity";
 /** Let the deployment finish coming up before deciding it is unreachable. */
 const FIRST_PASS_MS = 60_000;
 /** A second opinion before calling an address down, since one alert is worth more

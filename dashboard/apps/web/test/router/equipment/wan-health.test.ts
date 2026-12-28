@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import * as rules from "@/lib/router/alerts/rules";
+import { outageWrites, uptimeShare } from "@/lib/router/alerts/line-history";
 import { loopGuardPorts } from "@/lib/router/equipment/loop-guard";
+import { diff } from "@/lib/router/equipment/reconcile";
 import { readStatus, RouterOs } from "@/lib/router/equipment/routeros";
 import { preApplyBeyondKept, preApplyStem, isBackupName } from "@/lib/router/equipment/system";
 import {
@@ -42,6 +44,46 @@ describe("line checks", () => {
         const script = downScript(PLAN, PLAN.lines[0]!, null);
         expect(script).toContain('comment="polaris:wan:b:watch" or comment="polaris:wan:b:watch2"');
         expect(script).toMatch(/status="up"\]\]>0\) do=\{.*disabled=yes/);
+    });
+
+    it("never reads its own probe routes as lines", () => {
+        const status = readStatus({
+            resource: {},
+            interfaces: [],
+            addresses: [],
+            routes: [
+                { comment: "polaris:wan:a:default", gateway: "208.67.222.222", "dst-address": "0.0.0.0/0" }
+            ],
+            dhcpClients: [],
+            listMembers: []
+        });
+        expect(status.wans).toEqual([]);
+    });
+
+    it("keeps a fixed line whose only default route is Polaris's", () => {
+        const status = readStatus({
+            resource: {},
+            interfaces: [],
+            addresses: [],
+            routes: [
+                {
+                    comment: "polaris:wan:a:probe",
+                    gateway: "192.0.2.1%ether1",
+                    "dst-address": "208.67.222.222/32"
+                },
+                {
+                    comment: "polaris:wan:a:default",
+                    gateway: "208.67.222.222",
+                    "dst-address": "0.0.0.0/0",
+                    active: "true"
+                }
+            ],
+            dhcpClients: [],
+            listMembers: []
+        });
+        expect(status.wans).toMatchObject([
+            { interface: "ether1", status: "static", gateway: "192.0.2.1", active: true }
+        ]);
     });
 
     it("goes back only once the line has stayed up", () => {
@@ -121,10 +163,52 @@ describe("restarts and outages", () => {
 
     it("opens an outage when a line drops and closes it when it returns", () => {
         const key = rules.lineKey("r", "ether1");
-        const watch = (up: boolean) => ({ [key]: { up, since: 0, differing: 0, told: false, toldAt: null } });
-        const down = rules.outageChanges(watch(true), watch(false), new Map(), 10);
-        expect(down.get("r")).toEqual([{ line: "ether1", from: 10, to: null }]);
-        const up = rules.outageChanges(watch(false), watch(true), down, 20);
-        expect(up.get("r")).toEqual([{ line: "ether1", from: 10, to: 20 }]);
+        const watch = (up: boolean, changedAt: number) => ({
+            [key]: { up, since: changedAt, differing: 0, told: false, toldAt: null, changedAt }
+        });
+        expect(outageWrites([], watch(false, 10), 12)).toEqual({
+            open: [{ routerId: "r", line: "ether1", startedAt: 10 }],
+            close: []
+        });
+        const open = [{ id: "one", routerId: "r", line: "ether1", startedAt: 10 }];
+        expect(outageWrites(open, watch(false, 10), 15)).toEqual({ open: [], close: [] });
+        expect(outageWrites(open, watch(true, 20), 22).close).toEqual([{ id: "one", endedAt: 20 }]);
+        // A line that is gone from its router is closed at the pass that misses it.
+        expect(outageWrites(open, {}, 30).close).toEqual([{ id: "one", endedAt: 30 }]);
+    });
+
+    it("says how much of the watched time a line was up", () => {
+        const outages = [{ from: 50, to: 75 }];
+        expect(uptimeShare(outages, 0, 100, 100)).toBe(0.75);
+        // Only the watched part counts, and nothing watched is no figure.
+        expect(uptimeShare(outages, 50, 100, 100)).toBe(0.5);
+        expect(uptimeShare([{ from: 90, to: null }], 0, 100, 100)).toBe(0.9);
+        expect(uptimeShare([], null, 100, 100)).toBeNull();
+    });
+
+    it("dates a change from the first pass that saw it", () => {
+        const start = rules.step(undefined, true, 0).watch;
+        const one = rules.step(start, false, 60).watch;
+        const two = rules.step(one, false, 120).watch;
+        const three = rules.step(two, false, 180).watch;
+        expect(three).toMatchObject({ up: false, first: 0, changedAt: 60 });
+        expect(three.differingSince).toBeUndefined();
+    });
+});
+
+describe("records the router made itself", () => {
+    it("are never changed or removed: RouterOS refuses to", () => {
+        const dynamic = {
+            ".id": "*13",
+            comment: "polaris:wan:old",
+            chain: "srcnat",
+            action: "masquerade",
+            dynamic: "true"
+        };
+        const ops = diff(
+            wanDesiredState(PLAN, new Map()),
+            new Map([["/ip/firewall/nat", [dynamic]]])
+        );
+        expect(ops.filter((op) => op.kind !== "add")).toEqual([]);
     });
 });

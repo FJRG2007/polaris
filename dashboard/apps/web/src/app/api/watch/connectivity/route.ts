@@ -1,5 +1,5 @@
 /**
- * The connectivity record, for the Watch > Connectivity screen.
+ * The connectivity record, for the Router > Connectivity screen.
  *
  * One read: the current state, the period summaries, the last year of outages
  * and the monthly roll-up of the years before. The screen paints its chrome

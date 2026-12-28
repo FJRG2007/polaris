@@ -33,7 +33,15 @@ const watchSchema = z.object({
     /** The drop was announced, so its recovery is. */
     told: z.boolean(),
     /** When a drop was last announced. */
-    toldAt: z.number().nullable()
+    toldAt: z.number().nullable(),
+    /** The first pass that watched it: nothing before this was measured. */
+    first: z.number().optional(),
+    /** The first of the passes in a row now seeing the other state. */
+    differingSince: z.number().optional(),
+    /** The first pass that saw the current state, before it was confirmed. */
+    changedAt: z.number().optional(),
+    /** A line's address as last read; absent for anything else. */
+    address: z.string().optional()
 });
 export type Watch = z.infer<typeof watchSchema>;
 
@@ -57,25 +65,43 @@ export function step(
     hold = HOLD_PASSES
 ): { watch: Watch; change: Omit<Change, "key"> | null } {
     if (!before)
-        return { watch: { up, since: now, differing: 0, told: false, toldAt: null }, change: null };
-    if (before.up === up) return { watch: { ...before, differing: 0 }, change: null };
+        return {
+            watch: {
+                up,
+                since: now,
+                differing: 0,
+                told: false,
+                toldAt: null,
+                first: now,
+                changedAt: now
+            },
+            change: null
+        };
+    const { differingSince, ...held } = before;
+    const first = before.first ?? now;
+    if (before.up === up) return { watch: { ...held, first, differing: 0 }, change: null };
     const differing = before.differing + 1;
-    if (differing < hold) return { watch: { ...before, differing }, change: null };
+    const changedAt = differingSince ?? now;
+    if (differing < hold)
+        return { watch: { ...held, first, differing, differingSince: changedAt }, change: null };
     if (!up) {
         const quiet = before.toldAt !== null && now - before.toldAt < DOWN_COOLDOWN_MS;
         return {
             watch: {
+                ...held,
                 up: false,
                 since: now,
                 differing: 0,
                 told: !quiet,
-                toldAt: quiet ? before.toldAt : now
+                toldAt: quiet ? before.toldAt : now,
+                first,
+                changedAt
             },
             change: quiet ? null : { to: "down", downMs: null }
         };
     }
     return {
-        watch: { up: true, since: now, differing: 0, told: false, toldAt: before.toldAt },
+        watch: { ...held, up: true, since: now, differing: 0, told: false, first, changedAt },
         change: before.told ? { to: "up", downMs: Math.max(0, now - before.since) } : null
     };
 }
@@ -385,8 +411,7 @@ export function groupRestarts(
 
 /* ----------------------------------------------------------------- outages */
 
-/** Outages kept per router. */
-export const MAX_OUTAGES = 10;
+/** Where earlier versions kept each router's latest outages; read once, into the table. */
 export const outagesKey = (routerId: string) => `router.lines.outages.${routerId}`;
 
 export const outagesSchema = z.array(
@@ -402,30 +427,4 @@ export function parseOutages(raw: string | null): Outage[] {
     } catch {
         return [];
     }
-}
-
-/**
- * The outage lists that change between two passes, by router, newest first. Read
- * from the watches rather than the notices: a drop kept quiet is still recorded.
- */
-export function outageChanges(
-    before: Watches,
-    next: Watches,
-    held: ReadonlyMap<string, readonly Outage[]>,
-    now: number
-): Map<string, Outage[]> {
-    const changed = new Map<string, Outage[]>();
-    for (const [key, watch] of Object.entries(next)) {
-        const parts = keyOf(key);
-        const was = before[key];
-        if (parts?.subject !== "line" || !was || was.up === watch.up) continue;
-        const list = changed.get(parts.scope) ?? [...(held.get(parts.scope) ?? [])];
-        if (!watch.up) list.unshift({ line: parts.name, from: now, to: null });
-        else {
-            const open = list.findIndex((one) => one.line === parts.name && one.to === null);
-            if (open >= 0) list[open] = { ...list[open]!, to: now };
-        }
-        changed.set(parts.scope, list.slice(0, MAX_OUTAGES));
-    }
-    return changed;
 }

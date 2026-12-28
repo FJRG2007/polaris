@@ -13,6 +13,7 @@
  */
 
 import * as rules from "./rules";
+import { recordLineOutages } from "./line-store";
 import { usersWithPermission } from "@polaris/auth";
 import { notify } from "@/lib/notifications/dispatch";
 import { wordsFor } from "@/lib/notifications/notice-words";
@@ -23,6 +24,7 @@ import { nativeView } from "@/lib/router/equipment/inform/service";
 import { durationSeconds } from "@/lib/router/equipment/firewall-time";
 import {
     adoptLines,
+    readWanPlan,
     refreshLines,
     storedPlan,
     type FoundLines
@@ -43,6 +45,7 @@ const NATIVE_SCOPE = "native";
 const FRESH_MS = 30_000;
 const EQUIPMENT_HREF = "/router/equipment";
 const CLIENTS_HREF = "/router/clients";
+const CONNECTIVITY_HREF = "/router/connectivity";
 
 type Words = (t: NamespaceTranslator<"notices">) => { title: string; body: string };
 
@@ -126,8 +129,8 @@ function wordsOf(notice: rules.Notice, context: Context): Words {
 }
 
 const HREF_OF: Record<rules.AlertEvent, string> = {
-    "network.routerLineDown": EQUIPMENT_HREF,
-    "network.routerLineUp": EQUIPMENT_HREF,
+    "network.routerLineDown": CONNECTIVITY_HREF,
+    "network.routerLineUp": CONNECTIVITY_HREF,
     "network.routerApOffline": EQUIPMENT_HREF,
     "network.routerApOnline": EQUIPMENT_HREF,
     "network.routerNewDevice": CLIENTS_HREF,
@@ -156,7 +159,7 @@ async function announce(notice: rules.Notice, context: Context): Promise<void> {
     });
 }
 
-async function readWatches(): Promise<rules.Watches> {
+export async function readWatches(): Promise<rules.Watches> {
     const raw = await getSetting(WATCH_KEY);
     if (!raw) return {};
     try {
@@ -178,26 +181,6 @@ async function readBoots(): Promise<rules.Boots> {
     }
 }
 
-async function recordOutages(
-    before: rules.Watches,
-    next: rules.Watches,
-    now: number
-): Promise<void> {
-    const routers = new Set(
-        Object.entries(next).flatMap(([key, watch]) => {
-            const parts = rules.keyOf(key);
-            const was = before[key];
-            return parts?.subject === "line" && was && was.up !== watch.up ? [parts.scope] : [];
-        })
-    );
-    if (routers.size === 0) return;
-    const held = new Map<string, rules.Outage[]>();
-    for (const id of routers)
-        held.set(id, rules.parseOutages(await getSetting(rules.outagesKey(id))));
-    for (const [id, list] of rules.outageChanges(before, next, held, now))
-        await setSetting(rules.outagesKey(id), JSON.stringify(list));
-}
-
 async function reading(id: string, now: number): Promise<EquipmentReading> {
     return observedReading(id, now, FRESH_MS) ?? (await readEquipment(id));
 }
@@ -211,11 +194,20 @@ interface Seen {
     readonly lines: Map<string, number>;
     /** Seconds each router and access point says it has been up. */
     readonly uptimes: Map<string, number>;
+    /** Each line's address, by key. */
+    readonly addresses: Map<string, string>;
 }
 
 /** What this pass observes of every router, controller and adopted access point. */
 async function observe(now: number): Promise<Seen> {
-    const seen: Seen = { up: new Map(), names: new Map(), silent: new Set(), lines: new Map(), uptimes: new Map() };
+    const seen: Seen = {
+        up: new Map(),
+        names: new Map(),
+        silent: new Set(),
+        lines: new Map(),
+        uptimes: new Map(),
+        addresses: new Map()
+    };
     for (const one of await listEquipment()) {
         const answer = await reading(one.id, now);
         seen.names.set(rules.routerKey(one.id), one.name);
@@ -233,6 +225,11 @@ async function observe(now: number): Promise<Seen> {
                 status.status.wans.filter((wan) => wan.status.toLowerCase() === "bound" || wan.status === "static")
                     .length
             );
+            // A line is told by the name it was given, not by its port.
+            const planned = await readWanPlan(one.id).then(
+                (plan) => new Map(plan.lines.map((line) => [line.interface, line.name])),
+                () => new Map<string, string>()
+            );
             for (const wan of status.status.wans) {
                 const name = wan.interface || wan.gateway || "";
                 if (name === "") continue;
@@ -241,7 +238,8 @@ async function observe(now: number): Promise<Seen> {
                 const reached = state === "static" ? wan.unreachable !== true : state === "bound";
                 // A line with a lease and no internet behind it is down too.
                 seen.up.set(key, reached && wan.noInternet !== true);
-                seen.names.set(key, name);
+                seen.names.set(key, planned.get(name) ?? name);
+                if (wan.address) seen.addresses.set(key, wan.address);
             }
             continue;
         }
@@ -310,8 +308,13 @@ export async function watchRouters(now = Date.now()): Promise<number> {
     const { next, changes } = rules.stepAll(before, seen.up, now, (key) =>
         rules.inScopes(key, seen.silent)
     );
+    for (const [key, address] of seen.addresses)
+        if (next[key]) next[key] = { ...next[key], address };
     await setSetting(WATCH_KEY, JSON.stringify(next));
-    await recordOutages(before, next, now);
+    // A history that cannot be written never keeps the alerts from going out.
+    await recordLineOutages(next, [...names.keys()], now).catch((error: unknown) =>
+        console.error("polaris: the line history could not be written:", error)
+    );
     const boots = rules.restarts(await readBoots(), seen.uptimes, now);
     await setSetting(BOOT_KEY, JSON.stringify(boots.next));
     const notices = [

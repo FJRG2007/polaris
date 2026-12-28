@@ -119,6 +119,7 @@ export async function reachableApps({
             if (app.requiresApp && isInstalled && !(await isInstalled(app.requiresApp)))
                 return null;
             if (app.adminOnly && !isAdmin) {
+                if (app.lendable && alsoReaches && (await alsoReaches(app.id))) return app;
                 if (!app.guest || !(await can(app.guest.permission))) return null;
                 // A subject whose app is not installed opens its `otherwise`.
                 const missing =
