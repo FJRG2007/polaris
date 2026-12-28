@@ -10,9 +10,14 @@
  * so the table is searched, filtered by make and by state, and sorted by any
  * column. A row opens what the account holds: the device list below narrows to
  * its devices, and pressing it again shows them all.
+ *
+ * Connections of one make found on the network, each one device or hub (the
+ * speakers of one sound system, a TV per room), are one row that opens onto
+ * each of them, so a house with many of them does not read as many accounts.
+ * Accounts at a maker's cloud stay a row each: two of them are two accounts.
  */
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { usePlacesT } from "../use-places-t";
 import { hostUi } from "@polaris/app-host/client";
 import type { PlacesKey } from "../../../messages";
@@ -20,7 +25,15 @@ import type { PlacesTranslator } from "../../lib/i18n";
 import * as registry from "../../lib/device-connections";
 import { placesRefusalText } from "../../lib/refusal-text";
 import type { DeviceAccountView } from "../../lib/device-accounts";
-import { ExternalLink, MoreHorizontal, Plus, Radio, Settings2, Unplug } from "lucide-react";
+import {
+    ChevronRight,
+    ExternalLink,
+    MoreHorizontal,
+    Plus,
+    Radio,
+    Settings2,
+    Unplug
+} from "lucide-react";
 import {
     Badge,
     Button,
@@ -149,6 +162,62 @@ export function arrangeAccounts(
     );
 }
 
+/** A row of the table: one account, or a make's accounts where there are two
+ *  or more of them. */
+export type AccountRowItem =
+    | { kind: "one"; account: DeviceAccountView }
+    | { kind: "group"; connection: string; accounts: DeviceAccountView[] };
+
+/** The arranged accounts as rows, a make's accounts in one row where there are
+ *  two or more and `groupable` says its connections are of one kind. A group
+ *  stands where its first account stood, so the sort still decides the order.
+ *  Pure. */
+export function groupAccounts(
+    rows: readonly DeviceAccountView[],
+    groupable: (connection: string) => boolean
+): AccountRowItem[] {
+    const count = new Map<string, number>();
+    for (const account of rows)
+        count.set(account.connection, (count.get(account.connection) ?? 0) + 1);
+    const groups = new Map<string, DeviceAccountView[]>();
+    const items: AccountRowItem[] = [];
+    for (const account of rows) {
+        if ((count.get(account.connection) ?? 0) < 2 || !groupable(account.connection)) {
+            items.push({ kind: "one", account });
+            continue;
+        }
+        const held = groups.get(account.connection);
+        if (held) {
+            held.push(account);
+            continue;
+        }
+        const accounts = [account];
+        groups.set(account.connection, accounts);
+        items.push({ kind: "group", connection: account.connection, accounts });
+    }
+    return items;
+}
+
+/** What a group shows for its accounts: the state that most needs somebody,
+ *  every device, and the latest read. */
+export function groupSummary(accounts: readonly DeviceAccountView[]): {
+    state: AccountState;
+    devices: number;
+    lastSyncedAt: string | null;
+} {
+    let state: AccountState = "replaced";
+    let devices = 0;
+    let lastSyncedAt: string | null = null;
+    for (const account of accounts) {
+        const one = accountState(account);
+        if (ACCOUNT_STATES.indexOf(one) < ACCOUNT_STATES.indexOf(state)) state = one;
+        devices += account.deviceCount;
+        if (account.lastSyncedAt && (!lastSyncedAt || account.lastSyncedAt > lastSyncedAt))
+            lastSyncedAt = account.lastSyncedAt;
+    }
+    return { state, devices, lastSyncedAt };
+}
+
 export interface AccountsTableProps {
     accounts: readonly DeviceAccountView[];
     canManage: boolean;
@@ -180,6 +249,7 @@ export function AccountsTable({
     const [integration, setIntegration] = useState("all");
     const [state, setState] = useState<AccountState | "all">("all");
     const [sort, setSort] = useState<AccountSort>({ order: "name", direction: "asc" });
+    const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
 
     const nameOf = (account: DeviceAccountView) => integrationName(t, account);
     const integrations = useMemo(() => {
@@ -211,6 +281,28 @@ export function AccountsTable({
     );
     const toggle = (accountId: string) =>
         onShowDevices(shownAccountId === accountId ? null : accountId);
+    const speakers = accounts.some((other) => other.connection === "lg-speaker");
+    const onTheNetwork = (connection: string) =>
+        registry.deviceConnection(connection)?.reach === "same-network";
+    const syncedText = (at: string | null) => (at ? format.time(at) : t("devicesView.notChecked"));
+    const accountRow = (account: DeviceAccountView, member: boolean) => (
+        <AccountRow
+            key={account.id}
+            account={account}
+            integration={nameOf(account)}
+            synced={syncedText(account.lastSyncedAt)}
+            shown={shownAccountId === account.id}
+            member={member}
+            canManage={canManage}
+            speakers={speakers}
+            onToggle={() => toggle(account.id)}
+            onReconnect={onReconnect}
+            onConnect={onConnect}
+            onLink={onLink}
+            onAdjust={onAdjust}
+            onDisconnect={onDisconnect}
+        />
+    );
 
     return (
         <div className="flex min-w-0 flex-col gap-2">
@@ -285,29 +377,35 @@ export function AccountsTable({
                             </tr>
                         </thead>
                         <tbody>
-                            {rows.map((account) => (
-                                <AccountRow
-                                    key={account.id}
-                                    account={account}
-                                    integration={nameOf(account)}
-                                    synced={
-                                        account.lastSyncedAt
-                                            ? format.time(account.lastSyncedAt)
-                                            : t("devicesView.notChecked")
-                                    }
-                                    shown={shownAccountId === account.id}
-                                    canManage={canManage}
-                                    speakers={accounts.some(
-                                        (other) => other.connection === "lg-speaker"
-                                    )}
-                                    onToggle={() => toggle(account.id)}
-                                    onReconnect={onReconnect}
-                                    onConnect={onConnect}
-                                    onLink={onLink}
-                                    onAdjust={onAdjust}
-                                    onDisconnect={onDisconnect}
-                                />
-                            ))}
+                            {groupAccounts(rows, onTheNetwork).map((item) => {
+                                if (item.kind === "one") return accountRow(item.account, false);
+                                // A search, or the account the list is narrowed to,
+                                // keeps the group open so the row it is about shows.
+                                const open =
+                                    opened.has(item.connection) ||
+                                    query.trim() !== "" ||
+                                    item.accounts.some((one) => one.id === shownAccountId);
+                                return (
+                                    <AccountGroupRows
+                                        key={`group:${item.connection}`}
+                                        accounts={item.accounts}
+                                        integration={nameOf(item.accounts[0]!)}
+                                        open={open}
+                                        synced={syncedText}
+                                        onOpen={() =>
+                                            setOpened((current) => {
+                                                const next = new Set(current);
+                                                if (open) next.delete(item.connection);
+                                                else next.add(item.connection);
+                                                return next;
+                                            })
+                                        }
+                                    >
+                                        {open &&
+                                            item.accounts.map((account) => accountRow(account, true))}
+                                    </AccountGroupRows>
+                                );
+                            })}
                         </tbody>
                     </table>
                 </div>
@@ -321,6 +419,7 @@ function AccountRow({
     integration,
     synced,
     shown,
+    member,
     canManage,
     speakers,
     onToggle,
@@ -334,6 +433,8 @@ function AccountRow({
     integration: string;
     synced: string;
     shown: boolean;
+    /** Drawn inside its make's group, indented under it. */
+    member: boolean;
     canManage: boolean;
     /** Whether an LG speaker is already connected. */
     speakers: boolean;
@@ -373,7 +474,7 @@ function AccountRow({
                 if (intent === "open") onToggle();
             }}
         >
-            <td className="w-full max-w-0 px-3 py-2">
+            <td className={cn("w-full max-w-0 py-2 pe-3", member ? "ps-10" : "ps-3")}>
                 <div className="flex min-w-0 items-center gap-2">
                     <IntegrationLogo
                         slug={connection?.logo ?? ""}
@@ -438,6 +539,104 @@ function AccountRow({
                 />
             </td>
         </tr>
+    );
+}
+
+/** A make's accounts as one row that opens onto each of them. */
+function AccountGroupRows({
+    accounts,
+    integration,
+    open,
+    synced,
+    onOpen,
+    children
+}: {
+    accounts: readonly DeviceAccountView[];
+    integration: string;
+    open: boolean;
+    synced: (at: string | null) => string;
+    onOpen: () => void;
+    children: ReactNode;
+}) {
+    const t = usePlacesT();
+    const connection = registry.deviceConnection(accounts[0]!.connection);
+    const summary = groupSummary(accounts);
+    const count = t("devicesView.connectionCount", { count: accounts.length });
+    const devices = t("devicesView.deviceCount", { count: summary.devices });
+    const last = synced(summary.lastSyncedAt);
+    return (
+        <>
+            <tr
+                className="cursor-pointer border-t border-border transition-colors hover:bg-surface/60"
+                onClick={(event) => {
+                    const intent = rowClickIntent({
+                        target: event.target as Element,
+                        button: event.button,
+                        metaKey: event.metaKey,
+                        ctrlKey: event.ctrlKey,
+                        shiftKey: event.shiftKey,
+                        selection: window.getSelection()?.toString() ?? ""
+                    });
+                    if (intent === "open") onOpen();
+                }}
+            >
+                <td className="w-full max-w-0 px-3 py-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                        <IntegrationLogo
+                            slug={connection?.logo ?? ""}
+                            className="size-5 w-6 shrink-0 object-contain"
+                        />
+                        <div className="flex min-w-0 flex-col">
+                            <button
+                                type="button"
+                                className="flex min-w-0 items-center gap-1 text-start font-medium hover:underline"
+                                aria-expanded={open}
+                                title={`${integration} - ${count}`}
+                                onClick={onOpen}
+                            >
+                                <span className="min-w-0 truncate">{integration}</span>
+                                <ChevronRight
+                                    className={cn(
+                                        "size-4 shrink-0 transition-transform duration-fast",
+                                        open && "rotate-90"
+                                    )}
+                                    aria-hidden
+                                />
+                            </button>
+                            <span
+                                className="min-w-0 truncate text-xs text-muted-foreground"
+                                title={`${count} - ${devices} - ${last}`}
+                            >
+                                {count}
+                                <span className="lg:hidden">{` - ${devices} - ${last}`}</span>
+                            </span>
+                        </div>
+                    </div>
+                </td>
+                <td className="hidden max-w-[14rem] px-3 py-2 xl:table-cell">
+                    <span
+                        className="block min-w-0 truncate text-muted-foreground"
+                        title={integration}
+                    >
+                        {integration}
+                    </span>
+                </td>
+                <td className="max-w-[16rem] px-3 py-2">
+                    <Badge
+                        variant={STATE_TONE[summary.state]}
+                        className="shrink-0 whitespace-nowrap"
+                    >
+                        {t(STATE_WORDS[summary.state])}
+                    </Badge>
+                </td>
+                <td className="hidden px-3 py-2 tabular-nums lg:table-cell">{summary.devices}</td>
+                <td className="hidden whitespace-nowrap px-3 py-2 text-muted-foreground lg:table-cell">
+                    {last}
+                </td>
+                <td className="px-1 py-1" />
+            </tr>
+            {children}
+        </>
     );
 }
 
