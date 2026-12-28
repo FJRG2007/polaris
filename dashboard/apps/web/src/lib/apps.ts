@@ -178,6 +178,9 @@ export interface AppEntry {
      *  signed in - only "My account" is. */
     permission?: Permission;
     /** Only visible to administrators (filtered out of the switcher otherwise). */
+    /** An admin-only app a single item of which can still be lent: whether this
+     *  person holds one is `alsoReaches`'s answer. */
+    lendable?: boolean;
     adminOnly?: boolean;
     /**
      * A subject an admin-only app carries that is not administration, for the
@@ -333,7 +336,8 @@ const CORE_APPS: AppEntry[] = [
         description: "Run your network's router, access points and Wi-Fi", // i18n-ignore
         icon: Router,
         href: "/router",
-        adminOnly: true
+        adminOnly: true,
+        lendable: true
     },
     {
         /**
@@ -572,7 +576,7 @@ export interface AppSection {
     adminOnly?: boolean;
     /**
      * A grant subject that opens this screen to somebody who holds a live grant
-     * over it, past `adminOnly` and `needs` - Watch's connectivity record, shared
+     * over it, past `adminOnly` and `needs` - the connectivity record in Router, shared
      * by an administrator with somebody who runs nothing else here. Resolved on
      * the server into `SectionGate.held`, beside the permissions.
      */
@@ -1626,24 +1630,6 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             icon: Container,
             needs: "deploy.read",
             keywords: ["docker"]
-        },
-        {
-            label: "Connectivity", // i18n-ignore
-            href: "/watch/connectivity",
-            icon: Wifi,
-            adminOnly: true,
-            reachedBy: "watch.connectivity",
-            keywords: [
-                "internet",
-                "outages",
-                "offline",
-                "uptime",
-                "downtime",
-                "connection",
-                "line",
-                "isp",
-                "availability"
-            ]
         },
         {
             label: "Alarms", // i18n-ignore
@@ -2845,6 +2831,24 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             adminOnly: true,
             icon: Router,
             keywords: ["router", "overview", "internet lines", "networks", "guests", "failover"]
+        },
+        {
+            label: "Connectivity", // i18n-ignore
+            href: "/router/connectivity",
+            icon: Activity,
+            adminOnly: true,
+            reachedBy: "watch.connectivity",
+            keywords: [
+                "internet",
+                "outages",
+                "offline",
+                "uptime",
+                "downtime",
+                "connection",
+                "line",
+                "isp",
+                "availability"
+            ]
         },
         {
             label: "Network equipment", // i18n-ignore

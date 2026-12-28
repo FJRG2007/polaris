@@ -296,6 +296,7 @@
         "lineActive": "En uso",
         "lineNoInternet": "Sin internet",
         "outagesTitle": "Cortes recientes",
+        "outageHistory": "Historial",
         "outageOngoing": "{name}: sin conexión desde {from}",
         "outageEnded": "{name}: sin conexión de {from} a {to}",
         "wanSharedSubnet": "Las líneas de {ports} usan el mismo rango de direcciones. Cada una se enruta por su propio puerto, así que no hay que cambiar nada.",
@@ -2265,5 +2266,34 @@
             "badSeconds": "Elige entre 1 y 10 segundos.",
             "badMac": "Esa dirección MAC no es válida."
         }
+    },
+    "lineHistory": {
+        "title": "Líneas de internet",
+        "description": "Cuándo cayó cada línea de tus routers, aunque otra te mantuviera conectado.",
+        "loadFailed": "No se pudo cargar el historial de líneas.",
+        "emptyTitle": "Sin líneas vigiladas",
+        "emptyBody": "Añade un router en Equipos de red. Sus líneas aparecen en unos minutos.",
+        "openEquipment": "Equipos de red",
+        "notAnswering": "El router no responde.",
+        "states": {
+            "up": "Conectada",
+            "down": "Caída",
+            "unknown": "Sin dato"
+        },
+        "address": "Dirección en esta línea:",
+        "periods": {
+            "day": "Activa 24 h",
+            "week": "Activa 7 d",
+            "month": "Activa 30 d"
+        },
+        "noData": "Sin datos",
+        "since": "Vigilada desde {date}",
+        "noOutages": "Sin cortes en los últimos 30 días.",
+        "ongoing": "Caída desde {from}",
+        "outage": "De {from} a {to}",
+        "minutes": "{value} min",
+        "hours": "{hours} h {minutes} min",
+        "more": "{count, plural, one {# corte anterior} other {# cortes anteriores}}",
+        "notPerLine": "La latencia, la pérdida, la velocidad y el historial de IP pública se miden en la conexión que usa Polaris, no en cada línea o red."
     }
 }

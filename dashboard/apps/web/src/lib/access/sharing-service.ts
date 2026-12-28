@@ -581,7 +581,7 @@ export const CAPABILITY_LABELS: Record<string, { label: string; hint: string }> 
 export function subjectHref(subject: core.GrantSubject, subjectId: string): string | null {
     switch (subject) {
         case "watch.connectivity":
-            return "/watch/connectivity";
+            return "/router/connectivity";
         case "watch.alarm":
             return "/watch/alarms";
         case "note.note":

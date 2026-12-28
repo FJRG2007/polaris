@@ -21,7 +21,7 @@ import { notifyOperators } from "@/lib/notifications/operators";
 
 /** Who hears about the line: the people the "cannot reach the internet" alert goes to. */
 const PERMISSION: Permission = "system.manage";
-const HREF = "/watch/connectivity";
+const HREF = "/router/connectivity";
 
 /** The automation event type behind the "connectivity" triggers. */
 export const CONNECTIVITY_EVENT_TYPE = "core.connectivity";

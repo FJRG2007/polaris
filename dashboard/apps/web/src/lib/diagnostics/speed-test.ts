@@ -29,7 +29,7 @@
  * spends the server's own bandwidth.
  *
  * `measureSpeed` is the same measurement with its bounds passed in, for the
- * scheduled tests of Watch > Connectivity: smaller caps and first chunks on a
+ * scheduled tests of Router > Connectivity: smaller caps and first chunks on a
  * line that cannot take the defaults, an early stop once the rate settles, the
  * bytes it spent, and the latency while the line is loaded.
  *

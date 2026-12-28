@@ -6,7 +6,8 @@
  */
 
 import { redirect } from "next/navigation";
-import { requireAdmin } from "@/lib/session";
+import { requireAdmin, requireUser } from "@/lib/session";
+import { connectivityReach } from "@/lib/connectivity/access";
 import { firstEquipmentList } from "./first-list";
 import { OverviewSection } from "./overview-view";
 
@@ -19,6 +20,9 @@ export default async function RouterPage({
 }: {
     searchParams: Promise<{ host?: string | string[] }>;
 }) {
+    // Somebody given only the connectivity record lands on it from the app's own address.
+    if ((await connectivityReach(await requireUser())) === "shared")
+        redirect("/router/connectivity");
     await requireAdmin();
     // The Linux machine's screen used to be here: a link to one machine (`?host=`) lands on it.
     const { host } = await searchParams;

@@ -77,9 +77,9 @@ describe("the record as a shared reader gets it", () => {
     });
 });
 
-describe("the Watch rail for somebody it was shared with", () => {
-    const sections = APP_SECTIONS.watch ?? [];
-    const connectivity = sections.find((one) => one.href === "/watch/connectivity");
+describe("the Router rail for somebody it was shared with", () => {
+    const sections = APP_SECTIONS.router ?? [];
+    const connectivity = sections.find((one) => one.href === "/router/connectivity");
 
     it("offers Connectivity on the grant, and nothing that needs deploy access", () => {
         const gate = { isAdmin: false, held: ["watch.connectivity"], installed: [] };

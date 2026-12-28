@@ -2721,7 +2721,7 @@
         "web/src/lib/ups/ups-service.ts",
         "../packages/core/src/local-network.ts",
         "../packages/ui/src/components/lan-details.tsx",
-        "web/src/app/(app)/watch/connectivity/connectivity-view.tsx",
+        "web/src/app/(app)/router/connectivity/connectivity-view.tsx",
         "web/src/components/metrics/downtime-heatmap.tsx",
         "web/src/components/notifications/notification-favicon.tsx",
         "web/src/components/notifications/notifications-provider.tsx",

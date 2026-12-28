@@ -1,5 +1,5 @@
 /**
- * The line's charts for Watch > Connectivity: latency, loss and uptime over a
+ * The line's charts for Router > Connectivity: latency, loss and uptime over a
  * range (`?range=24h|7d|30d|90d`), and the public address's history.
  *
  * Administrators only, like the record it sits beside, so the report goes out

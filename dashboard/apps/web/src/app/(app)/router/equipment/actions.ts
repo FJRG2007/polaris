@@ -6,8 +6,8 @@
  * on the network can reach.
  */
 
-import { outagesKey, parseOutages, type Outage } from "@/lib/router/alerts/rules";
-import { getSetting } from "@/lib/setting-store";
+import type { Outage } from "@/lib/router/alerts/rules";
+import { recentOutages } from "@/lib/router/alerts/line-store";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/session";
 import { recordAudit } from "@/lib/audit-service";
@@ -227,7 +227,7 @@ export async function readWanPlanAction(
     try {
         const { id } = idSchema.parse(input);
         const view = await networks.readWanView(id);
-        return { ...view, outages: parseOutages(await getSetting(outagesKey(id))) };
+        return { ...view, outages: await recentOutages(id) };
     } catch (error) {
         return failed(error);
     }

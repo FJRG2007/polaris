@@ -357,6 +357,8 @@ export function readStatus(replies: RosStatusReplies): RosStatus {
     }
     for (const route of defaults) {
         if (yes(route.dynamic)) continue;
+        // Polaris's own routes point at a probe address: that is not a line.
+        if ((route.comment ?? "").startsWith("polaris:wan:")) continue;
         const gateway = route.gateway ?? "";
         if (wans.some((one) => carries(route, one.gateway, one.interface))) continue;
         wans.push({
