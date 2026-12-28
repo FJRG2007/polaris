@@ -8,11 +8,12 @@
 import { useArcadeT } from "../i18n";
 import { useState } from "react";
 import { SeaView } from "./sea-view";
-import { Button } from "@polaris/ui";
+import { Button, SegmentedControl } from "@polaris/ui";
 import { GridView } from "./grid-view";
 import { Avatar } from "../kit/player-header";
 import { QuizView } from "./quiz-view";
-import { UserMinus, Users } from "lucide-react";
+import { Bot, UserMinus, Users } from "lucide-react";
+import type { Level } from "../../lib/party/ai";
 import { hostUi } from "@polaris/app-host/client";
 import type { Action } from "../../lib/party/schema";
 import type { MatchView } from "../../lib/party/engine";
@@ -101,6 +102,38 @@ function Seats({ view, send }: MatchProps) {
     );
 }
 
+/** The host fills the second seat of a board game with the computer. */
+function AddComputer({ send }: Pick<MatchProps, "send">) {
+    const t = useArcadeT();
+    const [level, setLevel] = useState<Level>("easy");
+    const [busy, setBusy] = useState(false);
+    return (
+        <div className="flex min-w-0 flex-wrap items-center justify-center gap-2">
+            <SegmentedControl
+                value={level}
+                onValueChange={(value) => setLevel(value as Level)}
+                options={[
+                    { value: "easy", label: t("party.easy") },
+                    { value: "hard", label: t("party.hard") }
+                ]}
+            />
+            <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() => {
+                    setBusy(true);
+                    void Promise.resolve(
+                        send({ type: "computer", level, name: t("party.computer") })
+                    ).finally(() => setBusy(false));
+                }}
+            >
+                <Bot className="h-4 w-4" aria-hidden />
+                {t("party.addComputer")}
+            </Button>
+        </div>
+    );
+}
+
 function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
     const t = useArcadeT();
     const PartyInviteButton = hostUi.partyInvite?.PartyInviteButton;
@@ -114,6 +147,10 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
             </p>
             <p className="font-medium">{t("party.players", { count: view.playerCount })}</p>
             <Roster view={view} send={send} />
+            {host &&
+                view.kind !== "quiz" &&
+                view.playerCount < 2 &&
+                !view.players.some((player) => player.computer) && <AddComputer send={send} />}
             {host && view.kind === "quiz" && (
                 <Button
                     size="lg"

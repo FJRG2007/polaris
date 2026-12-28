@@ -11,6 +11,7 @@
  * prices every line and computes every total.
  */
 
+import { customRateBp, customRates, defaultCustomClass, type CustomItem } from "../model/custom-item";
 import { ReceiptQrButton, useReceiptQrOffer } from "./receipt-qr";
 import {
     CategoryChips,
@@ -29,7 +30,7 @@ import { GuestRequests, waitingTables } from "./guest-requests";
 import type { GuestQueue } from "../lib/self-order";
 import { useMoney } from "./menu-screen";
 import { DiscountDialog, PayDialog } from "./till-screen";
-import { LineDialog, MoveDialog, OpenPriceDialog } from "./order-dialogs";
+import { CustomItemDialog, LineDialog, MoveDialog, OpenPriceDialog } from "./order-dialogs";
 import { BarTabDialog } from "./bar-tab-dialog";
 import { isBarTab } from "../model/bar-tabs";
 import { SetMenuDialog, dishFrom } from "./set-menu-picker";
@@ -836,6 +837,31 @@ interface Draft {
     set: SetPick[];
     /** The amount typed at the till for a product priced at sale. */
     price?: number;
+    /** An item that is not on the menu (model/custom-item); `product` only stands in for it here. */
+    custom?: CustomItem;
+}
+
+/** The stand-in a custom item is drawn and priced from: no product of the menu, no options. */
+function customProduct(id: string, custom: CustomItem, taxRateBp: number): ProductView {
+    return {
+        id: `custom:${id}`,
+        categoryId: "",
+        name: custom.name,
+        description: "",
+        price: 0,
+        menuPrice: 0,
+        taxRateBp,
+        ownTaxRateBp: taxRateBp,
+        taxClass: custom.taxClass,
+        allergens: [],
+        sku: null,
+        station: custom.route,
+        imageUrl: null,
+        modifiers: [],
+        available: true,
+        sold: 0,
+        openPrice: true
+    };
 }
 
 /**
@@ -1038,6 +1064,8 @@ function OrderPanel(props: {
     const [typing, setTyping] = useState<{ product: ProductView; draft: Draft | null } | null>(
         null
     );
+    /** An item that is not on the menu being typed in ("Varios"). */
+    const [customizing, setCustomizing] = useState(false);
     /** The set menu whose dishes are being chosen, and the draft it edits (null: a new one). */
     // `replaces`: "Make it a meal" - the draft the combo takes the place of, already chosen in it (`picks`).
     const [choosing, setChoosing] = useState<{
@@ -1198,7 +1226,9 @@ function OrderPanel(props: {
     );
     // A product taken off the menu since: the server refuses that round, and says so then.
     const queuedDrafts = offline.lines.flatMap((l): Draft[] => {
-        const product = props.menu.products.find((p) => p.id === l.productId);
+        const product = l.custom
+            ? customProduct(l.id, l.custom, customRateBp(venue ?? {}, l.custom.taxClass) ?? 0)
+            : props.menu.products.find((p) => p.id === l.productId);
         return product
             ? [
                   {
@@ -1211,7 +1241,8 @@ function OrderPanel(props: {
                       modifierIds: l.modifierIds,
                       note: l.note,
                       set: l.set,
-                      ...(l.price !== undefined ? { price: l.price } : {})
+                      ...(l.price !== undefined ? { price: l.price } : {}),
+                      ...(l.custom ? { custom: l.custom } : {})
                   }
               ]
             : [];
@@ -1402,7 +1433,7 @@ function OrderPanel(props: {
                                   orderId,
                                   lines: drafts.map((d) => ({
                                       id: d.id,
-                                      productId: d.product.id,
+                                      ...(d.custom ? { productId: null, custom: d.custom } : { productId: d.product.id }),
                                       quantity: d.quantity,
                                       course: d.course,
                                       held: d.held ?? false,
@@ -2169,6 +2200,9 @@ function OrderPanel(props: {
                     large={props.basic}
                 >
                     <CameraScanButton onCode={scanned} large={props.basic} />
+                    <Button type="button" variant="outline" className={cn("shrink-0", TOUCH)} onClick={() => setCustomizing(true)}>
+                        <Plus aria-hidden /> {t("order.custom.button")}
+                    </Button>
                 </ProductSearch>
                 {/* The category open, named large over its products, where the rail beside it says which one is lit. */}
                 {!searching && category ? (
@@ -2941,6 +2975,7 @@ function OrderPanel(props: {
                     venueId={props.venueId}
                     cashRounding={venue?.cashRoundingCents ?? 0}
                     country={venue?.country ?? ""}
+                    business={venue}
                     tillOpen={props.tillOpen}
                     manager={props.manager}
                     onTillOpened={props.onChanged}
@@ -3341,6 +3376,37 @@ function OrderPanel(props: {
                                   ]
                         );
                         setPicking(null);
+                    }}
+                />
+            ) : null}
+            {customizing ? (
+                <CustomItemDialog
+                    name={query.trim()}
+                    rates={customRates(venue ?? {})}
+                    taxClass={defaultCustomClass(venue ?? {})}
+                    money={money}
+                    onClose={() => setCustomizing(false)}
+                    onConfirm={(custom, price) => {
+                        const id = crypto.randomUUID();
+                        const quantity = times;
+                        setTimes(1);
+                        setCustomizing(false);
+                        setQuery("");
+                        setDrafts((all) => [
+                            ...all,
+                            {
+                                id,
+                                product: customProduct(id, custom, customRateBp(venue ?? {}, custom.taxClass) ?? 0),
+                                quantity,
+                                course,
+                                seat,
+                                modifierIds: [],
+                                note: "",
+                                set: [],
+                                price,
+                                custom
+                            }
+                        ]);
                     }}
                 />
             ) : null}

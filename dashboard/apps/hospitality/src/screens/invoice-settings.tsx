@@ -7,6 +7,7 @@
  * the month after paying, `model/invoices`). The till can always issue one.
  */
 
+import { issuerTaxIdValid, normalizeIssuerTaxId } from "../model/business-data";
 import { z } from "zod";
 import { Input, Select } from "@polaris/ui";
 import { useHospitalityT } from "./i18n";
@@ -35,7 +36,7 @@ export function typedPrefix(text: string): string | null {
     return /^[A-Z0-9]{1,3}$/.test(clean) ? clean : null;
 }
 
-export function InvoiceSettingsFields(props: { value: InvoiceSettings; onChange: (next: InvoiceSettings) => void; ticketPrefix: string }) {
+export function InvoiceSettingsFields(props: { value: InvoiceSettings; onChange: (next: InvoiceSettings) => void; ticketPrefix: string; country: string; savedTaxId: string }) {
     const t = useHospitalityT();
     const v = props.value;
     const set = (patch: Partial<InvoiceSettings>) => props.onChange({ ...v, ...patch });
@@ -49,6 +50,7 @@ export function InvoiceSettingsFields(props: { value: InvoiceSettings; onChange:
         { value: "0", label: t("invoice.settings.windows.off") }
     ];
     const emailOk = contactEmailValid(v.email);
+    const taxIdOk = taxIdAccepted(v.taxId, props.savedTaxId, props.country);
     const missing = !(v.businessName.trim() && v.taxId.trim() && v.address.trim());
     return (
         <fieldset className="flex min-w-0 flex-col gap-3 border-t border-border pt-4">
@@ -59,7 +61,15 @@ export function InvoiceSettingsFields(props: { value: InvoiceSettings; onChange:
             </Field>
             <div className="grid min-w-0 grid-cols-2 gap-3">
                 <Field label={t("invoice.settings.taxId")}>
-                    <Input id="venue-tax-id" value={v.taxId} maxLength={32} autoComplete="off" onChange={(e) => set({ taxId: e.target.value })} />
+                    <Input
+                        id="venue-tax-id"
+                        value={v.taxId}
+                        maxLength={32}
+                        autoComplete="off"
+                        onChange={(e) => set({ taxId: e.target.value })}
+                        aria-invalid={!issuerTaxIdValid(v.taxId, props.country) || undefined}
+                        aria-describedby={issuerTaxIdValid(v.taxId, props.country) ? undefined : "venue-tax-id-hint"}
+                    />
                 </Field>
                 <Field label={t("invoice.settings.prefix")}>
                     <Input
@@ -72,6 +82,11 @@ export function InvoiceSettingsFields(props: { value: InvoiceSettings; onChange:
                     />
                 </Field>
             </div>
+            {issuerTaxIdValid(v.taxId, props.country) ? null : (
+                <p id="venue-tax-id-hint" className={taxIdOk ? "text-xs text-muted-foreground" : "text-xs text-danger-ink"}>
+                    {t("invoice.errors.taxId")}
+                </p>
+            )}
             <p id="invoice-prefix-hint" className="text-xs text-muted-foreground">
                 {clash
                     ? t("invoice.samePrefix")
@@ -131,7 +146,13 @@ export function contactEmailValid(text: string): boolean {
 }
 
 /** Whether the invoicing fields can be saved as they stand. */
-export function invoiceSettingsReady(value: InvoiceSettings, ticketPrefix: string): boolean {
+/** A tax id the server will take: a valid one, or the stored one left as it was. */
+function taxIdAccepted(typed: string, saved: string, country: string): boolean {
+    return issuerTaxIdValid(typed, country) || normalizeIssuerTaxId(typed, country) === normalizeIssuerTaxId(saved, country);
+}
+
+export function invoiceSettingsReady(value: InvoiceSettings, ticketPrefix: string, country = "", savedTaxId = ""): boolean {
+    if (!taxIdAccepted(value.taxId, savedTaxId, country)) return false;
     if (!contactEmailValid(value.email)) return false;
     const prefix = typedPrefix(value.invoicePrefix);
     return prefix !== null && prefix !== ticketPrefix && rectifyingPrefix(prefix) !== ticketPrefix;

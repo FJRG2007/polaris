@@ -2,7 +2,6 @@
 
 /** A phone joining by code: a nickname, then the game. */
 
-import Link from "next/link";
 import { useArcadeT } from "../i18n";
 import { call, type Failure } from "./api";
 import { Button, Input } from "@polaris/ui";
@@ -17,6 +16,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { codeSchema, nicknameSchema } from "../../lib/party/schema";
 
 const seatKey = (code: string) => `polaris.arcade.seat.${code}`;
+
+/** Off to sign in, coming back to this game. */
+function signIn(back: string): void {
+    window.location.replace(`/oauth/login?redirect=${encodeURIComponent(back)}`);
+}
 
 export function JoinScreen({ code: given }: { code: string }) {
     const t = useArcadeT();
@@ -36,12 +40,20 @@ export function JoinScreen({ code: given }: { code: string }) {
     const back = `/play/${code.success ? code.data : ""}`;
     const ready = code.success && nickname.success && !busy;
 
-    // A reloaded page takes its seat back
+    // A reloaded page takes its seat back; a match that needs an account goes
+    // straight to signing in, before anything is typed
     useEffect(() => {
         const parsed = codeSchema.safeParse(given);
         if (!parsed.success) return;
         const token = sessionStorage.getItem(seatKey(parsed.data));
-        if (token) setSeat({ code: parsed.data, token });
+        if (token) return setSeat({ code: parsed.data, token });
+        let live = true;
+        void call<{ signIn: boolean }>(`party/${parsed.data}/join`, "GET").then((answer) => {
+            if (live && answer.ok && answer.data.signIn) signIn(`/play/${parsed.data}`);
+        });
+        return () => {
+            live = false;
+        };
     }, [given]);
 
     const forget = useCallback(() => {
@@ -61,6 +73,7 @@ export function JoinScreen({ code: given }: { code: string }) {
             name: nickname.data
         });
         setBusy(false);
+        if (!answer.ok && answer.error === "signin") return signIn(back);
         if (!answer.ok) return setError(answer.error);
         sessionStorage.setItem(seatKey(code.data), answer.data.token);
         // A reload looks for the seat under the code in the address
@@ -151,13 +164,6 @@ export function JoinScreen({ code: given }: { code: string }) {
                     <p role="alert" className="text-sm text-danger">
                         {error && t(`party.errors.${error}`)}
                     </p>
-                    {error === "signin" && (
-                        <Button asChild variant="outline">
-                            <Link href={`/oauth/login?redirect=${encodeURIComponent(back)}`}>
-                                {t("party.signIn")}
-                            </Link>
-                        </Button>
-                    )}
                     <Button type="submit" size="lg" disabled={!ready}>
                         {t("party.join")}
                     </Button>

@@ -16,9 +16,11 @@ export interface SetupFacts {
     readonly device: boolean;
     readonly taxes: boolean;
     readonly tables: boolean;
+    /** The legal name, tax id and address a Spanish venue's receipts need; null (or missing on a cached copy): not asked. */
+    readonly business?: boolean | null;
 }
 
-export const SETUP_STEPS = ["products", "taxes", "tables", "printer", "staff", "device"] as const;
+export const SETUP_STEPS = ["business", "products", "taxes", "tables", "printer", "staff", "device"] as const;
 export type SetupStep = (typeof SETUP_STEPS)[number];
 
 /** Where a step is set up: a page, or the floor's edit mode on the home itself. */
@@ -31,6 +33,7 @@ export interface SetupItem {
 }
 
 const TARGETS: Record<SetupStep, SetupTarget> = {
+    business: { href: settingsHref("invoicing") },
     products: { href: "/hospitality/menu" },
     taxes: { href: settingsHref("taxes") },
     tables: { editFloor: true },
@@ -41,7 +44,10 @@ const TARGETS: Record<SetupStep, SetupTarget> = {
 
 /** The steps in the order a venue is usually set up. */
 export function setupItems(facts: SetupFacts): SetupItem[] {
-    return SETUP_STEPS.map((step) => ({ step, done: facts[step], target: TARGETS[step] }));
+    return SETUP_STEPS.flatMap((step) => {
+        const done = facts[step];
+        return done === null || done === undefined ? [] : [{ step, done, target: TARGETS[step] }];
+    });
 }
 
 /** True once every step is done: the list is not shown any more. */

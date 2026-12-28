@@ -5,6 +5,7 @@
  * Server-only.
  */
 
+import { issuerTaxIdValid, normalizeIssuerTaxId } from "../model/business-data";
 import { seriesClash } from "../model/venue-scenarios";
 import { ensureStations, loadStations } from "./stations";
 import { readPrepMinutes } from "../model/fire-by-prep";
@@ -521,6 +522,13 @@ const TAX_FIELDS = {
 export async function saveVenue(input: VenueInput, actor: Actor): Promise<string> {
     const { id, taxRates, discountLimits, tenders, tipPool, orgId, logoRaster, ...rest } = input;
     const belongs = await venueOrgChange(id, orgId, actor);
+    // A Spanish venue's tax id is stored checked and in one form. One saved before this rule stays as it is
+    // until somebody changes it, so it never blocks saving the other settings.
+    const stored = id ? await prisma.hospitalityVenue.findUnique({ where: { id }, select: { taxId: true, country: true } }) : null;
+    const country = input.country ?? stored?.country ?? "";
+    const taxId = normalizeIssuerTaxId(input.taxId, country);
+    if (taxId !== normalizeIssuerTaxId(stored?.taxId ?? "", country) && !issuerTaxIdValid(taxId, country))
+        throw new HospitalityRefusal("invoice.errors.taxId");
     // The full invoices are a series of their own: never sharing the tickets' prefix.
     if (
         input.invoicePrefix &&
@@ -531,6 +539,7 @@ export async function saveVenue(input: VenueInput, actor: Actor): Promise<string
     const preset = !id && input.country ? presetFor(input.country) : null;
     const data = {
         ...rest,
+        taxId,
         ...belongs,
         ...(preset
             ? {
