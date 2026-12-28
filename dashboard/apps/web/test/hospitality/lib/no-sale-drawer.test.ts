@@ -24,7 +24,7 @@ const db = vi.hoisted(() => ({
 vi.mock("@polaris/db", () => {
     const client = {
         hospitalityVenue: { findUniqueOrThrow: vi.fn(async () => ({ printers: db.printers })) },
-        hospitalityShift: { findFirst: vi.fn(async () => db.shift) },
+        hospitalityShift: { updateMany: vi.fn(async () => ({ count: 1 })), findFirst: vi.fn(async () => db.shift) },
         hospitalityAuditEvent: {
             findFirst: vi.fn(async ({ where }: { where: { kind: string; subjectId: string } }) => db.audits.find((a) => a.kind === where.kind && a.subjectId === where.subjectId) ?? null)
         },

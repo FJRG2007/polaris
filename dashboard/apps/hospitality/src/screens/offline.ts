@@ -163,7 +163,12 @@ async function deliver(op: QueuedOp, answered?: Answered): Promise<Delivery> {
     reportReach(true);
     heldPins.delete(op.id);
     if (answer.ok) answered?.(op, answer);
-    return deliveryOf(answer, op);
+    const delivery = deliveryOf(answer, op);
+    const asked = (op.payload as { id?: unknown }).id;
+    const got = (answer as { id?: unknown }).id;
+    if (op.kind === "open" && delivery.status === "ok" && typeof asked === "string" && typeof got === "string" && got !== asked)
+        return { ...delivery, moved: { from: asked, to: got } };
+    return delivery;
 }
 
 export interface Submitted {
@@ -190,27 +195,39 @@ export interface OfflineQueue {
     submit(ops: ReadonlyArray<Omit<QueuedOp, "queuedAt">>): Promise<Submitted>;
 }
 
+/** The flush under way on this page, if any: flushes run one after another, never at once. */
+let flushing: Promise<unknown> = Promise.resolve();
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const next = flushing.then(work, work);
+    flushing = next.catch(() => undefined);
+    return next;
+}
+
 export function useOfflineQueue(onDelivered: () => void, onRefused: (error: string) => void, onAnswered?: Answered): OfflineQueue {
     const [waiting, setWaiting] = useState(0);
     const [ops, setOps] = useState<readonly QueuedOp[]>([]);
     const callbacks = useRef({ onDelivered, onRefused, onAnswered });
     callbacks.current = { onDelivered, onRefused, onAnswered };
-    const busy = useRef<Promise<Submitted> | null>(null);
+    /** Who is waiting on a submit: another submit's flush may be the one that sends its operations. */
+    const listeners = useRef(new Set<(id: string, error: string) => void>());
 
-    const drain = useCallback(async () => {
-        // One flush at a time: a second would send the same op twice at once.
-        if (busy.current) return busy.current;
-        busy.current = (async () => {
-            const result = await flush(store(), (op) => deliver(op, (...args) => callbacks.current.onAnswered?.(...args)));
-            setWaiting(result.left);
-            setOps(result.left > 0 ? await store().all().catch(() => []) : []);
-            reportWaiting(result.left);
-            if (result.sent) callbacks.current.onDelivered();
-            for (const r of result.refused) callbacks.current.onRefused(r.error);
-            return { left: result.left, refused: result.refused.map((r) => r.error), refusedIds: result.refused.map((r) => r.op.id) };
-        })().finally(() => (busy.current = null));
-        return busy.current;
-    }, []);
+    const drain = useCallback(
+        () =>
+            // One flush at a time, and each reads the queue again: what was added meanwhile goes too.
+            inTurn(async () => {
+                const result = await flush(store(), (op) => deliver(op, (...args) => callbacks.current.onAnswered?.(...args)));
+                setWaiting(result.left);
+                setOps(result.left > 0 ? await store().all().catch(() => []) : []);
+                reportWaiting(result.left);
+                if (result.sent) callbacks.current.onDelivered();
+                for (const r of result.refused) {
+                    callbacks.current.onRefused(r.error);
+                    for (const listen of listeners.current) listen(r.op.id, r.error);
+                }
+                return result.left;
+            }),
+        []
+    );
 
     useEffect(() => {
         void drain().catch(() => undefined);
@@ -230,8 +247,20 @@ export function useOfflineQueue(onDelivered: () => void, onRefused: (error: stri
         ops,
         submit: async (ops) => {
             let at = Date.now();
-            for (const op of ops) await enqueue(store(), { ...op, queuedAt: at++ });
-            return drain();
+            const refused: string[] = [];
+            const refusedIds: string[] = [];
+            const listen = (id: string, error: string) => {
+                refusedIds.push(id);
+                refused.push(error);
+            };
+            listeners.current.add(listen);
+            try {
+                for (const op of ops) await enqueue(store(), { ...op, queuedAt: at++ });
+                const left = await drain();
+                return { left, refused, refusedIds };
+            } finally {
+                listeners.current.delete(listen);
+            }
         }
     };
 }

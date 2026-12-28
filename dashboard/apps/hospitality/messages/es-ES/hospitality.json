@@ -606,6 +606,8 @@
         "undo": "Deshacer",
         "lastChange": "Último cambio: {name}",
         "tableBusy": "Una mesa que quitaste tiene una cuenta abierta.",
+        "paidLine": "Ese artículo ya está cobrado. Anula su pago antes de moverlo.",
+        "belowPaid": "La cuenta quedaría por debajo de lo cobrado. Anula antes un pago.",
         "voidPaid": "Parte de la cuenta está pagada. Devuélvela antes de cerrarla.",
         "voidReason": "Di el motivo: cocina ya tiene parte de este pedido.",
         "lineReason": "Di por qué: la cocina ya tiene este producto.",

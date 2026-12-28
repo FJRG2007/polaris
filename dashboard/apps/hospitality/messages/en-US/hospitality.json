@@ -606,6 +606,8 @@
         "removed": "{name} removed",
         "undo": "Put back",
         "lastChange": "Last change: {name}",
+        "paidLine": "That item is already paid. Void its payment before moving it.",
+        "belowPaid": "The check would total less than what was paid. Void a payment first.",
         "voidPaid": "Part of this check is paid. Refund it before closing the check.",
         "voidReason": "Say why: the kitchen already has part of this order.",
         "lineReason": "Say why: the kitchen already has this item.",

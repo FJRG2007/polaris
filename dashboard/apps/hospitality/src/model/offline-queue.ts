@@ -38,7 +38,7 @@ export interface QueueStore {
 }
 
 /** How the server answered: accepted, refused with a sentence, or no answer at all. */
-export type Delivery = { readonly status: "ok" } | { readonly status: "refused"; readonly error: string } | { readonly status: "offline" };
+export type Delivery = { readonly status: "ok"; readonly moved?: { readonly from: string; readonly to: string } } | { readonly status: "refused"; readonly error: string } | { readonly status: "offline" };
 
 export type Transport = (op: QueuedOp) => Promise<Delivery>;
 
@@ -80,7 +80,8 @@ export async function flush(store: QueueStore, send: Transport): Promise<FlushRe
     const ops = (await store.all()).sort((a, b) => a.queuedAt - b.queuedAt);
     let sent = 0;
     const refused: Array<{ op: QueuedOp; error: string }> = [];
-    for (const [i, op] of ops.entries()) {
+    for (let i = 0; i < ops.length; i += 1) {
+        const op = ops[i]!;
         let delivery: Delivery;
         try {
             delivery = await send(op);
@@ -88,11 +89,24 @@ export async function flush(store: QueueStore, send: Transport): Promise<FlushRe
             delivery = { status: "offline" };
         }
         if (delivery.status === "offline") return { sent, refused, left: ops.length - i };
+        // Stored before the open leaves the queue, so a tab closed here loses nothing.
+        if (delivery.status === "ok" && delivery.moved) await retarget(store, ops, i + 1, delivery.moved);
         await store.remove(op.id);
         if (delivery.status === "ok") sent += 1;
         else refused.push({ op, error: delivery.error });
     }
     return { sent, refused, left: 0 };
+}
+
+/** A table another device had already opened answers that check: what waits for this one goes there. */
+async function retarget(store: QueueStore, ops: QueuedOp[], start: number, moved: { from: string; to: string }): Promise<void> {
+    for (let i = start; i < ops.length; i += 1) {
+        const op = ops[i]!;
+        const payload = op.payload as { orderId?: unknown } | null;
+        if (payload?.orderId !== moved.from) continue;
+        ops[i] = { ...op, payload: { ...payload, orderId: moved.to } };
+        await store.put(ops[i]!);
+    }
 }
 
 /** A store in memory, for the tests and for a browser with storage blocked. */

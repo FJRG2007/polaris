@@ -27,7 +27,7 @@ vi.mock("@polaris/db", () => ({
             updateMany: db.writes
         },
         hospitalityOrder: {
-            findMany: vi.fn(async ({ where }: { where: { status?: string } }) => (where.status === "open" ? db.open : [])),
+            findMany: vi.fn(async ({ where }: { where: { status?: { in: string[] } } }) => (where.status?.in.includes("open") ? db.open : [])),
             update: db.writes,
             updateMany: db.writes
         },

@@ -25,7 +25,17 @@ import { allergenClash, allergenList, type Allergen } from "../model/allergens";
 import type { Approver, ApproveDiscount } from "./approval";
 import { discountShare, readLimits } from "../model/discount-limits";
 import { HospitalityRefusal } from "./outcome";
-import { audit, nextNumber, ownVenue, STANDING, touchOrder, type Actor } from "./audit";
+import {
+    audit,
+    nextNumber,
+    ownVenue,
+    STANDING,
+    touchOrder,
+    type Actor,
+    holdShift,
+    LIVE
+} from "./audit";
+import { assertPaidCovered } from "./paid-guard";
 import * as events from "./events";
 import { tellZClosed } from "./manager-alerts";
 import { publishHospitalityChange } from "./live";
@@ -535,6 +545,7 @@ export async function setDiscount(
         }
         // A line with a discount of its own takes no offer: the offers are worked out again.
         await repriceOrder(tx, input.orderId);
+        await assertPaidCovered(tx, input.orderId);
         await audit(tx, actor, {
             venueId: order.venueId,
             orderId: input.orderId,
@@ -595,15 +606,27 @@ export async function pay(
     const year = new Date().getFullYear();
     const result = await prisma.$transaction(async (tx) => {
         // A payment already stored (a retry, a queue replayed) answers what it did, before any lock.
-        const stored = await tx.hospitalityPayment.findMany({
-            where: { id: { in: input.payments.map((p) => p.id) } },
-            select: { id: true }
-        });
-        const storedIds = new Set(stored.map((p) => p.id));
-        const fresh = input.payments.filter((p) => !storedIds.has(p.id));
-        if (head.status === "paid" || fresh.length === 0) return null;
+        const unstored = async () => {
+            const stored = await tx.hospitalityPayment.findMany({
+                where: { id: { in: input.payments.map((p) => p.id) } },
+                select: { id: true }
+            });
+            const storedIds = new Set(stored.map((p) => p.id));
+            return input.payments.filter((p) => !storedIds.has(p.id));
+        };
+        if (head.status === "paid" || (await unstored()).length === 0) return null;
         // The lock: a second till paying the same table waits here and then sees this payment.
-        await touchOrder(tx, input.orderId, actor);
+        try {
+            await touchOrder(tx, input.orderId, actor);
+        } catch (caught) {
+            // The same payment, sent again while the first was closing the check.
+            if ((await unstored()).length === 0) return null;
+            throw caught;
+        }
+        // Read again under the lock: a retry that overtook its own first send finds it stored now.
+        const fresh = await unstored();
+        if (fresh.length === 0) return null;
+        await holdShift(tx, shift.id);
         const order = await tx.hospitalityOrder.findUniqueOrThrow({
             where: { id: input.orderId },
             // A payment voided while the check was open is no longer part of what it was paid.
@@ -889,6 +912,7 @@ export async function moveCash(
     const shift = await openShift(input.venueId);
     if (!shift) throw new HospitalityRefusal("till.noShift");
     const fresh = await prisma.$transaction(async (tx) => {
+        await holdShift(tx, shift.id);
         const made = await tx.hospitalityCashMove.createMany({
             data: [
                 {
@@ -1205,7 +1229,7 @@ export async function xReport(venueId: string) {
 /** The checks still open at a venue and what is left on them: they pass to the next shift. */
 export async function carriedOver(venueId: string): Promise<{ count: number; due: number }> {
     const open = await prisma.hospitalityOrder.findMany({
-        where: { venueId, status: "open" },
+        where: { venueId, status: { in: LIVE } },
         select: {
             discount: true,
             taxIncluded: true,
@@ -1233,13 +1257,25 @@ export async function carriedOver(venueId: string): Promise<{ count: number; due
     return { count: open.length, due };
 }
 
-/**
- * The Z report: closes the shift with what was counted (counted blind - the
- * screen never shows the expected figure before the count is entered) and
- * gives it the venue's next Z number. Orders still open stay open and are
- * taken by the next shift: that is the handover.
- */
-export async function closeShift(
+/** How many money rows a shift holds: what a report read, to know whether more landed since. */
+async function shiftMarks(
+    db: Prisma.TransactionClient | typeof prisma,
+    shiftId: string
+): Promise<string> {
+    const where = { shiftId };
+    const counts = await Promise.all([
+        db.hospitalityPayment.count({ where }),
+        db.hospitalityRefund.count({ where }),
+        db.hospitalityCashMove.count({ where }),
+        db.hospitalityAccountSettlement.count({ where })
+    ]);
+    return counts.join(":");
+}
+
+/** Money landed while the Z was being worked out: it is worked out again. */
+class ShiftMoved extends Error {}
+
+async function closeOnce(
     venueId: string,
     counted: number,
     actor: Actor,
@@ -1247,6 +1283,7 @@ export async function closeShift(
 ) {
     const shift = await openShift(venueId);
     if (!shift) throw new HospitalityRefusal("till.noShift");
+    const marks = await shiftMarks(prisma, shift.id);
     const [report, carried] = await Promise.all([reportOf(shift), carriedOver(venueId)]);
     const expected = report.expected;
     // Only the methods this shift could take are kept; a count for anything else is a typo, not money.
@@ -1272,6 +1309,8 @@ export async function closeShift(
             }
         });
         if (closing.count === 0) throw new HospitalityRefusal("till.noShift");
+        // The row is locked now: whatever holds the shift has committed, and nothing more lands.
+        if ((await shiftMarks(tx, shift.id)) !== marks) throw new ShiftMoved();
         // The split is kept with the close: a reprint, and the sales report, read what was handed out that night.
         await audit(tx, actor, {
             venueId,
@@ -1323,6 +1362,27 @@ export async function closeShift(
         carried,
         printed: printed as PrintOutcome | null
     };
+}
+
+/**
+ * The Z report: closes the shift with what was counted (counted blind - the
+ * screen never shows the expected figure before the count is entered) and
+ * gives it the venue's next Z number. Orders still open stay open and are
+ * taken by the next shift: that is the handover.
+ */
+export async function closeShift(
+    venueId: string,
+    counted: number,
+    actor: Actor,
+    methodCounted: Readonly<Record<string, number>> = {}
+) {
+    for (let attempt = 1; ; attempt += 1) {
+        try {
+            return await closeOnce(venueId, counted, actor, methodCounted);
+        } catch (caught) {
+            if (!(caught instanceof ShiftMoved) || attempt >= 3) throw caught;
+        }
+    }
 }
 
 /** A closed shift's Z, printed again (marked as a copy). Another venue's device finds nothing. */
