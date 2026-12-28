@@ -16,14 +16,17 @@ import * as actions from "../actions/support";
 import { LifeBuoy, Link2 } from "lucide-react";
 import { hostUi } from "@polaris/app-host/client";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Button, CopyButton, EmptyState, Input, PageHeader } from "@polaris/ui";
+import { Button, CodeInput, CopyButton, EmptyState, PageHeader } from "@polaris/ui";
 import {
+    SUPPORT_CODE_DIGITS,
+    SUPPORT_CODE_GROUP,
     formatSupportCode,
     newSupportSecret,
     parseSupportCode,
     type SupportCode
 } from "@polaris/core/support-protocol";
-import { inviteLink, secondsLeft } from "./support-links";
+import { useSearchParams } from "next/navigation";
+import { helpJoinDigits, inviteLink, secondsLeft, shareOrigin } from "./support-links";
 
 interface Running {
     readonly sessionId: string;
@@ -53,16 +56,22 @@ export function HelpScreen() {
     const [typed, setTyped] = useState("");
     const [busy, setBusy] = useState<"create" | "join" | null>(null);
     const [error, setError] = useState<string | null>(null);
+    // A code this person's own computer shows, handed over to be sent to a helper.
+    const [handed, setHanded] = useState<{ sessionId: string; code: SupportCode } | null>(null);
+    const sendId = useSearchParams().get("send");
     const parsed = useMemo(() => parseSupportCode(typed), [typed]);
 
     async function create() {
         setBusy("create");
         setError(null);
         try {
-            const { code: issued } = await unwrap(
-                () => actions.createSupportCodeAction({ role: "viewer", mode: "control" }),
-                t("errors.generic")
-            );
+            const [{ code: issued }, origin] = await Promise.all([
+                unwrap(
+                    () => actions.createSupportCodeAction({ role: "viewer", mode: "control" }),
+                    t("errors.generic")
+                ),
+                shareOrigin(appUrl, window.location.origin)
+            ]);
             const code = { rendezvous: issued.rendezvous, secret: newSupportSecret() };
             setRunning({
                 sessionId: issued.sessionId,
@@ -70,7 +79,7 @@ export function HelpScreen() {
                 binding: issued.binding,
                 code,
                 shared: {
-                    link: inviteLink(appUrl, issued.invite ?? "", code),
+                    link: inviteLink(origin, issued.invite ?? "", code),
                     expiresAt: issued.expiresAt
                 }
             });
@@ -81,21 +90,24 @@ export function HelpScreen() {
         }
     }
 
-    async function join(event: FormEvent) {
+    function join(event: FormEvent) {
         event.preventDefault();
-        if (!parsed || busy) return;
+        if (parsed && !busy) void redeem(parsed);
+    }
+
+    async function redeem(code: SupportCode) {
         setBusy("join");
         setError(null);
         try {
             const { session } = await unwrap(
-                () => actions.redeemSupportCodeAction({ rendezvous: parsed.rendezvous }),
+                () => actions.redeemSupportCodeAction({ rendezvous: code.rendezvous }),
                 t("errors.generic")
             );
             setRunning({
                 sessionId: session.sessionId,
                 ticket: session.ticket,
                 binding: session.binding,
-                code: parsed,
+                code,
                 shared: null
             });
             setTyped("");
@@ -105,6 +117,21 @@ export function HelpScreen() {
             setBusy(null);
         }
     }
+
+    // The digits arrive after `#`: read once, then taken out of the address bar.
+    useEffect(() => {
+        const code = helpJoinDigits(window.location.hash);
+        if (!code) return;
+        window.history.replaceState(
+            window.history.state,
+            "",
+            `${window.location.pathname}${window.location.search}`
+        );
+        if (sendId) setHanded({ sessionId: sendId, code });
+        else void redeem(code);
+        // Once per arrival: `redeem` is this render's and must not run it again.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [sendId]);
 
     function close() {
         const held = running;
@@ -152,6 +179,10 @@ export function HelpScreen() {
                                         label={t("help.code.copyLink")}
                                     />
                                 </div>
+                                <hostUi.remoteHelp.RemoteHelpSendButton
+                                    sessionId={running.sessionId}
+                                    digits={`${running.code.rendezvous}${running.code.secret}`}
+                                />
                                 <Countdown
                                     until={running.shared.expiresAt}
                                     label={(time) => t("help.code.expiresIn", { time })}
@@ -180,6 +211,24 @@ export function HelpScreen() {
                     {error}
                 </p>
             ) : null}
+            {handed ? (
+                <section className="flex min-w-0 flex-col items-start gap-3 rounded-lg border border-border p-4">
+                    <h2 className="text-sm font-medium">{t("help.handed.title")}</h2>
+                    <div className="flex max-w-full flex-wrap items-center gap-2">
+                        <p className="font-mono text-3xl tracking-wider">
+                            {formatSupportCode(handed.code)}
+                        </p>
+                        <CopyButton
+                            value={formatSupportCode(handed.code)}
+                            label={t("help.code.copyCode")}
+                        />
+                    </div>
+                    <hostUi.remoteHelp.RemoteHelpSendButton
+                        sessionId={handed.sessionId}
+                        digits={`${handed.code.rendezvous}${handed.code.secret}`}
+                    />
+                </section>
+            ) : null}
             <div className="grid gap-4 md:grid-cols-2">
                 <section className="flex min-w-0 flex-col items-start gap-3 rounded-lg border border-border p-4">
                     <h2 className="text-sm font-medium">{t("help.invite.title")}</h2>
@@ -193,7 +242,7 @@ export function HelpScreen() {
                     </Button>
                 </section>
                 <form
-                    onSubmit={(event) => void join(event)}
+                    onSubmit={join}
                     className="flex min-w-0 flex-col items-start gap-3 rounded-lg border border-border p-4"
                     noValidate
                 >
@@ -201,12 +250,13 @@ export function HelpScreen() {
                     <p className="text-sm text-muted-foreground">{t("help.join.body")}</p>
                     <label className="flex w-full flex-col gap-1 text-sm">
                         {t("help.join.label")}
-                        <Input
+                        <CodeInput
                             value={typed}
-                            onChange={(event) => setTyped(event.target.value)}
-                            inputMode="numeric"
-                            autoComplete="off"
-                            placeholder="123 456 789"
+                            onValueChange={setTyped}
+                            length={SUPPORT_CODE_DIGITS}
+                            group={SUPPORT_CODE_GROUP}
+                            autoFocus={false}
+                            autoSubmit
                         />
                     </label>
                     <Button

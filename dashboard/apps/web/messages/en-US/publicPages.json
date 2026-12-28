@@ -399,7 +399,8 @@
             "install": "Install the Polaris app on this computer. No account is needed.",
             "computerOnly": "Open this page on the computer that needs help.",
             "open": "Open the app with the code, then press Connect.",
-            "allow": "Press Allow when Polaris asks. Stop ends it at once."
+            "allow": "Press Allow when Polaris asks. Stop ends it at once.",
+            "offline": "No internet on this computer? Ask your helper for the installer."
         },
         "download": {
             "windows": "Download for Windows",

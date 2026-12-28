@@ -9,6 +9,7 @@ declare global {
             state(): Promise<HelpView | null>;
             onChanged(listener: (view: HelpView) => void): void;
             offer(): void;
+            sendCode(): void;
             enter(text: string): void;
             allow(mode: "view" | "control"): void;
             deny(): void;
@@ -49,6 +50,7 @@ function draw(next: HelpView): void {
     const shown = byId("shown-code");
     shown.textContent = next.code ?? "";
     shown.hidden = !next.code;
+    byId("send-code").hidden = !next.code || phase !== "waiting";
     byId("waiting-note").textContent = next.code
         ? `It works once and expires in ten minutes. Nothing is shared until you allow it${next.instance ? ` (${next.instance})` : ""}.`
         : "Nothing is shared until you allow it.";
@@ -87,6 +89,7 @@ byId<HTMLFormElement>("join").addEventListener("submit", (event) => {
     bridge.enter(typed);
 });
 byId("offer").addEventListener("click", () => bridge.offer());
+byId("send-code").addEventListener("click", () => bridge.sendCode());
 byId("cancel").addEventListener("click", () => bridge.stop());
 byId("allow").addEventListener("click", () => bridge.allow(byId<HTMLInputElement>("mode-control").checked ? "control" : "view"));
 byId("deny").addEventListener("click", () => bridge.deny());

@@ -537,6 +537,9 @@
             "elsewhere": "La sesión siguió en otro sitio.",
             "shutdown": "Polaris se reinició. Prueba con otro código.",
             "lost": "Se perdió la conexión."
+        },
+        "handed": {
+            "title": "Envía tu código"
         }
     }
 }

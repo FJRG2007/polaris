@@ -14,6 +14,7 @@
 import { activityIdIn } from "./activity-card";
 import { gameInviteIn, gameServerIdIn } from "./game-server-card";
 import { partyInviteIn } from "./party-invite-card";
+import { remoteHelpIn } from "./remote-help-card";
 
 /** Whether a message with this body is a private invitation, never forwarded. */
 export function isPrivateInvitation(body: string): boolean {
@@ -21,7 +22,8 @@ export function isPrivateInvitation(body: string): boolean {
         gameInviteIn(body) !== null ||
         gameServerIdIn(body) !== null ||
         activityIdIn(body) !== null ||
-        partyInviteIn(body) !== null
+        partyInviteIn(body) !== null ||
+        remoteHelpIn(body) !== null
     );
 }
 

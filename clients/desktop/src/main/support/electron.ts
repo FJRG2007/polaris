@@ -39,6 +39,10 @@ export interface SupportHost {
     readonly prepare: (partition: Session) => void;
     /** A session began or ended, for the tray. */
     readonly running: (stop: (() => void) | null) => void;
+    /** Open a page of the Polaris in use, in the main window. */
+    readonly show: (path: string) => void;
+    /** The other addresses the Polaris in use answers on. */
+    readonly addresses: () => readonly string[];
 }
 
 const PARTITION = "polaris-support";
@@ -389,6 +393,7 @@ function createSession(): SupportSession {
         stream: createStream,
         indicator,
         server: () => host?.server() ?? null,
+        addresses: () => host?.addresses() ?? [],
         device: () => ({ name: hostname(), os: `${process.platform} ${release()}`, version: app.getVersion() }),
         screenBlocked,
         changed,
@@ -435,6 +440,10 @@ export function startSupport(given: SupportHost): void {
         });
     };
     on(SUPPORT_IPC.offer, ["support"], (session) => void session.offer());
+    on(SUPPORT_IPC.send, ["support"], (session) => {
+        const path = session.sendPath();
+        if (path) host?.show(path);
+    });
     on(SUPPORT_IPC.enter, ["support"], (session, value) => {
         if (typeof value === "string") void session.enter(value);
     });

@@ -102,7 +102,7 @@ const say = (window: FakeWindow, channel: string, value?: unknown) => (fake.ipc 
 
 async function asking() {
     const support = await import("../../src/main/support/electron");
-    support.startSupport({ server: () => ORIGIN, prepare: () => undefined, running: () => undefined });
+    support.startSupport({ server: () => ORIGIN, prepare: () => undefined, running: () => undefined, show: () => undefined, addresses: () => [] });
     support.openHelp();
     say(help(), SUPPORT_IPC.offer);
     await vi.waitFor(() => expect((fake.stream as FakeWindow | null)?.webContents.send).toHaveBeenCalled());

@@ -1406,7 +1406,9 @@ function start(): void {
                 trustKnownAddresses(partition);
                 installDeviceHeaders(partition, server, (url) => ipAccessHeaderFor(url, ipAccessEntries()));
             },
-            running: setTrayHelping
+            running: setTrayHelping,
+            show: showPolaris,
+            addresses: () => (current ? (instanceRecordFor(current)?.addresses ?? []) : [])
         });
         // Hospitality's receipt printers: the USB and serial choosers, for this Polaris only.
         installDeviceChoosers(session.defaultSession, server);

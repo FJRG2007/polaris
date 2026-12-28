@@ -855,6 +855,7 @@
     "remote-desktops.support.enabled": "Turned on remote support",
     "remote-desktops.support.ended": "Ended a remote support session",
     "remote-desktops.support.redeem": "Used a remote support code",
+    "remote-desktops.support.sent": "Sent a remote support code",
     "request.create": "Created a file request",
     "request.delete": "Deleted a file request",
     "request.reopen": "Reopened a file request",

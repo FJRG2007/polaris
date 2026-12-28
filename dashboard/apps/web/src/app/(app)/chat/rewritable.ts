@@ -3,6 +3,7 @@ import { yearRecapIn } from "@/lib/chat/year-recap-card";
 import { sealedChatActive } from "@/lib/chat/e2ee/sealed-chat";
 import { gameInviteIn, gameServerIdIn } from "@/lib/chat/game-server-card";
 import { partyInviteIn } from "@/lib/chat/party-invite-card";
+import { remoteHelpIn } from "@/lib/chat/remote-help-card";
 
 /**
  * Whether the pencil is offered on a row (its author is checked apart).
@@ -20,6 +21,7 @@ export function rewritable(message: Pick<ChatMessageView, "kind" | "body" | "sea
         !gameInviteIn(message.body) &&
         !gameServerIdIn(message.body) &&
         !partyInviteIn(message.body) &&
+        !remoteHelpIn(message.body) &&
         !yearRecapIn(message.body)
     );
 }

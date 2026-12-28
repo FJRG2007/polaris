@@ -368,3 +368,25 @@ describe("with no account, and control", () => {
         expect(h.input.apply).not.toHaveBeenCalled();
     });
 });
+
+describe("a link on another address of the same Polaris", () => {
+    const local = "https://10.0.0.5";
+    const link = `${ORIGIN}/h?i=${INVITE}#123456789`;
+
+    it("is taken on the address in use", () => {
+        expect(readHelpInput(link, local, [ORIGIN, local])).toMatchObject({ origin: local });
+        expect(readHelpInput(link, local)).toMatchObject({ origin: ORIGIN });
+    });
+});
+
+describe("sending the shown code", () => {
+    it("opens the dashboard with the digits after the hash, only while waiting", async () => {
+        const h = harness();
+        expect(h.session.sendPath()).toBeNull();
+        await h.session.offer();
+        const digits = h.session.view().code!.replace(/ /g, "");
+        expect(h.session.sendPath()).toMatch(new RegExp(`^/remote-desktops/help\\?send=[^#]+#${digits}$`));
+        h.session.stop();
+        expect(h.session.sendPath()).toBeNull();
+    });
+});

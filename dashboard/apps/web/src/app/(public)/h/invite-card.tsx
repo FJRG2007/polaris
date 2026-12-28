@@ -2,9 +2,11 @@
 
 import { z } from "zod";
 import { Suspense, use, useEffect, useState } from "react";
-import { Button, CopyButton, Input, Skeleton } from "@polaris/ui";
+import { Button, CodeInput, CopyButton, Skeleton } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
+    SUPPORT_CODE_DIGITS,
+    SUPPORT_CODE_GROUP,
     formatSupportCode,
     parseSupportCode,
     type SupportCode
@@ -149,6 +151,7 @@ export function InviteCard({
                             {t("help.step.computerOnly")}
                         </p>
                     ) : null}
+                    <p className="text-sm text-muted-foreground">{t("help.step.offline")}</p>
                     <Suspense fallback={<Skeleton className="h-9 w-48 max-w-full" />}>
                         <Downloads downloads={downloads} releases={releases} />
                     </Suspense>
@@ -161,14 +164,14 @@ export function InviteCard({
                             <CopyButton value={shown} label={t("help.copyCode")} />
                         </div>
                     ) : (
-                        <label className="flex max-w-xs flex-col gap-1 text-sm">
+                        <label className="flex w-full max-w-md flex-col gap-1 text-sm">
                             {t("help.codeLabel")}
-                            <Input
+                            <CodeInput
                                 value={typed}
-                                onChange={(event) => setTyped(event.target.value)}
-                                inputMode="numeric"
-                                autoComplete="off"
-                                placeholder="123 456 789"
+                                onValueChange={setTyped}
+                                length={SUPPORT_CODE_DIGITS}
+                                group={SUPPORT_CODE_GROUP}
+                                autoFocus={false}
                             />
                         </label>
                     )}

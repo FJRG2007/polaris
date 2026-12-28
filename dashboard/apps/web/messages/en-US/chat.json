@@ -3516,5 +3516,25 @@
         "remove": "Take off the TV",
         "dropped": "{device} stopped showing the call.",
         "failed": "Could not reach the TV. Try again."
+    },
+    "remoteHelpCard": {
+        "title": "Remote help",
+        "label": "Remote help code",
+        "offer": "{name} wants to help you.",
+        "ask": "{name} is asking for your help.",
+        "typeCode": "Ask them to read you the nine digits.",
+        "getHelp": "Get help",
+        "help": "Help them",
+        "state": {
+            "waiting": "Waiting",
+            "connected": "Connected",
+            "used": "Used",
+            "expired": "Expired"
+        },
+        "errors": {
+            "invalid": "Pick at least one person.",
+            "gone": "This code was already used or expired.",
+            "limited": "Too many messages at once. Wait a minute."
+        }
     }
 }

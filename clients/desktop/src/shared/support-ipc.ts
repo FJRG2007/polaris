@@ -4,6 +4,7 @@ export const SUPPORT_IPC = {
     state: "support:state",
     changed: "support:changed",
     offer: "support:offer",
+    send: "support:send",
     enter: "support:enter",
     allow: "support:allow",
     deny: "support:deny",
