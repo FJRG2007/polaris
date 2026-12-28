@@ -102,6 +102,67 @@ jobs:
           xcodebuild -project Polaris.xcodeproj -target Polaris -sdk iphonesimulator \
             -configuration Release CODE_SIGNING_ALLOWED=NO build
 
+  # An iPhone build anybody can install without the App Store: built for the device and left unsigned, so a
+  # sideloading app (SideStore or AltStore) signs it with the person's own free Apple ID when it installs it.
+  # A free Apple ID cannot grant push (calls that ring with the app closed), so that build rings only while
+  # Polaris is open. Built on every run so a change that breaks the device build fails its pull request;
+  # published from main only, one release per version, like Android's.
+  ios-release:
+    name: Unsigned iOS app
+    needs: [ios]
+    runs-on: macos-15
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Decide
+        id: decide
+        run: |
+          version=$(sed -n 's/^ *MARKETING_VERSION: "\(.*\)"/\1/p' mobile/ios/project.yml)
+          build=$(sed -n 's/^ *CURRENT_PROJECT_VERSION: "\(.*\)"/\1/p' mobile/ios/project.yml)
+          tag="ios-v$version-$build"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.event_name }}" = "pull_request" ] || [ "${{ github.ref }}" != "refs/heads/main" ]; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          elif gh release view "$tag" >/dev/null 2>&1; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: XcodeGen
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip
+          echo "4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      - name: Build for the device
+        working-directory: mobile/ios
+        run: |
+          xcodegen generate
+          xcodebuild -project Polaris.xcodeproj -target Polaris -sdk iphoneos \
+            -configuration Release CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            SYMROOT="$RUNNER_TEMP/ios-build" build
+          app="$RUNNER_TEMP/ios-build/Release-iphoneos/Polaris.app"
+          test -d "$app"
+          mkdir -p "$RUNNER_TEMP/ipa/Payload" "$RUNNER_TEMP/out"
+          cp -R "$app" "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$RUNNER_TEMP/out/polaris-ios.ipa" Payload)
+          (cd "$RUNNER_TEMP/out" && shasum -a 256 polaris-ios.ipa > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: polaris-ios
+          path: ${{ runner.temp }}/out/polaris-ios.ipa
+          if-no-files-found: error
+      - name: Publish
+        if: steps.decide.outputs.publish == 'true'
+        run: |
+          gh release create "${{ steps.decide.outputs.tag }}" "$RUNNER_TEMP"/out/* \
+            --title "Polaris for iPhone ${{ steps.decide.outputs.tag }}" \
+            --notes "Unsigned: install polaris-ios.ipa with SideStore or AltStore, which sign it with your own Apple ID (a free one works and is renewed every 7 days by the sideloading app). Calls ring only while Polaris is open on a free Apple ID, because Apple gives push only to paid developer accounts." \
+            --latest=false
   # The chat key's device lock in the simulator's real Keychain and the page's bridge to it in a real WKWebView
   # (PolarisTests/). Signed ad hoc and without the push entitlement: the Keychain needs a signed host app, and a
   # simulator needs no provisioning profile for that.
