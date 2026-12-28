@@ -153,6 +153,10 @@ stale.
   (`games` for Games), so the update changelog shows its logo beside them.
 - `sections`: each screen (label, path, own `permission`, `keywords`, `icon`,
   `group`). They feed the rail, global search and the launcher.
+- A section may name `limitFeature` (`<app>.<feature>`, one of
+  `SCOPABLE_APPS`): it is left out for somebody whose access limit holds that
+  feature nowhere. `<app>.house` leaves it out for anybody limited. Say the same
+  as the page's own guard.
 - Route moves are their own change: an app's top-level address is part of its
   contract with saved links.
 

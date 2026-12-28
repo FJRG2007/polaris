@@ -324,6 +324,8 @@ export function accessFor(user: SessionUser): AppAccessInput {
             if (limit) return limit.size > 0;
             return (await import("@/lib/access/grants")).reachesAnySubject(user.id, [subject]);
         },
+        limitScope: async (app) =>
+            user.viewingAs?.mode === "role" ? null : scopeFor(user.id, app),
         // Polar and the VPN read only statements that name them, so a role
         // holding `*` does not open either: the same answer every Polar and VPN
         // route checks - never merely being signed in.

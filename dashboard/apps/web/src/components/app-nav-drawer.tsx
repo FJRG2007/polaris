@@ -30,6 +30,7 @@ export function AppNavDrawer({
     appIds = [],
     held = [],
     installed = [],
+    limited,
     isAdmin = false
 }: {
     appIds?: string[];
@@ -37,6 +38,7 @@ export function AppNavDrawer({
      *  it never offer different things. */
     held?: string[];
     installed?: string[];
+    limited?: string[];
     isAdmin?: boolean;
 }) {
     const pathname = usePathname();
@@ -58,7 +60,7 @@ export function AppNavDrawer({
         !subapp && app.id === OVERVIEW_APP_ID
             ? appIds.some((id) => id !== OVERVIEW_APP_ID)
             : sections.some(
-                  (section) => !section.hidden && sectionOffered(section, { isAdmin, held, installed, desktop, phone: phoneApp })
+                  (section) => !section.hidden && sectionOffered(section, { isAdmin, held, installed, limited, desktop, phone: phoneApp })
               );
     // A page with a sidebar of its own (Polar's chats) opens that from here.
     if (pageOpener)
@@ -86,6 +88,7 @@ export function AppNavDrawer({
                 appIds={appIds}
                 held={held}
                 installed={installed}
+                limited={limited}
                 isAdmin={isAdmin}
                 sheet={phone}
                 sheetTitle={title}

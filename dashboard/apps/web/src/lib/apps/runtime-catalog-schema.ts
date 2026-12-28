@@ -435,6 +435,8 @@ export const runtimeAppEntrySchema = z.object({
                 // Any page, so an entry for an app an image also carries (its own route root) still reads; only `/x/<id>/...` is filed for an app the image does not carry.
                 path: SHELL_PATH,
                 permission: z.string().regex(PERMISSION).optional(),
+                /** What an access limit on the app must leave a person to see it (`AppSection.limitFeature`). */
+                limitFeature: z.string().regex(PERMISSION).optional(),
                 keywords: z.array(localized(40)).max(16).default([]),
                 hidden: z.boolean().default(false),
                 icon: SHELL_ICON.optional(),
@@ -722,6 +724,7 @@ export type RuntimeAppView = Omit<AppManifest, "icon"> & {
         label: string;
         href: string;
         permission?: string;
+        limitFeature?: string;
         keywords: readonly string[];
         hidden: boolean;
         icon?: string;
@@ -899,17 +902,22 @@ export function runtimeViews(
             automationNodes.nodes.length > 0 ||
             Object.keys(automationNodes.runErrors).length > 0 ||
             Object.keys(automationNodes.originRefs).length > 0;
-        // Only its own pages, and only behind its own permissions.
+        // Only its own pages, and only behind its own permissions and limit.
         const own = `${RUNTIME_APP_BASE}/${entry.id}`;
         const sections = entry.sections
             .filter((section) => section.path === own || section.path.startsWith(`${own}/`))
             .filter(
                 (section) => !section.permission || section.permission.startsWith(`${entry.id}.`)
             )
+            .filter(
+                (section) =>
+                    !section.limitFeature || section.limitFeature.startsWith(`${entry.id}.`)
+            )
             .map((section) => ({
                 label: entryText(section.label, locale),
                 href: section.path,
                 ...(section.permission ? { permission: section.permission } : {}),
+                ...(section.limitFeature ? { limitFeature: section.limitFeature } : {}),
                 keywords: section.keywords.map((keyword) => entryText(keyword, locale)),
                 hidden: section.hidden,
                 ...(section.icon ? { icon: section.icon } : {}),

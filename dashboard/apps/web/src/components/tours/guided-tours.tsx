@@ -101,6 +101,7 @@ export function GuidedTours({
     appIds,
     held,
     installed,
+    limited,
     canOffer
 }: {
     userId: string;
@@ -108,6 +109,7 @@ export function GuidedTours({
     appIds: string[];
     held: string[];
     installed: string[];
+    limited: string[];
     /** False while viewing as somebody: the offer belongs to them, not the viewer. */
     canOffer: boolean;
 }) {
@@ -122,16 +124,18 @@ export function GuidedTours({
     const appKey = appIds.join(",");
     const heldKey = held.join(",");
     const installedKey = installed.join(",");
+    const limitedKey = limited.join(",");
     const tours = useMemo(() => {
         const split = (key: string) => (key ? key.split(",") : []);
         const reachable = new Set(
             navigationEntries(isAdmin, split(appKey), {
                 held: split(heldKey),
-                installed: split(installedKey)
+                installed: split(installedKey),
+                limited: split(limitedKey)
             }).map((entry) => entry.href)
         );
         return availableTours(reachable);
-    }, [isAdmin, appKey, heldKey, installedKey]);
+    }, [isAdmin, appKey, heldKey, installedKey, limitedKey]);
 
     const words = useMemo<TourWords>(
         () => ({
