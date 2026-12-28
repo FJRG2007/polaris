@@ -244,7 +244,8 @@ async function timedFetch(
         return await fetchImpl(url, { ...init, signal });
     } finally {
         clearTimeout(timer);
-        outer?.removeEventListener("abort", follow);
+        // The caller's signal keeps reaching the body after the headers: a
+        // caller bounds a body that stalls with it.
     }
 }
 
