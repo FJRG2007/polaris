@@ -51,7 +51,8 @@ import {
     DialogTitle,
     Input,
     cn,
-    settingType
+    settingType,
+    removingRow
 } from "@polaris/ui";
 
 export interface UserOption {
@@ -89,6 +90,7 @@ export function GroupsAdmin({ groups }: { groups: GroupRow[] }) {
     const [pending, startTransition] = useTransition();
     const [query, setQuery] = useState("");
     const [creating, setCreating] = useState(false);
+    const [leavingId, setLeavingId] = useState<string | null>(null);
     const [openId, setOpenId] = useState<string | null>(null);
     const [deleting, setDeleting] = useState<GroupRow | null>(null);
 
@@ -126,11 +128,14 @@ export function GroupsAdmin({ groups }: { groups: GroupRow[] }) {
         return groups.filter((group) => local.has(group.id) || members.has(group.id));
     }, [groups, query, byMember]);
 
-    function mutate(run: () => Promise<unknown>) {
-        startTransition(async () => {
-            await run();
-            router.refresh();
-        });
+    function mutate(run: () => Promise<unknown>): Promise<void> {
+        return new Promise((done) =>
+            startTransition(async () => {
+                await run();
+                router.refresh();
+                done();
+            })
+        );
     }
 
     return (
@@ -198,7 +203,11 @@ export function GroupsAdmin({ groups }: { groups: GroupRow[] }) {
                                             setOpenId(group.id);
                                         }
                                     }}
-                                    className="cursor-pointer border-t border-border hover:bg-card-hover"
+                                    inert={leavingId === group.id || undefined}
+                                    className={cn(
+                                        "cursor-pointer border-t border-border hover:bg-card-hover",
+                                        leavingId === group.id && removingRow
+                                    )}
                                 >
                                     <td className="w-full max-w-0 px-3 py-2">
                                         <div className="flex items-center gap-3">
@@ -277,12 +286,16 @@ export function GroupsAdmin({ groups }: { groups: GroupRow[] }) {
                 })}
                 confirmLabel={t("groups.deleteDialog.confirm")}
                 description={t("groups.deleteDialog.description")}
-                pending={pending}
+                pending={pending || leavingId !== null}
                 onConfirm={() => {
                     const target = deleting;
                     if (!target) return;
-                    setDeleting(null);
-                    mutate(() => deleteGroupAction(target.id));
+                    // Access: the dialog and the row wait for the server.
+                    setLeavingId(target.id);
+                    void mutate(() => deleteGroupAction(target.id)).then(() => {
+                        setLeavingId(null);
+                        setDeleting(null);
+                    });
                 }}
             />
         </div>
@@ -370,10 +383,11 @@ function GroupDialog({
 }: {
     group: GroupRow;
     disabled: boolean;
-    onMutate: (run: () => Promise<unknown>) => void;
+    onMutate: (run: () => Promise<unknown>) => Promise<void>;
     onDelete: () => void;
     onClose: () => void;
 }) {
+    const [leavingMember, setLeavingMember] = useState<string | null>(null);
     const t = useTranslations("admin");
     // The row's first page is this list's first page; a membership change redraws
     // the screen, which hands down a new one and reads again what is scrolled to.
@@ -418,7 +432,11 @@ function GroupDialog({
                             <PersonRow
                                 key={member.id}
                                 personId={member.id}
-                                className="flex items-center gap-3 rounded-md px-1.5 py-1"
+                                inert={leavingMember === member.id || undefined}
+                                className={cn(
+                                    "flex items-center gap-3 rounded-md px-1.5 py-1",
+                                    leavingMember === member.id && removingRow
+                                )}
                             >
                                 <Avatar person={member} size={28} />
                                 <div className="min-w-0 flex-1">
@@ -441,9 +459,12 @@ function GroupDialog({
                                         member: member.name,
                                         group: group.name
                                     })}
-                                    onClick={() =>
-                                        onMutate(() => removeGroupMemberAction(group.id, member.id))
-                                    }
+                                    onClick={() => {
+                                        setLeavingMember(member.id);
+                                        void onMutate(() => removeGroupMemberAction(group.id, member.id)).then(
+                                            () => setLeavingMember(null)
+                                        );
+                                    }}
                                 >
                                     <X className="size-4" />
                                 </Button>

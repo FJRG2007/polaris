@@ -20,7 +20,8 @@ import {
     cn,
     Input,
     Select,
-    settingType
+    settingType,
+    removingRow
 } from "@polaris/ui";
 import { JsonEditor, JsonView, prettyJson } from "@/components/json-view";
 import { POLICY_TEMPLATES, policyTemplateDocument, type PolicyTemplateKey } from "@polaris/core";
@@ -115,11 +116,14 @@ export function PoliciesAdmin({
         setDocument(template ? prettyJson(policyTemplateDocument(template)) : TEMPLATE);
     }
 
-    function mutate(run: () => Promise<unknown>) {
-        startTransition(async () => {
-            await run();
-            router.refresh();
-        });
+    function mutate(run: () => Promise<unknown>): Promise<void> {
+        return new Promise((done) =>
+            startTransition(async () => {
+                await run();
+                router.refresh();
+                done();
+            })
+        );
     }
 
     function onCreate() {
@@ -251,9 +255,10 @@ function PolicyCard({
 }: {
     policy: PolicyRow;
     principals: PrincipalOption[];
-    onMutate: (run: () => Promise<unknown>) => void;
+    onMutate: (run: () => Promise<unknown>) => Promise<void>;
     disabled: boolean;
 }) {
+    const [leaving, setLeaving] = useState(false);
     const t = useTranslations("admin");
     const [open, setOpen] = useState(false);
     const [name, setName] = useState(policy.name);
@@ -295,7 +300,7 @@ function PolicyCard({
     }
 
     return (
-        <Card>
+        <Card inert={leaving || undefined} className={cn(leaving && removingRow)}>
             <CardHeader>
                 <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -336,7 +341,12 @@ function PolicyCard({
                                 variant="ghost"
                                 aria-label={t("policies.card.delete", { name: policy.name })}
                                 disabled={disabled}
-                                onClick={() => onMutate(() => deletePolicyAction(policy.id))}
+                                onClick={() => {
+                                setLeaving(true);
+                                void onMutate(() => deletePolicyAction(policy.id)).then(() =>
+                                    setLeaving(false)
+                                );
+                            }}
                             >
                                 <Trash2 className="size-4" />
                             </Button>

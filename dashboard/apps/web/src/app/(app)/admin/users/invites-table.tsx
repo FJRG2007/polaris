@@ -40,7 +40,8 @@ import {
     Input,
     Select,
     cn,
-    settingType
+    settingType,
+    removingRow
 } from "@polaris/ui";
 
 export function InvitesTable({
@@ -65,6 +66,7 @@ export function InvitesTable({
     const [error, setError] = useState("");
     const [notice, setNotice] = useState("");
     const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
+    const [leavingId, setLeavingId] = useState<string | null>(null);
     const [editing, setEditing] = useState<InviteListItem | null>(null);
 
     const [found, setFound] = useState<{ query: string; invites: InviteListItem[] } | null>(null);
@@ -100,26 +102,28 @@ export function InvitesTable({
     }, [invites, hidden, needle, partial, found]);
 
     async function revoke(invite: InviteListItem) {
-        const ok = await confirm({
+        await confirm({
             title: t("users.invites.revokeTitle", { email: invite.email }),
             description: t("users.invites.hint"),
             confirmLabel: t("users.invites.revoke"),
-            danger: true
+            pendingLabel: t("users.invites.revoke"),
+            danger: true,
+            run: () => revokeNow(invite.id)
         });
-        if (!ok) return;
+    }
+
+    // Access: the invite stays, dimmed, until the server has taken it back.
+    async function revokeNow(id: string) {
         setError("");
-        // Gone at once; back if the server did not take it.
-        setHidden((before) => new Set(before).add(invite.id));
+        setLeavingId(id);
         try {
-            await revokeInviteAction(invite.id);
+            await revokeInviteAction(id);
+            setHidden((before) => new Set(before).add(id));
             router.refresh();
         } catch {
-            setHidden((before) => {
-                const next = new Set(before);
-                next.delete(invite.id);
-                return next;
-            });
             setError(t("users.invites.changeFailed"));
+        } finally {
+            setLeavingId(null);
         }
     }
 
@@ -216,7 +220,11 @@ export function InvitesTable({
                                 return (
                                     <tr
                                         key={invite.id}
-                                        className="border-t border-border align-middle"
+                                        inert={leavingId === invite.id || undefined}
+                                        className={cn(
+                                            "border-t border-border align-middle",
+                                            leavingId === invite.id && removingRow
+                                        )}
                                     >
                                         <td className="w-full max-w-0 px-3 py-2">
                                             <p className="truncate" title={invite.email}>

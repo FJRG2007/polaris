@@ -35,7 +35,8 @@ import {
     Skeleton,
     Switch,
     useOptimisticToggle,
-    useResetOnOpen
+    useResetOnOpen,
+    removingRow
 } from "@polaris/ui";
 import {
     ACCESS_LINK_LIFETIMES,
@@ -267,6 +268,7 @@ function AccessLinks({
 }) {
     const t = useTranslations("admin");
     const [confirm, confirmDialog] = useConfirm();
+    const [leavingId, setLeavingId] = useState<string | null>(null);
     const [label, setLabel] = useState("");
     const [hours, setHours] = useState<Lifetime>(24);
     const [created, setCreated] = useState<string | null>(null);
@@ -304,17 +306,21 @@ function AccessLinks({
     }
 
     async function revoke(id: string) {
-        const sure = await confirm({
+        await confirm({
             title: t("domains.publicIp.links.revokeTitle"),
             description: t("domains.publicIp.links.revokeBody"),
             confirmLabel: t("domains.publicIp.links.revoke"),
-            danger: true
+            pendingLabel: t("domains.publicIp.links.revoke"),
+            danger: true,
+            run: async () => {
+                setError("");
+                setLeavingId(id);
+                const result = await runAction(() => revokeAccessLinkAction(id), setError);
+                if (result?.error) setError(result.error);
+                else if (result?.view) onSaved(result.view);
+                setLeavingId(null);
+            }
         });
-        if (!sure) return;
-        setError("");
-        const result = await runAction(() => revokeAccessLinkAction(id), setError);
-        if (result?.error) setError(result.error);
-        else if (result?.view) onSaved(result.view);
     }
 
     return (
@@ -451,7 +457,11 @@ function AccessLinks({
                         return (
                             <li
                                 key={link.id}
-                                className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2"
+                                inert={leavingId === link.id || undefined}
+                                className={cn(
+                                    "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2",
+                                    leavingId === link.id && removingRow
+                                )}
                             >
                                 <div className="flex min-w-0 grow basis-40 flex-col">
                                     <span
