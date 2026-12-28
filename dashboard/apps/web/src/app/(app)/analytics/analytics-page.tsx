@@ -20,6 +20,7 @@ import { operatesAnalytics, requireAnalyticsReader, seesPolarisSite } from "./re
 import { requireInstalledApp } from "@/lib/apps/require-installed";
 import { visitRangeSchema, type VisitRange } from "@polaris/core";
 import { isAnalyticsScope, type AnalyticsScope } from "./site-catalog";
+import { siteAccess } from "./site-access";
 import { ANALYTICS_SITE_COOKIE, parseSiteCookie, type AnalyticsTab } from "./analytics-tabs";
 
 export interface AnalyticsSearch {
@@ -41,9 +42,14 @@ export async function renderAnalyticsPage(
     const seesPolaris = await seesPolarisSite(user.id, canOperate);
 
     // Nothing named in the address: the site last open, if there was one.
-    const remembered = scope
+    const recalled = scope
         ? null
         : parseSiteCookie((await cookies()).get(ANALYTICS_SITE_COOKIE)?.value);
+    // The site last open may have gone since, or been taken away from this reader
+    // (a deleted service, a limit, a share withdrawn). Landing on it would answer
+    // "not yours to look at" to somebody who asked for nothing in particular, so a
+    // remembered site the reader no longer reaches is forgotten, not shown.
+    const remembered = recalled && (await stillReached(user.id, canOperate, recalled)) ? recalled : null;
     const named = scope ?? remembered?.scope;
 
     // An unknown scope in the URL is a stale link, not a 404. Polaris's own traffic is
@@ -75,4 +81,16 @@ export async function renderAnalyticsPage(
             tab={tab}
         />
     );
+}
+
+/** Whether a remembered site still opens for this reader. One with no id is the
+ *  scope's default, which the view resolves itself. */
+async function stillReached(
+    userId: string,
+    isOperator: boolean,
+    site: { scope: string; id: string }
+): Promise<boolean> {
+    if (!isAnalyticsScope(site.scope)) return false;
+    if (!site.id && site.scope !== "polaris") return true;
+    return (await siteAccess(userId, isOperator, site.scope, site.id.trim().slice(0, 64)).catch(() => null)) !== null;
 }
