@@ -42,7 +42,8 @@ afterEach(cleanup);
 describe("grouping the accounts", () => {
     it("puts a make's connections in one row where its first one stood", () => {
         const gree = account("Gree", "gree");
-        const items = groupAccounts([gree, ...speakers]);
+        const local = (connection: string) => connection === "lg-speaker";
+        const items = groupAccounts([gree, ...speakers], local);
         expect(items.map((item) => item.kind)).toEqual(["one", "group"]);
         const group = items[1]!;
         expect(group.kind === "group" && group.accounts.map((one) => one.id)).toEqual([
@@ -50,7 +51,10 @@ describe("grouping the accounts", () => {
             "Sound Suite1",
             "Sound Suite2"
         ]);
-        expect(groupAccounts([gree]).map((item) => item.kind)).toEqual(["one"]);
+        expect(groupAccounts([gree], local).map((item) => item.kind)).toEqual(["one"]);
+        // Two accounts at a maker's cloud are two accounts, each its own row.
+        const clouds = [account("Home", "nuki-web"), account("Office", "nuki-web")];
+        expect(groupAccounts(clouds, local).map((item) => item.kind)).toEqual(["one", "one"]);
     });
 
     it("shows the state that most needs somebody, every device and the latest read", () => {

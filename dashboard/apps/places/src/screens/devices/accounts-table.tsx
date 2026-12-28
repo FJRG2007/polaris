@@ -11,9 +11,10 @@
  * column. A row opens what the account holds: the device list below narrows to
  * its devices, and pressing it again shows them all.
  *
- * Connections of one make that each hold one device (the speakers of one sound
- * system, a TV per room) are one row that opens onto each of them, so a house
- * with many of them does not read as many accounts.
+ * Connections of one make found on the network, each one device or hub (the
+ * speakers of one sound system, a TV per room), are one row that opens onto
+ * each of them, so a house with many of them does not read as many accounts.
+ * Accounts at a maker's cloud stay a row each: two of them are two accounts.
  */
 
 import { useMemo, useState, type ReactNode } from "react";
@@ -168,16 +169,20 @@ export type AccountRowItem =
     | { kind: "group"; connection: string; accounts: DeviceAccountView[] };
 
 /** The arranged accounts as rows, a make's accounts in one row where there are
- *  two or more. A group stands where its first account stood, so the sort still
- *  decides the order. Pure. */
-export function groupAccounts(rows: readonly DeviceAccountView[]): AccountRowItem[] {
+ *  two or more and `groupable` says its connections are of one kind. A group
+ *  stands where its first account stood, so the sort still decides the order.
+ *  Pure. */
+export function groupAccounts(
+    rows: readonly DeviceAccountView[],
+    groupable: (connection: string) => boolean
+): AccountRowItem[] {
     const count = new Map<string, number>();
     for (const account of rows)
         count.set(account.connection, (count.get(account.connection) ?? 0) + 1);
     const groups = new Map<string, DeviceAccountView[]>();
     const items: AccountRowItem[] = [];
     for (const account of rows) {
-        if ((count.get(account.connection) ?? 0) < 2) {
+        if ((count.get(account.connection) ?? 0) < 2 || !groupable(account.connection)) {
             items.push({ kind: "one", account });
             continue;
         }
@@ -277,6 +282,8 @@ export function AccountsTable({
     const toggle = (accountId: string) =>
         onShowDevices(shownAccountId === accountId ? null : accountId);
     const speakers = accounts.some((other) => other.connection === "lg-speaker");
+    const onTheNetwork = (connection: string) =>
+        registry.deviceConnection(connection)?.reach === "same-network";
     const syncedText = (at: string | null) => (at ? format.time(at) : t("devicesView.notChecked"));
     const accountRow = (account: DeviceAccountView, member: boolean) => (
         <AccountRow
@@ -370,7 +377,7 @@ export function AccountsTable({
                             </tr>
                         </thead>
                         <tbody>
-                            {groupAccounts(rows).map((item) => {
+                            {groupAccounts(rows, onTheNetwork).map((item) => {
                                 if (item.kind === "one") return accountRow(item.account, false);
                                 // A search, or the account the list is narrowed to,
                                 // keeps the group open so the row it is about shows.
