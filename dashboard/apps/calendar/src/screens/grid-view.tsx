@@ -119,6 +119,8 @@ export interface GridViewProps {
      *  opened the menu ends in one), and the highlight goes back to `selection`. */
     readonly onSelectRange: (range: GridRange, anchor: DOMRect | null) => boolean;
     readonly onItemClick: (item: GridItem, id: string, anchor: DOMRect) => void;
+    /** An event or task was double-clicked: open its editor, as Google Calendar does. */
+    readonly onItemOpen: (id: string) => void;
     /** A task's round mark was pressed: tick it off, or back. */
     readonly onTaskToggle: (task: TaskItemView) => void;
     readonly onItemFocus: (id: string) => void;
@@ -574,6 +576,11 @@ export default function GridView(props: GridViewProps) {
                     arg.el.addEventListener("focus", () =>
                         propsRef.current.onItemFocus(arg.event.id)
                     );
+                    arg.el.addEventListener("dblclick", (event) => {
+                        if (event.target instanceof Element && event.target.closest("[data-task-mark]")) return;
+                        event.preventDefault();
+                        propsRef.current.onItemOpen(arg.event.id);
+                    });
                 }}
                 eventClick={(arg: EventClickArg) => {
                     arg.jsEvent.preventDefault();
