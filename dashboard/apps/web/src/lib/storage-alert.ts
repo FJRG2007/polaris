@@ -52,6 +52,7 @@ export async function reportStorageUnreachable(storage: {
     const at = announced.get(storage.id);
     if (at !== undefined && Date.now() - at < ANNOUNCE_EVERY_MS) return;
     announced.set(storage.id, Date.now());
+    reachable.delete(storage.id);
     try {
         const outcome = await lookFor(storage.id);
         // Found and followed: that is its own notice, sent by the search, and
@@ -64,7 +65,15 @@ export async function reportStorageUnreachable(storage: {
             event: "storage.unreachable",
             title: t("storage.unreachableTitle", { name: storage.name }),
             body: unreachableBody(t, storage.name, outcome, storage.stalled ?? false),
-            level: "warning"
+            level: "warning",
+            // A slow moment from a device that still answers clears itself:
+            // the files move on their own, there is nothing to do.
+            actionRequired: !(outcome?.kind === "answering" && storage.stalled),
+            // Held as a condition, so the notice closes once the storage takes
+            // a file again (`storageReachable`) instead of asking for action
+            // after it is over.
+            condition: unreachableCondition(storage.id),
+            metadata: { connectionId: storage.id }
         }));
     } catch (error) {
         // Nobody could be told this time; the next upload tries again.
@@ -159,6 +168,9 @@ async function toAdmins(
         title: string;
         body: string;
         level: "warning" | "info";
+        actionRequired?: boolean;
+        condition?: string;
+        metadata?: Record<string, unknown>;
     }>
 ): Promise<void> {
     const admins = await prisma.user.findMany({
@@ -175,8 +187,10 @@ async function toAdmins(
                 body: words.body,
                 audience: "admins",
                 level: words.level,
-                actionRequired: true,
-                href: UPLOADS_HREF
+                actionRequired: words.actionRequired ?? true,
+                href: UPLOADS_HREF,
+                ...(words.condition ? { condition: words.condition } : {}),
+                ...(words.metadata ? { metadata: words.metadata } : {})
             });
         })
     );
@@ -185,6 +199,41 @@ async function toAdmins(
 /** The storage answered again, so the next time it goes away is news. */
 export function storageAnswered(id: string): void {
     announced.delete(id);
+}
+
+/** The condition an unreachable storage holds on the bell. */
+export function unreachableCondition(id: string): string {
+    return `storage.unreachable:${id}`;
+}
+
+/** Storages whose unreachable notice is known closed in this process. */
+const reachable = new Set<string>();
+
+/**
+ * The storage took a file: the unreachable notice about it is over. One write per
+ * storage per process, so it also closes a notice raised before a restart - and
+ * one written before notices were held as conditions, which carries no key and
+ * would otherwise ask for action forever. Never throws.
+ */
+export async function storageReachable(storage: { id: string; name: string }): Promise<void> {
+    if (reachable.has(storage.id)) return;
+    reachable.add(storage.id);
+    try {
+        await resolveCondition(unreachableCondition(storage.id));
+        await prisma.notification.updateMany({
+            where: {
+                type: "storage.unreachable",
+                conditionKey: null,
+                actionRequired: true,
+                href: UPLOADS_HREF,
+                title: { contains: storage.name }
+            },
+            data: { actionRequired: false, readAt: new Date() }
+        });
+    } catch (error) {
+        reachable.delete(storage.id);
+        console.error("storage: could not close the unreachable notice:", error);
+    }
 }
 
 // --- a storage that will not sign in --------------------------------------------

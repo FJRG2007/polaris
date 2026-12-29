@@ -4,14 +4,14 @@
  * The frame every Overview card is drawn in, and the small pieces they share.
  *
  * One frame rather than nine, so a card is a heading, a body and a way into the
- * screen behind it wherever it sits on the grid. The arrangement controls live
+ * screen behind it wherever it sits on the grid: the title is that way in, so
+ * there is no separate button beside it to aim for. The arrangement controls live
  * in the same header as the title: a grid you can rearrange has to say so where
  * the rearranging happens, not only behind a button at the top of the page.
  */
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowRight } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Card, Skeleton, cn } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -45,23 +45,20 @@ export function WidgetCard({
                 ) : (
                     <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                 )}
-                <h2
-                    className="min-w-0 flex-1 truncate text-sm font-semibold tracking-tight"
-                    title={title}
-                >
-                    {title}
+                <h2 className="min-w-0 flex-1 truncate text-sm font-semibold tracking-tight">
+                    {href ? (
+                        <Link
+                            href={href}
+                            title={t("card.open", { name: title })}
+                            className="rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                            {title}
+                        </Link>
+                    ) : (
+                        <span title={title}>{title}</span>
+                    )}
                 </h2>
                 {hint}
-                {href ? (
-                    <Link
-                        href={href}
-                        title={t("card.open", { name: title })}
-                        aria-label={t("card.open", { name: title })}
-                        className="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                    >
-                        <ArrowRight className="size-4" aria-hidden="true" />
-                    </Link>
-                ) : null}
                 {menu}
             </div>
             <div className="min-w-0 flex-1 p-4">{children}</div>

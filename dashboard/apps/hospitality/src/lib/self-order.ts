@@ -34,7 +34,7 @@ import { priceAt, readDayPrices } from "../model/menu-days";
 import { businessMonthDay, roomOpen } from "../model/venue-scenarios";
 import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
-import { prisma } from "@polaris/db";
+import { prisma, inVenueCatalog } from "./catalog-owner";
 import { host } from "@polaris/app-host";
 import { audit, LIVE, ownVenue, touchOrder, type Actor } from "./audit";
 import { HospitalityRefusal } from "./outcome";
@@ -269,12 +269,12 @@ async function orderMenu(place: Place, now: number): Promise<PublicMenu> {
     const kept = recentMenus.get(key);
     if (kept && now - kept.at < FRESH_MS) return kept.menu;
     const [categories, products] = await Promise.all([
-        prisma.hospitalityCategory.findMany({
+        inVenueCatalog(place.venue.id, () => prisma.hospitalityCategory.findMany({
             select: { id: true, name: true, color: true, imageUrl: true, translations: true, schedule: true },
             orderBy: [{ position: "asc" }, { createdAt: "asc" }],
             take: 500
-        }),
-        prisma.hospitalityProduct.findMany({
+        })),
+        inVenueCatalog(place.venue.id, () => prisma.hospitalityProduct.findMany({
             // The shared menu, and the table's own area's dishes.
             // A product priced at sale ("Varios") is typed at the till, never ordered by a guest.
             where: {
@@ -302,7 +302,7 @@ async function orderMenu(place: Place, now: number): Promise<PublicMenu> {
             },
             orderBy: [{ position: "asc" }, { createdAt: "asc" }],
             take: 5000
-        })
+        }))
     ]);
     // Today's price where a product has prices by day, as the till charges it (model/menu-days).
     const clock = clockAt(now, venueZone(place.venue));
@@ -389,7 +389,7 @@ async function guestChoices(
     }>
 ) {
     const [library, venue] = await Promise.all([
-        sharedGroups(products.flatMap(setRefsOf)),
+        inVenueCatalog(place.venue.id, () => sharedGroups(products.flatMap(setRefsOf))),
         prisma.hospitalityVenue.findUnique({
             where: { id: place.venue.id },
             select: { soldOutOptions: true }
@@ -419,7 +419,7 @@ async function catalogFor(
     productIds: readonly string[],
     now: number
 ): Promise<Map<string, CatalogItem>> {
-    const products = await prisma.hospitalityProduct.findMany({
+    const products = await inVenueCatalog(place.venue.id, () => prisma.hospitalityProduct.findMany({
         where: { id: { in: [...new Set(productIds)] } },
         select: {
             id: true,
@@ -436,7 +436,7 @@ async function catalogFor(
             dayPrices: true,
             modifierSets: true
         }
-    });
+    }));
     const guest = await guestChoices(place, products);
     const clock = clockAt(now, venueZone(place.venue));
     // Today's price where it has prices by day, as the till charges it (model/menu-days).

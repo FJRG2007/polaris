@@ -35,7 +35,8 @@ vi.mock("@polaris/db", () => ({
             findFirst: async () => ({ environmentId: null }),
             findMany: async () => []
         },
-        agentEnvironment: { findMany: async () => [] }
+        agentEnvironment: { findMany: async () => [] },
+        organization: { findMany: async () => [] }
     }
 }));
 vi.mock("@/lib/agents/session-capacity", async () => {

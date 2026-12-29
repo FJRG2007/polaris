@@ -19,6 +19,7 @@ import type { CallingBoard } from "../model/pickup";
 import { voidApprover } from "../lib/approval";
 import { printKitchenInput } from "../model/print-schemas";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
+import { scoped } from "../lib/reach";
 import { hospitalityT } from "../lib/i18n";
 import { addLinesInput, allergiesInput, buffetRoundInput, buffetWasteInput, callInput, callingInput, collectInput, coversInput, floorInput, handoverInput, lineOnly, lineSeatInput, removeLineInput, managerInput, managerOnly, moveInput, openOrderInput, orderNoteInput, remakeInput, sendInput, splitInput, staffEditInput, staffInput, venueOnly, voidInput } from "../model/order-schemas";
 import { staffGateInput, takeOverInput } from "../model/staff-mode";
@@ -48,7 +49,7 @@ const tableOnly = z.object({ tableId: z.string().uuid() });
 export async function markTableCleanAction(raw: unknown): Promise<Outcome<object>> {
     const input = tableOnly.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.orders.write", async (user) => (await orders.markTableClean(input.data.tableId, user), {}), "service");
+    return outcome("hospitality.orders.write", scoped(input.data, async (user) => (await orders.markTableClean(input.data.tableId, user), {})), "service");
 }
 
 export async function setCoversAction(raw: unknown): Promise<Outcome<object>> {
@@ -129,7 +130,7 @@ export async function setAllergiesAction(raw: unknown): Promise<Outcome<object>>
 export async function printKitchenAction(raw: unknown): Promise<Outcome<{ printed: printing.KitchenPrint }>> {
     const input = printKitchenInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.orders.write", async (user) => ({ printed: await printing.printKitchen(input.data.orderId, input.data.lineIds, user, true, input.data.stations) }), "service");
+    return outcome("hospitality.orders.write", scoped(input.data, async (user) => ({ printed: await printing.printKitchen(input.data.orderId, input.data.lineIds, user, true, input.data.stations) })), "service");
 }
 
 /** A pending line just goes; one the kitchen has needs a reason and a manager (account or PIN). */
@@ -172,7 +173,7 @@ export async function splitOrderAction(raw: unknown): Promise<Outcome<{ id: stri
 export async function saveFloorAction(raw: unknown): Promise<Outcome<{ id: string }>> {
     const input = floorInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.floor.write", async (user) => ({ id: await orders.saveFloor(input.data, user.id) }));
+    return outcome("hospitality.floor.write", scoped(input.data, async (user) => ({ id: await orders.saveFloor(input.data, user.id) })));
 }
 
 /** Hands one check, or all of someone's, to another waiter. */
@@ -208,63 +209,63 @@ export async function voidOrderAction(raw: unknown): Promise<Outcome<object>> {
 export async function readManagersAction(raw: unknown): Promise<Outcome<{ managers: staff.ManagerView[] }>> {
     const input = venueOnly.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.staff.read", async () => ({ managers: await staff.readManagers(input.data.venueId) }));
+    return outcome("hospitality.staff.read", scoped(input.data, async () => ({ managers: await staff.readManagers(input.data.venueId) })));
 }
 
 export async function addManagerAction(raw: unknown): Promise<Outcome<{ id: string }>> {
     const input = managerInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.staff.write", async (user) => ({ id: await staff.addManager(input.data, user) }));
+    return outcome("hospitality.staff.write", scoped(input.data, async (user) => ({ id: await staff.addManager(input.data, user) })));
 }
 
 export async function removeManagerAction(raw: unknown): Promise<Outcome<object>> {
     const input = managerOnly.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.staff.write", async (user) => (await staff.removeManager(input.data.venueId, input.data.id, user), {}));
+    return outcome("hospitality.staff.write", scoped(input.data, async (user) => (await staff.removeManager(input.data.venueId, input.data.id, user), {}), { staffId: input.data.id }));
 }
 
 /** The people who serve, for the venue settings: with or without a PIN. */
 export async function readServersAction(raw: unknown): Promise<Outcome<{ staff: staff.ServerView[]; venues: Array<{ id: string; name: string }>; gate: staff.StaffGateView }>> {
     const input = venueOnly.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.staff.read", async (user) => {
+    return outcome("hospitality.staff.read", scoped(input.data, async (user) => {
         const [people, venues, gate] = await Promise.all([staff.readServers(input.data.venueId), listVenues(user), staff.readStaffGate(input.data.venueId)]);
         // The other venues, for someone who also works at them.
         return { staff: people, venues: venues.filter((v) => v.id !== input.data.venueId), gate };
-    });
+    }));
 }
 
 /** When a shared device gives its person up: idle timeout and the opt-in ask after each send. */
 export async function saveStaffGateAction(raw: unknown): Promise<Outcome<{ gate: staff.StaffGateView }>> {
     const input = staffGateInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.staff.write", async (user) => ({ gate: await staff.saveStaffGate(input.data, user) }));
+    return outcome("hospitality.staff.write", scoped(input.data, async (user) => ({ gate: await staff.saveStaffGate(input.data, user) })));
 }
 
 export async function addServerAction(raw: unknown): Promise<Outcome<{ id: string }>> {
     const input = staffInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.staff.write", async (user) => ({ id: await staff.addServer(input.data, user) }));
+    return outcome("hospitality.staff.write", scoped(input.data, async (user) => ({ id: await staff.addServer(input.data, user) })));
 }
 
 /** Someone on the staff renamed, given another role, or a new PIN (never one someone else has). */
 export async function editStaffAction(raw: unknown): Promise<Outcome<object>> {
     const input = staffEditInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.staff.write", async (user) => (await staff.editStaff(input.data, user), {}));
+    return outcome("hospitality.staff.write", scoped(input.data, async (user) => (await staff.editStaff(input.data, user), {}), { staffId: input.data.id }));
 }
 
 /** The other venues someone also works at (one profile and PIN at all of them). */
 export async function setStaffVenuesAction(raw: unknown): Promise<Outcome<{ alsoVenueIds: string[] }>> {
     const input = staffVenuesInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.staff.write", async (user) => ({ alsoVenueIds: await staff.setStaffVenues(input.data, user) }));
+    return outcome("hospitality.staff.write", scoped(input.data, async (user) => ({ alsoVenueIds: await staff.setStaffVenues(input.data, user) })));
 }
 
 export async function removeServerAction(raw: unknown): Promise<Outcome<object>> {
     const input = managerOnly.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.staff.write", async (user) => (await staff.removeServer(input.data.venueId, input.data.id, user), {}));
+    return outcome("hospitality.staff.write", scoped(input.data, async (user) => (await staff.removeServer(input.data.venueId, input.data.id, user), {}), { staffId: input.data.id }));
 }
 
 /** On a shared device: whether it asks who is serving, the people to pick from, and who is on it. */
@@ -287,7 +288,7 @@ export async function readCallingAction(raw: unknown): Promise<Outcome<{ venueId
     const input = callingInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.orders.read", async (user) => {
-        const venue = await resolveVenue(user.device ? (user.venueId ?? null) : input.data.venueId);
+        const venue = await resolveVenue(user.device ? (user.venueId ?? null) : input.data.venueId, user);
         if (!venue) return { venueId: null, board: { preparing: [], ready: [] } };
         ownVenue(user, venue.id);
         return { venueId: venue.id, board: await pickup.readCalling(venue.id) };

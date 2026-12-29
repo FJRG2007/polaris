@@ -31,6 +31,7 @@ const state = vi.hoisted(() => {
             if ("notIn" in c) return !(c.notIn as unknown[]).includes(value);
             if ("not" in c) return !test(value, c.not);
             if ("gte" in c || "lt" in c) return (c.gte === undefined || (value as Date) >= (c.gte as Date)) && (c.lt === undefined || (value as Date) < (c.lt as Date));
+            if ("gt" in c) return (value as Date) > (c.gt as Date);
             if ("contains" in c) return String(value).toLowerCase().includes(String(c.contains).toLowerCase());
         }
         return value === cond;
@@ -302,6 +303,17 @@ describe("hospitality stock counts", () => {
         await stock.applyCount(COUNT, actor);
         expect(moves()).toHaveLength(2);
         await expect(stock.setCounted({ id: COUNT, itemId: "bun", counted: 1 })).rejects.toMatchObject({ key: "stock.countClosed" });
+    });
+
+    it("counts against what was there when it was counted, not after what sold since", async () => {
+        const COUNT = "0196f1d2-0000-7000-8000-00000000cc03";
+        await stock.startCount({ id: COUNT, venueId: V1, category: "" }, actor);
+        await stock.setCounted({ id: COUNT, itemId: "bun", counted: 10 });
+        t.hospitalityStockCountLine!.find((l) => l.itemId === "bun")!.countedAt = new Date(Date.now() - 60_000);
+        await stock.recordMovement({ id: "0196f1d2-0000-7000-8000-00000000ee09", venueId: V1, itemId: "bun", kind: "waste", quantity: 2, reason: "Burnt", unitCost: null }, actor);
+        await stock.applyCount(COUNT, actor);
+        expect(level(V1, "bun")!.onHand).toBe(8);
+        expect(moves().filter((m) => m.kind === "count")).toEqual([]);
     });
 
     it("refuses a count with nothing to count", async () => {

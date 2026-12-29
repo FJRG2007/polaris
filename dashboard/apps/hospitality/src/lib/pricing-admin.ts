@@ -6,7 +6,8 @@
  */
 
 import type { Approver } from "./approval";
-import { Prisma, prisma } from "@polaris/db";
+import { Prisma } from "@polaris/db";
+import { prisma } from "./catalog-owner";
 import { HospitalityRefusal } from "./outcome";
 import { publishHospitalityChange } from "./live";
 import { readSchedule, venueZone } from "../model/availability";

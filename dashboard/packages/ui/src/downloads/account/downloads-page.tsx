@@ -29,6 +29,7 @@ export function DownloadsPage({
     desktopFiles,
     terminalFiles,
     mobileFiles,
+    iosFiles,
     tv,
     signedFirefox,
     thisDevice
@@ -53,6 +54,8 @@ export function DownloadsPage({
     terminalFiles: ReactNode;
     /** Every way to install it on an Android phone (`AndroidFilesOffer`). */
     mobileFiles?: ReactNode;
+    /** The iPhone release on the phones card (`IosFilesOffer`). */
+    iosFiles: ReactNode;
     /**
      * The TV card, where this page can offer its install. Without one, the card
      * still says what Polaris TV is and what installing it takes.
@@ -131,8 +134,7 @@ export function DownloadsPage({
                 </DownloadCard>
 
                 {/* Second, right after the computer: the phone is where most
-                    people carry Polaris. Android's files first, then the other
-                    ways in, iPhone among them. */}
+                    people carry Polaris. Which phone, then which way in. */}
                 <DownloadCard
                     id="mobile"
                     tint="rose"
@@ -141,12 +143,17 @@ export function DownloadsPage({
                     description={t("downloads.mobile.description")}
                     preview={<PhonePreview />}
                 >
-                    {mobileFiles ?? (
-                        <p className="text-sm text-muted-foreground">
-                            {t("downloads.mobile.elsewhere")}
-                        </p>
-                    )}
-                    <MobileMethods repo={repo} />
+                    <MobileMethods
+                        repo={repo}
+                        android={
+                            mobileFiles ?? (
+                                <p className="text-sm text-muted-foreground">
+                                    {t("downloads.mobile.elsewhere")}
+                                </p>
+                            )
+                        }
+                        ios={iosFiles}
+                    />
                 </DownloadCard>
 
                 {/* Beside the desktop app, since installing on a set goes through

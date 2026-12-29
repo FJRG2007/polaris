@@ -8,7 +8,8 @@
  * Server-only.
  */
 
-import { prisma } from "@polaris/db";
+import { stampOrg, shelfForUser, venueIsOnShelf } from "./shelf";
+import { prisma, asCatalogOwner, venueCatalogOwner } from "./catalog-owner";
 import { sendLines } from "./orders";
 import { hospitalityT } from "./i18n";
 import { setAvailability } from "./catalog";
@@ -32,17 +33,23 @@ const availability: AppStepHandler = async (input, context) => {
     const venueId = str(input.venueId);
     const available = input.available === true;
     if (!productId) return { refused: (await hospitalityT())("automation.productGone") };
-    const [product, venue] = await Promise.all([
-        prisma.hospitalityProduct.findUnique({ where: { id: productId }, select: { id: true } }),
-        venueId ? prisma.hospitalityVenue.findUnique({ where: { id: venueId }, select: { id: true } }) : null
-    ]);
-    if (!product || (venueId && !venue)) return { refused: (await hospitalityT())("automation.productGone") };
-    try {
-        await setAvailability(productId, venueId, available, context.actorId);
-    } catch (caught) {
-        return refusedOn(caught);
-    }
-    return { output: { productId, available } };
+    // The venue decides the catalog: another organization's venue reads as gone.
+    const shelf = await shelfForUser(context.actorId);
+    if (venueId && !(await venueIsOnShelf(shelf, venueId))) return { refused: (await hospitalityT())("automation.productGone") };
+    const owner = venueId ? await venueCatalogOwner(venueId) : stampOrg(shelf);
+    return asCatalogOwner(owner, async () => {
+        const [product, venue] = await Promise.all([
+            prisma.hospitalityProduct.findUnique({ where: { id: productId }, select: { id: true } }),
+            venueId ? prisma.hospitalityVenue.findUnique({ where: { id: venueId }, select: { id: true } }) : null
+        ]);
+        if (!product || (venueId && !venue)) return { refused: (await hospitalityT())("automation.productGone") };
+        try {
+            await setAvailability(productId, venueId, available, context.actorId);
+        } catch (caught) {
+            return refusedOn(caught);
+        }
+        return { output: { productId, available } };
+    });
 };
 
 /** Fire what is still pending on an order: all of it, or one course. */

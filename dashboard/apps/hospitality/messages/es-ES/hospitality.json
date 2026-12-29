@@ -619,6 +619,9 @@
         "lastChange": "Último cambio: {name}",
         "tableBusy": "Una mesa que quitaste tiene una cuenta abierta.",
         "paidLine": "Ese artículo ya está cobrado. Anula su pago antes de moverlo.",
+        "mergeRewards": "Las cuentas tienen un premio de fidelidad que la otra no admite. Quita antes un premio o un descuento.",
+        "mergeVouchers": "Cada cuenta tiene su propio vale. Quita antes uno.",
+        "splitReward": "El premio de fidelidad se queda en esta cuenta. Quítalo antes de mover esos artículos.",
         "belowPaid": "La cuenta quedaría por debajo de lo cobrado. Anula antes un pago.",
         "voidPaid": "Parte de la cuenta está pagada. Devuélvela antes de cerrarla.",
         "voidReason": "Di el motivo: cocina ya tiene parte de este pedido.",
@@ -847,6 +850,7 @@
     },
     "offline": {
         "queued": "Sin red: guardado aquí, se enviará",
+        "paymentWaiting": "{amount} cobrado en este dispositivo está pendiente de enviarse",
         "paymentQueued": "Sin red: el cobro queda guardado en este dispositivo y se enviará",
         "waiting": "Sin conexión: {count} pendientes",
         "waitingHint": "Guardado en este dispositivo; se envía en cuanto vuelva la red",
@@ -1048,6 +1052,7 @@
         "pinTaken": "Alguien ya tiene ese PIN. Elige otro."
     },
     "refund": {
+        "credit": "Ya devuelto",
         "title": "Devolver",
         "reopen": "Reabrir",
         "reopenTitle": "Reabrir la cuenta {ticket}",
@@ -3803,6 +3808,7 @@
             "vouchersLive": "Vales activos"
         },
         "moves": {
+            "unuse": "Uso devuelto",
             "issue": "Vendida",
             "topUp": "Recargada",
             "redeem": "Gastado",
