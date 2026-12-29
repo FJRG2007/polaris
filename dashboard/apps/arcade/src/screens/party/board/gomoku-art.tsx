@@ -4,6 +4,7 @@ import { GOMOKU_COLORS } from "../../kit/palette";
 import { ON_ITSELF, type BoardArt } from "./scene";
 import { GOMOKU_SIZE } from "../../../lib/party/boards/gomoku";
 import { EMPTY, type Seat } from "../../../lib/party/boards/types";
+import { WinLine } from "../../kit/win-line";
 
 const UNIT = 100;
 const SIZE = GOMOKU_SIZE * UNIT;
@@ -97,6 +98,7 @@ export const gomokuArt: BoardArt = {
                         style={{ animationDelay: `${0.3 + step * 0.1}s` }}
                     />
                 ))}
+                <WinLine cells={position.line} at={(cell) => ({ x: x(cell), y: y(cell) })} />
             </>
         );
         return {

@@ -29,6 +29,8 @@ export interface LocalOptions {
     readonly quiz?: Quiz;
     /** Set where the second seat is the computer's. */
     readonly level?: ai.Level;
+    /** Told whether the match has ended, so leaving it can skip the question. */
+    readonly onOver?: (over: boolean) => void;
 }
 
 function begin({ kind, names, quiz, level }: LocalOptions): engine.Match {
@@ -117,6 +119,9 @@ export function LocalMatch(options: LocalOptions) {
         [match, viewer]
     );
     useMatchSounds(view, !computer);
+    const over = match.phase === "over";
+    const { onOver } = options;
+    useEffect(() => onOver?.(over), [over, onOver]);
 
     const quizTurn = match.kind === "quiz" && match.phase === "question" && match.deadline === null;
     if (player && (quizTurn || (hidden && holder !== due))) {

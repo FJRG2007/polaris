@@ -3,6 +3,8 @@
     "intro": "Play on your own, or together from a call.",
     "play": "Play",
     "close": "Close game",
+    "closeTitle": "Close this game?",
+    "closeBody": "Progress that is not saved is lost.",
     "multiplayer": "Play together in calls",
     "solo": "On your own",
     "loading": "Loading {game}",
@@ -13,43 +15,53 @@
     "games": {
         "new-york": {
             "name": "Skyline Roam",
-            "summary": "Explore Manhattan on foot, by car, by bike or by helicopter."
+            "summary": "Explore Manhattan on foot, by car, by bike or by helicopter.",
+            "aliases": "open world, city, sandbox, driving, cars, mundo abierto, ciudad, coches, conducir"
         },
         "quiz": {
             "name": "Quiz",
-            "summary": "Ask your own questions; everyone answers on their phone."
+            "summary": "Ask your own questions; everyone answers on their phone.",
+            "aliases": "trivia, questions, preguntas, cuestionario, concurso"
         },
         "three-in-a-row": {
             "name": "Three in a row",
-            "summary": "The quick one, on a 3x3 board."
+            "summary": "The quick one, on a 3x3 board.",
+            "aliases": "tic tac toe, tic-tac-toe, noughts and crosses, xo, tres en raya, tres en línea, gato"
         },
         "four-in-a-row": {
             "name": "Four in a row",
-            "summary": "Drop pieces and line up four."
+            "summary": "Drop pieces and line up four.",
+            "aliases": "four in a line, 4 in a row, cuatro en línea, 4 en raya, conecta"
         },
         "sea-battle": {
             "name": "Sea battle",
-            "summary": "Hide your fleet and find the other one."
+            "summary": "Hide your fleet and find the other one.",
+            "aliases": "ships, naval, fleet, hundir la flota, barcos, flota"
         },
         "gomoku": {
             "name": "Gomoku",
-            "summary": "Five stones in a row on a wide board."
+            "summary": "Five stones in a row on a wide board.",
+            "aliases": "five in a row, renju, cinco en raya, cinco en línea"
         },
         "reversi": {
             "name": "Reversi",
-            "summary": "Trap discs and turn them your color."
+            "summary": "Trap discs and turn them your color.",
+            "aliases": "discs, flip, fichas, voltear"
         },
         "checkers": {
             "name": "Checkers",
-            "summary": "Jump, capture and crown your pieces."
+            "summary": "Jump, capture and crown your pieces.",
+            "aliases": "draughts, damas"
         },
         "dots-and-boxes": {
             "name": "Dots and boxes",
-            "summary": "Draw lines and close the most boxes."
+            "summary": "Draw lines and close the most boxes.",
+            "aliases": "dots, boxes, puntos, cajas, timbiriche"
         },
         "mancala": {
             "name": "Mancala",
-            "summary": "Sow stones and fill your store."
+            "summary": "Sow stones and fill your store.",
+            "aliases": "kalah, oware, seeds, stones, semillas, piedras"
         }
     },
     "invite": "Invite to play",
@@ -164,6 +176,7 @@
         "leave": "Leave",
         "leaveTitle": "Leave this game?",
         "leaveBody": "You lose your place and your points.",
+        "quitBody": "The game in progress is lost.",
         "signIn": "Sign in",
         "imageMissing": "The image could not be loaded.",
         "closed": "This game has ended or you were removed from it.",
@@ -376,5 +389,17 @@
             "never": "Never",
             "failed": "Could not save. Try again."
         }
+    },
+    "search": "Search games",
+    "filterAll": "All",
+    "filterSolo": "Solo",
+    "filterTogether": "With others",
+    "noMatch": "No game matches. Try another word or clear the filters.",
+    "clearFilters": "Clear filters",
+    "genres": {
+        "board": "Board",
+        "strategy": "Strategy",
+        "quiz": "Quiz",
+        "open-world": "Open world"
     }
 }

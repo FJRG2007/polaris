@@ -11,6 +11,7 @@ import type { MatchProps } from "./match-view";
 import { shapeOf } from "../../lib/party/engine";
 import { FOUR_COLORS, THREE_COLORS } from "../kit/palette";
 import { landing, type Seat } from "../../lib/party/rules/grid";
+import { WinLine } from "../kit/win-line";
 
 /** One cell of a board, in the board's own units. */
 const UNIT = 100;
@@ -147,6 +148,7 @@ function FourBoard({ view, send }: MatchProps) {
                         style={{ animationDelay: `${0.6 + step * 0.1}s` }}
                     />
                 ))}
+                <WinLine cells={view.line} at={(cell) => cells[cell]!} delay={1.1} />
             </svg>
             <div
                 role="group"
