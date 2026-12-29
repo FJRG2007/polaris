@@ -1,6 +1,6 @@
 /**
  * The stroke that joins a winning row, drawn end to end once its pieces have lit
- * up: a dark edge under a white core, so it reads on any board colour.
+ * up: a dark edge under a white core, so it reads on any board color.
  */
 
 type Point = { x: number; y: number };
