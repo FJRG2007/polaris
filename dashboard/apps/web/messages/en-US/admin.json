@@ -551,9 +551,17 @@
             "description": "Choose the domains Polaris uses for the dashboard and for the links it hands out."
         },
         "pages": {
+            "cloud": {
+                "title": "Polaris Cloud",
+                "description": "A free address for this server and its apps, linked to your Dymo account."
+            },
             "remoteAccess": {
                 "title": "Remote access",
-                "description": "Ways in from outside when your router can't take incoming connections."
+                "description": "Ways in from outside when your router can't take incoming connections.",
+                "cloudLink": {
+                    "description": "A free onpolaris.app address with HTTPS, no router setup.",
+                    "open": "Open"
+                }
             },
             "ports": {
                 "title": "Ports",
@@ -2882,6 +2890,10 @@
         "title": "Management",
         "description": "Administer Polaris: users and access, policies, domains, integrations, and updates.",
         "sections": {
+            "cloud": {
+                "title": "Polaris Cloud",
+                "description": "Your server's free address at onpolaris.app, with HTTPS for every app."
+            },
             "users": {
                 "title": "Users",
                 "description": "Accounts, admin rights, and invites."
@@ -3008,6 +3020,7 @@
             }
         },
         "groups": {
+            "cloud": "Polaris Cloud",
             "audit": "Oversight",
             "people": "People & access",
             "communication": "Communication",

@@ -69,6 +69,7 @@ async function warningText(error: string | undefined): Promise<{ warning?: strin
     return error ? { warning: agentText(await getTranslations("agents"), error) } : {};
 }
 import {
+    inheritedConfig,
     listAgentDefaults,
     policyForNewRepo,
     saveAgentDefaults,
@@ -101,6 +102,26 @@ import {
 } from "@polaris/core";
 
 const AGENTS_PATH = "/polar/code-review";
+
+/**
+ * Whether a repository may be pointed at the pool a form names: one of this
+ * account's own, the one it already uses, or the one the tiers above hand it.
+ * Any other id is somebody else's pool.
+ */
+async function mayUsePool(
+    userId: string,
+    repoFullName: string,
+    config: Pick<AgentRepoConfigInput, "execution" | "poolId">,
+    current?: string | null
+): Promise<boolean> {
+    const { execution, poolId } = config;
+    if (execution !== "runners" || !poolId || poolId === current) return true;
+    const own = await prisma.runnerPool.findFirst({
+        where: { id: poolId, ownerId: userId },
+        select: { id: true }
+    });
+    return Boolean(own) || (await inheritedConfig(userId, repoFullName)).poolId === poolId;
+}
 
 /**
  * Every model a connected provider serves, for the picker.
@@ -286,6 +307,9 @@ export async function enableRepoAction(
         };
     }
 
+    if (!(await mayUsePool(user.id, match.fullName, parsed.data.config)))
+        return { error: await say("errors.poolNotYours") };
+
     let repoId: string;
     try {
         const saved = await upsertAgentRepo(
@@ -368,6 +392,9 @@ export async function updateRepoConfigAction(
     if (provider && !(await providersFor(user.id)).includes(provider.slug)) {
         return { error: await say("errors.connectProvider", { provider: provider.name }) };
     }
+
+    if (!(await mayUsePool(user.id, existing.repoFullName, parsed.data.config, existing.poolId)))
+        return { error: await say("errors.poolNotYours") };
 
     try {
         const saved = await upsertAgentRepo(

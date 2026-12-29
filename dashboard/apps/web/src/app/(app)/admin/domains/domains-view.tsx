@@ -433,7 +433,7 @@ export function AppDomains({
             <p className={settingType.hint}>
                 {t("domains.own.noDomain")}{" "}
                 <Link
-                    href="/admin/domains/remote-access#polaris-cloud"
+                    href="/admin/cloud"
                     className="text-primary hover:underline"
                 >
                     {t("domains.own.getCloudName")}
