@@ -7,6 +7,7 @@ import * as THREE from 'three/webgpu';
 import { onPlayers } from './embed.js';
 import { colorFor, cssColor } from './player-markers.js';
 import { createWeaponModel } from './weapon-models.js';
+import { PersonCrowd, PersonRig } from './pedestrians.js';
 import { BODY_SPECS, buildCarGeometry, createLoftedCarMaterial } from './cars.js';
 import { TURN_SIGNAL } from './player-rules.js';
 import {
@@ -15,6 +16,11 @@ import {
   buildHelicopterTailRotorGeometry,
   createLoftedHelicopterMaterial
 } from './helicopter.js';
+
+// How many of the others on foot are drawn as people
+const MAX_ON_FOOT = 32;
+// Where they stand is what their own game sent
+const theirGround = (marker) => marker.root.position.y;
 
 // How far above where a player is their name is drawn.
 const LABEL_HEIGHT = { person: 2.2, cyclist: 2.6, car: 2.2, helicopter: 3.6 };
@@ -73,18 +79,18 @@ function buildModel(mode, paint) {
     tail.position.set(0.18, 2.02, -5.62);
     root.add(body, main, tail);
     rotors.push({ mesh: main, axis: 'y', speed: 38 }, { mesh: tail, axis: 'x', speed: 60 });
+  } else if (mode === 'person') {
+    // The body is a person from the shared crowd (createRemotePlayers). Everyone on foot is armed; which weapon is
+    // not shared, so it is the one everybody starts with
+    const gun = createWeaponModel('pistol');
+    gun.position.set(-0.34, 1.15, 0.2);
+    root.add(gun);
   } else {
     const parts = sharedParts();
     owned = new THREE.MeshStandardNodeMaterial({ color: paint, roughness: 0.5, emissive: paint, emissiveIntensity: 0.35 });
     const rider = new THREE.Mesh(parts.body, owned);
     rider.castShadow = true;
     root.add(rider);
-    if (mode === 'person') {
-      // Everyone on foot is armed; which weapon is not shared, so it is the one everybody starts with
-      const gun = createWeaponModel('pistol');
-      gun.position.set(-0.34, 1.15, 0.2);
-      root.add(gun);
-    }
     if (mode === 'cyclist') {
       rider.position.y = 0.45;
       for (const z of [0.58, -0.58]) {
@@ -103,6 +109,20 @@ export function createRemotePlayers(scene) {
   document.body.appendChild(labels);
   const markers = new Map();
   const projected = new THREE.Vector3();
+  // Built when the first of them is on foot
+  let crowd = null;
+
+  function walk(marker, id, dt, camera) {
+    if (!crowd) {
+      crowd = new PersonCrowd(MAX_ON_FOOT, { farDistance: 40 });
+      scene.add(...crowd.meshes);
+      crowd.begin();
+    }
+    marker.rig ??= new PersonRig({ seed: [...String(id)].reduce((sum, c) => sum + c.charCodeAt(0), 0) * 0.618 });
+    const { x, z } = marker.root.position;
+    marker.rig.update(dt, x, z, marker.root.rotation.y, theirGround, marker);
+    crowd.add(marker.rig, camera.position ? camera.position.distanceTo(marker.root.position) : 0);
+  }
 
   function dress(marker, mode) {
     // A model that cannot be built must not take the game's loop with it: they stay on the map and keep their name,
@@ -174,11 +194,13 @@ export function createRemotePlayers(scene) {
       }));
     },
     update(dt, camera) {
-      if (markers.size === 0) return;
+      // With nobody left the crowd is still emptied, or the last one to leave stays drawn
+      if (markers.size === 0 && !crowd) return;
+      crowd?.begin();
       const ease = 1 - Math.exp(-dt * 10);
       const width = window.innerWidth;
       const height = window.innerHeight;
-      for (const marker of markers.values()) {
+      for (const [id, marker] of markers) {
         marker.root.position.lerp(marker.target, ease);
         const turn = marker.heading - marker.root.rotation.y;
         marker.root.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * ease;
@@ -192,6 +214,7 @@ export function createRemotePlayers(scene) {
           carState.value.set(brake, on && signal > 0 ? 1 : 0, on && signal < 0 ? 1 : 0, reverse ? 1 : 0);
         }
         marker.root.updateMatrixWorld(); // the scene does not update world matrices on its own (main.js)
+        if (marker.mode === 'person') walk(marker, id, dt, camera);
         projected.copy(marker.root.position);
         projected.y += LABEL_HEIGHT[marker.mode] ?? LABEL_HEIGHT.car;
         projected.project(camera);
@@ -201,6 +224,7 @@ export function createRemotePlayers(scene) {
           marker.label.style.transform = `translate(${(projected.x * 0.5 + 0.5) * width}px, ${(-projected.y * 0.5 + 0.5) * height}px) translate(-50%, -100%)`;
         }
       }
+      crowd?.end();
     }
   };
 }
