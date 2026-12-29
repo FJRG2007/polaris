@@ -1835,3 +1835,13 @@ body.touch-enabled .pop-item { min-height: 44px; }
 .start-phone-steps { margin: 0; max-width: 32ch; overflow-wrap: anywhere; }
 .start-phone-code { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: 0.12em; font-variant-numeric: tabular-nums; }
 .start-phone-code:empty { display: none; }
+
+/* The mouse cursor is never seen while playing: menus, the map and popovers clear the class (cameras.js) */
+body.cursor-hidden,
+body.cursor-hidden * {
+  cursor: none !important;
+}
+
+body.cursor-hidden .loader-error-box * {
+  cursor: pointer !important;
+}

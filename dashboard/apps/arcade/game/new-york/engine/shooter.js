@@ -19,6 +19,7 @@ import { PersonCrowd, PersonRig } from './pedestrians.js';
 // The weapons are models (weapon-models.js): in the hand in third person, on the screen in first person. Flashes,
 // tracers, sparks and bullet holes are pooled (shot-effects.js).
 
+import { bindings, canonical, nextState } from './keybindings.js';
 const ORDER = ['pistol', 'smg', 'rifle', 'shotgun'];
 const EYE = 1.6;
 const NEAR_RADIUS = 160;
@@ -223,13 +224,12 @@ class Shooter {
     // Mouse events, not pointer events: a second button pressed while one is held (fire while aiming) raises no
     // second pointerdown, only a mousedown
     canvas.addEventListener('mousedown', (e) => {
-      if (e.button === 2) this.input.aim = true;
-      if (e.button === 0 && (document.pointerLockElement === canvas || this.input.aim)) this.input.fire = true;
+      const code = canonical(`Mouse${e.button}`);
+      // An unlocked click on the city takes the mouse and fires nothing (cameras.js)
+      if (code === 'Mouse0' && document.pointerLockElement !== canvas && !this.input.aim) return;
+      this.press(code, true);
     });
-    window.addEventListener('mouseup', (e) => {
-      if (e.button === 2) this.input.aim = false;
-      if (e.button === 0) this.input.fire = false;
-    });
+    window.addEventListener('mouseup', (e) => this.press(canonical(`Mouse${e.button}`), false));
     window.addEventListener('blur', () => {
       this.input.fire = false;
       this.input.aim = false;
@@ -238,10 +238,24 @@ class Shooter {
       if (this.enabled()) this.cycle(e.deltaY > 0 ? 1 : -1);
     }, { passive: true });
     window.addEventListener('keydown', (e) => {
-      if (!this.enabled() || e.target instanceof HTMLInputElement || e.repeat) return;
-      if (e.code === 'KeyR') startReload(this.inventory[this.current], this.time);
-      else if (e.code === 'KeyG') this.cycle(1);
+      if (e.target instanceof HTMLInputElement || e.repeat) return;
+      const code = canonical(e.code);
+      if (code) this.press(code, true);
     });
+    window.addEventListener('keyup', (e) => {
+      const code = canonical(e.code);
+      if (code === 'Mouse0' || code === 'Mouse2') this.press(code, false);
+    });
+  }
+
+  /** A weapon action by its default code, from whichever key or button it is bound to. */
+  press(code, down) {
+    if (code === 'Mouse0') this.input.fire = down && this.enabled();
+    else if (code === 'Mouse2') this.input.aim = nextState(bindings.modes.aim, this.input.aim, down);
+    else if (!down || !this.enabled()) return;
+    else if (code === 'KeyR') startReload(this.inventory[this.current], this.time);
+    else if (code === 'KeyG') this.cycle(1);
+    else if (/^Digit[1-4]$/.test(code)) this.equip(ORDER[Number(code.slice(5)) - 1]);
   }
 
   readPad() {
@@ -271,7 +285,14 @@ class Shooter {
 
   cycle(step) {
     const owned = ORDER.filter((id) => this.inventory[id]);
-    this.current = owned[(owned.indexOf(this.current) + step + owned.length) % owned.length];
+    this.equip(owned[(owned.indexOf(this.current) + step + owned.length) % owned.length]);
+  }
+
+  /** Takes a carried weapon in hand; a reload left half done is given up. */
+  equip(id) {
+    if (!this.inventory[id] || id === this.current) return;
+    this.inventory[this.current].reloadingUntil = 0;
+    this.current = id;
   }
 
   enabled() {
@@ -451,7 +472,12 @@ class Shooter {
       aiming: this.isAiming(),
       moving
     });
-    if (!shot || shot.empty) return;
+    if (!shot) return;
+    if (shot.empty) {
+      this.click(180, 0, 0.1);
+      this.say(t('shooter.outOfAmmo'), 1.4);
+      return;
+    }
     const weapon = state.weapon;
     camera.getWorldDirection(_forward);
     _right.crossVectors(_forward, camera.up).normalize();

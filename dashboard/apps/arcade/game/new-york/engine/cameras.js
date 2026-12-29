@@ -150,17 +150,23 @@ class CameraSystem {
     });
 
     document.addEventListener('mousemove', (e) => {
-      if (!this.isLocked() || !this.isFollowView()) return;
-      // Some browsers report one large jump as the lock starts
-      const mx = Math.max(-300, Math.min(300, e.movementX || 0));
-      const my = Math.max(-300, Math.min(300, e.movementY || 0)) * (this.invertY ? -1 : 1);
+      if (!this.isFollowView()) return;
+      // Without the lock (not granted yet, given up with Esc, refused) the mouse still looks round over the city. A
+      // button held there drags instead: preventing its pointerdown also withholds mousemove
+      if (!this.isLocked() && (e.target !== canvas || pointers.size || this.lockAllowed() === false)) return;
+      // Raw counts, never accelerated or smoothed; the bound only drops the huge jump some browsers report as the lock starts
+      const mx = Math.max(-600, Math.min(600, e.movementX || 0));
+      const my = Math.max(-600, Math.min(600, e.movementY || 0)) * (this.invertY ? -1 : 1);
       if (!mx && !my) return;
       const k = PERSON_CAMERA.mouse * this.lookSensitivity;
       if (this.isPersonView()) return this.lookBy(-mx * k, -my * k);
       // At the wheel, on the bike or flying, the mouse orbits the vehicle
       this.orbitBy(-mx * k, my * k);
     });
+    // A toolbar popover needs the cursor while it is open
+    document.addEventListener('toggle', () => this.syncCursor(), true);
     document.addEventListener('pointerlockchange', () => {
+      this.syncCursor();
       if (this.isLocked()) {
         this.hadLock = true;
         this.releasing = false;
@@ -173,13 +179,17 @@ class CameraSystem {
       this.hadLock = false;
       const asked = this.releasing;
       this.releasing = false;
-      if (!asked && this.canLockPointer()) this.onLockLost();
+      // Esc leaves the window focused and means "menu"; a window left behind (alt-tab) only shows the click-to-look hint
+      if (!asked && this.canLockPointer() && document.hasFocus() && !document.hidden) this.onLockLost();
     });
     // Refused (no gesture, or too soon after Esc): the next click asks again, and dragging still looks around
     document.addEventListener('pointerlockerror', () => { this.releasing = false; });
 
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
+      // Where there are weapons the wheel changes them (shooter.js)
+      const mode = this.controllerManager.activeMode;
+      if ((mode === 'person' || mode === 'car') && this.isFollowView()) return;
       this.zoomMultiplier = Math.max(0.45, Math.min(2.4, this.zoomMultiplier + e.deltaY * 0.001));
     }, { passive: false });
   }
@@ -221,7 +231,20 @@ class CameraSystem {
 
   requestLock() {
     if (!this.needsLock()) return;
-    try { this.domElement.requestPointerLock?.()?.catch?.(() => {}); } catch { /* A frame without the permission drags instead. */ }
+    const ask = (options) => this.domElement.requestPointerLock?.(options);
+    try {
+      // Raw mouse where the system offers it; where it does not, the ordinary lock
+      ask({ unadjustedMovement: true })?.catch?.((error) => {
+        if (error?.name === 'NotSupportedError') ask()?.catch?.(() => {});
+      });
+    } catch { /* A frame without the permission looks round unlocked. */ }
+  }
+
+  /** The mouse cursor is never seen while playing; menus, the map and popovers bring it back (style.css). */
+  syncCursor() {
+    let popover = false;
+    try { popover = Boolean(document.querySelector('.popover:popover-open')); } catch { /* No popovers, none open. */ }
+    document.body.classList.toggle('cursor-hidden', this.lockAllowed() !== false && !popover);
   }
 
   releaseLock() {

@@ -160,17 +160,17 @@
     <div id="hud-controls-hint" class="controls-hint"></div>
     <nav id="mode-switch" class="panel mode-switch" data-t-aria="modes.group">
       <span class="mode-indicator" aria-hidden="true"></span>
-      <button id="mode-person" class="mode-btn" data-mode="person" type="button" data-t-title="modes.person" data-t-key="1">
-        <svg class="icon" aria-hidden="true"><use href="#i-walk"/></svg><span class="mode-label" data-t="modes.person"></span><kbd>1</kbd>
+      <button id="mode-person" class="mode-btn" data-mode="person" type="button" data-t-title="modes.person">
+        <svg class="icon" aria-hidden="true"><use href="#i-walk"/></svg><span class="mode-label" data-t="modes.person"></span>
       </button>
-      <button id="mode-car" class="mode-btn active" data-mode="car" type="button" data-t-title="modes.car" data-t-key="2">
-        <svg class="icon" aria-hidden="true"><use href="#i-car"/></svg><span class="mode-label" data-t="modes.car"></span><kbd>2</kbd>
+      <button id="mode-car" class="mode-btn active" data-mode="car" type="button" data-t-title="modes.car">
+        <svg class="icon" aria-hidden="true"><use href="#i-car"/></svg><span class="mode-label" data-t="modes.car"></span>
       </button>
-      <button id="mode-cyclist" class="mode-btn" data-mode="cyclist" type="button" data-t-title="modes.cyclist" data-t-key="3">
-        <svg class="icon" aria-hidden="true"><use href="#i-bike"/></svg><span class="mode-label" data-t="modes.cyclist"></span><kbd>3</kbd>
+      <button id="mode-cyclist" class="mode-btn" data-mode="cyclist" type="button" data-t-title="modes.cyclist">
+        <svg class="icon" aria-hidden="true"><use href="#i-bike"/></svg><span class="mode-label" data-t="modes.cyclist"></span>
       </button>
-      <button id="mode-helicopter" class="mode-btn" data-mode="helicopter" type="button" data-t-title="modes.helicopter" data-t-key="4">
-        <svg class="icon" aria-hidden="true"><use href="#i-heli"/></svg><span class="mode-label" data-t="modes.helicopter"></span><kbd>4</kbd>
+      <button id="mode-helicopter" class="mode-btn" data-mode="helicopter" type="button" data-t-title="modes.helicopter">
+        <svg class="icon" aria-hidden="true"><use href="#i-heli"/></svg><span class="mode-label" data-t="modes.helicopter"></span>
       </button>
     </nav>
   </footer>
@@ -366,6 +366,7 @@
       <div class="menu-view" data-view="controls" hidden>
         <label class="menu-range"><span class="menu-name" data-t="menu.lookSensitivity"></span><input id="menu-look" type="range" min="25" max="250" step="5" value="100" /><output id="menu-look-value" for="menu-look"></output></label>
         <button id="menu-invert-y" class="menu-item menu-option" type="button" role="switch" aria-checked="false"><span class="menu-name" data-t="menu.invertY"></span><span class="menu-switch" aria-hidden="true"></span></button>
+        <div id="menu-bindings"></div>
         <div id="menu-controls" class="menu-controls"></div>
       </div>
       <div class="menu-view" data-view="sound" hidden>
@@ -374,10 +375,10 @@
         <p id="menu-sound-unavailable" class="menu-note" data-t="menu.noAudio" hidden></p>
       </div>
       <div class="menu-view" data-view="mode" hidden>
-        <button class="menu-item menu-option" data-mode="person" data-menu-close type="button"><svg class="icon" aria-hidden="true"><use href="#i-walk"/></svg><span class="menu-name" data-t="modes.person"></span><kbd>1</kbd><svg class="icon menu-check" aria-hidden="true"><use href="#i-check"/></svg></button>
-        <button class="menu-item menu-option" data-mode="car" data-menu-close type="button"><svg class="icon" aria-hidden="true"><use href="#i-car"/></svg><span class="menu-name" data-t="modes.car"></span><kbd>2</kbd><svg class="icon menu-check" aria-hidden="true"><use href="#i-check"/></svg></button>
-        <button class="menu-item menu-option" data-mode="cyclist" data-menu-close type="button"><svg class="icon" aria-hidden="true"><use href="#i-bike"/></svg><span class="menu-name" data-t="modes.cyclist"></span><kbd>3</kbd><svg class="icon menu-check" aria-hidden="true"><use href="#i-check"/></svg></button>
-        <button class="menu-item menu-option" data-mode="helicopter" data-menu-close type="button"><svg class="icon" aria-hidden="true"><use href="#i-heli"/></svg><span class="menu-name" data-t="modes.helicopter"></span><kbd>4</kbd><svg class="icon menu-check" aria-hidden="true"><use href="#i-check"/></svg></button>
+        <button class="menu-item menu-option" data-mode="person" data-menu-close type="button"><svg class="icon" aria-hidden="true"><use href="#i-walk"/></svg><span class="menu-name" data-t="modes.person"></span><svg class="icon menu-check" aria-hidden="true"><use href="#i-check"/></svg></button>
+        <button class="menu-item menu-option" data-mode="car" data-menu-close type="button"><svg class="icon" aria-hidden="true"><use href="#i-car"/></svg><span class="menu-name" data-t="modes.car"></span><svg class="icon menu-check" aria-hidden="true"><use href="#i-check"/></svg></button>
+        <button class="menu-item menu-option" data-mode="cyclist" data-menu-close type="button"><svg class="icon" aria-hidden="true"><use href="#i-bike"/></svg><span class="menu-name" data-t="modes.cyclist"></span><svg class="icon menu-check" aria-hidden="true"><use href="#i-check"/></svg></button>
+        <button class="menu-item menu-option" data-mode="helicopter" data-menu-close type="button"><svg class="icon" aria-hidden="true"><use href="#i-heli"/></svg><span class="menu-name" data-t="modes.helicopter"></span><svg class="icon menu-check" aria-hidden="true"><use href="#i-check"/></svg></button>
       </div>
     </div>
   </dialog>

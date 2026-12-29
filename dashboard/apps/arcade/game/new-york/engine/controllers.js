@@ -32,6 +32,7 @@ import {
   heliTopSpeed, playerBrakeLamp, settleBody, signalTurn, slideVelocity, stepJump, stepTurbo, stepTurnSignal, toggleHazard,
   turnLamps, turnToward, wrapAngle
 } from './player-rules.js';
+import { bindings, canonical, nextState } from './keybindings.js';
 import { bryantParkLawn } from './landmarks.js';
 import { streetGround } from './ground-surfaces.js';
 import { polygonContact } from './building-collision.js';
@@ -267,8 +268,7 @@ class ThirdPersonControllerManager {
   }
 
   bindKeyboard() {
-    const bindings = KEY_BINDINGS;
-    const actionsByCode = new Map(Object.entries(bindings).flatMap(([action, codes]) => codes.map((code) => [code, action])));
+    const actionsByCode = new Map(Object.entries(KEY_BINDINGS).flatMap(([action, codes]) => codes.map((code) => [code, action])));
     this._pressedCodes = new Set();
     this._keyboardKeys = {};
     this._touchKeys = {};
@@ -277,7 +277,9 @@ class ThirdPersonControllerManager {
     // Ctrl crouches on a tap of its own, never held: a key held with Ctrl is the browser's (Ctrl+W closes the tab)
     let ctrlAlone = false;
     const onKey = (e, isDown) => {
-      if (e.code === 'ControlLeft' || e.code === 'ControlRight') {
+      const code = canonical(e.code);
+      if (!code) return;
+      if (code === 'ControlLeft' || code === 'ControlRight') {
         if (isDown) ctrlAlone = !isTypingInField(e);
         else {
           if (ctrlAlone) this.toggleCrouch();
@@ -287,20 +289,32 @@ class ThirdPersonControllerManager {
       }
       ctrlAlone = false;
       const typed = isDown && (e.ctrlKey || e.metaKey || isTypingInField(e));
-      if (e.code === 'KeyC' && isDown && !e.repeat && !typed) this.toggleCrouch();
+      if (code === 'KeyC' && !typed && !e.repeat) {
+        if (bindings.modes.crouch === 'hold') this.setCrouch(isDown);
+        else if (isDown) this.toggleCrouch();
+      }
       // Space is also the handbrake; E climbs and signals, so the handbrake is Space alone
-      if (e.code === 'Space' && !typed) {
+      if (code === 'Space' && !typed) {
         this._keyboardKeys.handbrake = isDown;
         this._blendInput('handbrake');
       }
-      const action = actionsByCode.get(e.code);
+      // On foot E gets into a vehicle (main.js); it climbs only once flying
+      if (code === 'KeyE' && isDown && this.activeMode === 'person') return;
+      const action = actionsByCode.get(code);
       // A key pressed with Ctrl or Cmd is the browser's shortcut, not a move: Ctrl+W must not also drive forward while
       // the tab asks whether to close.
       if (!action || (isDown && (isTypingInField(e) || e.ctrlKey || e.metaKey))) return;
-      if (isDown) this._pressedCodes.add(e.code);
-      else this._pressedCodes.delete(e.code);
+      // On foot a sprint may be switched on and off instead of held
+      if (action === 'turbo' && this.activeMode === 'person' && bindings.modes.sprint === 'toggle') {
+        this._sprintOn = nextState('toggle', this._sprintOn, isDown, e.repeat);
+        this._keyboardKeys.turbo = this._sprintOn;
+        this._blendInput('turbo');
+        return;
+      }
+      if (isDown) this._pressedCodes.add(code);
+      else this._pressedCodes.delete(code);
       // Releasing one binding must not cancel another key held for the same action.
-      this._keyboardKeys[action] = bindings[action].some((code) => this._pressedCodes.has(code));
+      this._keyboardKeys[action] = KEY_BINDINGS[action].some((bound) => this._pressedCodes.has(bound));
       this._blendInput(action);
     };
 
@@ -313,6 +327,12 @@ class ThirdPersonControllerManager {
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.resetInput();
     });
+  }
+
+  /** Crouches (held) or stands the player on foot. */
+  setCrouch(on) {
+    const p = this.entities.person;
+    if (p && this.activeMode === 'person' && Boolean(p.crouching) !== on) this.toggleCrouch();
   }
 
   /** Crouches or stands the player on foot; nothing in a vehicle. */
@@ -357,6 +377,7 @@ class ThirdPersonControllerManager {
   }
 
   resetInput() {
+    this._sprintOn = false;
     this._pressedCodes.clear();
     this._keyboardKeys = {};
     this._touchKeys = {};
@@ -365,7 +386,7 @@ class ThirdPersonControllerManager {
   }
 
   /** `follow`: the player switched, so the new body arrives where they are (restoring a saved place does not). */
-  setMode(mode, { follow = false } = {}) {
+  setMode(mode, { follow = false, board = false } = {}) {
     if (!this.entities[mode]) return;
     const previous = this.entities[this.activeMode];
     const from = this.activeMode;
@@ -375,7 +396,8 @@ class ThirdPersonControllerManager {
     this.activeMode = mode;
     this.boarding?.cancel();
     // The new body arrives where the player is, not where it was last left; where nothing is clear it stays put
-    const arrival = switching ? arrivalFor(previous?.position && { ...previous.position, heading: previous.heading }, mode) : null;
+    // Getting into a vehicle is going to where it stands, not fetching it
+    const arrival = switching && !board ? arrivalFor(previous?.position && { ...previous.position, heading: previous.heading }, mode) : null;
     if (arrival) this.teleportActiveTo(arrival.x, arrival.z, arrival.heading, arrival.altitude, { preferLane: true });
     const active = this.entities[mode];
     if (active.mesh) active.mesh.visible = true;

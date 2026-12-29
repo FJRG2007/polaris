@@ -202,7 +202,6 @@
         "drag": "Mouse",
         "click": "Click",
         "general": "Everywhere",
-        "modes": "Change mode",
         "camera": "Switch camera",
         "cameraBack": "Previous camera",
         "map": "Street map",
@@ -242,7 +241,10 @@
             "left": "Left side",
             "right": "Right"
         },
-        "rightClick": "Right click"
+        "rightClick": "Right click",
+        "weapons": "Weapons",
+        "enter": "Get in",
+        "exit": "Get out"
     },
     "menu": {
         "title": "Paused",
@@ -265,7 +267,32 @@
         "callBack": "Back to the call",
         "callLeave": "Leave the call",
         "phone": "Phone controller",
-        "none": "None"
+        "none": "None",
+        "crouchMode": "Crouch",
+        "sprintMode": "Sprint",
+        "aimMode": "Aim",
+        "toggle": "Toggle",
+        "hold": "Hold",
+        "pressKey": "Press a key",
+        "swapped": "Swapped with {action}",
+        "resetKeys": "Reset to defaults",
+        "actions": {
+            "forward": "Move forward",
+            "backward": "Move back",
+            "left": "Move left",
+            "right": "Move right",
+            "sprint": "Sprint",
+            "jump": "Jump",
+            "crouch": "Crouch",
+            "fire": "Fire",
+            "aim": "Aim",
+            "reload": "Reload",
+            "interact": "Get in",
+            "exit": "Get out",
+            "map": "Street map",
+            "menu": "Menu",
+            "weapon": "Weapon {number}"
+        }
     },
     "start": {
         "title": "How do you want to play?",
@@ -292,9 +319,9 @@
         "tvRemote": "TV remote"
     },
     "shooter": {
-        "hint": "Right mouse to aim, left mouse to fire, R to reload, wheel or G to switch weapon",
+        "hint": "Right mouse to aim, left mouse to fire, R to reload, wheel or 1-4 to switch weapon",
         "reloading": "Reloading",
-        "lookHint": "Click to look with the mouse, Esc releases it",
+        "lookHint": "Click to look",
         "wasted": "Wasted",
         "picked": "{weapon} picked up",
         "wanted": "Wanted level {level} of 5",
@@ -303,6 +330,7 @@
             "smg": "SMG",
             "rifle": "Rifle",
             "shotgun": "Shotgun"
-        }
+        },
+        "outOfAmmo": "Out of ammo"
     }
 }

@@ -227,6 +227,22 @@ const PERSON_CAMERA = {
 // m ahead of the shoulder that have to be clear before the other shoulder is looked at
 const SIGHT = 3;
 
+// How near, in metres, a body on foot has to be to a vehicle to get in
+const VEHICLE_REACH = { car: 4.5, cyclist: 3, helicopter: 8 };
+
+/** The nearest vehicle the player on foot can get into, or null. */
+function vehicleInReach(entities) {
+  const from = entities.person?.position;
+  let best = null, nearest = Infinity;
+  for (const [mode, reach] of Object.entries(VEHICLE_REACH)) {
+    const at = entities[mode]?.position;
+    if (!from || !at || Math.abs(at.y - from.y) > 3) continue;
+    const distance = Math.hypot(at.x - from.x, at.z - from.z);
+    if (distance <= reach && distance < nearest) [best, nearest] = [mode, distance];
+  }
+  return best;
+}
+
 const PERSON_MOVE = {
   run: 5.8,          // m/s at full stick or with a key held
   sprint: 8.2,       // m/s with Shift / L3, the old top speed
@@ -552,5 +568,5 @@ export {
   approachVelocity, armDistance, clampOrbitPitch, stepRecenter, arrivalFor, bodyIsFinite, brakeLamp, cameraRelativeMove, clampSensitivity, clearLength,
   createJumpState, createTurnSignal, heliTopSpeed, hudReadout, lookCurve, lookDirection, personCameraPose,
   playerBrakeLamp, rayEntersCollider, settleBody, signalTurn, slideVelocity, springArm, stepArm, tightView, stepJump, stepTurbo,
-  stepTurnSignal, toggleHazard, turnLamps, turnLook, turnToward, wrapAngle
+  stepTurnSignal, toggleHazard, turnLamps, turnLook, turnToward, vehicleInReach, wrapAngle
 };

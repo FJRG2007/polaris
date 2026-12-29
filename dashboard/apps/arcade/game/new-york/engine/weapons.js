@@ -83,12 +83,12 @@ function pullTrigger(state, now, { down, aiming = false, moving = false, random 
   const pressed = down && !state.triggerWasDown;
   state.triggerWasDown = !!down;
   finishReload(state, now);
+  // An empty gun loads itself, fired or not (a reload given up by changing weapon starts again on the way back)
+  if (state.magazine <= 0) startReload(state, now);
   if (!down || (!w.automatic && !pressed)) return null;
   if (isReloading(state, now) || now < state.nextShotAt) return null;
-  if (state.magazine <= 0) {
-    startReload(state, now);
-    return { empty: true, pellets: [] };
-  }
+  // Nothing loaded and nothing to load: one click a press
+  if (state.magazine <= 0) return pressed ? { empty: true, pellets: [] } : null;
   const spread = currentSpread(state, { aiming, moving });
   const pellets = [];
   for (let i = 0; i < w.pellets; i++) {

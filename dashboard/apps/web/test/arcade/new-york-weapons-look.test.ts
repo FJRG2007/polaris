@@ -72,6 +72,7 @@ describe("mouse look", () => {
         window.matchMedia = vi.fn(() => ({ matches: true })) as never;
         const cameras = new CameraSystem(canvas, { getActiveEntity: () => ({ type, heading: 0 }) });
         cameras.onLockLost = vi.fn();
+        vi.spyOn(document, "hasFocus").mockReturnValue(true);
         return cameras;
     }
 
